@@ -21,6 +21,7 @@ _Generated from the View schema (`schema.json`) and the compiler; do not edit._
 | `highContrast` | `boolean` | The system asks for increased contrast; the palette resolves its high-contrast variant. |
 | `animatorDurationScale` | `number` | The platform's animation duration multiplier (0..10, default 1); 0 also sets `reducedMotion`. |
 | `hourCycle` | `"h12" \| "h23"` | 12- or 24-hour clock: the user's system setting, else the custom of the system language. |
+| `timeZone` | `string` | The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`. |
 | `firstWeekday` | `Weekday` | The first day of the week, a `Weekday` (1 = Monday … 7 = Sunday): the user's system setting, else the custom of the system language. |
 | `direction` | `"ltr" \| "rtl"` | Inline direction derived from `language`. |
 | `canDock` | `boolean` | Whether the window can dock an `as: 'aside'` beside the main; false until the host reports it. |

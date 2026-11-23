@@ -223,6 +223,9 @@ internal object NativeApi {
     @JvmStatic
     external fun onHostLocaleChanged(locale: String)
 
+    @JvmStatic
+    external fun onHostRegionChanged(timeZone: String, hourCycle: String, firstWeekday: Int)
+
     /**
      * Get LxApp information using typed API
      * @param appId The ID of the app

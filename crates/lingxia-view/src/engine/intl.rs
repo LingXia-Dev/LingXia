@@ -2,10 +2,11 @@
 //! page has `Intl` as it would on JavaScriptCore, with its defaults on the page's language.
 use rong::intl::{HourCycle, IntlData, IntlSettings};
 
-/// What a page's `Intl` defaults follow: the page language and the clock setting.
+/// What a page's `Intl` defaults follow: the page language, time zone and clock setting.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Settings {
     pub language: Option<String>,
+    pub time_zone: Option<String>,
     pub hour_cycle: Option<String>,
 }
 
@@ -34,7 +35,7 @@ pub(crate) fn update(context: &super::JSContext, settings: &Settings) {
         context,
         IntlSettings {
             locale: settings.language.clone(),
-            time_zone: None,
+            time_zone: settings.time_zone.clone(),
             hour_cycle,
         },
     );
@@ -56,6 +57,7 @@ mod tests {
             &context,
             &Settings {
                 language: Some("he".into()),
+                time_zone: None,
                 hour_cycle: None,
             },
         );
@@ -64,6 +66,7 @@ mod tests {
             &context,
             &Settings {
                 language: Some("zh-Hans".into()),
+                time_zone: Some("Asia/Shanghai".into()),
                 hour_cycle: Some("h23".into()),
             },
         );
@@ -71,6 +74,10 @@ mod tests {
         assert_eq!(
             read("new Intl.DateTimeFormat(undefined,{hour:'numeric'}).resolvedOptions().hourCycle"),
             "h23"
+        );
+        assert_eq!(
+            read("new Intl.DateTimeFormat().resolvedOptions().timeZone"),
+            "Asia/Shanghai"
         );
         assert_eq!(read("(1234.5).toLocaleString('de')"), "1.234,5");
         assert_eq!(read("new Intl.PluralRules('ar').select(2)"), "two");

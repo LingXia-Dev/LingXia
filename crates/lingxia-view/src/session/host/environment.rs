@@ -6,6 +6,8 @@ use serde::Deserialize;
 pub(super) struct HostEnvironment {
     /// Revision, display language, and the lxapp's narrowing of it.
     language: Option<(u64, String, Option<String>)>,
+    /// Revision, IANA time zone, hour cycle, and ISO first weekday (1 = Monday .. 7 = Sunday).
+    region: Option<(u64, String, env::HourCycle, u8)>,
     surface: Option<(u64, SurfaceContext)>,
     /// The capsule's box over the page, or `None` under a navigation bar.
     chrome: Option<(u64, Option<Capsule>)>,
@@ -107,6 +109,15 @@ enum Update {
         #[serde(default, rename = "contentLanguage")]
         content: Option<String>,
     },
+    Region {
+        revision: u64,
+        #[serde(rename = "timeZone")]
+        time_zone: String,
+        #[serde(rename = "hourCycle")]
+        hour_cycle: env::HourCycle,
+        #[serde(rename = "firstWeekday")]
+        first_weekday: u8,
+    },
     Surface {
         revision: u64,
         context: SurfaceContext,
@@ -162,6 +173,28 @@ impl HostEnvironment {
                     self.language = Some((revision, language, content));
                 }
                 newer
+            }
+            Update::Region {
+                revision,
+                time_zone,
+                hour_cycle,
+                first_weekday,
+            } => {
+                if time_zone.is_empty() || time_zone.len() > 128 {
+                    return Err("UI_ENVIRONMENT: invalid time zone".into());
+                }
+                if !(1..=7).contains(&first_weekday) {
+                    return Err("UI_ENVIRONMENT: invalid first weekday".into());
+                }
+                let newer = newer(self.region.as_ref().map(|r| r.0), revision);
+                let changed = newer
+                    && self.region.as_ref().is_none_or(|r| {
+                        r.1 != time_zone || r.2 != hour_cycle || r.3 != first_weekday
+                    });
+                if newer {
+                    self.region = Some((revision, time_zone, hour_cycle, first_weekday));
+                }
+                changed
             }
             Update::Surface { revision, context } => {
                 let newer = newer(self.surface.as_ref().map(|s| s.0), revision);
@@ -344,6 +377,11 @@ impl HostEnvironment {
                 .filter(|tag| !tag.is_empty())
                 .unwrap_or(language)
                 .to_owned();
+        }
+        if let Some((_, time_zone, hour_cycle, first_weekday)) = &self.region {
+            env.time_zone = Some(time_zone.clone());
+            env.hour_cycle = Some(*hour_cycle);
+            env.first_weekday = Some(*first_weekday);
         }
         let surface = self.surface.as_ref().map(|s| &s.1);
         if let Some(context) = surface {
@@ -756,6 +794,44 @@ mod tests {
         assert!(crate::text::scale::TextScale::decode(Some(&capped(&host))).is_ok());
         for invalid in [0.5, 3.5] {
             assert!(host.update(&limit(invalid)).is_err());
+        }
+    }
+
+    #[test]
+    fn a_region_push_overlays_timezone_clock_and_first_weekday() {
+        let mut host = HostEnvironment::default();
+        let region = |revision: u64, tz: &str, hc: &str, wd: u8| {
+            json!({
+                "kind": "region",
+                "revision": revision,
+                "timeZone": tz,
+                "hourCycle": hc,
+                "firstWeekday": wd,
+            })
+            .to_string()
+        };
+        assert!(host.update(&region(1, "Asia/Shanghai", "h23", 1)).unwrap());
+        assert!(
+            !host.update(&region(2, "Asia/Shanghai", "h23", 1)).unwrap(),
+            "unchanged region redraws nothing"
+        );
+        assert!(
+            !host.update(&region(1, "Europe/Berlin", "h23", 1)).unwrap(),
+            "stale revision is dropped"
+        );
+        assert!(host.update(&region(3, "America/New_York", "h12", 7)).unwrap());
+        let mut env = env_with(json!({"timeZone": "UTC", "hourCycle": "h23", "firstWeekday": 1}));
+        host.apply(&mut env);
+        assert_eq!(env.time_zone.as_deref(), Some("America/New_York"));
+        assert_eq!(env.hour_cycle, Some(env::HourCycle::H12));
+        assert_eq!(env.first_weekday, Some(7));
+        for bad in [
+            region(4, "", "h23", 1),
+            region(4, "UTC", "h24", 1),
+            region(4, "UTC", "h23", 0),
+            region(4, "UTC", "h23", 8),
+        ] {
+            assert!(host.update(&bad).is_err(), "{bad}");
         }
     }
 }

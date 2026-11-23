@@ -35,9 +35,10 @@ mod bridge {
             high_contrast: bool,
             // `[authored, shown]` font sizes flattened; empty when the system has no text size.
             text_scale: Vec<f32>,
-            // The user's clock (`h12`/`h23`) and first weekday (1 = Sunday), from the system settings.
+            // The user's clock (`h12`/`h23`), IANA time zone and first weekday (1 = Sunday), from the system settings.
             hour_cycle: &str,
             first_weekday: u8,
+            time_zone: &str,
         );
 
         // Pixels per point the view is shown at when it is not `scale` (a simulated device on
@@ -488,6 +489,7 @@ fn gpu_page_measured(
     text_scale: Vec<f32>,
     hour_cycle: &str,
     first_weekday: u8,
+    time_zone: &str,
 ) {
     let facts = lingxia_view_apple::lingxia_view::platform::DeviceFacts {
         width,
@@ -517,6 +519,7 @@ fn gpu_page_measured(
             lingxia_view_apple::lingxia_view::platform::DeviceFacts::weekday_from_sunday_first(
                 first_weekday.into(),
             ),
+        time_zone: (!time_zone.is_empty()).then(|| time_zone.to_owned()),
         hinge: current_simulated_hinge(token),
         tab_bar: None,
     };

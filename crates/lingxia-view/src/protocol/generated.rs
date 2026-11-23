@@ -738,6 +738,7 @@ pub const ENVIRONMENT_KEYS: &[(&str, &str)] = &[
     ("highContrast", "device"),
     ("animatorDurationScale", "device"),
     ("hourCycle", "device"),
+    ("timeZone", "device"),
     ("firstWeekday", "device"),
     ("direction", "session"),
     ("canDock", "push"),
@@ -764,6 +765,7 @@ pub fn check_environment(value: &serde_json::Value) -> bool {
         && (value.get("highContrast").is_none() || value["highContrast"].is_boolean())
         && (value.get("animatorDurationScale").is_none() || value["animatorDurationScale"].as_f64().is_some_and(|n| n.is_finite() && (0.0..=10.0).contains(&n)))
         && (value.get("hourCycle").is_none() || matches!(value["hourCycle"].as_str(), Some("h12") | Some("h23")))
+        && (value.get("timeZone").is_none() || value["timeZone"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 128))
         && (value.get("firstWeekday").is_none() || value["firstWeekday"].as_f64().is_some_and(|n| n.is_finite() && (1.0..=7.0).contains(&n)))
         && value["canDock"].is_boolean()
         && (value.get("renderer").is_none() || (matches!(value["renderer"]["fallback"].as_str(), None | Some("driver")) && value["renderer"].as_object().is_some_and(|r| r.len() == 1)))
@@ -812,6 +814,9 @@ pub mod env {
         /// 12- or 24-hour clock: the user's system setting, else the custom of the system language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub hour_cycle: Option<HourCycle>,
+        /// The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub time_zone: Option<String>,
         /// The first day of the week, a `Weekday` (1 = Monday … 7 = Sunday): the user's system setting, else the custom of the system language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub first_weekday: Option<u8>,

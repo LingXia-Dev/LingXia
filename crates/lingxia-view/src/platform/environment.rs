@@ -42,6 +42,8 @@ pub struct DeviceFacts {
     pub hour_cycle: Option<String>,
     /// The user's first day of the week, 1 = Monday to 7 = Sunday; `None` follows the display language.
     pub first_weekday: Option<u8>,
+    /// The device's IANA zone name; `None` until the host reports one.
+    pub time_zone: Option<String>,
     /// Physical display hinge/crease intersecting the page canvas in local logical pixels, if any.
     pub hinge: Option<serde_json::Value>,
 }
@@ -110,6 +112,13 @@ impl DeviceFacts {
                 .as_deref()
                 .and_then(env::HourCycle::parse)
                 .or_else(|| env::HourCycle::parse(calendar::hour_cycle(&self.locale))),
+            time_zone: Some(
+                self.time_zone
+                    .as_deref()
+                    .filter(|zone| !zone.is_empty() && zone.len() <= 128)
+                    .unwrap_or("UTC")
+                    .to_owned(),
+            ),
             first_weekday: Some(
                 self.first_weekday
                     .filter(|day| (1..=7).contains(day))
@@ -323,6 +332,28 @@ mod weekday_tests {
                 Some(6),
                 None
             ]
+        );
+    }
+
+    #[test]
+    fn the_time_zone_is_the_hosts_or_utc() {
+        let facts = DeviceFacts {
+            width: 10,
+            height: 10,
+            scale: 1.0,
+            ..Default::default()
+        };
+        assert_eq!(
+            facts.environment().unwrap().value.time_zone.as_deref(),
+            Some("UTC")
+        );
+        let reported = DeviceFacts {
+            time_zone: Some("Asia/Jerusalem".into()),
+            ..facts
+        };
+        assert_eq!(
+            reported.environment().unwrap().value.time_zone.as_deref(),
+            Some("Asia/Jerusalem")
         );
     }
 }

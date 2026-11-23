@@ -168,6 +168,7 @@ impl ViewSession {
         }
         let intl = crate::engine::intl::Settings {
             language: value["language"].as_str().map(str::to_owned),
+            time_zone: value["timeZone"].as_str().map(str::to_owned),
             hour_cycle: value["hourCycle"].as_str().map(str::to_owned),
         };
         if self.intl != intl {

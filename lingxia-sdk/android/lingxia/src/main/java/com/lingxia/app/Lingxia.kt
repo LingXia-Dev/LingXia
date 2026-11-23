@@ -639,6 +639,7 @@ object Lingxia {
             }
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
                 NativeApi.onHostLocaleChanged(getSystemLocale())
+                pushHostRegion(application)
                 val newNightBit = newConfig.uiMode and
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK
                 if (newNightBit != nightBit) {
@@ -648,6 +649,33 @@ object Lingxia {
             }
             override fun onLowMemory() { NativeApi.onMemoryPressure() }
         })
+        pushHostRegion(application)
+        val regionFilter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(android.content.Intent.ACTION_TIME_CHANGED)
+            addAction(android.content.Intent.ACTION_DATE_CHANGED)
+            addAction(android.content.Intent.ACTION_LOCALE_CHANGED)
+        }
+        val regionReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: android.content.Intent) {
+                if (intent.action == android.content.Intent.ACTION_LOCALE_CHANGED) {
+                    NativeApi.onHostLocaleChanged(getSystemLocale())
+                }
+                pushHostRegion(application)
+            }
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            application.registerReceiver(regionReceiver, regionFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            application.registerReceiver(regionReceiver, regionFilter)
+        }
         return true
+    }
+
+    private fun pushHostRegion(context: Context) {
+        val timeZone = java.util.TimeZone.getDefault().id
+        val hourCycle = if (android.text.format.DateFormat.is24HourFormat(context)) "h23" else "h12"
+        val firstWeekday = java.util.Calendar.getInstance().firstDayOfWeek
+        NativeApi.onHostRegionChanged(timeZone, hourCycle, firstWeekday)
     }
 }

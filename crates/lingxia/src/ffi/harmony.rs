@@ -195,6 +195,15 @@ pub fn on_host_locale_changed(locale: String) {
     }
 }
 
+#[napi]
+pub fn on_host_region_changed(time_zone: String, hour_cycle: String, first_weekday: u32) {
+    lxapp::update_device_region(
+        Some(&time_zone),
+        Some(&hour_cycle),
+        lxapp::weekday_from_sunday_first(first_weekday as i32),
+    );
+}
+
 /// Widen the compact tab strip to the declaration cap. Tablets stay mobile
 /// for `showOn`; this only changes how many strip slots fit.
 #[napi]

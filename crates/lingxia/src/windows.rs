@@ -33,6 +33,22 @@ pub fn gpu_page_settling() -> bool {
     lingxia_view_windows::pages_settling()
 }
 
+/// Sample Windows host region settings (`timeZone`, `hourCycle`, `firstWeekday`) and push them
+/// to Logic and every live View session.
+pub fn refresh_windows_device_region() {
+    let (time_zone, hour_cycle, first_weekday) = lingxia_view_windows::device_region();
+    lxapp::update_device_region(
+        time_zone.as_deref(),
+        Some(&hour_cycle),
+        Some(first_weekday),
+    );
+}
+
+/// Tell every live Windows GPU page to re-sample system settings.
+pub fn broadcast_gpu_settings_changed() {
+    lingxia_view_windows::broadcast_settings_changed();
+}
+
 /// Starts the configured home lxapp's Logic worker without opening a page.
 ///
 /// Native and browser main surfaces keep the home lxapp as their control app,
@@ -59,6 +75,7 @@ pub fn init(platform: Platform) -> crate::Result<crate::RuntimeInfo> {
     lingxia_platform::set_toast_activate_handler(|token| {
         let _ = crate::navigation::activate_notification(token);
     });
+    refresh_windows_device_region();
     crate::init_with_platform(platform)
 }
 

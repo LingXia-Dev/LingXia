@@ -241,6 +241,9 @@ final class GpuPageView: NSView {
             let focus = #selector(windowFocusChanged)
             center.addObserver(self, selector: focus, name: NSWindow.didBecomeKeyNotification, object: window)
             center.addObserver(self, selector: focus, name: NSWindow.didResignKeyNotification, object: window)
+            let region = #selector(regionChanged(_:))
+            center.addObserver(self, selector: region, name: .NSSystemTimeZoneDidChange, object: nil)
+            center.addObserver(self, selector: region, name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         }
         report()
         gpuPageSetVisible(token, window != nil && !isHiddenOrHasHiddenAncestor)
@@ -252,6 +255,13 @@ final class GpuPageView: NSView {
     private func coverWithLastFrame() {
         guard cover == nil, let surface = metalView.layer else { return }
         cover = makeCover(over: surface)
+    }
+
+    @objc private func regionChanged(_ note: Notification) {
+        if note.name == .NSSystemTimeZoneDidChange {
+            NSTimeZone.resetSystemTimeZone()
+        }
+        report()
     }
 
     /// Back on screen with a cover: the next frame at the current size takes its place.
@@ -368,7 +378,8 @@ final class GpuPageView: NSView {
                 ?? NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast,
             Self.textScale(),
             GpuPageView.hourCycle(),
-            UInt8(Calendar.current.firstWeekday)
+            UInt8(Calendar.current.firstWeekday),
+            TimeZone.autoupdatingCurrent.identifier
         )
         fitContents(width: (bounds.width * live).rounded())
         if !attached, presentable {

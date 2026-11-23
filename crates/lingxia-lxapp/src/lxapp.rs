@@ -38,6 +38,7 @@ pub mod data_profile;
 pub mod host_class;
 use config::{LxAppConfig, LxAppLogicEntry, LxAppPageEntry};
 mod content;
+pub mod device_region;
 mod display_language;
 pub mod host_appearance;
 pub mod host_contrast;

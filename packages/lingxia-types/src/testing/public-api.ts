@@ -155,6 +155,7 @@ const DEVICE_API = [
   'permission',
   'screen',
   'systemSettings',
+  'timeZone',
 ] as const;
 const ORIENTATION_API = LIVE_API;
 const NETWORK_API = ['download', 'status', 'upload', 'wifi'] as const;
@@ -519,7 +520,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.device',
     members: DEVICE_API,
-    properties: ['info', 'orientation', 'permission'],
+    properties: ['info', 'orientation', 'permission', 'timeZone'],
   },
   {
     name: 'lx.device.permission',
@@ -532,6 +533,12 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.device.orientation',
     members: ORIENTATION_API,
+  },
+  {
+    name: 'lx.device.timeZone',
+    layer: 'logic',
+    expression: 'lx.device.timeZone',
+    members: LIVE_API,
   },
   {
     name: 'lx.network',
@@ -947,6 +954,7 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<ShellApi['appDisplay'], typeof APP_DISPLAY_API>>,
   AssertTrue<Exact<HostAppApi['serviceEnv'], typeof HOST_SERVICE_ENV_API>>,
   AssertTrue<Exact<DeviceApi['permission'], typeof PERMISSION_API>>,
+  AssertTrue<Exact<DeviceApi['timeZone'], typeof LIVE_API>>,
   AssertTrue<Exact<TrayApi, typeof TRAY_API>>,
   AssertTrue<Exact<TrayMenuApi, typeof TRAY_MENU_API>>,
   AssertTrue<Exact<HostUpdateApi, typeof HOST_UPDATE_API>>,
@@ -1025,6 +1033,7 @@ type RuntimeSurfaceTypes = {
   'lx.pick': PickApi;
   'lx.device': DeviceApi;
   'lx.device.orientation': OrientationApi;
+  'lx.device.timeZone': DeviceApi['timeZone'];
   'lx.network': NetworkApi;
   'lx.network.status': NetworkApi['status'];
   'lx.network.wifi': WifiApi;

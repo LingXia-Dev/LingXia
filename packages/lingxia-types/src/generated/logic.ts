@@ -560,6 +560,9 @@ declare global {
 
     /** Device permissions: read one without prompting, or ask for it. */
     readonly permission: PermissionApi;
+
+    /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the zone `Intl` defaults to: read it and follow it. */
+    readonly timeZone: Live<string>;
   }
 
   /** `lx.clipboard`: the system clipboard: text, images, and what it holds. */
@@ -3942,6 +3945,7 @@ declare global {
     haptics(kind?: 'short' | 'long'): void;
     readonly info: Readonly<DeviceInfo>;
     readonly orientation: OrientationApi;
+    readonly timeZone: Live<string>;
     /** Read the screen geometry and pixel ratio this host reports. */
     screen(): ScreenInfo;
     readonly permission: PermissionApi;

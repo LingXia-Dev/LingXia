@@ -555,6 +555,8 @@ export interface Env {
   readonly animatorDurationScale: number;
   /** 12- or 24-hour clock: the user's system setting, else the custom of the system language. */
   readonly hourCycle: "h12" | "h23";
+  /** The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`. */
+  readonly timeZone: string;
   /** The first day of the week, a `Weekday` (1 = Monday … 7 = Sunday): the user's system setting, else the custom of the system language. */
   readonly firstWeekday: Weekday;
   /** Inline direction derived from `language`. */

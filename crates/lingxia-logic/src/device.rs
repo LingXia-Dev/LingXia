@@ -2,6 +2,7 @@ mod actions;
 mod info;
 mod network;
 mod permission;
+mod timezone;
 mod wifi;
 
 use rong::{JSContext, JSResult};

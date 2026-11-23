@@ -136,7 +136,7 @@ export function defaultEnv(overrides = {}) {
   return {
     appearance: 'light', viewport, capsule: null, keyboard: { height: 0 }, pointer: 'coarse', os: 'unknown',
     sizeClass: viewport.width < 600 ? 'compact' : 'regular', language: 'en-US',
-    reducedMotion: false, highContrast: false, animatorDurationScale: 1, hourCycle: 'h12', firstWeekday: 7,
+    reducedMotion: false, highContrast: false, animatorDurationScale: 1, hourCycle: 'h12', timeZone: 'UTC', firstWeekday: 7,
     direction, canDock: false, hinge: null, ...overrides, insets, safeArea,
   };
 }
