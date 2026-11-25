@@ -48,6 +48,22 @@ impl From<std::io::Error> for UpdateError {
     }
 }
 
+impl From<crate::RuntimeCompatibilityError> for UpdateError {
+    fn from(error: crate::RuntimeCompatibilityError) -> Self {
+        match error {
+            crate::RuntimeCompatibilityError::InvalidCurrentRuntimeVersion { .. } => {
+                Self::runtime(error.to_string())
+            }
+            crate::RuntimeCompatibilityError::InvalidMinRuntime { .. } => {
+                Self::invalid_parameter(error.to_string())
+            }
+            crate::RuntimeCompatibilityError::RequiresRuntimeUpgrade { .. } => {
+                Self::requires_runtime_upgrade(error.to_string())
+            }
+        }
+    }
+}
+
 impl From<lingxia_provider::ProviderError> for UpdateError {
     fn from(error: lingxia_provider::ProviderError) -> Self {
         match error.code() {

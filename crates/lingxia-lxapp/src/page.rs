@@ -485,11 +485,21 @@ impl PageInstance {
                 (PageConfig::default(), Some(error.to_string()))
             }
         };
-        // One guard: a `config()` temporary in the literal would live across the next call.
-        let (renderer, requires_bridge_ready) = {
-            let config = lxapp.config();
-            (config.renderer, config.logic_entry().is_some())
-        };
+        // Resolve renderer & logic requirement from the owning plugin manifest for plugin pages,
+        // or from the host lxapp manifest for host pages.
+        let (renderer, requires_bridge_ready) =
+            if let Some((plugin_id, _)) = plugin::parse_plugin_page_path(path) {
+                match lxapp.locked_plugin(&plugin_id) {
+                    Some(locked) => (
+                        locked.manifest.renderer,
+                        lxapp.logic_enabled() && locked.manifest.logic_entry().is_some(),
+                    ),
+                    None => (PageRenderer::Webview, lxapp.logic_enabled()),
+                }
+            } else {
+                let config = lxapp.config();
+                (config.renderer, config.logic_entry().is_some())
+            };
         PageState {
             renderer,
             event: None,
@@ -1591,16 +1601,23 @@ impl PageInstance {
                 .is_ok_and(|state| state.dev_hold_first_state)
     }
 
-    /// Hand the View the largest text scale this page allows: the lxapp's, or the page's when lower.
+    /// Hand the View the largest text scale this page allows: the owner's, or the page's when lower.
     pub(crate) fn push_text_scale_limit(&self) {
-        let app = self.owning_lxapp().config().max_text_scale();
+        let owner_max = if let Some(plugin_id) = self.plugin_id() {
+            self.owning_lxapp()
+                .locked_plugin(&plugin_id)
+                .map(|locked| locked.manifest.max_text_scale())
+                .unwrap_or_else(|| self.owning_lxapp().config().max_text_scale())
+        } else {
+            self.owning_lxapp().config().max_text_scale()
+        };
         let page = self
             .inner
             .state
             .lock()
             .ok()
             .and_then(|state| state.max_text_scale);
-        let max = page.map_or(app, |page| page.min(app));
+        let max = page.map_or(owner_max, |page| page.min(owner_max));
         self.push_view_environment(PageViewEnvironment::TextScaleLimit { max });
     }
 
@@ -1654,7 +1671,9 @@ impl PageInstance {
     /// the document loaded found no bridge to deliver to.
     pub(crate) fn push_display_language(&self) {
         let (language, revision) = crate::lxapp::view_display_language_snapshot();
-        let content = self.owning_lxapp().content_language(&language);
+        let content = self
+            .owning_lxapp()
+            .page_content_language(&self.path(), &language);
         self.push_view_environment(PageViewEnvironment::DisplayLanguage {
             language,
             content,
@@ -2292,15 +2311,28 @@ impl PageInstance {
         self.owning_lxapp().read_gpu_module(&self.inner.path)
     }
 
-    /// The theme pack JSON the page renders with: its lxapp's, else the host's.
-    pub fn gpu_theme_pack(&self) -> Option<String> {
-        self.owning_lxapp().theme_pack()
+    /// The `lxPluginId` owning this page when it is an internal `lxplugin/<id>/...` page.
+    pub fn plugin_id(&self) -> Option<String> {
+        plugin::parse_plugin_page_path(&self.inner.path).map(|(id, _)| id)
     }
 
-    /// Returns a reader for this lxapp's shared View chunks (`_view/<id>.js`, `_view/<id>/<lang>.js`).
+    /// The theme pack JSON the page renders with: its plugin's (if any), else its lxapp's, else the host's.
+    pub fn gpu_theme_pack(&self) -> Option<String> {
+        match self.plugin_id() {
+            Some(plugin_id) => self.owning_lxapp().read_plugin_theme_pack(&plugin_id),
+            None => self.owning_lxapp().theme_pack(),
+        }
+    }
+
+    /// Returns a reader for this page's shared View chunks (`_view/<id>.js`, `_view/<id>/<lang>.js`).
     pub fn gpu_chunk_reader(&self) -> GpuChunkReader {
         let app = self.owning_lxapp();
-        std::sync::Arc::new(move |path| app.read_gpu_chunk(path))
+        match self.plugin_id() {
+            Some(plugin_id) => {
+                std::sync::Arc::new(move |path| app.read_plugin_gpu_chunk(&plugin_id, path))
+            }
+            None => std::sync::Arc::new(move |path| app.read_gpu_chunk(path)),
+        }
     }
 
     /// Resolve package or managed image bytes on the host's resource worker.
@@ -2310,7 +2342,12 @@ impl PageInstance {
                 "page does not use the GPU renderer",
             ));
         }
-        self.owning_lxapp().read_gpu_image(source)
+        match self.plugin_id() {
+            Some(plugin_id) => self
+                .owning_lxapp()
+                .read_plugin_gpu_image(&plugin_id, source),
+            None => self.owning_lxapp().read_gpu_image(source),
+        }
     }
 
     /// Resolve image resources off the UI thread; remote ones go through the host HTTP store.
@@ -2397,7 +2434,10 @@ impl PageInstance {
                 "VIDEO_UNSUPPORTED: adaptive streams play from http(s) URLs; for packaged files give <video sources> labelled mp4s",
             ));
         }
-        let path = app.resolve_accessible_path(source)?;
+        let path = match self.plugin_id() {
+            Some(plugin_id) => app.resolve_plugin_accessible_path(&plugin_id, source)?,
+            None => app.resolve_accessible_path(source)?,
+        };
         if !path.is_file() {
             return Err(lingxia_error::Error::not_found(format!(
                 "VIDEO_NOT_FOUND: {source}"
@@ -2411,7 +2451,14 @@ impl PageInstance {
     }
 
     pub fn logic_enabled(&self) -> bool {
-        self.owning_lxapp().logic_enabled()
+        let app = self.owning_lxapp();
+        if let Some(plugin_id) = self.plugin_id() {
+            return app.logic_enabled()
+                && app
+                    .locked_plugin(&plugin_id)
+                    .is_some_and(|locked| locked.manifest.logic_entry().is_some());
+        }
+        app.logic_enabled()
     }
 
     /// Returns the appid of this page
@@ -2421,11 +2468,11 @@ impl PageInstance {
 
     /// Returns the base URL used when loading this page's HTML.
     pub fn base_url(&self) -> String {
-        if let Some((plugin_name, page_path)) = plugin::parse_plugin_page_path(&self.path()) {
+        if let Some((plugin_id, page_path)) = plugin::parse_plugin_page_path(&self.path()) {
             if page_path.is_empty() {
-                return format!("lx://plugin/{}", plugin_name);
+                return format!("lx://lxplugin/{}", plugin_id);
             }
-            return format!("lx://plugin/{}/{}", plugin_name, page_path);
+            return format!("lx://lxplugin/{}/{}", plugin_id, page_path);
         }
         format!("lx://lxapp/{}/{}", self.appid(), self.path())
     }

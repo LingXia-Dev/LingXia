@@ -7,6 +7,16 @@ export type { LxMockOverrides } from "@lingxia/types/testing";
 /** Replaces the `lx` that Logic modules imported from `@lingxia/logic` see, in a Node test. */
 export declare function setLx(value: Lx | undefined): void;
 
+/** Installs or removes (`null`) a mock handler map returned by `requirePlugin(alias)` in Node tests. */
+export declare function setPluginMock(
+  alias: string,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  handlers: Record<string, (...args: any[]) => unknown> | null | undefined,
+): void;
+
+/** Clears all plugin mocks installed via `setPluginMock` in Node tests. */
+export declare function clearPluginMocks(): void;
+
 type Declared<D> = D extends { readonly __lxPage: infer P } ? P : never;
 type ParamsOf<D> = Declared<D> extends { readonly params: infer P } ? P : never;
 type ActionsOf<D> = Declared<D> extends { readonly actions: infer A } ? A : never;
@@ -24,6 +34,12 @@ export interface MountOptions<Params> {
    * at the same time share one `lx`: a second with a different one throws.
    */
   lx?: Lx;
+  /**
+   * Mocked `requirePlugin(alias)` implementations visible while this page is mounted; removed on
+   * `unmount`.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  plugins?: Record<string, Record<string, (...args: any[]) => unknown>>;
   /**
    * The page name `page.name` reports.
    * @default 'page'

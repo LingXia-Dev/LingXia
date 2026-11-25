@@ -286,6 +286,12 @@ fn format_log_message(message: &LogMessage) -> String {
         prefix.push(':');
         prefix.push_str(appid);
     }
+    if let Some(plugin) = message.plugin.as_deref()
+        && !plugin.is_empty()
+    {
+        prefix.push_str(":plugin=");
+        prefix.push_str(plugin);
+    }
     if let Some(path) = message.path.as_deref()
         && !path.is_empty()
     {

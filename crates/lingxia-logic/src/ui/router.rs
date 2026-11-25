@@ -154,6 +154,10 @@ fn page_url(
     append_query(path, params)
 }
 
+pub(crate) fn append_query_js(path: String, query: Option<&JSObject>) -> JSResult<String> {
+    append_query(path, query).map_err(js_error)
+}
+
 fn append_query(path: String, query: Option<&JSObject>) -> Result<String, lingxia_error::Error> {
     let Some(query) = query else {
         return Ok(path);
@@ -193,6 +197,17 @@ fn current_page_path(lxapp: &LxApp) -> Result<String, lingxia_error::Error> {
     lxapp
         .peek_current_page_path()
         .ok_or_else(|| lingxia_error::Error::internal("No current page found".to_string()))
+}
+
+pub(crate) async fn navigate_on_stack(
+    lxapp: Arc<LxApp>,
+    target_url: String,
+    nav_type: NavigationType,
+    wait_ready: bool,
+) -> JSResult<()> {
+    navigate_with_url(lxapp, target_url, nav_type, wait_ready)
+        .await
+        .map_err(js_error)
 }
 
 async fn navigate_with_url(
@@ -316,6 +331,41 @@ fn enqueue(ctx: &JSContext, lxapp: &LxApp, key: &str) -> JSResult<Queued> {
     }
 }
 
+static UNIQUE_NAV_OPS: AtomicU64 = AtomicU64::new(1);
+
+pub(crate) fn admit_unique(key_prefix: &str, lxapp: &LxApp) -> JSResult<NavTicket> {
+    let seq = UNIQUE_NAV_OPS.fetch_add(1, Ordering::Relaxed);
+    match lxapp.nav_queue.admit(&format!("unique:{key_prefix}:{seq}")) {
+        Admission::Run(ticket) => Ok(ticket),
+        Admission::Join(_) => Err(js_internal_error("unique nav ticket unexpectedly joined")),
+        Admission::Full => Err(rong::HostError::new(
+            rong::error::E_INVALID_STATE,
+            format!(
+                "{} navigations are already waiting; this one was dropped",
+                lxapp::nav_queue::MAX_WAITING
+            ),
+        )
+        .into()),
+    }
+}
+
+pub(crate) fn queued_unique<Fut>(
+    ctx: &JSContext,
+    key_prefix: &str,
+    operation: impl FnOnce() -> Fut + 'static,
+) -> JSResult<JSObject>
+where
+    Fut: Future<Output = JSResult<()>> + 'static,
+{
+    let lxapp = LxApp::from_ctx(ctx)?;
+    let mut ticket = admit_unique(key_prefix, &lxapp)?;
+    Ok(Promise::from_future(ctx, None, async move {
+        ticket.turn().await;
+        operation().await
+    })?
+    .into_object())
+}
+
 /// Run `operation` at its turn in the stack's queue and return its promise.
 fn queued<Fut>(
     ctx: &JSContext,
@@ -406,6 +456,11 @@ fn push(
             return Err(canceled_open_error());
         }
         let opened = async {
+            if queue {
+                let _ = lxapp
+                    .cancel_active_plugin_flow_for_host_nav()
+                    .map_err(js_error)?;
+            }
             // Refused before resolving the target: a refused push must not touch the
             // query or opener of a page already on the stack.
             lxapp
@@ -527,6 +582,9 @@ fn describe_error(error: &JSValue) -> String {
 /// result it is owed; replacing a page with its own route reloads it.
 async fn replace(ctx: &JSContext, name: String, params: Option<JSObject>) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    let _ = lxapp
+        .cancel_active_plugin_flow_for_host_nav()
+        .map_err(js_error)?;
     let target_url = configured_page_url(&lxapp, &name, params.as_ref())?;
     if is_tabbar_page_url(&lxapp, &target_url) {
         return Err(js_error_from_business_code_with_detail(
@@ -552,6 +610,9 @@ async fn replace(ctx: &JSContext, name: String, params: Option<JSObject>) -> JSR
 
 async fn switch_tab(ctx: &JSContext, name: String, params: Option<JSObject>) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    let _ = lxapp
+        .cancel_active_plugin_flow_for_host_nav()
+        .map_err(js_error)?;
     let target_url = tab_url(&lxapp, &name, params.as_ref())?;
     lxapp.get_or_create_page(&target_url).mark_entering();
     let page_svc = lxapp.get_or_create_page_in_ctx(ctx, &target_url).await?;
@@ -624,6 +685,9 @@ async fn go_reuse(
     replace_current: bool,
 ) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    let _ = lxapp
+        .cancel_active_plugin_flow_for_host_nav()
+        .map_err(js_error)?;
     let target_url = configured_page_url(&lxapp, &name, params.as_ref())?;
     if lxapp.reuse_page(&target_url).map_err(js_error)? {
         return wait_current_ready(&lxapp).await;
@@ -635,6 +699,10 @@ async fn go_reuse(
     let opened = handle.get::<_, Promise>("opened")?;
     let _: JSValue = opened.into_future().await?;
     Ok(())
+}
+
+pub(crate) async fn wait_top_ready(lxapp: &LxApp) -> JSResult<()> {
+    wait_current_ready(lxapp).await
 }
 
 async fn wait_current_ready(lxapp: &LxApp) -> JSResult<()> {
@@ -666,6 +734,9 @@ fn back(ctx: JSContext, n: Optional<f64>) -> JSResult<JSObject> {
 /// `back(n)` at its turn: the stack it pops is the one left by the operations before it.
 async fn back_now(ctx: &JSContext, n: f64) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
+    let _ = lxapp
+        .cancel_active_plugin_flow_for_host_nav()
+        .map_err(js_error)?;
     let depth = lxapp.get_page_stack().len().saturating_sub(1);
     let delta = (n as usize).min(depth);
     if delta == 0 {
@@ -764,6 +835,363 @@ fn nav_namespace(ctx: &JSContext) -> JSResult<JSObject> {
         "leaveApp",
         JSFunc::new(ctx, navigator::navigate_back_app)?.name("leaveApp")?,
     )?;
+    Ok(namespace)
+}
+
+fn plugin_page_url(
+    lxapp: &LxApp,
+    plugin_id: &str,
+    name: &str,
+    params: Option<&JSObject>,
+) -> JSResult<String> {
+    let rel = lxapp
+        .find_plugin_page_path_by_name(plugin_id, name)
+        .or_else(|| lxapp.find_plugin_page_path(plugin_id, name))
+        .ok_or_else(|| {
+            js_error(lingxia_error::Error::not_found(format!(
+                "plugin '{plugin_id}' page '{name}'"
+            )))
+        })?;
+    let base = lxapp::build_plugin_page_path(plugin_id, &rel);
+    let url = append_query(base, params).map_err(js_error)?;
+    ensure_page_exists_js(lxapp, &url)?;
+    Ok(url)
+}
+
+fn plugin_nav_target(value: &JSValue) -> Result<(String, Option<JSObject>), lingxia_error::Error> {
+    let Some(object) = value.clone().into_object() else {
+        return Err(invalid("a plugin nav target is { page, params? }"));
+    };
+    for key in object
+        .keys_as::<String>()
+        .map_err(|e| invalid(e.to_string()))?
+    {
+        if key != "page" && key != "params" {
+            return Err(invalid(format!(
+                "plugin lx.nav.go only supports {{ page, params? }}, got '{key}'"
+            )));
+        }
+    }
+    let input = value
+        .clone()
+        .to_rust::<NavTargetInput>()
+        .map_err(|e| invalid(e.to_string()))?;
+    let Some(page) = input
+        .page
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+    else {
+        return Err(invalid(
+            "plugin lx.nav.go target requires a non-empty 'page'",
+        ));
+    };
+    Ok((page, input.params))
+}
+
+fn plugin_push(
+    ctx: &JSContext,
+    plugin_id: String,
+    name: String,
+    params: Option<JSObject>,
+    queue: bool,
+) -> JSResult<JSObject> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    let appid = lxapp.appid.clone();
+    let target_url = plugin_page_url(&lxapp, &plugin_id, &name, params.as_ref())?;
+    let mut turn = if queue {
+        match enqueue(
+            ctx,
+            &lxapp,
+            &format!("plugin-push:{plugin_id}:{target_url}"),
+        )? {
+            Queued::Joined(handle) => return Ok(handle),
+            Queued::Run(turn) => Some(turn),
+        }
+    } else {
+        None
+    };
+    let published = turn
+        .as_ref()
+        .map(|turn| (turn.joins.clone(), turn.ticket.id(), turn.started.clone()));
+
+    let (handle, page_port) = message_port::pair(ctx)?;
+    let pushed: Rc<RefCell<Option<PageSvc>>> = Rc::default();
+    let gate = Rc::new(OpenGate::new());
+    let (result_tx, result_rx) = oneshot::channel::<JSResult<JSObject>>();
+
+    let open_ctx = ctx.clone();
+    let open_slot = pushed.clone();
+    let open_gate = gate.clone();
+    let flow_plugin_id = plugin_id.clone();
+    let opened = Promise::from_future(ctx, None, async move {
+        if let Some(turn) = turn.as_mut() {
+            turn.wait().await;
+        }
+        if open_gate.canceled() {
+            open_gate.settle(false);
+            let _ = result_tx.send(canceled_result(&open_ctx));
+            return Err(canceled_open_error());
+        }
+        let opened = async {
+            lxapp
+                .plugin_flow_base_index(&flow_plugin_id)
+                .map_err(js_error)?;
+            lxapp
+                .validate_navigation_entry(&target_url, NavigationType::Forward)
+                .map_err(js_error)?;
+            let page_svc = lxapp
+                .create_page_for_entry_in_ctx(&open_ctx, &target_url)
+                .await
+                .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
+            page_svc.bind_opener(page_port)?;
+            let result = page_svc.bind_result()?;
+            *open_slot.borrow_mut() = Some(page_svc.clone());
+            navigate_with_url(lxapp.clone(), target_url, NavigationType::Forward, true)
+                .await
+                .map_err(js_error)?;
+            Ok::<_, rong::RongJSError>((page_svc, result))
+        }
+        .await;
+        match opened {
+            Ok((page_svc, result)) if open_gate.canceled() => {
+                let _ = result_tx.send(Ok(result));
+                let _ = page_svc.leave_page();
+                open_gate.settle(false);
+                Err(canceled_open_error())
+            }
+            Ok((_, result)) => {
+                let _ = result_tx.send(Ok(result));
+                open_gate.settle(true);
+                Ok(())
+            }
+            Err(error) => {
+                let _ = result_tx.send(Err(error.clone()));
+                open_gate.settle(false);
+                Err(error)
+            }
+        }
+    })?;
+    let result = Promise::from_future(ctx, None, async move {
+        match result_rx.await {
+            Ok(result) => result,
+            Err(_) => Err(js_internal_error("the page was never opened")),
+        }
+    })?;
+
+    let close = JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<JSObject> {
+        let open = pushed.borrow().clone();
+        if let Some(page_svc) = open {
+            let key = format!("close:{}", page_svc.get_page().instance_id_string());
+            return queued(&ctx, &key, move || async move {
+                page_svc.leave_page().map_err(js_error)
+            });
+        }
+        gate.cancel();
+        let ended = gate.wait();
+        Ok(Promise::from_future(&ctx, None, async move {
+            let _ = ended.await;
+            Ok(())
+        })?
+        .into_object())
+    })?
+    .name("close")?;
+
+    handle.set("opened", opened)?;
+    handle.set("result", result)?;
+    handle.set("close", close)?;
+    let log_plugin = plugin_id;
+    report_failed_open(ctx, &handle, move |reason| {
+        lxapp::error!("plugin lx.nav.go({{ page: '{name}' }}) did not open: {reason}")
+            .with_appid(appid.clone())
+            .with_plugin(log_plugin.clone());
+    })?;
+    if let Some((joins, id, started)) = published {
+        Turn::publish(joins, id, &started, &handle);
+    }
+    Ok(handle)
+}
+
+async fn plugin_replace(
+    ctx: &JSContext,
+    plugin_id: String,
+    name: String,
+    params: Option<JSObject>,
+) -> JSResult<()> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    lxapp.plugin_flow_base_index(&plugin_id).map_err(js_error)?;
+    let target_url = plugin_page_url(&lxapp, &plugin_id, &name, params.as_ref())?;
+    let current = lxapp.current_page_svc_in_ctx(ctx).await?;
+    let to_self = current_page_path(&lxapp)
+        .ok()
+        .is_some_and(|path| lxapp.resolve_entry_path(&target_url) == path);
+    if !to_self {
+        let page_svc = lxapp
+            .create_page_for_entry_in_ctx(ctx, &target_url)
+            .await
+            .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
+        current.hand_over_opener(&page_svc)?;
+    }
+    navigate_with_url(lxapp.clone(), target_url, NavigationType::Replace, false)
+        .await
+        .map_err(js_error)
+}
+
+async fn plugin_go_reuse(
+    ctx: &JSContext,
+    plugin_id: String,
+    name: String,
+    params: Option<JSObject>,
+    replace_current: bool,
+) -> JSResult<()> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    lxapp.plugin_flow_base_index(&plugin_id).map_err(js_error)?;
+    let target_url = plugin_page_url(&lxapp, &plugin_id, &name, params.as_ref())?;
+    if lxapp
+        .reuse_plugin_page(&plugin_id, &target_url)
+        .map_err(js_error)?
+    {
+        return wait_current_ready(&lxapp).await;
+    }
+    if replace_current {
+        return plugin_replace(ctx, plugin_id, name, params).await;
+    }
+    let handle = plugin_push(ctx, plugin_id, name, params, false)?;
+    let opened = handle.get::<_, Promise>("opened")?;
+    let _: JSValue = opened.into_future().await?;
+    Ok(())
+}
+
+async fn plugin_back_now(ctx: &JSContext, plugin_id: String, n: f64) -> JSResult<()> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    let base = lxapp.plugin_flow_base_index(&plugin_id).map_err(js_error)?;
+    let stack_len = lxapp.get_page_stack().len();
+    // Clamp so plugin `back(n)` stops at the plugin flow's entry page and never pops host pages.
+    let max_plugin_back = stack_len.saturating_sub(base).saturating_sub(1);
+    let delta = (n as usize).min(max_plugin_back);
+    if delta == 0 {
+        return Ok(());
+    }
+    let current_path = current_page_path(&lxapp).map_err(js_error)?;
+    let page = lxapp
+        .get_page(&current_path)
+        .ok_or_else(|| js_error(lingxia_error::Error::internal("Current page not found")))?;
+    page.navigate_back(delta as u32).map_err(js_error)?;
+    wait_current_ready(&lxapp).await
+}
+
+pub(crate) fn plugin_nav_namespace(
+    ctx: &JSContext,
+    scope: &lxapp::lx::LxPluginScope,
+) -> JSResult<JSObject> {
+    let namespace = JSObject::new(ctx);
+    let plugin_id = scope.plugin_id().to_string();
+
+    let go_plugin_id = plugin_id.clone();
+    let go = JSFunc::new(
+        ctx,
+        move |ctx: JSContext,
+              target: JSValue,
+              options: Optional<GoOptions>|
+              -> JSResult<JSObject> {
+            let (name, params) = plugin_nav_target(&target).map_err(js_error)?;
+            let (replace_current, reuse) = options.0.map_or((false, false), |opts| {
+                (opts.replace == Some(true), opts.reuse == Some(true))
+            });
+            let lxapp = LxApp::from_ctx(&ctx)?;
+            let pid = go_plugin_id.clone();
+            if reuse {
+                let url = plugin_page_url(&lxapp, &pid, &name, params.as_ref())?;
+                let key = format!("plugin-reuse:{pid}:{replace_current}:{url}");
+                let task_ctx = ctx.clone();
+                return queued(&ctx, &key, move || async move {
+                    plugin_go_reuse(&task_ctx, pid, name, params, replace_current).await
+                });
+            }
+            if !replace_current {
+                return plugin_push(&ctx, pid, name, params, true);
+            }
+            let url = plugin_page_url(&lxapp, &pid, &name, params.as_ref())?;
+            let key = format!("plugin-replace:{pid}:{url}");
+            let task_ctx = ctx.clone();
+            queued(&ctx, &key, move || async move {
+                plugin_replace(&task_ctx, pid, name, params).await
+            })
+        },
+    )?
+    .name("go")?;
+
+    let back_plugin_id = plugin_id.clone();
+    let back = JSFunc::new(
+        ctx,
+        move |ctx: JSContext, n: Optional<f64>| -> JSResult<JSObject> {
+            let n = n.0.unwrap_or(1.0);
+            if !(n.is_finite() && n >= 1.0 && n.fract() == 0.0) {
+                return Err(js_invalid(
+                    "back(n) takes a whole number of pages, at least 1",
+                ));
+            }
+            let pid = back_plugin_id.clone();
+            let task_ctx = ctx.clone();
+            queued(
+                &ctx,
+                &format!("plugin-back:{pid}:{n}"),
+                move || async move { plugin_back_now(&task_ctx, pid, n).await },
+            )
+        },
+    )?
+    .name("back")?;
+
+    let get_plugin_id = plugin_id.clone();
+    let current_get = JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<JSValue> {
+        let (_, current) = LxApp::from_ctx(&ctx)?.plugin_nav_current(&get_plugin_id);
+        current.to_string().as_str().json_to_js_value(&ctx)
+    })?
+    .name("get")?;
+
+    let watch_plugin_id = plugin_id;
+    let current_watch = JSFunc::new(
+        ctx,
+        move |ctx: JSContext, callback: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+            let pid = watch_plugin_id.clone();
+            let event_name = format!("{}::{pid}", lxapp::NAV_CURRENT_CHANGE_EVENT);
+            let sub_ctx = ctx.clone();
+            lxapp::lx::subscribe(&sub_ctx, options.0, move || {
+                let last_revision = Rc::new(Cell::new(0u64));
+                let event_revision = last_revision.clone();
+                let event_callback = callback.clone();
+                let handler = JSFunc::new(&ctx, move |event: CurrentEvent| {
+                    if event.revision <= event_revision.get() {
+                        return;
+                    }
+                    event_revision.set(event.revision);
+                    let _ = event_callback.call::<_, ()>(None, (event.current,));
+                })?;
+                let token = lxapp::register_app_handler(&ctx, &event_name, handler)?;
+                let (revision, current) = LxApp::from_ctx(&ctx)?.plugin_nav_current(&pid);
+                if revision >= last_revision.get() {
+                    last_revision.set(revision);
+                    let value = current.to_string().as_str().json_to_js_value(&ctx)?;
+                    let _ = callback.call::<_, ()>(None, (value,));
+                }
+                let off_ctx = ctx.clone();
+                let unsubscribed = Cell::new(false);
+                JSFunc::new(&ctx, move || {
+                    if !unsubscribed.replace(true) {
+                        lxapp::unregister_app_handler_token(&off_ctx, &event_name, token);
+                    }
+                })
+            })
+        },
+    )?
+    .name("watch")?;
+
+    let current = JSObject::new(ctx);
+    current.set("get", current_get)?;
+    current.set("watch", current_watch)?;
+
+    namespace.set("go", go)?;
+    namespace.set("back", back)?;
+    namespace.set("current", current)?;
     Ok(namespace)
 }
 

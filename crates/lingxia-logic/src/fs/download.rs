@@ -95,6 +95,7 @@ enum RequestedStop {
 #[derive(Clone)]
 struct DownloadTaskConfig {
     lxapp: Arc<LxApp>,
+    plugin_id: Option<String>,
     authority: DownloadTaskAuthority,
     task_id: String,
     app_data_dir: PathBuf,
@@ -389,19 +390,22 @@ fn progress_value(
     None
 }
 
-fn path_to_result_string(lxapp: &LxApp, path: &Path) -> String {
-    lxapp
-        .to_uri(path)
-        .map(|value| value.into_string())
+fn path_to_result_string(lxapp: &LxApp, plugin_id: Option<&str>, path: &Path) -> String {
+    let uri = match plugin_id {
+        Some(pid) => lxapp.to_plugin_uri(pid, path),
+        None => lxapp.to_uri(path),
+    };
+    uri.map(|value| value.into_string())
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
 fn to_js_download_result(
     ctx: &JSContext,
+    plugin_id: Option<&str>,
     result: &DownloadCompletion,
 ) -> JSResult<JSDownloadResult> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    let path = path_to_result_string(&lxapp, &result.path);
+    let path = path_to_result_string(&lxapp, plugin_id, &result.path);
     let storage = match result.path_kind {
         DownloadPathKind::Temp => "temp",
         DownloadPathKind::UserData => "userdata",
@@ -559,10 +563,19 @@ fn parse_download_options(
 
 fn resolve_output_path(
     lxapp: &LxApp,
+    plugin_id: Option<&str>,
     file_path: Option<&str>,
 ) -> JSResult<Option<(PathBuf, DownloadPathKind)>> {
     let Some(file_path) = file_path.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
+    };
+    let scoped_user_data = match plugin_id {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
+    let scoped_user_cache = match plugin_id {
+        Some(pid) => lxapp.plugin_user_cache_dir(pid),
+        None => lxapp.user_cache_dir.clone(),
     };
 
     if file_path.starts_with("lx://") {
@@ -573,18 +586,22 @@ fn resolve_output_path(
                 "network.download to must use lx://userdata or be omitted",
             ));
         }
-        let resolved = lxapp.resolve_accessible_path(file_path).map_err(js_error)?;
-        if resolved.starts_with(&lxapp.user_cache_dir) {
+        let resolved = match plugin_id {
+            Some(pid) => lxapp.resolve_plugin_accessible_path(pid, file_path),
+            None => lxapp.resolve_accessible_path(file_path),
+        }
+        .map_err(js_error)?;
+        if resolved.starts_with(&scoped_user_cache) {
             return Err(js_invalid_parameter_error(
                 "network.download to must use lx://userdata or be omitted",
             ));
         }
-        if !resolved.starts_with(&lxapp.user_data_dir) {
+        if !resolved.starts_with(&scoped_user_data) {
             return Err(js_invalid_parameter_error(
                 "network.download to must use lx://userdata or be omitted",
             ));
         }
-        if resolved == lxapp.user_data_dir {
+        if resolved == scoped_user_data {
             return Err(js_invalid_parameter_error(
                 "network.download to must reference a file under lx://userdata",
             ));
@@ -595,7 +612,7 @@ fn resolve_output_path(
     let relative = normalize_relative_path(file_path, "network.download", "to")?;
 
     Ok(Some((
-        lxapp.user_data_dir.join(relative),
+        scoped_user_data.join(relative),
         DownloadPathKind::UserData,
     )))
 }
@@ -1194,6 +1211,29 @@ fn download_file(
     url: JSValue,
     options: rong::function::Optional<JSValue>,
 ) -> JSResult<JSObject> {
+    download_file_scoped(ctx, None, url, options)
+}
+
+pub(super) fn plugin_download_func(
+    ctx: &JSContext,
+    scope: &::lxapp::lx::LxPluginScope,
+) -> JSResult<JSFunc> {
+    let plugin_id = scope.plugin_id().to_string();
+    JSFunc::new(
+        ctx,
+        move |ctx: JSContext, url: JSValue, options: rong::function::Optional<JSValue>| {
+            download_file_scoped(ctx, Some(plugin_id.clone()), url, options)
+        },
+    )?
+    .name("download")
+}
+
+fn download_file_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    url: JSValue,
+    options: rong::function::Optional<JSValue>,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let options = parse_download_options(&ctx, url, options.0)?;
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
@@ -1208,7 +1248,9 @@ fn download_file(
     let behavior = DownloadBehavior::default();
 
     let output_path = match options.destination {
-        DownloadDestination::App => resolve_output_path(&lxapp, options.file_path.as_deref())?,
+        DownloadDestination::App => {
+            resolve_output_path(&lxapp, plugin_id.as_deref(), options.file_path.as_deref())?
+        }
         DownloadDestination::Downloads => Some(resolve_downloads_output_path(
             &lxapp,
             options.file_path.as_deref(),
@@ -1222,8 +1264,12 @@ fn download_file(
             StorageQuotaError::DestinationExists,
         ));
     }
+    let scoped_user_data = match plugin_id.as_deref() {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
     if let Some((path, DownloadPathKind::UserData)) = output_path.as_ref() {
-        ensure_no_symlink_ancestors(&lxapp.user_data_dir, path)
+        ensure_no_symlink_ancestors(&scoped_user_data, path)
             .map_err(|reason| reason.to_js_error())?;
     }
     let reservation_key = reserve_output_path(output_path.as_ref())?;
@@ -1244,10 +1290,11 @@ fn download_file(
     let (tx, rx) = mpsc::channel::<DownloadIteratorMessage>(64);
     let (completion_tx, completion_rx) = oneshot::channel::<DownloadCompletionOutcome>();
     let promise_ctx = ctx.clone();
+    let promise_plugin_id = plugin_id.clone();
     let final_promise = match Promise::from_future(&ctx, None, async move {
         match completion_rx.await {
             Ok(DownloadCompletionOutcome::Success(result)) => {
-                to_js_download_result(&promise_ctx, &result)
+                to_js_download_result(&promise_ctx, promise_plugin_id.as_deref(), &result)
             }
             Ok(DownloadCompletionOutcome::Failed(error)) => Err(error.to_js_error()),
             Ok(DownloadCompletionOutcome::Canceled) => {
@@ -1268,6 +1315,7 @@ fn download_file(
         tx.clone(),
         DownloadTaskConfig {
             lxapp: lxapp.clone(),
+            plugin_id,
             authority,
             task_id: task_id.clone(),
             app_data_dir: lxapp.app_data_dir(),
@@ -1448,7 +1496,8 @@ async fn handle_download_message(
         DownloadIteratorMessage::Success(result) => {
             state_guard.status = DownloadTaskStatus::Succeeded;
             state_guard.terminal_seen = true;
-            let js_result = to_js_download_result(ctx, &result)?;
+            let js_result =
+                to_js_download_result(ctx, state_guard.config.plugin_id.as_deref(), &result)?;
             Ok(JSDownloadIteratorStep {
                 done: false,
                 value: Some(JSDownloadEvent {

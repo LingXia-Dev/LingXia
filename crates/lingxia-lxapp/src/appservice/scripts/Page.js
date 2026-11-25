@@ -18,13 +18,18 @@
   // unless it replaces: a replace reloads the page.
   Object.defineProperty(globalThis, "__lxNavForView", {
     value: async (target, svc) => {
-      if (target.back !== undefined) return lx.nav.back(target.back);
+      const pluginId = svc && svc._pluginId;
+      const scopedLx =
+        pluginId && globalThis.__LX_PLUGIN_SCOPES__ && globalThis.__LX_PLUGIN_SCOPES__[pluginId]
+          ? globalThis.__LX_PLUGIN_SCOPES__[pluginId]
+          : lx;
+      if (target.back !== undefined) return scopedLx.nav.back(target.back);
       const here = svc && svc.page;
       if (here && target.app === undefined && target.replace !== true && (target.tab !== undefined
         ? target.tab === here.name
         : target.page === here.name && isDeepEqual(target.params || {}, here.params || {}))) return;
       const { replace, ...to } = target;
-      const went = replace === true ? lx.nav.go(to, { replace: true }) : lx.nav.go(to);
+      const went = replace === true ? scopedLx.nav.go(to, { replace: true }) : scopedLx.nav.go(to);
       await (went && went.opened ? went.opened : went);
     },
     configurable: true,
@@ -754,6 +759,9 @@
       },
       enumerable: false,
     });
+    if (identity.pluginId) {
+      Object.defineProperty(svc, "_pluginId", { value: identity.pluginId, enumerable: false });
+    }
     return svc;
   }
 

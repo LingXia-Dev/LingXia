@@ -1,73 +1,178 @@
 use crate::error;
+use crate::lx::extension::{LxPluginScope, with_registered_extensions};
 use crate::lxapp::LxApp;
 use crate::plugin;
-use rong::{JSContext, JSFunc, JSResult, Source, error::HostError};
+use lingxia_log::{LogBuilder, LogLevel, LogTag};
+use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, Source, error::HostError};
 
-pub(crate) async fn ensure_plugin_logic_loaded(ctx: &JSContext, plugin_name: &str) -> JSResult<()> {
-    let lxapp = LxApp::from_ctx(ctx)?;
+fn lxapp_err_to_js(err: lingxia_error::Error) -> rong::RongJSError {
+    let code_static: &'static str = match err.code() {
+        "6002" => "6002",
+        "E_INVALID_STATE" => rong::error::E_INVALID_STATE,
+        "E_PERMISSION_DENIED" => "E_PERMISSION_DENIED",
+        "E_NOT_FOUND" => rong::error::E_NOT_FOUND,
+        "E_INVALID_ARG" => rong::error::E_INVALID_ARG,
+        "E_NOT_SUPPORTED" => rong::error::E_NOT_SUPPORTED,
+        _ => rong::error::E_INTERNAL,
+    };
+    let mut host = HostError::new(code_static, err.message().to_string());
+    if let Some(reason) = err.reason() {
+        host = host.with_data(rong::error::ErrorData::Object(
+            [(
+                "reason".to_string(),
+                rong::error::ErrorData::String(reason.to_string()),
+            )]
+            .into_iter()
+            .collect(),
+        ));
+    } else if let Some(Value::String(s)) = err.data() {
+        host = host.with_data(rong::error::ErrorData::String(s.clone()));
+    }
+    host.into()
+}
 
-    let Some(plugin_cfg) = lxapp.config().plugins.get(plugin_name).cloned() else {
-        error!("Plugin not configured: {}", plugin_name).with_appid(lxapp.appid.clone());
-        return Err(HostError::new(
-            rong::error::E_INTERNAL,
-            format!("Plugin not configured: {}", plugin_name),
-        )
-        .into());
+use serde_json::Value;
+
+fn build_plugin_console(
+    ctx: &JSContext,
+    host_appid: String,
+    plugin_id: String,
+) -> JSResult<JSObject> {
+    let format_fn: JSFunc = ctx.eval(Source::from_bytes(
+        r#"(function(...args) {
+            return args.map((v) => {
+                if (typeof v === "string") return v;
+                if (v instanceof Error) return v.stack || v.message || String(v);
+                try { return JSON.stringify(v); } catch (_) { return String(v); }
+            }).join(" ");
+        })"#,
+    ))?;
+
+    let make_level = |level: LogLevel, name: &'static str| -> JSResult<JSFunc> {
+        let appid = host_appid.clone();
+        let pid = plugin_id.clone();
+        let fmt = format_fn.clone();
+        let emit_raw = JSFunc::new(ctx, move |msg: String| {
+            LogBuilder::new(LogTag::LxAppServiceConsole, msg)
+                .with_level(level)
+                .with_appid(appid.clone())
+                .with_plugin(pid.clone());
+        })?;
+        let wrapper: JSFunc = ctx
+            .eval::<JSFunc>(Source::from_bytes(
+                "(function(fmt, emit) { return function(...args) { emit(fmt(...args)); }; })",
+            ))?
+            .call(None, (fmt, emit_raw))?;
+        wrapper.name(name)
     };
 
-    let mut logic_js_path = plugin::get_plugin_logic_js(&lxapp.runtime, plugin_name, &plugin_cfg);
-    if logic_js_path.is_none() {
-        // Plugin might not be installed yet; wait/trigger download so navigation doesn't fail.
-        match plugin::download_and_install(lxapp.runtime.clone(), plugin_name, &plugin_cfg).await {
-            Ok(_) => {
-                logic_js_path =
-                    plugin::get_plugin_logic_js(&lxapp.runtime, plugin_name, &plugin_cfg);
-            }
-            Err(e) => {
-                error!("Failed to download/install plugin {}: {}", plugin_name, e)
-                    .with_appid(lxapp.appid.clone());
-                return Err(HostError::new(
-                    rong::error::E_INTERNAL,
-                    format!("Failed to download/install plugin {}: {}", plugin_name, e),
-                )
-                .into());
-            }
-        }
+    let console_obj = JSObject::new(ctx);
+    console_obj.set("log", make_level(LogLevel::Info, "log")?)?;
+    console_obj.set("info", make_level(LogLevel::Info, "info")?)?;
+    console_obj.set("warn", make_level(LogLevel::Warn, "warn")?)?;
+    console_obj.set("error", make_level(LogLevel::Error, "error")?)?;
+    console_obj.set("debug", make_level(LogLevel::Debug, "debug")?)?;
+    Ok(console_obj)
+}
+
+fn get_or_create_plugin_lx(
+    ctx: &JSContext,
+    lxapp: &std::sync::Arc<LxApp>,
+    plugin_id: &str,
+) -> JSResult<JSObject> {
+    if let Some(existing) = super::runtime_ctx::get_plugin_lx_scope(ctx, plugin_id)? {
+        return Ok(existing);
     }
 
-    let Some(logic_js_path) = logic_js_path else {
-        return Err(HostError::new(
-            rong::error::E_INTERNAL,
-            format!("Plugin logic.js not found: {}", plugin_name),
-        )
-        .into());
+    let host_lx: JSObject = ctx.global().get("lx")?;
+    let create_proto: JSFunc = ctx.global().get::<_, JSObject>("Object")?.get("create")?;
+    let plugin_lx: JSObject = create_proto.call(None, (host_lx,))?;
+
+    let scope = LxPluginScope::new(lxapp.clone(), plugin_id.to_string());
+    let mut init_err: Option<rong::RongJSError> = None;
+    with_registered_extensions(lxapp.app_session_class(), |extensions| {
+        for ext in extensions {
+            if let Err(err) = ext.init_plugin_scope(ctx, &plugin_lx, &scope) {
+                init_err = Some(err);
+                break;
+            }
+        }
+    });
+    if let Some(err) = init_err {
+        return Err(err);
+    }
+
+    if let Ok(scopes) = ctx.global().get::<_, JSObject>("__LX_PLUGIN_SCOPES__") {
+        let _ = scopes.set(plugin_id, plugin_lx.clone());
+    }
+    super::runtime_ctx::set_plugin_lx_scope(ctx, plugin_id, plugin_lx.clone())?;
+    Ok(plugin_lx)
+}
+
+pub(crate) async fn ensure_plugin_logic_loaded_by_id(
+    ctx: &JSContext,
+    lxapp: &std::sync::Arc<LxApp>,
+    plugin_id: &str,
+    decl: &crate::lxapp::config::LxPlugin,
+) -> JSResult<()> {
+    let locked = plugin::ensure_plugin_installed_for_lxapp(lxapp, plugin_id, decl)
+        .await
+        .map_err(lxapp_err_to_js)?;
+
+    let plugin_lx = get_or_create_plugin_lx(ctx, lxapp, plugin_id)?;
+
+    let Some(logic_js_path) = locked.logic_js_path() else {
+        return Ok(());
     };
 
-    let should_load = match super::runtime_ctx::mark_plugin_loaded_if_new(ctx, plugin_name) {
-        Ok(v) => v,
-        Err(e) => {
-            error!("Plugin logic load check failed: {}", e).with_appid(lxapp.appid.clone());
-            return Err(HostError::new(
-                rong::error::E_INTERNAL,
-                format!("Plugin logic load check failed: {}", e),
-            )
-            .into());
-        }
-    };
+    let should_load = super::runtime_ctx::mark_plugin_loaded_if_new(ctx, plugin_id)?;
     if !should_load {
         return Ok(());
     }
 
     let load_result: JSResult<()> = async {
-        let js = Source::from_path(ctx, &logic_js_path).await?;
-        ctx.eval::<()>(js)?;
+        let raw_bytes = tokio::fs::read(&logic_js_path).await.map_err(|e| {
+            HostError::new(
+                rong::error::E_IO,
+                format!(
+                    "Failed to read plugin logic {}: {}",
+                    logic_js_path.display(),
+                    e
+                ),
+            )
+        })?;
+        let raw_code = String::from_utf8(raw_bytes).map_err(|e| {
+            HostError::new(
+                rong::error::E_INTERNAL,
+                format!(
+                    "Plugin logic {} is not UTF-8: {}",
+                    logic_js_path.display(),
+                    e
+                ),
+            )
+        })?;
+
+        // Keep the wrapper prefix on line 1 with no newline before `raw_code` so
+        // stack trace line numbers in the plugin's `logic.js` never shift (`lxplugin.md` §二).
+        let wrapped = format!("(function (lx, registerPlugin, console) {{{raw_code}\n}})");
+        let source = Source::from_bytes(wrapped.into_bytes())
+            .with_name(format!("lxplugin/{plugin_id}/logic.js"));
+        let wrapper_fn: JSFunc = ctx.eval(source)?;
+
+        let make_register: JSFunc = ctx.global().get("__LX_MAKE_PLUGIN_REGISTER__")?;
+        let register_fn: JSValue = make_register.call(None, (plugin_id.to_string(),))?;
+        let plugin_console = build_plugin_console(ctx, lxapp.appid.clone(), plugin_id.to_string())?;
+
+        wrapper_fn.call::<_, ()>(None, (plugin_lx, register_fn, plugin_console))?;
         Ok(())
     }
     .await;
 
     if let Err(e) = &load_result {
-        let _ = super::runtime_ctx::unmark_plugin_loaded(ctx, plugin_name);
-        error!("Failed to load plugin logic.js: {}", e).with_appid(lxapp.appid.clone());
+        let _ = super::runtime_ctx::unmark_plugin_loaded(ctx, plugin_id);
+        error!("Failed to load plugin logic.js: {}", e)
+            .with_appid(lxapp.appid.clone())
+            .with_plugin(plugin_id.to_string());
     }
 
     load_result
@@ -77,22 +182,43 @@ pub(crate) async fn ensure_plugin_logic_loaded_for_page_path(
     ctx: &JSContext,
     page_path: &str,
 ) -> JSResult<()> {
-    let Some((plugin_name, _)) = plugin::parse_plugin_page_path(page_path) else {
+    let Some((plugin_id, _)) = plugin::parse_plugin_page_path(page_path) else {
         return Ok(());
     };
-    ensure_plugin_logic_loaded(ctx, &plugin_name).await
+    let lxapp = LxApp::from_ctx(ctx)?;
+    let decl = lxapp
+        .config()
+        .plugins
+        .values()
+        .find(|d| d.lx_plugin_id == plugin_id)
+        .cloned()
+        .ok_or_else(|| {
+            lxapp_err_to_js(lingxia_error::Error::not_found(format!(
+                "Plugin not configured: {plugin_id}"
+            )))
+        })?;
+    ensure_plugin_logic_loaded_by_id(ctx, &lxapp, &plugin_id, &decl).await
 }
 
-async fn require_plugin(ctx: JSContext, plugin_name: String) -> JSResult<()> {
-    let name = plugin_name.trim();
+async fn require_plugin(ctx: JSContext, alias: String) -> JSResult<String> {
+    let name = alias.trim();
     if name.is_empty() {
         return Err(HostError::new(
-            rong::error::E_INTERNAL,
-            "requirePlugin: plugin name is empty",
+            rong::error::E_INVALID_ARG,
+            "requirePlugin: plugin alias must not be empty",
         )
         .into());
     }
-    ensure_plugin_logic_loaded(&ctx, name).await
+    let lxapp = LxApp::from_ctx(&ctx)?;
+    let Some(decl) = lxapp.plugin_declaration_by_alias(name) else {
+        error!("Plugin not configured: {}", name).with_appid(lxapp.appid.clone());
+        return Err(lxapp_err_to_js(lingxia_error::Error::not_found(format!(
+            "Plugin not configured: {name}"
+        ))));
+    };
+    let plugin_id = decl.lx_plugin_id.clone();
+    ensure_plugin_logic_loaded_by_id(&ctx, &lxapp, &plugin_id, &decl).await?;
+    Ok(plugin_id)
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {

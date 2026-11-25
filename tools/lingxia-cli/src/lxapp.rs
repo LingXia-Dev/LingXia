@@ -23,6 +23,7 @@ pub(crate) use framework::ProjectFramework;
 pub(crate) use framework::UI_MODULE_HEADER;
 pub(crate) use logic::{MocksBundle, build_mocks};
 pub(crate) use project::Project;
+pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;
 pub(crate) use view::{read_view_build_config, view_target_from_dir};
 
@@ -30,6 +31,16 @@ pub(crate) use view::{read_view_build_config, view_target_from_dir};
 pub(crate) fn generate_types(project: &Project) -> Result<()> {
     page_types::generate(project)?;
     native_client::generate(project)
+}
+
+pub(crate) fn check_plugin_api_compat(
+    cwd: &Path,
+    old_dts: &Path,
+    new_dts: &Path,
+) -> Result<Vec<String>> {
+    let tsc = typecheck::resolve_tsc(cwd)?;
+    let ts_dir = typecheck::supported_typescript(&tsc)?;
+    ts_worker::check_plugin_api_compat(cwd, ts_dir, old_dts, new_dts)
 }
 
 pub fn run(args: &[String]) -> Result<()> {

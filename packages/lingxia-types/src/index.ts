@@ -5,6 +5,7 @@
  */
 
 export * from './generated/logic.js';
+export * from './plugin.js';
 export type { Automation } from './automation/index.js';
 export type {
   MockAnswer,

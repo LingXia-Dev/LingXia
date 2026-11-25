@@ -573,6 +573,12 @@ impl PageSvc {
         params: Option<JSValue>,
         cancel_rx: &mut oneshot::Receiver<()>,
     ) -> Result<Payload, RpcError> {
+        if self.page.plugin_id().is_some() && name == "openPage" {
+            return Err(RpcError::new(
+                BRIDGE_METHOD_NOT_FOUND,
+                Some("surface.openPage is not available inside a plugin".to_string()),
+            ));
+        }
         let target_key = match name {
             "openPage" => "page",
             "openUrl" => "url",
@@ -2053,12 +2059,16 @@ impl PageSvc {
         let lxapp = LxApp::from_ctx(ctx)?;
         let definition_path =
             crate::resolve_page_path(&lxapp, path).unwrap_or_else(|| path.to_string());
-        let gpu = lxapp.config().renderer == crate::PageRenderer::Gpu;
+        let instance = page_instance_id.and_then(|id| lxapp.get_page_by_instance_id_str(id));
+        let gpu = instance.as_ref().map_or_else(
+            || lxapp.config().renderer == crate::PageRenderer::Gpu,
+            |page| page.renderer() == crate::PageRenderer::Gpu,
+        );
         // What `setup` reads before onLoad (`page.name`, `page.params`, `page.visible`), and
         // whether the host is a dev build.
-        let instance = page_instance_id.and_then(|id| lxapp.get_page_by_instance_id_str(id));
         let identity = serde_json::json!({
-            "name": lxapp.config().page_name_by_path(path),
+            "name": lxapp.page_or_plugin_name_by_path(path),
+            "pluginId": crate::plugin::parse_plugin_page_path(path).map(|(id, _)| id),
             "params": instance.as_ref().map(|page| page.automation_state().query),
             "visible": instance.as_ref().is_none_or(|page| page.opens_visible()),
             "dev": cfg!(feature = "dev-bundles"),

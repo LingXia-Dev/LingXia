@@ -808,11 +808,11 @@ fn publish_effective(update: &DisplayLanguageEffectiveUpdate) {
     for (appid, app) in apps {
         // WebView documents took the language from the broadcast above; this adds what the
         // lxapp narrows it to.
-        let content = app.content_language(update.effective.as_str());
         for page in app.live_page_instances() {
+            let content = app.page_content_language(&page.path(), update.effective.as_str());
             page.push_view_environment(crate::page::PageViewEnvironment::DisplayLanguage {
                 language: update.effective.to_string(),
-                content: content.clone(),
+                content,
                 revision: update.revision,
             });
         }

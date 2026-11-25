@@ -159,6 +159,16 @@ pub(super) fn rewrite_entry_script_path(mut html: String, page_id: &str) -> Stri
             html = html.replace(pattern, "src=\"./view.js\"");
         }
     }
+    // Plugin WebView builds set Vite `base` to `/<lxPluginId>/`, producing `src="/<lxPluginId>/pages/{page_id}/{page_id}.js"`.
+    let suffix = format!("/pages/{page_id}/{page_id}.js\"");
+    while let Some(end_idx) = html.find(&suffix) {
+        if let Some(src_start) = html[..end_idx].rfind("src=\"/") {
+            let replace_end = end_idx + suffix.len();
+            html.replace_range(src_start..replace_end, "src=\"./view.js\"");
+        } else {
+            break;
+        }
+    }
     html
 }
 

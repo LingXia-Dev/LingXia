@@ -33,7 +33,9 @@ const SHAPES: &str = "  export function render() { ... }        a GPU View page\
 /// A source manifest's renderer, read from its pages; a built one names it under `renderer`.
 /// No manifest, or no page with a View file, is WebView.
 pub(crate) fn lxapp_renderer(root: &Path) -> Result<Renderer> {
-    let Ok(text) = fs::read_to_string(root.join("lxapp.json")) else {
+    let Ok(text) = fs::read_to_string(root.join("lxapp.json"))
+        .or_else(|_| fs::read_to_string(root.join("lxplugin.json")))
+    else {
         return Ok(Renderer::Webview);
     };
     let manifest: Value = serde_json::from_str(&text)?;

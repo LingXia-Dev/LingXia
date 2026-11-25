@@ -1,5 +1,6 @@
-use crate::i18n::js_service_unavailable_error;
+use crate::i18n::{js_invalid_parameter_error, js_service_unavailable_error};
 use lxapp::LxApp;
+use lxapp::lx::LxPluginScope;
 use rong::function::Optional;
 use rong::{
     FromJSValue, IntoJSValue, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue,
@@ -8,12 +9,14 @@ use rong::{
 use rong_storage::{Storage as RongStorage, StorageOptions};
 
 const STORAGE_MAX_KEY_BYTES: u32 = 1024; // match module defaults
+const STORAGE_PLUGIN_KEY_OVERHEAD_BYTES: u32 = 256;
 const STORAGE_MAX_VALUE_BYTES: u32 = 5 * 1024 * 1024;
 const STORAGE_MAX_DATA_BYTES: u32 = 20 * 1024 * 1024;
+const PLUGIN_KEY_PREFIX: &str = "\0plugin:";
 
 fn storage_options() -> StorageOptions {
     StorageOptions {
-        max_key_size: Some(STORAGE_MAX_KEY_BYTES),
+        max_key_size: Some(STORAGE_MAX_KEY_BYTES + STORAGE_PLUGIN_KEY_OVERHEAD_BYTES),
         max_value_size: Some(STORAGE_MAX_VALUE_BYTES),
         max_data_size: Some(STORAGE_MAX_DATA_BYTES),
     }
@@ -61,11 +64,53 @@ fn native_method(ctx: &JSContext, name: &str) -> JSResult<(JSObject, JSFunc)> {
     Ok((native, method))
 }
 
-async fn storage_get(
+fn plugin_prefix(plugin_id: &str) -> String {
+    format!("{PLUGIN_KEY_PREFIX}{plugin_id}:")
+}
+
+fn scoped_key(plugin_id: Option<&str>, key: &str) -> JSResult<String> {
+    if key.contains('\0') {
+        return Err(js_invalid_parameter_error(
+            "storage key must not contain NUL bytes",
+        ));
+    }
+    if key.len() > STORAGE_MAX_KEY_BYTES as usize {
+        return Err(js_invalid_parameter_error(format!(
+            "storage key exceeds {} bytes",
+            STORAGE_MAX_KEY_BYTES
+        )));
+    }
+    match plugin_id {
+        Some(pid) => Ok(format!("{}{key}", plugin_prefix(pid))),
+        None => Ok(key.to_string()),
+    }
+}
+
+async fn raw_list(ctx: &JSContext, prefix: Option<&str>) -> JSResult<Vec<String>> {
+    let (native, list) = native_method(ctx, "list")?;
+    let pending: Promise = match prefix {
+        Some(prefix) => list.call(Some(native), (prefix.to_string(),))?,
+        None => list.call(Some(native), ())?,
+    };
+    let iterator: JSObject = pending.into_future().await?;
+    let next: JSFunc = iterator.get("next")?;
+    let mut keys = Vec::new();
+    loop {
+        let step: JSObject = next.call(Some(iterator.clone()), ())?;
+        if step.get::<_, bool>("done")? {
+            return Ok(keys);
+        }
+        keys.push(step.get::<_, String>("value")?);
+    }
+}
+
+async fn storage_get_scoped(
     ctx: JSContext,
+    plugin_id: Option<String>,
     key: String,
     options: Optional<JSObject>,
 ) -> JSResult<JSValue> {
+    let key = scoped_key(plugin_id.as_deref(), &key)?;
     let decode = match options.0 {
         Some(options) => options
             .get::<_, Option<JSFunc>>("decode")
@@ -81,73 +126,187 @@ async fn storage_get(
     }
 }
 
-async fn storage_set(ctx: JSContext, key: String, value: JSValue) -> JSResult<()> {
+async fn storage_set_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    key: String,
+    value: JSValue,
+) -> JSResult<()> {
+    let key = scoped_key(plugin_id.as_deref(), &key)?;
     let (native, set) = native_method(&ctx, "set")?;
     let pending: Promise = set.call(Some(native), (key, value))?;
     let _: JSValue = pending.into_future().await?;
     Ok(())
 }
 
-async fn storage_has(ctx: JSContext, key: String) -> JSResult<bool> {
+async fn storage_has_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    key: String,
+) -> JSResult<bool> {
+    let key = scoped_key(plugin_id.as_deref(), &key)?;
     let (native, has) = native_method(&ctx, "has")?;
     let pending: Promise = has.call(Some(native), (key,))?;
     pending.into_future().await
 }
 
-async fn storage_delete(ctx: JSContext, key: String) -> JSResult<()> {
+async fn storage_delete_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    key: String,
+) -> JSResult<()> {
+    let key = scoped_key(plugin_id.as_deref(), &key)?;
     let (native, delete) = native_method(&ctx, "delete")?;
     let pending: Promise = delete.call(Some(native), (key,))?;
     let _: JSValue = pending.into_future().await?;
     Ok(())
 }
 
-async fn storage_clear(ctx: JSContext) -> JSResult<()> {
-    let (native, clear) = native_method(&ctx, "clear")?;
-    let pending: Promise = clear.call(Some(native), ())?;
-    let _: JSValue = pending.into_future().await?;
-    Ok(())
-}
-
-/// The module resolves `list` to a JS iterator; `Storage.list` is an array.
-async fn storage_list(ctx: JSContext, prefix: Optional<String>) -> JSResult<Vec<String>> {
-    let (native, list) = native_method(&ctx, "list")?;
-    let pending: Promise = match prefix.0 {
-        Some(prefix) => list.call(Some(native), (prefix,))?,
-        None => list.call(Some(native), ())?,
-    };
-    let iterator: JSObject = pending.into_future().await?;
-    let next: JSFunc = iterator.get("next")?;
-    let mut keys = Vec::new();
-    loop {
-        let step: JSObject = next.call(Some(iterator.clone()), ())?;
-        if step.get::<_, bool>("done")? {
-            return Ok(keys);
+async fn storage_clear_scoped(ctx: JSContext, plugin_id: Option<String>) -> JSResult<()> {
+    match plugin_id {
+        None => {
+            let all_keys = raw_list(&ctx, None).await?;
+            if !all_keys.iter().any(|k| k.starts_with(PLUGIN_KEY_PREFIX)) {
+                let (native, clear) = native_method(&ctx, "clear")?;
+                let pending: Promise = clear.call(Some(native), ())?;
+                let _: JSValue = pending.into_future().await?;
+                return Ok(());
+            }
+            let (native, delete) = native_method(&ctx, "delete")?;
+            for key in all_keys {
+                if !key.starts_with(PLUGIN_KEY_PREFIX) {
+                    let pending: Promise = delete.call(Some(native.clone()), (key,))?;
+                    let _: JSValue = pending.into_future().await?;
+                }
+            }
+            Ok(())
         }
-        keys.push(step.get::<_, String>("value")?);
+        Some(pid) => {
+            let pfx = plugin_prefix(&pid);
+            let keys = raw_list(&ctx, Some(&pfx)).await?;
+            if keys.is_empty() {
+                return Ok(());
+            }
+            let (native, delete) = native_method(&ctx, "delete")?;
+            for key in keys {
+                let pending: Promise = delete.call(Some(native.clone()), (key,))?;
+                let _: JSValue = pending.into_future().await?;
+            }
+            Ok(())
+        }
     }
 }
 
-async fn storage_info(ctx: JSContext) -> JSResult<JSObject> {
+/// The module resolves `list` to a JS iterator; `Storage.list` is an array.
+async fn storage_list_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    prefix: Optional<String>,
+) -> JSResult<Vec<String>> {
+    if let Some(p) = prefix.0.as_deref()
+        && p.contains('\0')
+    {
+        return Err(js_invalid_parameter_error(
+            "storage prefix must not contain NUL bytes",
+        ));
+    }
+    match plugin_id {
+        None => {
+            let keys = raw_list(&ctx, prefix.0.as_deref()).await?;
+            Ok(keys
+                .into_iter()
+                .filter(|k| !k.starts_with(PLUGIN_KEY_PREFIX))
+                .collect())
+        }
+        Some(pid) => {
+            let pfx = plugin_prefix(&pid);
+            let full_prefix = match prefix.0 {
+                Some(p) => format!("{pfx}{p}"),
+                None => pfx.clone(),
+            };
+            let keys = raw_list(&ctx, Some(&full_prefix)).await?;
+            Ok(keys
+                .into_iter()
+                .filter_map(|k| k.strip_prefix(&pfx).map(str::to_string))
+                .collect())
+        }
+    }
+}
+
+async fn storage_info_scoped(ctx: JSContext, plugin_id: Option<String>) -> JSResult<JSObject> {
     let (native, info) = native_method(&ctx, "info")?;
     let pending: Promise = info.call(Some(native), ())?;
     let raw: JSObject = pending.into_future().await?;
+    let scoped_keys = storage_list_scoped(ctx.clone(), plugin_id, Optional(None)).await?;
     let out = JSObject::new(&ctx);
     out.set("usedBytes", raw.get::<_, f64>("currentSize")?)?;
     out.set("limitBytes", raw.get::<_, f64>("limitSize")?)?;
-    out.set("keys", raw.get::<_, f64>("keyCount")?)?;
+    out.set("keys", scoped_keys.len() as f64)?;
     Ok(out)
 }
 
-fn storage_namespace(ctx: &JSContext) -> JSResult<JSObject> {
+fn build_storage_namespace(ctx: &JSContext, plugin_id: Option<String>) -> JSResult<JSObject> {
     let object = JSObject::new(ctx);
-    object.set("get", JSFunc::new(ctx, storage_get)?.name("get")?)?;
-    object.set("set", JSFunc::new(ctx, storage_set)?.name("set")?)?;
-    object.set("has", JSFunc::new(ctx, storage_has)?.name("has")?)?;
-    object.set("delete", JSFunc::new(ctx, storage_delete)?.name("delete")?)?;
-    object.set("clear", JSFunc::new(ctx, storage_clear)?.name("clear")?)?;
-    object.set("list", JSFunc::new(ctx, storage_list)?.name("list")?)?;
-    object.set("info", JSFunc::new(ctx, storage_info)?.name("info")?)?;
+
+    let p = plugin_id.clone();
+    object.set(
+        "get",
+        JSFunc::new(ctx, move |ctx, key, options| {
+            storage_get_scoped(ctx, p.clone(), key, options)
+        })?
+        .name("get")?,
+    )?;
+    let p = plugin_id.clone();
+    object.set(
+        "set",
+        JSFunc::new(ctx, move |ctx, key, value| {
+            storage_set_scoped(ctx, p.clone(), key, value)
+        })?
+        .name("set")?,
+    )?;
+    let p = plugin_id.clone();
+    object.set(
+        "has",
+        JSFunc::new(ctx, move |ctx, key| storage_has_scoped(ctx, p.clone(), key))?.name("has")?,
+    )?;
+    let p = plugin_id.clone();
+    object.set(
+        "delete",
+        JSFunc::new(ctx, move |ctx, key| {
+            storage_delete_scoped(ctx, p.clone(), key)
+        })?
+        .name("delete")?,
+    )?;
+    let p = plugin_id.clone();
+    object.set(
+        "clear",
+        JSFunc::new(ctx, move |ctx| storage_clear_scoped(ctx, p.clone()))?.name("clear")?,
+    )?;
+    let p = plugin_id.clone();
+    object.set(
+        "list",
+        JSFunc::new(ctx, move |ctx, prefix| {
+            storage_list_scoped(ctx, p.clone(), prefix)
+        })?
+        .name("list")?,
+    )?;
+    let p = plugin_id;
+    object.set(
+        "info",
+        JSFunc::new(ctx, move |ctx| storage_info_scoped(ctx, p.clone()))?.name("info")?,
+    )?;
     Ok(object)
+}
+
+fn storage_namespace(ctx: &JSContext) -> JSResult<JSObject> {
+    build_storage_namespace(ctx, None)
+}
+
+pub(crate) fn plugin_storage_namespace(
+    ctx: &JSContext,
+    scope: &LxPluginScope,
+) -> JSResult<JSObject> {
+    build_storage_namespace(ctx, Some(scope.plugin_id().to_string()))
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
@@ -158,5 +317,34 @@ rong::js_api! {
     fn register_api(ctx) {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
         const storage: "Storage<LxStorageValues>" = storage_namespace(ctx)?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PLUGIN_KEY_PREFIX, STORAGE_MAX_KEY_BYTES, plugin_prefix, scoped_key};
+
+    #[test]
+    fn plugin_storage_keys_are_isolated_from_host_keys_and_forbid_nul_bytes() {
+        let host_key = scoped_key(None, "token").unwrap();
+        let plugin_a = scoped_key(Some("com.example.pay"), "token").unwrap();
+        let plugin_b = scoped_key(Some("com.example.auth"), "token").unwrap();
+
+        assert_eq!(host_key, "token");
+        assert!(!host_key.starts_with(PLUGIN_KEY_PREFIX));
+        assert!(plugin_a.starts_with(&plugin_prefix("com.example.pay")));
+        assert!(plugin_b.starts_with(&plugin_prefix("com.example.auth")));
+        assert_ne!(host_key, plugin_a);
+        assert_ne!(plugin_a, plugin_b);
+
+        // Neither host nor plugin may forge the NUL-prefixed namespace.
+        assert!(scoped_key(None, "\0plugin:com.example.pay:token").is_err());
+        assert!(scoped_key(Some("com.example.pay"), "bad\0key").is_err());
+
+        // Logical key length cap applies before adding the internal plugin prefix.
+        let max_logical = "k".repeat(STORAGE_MAX_KEY_BYTES as usize);
+        assert!(scoped_key(Some("com.example.pay"), &max_logical).is_ok());
+        let too_long = "k".repeat(STORAGE_MAX_KEY_BYTES as usize + 1);
+        assert!(scoped_key(Some("com.example.pay"), &too_long).is_err());
     }
 }

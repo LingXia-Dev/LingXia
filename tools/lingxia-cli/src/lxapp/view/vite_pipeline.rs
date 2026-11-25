@@ -627,8 +627,19 @@ fn write_vite_config_with_target(
             .collect::<BTreeMap<_, _>>(),
     )?;
 
+    let vite_base = match (&project.kind, project.plugin_id.as_deref()) {
+        (crate::lxapp::project::ProjectKind::LxPlugin, Some(plugin_id)) => {
+            format!("/{plugin_id}/")
+        }
+        _ => "/".to_string(),
+    };
+
     let config = VITE_CONFIG_TEMPLATE
         .replace("__PLUGIN_IMPORT__", plugin_import)
+        .replace(
+            "__VITE_BASE_JSON__",
+            &serde_json::to_string(&vite_base).unwrap_or_else(|_| "\"/\"".to_string()),
+        )
         .replace(
             "__PROJECT_ROOT_JSON__",
             &serde_json::to_string(&project.root.to_string_lossy())

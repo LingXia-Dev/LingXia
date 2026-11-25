@@ -85,6 +85,7 @@ type Persistence<T> = {
 };
 
 type StorageLx = { storage: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> } };
+declare const __lx_scope__: StorageLx | undefined;
 
 function persistence<T>(persist: StorePersist<T>, label: string): Persistence<T> {
   if (persist === null || typeof persist !== 'object') {
@@ -93,9 +94,10 @@ function persistence<T>(persist: StorePersist<T>, label: string): Persistence<T>
   if ('key' in persist) {
     if (typeof persist.key !== 'string' || persist.key === '') throw new TypeError(`${label}: persist.key is a storage key`);
     const key = persist.key;
-    // Read at each call: a module store is defined before a test swaps `lx`.
+    // Read at each call: a module store is defined before a test swaps `lx`, and inside an
+    // lxplugin bundle `__lx_scope__` binds the plugin's isolated `lx`.
     const storage = () => {
-      const store = (globalThis as { lx?: StorageLx }).lx?.storage;
+      const store = (typeof __lx_scope__ !== 'undefined' ? __lx_scope__ : (globalThis as { lx?: StorageLx }).lx)?.storage;
       if (!store) {
         throw new Error(`${label}: persist.key requires globalThis.lx.storage; install a mock with setLx(...) or pass { load, save }`);
       }

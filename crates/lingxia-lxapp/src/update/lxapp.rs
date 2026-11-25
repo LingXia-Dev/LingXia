@@ -207,6 +207,22 @@ impl UpdateManager {
         release_type: Channel,
         current_version: Option<String>,
     ) {
+        let plugin_lxapp = context_lxapp.clone();
+        let plugin_appid = target_appid.clone();
+        std::mem::drop(crate::executor::spawn(async move {
+            if plugin_lxapp.appid == plugin_appid
+                && plugin_lxapp.release_type == release_type
+                && crate::plugin::check_and_stage_declared_plugin_updates(&plugin_lxapp)
+                    .await
+                    .is_some()
+            {
+                emit_update_ready_event(
+                    &plugin_appid,
+                    release_type,
+                    &plugin_lxapp.current_version(),
+                );
+            }
+        }));
         lingxia_update::spawn_lxapp_background_update_check(
             BoundLxAppUpdateHost::new(
                 context_lxapp,

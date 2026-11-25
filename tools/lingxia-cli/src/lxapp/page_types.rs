@@ -16,7 +16,7 @@
 //!   tsconfig files extend.
 
 use crate::lxapp::framework::{is_gpu_page, page_base};
-use crate::lxapp::project::Project;
+use crate::lxapp::project::{Project, ProjectKind};
 use crate::lxapp::view::page_logic_path;
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
@@ -67,17 +67,28 @@ pub fn generate(project: &Project) -> Result<()> {
             view_types.insert(dir, types);
         }
     }
+    let plugin_types = if project.kind == ProjectKind::LxApp {
+        resolve_declared_plugin_types(&project.root)?
+    } else {
+        Vec::new()
+    };
     write_if_changed(
         &project
             .root
             .join(".lingxia/logic-types/pages.generated.d.ts"),
-        &render_types(&logic_pages),
+        &render_types_for(project.kind, &logic_pages, &plugin_types),
     )?;
     let gpu = !view_types.is_empty();
     write_view_types(&project.root.join(".lingxia/types"), &view_types)?;
     if gpu || extends_a_base(&project.root) {
-        write_if_changed(&project.root.join(LOGIC_BASE), &render_logic_base())?;
-        write_if_changed(&project.root.join(VIEW_BASE), &render_view_base())?;
+        write_if_changed(
+            &project.root.join(LOGIC_BASE),
+            &render_logic_base_for(project.kind),
+        )?;
+        write_if_changed(
+            &project.root.join(VIEW_BASE),
+            &render_view_base_for(project.kind),
+        )?;
         write_if_changed(&project.root.join(GEN_MARKER), HEADER)?;
     }
     if gpu {
@@ -102,10 +113,23 @@ fn json_header() -> String {
 /// The project's file makes Logic emit only declarations, so a View that references it reads its
 /// pages' types without their bodies: Logic globals (timers, `fetch`, `App`)
 /// never enter the View program.
+#[cfg(test)]
 fn render_logic_base() -> String {
-    json_header()
-        + r#"{
-  "compilerOptions": {
+    render_logic_base_for(ProjectKind::LxApp)
+}
+
+fn render_logic_base_for(kind: ProjectKind) -> String {
+    let entry_include = match kind {
+        ProjectKind::LxApp => "../lxapp.ts",
+        ProjectKind::LxPlugin => "../lxplugin.ts",
+    };
+    let out_exclude = match kind {
+        ProjectKind::LxApp => "../dist",
+        ProjectKind::LxPlugin => "../dist-plugin",
+    };
+    format!(
+        r#"{}{{
+  "compilerOptions": {{
     "target": "ES2020",
     "module": "ESNext",
     "moduleResolution": "bundler",
@@ -118,13 +142,13 @@ fn render_logic_base() -> String {
     "resolveJsonModule": true,
     "isolatedModules": true,
     "allowSyntheticDefaultImports": true,
-    "paths": {
+    "paths": {{
       "@lingxia/page-types/*": ["./types/*"],
       "@lingxia/native": ["./native.logic.ts"]
-    }
-  },
+    }}
+  }},
   "include": [
-    "../lxapp.ts",
+    "{entry_include}",
     "../lxapp.config.ts",
     "../pages/**/*.ts",
     "../shared/**/*.ts",
@@ -133,17 +157,28 @@ fn render_logic_base() -> String {
     "./logic-types/**/*.d.ts",
     "./native.logic.ts"
   ],
-  "exclude": ["../node_modules", "../dist", "../pages/**/entry.ts"]
-}
-"#
+  "exclude": ["../node_modules", "{out_exclude}", "../pages/**/entry.ts"]
+}}
+"#,
+        json_header()
+    )
 }
 
 /// The View has no DOM and no Logic globals; `rootDirs` lays `./$types` beside each page.
 /// `@lingxia/native` resolves so the native types in a page's Logic declarations stay typed.
+#[cfg(test)]
 fn render_view_base() -> String {
-    json_header()
-        + r#"{
-  "compilerOptions": {
+    render_view_base_for(ProjectKind::LxApp)
+}
+
+fn render_view_base_for(kind: ProjectKind) -> String {
+    let out_exclude = match kind {
+        ProjectKind::LxApp => "../dist",
+        ProjectKind::LxPlugin => "../dist-plugin",
+    };
+    format!(
+        r#"{}{{
+  "compilerOptions": {{
     "target": "ES2020",
     "module": "ESNext",
     "moduleResolution": "bundler",
@@ -156,14 +191,16 @@ fn render_view_base() -> String {
     "resolveJsonModule": true,
     "isolatedModules": true,
     "rootDirs": ["..", "./types"],
-    "paths": {
+    "paths": {{
       "@lingxia/native": ["./native.logic.ts"]
-    }
-  },
+    }}
+  }},
   "include": ["../pages/**/*.tsx", "../shared/**/*.tsx", "./types/**/*.d.ts", "./types/**/$types.ts"],
-  "exclude": ["../node_modules", "../dist"]
-}
-"#
+  "exclude": ["../node_modules", "{out_exclude}"]
+}}
+"#,
+        json_header()
+    )
 }
 
 /// A page that imports `./$types` pulls its Logic into the View program unless
@@ -382,7 +419,16 @@ fn render_names(page_names: &[String], tabs: &[String]) -> String {
     out
 }
 
+#[cfg(test)]
 fn render_types(pages: &[(String, String)]) -> String {
+    render_types_for(ProjectKind::LxApp, pages, &[])
+}
+
+fn render_types_for(
+    kind: ProjectKind,
+    pages: &[(String, String)],
+    plugins: &[(String, String)],
+) -> String {
     let mut out = String::from(HEADER);
     let entries: Vec<(String, String)> = pages
         .iter()
@@ -398,7 +444,118 @@ fn render_types(pages: &[(String, String)]) -> String {
         "LxAppPageTypes",
         entries.iter().map(|(name, ty)| (name, ty.as_str())),
     );
+    match kind {
+        ProjectKind::LxApp => {
+            render_interface(
+                &mut out,
+                "LxAppPlugins",
+                plugins.iter().map(|(alias, ty)| (alias, ty.as_str())),
+            );
+        }
+        ProjectKind::LxPlugin => {
+            out.push_str("\ninterface LxRuntimeScope {\n  readonly plugin: true;\n}\n");
+        }
+    }
     out
+}
+
+fn resolve_declared_plugin_types(project_root: &Path) -> Result<Vec<(String, String)>> {
+    let manifest_path = project_root.join("lxapp.json");
+    let Ok(content) = fs::read_to_string(&manifest_path) else {
+        return Ok(Vec::new());
+    };
+    let manifest: Value = serde_json::from_str(&content)
+        .with_context(|| format!("parse {}", manifest_path.display()))?;
+    let Some(plugins_map) = manifest.get("plugins").and_then(Value::as_object) else {
+        return Ok(Vec::new());
+    };
+    let local_overrides = crate::lxapp::load_local_plugin_overrides(project_root)?;
+    let logic_types_dir = project_root.join(".lingxia/logic-types");
+    let mut resolved = Vec::new();
+    for (alias, decl) in plugins_map {
+        let Some(plugin_id) = decl.get("lxPluginId").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(version_str) = decl.get("version").and_then(Value::as_str) else {
+            continue;
+        };
+        let target_module = if let Some(local_dir) = local_overrides.get(alias) {
+            let built_dts = local_dir.join("dist-plugin/api.d.ts");
+            let src_ts = local_dir.join("lxplugin.ts");
+            if built_dts.is_file() {
+                Some(built_dts)
+            } else if src_ts.is_file() {
+                Some(local_dir.join("lxplugin"))
+            } else {
+                None
+            }
+        } else {
+            find_cached_plugin_dts(plugin_id, version_str)
+        };
+        let ty = match target_module
+            .as_deref()
+            .and_then(|target| relative_module_specifier(&logic_types_dir, target))
+        {
+            Some(specifier) => format!("typeof import({specifier:?}).default"),
+            None => "Record<string, (...args: any[]) => Promise<any>>".to_string(),
+        };
+        resolved.push((alias.clone(), ty));
+    }
+    Ok(resolved)
+}
+
+fn find_cached_plugin_dts(plugin_id: &str, version_req_str: &str) -> Option<PathBuf> {
+    let req = lingxia_update::PluginVersionReq::parse(version_req_str).ok()?;
+    let cache_dir = dirs::cache_dir()?
+        .join("lingxia")
+        .join("plugin-types")
+        .join(plugin_id);
+    let entries = fs::read_dir(cache_dir).ok()?;
+    let mut best: Option<(lingxia_update::Version, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let dir_name = entry.file_name();
+        let Ok(ver) = lingxia_update::Version::parse(&dir_name.to_string_lossy()) else {
+            continue;
+        };
+        if !req.matches(&ver) {
+            continue;
+        }
+        let dts = entry.path().join("api.d.ts");
+        if dts.is_file() && best.as_ref().is_none_or(|(prev, _)| &ver > prev) {
+            best = Some((ver, dts));
+        }
+    }
+    best.map(|(_, dts)| dts)
+}
+
+fn relative_module_specifier(from_dir: &Path, target: &Path) -> Option<String> {
+    let from_abs = lexical(&std::env::current_dir().ok()?.join(from_dir));
+    let target_abs = lexical(&std::env::current_dir().ok()?.join(target));
+    let from_parts: Vec<_> = from_abs.components().collect();
+    let target_parts: Vec<_> = target_abs.components().collect();
+    if from_parts.first() != target_parts.first() {
+        return Some(target_abs.to_string_lossy().replace('\\', "/"));
+    }
+    let mut shared = 0usize;
+    while shared < from_parts.len()
+        && shared < target_parts.len()
+        && from_parts[shared] == target_parts[shared]
+    {
+        shared += 1;
+    }
+    let mut rel = PathBuf::new();
+    for _ in shared..from_parts.len() {
+        rel.push("..");
+    }
+    for part in target_parts.iter().skip(shared) {
+        rel.push(part.as_os_str());
+    }
+    let s = rel.to_string_lossy().replace('\\', "/");
+    Some(if s.starts_with('.') {
+        s
+    } else {
+        format!("./{s}")
+    })
 }
 
 fn render_interface<'a>(

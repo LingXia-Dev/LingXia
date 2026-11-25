@@ -318,3 +318,31 @@ test('a release chunked page renders through its chunk with its classes and cata
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('lxplugin.json emits shared View chunks even when minRuntime is omitted', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lx-plugin-chunks-'));
+  try {
+    await mkdir(join(root, 'pages', 'cashier'), { recursive: true });
+    await mkdir(join(root, 'pages', 'result'), { recursive: true });
+    await writeFile(
+      join(root, 'lxplugin.json'),
+      JSON.stringify({ lxPluginId: 'pay_plugin', version: '1.0.0', pages: ['pages/cashier/index', 'pages/result/index'] }),
+    );
+    await writeFile(
+      join(root, 'pages', 'cashier', 'index.tsx'),
+      `import { useLocal } from '@lingxia/view';\nexport function render() { const [n] = useLocal(1); return <text>Cashier {n}</text>; }\n`,
+    );
+    await writeFile(
+      join(root, 'pages', 'result', 'index.tsx'),
+      `import { useLocal } from '@lingxia/view';\nexport function render() { const [n] = useLocal(2); return <text>Result {n}</text>; }\n`,
+    );
+    const out = join(root, 'dist');
+    await build(root, ['pages/cashier/index.tsx', 'pages/result/index.tsx'], out);
+    const cashier = await readFile(join(out, 'pages', 'cashier', 'index.js'), 'utf8');
+    const match = cashier.match(/from\s*["'](lx:view\/([0-9a-f]{12}))["']/);
+    assert.ok(match, 'lxplugin GPU page imports shared View chunk');
+    assert.ok(existsSync(join(out, '_view', `${match[2]}.js`)), 'shared chunk file exists for lxplugin');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

@@ -274,7 +274,17 @@ mod generated {
     }
 }
 
-/// Appends `tag` to lxapp.json's `languages` and writes an empty `i18n/<tag>.json`.
+fn project_manifest_path(dir: &Path) -> Option<(&'static str, PathBuf)> {
+    for name in ["lxapp.json", "lxplugin.json"] {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some((name, candidate));
+        }
+    }
+    None
+}
+
+/// Appends `tag` to lxapp.json/lxplugin.json's `languages` and writes an empty `i18n/<tag>.json`.
 pub fn add_language(dir: &Path, tag: &str) -> Result<()> {
     let well_formed = !tag.is_empty()
         && tag.split('-').all(|part| {
@@ -283,20 +293,21 @@ pub fn add_language(dir: &Path, tag: &str) -> Result<()> {
     if !well_formed || !tag.as_bytes()[0].is_ascii_alphabetic() {
         bail!("'{tag}' is not a language tag such as `ar-EG`");
     }
-    let path = dir.join("lxapp.json");
+    let (manifest_name, path) =
+        project_manifest_path(dir).ok_or_else(|| anyhow!("no lxapp.json in {}", dir.display()))?;
     let text = std::fs::read_to_string(&path)
-        .with_context(|| format!("no lxapp.json in {}", dir.display()))?;
+        .with_context(|| format!("no {manifest_name} in {}", dir.display()))?;
     let mut manifest: serde_json::Value =
         serde_json::from_str(&text).with_context(|| format!("{} is not JSON", path.display()))?;
     let Some(languages) = manifest["languages"].as_array_mut() else {
-        bail!("lxapp.json declares no `languages`; add the source language first");
+        bail!("{manifest_name} declares no `languages`; add the source language first");
     };
     if languages.iter().any(|known| {
         known
             .as_str()
             .is_some_and(|known| known.eq_ignore_ascii_case(tag))
     }) {
-        bail!("lxapp.json already declares {tag}");
+        bail!("{manifest_name} already declares {tag}");
     }
     let catalogue = dir.join("i18n").join(format!("{tag}.json"));
     if catalogue.exists() {
@@ -326,7 +337,9 @@ pub fn declare_pseudo(output: &Path) -> Result<()> {
     if built.is_empty() {
         return Ok(());
     }
-    let path = output.join("lxapp.json");
+    let Some((_, path)) = project_manifest_path(output) else {
+        return Ok(());
+    };
     let mut manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
     if let Some(languages) = manifest["languages"].as_array_mut() {
         languages.extend(built.into_iter().map(serde_json::Value::from));
@@ -340,17 +353,16 @@ pub fn declare_pseudo(output: &Path) -> Result<()> {
 /// entry (or is dropped), so every language reads complete.
 pub fn check(dir: &Path, dev: bool) -> Result<Vec<(String, Catalogue)>> {
     let i18n = dir.join("i18n");
-    let manifest = dir.join("lxapp.json");
-    if !manifest.is_file() {
+    let Some((manifest_name, manifest)) = project_manifest_path(dir) else {
         return Ok(Vec::new());
-    }
+    };
     let manifest: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&manifest)?)
         .with_context(|| format!("{} is not JSON", manifest.display()))?;
     let mut named = manifest_keys(dir, &manifest)?;
     named.extend(code_keys(dir)?);
     if !i18n.is_dir() {
         if let Some((file, key)) = named.first() {
-            bail!("{file} names the message '{key}', but the lxapp has no i18n/ catalogues");
+            bail!("{file} names the message '{key}', but the project has no i18n/ catalogues");
         }
         return Ok(Vec::new());
     }
@@ -365,7 +377,7 @@ pub fn check(dir: &Path, dev: bool) -> Result<Vec<(String, Catalogue)>> {
         .unwrap_or_default();
     let Some(source_tag) = languages.first() else {
         bail!(
-            "i18n/ has catalogues but lxapp.json declares no `languages`; the first one is the source"
+            "i18n/ has catalogues but {manifest_name} declares no `languages`; the first one is the source"
         );
     };
 

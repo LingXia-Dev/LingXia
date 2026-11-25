@@ -9,7 +9,7 @@ use oxc_span::SourceType;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Default, Clone)]
 struct LxAppBuildConfig {
@@ -52,7 +52,34 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
         }
         ProjectKind::LxPlugin => {
             let source = project.root.join("lxplugin.json");
-            fs::copy(source, project.output_dir.join("lxplugin.json"))?;
+            let mut value: Value = serde_json::from_str(&fs::read_to_string(&source)?)?;
+            let page_map = project
+                .pages
+                .iter()
+                .map(|page| {
+                    (
+                        crate::lxapp::framework::page_base(page),
+                        crate::lxapp::framework::compiled_page_path(&project.root, page),
+                    )
+                })
+                .collect::<std::collections::HashMap<_, _>>();
+
+            rewrite_manifest_pages_for(value.get_mut("pages"), &page_map, "lxplugin.json")?;
+            if crate::lxapp::renderer::lxapp_renderer(&project.root)?
+                == crate::lxapp::renderer::Renderer::Gpu
+                && let Some(manifest) = value.as_object_mut()
+            {
+                manifest.insert("renderer".to_string(), Value::String("gpu".to_string()));
+            }
+            if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(&value)? {
+                crate::versions::ensure_build_target(&min_runtime)?;
+                reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;
+            }
+
+            fs::write(
+                project.output_dir.join("lxplugin.json"),
+                serde_json::to_string_pretty(&value)?,
+            )?;
         }
     }
     Ok(())
@@ -84,16 +111,24 @@ fn rewrite_manifest_pages(
     pages: Option<&mut Value>,
     page_map: &std::collections::HashMap<String, String>,
 ) -> Result<()> {
+    rewrite_manifest_pages_for(pages, page_map, "lxapp.json")
+}
+
+fn rewrite_manifest_pages_for(
+    pages: Option<&mut Value>,
+    page_map: &std::collections::HashMap<String, String>,
+    manifest_name: &str,
+) -> Result<()> {
     let Some(pages) = pages else {
-        bail!("lxapp.json pages is required");
+        bail!("{manifest_name} pages is required");
     };
     match pages {
         Value::Array(items) => {
             for page in items {
-                rewrite_page_value(page, page_map)?;
+                rewrite_page_value(page, page_map, manifest_name)?;
             }
         }
-        _ => bail!("lxapp.json pages must be an array of objects with name/path"),
+        _ => bail!("{manifest_name} pages must be an array of objects with name/path"),
     }
     Ok(())
 }
@@ -101,16 +136,17 @@ fn rewrite_manifest_pages(
 fn rewrite_page_value(
     page: &mut Value,
     page_map: &std::collections::HashMap<String, String>,
+    manifest_name: &str,
 ) -> Result<()> {
     let raw = page
         .get("path")
         .and_then(Value::as_str)
-        .ok_or_else(|| anyhow!("lxapp.json pages entries must include path"))?;
+        .ok_or_else(|| anyhow!("{manifest_name} pages entries must include path"))?;
     let Some(resolved) = page_map.get(&crate::lxapp::framework::page_base(raw)) else {
         bail!("Page file not found for {raw}");
     };
     page.as_object_mut()
-        .ok_or_else(|| anyhow!("lxapp.json pages entries must be objects with name/path"))?
+        .ok_or_else(|| anyhow!("{manifest_name} pages entries must be objects with name/path"))?
         .insert("path".to_string(), Value::String(resolved.clone()));
     Ok(())
 }
@@ -166,6 +202,9 @@ fn copy_configured_static_dirs(
         if is_internal_lingxia_dir(relative_dir) {
             bail!(".lingxia is internal build state and cannot be copied as static assets");
         }
+        if is_reserved_lxplugin_dir(relative_dir) {
+            bail!("lxplugin is reserved for plugin routes and cannot be copied as static assets");
+        }
         let source_dir = project.root.join(relative_dir);
         if !source_dir.exists() {
             if optional_static_dirs.contains(relative_dir) {
@@ -191,6 +230,83 @@ fn is_internal_lingxia_dir(relative_dir: &str) -> bool {
     Path::new(relative_dir).components().next().is_some_and(
         |component| matches!(component, std::path::Component::Normal(name) if name == ".lingxia"),
     )
+}
+
+fn is_reserved_lxplugin_dir(relative_dir: &str) -> bool {
+    Path::new(relative_dir).components().next().is_some_and(
+        |component| matches!(component, std::path::Component::Normal(name) if name == "lxplugin"),
+    )
+}
+
+/// Local plugin directory overrides configured under `plugins: { alias: "../path" }` in `lxapp.config.ts`.
+pub(crate) fn load_local_plugin_overrides(
+    project_root: &Path,
+) -> Result<std::collections::BTreeMap<String, PathBuf>> {
+    let mut overrides = std::collections::BTreeMap::new();
+    let config_path = project_root.join("lxapp.config.ts");
+    if !config_path.exists() {
+        return Ok(overrides);
+    }
+    let source = fs::read_to_string(&config_path)
+        .with_context(|| format!("Failed to read {}", config_path.display()))?;
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(&config_path)
+        .map_err(|_| anyhow!("Unsupported lxapp build config {}", config_path.display()))?;
+    let parse_result = Parser::new(&allocator, &source, source_type).parse();
+    if !parse_result.diagnostics.is_empty() {
+        return Ok(overrides);
+    }
+    let mut object_expr = None;
+    for statement in &parse_result.program.body {
+        let Statement::ExportDefaultDeclaration(export_default) = statement else {
+            continue;
+        };
+        object_expr = export_default
+            .declaration
+            .as_expression()
+            .and_then(extract_config_object_expression);
+        if object_expr.is_some() {
+            break;
+        }
+    }
+    let Some(config_object) = object_expr else {
+        return Ok(overrides);
+    };
+    for property in &config_object.properties {
+        let ObjectPropertyKind::ObjectProperty(property) = property else {
+            continue;
+        };
+        if property_name(&property.key).as_deref() != Some("plugins") {
+            continue;
+        }
+        let Expression::ObjectExpression(plugins_obj) = unwrap_expression(&property.value) else {
+            bail!(
+                "lxapp.config.ts plugins must be an object mapping alias to a local directory path"
+            );
+        };
+        for entry in &plugins_obj.properties {
+            let ObjectPropertyKind::ObjectProperty(entry) = entry else {
+                bail!("lxapp.config.ts plugins entries must be explicit alias: path pairs");
+            };
+            let Some(alias) = property_name(&entry.key) else {
+                bail!("lxapp.config.ts plugins alias must be an identifier or string literal");
+            };
+            let Expression::StringLiteral(rel_path) = unwrap_expression(&entry.value) else {
+                bail!("lxapp.config.ts plugins.{alias} must be a local directory path string");
+            };
+            let raw = rel_path.value.as_str().trim();
+            if raw.is_empty() {
+                bail!("lxapp.config.ts plugins.{alias} cannot be empty");
+            }
+            let resolved = if Path::new(raw).is_absolute() {
+                PathBuf::from(raw)
+            } else {
+                project_root.join(raw)
+            };
+            overrides.insert(alias, resolved);
+        }
+    }
+    Ok(overrides)
 }
 
 /// A plain HTML page loads its native client as a script; a React page has it bundled.

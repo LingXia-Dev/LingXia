@@ -23,6 +23,7 @@ mod native;
 mod navigator;
 mod open_gate;
 mod pick;
+mod plugin;
 mod public_types;
 mod share;
 mod storage;
@@ -87,6 +88,38 @@ impl LxLogicExtension for LxLogicRuntime {
         #[cfg(not(feature = "terminal"))]
         app::unsupported_terminal(ctx)?;
         capability::unsupported_automation(ctx)?;
+        Ok(())
+    }
+
+    fn init_plugin_scope(
+        &self,
+        ctx: &JSContext,
+        plugin_lx: &rong::JSObject,
+        scope: &::lxapp::lx::LxPluginScope,
+    ) -> JSResult<()> {
+        plugin_lx.set("plugin", plugin::plugin_namespace(ctx, scope)?)?;
+        plugin_lx.set("nav", ui::router::plugin_nav_namespace(ctx, scope)?)?;
+        plugin_lx.set("storage", storage::plugin_storage_namespace(ctx, scope)?)?;
+        plugin_lx.set("fs", fs::plugin_fs_namespace(ctx, scope)?)?;
+        plugin_lx.set("openFile", fs::plugin_open_file_func(ctx, scope)?)?;
+        plugin_lx.set("pick", fs::plugin_pick_namespace(ctx, scope)?)?;
+        plugin_lx.set("app", lxapp::plugin_app_namespace(ctx, scope)?)?;
+
+        let host_lx = ctx.global().get::<_, rong::JSObject>("lx")?;
+        if let Ok(host_network) = host_lx.get::<_, rong::JSObject>("network") {
+            let object_ctor = ctx.global().get::<_, rong::JSObject>("Object")?;
+            let create_fn = object_ctor.get::<_, rong::JSFunc>("create")?;
+            let plugin_network: rong::JSObject = create_fn.call(None, (host_network,))?;
+            plugin_network.set("download", fs::plugin_download_func(ctx, scope)?)?;
+            plugin_network.set("upload", fs::plugin_upload_func(ctx, scope)?)?;
+            plugin_lx.set("network", plugin_network)?;
+        }
+
+        // Shadow host-only / control-only namespaces on `plugin_lx` so prototype
+        // lookup onto `hostLx` does not expose them.
+        for hidden in ["surface", "shell", "host", "automation", "terminal"] {
+            plugin_lx.set(hidden, rong::JSValue::undefined(ctx))?;
+        }
         Ok(())
     }
 }

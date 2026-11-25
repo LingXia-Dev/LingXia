@@ -149,6 +149,84 @@ pub enum VersionError {
     InvalidFormat,
     #[error("invalid version component, expected unsigned integer")]
     InvalidComponent,
+    #[error(
+        "invalid plugin version requirement, expected 'major.minor.patch' or '^major.minor.patch'"
+    )]
+    InvalidPluginRequirement,
+}
+
+/// A plugin version requirement declared in `lxapp.json`: either an exact
+/// `major.minor.patch` lock or a caret range `^major.minor.patch`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginVersionReq {
+    Exact(Version),
+    Caret(Version),
+}
+
+impl PluginVersionReq {
+    pub fn parse(spec: &str) -> Result<Self, VersionError> {
+        let trimmed = spec.trim();
+        if trimmed.is_empty() {
+            return Err(VersionError::InvalidPluginRequirement);
+        }
+        if let Some(rest) = trimmed.strip_prefix('^') {
+            if rest.is_empty() || rest.starts_with('+') || rest.contains(char::is_whitespace) {
+                return Err(VersionError::InvalidPluginRequirement);
+            }
+            let base = Version::parse(rest).map_err(|_| VersionError::InvalidPluginRequirement)?;
+            return Ok(Self::Caret(base));
+        }
+        if trimmed.starts_with('+') || trimmed.contains(char::is_whitespace) {
+            return Err(VersionError::InvalidPluginRequirement);
+        }
+        let exact = Version::parse(trimmed).map_err(|_| VersionError::InvalidPluginRequirement)?;
+        Ok(Self::Exact(exact))
+    }
+
+    pub fn matches(&self, candidate: &Version) -> bool {
+        match self {
+            Self::Exact(exact) => candidate == exact,
+            Self::Caret(base) => {
+                if candidate < base {
+                    return false;
+                }
+                if base.major > 0 {
+                    candidate.major == base.major
+                } else if base.minor > 0 {
+                    candidate.major == 0 && candidate.minor == base.minor
+                } else {
+                    candidate == base
+                }
+            }
+        }
+    }
+
+    pub fn exact_version(&self) -> Option<String> {
+        match self {
+            Self::Exact(version) => Some(version.to_string()),
+            Self::Caret(_) => None,
+        }
+    }
+
+    pub fn allows_auto_update(&self) -> bool {
+        matches!(self, Self::Caret(_))
+    }
+
+    pub fn as_spec_string(&self) -> String {
+        match self {
+            Self::Exact(version) => version.to_string(),
+            Self::Caret(version) => format!("^{version}"),
+        }
+    }
+}
+
+impl fmt::Display for PluginVersionReq {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exact(version) => write!(f, "{version}"),
+            Self::Caret(version) => write!(f, "^{version}"),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -537,5 +615,45 @@ mod tests {
     fn plugin_target_carries_the_requested_channel() {
         let target = UpdateTarget::plugin("plug", "1.0.0", Channel::Draft);
         assert_eq!(target.scope_key(), "plugin:plug@1.0.0@draft");
+    }
+
+    #[test]
+    fn plugin_version_req_accepts_only_exact_and_caret_semver() {
+        use super::PluginVersionReq;
+
+        let exact = PluginVersionReq::parse("1.2.0").unwrap();
+        assert!(!exact.allows_auto_update());
+        assert_eq!(exact.exact_version().as_deref(), Some("1.2.0"));
+        assert!(exact.matches(&Version::parse("1.2.0").unwrap()));
+        assert!(!exact.matches(&Version::parse("1.2.1").unwrap()));
+
+        let caret = PluginVersionReq::parse("^1.2.0").unwrap();
+        assert!(caret.allows_auto_update());
+        assert_eq!(caret.exact_version(), None);
+        assert!(!caret.matches(&Version::parse("1.1.9").unwrap()));
+        assert!(caret.matches(&Version::parse("1.2.0").unwrap()));
+        assert!(caret.matches(&Version::parse("1.9.4").unwrap()));
+        assert!(!caret.matches(&Version::parse("2.0.0").unwrap()));
+
+        let zero_minor = PluginVersionReq::parse("^0.2.1").unwrap();
+        assert!(!zero_minor.matches(&Version::parse("0.2.0").unwrap()));
+        assert!(zero_minor.matches(&Version::parse("0.2.5").unwrap()));
+        assert!(!zero_minor.matches(&Version::parse("0.3.0").unwrap()));
+
+        for rejected in [
+            "",
+            "~1.2.0",
+            ">=1.2.0",
+            "1.2",
+            "^1.2",
+            "*",
+            "1.x",
+            "^1.2.0 <2.0.0",
+        ] {
+            assert!(
+                PluginVersionReq::parse(rejected).is_err(),
+                "expected {rejected:?} to fail"
+            );
+        }
     }
 }

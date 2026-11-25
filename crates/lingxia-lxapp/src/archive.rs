@@ -89,6 +89,82 @@ pub fn extract_tar_zst(
     Ok(())
 }
 
+/// Read a single file entry from a `.tar.zst` archive into memory without unpacking to disk.
+pub fn read_entry_from_tar_zst(
+    archive_path: &Path,
+    entry_path: &str,
+) -> Result<Vec<u8>, lingxia_error::Error> {
+    let bytes = fs::read(archive_path).map_err(|e| {
+        lingxia_error::Error::io(format!(
+            "Failed to read archive {}: {}",
+            archive_path.display(),
+            e
+        ))
+    })?;
+    if bytes.len() < ZSTD_MAGIC.len() || bytes[..ZSTD_MAGIC.len()] != ZSTD_MAGIC {
+        return Err(lingxia_error::Error::io(format!(
+            "Invalid zstd archive {}",
+            archive_path.display()
+        )));
+    }
+    let mut zstd_decoder = ZstdDecoder::new(Cursor::new(bytes)).map_err(|e| {
+        lingxia_error::Error::io(format!(
+            "Failed to create zstd decoder for {}: {}",
+            archive_path.display(),
+            e
+        ))
+    })?;
+    let window_log_max = if cfg!(target_pointer_width = "32") {
+        30
+    } else {
+        31
+    };
+    zstd_decoder.window_log_max(window_log_max).map_err(|e| {
+        lingxia_error::Error::io(format!(
+            "Failed to configure zstd decoder for {}: {}",
+            archive_path.display(),
+            e
+        ))
+    })?;
+    let wanted = entry_path.trim_start_matches("./").trim_start_matches('/');
+    let mut archive = Archive::new(zstd_decoder);
+    let entries = archive.entries().map_err(|e| {
+        lingxia_error::Error::io(format!(
+            "Failed to iterate archive {}: {}",
+            archive_path.display(),
+            e
+        ))
+    })?;
+    for entry in entries {
+        let mut entry = entry.map_err(|e| {
+            lingxia_error::Error::io(format!(
+                "Failed to read archive entry in {}: {}",
+                archive_path.display(),
+                e
+            ))
+        })?;
+        let path = entry.path().map_err(|e| {
+            lingxia_error::Error::io(format!(
+                "Invalid archive entry path in {}: {}",
+                archive_path.display(),
+                e
+            ))
+        })?;
+        let normalized = path.to_string_lossy();
+        let normalized = normalized.trim_start_matches("./").trim_start_matches('/');
+        if normalized == wanted {
+            let mut content = Vec::new();
+            entry.read_to_end(&mut content)?;
+            return Ok(content);
+        }
+    }
+    Err(lingxia_error::Error::not_found(format!(
+        "{}: entry '{}' not found",
+        archive_path.display(),
+        wanted
+    )))
+}
+
 /// Verify SHA256 checksum of a file. Returns Ok if matches or if expected is empty.
 pub fn verify_sha256(path: &Path, expected_hex: &str) -> Result<(), lingxia_error::Error> {
     if expected_hex.is_empty() {

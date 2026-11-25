@@ -39,28 +39,68 @@ use std::cell::Cell;
 #[cfg(feature = "js-appservice")]
 use std::sync::{Mutex, OnceLock};
 
+/// Sealed plugin execution scope passed to [`LxLogicExtension::init_plugin_scope`].
+///
+/// Only the runtime constructs an `LxPluginScope`, and only for plugins declared
+/// in the host `lxapp.json`, so JS cannot forge an arbitrary `plugin_id`.
+#[derive(Clone)]
+pub struct LxPluginScope {
+    lxapp: std::sync::Arc<crate::LxApp>,
+    plugin_id: String,
+}
+
+impl LxPluginScope {
+    pub(crate) fn new(lxapp: std::sync::Arc<crate::LxApp>, plugin_id: String) -> Self {
+        Self { lxapp, plugin_id }
+    }
+
+    pub fn lxapp(&self) -> &std::sync::Arc<crate::LxApp> {
+        &self.lxapp
+    }
+
+    pub fn host_appid(&self) -> &str {
+        &self.lxapp.appid
+    }
+
+    pub fn plugin_id(&self) -> &str {
+        &self.plugin_id
+    }
+
+    pub fn user_data_dir(&self) -> std::path::PathBuf {
+        self.lxapp.plugin_user_data_dir(&self.plugin_id)
+    }
+
+    pub fn user_cache_dir(&self) -> std::path::PathBuf {
+        self.lxapp.plugin_user_cache_dir(&self.plugin_id)
+    }
+
+    pub fn resolve_accessible_path(
+        &self,
+        path: &str,
+    ) -> Result<std::path::PathBuf, lingxia_error::Error> {
+        self.lxapp
+            .resolve_plugin_accessible_path(&self.plugin_id, path)
+    }
+}
+
 /// A trait for extensions that extend LxApp's JavaScript capabilities.
 ///
 /// Implementors define how their functionality is integrated into the JS environment
 /// by interacting with the provided [`JSContext`] in the `init` method.
 pub trait LxLogicExtension: Send + Sync {
     /// Initialize the extension within the given JavaScript context.
-    ///
-    /// This method is called once per `LxApp` JS context creation, allowing the
-    /// extension to register functions, define classes, or perform any necessary setup
-    /// within that specific context.
-    ///
-    /// # Arguments
-    ///
-    /// * `ctx`: A reference to the [`JSContext`] for the LxApp being initialized.
-    ///
-    /// # Returns
-    ///
-    /// * `Ok(())` if initialization was successful.
-    /// * `Err(JSResult)` if an error occurred during initialization. This will
-    ///   typically prevent the LxApp context from being fully usable if a critical
-    ///   extension fails.
     fn init(&self, ctx: &JSContext) -> JSResult<()>;
+
+    /// Optionally attach plugin-scoped namespaces onto `plugin_lx` (whose prototype is
+    /// the host's `lx`). Extensions that do not override this fall through to the host `lx`.
+    fn init_plugin_scope(
+        &self,
+        _ctx: &JSContext,
+        _plugin_lx: &rong::JSObject,
+        _scope: &LxPluginScope,
+    ) -> JSResult<()> {
+        Ok(())
+    }
 }
 
 /// Replaces an existing member of the reserved `Rong` namespace with a

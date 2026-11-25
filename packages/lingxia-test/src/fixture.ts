@@ -12,6 +12,7 @@ import { encodeAttachPayload, remapStack, type ResolvedHost } from "./host.js";
 import type { Redactor } from "./redact.js";
 import { rememberInline } from "./report.js";
 import { NetworkScope, wrapNetwork } from "./network.js";
+import { PluginMockScope, wrapPlugin } from "./plugin.js";
 import { ScenarioScope, installScenario } from "./mock.js";
 import { ClockScope, wrapClock } from "./clock.js";
 import { Gestures, type GestureScope } from "./gesture.js";
@@ -209,6 +210,7 @@ export class LiveFixture implements Fixture {
     return { sequence: ++this.eventSequence, at_ms: Math.max(0, now - this.startedAt) };
   }
   private readonly networkScope = new NetworkScope();
+  private readonly pluginMockScope = new PluginMockScope();
   /** The scenario this spec installed; removed when it ends. */
   readonly scenarioScope = new ScenarioScope();
   /** Test clocks this spec installed; uninstalled when it ends. */
@@ -1177,6 +1179,7 @@ export class LiveFixture implements Fixture {
     const failures: string[] = [];
     const tasks: Array<() => Promise<void>> = [
       () => this.networkScope.reclaim(),
+      () => this.pluginMockScope.reclaim(),
       () => this.scenarioScope.reclaim(),
       () => this.clockScope.reclaim((phase, message, level) => this.diagnostic(phase, message, level)),
     ];
@@ -1253,6 +1256,9 @@ export class LiveFixture implements Fixture {
       // Lazy: the driver is read inside each traced call.
       get network() {
         return wrapNetwork(() => driver().network, fixture, fixture.networkScope);
+      },
+      get plugin() {
+        return wrapPlugin(driver, fixture, fixture.pluginMockScope);
       },
       get profile() {
         return fixture.profileFixture(ref);

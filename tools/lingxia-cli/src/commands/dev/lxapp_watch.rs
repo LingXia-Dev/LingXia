@@ -30,6 +30,7 @@ const IDLE_POLL: Duration = Duration::from_millis(200);
 const IGNORED_DIR_NAMES: &[&str] = &[
     "node_modules",
     "dist",
+    "dist-plugin",
     "target",
     ".git",
     ".lingxia",
@@ -127,6 +128,13 @@ pub(super) fn discover_watch_roots(project_root: &Path) -> Result<Vec<WatchRoot>
         return Ok(vec![WatchRoot {
             app_id: read_app_id(project_root)?,
             path: project_root.to_path_buf(),
+        }]);
+    }
+    let dev_host = project_root.join(".lingxia/dev-host");
+    if project_root.join("lxplugin.json").is_file() && dev_host.join("lxapp.json").is_file() {
+        return Ok(vec![WatchRoot {
+            app_id: read_app_id(&dev_host)?,
+            path: dev_host,
         }]);
     }
     if !project_root.join("lingxia.yaml").is_file() {
@@ -364,8 +372,19 @@ fn run_watch(
     // `mocks/`, `pages/`) is added when it appears, and re-added when it is
     // removed and made again.
     let mut subtrees: BTreeSet<PathBuf> = BTreeSet::new();
+    let mut plugin_roots: Vec<(PathBuf, String)> = Vec::new();
     for root in &roots {
         watch_root(&mut watcher, &mut subtrees, &root.path)?;
+        if let Ok(overrides) = crate::lxapp::load_local_plugin_overrides(&root.path) {
+            for plugin_dir in overrides.into_values() {
+                let resolved_plugin = dunce::canonicalize(&plugin_dir).unwrap_or(plugin_dir);
+                if resolved_plugin.is_dir()
+                    && watch_root(&mut watcher, &mut subtrees, &resolved_plugin).is_ok()
+                {
+                    plugin_roots.push((resolved_plugin, root.app_id.clone()));
+                }
+            }
+        }
     }
     // The host's `themes/` beside `lingxia.yaml`: a save there pushes the product's theme.
     let host_themes = state.project_root.join(crate::theme::HOST_THEMES_DIR);
@@ -524,13 +543,27 @@ fn run_watch(
                             }
                         }
                     }
-                    // A linked package's file is an edit of every app whose pages compile from it.
+                    // A linked package's file or local plugin file is an edit of every app that depends on it.
                     let app_ids: Vec<String> = match root_for_path(&roots, &path) {
                         Some(root) => vec![root.app_id.clone()],
-                        None => external
-                            .get(&super::gpu_swap::canonical(&path))
-                            .cloned()
-                            .unwrap_or_default(),
+                        None => {
+                            let canonical_path = strip_verbatim_prefix(&path);
+                            let from_plugins: Vec<String> = plugin_roots
+                                .iter()
+                                .filter(|(plugin_dir, _)| {
+                                    canonical_path.starts_with(strip_verbatim_prefix(plugin_dir))
+                                })
+                                .map(|(_, app_id)| app_id.clone())
+                                .collect();
+                            if !from_plugins.is_empty() {
+                                from_plugins
+                            } else {
+                                external
+                                    .get(&super::gpu_swap::canonical(&path))
+                                    .cloned()
+                                    .unwrap_or_default()
+                            }
+                        }
                     };
                     for root in app_ids
                         .iter()

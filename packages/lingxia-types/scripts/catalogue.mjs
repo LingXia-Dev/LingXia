@@ -155,8 +155,8 @@ export function catalogue({ entries = false } = {}) {
       const module = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, file)));
       exportsByEntry[entry] = checker.getExportsOfModule(module).map(s => s.name).sort();
     }
-    // `@lingxia/logic` is where Logic imports from: all three, plus the host's `lx`.
-    exportsByEntry["@lingxia/logic"] = [...new Set([...exportsByEntry["@lingxia/types"], ...exportsByEntry["@lingxia/types/page"], "lx"])].sort();
+    // `@lingxia/logic` is where Logic imports from: all three, plus the host's `lx` and `requirePlugin`.
+    exportsByEntry["@lingxia/logic"] = [...new Set([...exportsByEntry["@lingxia/types"], ...exportsByEntry["@lingxia/types/page"], "lx", "requirePlugin"])].sort();
     const start = members.length;
     const logicModule = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, "src/generated/logic.ts")));
     const appConfig = checker.getExportsOfModule(logicModule).find(s => s.name === "AppConfig");

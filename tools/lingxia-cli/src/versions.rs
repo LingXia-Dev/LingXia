@@ -74,6 +74,26 @@ pub fn lxapp_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<String>
     Ok(raw.to_string())
 }
 
+/// Optional `minRuntime` floor an `lxplugin.json` may declare.
+pub fn lxplugin_min_runtime(manifest: &serde_json::Value) -> anyhow::Result<Option<String>> {
+    let Some(value) = manifest.get("minRuntime") else {
+        return Ok(None);
+    };
+    if value.is_null() {
+        return Ok(None);
+    }
+    let raw = value
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("lxplugin.json minRuntime must be major.minor.patch"))?;
+    let parts: Vec<_> = raw.split('.').collect();
+    if parts.len() != 3 || parts.iter().any(|part| part.parse::<u32>().is_err()) {
+        anyhow::bail!("lxplugin.json minRuntime must be major.minor.patch, got \"{raw}\"");
+    }
+    Ok(Some(raw.to_string()))
+}
+
 /// Refuses a `minRuntime` outside the host lines this CLI can build for:
 /// below `compat::BUILD_TARGET_FLOOR` or above the CLI's own line.
 pub fn ensure_build_target(min_runtime: &str) -> anyhow::Result<()> {

@@ -498,6 +498,29 @@ fn upload_result_to_js(ctx: &JSContext, result: UploadCompletion) -> JSResult<JS
 /// @throws {E_NETWORK} The server answered with an error status (`reason` `'serverErrorStatus'`, the status in `data.status`) or did not answer (`'connectionFailed'`), on `result`.
 /// @throws {E_TIMEOUT} The server stopped answering (on `result`).
 fn upload_file(ctx: JSContext, url: JSValue, options: JSValue) -> JSResult<JSObject> {
+    upload_file_scoped(ctx, None, url, options)
+}
+
+pub(super) fn plugin_upload_func(
+    ctx: &JSContext,
+    scope: &::lxapp::lx::LxPluginScope,
+) -> JSResult<JSFunc> {
+    let plugin_id = scope.plugin_id().to_string();
+    JSFunc::new(
+        ctx,
+        move |ctx: JSContext, url: JSValue, options: JSValue| {
+            upload_file_scoped(ctx, Some(plugin_id.clone()), url, options)
+        },
+    )?
+    .name("upload")
+}
+
+fn upload_file_scoped(
+    ctx: JSContext,
+    plugin_id: Option<String>,
+    url: JSValue,
+    options: JSValue,
+) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let options = parse_upload_options(url, options)?;
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
@@ -509,8 +532,16 @@ fn upload_file(ctx: JSContext, url: JSValue, options: JSValue) -> JSResult<JSObj
         ));
     }
 
-    let resolved_path = resolve_upload_path(&lxapp.user_data_dir, &options.file_path, |path| {
-        lxapp.resolve_accessible_path(path).map_err(js_error)
+    let scoped_user_data = match plugin_id.as_deref() {
+        Some(pid) => lxapp.plugin_user_data_dir(pid),
+        None => lxapp.user_data_dir.clone(),
+    };
+    let resolved_path = resolve_upload_path(&scoped_user_data, &options.file_path, |path| {
+        match plugin_id.as_deref() {
+            Some(pid) => lxapp.resolve_plugin_accessible_path(pid, path),
+            None => lxapp.resolve_accessible_path(path),
+        }
+        .map_err(js_error)
     })?;
     let file_name = resolve_upload_file_name(&resolved_path, options.file_name.as_deref());
     let behavior = UploadBehavior {

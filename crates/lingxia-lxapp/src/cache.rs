@@ -19,6 +19,7 @@ pub(crate) fn touch_modified_time(path: &Path) {
 static CLEANUP_PROTECTIONS: OnceLock<Mutex<HashMap<PathBuf, usize>>> = OnceLock::new();
 
 /// Keeps paths that back active runtime work out of product cache cleanup.
+#[derive(Debug)]
 pub(crate) struct CleanupProtection {
     paths: Vec<PathBuf>,
 }
@@ -97,7 +98,7 @@ fn remove_if_unprotected(path: &Path) -> std::io::Result<Option<u64>> {
 /// of them behind a "clear cache" button is data loss, not maintenance.
 pub mod product {
     use crate::lxapp::{
-        LINGXIA_DIR, LXAPPS_DIR, TEMP_DIR, USER_CACHE_DIR, metadata, runtime_registry,
+        LINGXIA_DIR, LXAPPS_DIR, PLUGINS_DIR, TEMP_DIR, USER_CACHE_DIR, metadata, runtime_registry,
     };
 
     /// Shared runtime artwork cache (`{cache}/lingxia/lxapps/icons`). Harmless
@@ -125,6 +126,8 @@ pub mod product {
         icons: PathBuf,
         /// Unpacked lxapp installs, one versioned directory per install.
         installs: PathBuf,
+        /// Unpacked plugin installs (`plugins/<fingermark>/<plugin_id>/<version-ts>`).
+        plugins: PathBuf,
         /// Staged update archives waiting to be applied.
         downloads: PathBuf,
     }
@@ -140,6 +143,7 @@ pub mod product {
             temp: cache_dir.join(TEMP_DIR),
             icons: cache_dir.join(ICONS_DIR),
             installs: runtime.app_data_dir().join(LINGXIA_DIR).join(LXAPPS_DIR),
+            plugins: runtime.app_data_dir().join(LINGXIA_DIR).join(PLUGINS_DIR),
             downloads: cache_dir.join("download"),
         })
     }
@@ -188,6 +192,15 @@ pub mod product {
             for dir in child_dirs(&roots.installs) {
                 if is_orphan(&dir, &referenced) {
                     orphans.push(dir);
+                }
+            }
+            for fingermark_dir in child_dirs(&roots.plugins) {
+                for plugin_dir in child_dirs(&fingermark_dir) {
+                    for version_dir in child_dirs(&plugin_dir) {
+                        if is_orphan(&version_dir, &referenced) {
+                            orphans.push(version_dir);
+                        }
+                    }
                 }
             }
         }
@@ -302,6 +315,23 @@ pub mod product {
         for orphan in orphaned_packages_for_cleanup(roots, &mut report.failures) {
             remove_path(&orphan, report);
         }
+        // Tidy empty `plugins/<fingermark>/<plugin_id>` and `plugins/<fingermark>` shells.
+        for fingermark_dir in child_dirs(&roots.plugins) {
+            for plugin_dir in child_dirs(&fingermark_dir) {
+                if child_dirs(&plugin_dir).is_empty()
+                    && !super::is_protected_from_cleanup(&plugin_dir)
+                    && !recent_or_unknown(&plugin_dir, RECENT_GRACE)
+                {
+                    let _ = fs::remove_dir(&plugin_dir);
+                }
+            }
+            if child_dirs(&fingermark_dir).is_empty()
+                && !super::is_protected_from_cleanup(&fingermark_dir)
+                && !recent_or_unknown(&fingermark_dir, RECENT_GRACE)
+            {
+                let _ = fs::remove_dir(&fingermark_dir);
+            }
+        }
     }
 
     fn remove_path(path: &std::path::Path, report: &mut ClearReport) {
@@ -376,6 +406,15 @@ pub mod product {
                 for dir in child_dirs_for_cleanup(&roots.installs, failures) {
                     if is_orphan(&dir, &referenced) {
                         orphans.push(dir);
+                    }
+                }
+                for fingermark_dir in child_dirs_for_cleanup(&roots.plugins, failures) {
+                    for plugin_dir in child_dirs_for_cleanup(&fingermark_dir, failures) {
+                        for version_dir in child_dirs_for_cleanup(&plugin_dir, failures) {
+                            if is_orphan(&version_dir, &referenced) {
+                                orphans.push(version_dir);
+                            }
+                        }
                     }
                 }
             }
@@ -517,6 +556,7 @@ pub mod product {
                 temp: root.path().join("temp"),
                 icons: root.path().join("icons"),
                 installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
             };
             let appid = format!("app.lingxia.sweep-scope.{}", uuid::Uuid::new_v4());
@@ -574,6 +614,7 @@ pub mod product {
                 temp: root.path().join("temp"),
                 icons: root.path().join("icons"),
                 installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
             };
             let live_cache = roots.usercache.join("live");
@@ -669,6 +710,7 @@ pub mod product {
                 temp: root.path().join("temp"),
                 icons: root.path().join("icons"),
                 installs: root.path().join("installs"),
+                plugins: root.path().join("plugins"),
                 downloads: root.path().join("downloads"),
             };
             fs::write(&roots.usercache, b"invalid").unwrap();

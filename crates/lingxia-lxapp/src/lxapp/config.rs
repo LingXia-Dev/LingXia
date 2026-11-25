@@ -19,23 +19,22 @@ pub struct LxAppInfo {
 }
 
 /// Plugin definition embedded in `lxapp.json`.
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 pub(crate) struct LxPlugin {
     /// Plugin unique identifier - must match the plugin's lxPluginId.
     #[serde(default, rename = "lxPluginId")]
     pub lx_plugin_id: String,
-    /// Plugin version.
+    /// Plugin version requirement (`"^major.minor.patch"` or `"major.minor.patch"`).
     #[serde(default)]
     pub version: String,
-    /// Plugin logic entry JS filename inside the plugin package directory.
-    ///
-    /// If empty, defaults to `logic.js`.
-    #[serde(default)]
-    pub main: String,
-    /// PageInstance alias mapping: { "alias": "pages/path" }
-    /// e.g., { "home": "pages/home/index" }
-    #[serde(default)]
-    pub pages: BTreeMap<String, String>,
+}
+
+impl LxPlugin {
+    pub fn version_req(
+        &self,
+    ) -> Result<lingxia_update::PluginVersionReq, lingxia_update::VersionError> {
+        lingxia_update::PluginVersionReq::parse(&self.version)
+    }
 }
 
 /// App config from lxapp.json
@@ -138,6 +137,7 @@ impl LxAppConfig {
                 ));
             }
             validate_removed_tabbar_fields(object)?;
+            validate_plugin_declarations(object)?;
         }
 
         let mut config: Self = serde_json::from_value(value)?;
@@ -285,6 +285,12 @@ impl LxAppConfig {
                     page.path
                 )));
             }
+            if is_reserved_plugin_prefix(&page.name) || is_reserved_plugin_prefix(&page.path) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""pages" entry must not use the reserved "lxplugin/" prefix: {:?} ({:?})"#,
+                    page.name, page.path
+                )));
+            }
         }
 
         for (plugin_name, plugin) in &mut self.plugins {
@@ -294,13 +300,22 @@ impl LxAppConfig {
                     plugin_name
                 )));
             }
-            let version = plugin.version.trim();
-            if !is_safe_plugin_component(version) {
+            let plugin_id = plugin.lx_plugin_id.trim();
+            if !is_safe_plugin_component(plugin_id) {
                 return Err(serde_json::Error::custom(format!(
-                    r#""plugins.{}.version" must be a safe path component: {:?}"#,
-                    plugin_name, plugin.version
+                    r#""plugins.{}.lxPluginId" must be a non-empty safe path component: {:?}"#,
+                    plugin_name, plugin.lx_plugin_id
                 )));
             }
+            plugin.lx_plugin_id = plugin_id.to_string();
+
+            let version = plugin.version.trim();
+            lingxia_update::PluginVersionReq::parse(version).map_err(|_| {
+                serde_json::Error::custom(format!(
+                    r#""plugins.{}.version" must be "major.minor.patch" or "^major.minor.patch": {:?}"#,
+                    plugin_name, plugin.version
+                ))
+            })?;
             plugin.version = version.to_string();
         }
 
@@ -387,7 +402,50 @@ fn is_safe_logic_entry(entry: &str) -> bool {
         .all(|component| matches!(component, Component::Normal(_)))
 }
 
-fn is_safe_plugin_component(value: &str) -> bool {
+fn validate_plugin_declarations(
+    object: &serde_json::Map<String, Value>,
+) -> Result<(), serde_json::Error> {
+    let Some(plugins_val) = object.get("plugins") else {
+        return Ok(());
+    };
+    let Some(plugins) = plugins_val.as_object() else {
+        return Err(serde_json::Error::custom(
+            r#""plugins" must be an object mapping alias to { lxPluginId, version }"#,
+        ));
+    };
+    for (alias, entry_val) in plugins {
+        let Some(entry) = entry_val.as_object() else {
+            return Err(serde_json::Error::custom(format!(
+                r#"plugins.{alias}: expected an object with "lxPluginId" and "version""#
+            )));
+        };
+        if entry.contains_key("main") {
+            return Err(serde_json::Error::custom(format!(
+                "plugins.{alias}.main: removed; the plugin's own lxplugin.json owns its logic entry"
+            )));
+        }
+        if entry.contains_key("pages") {
+            return Err(serde_json::Error::custom(format!(
+                "plugins.{alias}.pages: removed; plugin pages are private and opened via lx.plugin.open"
+            )));
+        }
+        for key in entry.keys() {
+            if key != "lxPluginId" && key != "version" {
+                return Err(serde_json::Error::custom(format!(
+                    r#"plugins.{alias}.{key}: unknown field; only "lxPluginId" and "version" are allowed"#
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn is_reserved_plugin_prefix(value: &str) -> bool {
+    let trimmed = value.trim().trim_start_matches('/');
+    trimmed == "lxplugin" || trimmed.starts_with("lxplugin/")
+}
+
+pub(crate) fn is_safe_plugin_component(value: &str) -> bool {
     !value.is_empty()
         && !value.contains('/')
         && !value.contains('\\')
@@ -629,21 +687,48 @@ mod tests {
     }
 
     #[test]
-    fn rejects_plugin_name_or_version_that_escapes_storage() {
+    fn rejects_plugin_name_id_or_version_violations() {
         for plugins in [
-            serde_json::json!({ "../evil": { "version": "1.0.0" } }),
-            serde_json::json!({ "evil": { "version": "C:\\Users\\victim" } }),
+            serde_json::json!({ "../evil": { "lxPluginId": "com.example.pay", "version": "1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "../evil", "version": "1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "", "version": "1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "~1.0.0" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "C:\\Users\\victim" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "^1.0.0", "main": "a.js" } }),
+            serde_json::json!({ "pay": { "lxPluginId": "com.example.pay", "version": "^1.0.0", "pages": {} } }),
         ] {
-            let err = LxAppConfig::from_value(serde_json::json!({
-                "appId": "demo",
-                "appName": "Demo",
-                "version": "1.0.0",
-                "pages": [{"name":"home","path":"pages/home/index"}],
-                "plugins": plugins
-            }))
-            .unwrap_err();
-
-            assert!(err.to_string().contains("safe path component"));
+            assert!(
+                LxAppConfig::from_value(serde_json::json!({
+                    "appId": "demo",
+                    "appName": "Demo",
+                    "version": "1.0.0",
+                    "pages": [{"name":"home","path":"pages/home/index"}],
+                    "plugins": plugins
+                }))
+                .is_err(),
+                "expected {plugins} to be rejected"
+            );
         }
+
+        let valid = LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "appName": "Demo",
+            "version": "1.0.0",
+            "pages": [{"name":"home","path":"pages/home/index"}],
+            "plugins": {
+                "pay": { "lxPluginId": "com.example.pay", "version": "^1.2.0" },
+                "auth": { "lxPluginId": "com.example.auth", "version": "2.0.1" }
+            }
+        }))
+        .unwrap();
+        assert_eq!(valid.plugins["pay"].lx_plugin_id, "com.example.pay");
+        assert_eq!(valid.plugins["pay"].version, "^1.2.0");
+
+        let reserved_page = LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{"name":"home","path":"lxplugin/com.example.pay/index"}]
+        }));
+        assert!(reserved_page.is_err());
     }
 }

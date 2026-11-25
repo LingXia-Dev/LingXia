@@ -11,6 +11,7 @@ use super::version::Version;
 
 const INSTALLED_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("installed");
 const DOWNLOADED_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("downloaded");
+const PLUGINS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("plugins");
 const REGISTRY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("registry");
 const APP_DISPLAY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("app_display");
 
@@ -80,6 +81,9 @@ pub(crate) fn init(db_path: PathBuf) -> Result<(), lingxia_error::Error> {
         let _downloaded = write_txn
             .open_table(DOWNLOADED_TABLE)
             .map_err(|e| metadata_error("open downloaded table", e))?;
+        let _plugins = write_txn
+            .open_table(PLUGINS_TABLE)
+            .map_err(|e| metadata_error("open plugins table", e))?;
         let _registry = write_txn
             .open_table(REGISTRY_TABLE)
             .map_err(|e| metadata_error("open registry table", e))?;
@@ -562,6 +566,152 @@ pub(crate) fn app_display_referenced_icon_files() -> Result<BTreeSet<String>, li
     Ok(files)
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct InstalledPluginRecord {
+    pub version: SemanticVersion,
+    pub channel: Channel,
+    pub install_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checksum_sha256: Option<String>,
+    pub updated_at: i64,
+}
+
+impl InstalledPluginRecord {
+    pub fn version_string(&self) -> String {
+        self.version.to_version_string()
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct PendingPluginRecord {
+    pub version: SemanticVersion,
+    pub channel: Channel,
+    pub zip_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checksum_sha256: Option<String>,
+}
+
+impl PendingPluginRecord {
+    pub fn version_string(&self) -> String {
+        self.version.to_version_string()
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub(crate) struct PluginStateRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<InstalledPluginRecord>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<PendingPluginRecord>,
+}
+
+pub(crate) fn plugins_get(
+    fingermark: &str,
+) -> Result<BTreeMap<String, PluginStateRecord>, lingxia_error::Error> {
+    let db = database()?;
+    let txn = db
+        .begin_read()
+        .map_err(|e| metadata_error("begin read transaction", e))?;
+    let table = txn
+        .open_table(PLUGINS_TABLE)
+        .map_err(|e| metadata_error("open plugins table", e))?;
+    let Some(value) = table
+        .get(fingermark)
+        .map_err(|e| metadata_error("read plugins record", e))?
+    else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(serde_json::from_slice(value.value())?)
+}
+
+pub(crate) fn plugins_put(
+    fingermark: &str,
+    records: &BTreeMap<String, PluginStateRecord>,
+) -> Result<(), lingxia_error::Error> {
+    let db = database()?;
+    let txn = db
+        .begin_write()
+        .map_err(|e| metadata_error("begin write transaction", e))?;
+    {
+        let mut table = txn
+            .open_table(PLUGINS_TABLE)
+            .map_err(|e| metadata_error("open plugins table", e))?;
+        let cleaned: BTreeMap<String, PluginStateRecord> = records
+            .iter()
+            .filter(|(_, state)| state.installed.is_some() || state.pending.is_some())
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if cleaned.is_empty() {
+            table
+                .remove(fingermark)
+                .map_err(|e| metadata_error("delete plugins record", e))?;
+        } else {
+            let serialized = serde_json::to_vec(&cleaned)?;
+            table
+                .insert(fingermark, serialized.as_slice())
+                .map_err(|e| metadata_error("write plugins record", e))?;
+        }
+    }
+    txn.commit()
+        .map_err(|e| metadata_error("commit plugins write", e))?;
+    Ok(())
+}
+
+pub(crate) fn plugin_state_get(
+    fingermark: &str,
+    plugin_id: &str,
+) -> Result<Option<PluginStateRecord>, lingxia_error::Error> {
+    Ok(plugins_get(fingermark)?.remove(plugin_id))
+}
+
+pub(crate) fn plugin_installed_upsert(
+    fingermark: &str,
+    plugin_id: &str,
+    installed: InstalledPluginRecord,
+) -> Result<Option<String>, lingxia_error::Error> {
+    let mut records = plugins_get(fingermark)?;
+    let entry = records.entry(plugin_id.to_string()).or_default();
+    let previous = entry
+        .installed
+        .replace(installed)
+        .map(|prev| prev.install_path);
+    plugins_put(fingermark, &records)?;
+    Ok(previous)
+}
+
+pub(crate) fn plugin_pending_upsert(
+    fingermark: &str,
+    plugin_id: &str,
+    pending: PendingPluginRecord,
+) -> Result<Option<String>, lingxia_error::Error> {
+    let mut records = plugins_get(fingermark)?;
+    let entry = records.entry(plugin_id.to_string()).or_default();
+    let previous = entry.pending.replace(pending).map(|prev| prev.zip_path);
+    plugins_put(fingermark, &records)?;
+    Ok(previous)
+}
+
+pub(crate) fn has_pending_plugin_updates(fingermark: &str) -> Result<bool, lingxia_error::Error> {
+    Ok(plugins_get(fingermark)?
+        .values()
+        .any(|state| state.pending.is_some()))
+}
+
+pub(crate) fn plugins_remove_all_for_fingermark(
+    fingermark: &str,
+) -> Result<(), lingxia_error::Error> {
+    let records = plugins_get(fingermark)?;
+    for state in records.values() {
+        if let Some(pending) = &state.pending {
+            let archive = PathBuf::from(&pending.zip_path);
+            if archive.exists() {
+                let _ = fs::remove_file(&archive);
+            }
+        }
+    }
+    plugins_put(fingermark, &BTreeMap::new())
+}
+
 /// Every install directory some record still points at. The survivor set for
 /// sweeping orphaned installs: an extraction that outlived its record — a
 /// crash between unpack and upsert, or an old version whose best-effort removal
@@ -585,6 +735,23 @@ pub(crate) fn installed_paths() -> Result<BTreeSet<String>, lingxia_error::Error
             paths.insert(record.install_path);
         }
     }
+    let plugins_table = txn
+        .open_table(PLUGINS_TABLE)
+        .map_err(|e| metadata_error("open plugins table", e))?;
+    for entry in plugins_table
+        .iter()
+        .map_err(|e| metadata_error("iterate plugin records", e))?
+    {
+        let (_, value) = entry.map_err(|e| metadata_error("read plugin record", e))?;
+        let map: BTreeMap<String, PluginStateRecord> = serde_json::from_slice(value.value())?;
+        for state in map.values() {
+            if let Some(installed) = &state.installed
+                && !installed.install_path.trim().is_empty()
+            {
+                paths.insert(installed.install_path.clone());
+            }
+        }
+    }
     Ok(paths)
 }
 
@@ -606,6 +773,23 @@ pub(crate) fn downloaded_archives() -> Result<BTreeSet<String>, lingxia_error::E
         let record: PendingUpdateRecord = serde_json::from_slice(value.value())?;
         if !record.zip_path.trim().is_empty() {
             paths.insert(record.zip_path);
+        }
+    }
+    let plugins_table = txn
+        .open_table(PLUGINS_TABLE)
+        .map_err(|e| metadata_error("open plugins table", e))?;
+    for entry in plugins_table
+        .iter()
+        .map_err(|e| metadata_error("iterate plugin records", e))?
+    {
+        let (_, value) = entry.map_err(|e| metadata_error("read plugin record", e))?;
+        let map: BTreeMap<String, PluginStateRecord> = serde_json::from_slice(value.value())?;
+        for state in map.values() {
+            if let Some(pending) = &state.pending
+                && !pending.zip_path.trim().is_empty()
+            {
+                paths.insert(pending.zip_path.clone());
+            }
         }
     }
     Ok(paths)

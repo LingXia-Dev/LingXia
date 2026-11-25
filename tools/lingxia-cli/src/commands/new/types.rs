@@ -17,6 +17,11 @@ pub(super) fn default_lxapp_app_id(project_name: &str) -> String {
     format!("lingxia.lxapp.{}", project_name.to_lowercase())
 }
 
+/// Default lxplugin `lxPluginId`: `lingxia.plugin.<name>`.
+pub(super) fn default_lxplugin_id(project_name: &str) -> String {
+    format!("lingxia.plugin.{}", project_name.to_lowercase())
+}
+
 /// `appId` for an lxapp embedded in a host app: `lingxia.lxapp.<host>.<lxapp>`.
 ///
 /// The host segment keeps ids from colliding across projects on a shared
@@ -94,6 +99,7 @@ pub(super) struct ProjectConfig {
 pub(super) enum ProjectType {
     NativeApp,
     LxApp,
+    LxPlugin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,6 +160,7 @@ impl ProjectType {
         match self {
             ProjectType::NativeApp => "native-app",
             ProjectType::LxApp => "lxapp",
+            ProjectType::LxPlugin => "lxplugin",
         }
     }
 
@@ -161,6 +168,7 @@ impl ProjectType {
         match s.to_lowercase().as_str() {
             "native-app" | "native" => Some(ProjectType::NativeApp),
             "lxapp" | "miniapp" => Some(ProjectType::LxApp),
+            "lxplugin" | "plugin" => Some(ProjectType::LxPlugin),
             _ => None,
         }
     }

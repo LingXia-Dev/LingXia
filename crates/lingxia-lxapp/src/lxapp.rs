@@ -303,7 +303,30 @@ pub fn register_synthetic_lxapp(appid: impl Into<String>) {
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
 
 pub fn register_dev_bundle_source(appid: impl Into<String>, root: impl Into<PathBuf>) {
-    register_lxapp_bundle_source(appid, LxAppBundleSource::DevPath { root: root.into() });
+    let appid = appid.into();
+    let root = root.into();
+    register_embedded_dev_plugins(&appid, &root);
+    register_lxapp_bundle_source(appid, LxAppBundleSource::DevPath { root });
+}
+
+fn register_embedded_dev_plugins(appid: &str, root: &Path) -> Vec<String> {
+    let mut registered = Vec::new();
+    let plugins_root = root.join(".dev-plugins");
+    let Ok(entries) = std::fs::read_dir(&plugins_root) else {
+        return registered;
+    };
+    for entry in entries.flatten() {
+        let dir = entry.path();
+        if !dir.join("lxplugin.json").is_file() {
+            continue;
+        }
+        if let Ok(manifest) = crate::plugin::LxPluginManifest::from_dir(&dir) {
+            let plugin_id = manifest.lx_plugin_id.clone();
+            crate::plugin::register_dev_plugin_source(appid, plugin_id.clone(), dir);
+            registered.push(plugin_id);
+        }
+    }
+    registered
 }
 
 /// Called once from the dev host, before the first lxapp is created. `prepare`
@@ -814,9 +837,13 @@ impl LxApps {
             self.retire_locked(&app)?;
         }
 
-        let has_pending_update = metadata::downloaded_get(&appid, release_type)
+        let fingermark = lxapp_fingermark(&appid, release_type);
+        let has_pending_lxapp_update = metadata::downloaded_get(&appid, release_type)
             .map(|opt| opt.is_some())
             .unwrap_or(false);
+        let has_pending_plugin_update =
+            metadata::has_pending_plugin_updates(&fingermark).unwrap_or(false);
+        let has_pending_update = has_pending_lxapp_update || has_pending_plugin_update;
 
         if has_pending_update {
             // A live session that chose Later still has the zip on disk. Applying
@@ -829,8 +856,12 @@ impl LxApps {
                 return Ok(app_arc.clone());
             }
             self.destroy_lxapp(&appid);
-            if let Err(e) =
-                UpdateManager::apply_downloaded_update(self.runtime.clone(), &appid, release_type)
+            if has_pending_lxapp_update
+                && let Err(e) = UpdateManager::apply_downloaded_update(
+                    self.runtime.clone(),
+                    &appid,
+                    release_type,
+                )
             {
                 error!(
                     "Failed to apply downloaded update; trying the existing bundle: {}",
@@ -1271,6 +1302,25 @@ pub enum AppSessionClass {
     ControlSurface,
 }
 
+/// Resolution of an `lx.plugin.open` flow when its pages leave the host stack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PluginFlowResolution {
+    /// Ended via `lx.plugin.close(result)` with JSON-serialized `result`.
+    Closed(String),
+    /// Ended via user Back on the entry page, `lx.plugin.close()`, host navigation, or app close.
+    Canceled,
+}
+
+pub(crate) struct ActivePluginFlow {
+    pub flow_id: u64,
+    pub plugin_id: String,
+    pub base_stack_len: usize,
+    pub opening: bool,
+    pub settle_tx: Option<tokio::sync::oneshot::Sender<PluginFlowResolution>>,
+}
+
+static NEXT_PLUGIN_FLOW_ID: AtomicU64 = AtomicU64::new(1);
+
 pub struct LxApp {
     // Immutable data - initialized once and never changed
     pub appid: String,
@@ -1360,6 +1410,17 @@ pub struct LxApp {
     /// Values a test session provides in place of host-wide ones.
     #[cfg(feature = "testing")]
     pub(crate) test_values: Mutex<Vec<Arc<dyn std::any::Any + Send + Sync>>>,
+
+    /// Plugins resolved and locked for this session, keyed by `lxPluginId`.
+    pub(crate) locked_plugins:
+        Mutex<std::collections::BTreeMap<String, crate::plugin::LockedPlugin>>,
+
+    /// At most one active `lx.plugin.open` flow on this lxapp's page stack.
+    pub(crate) active_plugin_flow: Mutex<Option<ActivePluginFlow>>,
+
+    /// Last reported `lx.nav.current` per plugin id.
+    pub(crate) plugin_nav_currents:
+        Mutex<std::collections::HashMap<String, page_instance_host::NavCurrent>>,
 }
 
 /// Unique id for a single LxApp runtime session within the process.
@@ -1838,6 +1899,18 @@ impl LxApp {
             .map_or_else(|| display.to_string(), str::to_string)
     }
 
+    /// `display` narrowed to the owning plugin's `languages` when `page_path` is a plugin page,
+    /// or to this lxapp's `languages` otherwise.
+    pub fn page_content_language(&self, page_path: &str, display: &str) -> String {
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(page_path)
+            && let Some(locked) = self.locked_plugin(&plugin_id)
+        {
+            return localized_text::narrow(display, &locked.manifest.languages)
+                .map_or_else(|| display.to_string(), str::to_string);
+        }
+        self.content_language(display)
+    }
+
     pub(crate) fn config(&self) -> std::sync::MutexGuard<'_, LxAppConfig> {
         self.config
             .lock()
@@ -2030,8 +2103,13 @@ impl LxApp {
     /// current surface reads on reload.
     #[cfg(feature = "dev-bundles")]
     pub fn adopt_dev_bundle(&self, root: impl Into<PathBuf>) {
+        let root = root.into();
+        let plugin_ids = register_embedded_dev_plugins(&self.appid, &root);
         if let Ok(mut slot) = self.dev_content_root.lock() {
-            *slot = Some(root.into());
+            *slot = Some(root);
+        }
+        for plugin_id in plugin_ids {
+            let _ = self.reload_dev_plugin(&plugin_id);
         }
     }
 
@@ -2504,6 +2582,9 @@ impl LxApp {
             lxapp_states: Default::default(),
             #[cfg(feature = "testing")]
             test_values: Mutex::new(Vec::new()),
+            locked_plugins: Mutex::new(std::collections::BTreeMap::new()),
+            active_plugin_flow: Mutex::new(None),
+            plugin_nav_currents: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -2888,6 +2969,24 @@ impl LxApp {
             self.config().logic = Some(LxAppLogicEntry::Enabled(false));
         } else {
             self.load_config()?;
+            let declared_plugins = self.config().plugins.clone();
+            match crate::plugin::apply_pending_and_lock_plugins(
+                &self.runtime,
+                &self.appid,
+                &self.fingermark,
+                &declared_plugins,
+            ) {
+                Ok(locked) => {
+                    *self
+                        .locked_plugins
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner()) = locked;
+                }
+                Err(err) => {
+                    warn!("Failed to initialize locked plugins during setup: {}", err)
+                        .with_appid(self.appid.clone());
+                }
+            }
             self.host_permissions = permissions::HostPermissions::start(
                 &self.appid,
                 self.release_type.into(),
@@ -2991,6 +3090,31 @@ impl LxApp {
     }
 
     pub(crate) fn read_gpu_module(&self, path: &str) -> Result<String, lingxia_error::Error> {
+        if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(path) {
+            if !self.is_plugin_id_declared(&plugin_id) {
+                return Err(lingxia_error::Error::new(
+                    lingxia_error::code::CAPABILITY_MISSING,
+                    plugin_id,
+                ));
+            }
+            let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
+                lingxia_error::Error::not_found(format!("GPU plugin not loaded: {plugin_id}"))
+            })?;
+            let listed = locked.manifest.renderer == crate::PageRenderer::Gpu
+                && locked
+                    .manifest
+                    .pages
+                    .iter()
+                    .any(|entry| entry.path == rel_path);
+            if !listed {
+                return Err(lingxia_error::Error::not_found(format!(
+                    "GPU module is not in the plugin page catalog: {path}"
+                )));
+            }
+            return String::from_utf8(self.read_bytes(path)?).map_err(|_| {
+                lingxia_error::Error::internal(format!("GPU module is not UTF-8: {path}"))
+            });
+        }
         // A GPU lxapp's catalog routes are the only modules that render natively.
         let config = self.config();
         let listed = config.renderer == crate::PageRenderer::Gpu
@@ -3022,6 +3146,27 @@ impl LxApp {
             .map_err(|_| lingxia_error::Error::internal(format!("GPU chunk is not UTF-8: {path}")))
     }
 
+    pub(crate) fn read_plugin_gpu_chunk(
+        &self,
+        plugin_id: &str,
+        path: &str,
+    ) -> Result<String, lingxia_error::Error> {
+        if !path.starts_with("_view/")
+            || !path.ends_with(".js")
+            || path.contains("..")
+            || path.contains('\\')
+            || path.contains('\0')
+        {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "invalid GPU chunk path: {path}"
+            )));
+        }
+        let internal = crate::plugin::build_plugin_page_path(plugin_id, path);
+        String::from_utf8(self.read_bytes(&internal)?).map_err(|_| {
+            lingxia_error::Error::internal(format!("GPU chunk is not UTF-8: {internal}"))
+        })
+    }
+
     /// The theme this lxapp renders with: its own `theme.json`, else the host's theme. An
     /// lxapp's own theme was completed from the LingXia default, never from the host's.
     pub fn theme_pack(&self) -> Option<String> {
@@ -3039,6 +3184,56 @@ impl LxApp {
             return None;
         }
         String::from_utf8(bytes).ok()
+    }
+
+    pub(crate) fn read_plugin_theme_pack(&self, plugin_id: &str) -> Option<String> {
+        const LIMIT: usize = 64 * 1024;
+        let internal = crate::plugin::build_plugin_page_path(plugin_id, "theme.json");
+        if let Ok(bytes) = self.read_bytes(&internal) {
+            if bytes.len() <= LIMIT {
+                return String::from_utf8(bytes).ok();
+            }
+            warn!(
+                "{} is over {LIMIT} bytes; falling back to host theme",
+                internal
+            )
+            .with_appid(self.appid.clone());
+        }
+        self.theme_pack()
+    }
+
+    pub(crate) fn read_plugin_gpu_image(
+        &self,
+        plugin_id: &str,
+        source: &str,
+    ) -> Result<Vec<u8>, lingxia_error::Error> {
+        const LIMIT: u64 = crate::page::view_limits::IMAGE_BYTES as u64;
+        if source.is_empty()
+            || source.len() > crate::page::view_limits::SOURCE_BYTES
+            || source.contains('\0')
+            || (!source.starts_with("lx://")
+                && (source.starts_with('/')
+                    || source.contains(':')
+                    || uri::has_invalid_segment(source)))
+        {
+            return Err(lingxia_error::Error::invalid_arg(
+                "image source must be a package path or managed lx:// URI",
+            ));
+        }
+        let path = self.resolve_plugin_accessible_path(plugin_id, source)?;
+        let reader =
+            fs::File::open(path).map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+        let mut bytes = Vec::new();
+        reader
+            .take(LIMIT + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?;
+        if bytes.len() as u64 > LIMIT {
+            return Err(lingxia_error::Error::invalid_arg(
+                "image resource exceeds 8 MiB",
+            ));
+        }
+        Ok(bytes)
     }
 
     pub(crate) fn read_gpu_image(&self, source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
@@ -3090,46 +3285,60 @@ impl LxApp {
                 self.appid
             )));
         }
-        let plugins = self.config().plugins.clone();
-        let file_path = match crate::plugin::resolve_plugin_resource_path_from_internal_path(
-            &self.runtime,
-            &plugins,
-            relative_path,
-        )? {
-            Some(path) => path,
-            None => {
-                if let Some(root) = self.synced_dev_root() {
-                    let file_path = root.join(relative_path);
-                    return fs::read(&file_path).map_err(|e| {
-                        lingxia_error::Error::not_found(format!(
-                            "{}:{} (resolved: {})",
-                            relative_path,
-                            e,
-                            file_path.display()
-                        ))
-                    });
-                }
-                if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets) {
-                    let asset_path = format!(
-                        "{}/{}",
-                        self.appid.trim_end_matches('/'),
-                        relative_path.trim_start_matches('/')
-                    );
-                    let mut reader = self.runtime.read_asset(&asset_path).map_err(|e| {
-                        lingxia_error::Error::not_found(format!(
-                            "{relative_path}:{e} (asset: {asset_path})"
-                        ))
-                    })?;
-                    let mut data = Vec::new();
-                    reader.read_to_end(&mut data).map_err(|e| {
-                        lingxia_error::Error::not_found(format!(
-                            "{relative_path}:{e} (asset: {asset_path})"
-                        ))
-                    })?;
-                    return Ok(data);
-                }
-                self.lxapp_dir.join(relative_path)
+        if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(relative_path) {
+            if !self.is_plugin_id_declared(&plugin_id) {
+                return Err(lingxia_error::Error::new(
+                    lingxia_error::code::CAPABILITY_MISSING,
+                    plugin_id,
+                ));
             }
+            let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
+                lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+            })?;
+            let file_path = crate::plugin::canonical_plugin_resource_path(&locked.dir, &rel_path)
+                .ok_or_else(|| lingxia_error::Error::not_found(relative_path.to_string()))?;
+            return fs::read(&file_path).map_err(|e| {
+                lingxia_error::Error::not_found(format!(
+                    "{}:{} (resolved: {})",
+                    relative_path,
+                    e,
+                    file_path.display()
+                ))
+            });
+        }
+
+        let file_path = {
+            if let Some(root) = self.synced_dev_root() {
+                let file_path = root.join(relative_path);
+                return fs::read(&file_path).map_err(|e| {
+                    lingxia_error::Error::not_found(format!(
+                        "{}:{} (resolved: {})",
+                        relative_path,
+                        e,
+                        file_path.display()
+                    ))
+                });
+            }
+            if matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets) {
+                let asset_path = format!(
+                    "{}/{}",
+                    self.appid.trim_end_matches('/'),
+                    relative_path.trim_start_matches('/')
+                );
+                let mut reader = self.runtime.read_asset(&asset_path).map_err(|e| {
+                    lingxia_error::Error::not_found(format!(
+                        "{relative_path}:{e} (asset: {asset_path})"
+                    ))
+                })?;
+                let mut data = Vec::new();
+                reader.read_to_end(&mut data).map_err(|e| {
+                    lingxia_error::Error::not_found(format!(
+                        "{relative_path}:{e} (asset: {asset_path})"
+                    ))
+                })?;
+                return Ok(data);
+            }
+            self.lxapp_dir.join(relative_path)
         };
 
         // Try to read from the filesystem
@@ -3395,7 +3604,420 @@ impl LxApp {
         matches!(self.status(), LxAppSessionStatus::Opened)
     }
 
-    pub(crate) fn is_shown(&self) -> bool {
+    pub(crate) fn is_plugin_id_declared(&self, plugin_id: &str) -> bool {
+        self.config()
+            .plugins
+            .values()
+            .any(|decl| decl.lx_plugin_id == plugin_id)
+    }
+
+    pub(crate) fn plugin_declaration_by_alias(&self, alias: &str) -> Option<config::LxPlugin> {
+        self.config().plugins.get(alias).cloned()
+    }
+
+    pub(crate) fn locked_plugin(&self, plugin_id: &str) -> Option<crate::plugin::LockedPlugin> {
+        self.locked_plugins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(plugin_id)
+            .cloned()
+    }
+
+    pub(crate) fn lock_plugin_if_absent(
+        &self,
+        locked: crate::plugin::LockedPlugin,
+    ) -> crate::plugin::LockedPlugin {
+        let mut map = self
+            .locked_plugins
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        map.entry(locked.plugin_id.clone())
+            .or_insert_with(|| locked.clone())
+            .clone()
+    }
+
+    pub fn reload_dev_plugin(&self, plugin_id: &str) -> Result<(), lingxia_error::Error> {
+        if let Some(dev_dir) = crate::plugin::dev_plugin_source_for(&self.appid, plugin_id) {
+            let manifest = crate::plugin::LxPluginManifest::from_dir(&dev_dir)?;
+            let updated =
+                crate::plugin::LockedPlugin::new(plugin_id.to_string(), dev_dir, manifest);
+            self.locked_plugins
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert(plugin_id.to_string(), updated);
+            self.forget_catalogues();
+        }
+        Ok(())
+    }
+
+    pub fn plugin_user_data_dir(&self, plugin_id: &str) -> PathBuf {
+        self.user_data_dir.join("plugins").join(plugin_id)
+    }
+
+    pub fn plugin_user_cache_dir(&self, plugin_id: &str) -> PathBuf {
+        self.user_cache_dir.join("plugins").join(plugin_id)
+    }
+
+    pub fn to_plugin_uri(&self, plugin_id: &str, path: &Path) -> Option<uri::LxUri> {
+        if !self.temp_dir.as_os_str().is_empty() && path.starts_with(&self.temp_dir) {
+            return self.register_temp_file(path).ok();
+        }
+        let cache_dir = self.plugin_user_cache_dir(plugin_id);
+        let data_dir = self.plugin_user_data_dir(plugin_id);
+        let (host, rel) = if let Ok(rel) = path.strip_prefix(&cache_dir) {
+            (uri::HOST_USER_CACHE, rel.to_path_buf())
+        } else if let Ok(rel) = path.strip_prefix(&data_dir) {
+            (uri::HOST_USER_DATA, rel.to_path_buf())
+        } else {
+            let canonical = path.canonicalize().ok()?;
+            if let Ok(base) = cache_dir.canonicalize()
+                && let Ok(rel) = canonical.strip_prefix(&base)
+            {
+                (uri::HOST_USER_CACHE, rel.to_path_buf())
+            } else {
+                let base = data_dir.canonicalize().ok()?;
+                let rel = canonical.strip_prefix(&base).ok()?.to_path_buf();
+                (uri::HOST_USER_DATA, rel)
+            }
+        };
+        let mut segs = Vec::new();
+        for comp in rel.components() {
+            match comp {
+                std::path::Component::Normal(seg) => {
+                    segs.push(urlencoding::encode(&seg.to_string_lossy()).to_string());
+                }
+                _ => return None,
+            }
+        }
+        if segs.is_empty() {
+            return None;
+        }
+        uri::LxUri::from_str(&format!("{}://{}/{}", uri::LX_SCHEME, host, segs.join("/"))).ok()
+    }
+
+    /// Resolve a managed or package-relative path under a plugin's isolated file scope.
+    pub fn resolve_plugin_accessible_path(
+        &self,
+        plugin_id: &str,
+        path: &str,
+    ) -> Result<PathBuf, lingxia_error::Error> {
+        if !self.is_plugin_id_declared(plugin_id) {
+            return Err(lingxia_error::Error::not_found(format!(
+                "Plugin not configured: {plugin_id}"
+            )));
+        }
+        let path = path.trim();
+        if path.is_empty() {
+            return Err(lingxia_error::Error::not_found("empty path"));
+        }
+        let plugin_data = self.plugin_user_data_dir(plugin_id);
+        let plugin_cache = self.plugin_user_cache_dir(plugin_id);
+        let _ = fs::create_dir_all(&plugin_data);
+        let _ = fs::create_dir_all(&plugin_cache);
+
+        if path.starts_with("lx://") {
+            let lx_uri = uri::LxUri::from_str(path)
+                .map_err(|e| lingxia_error::Error::invalid_arg(format!("invalid lx uri: {e}")))?;
+            let parsed = HttpUri::from_str(lx_uri.as_str())
+                .map_err(|_| lingxia_error::Error::invalid_arg("invalid lx uri"))?;
+            return match parsed.host() {
+                Some(uri::HOST_TEMP) => self.resolve_lx_path_uri(&lx_uri),
+                Some(uri::HOST_USER_DATA) | Some(uri::HOST_USER_CACHE) => {
+                    let base = if parsed.host() == Some(uri::HOST_USER_CACHE) {
+                        plugin_cache
+                    } else {
+                        plugin_data
+                    };
+                    let decoded = uri::decode_lx_path(parsed.path());
+                    let rel = decoded.trim_matches('/');
+                    if rel.is_empty() {
+                        return Ok(base);
+                    }
+                    if uri::has_invalid_segment(rel) || rel.contains(':') || rel.contains('\\') {
+                        return Err(lingxia_error::Error::not_found(path));
+                    }
+                    Ok(base.join(rel))
+                }
+                Some(uri::HOST_PLUGIN) => {
+                    let decoded = uri::decode_lx_path(parsed.path());
+                    let raw = decoded.trim_start_matches('/');
+                    let (target_id, rest) = raw
+                        .split_once('/')
+                        .ok_or_else(|| lingxia_error::Error::not_found(path))?;
+                    if target_id != plugin_id {
+                        return Err(lingxia_error::Error::not_found(path));
+                    }
+                    let rel = rest.trim_matches('/');
+                    if rel.is_empty() || uri::has_invalid_segment(rel) {
+                        return Err(lingxia_error::Error::not_found(path));
+                    }
+                    let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
+                        lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+                    })?;
+                    crate::plugin::canonical_plugin_resource_path(&locked.dir, rel)
+                        .ok_or_else(|| lingxia_error::Error::not_found(path))
+                }
+                _ => Err(lingxia_error::Error::not_found(format!(
+                    "unsupported lx uri host for plugin: {path}"
+                ))),
+            };
+        }
+
+        let path_ref = Path::new(path);
+        if let Some(scheme) = uri::network_scheme(path) {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "{scheme} URLs are not supported here: download the file first \
+                 (for example with lx.network.download) and pass the returned lx:// path"
+            )));
+        }
+        if path_ref
+            .components()
+            .any(|component| matches!(component, std::path::Component::ParentDir))
+            || (!path_ref.is_absolute() && uri::has_invalid_segment(path))
+        {
+            return Err(lingxia_error::Error::not_found(
+                "directory traversal not allowed",
+            ));
+        }
+
+        let plugin_pkg_dir = self.locked_plugin(plugin_id).map(|l| l.dir);
+        if !path_ref.is_absolute() && !path.contains(':') {
+            let rel = path.trim_start_matches('/');
+            let pkg = plugin_pkg_dir.ok_or_else(|| {
+                lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+            })?;
+            return Ok(pkg.join(rel));
+        }
+
+        let mut trusted_roots = vec![plugin_data, plugin_cache, self.temp_dir.clone()];
+        if let Some(pkg) = plugin_pkg_dir {
+            trusted_roots.push(pkg);
+        }
+        let resolved_target = std::fs::canonicalize(path_ref).ok();
+        for root in &trusted_roots {
+            if root.as_os_str().is_empty() {
+                continue;
+            }
+            if path_ref.starts_with(root) {
+                if let Some(target) = resolved_target.as_ref()
+                    && let Ok(canonical_root) = std::fs::canonicalize(root)
+                {
+                    if target.starts_with(&canonical_root) {
+                        return Ok(target.to_path_buf());
+                    }
+                    continue;
+                }
+                return Ok(path_ref.to_path_buf());
+            }
+            if let (Some(target), Ok(canonical_root)) =
+                (resolved_target.as_ref(), std::fs::canonicalize(root))
+                && target.starts_with(&canonical_root)
+            {
+                return Ok(target.to_path_buf());
+            }
+        }
+        Err(lingxia_error::Error::not_found(format!(
+            "Access denied: {}",
+            path
+        )))
+    }
+
+    pub fn begin_plugin_flow(
+        &self,
+        plugin_id: &str,
+    ) -> Result<(u64, tokio::sync::oneshot::Receiver<PluginFlowResolution>), lingxia_error::Error>
+    {
+        if !self.is_plugin_id_declared(plugin_id) {
+            return Err(lingxia_error::Error::not_found(format!(
+                "Plugin not configured: {plugin_id}"
+            )));
+        }
+        if !self.is_shown() || self.get_page_stack_size() == 0 {
+            return Err(lingxia_error::Error::invalid_state(
+                "lx.plugin.open requires the host lxapp to be visible on screen",
+            ));
+        }
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if active.is_some() {
+            return Err(lingxia_error::Error::invalid_state(
+                "another plugin flow is already open on this lxapp",
+            ));
+        }
+        let flow_id = NEXT_PLUGIN_FLOW_ID.fetch_add(1, Ordering::Relaxed);
+        let base_stack_len = self.get_page_stack_size();
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        *active = Some(ActivePluginFlow {
+            flow_id,
+            plugin_id: plugin_id.to_string(),
+            base_stack_len,
+            opening: true,
+            settle_tx: Some(tx),
+        });
+        Ok((flow_id, rx))
+    }
+
+    pub fn prepare_plugin_flow_turn(&self, flow_id: u64) -> Result<(), lingxia_error::Error> {
+        let base_stack_len = self.get_page_stack_size();
+        if !self.is_shown() || base_stack_len == 0 {
+            self.abort_opening_plugin_flow(flow_id);
+            return Err(lingxia_error::Error::invalid_state(
+                "lx.plugin.open requires the host lxapp to be visible on screen",
+            ));
+        }
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(flow) = active.as_mut().filter(|f| f.flow_id == flow_id) else {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin flow was canceled before opening",
+            ));
+        };
+        flow.base_stack_len = base_stack_len;
+        Ok(())
+    }
+
+    pub fn mark_plugin_flow_opened(&self, flow_id: u64) {
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(flow) = active.as_mut()
+            && flow.flow_id == flow_id
+        {
+            flow.opening = false;
+        }
+    }
+
+    pub fn abort_opening_plugin_flow(&self, flow_id: u64) {
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if active.as_ref().is_some_and(|f| f.flow_id == flow_id) {
+            *active = None;
+        }
+    }
+
+    pub fn plugin_flow_base_index(&self, plugin_id: &str) -> Result<usize, lingxia_error::Error> {
+        let base = {
+            let active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            active
+                .as_ref()
+                .filter(|flow| flow.plugin_id == plugin_id && !flow.opening)
+                .map(|flow| flow.base_stack_len)
+        };
+        let Some(base) = base else {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin navigation is only available while this plugin's flow is open",
+            ));
+        };
+        if self.get_page_stack_size() <= base {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin flow has no active pages on the stack",
+            ));
+        };
+        Ok(base)
+    }
+
+    /// End the active flow owned by `plugin_id` (if any), popping all its pages in one transition.
+    pub fn close_plugin_flow(
+        &self,
+        plugin_id: &str,
+        resolution: PluginFlowResolution,
+    ) -> Result<bool, lingxia_error::Error> {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active
+                .as_ref()
+                .is_some_and(|f| f.plugin_id == plugin_id && !f.opening)
+            {
+                active.take()
+            } else {
+                None
+            }
+        };
+        let Some(mut flow) = taken else {
+            return Ok(false);
+        };
+        if let Some(tx) = flow.settle_tx.take() {
+            let _ = tx.send(resolution);
+        }
+        let stack_len = self.get_page_stack_size();
+        if stack_len > flow.base_stack_len
+            && let Ok(top) = self.current_page()
+        {
+            let delta = (stack_len - flow.base_stack_len) as u32;
+            top.navigate_back(delta)?;
+            return Ok(true);
+        }
+        self.publish_current_page();
+        Ok(false)
+    }
+
+    /// Called before a host `lx.nav.go({ page })` or `lx.nav.back()` move: if a plugin flow is
+    /// on top of the stack, cancel it (`{ status: 'canceled' }`) and pop all its pages first.
+    pub fn cancel_active_plugin_flow_for_host_nav(&self) -> Result<bool, lingxia_error::Error> {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active.as_ref().is_some_and(|f| !f.opening) {
+                active.take()
+            } else {
+                None
+            }
+        };
+        let Some(mut flow) = taken else {
+            return Ok(false);
+        };
+        if let Some(tx) = flow.settle_tx.take() {
+            let _ = tx.send(PluginFlowResolution::Canceled);
+        }
+        let stack_len = self.get_page_stack_size();
+        if stack_len > flow.base_stack_len
+            && let Ok(top) = self.current_page()
+        {
+            let delta = (stack_len - flow.base_stack_len) as u32;
+            top.navigate_back(delta)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn check_plugin_flow_after_stack_shrink(&self, new_stack_len: usize) {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active
+                .as_ref()
+                .is_some_and(|flow| !flow.opening && new_stack_len <= flow.base_stack_len)
+            {
+                active.take()
+            } else {
+                None
+            }
+        };
+        if let Some(mut flow) = taken
+            && let Some(tx) = flow.settle_tx.take()
+        {
+            let _ = tx.send(PluginFlowResolution::Canceled);
+        }
+    }
+
+    pub fn is_shown(&self) -> bool {
         self.shown.load(Ordering::SeqCst)
     }
 
@@ -6738,5 +7360,152 @@ mod manifest_reload_tests {
                 .navbar_state
                 .show_navbar
         );
+    }
+
+    #[test]
+    fn plugin_flow_enforces_single_open_isolates_nav_current_and_cancels_cleanly() {
+        #[cfg(target_vendor = "apple")]
+        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let temp = tempfile::tempdir().unwrap();
+        let host_root = temp.path().join("host");
+        let plugin_root = temp.path().join("plugin-pay");
+        std::fs::create_dir_all(host_root.join("pages/home")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/checkout")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/confirm")).unwrap();
+
+        let appid = format!("app.lingxia.plugin-flow.{}", Uuid::new_v4());
+        write_manifest(
+            &host_root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "appName": "Host",
+              "version": "1.0.0",
+              "security": {"network":{"trustedDomains":[]},"privileges":[]},
+              "pages": [{"name": "home", "path": "pages/home/index"}],
+              "plugins": {
+                "pay": {"lxPluginId": "com.example.pay", "version": "^1.0.0"}
+              }
+            }"#,
+        );
+        std::fs::write(
+            plugin_root.join("lxplugin.json"),
+            r#"{
+              "lxPluginId": "com.example.pay",
+              "version": "1.2.0",
+              "maxTextScale": 1.4,
+              "pages": [
+                {"name": "checkout", "path": "pages/checkout/index"},
+                {"name": "confirm", "path": "pages/confirm/index"}
+              ]
+            }"#,
+        )
+        .unwrap();
+        crate::plugin::register_dev_plugin_source(&appid, "com.example.pay", plugin_root.clone());
+
+        let app = dev_app(&host_root, &appid);
+        assert_eq!(
+            app.locked_plugin("com.example.pay")
+                .expect("locked dev plugin")
+                .manifest
+                .max_text_scale(),
+            1.4
+        );
+
+        let home = PageInstance::new_headless(app.appid.clone(), "pages/home/index".into(), &app);
+        {
+            let state = app.state.lock().unwrap();
+            state
+                .pages_by_id
+                .lock()
+                .unwrap()
+                .insert(home.instance_id_string(), home.clone());
+            state
+                .page_stack
+                .lock()
+                .unwrap()
+                .push_back(home.instance_id_string());
+        }
+        app.publish_current_page();
+
+        // Hidden host must refuse plugin.open.
+        app.shown.store(false, std::sync::atomic::Ordering::SeqCst);
+        assert!(app.begin_plugin_flow("com.example.pay").is_err());
+
+        // Visible host allows opening one flow and rejects concurrent open.
+        app.shown.store(true, std::sync::atomic::Ordering::SeqCst);
+        let (flow_id, rx) = app
+            .begin_plugin_flow("com.example.pay")
+            .expect("begin flow");
+        assert!(app.begin_plugin_flow("com.example.pay").is_err());
+        app.prepare_plugin_flow_turn(flow_id).expect("prepare turn");
+
+        let checkout = PageInstance::new_headless(
+            app.appid.clone(),
+            "lxplugin/com.example.pay/pages/checkout/index?orderId=42".into(),
+            &app,
+        );
+        let confirm = PageInstance::new_headless(
+            app.appid.clone(),
+            "lxplugin/com.example.pay/pages/confirm/index".into(),
+            &app,
+        );
+        {
+            let state = app.state.lock().unwrap();
+            let mut pages = state.pages_by_id.lock().unwrap();
+            pages.insert(checkout.instance_id_string(), checkout.clone());
+            pages.insert(confirm.instance_id_string(), confirm.clone());
+            let mut stack = state.page_stack.lock().unwrap();
+            stack.push_back(checkout.instance_id_string());
+            stack.push_back(confirm.instance_id_string());
+        }
+        app.mark_plugin_flow_opened(flow_id);
+        app.publish_current_page();
+
+        // Host nav.current sees underlying host page while plugin nav.current sees plugin page!
+        assert_eq!(app.nav_current().1["page"], "home");
+        assert_eq!(
+            app.plugin_nav_current("com.example.pay").1["page"],
+            "confirm"
+        );
+        assert_eq!(app.plugin_flow_base_index("com.example.pay").unwrap(), 1);
+
+        // Closing with JSON payload pops all plugin pages and resolves rx with Closed(json).
+        let popped = app
+            .close_plugin_flow(
+                "com.example.pay",
+                PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into()),
+            )
+            .expect("close flow");
+        assert!(popped);
+        assert_eq!(app.get_page_stack_size(), 1);
+        assert_eq!(
+            rx.blocking_recv().unwrap(),
+            PluginFlowResolution::Closed(r#"{"status":"paid","txId":"tx1"}"#.into())
+        );
+
+        // Opening another flow and shrinking stack back to host page resolves Canceled.
+        let (flow2, rx2) = app
+            .begin_plugin_flow("com.example.pay")
+            .expect("begin flow 2");
+        app.prepare_plugin_flow_turn(flow2).unwrap();
+        {
+            let state = app.state.lock().unwrap();
+            state
+                .pages_by_id
+                .lock()
+                .unwrap()
+                .insert(checkout.instance_id_string(), checkout.clone());
+            state
+                .page_stack
+                .lock()
+                .unwrap()
+                .push_back(checkout.instance_id_string());
+        }
+        app.mark_plugin_flow_opened(flow2);
+        app.pop_from_page_stack();
+        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        crate::plugin::clear_dev_plugin_sources_for_app(&appid);
     }
 }

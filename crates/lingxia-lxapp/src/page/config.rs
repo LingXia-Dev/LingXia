@@ -309,7 +309,11 @@ impl PageConfig {
             Err(error) => Err(error),
         }?;
         let mut config = config;
-        lxapp.bind_text(&mut config.navigation_bar.title);
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(path) {
+            lxapp.bind_plugin_text(&plugin_id, &mut config.navigation_bar.title);
+        } else {
+            lxapp.bind_text(&mut config.navigation_bar.title);
+        }
         Ok(config)
     }
 
