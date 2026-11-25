@@ -4,6 +4,7 @@
 
 use lingxia_error::Error;
 mod app;
+mod audio;
 mod badge;
 pub(crate) mod banner;
 mod clipboard;
