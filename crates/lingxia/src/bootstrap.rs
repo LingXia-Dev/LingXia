@@ -262,6 +262,19 @@ unsafe extern "Rust" {
     >;
 }
 
+/// Starts the audio coordinator with the host, not with the first Logic context: a `<video>`
+/// needs focus and the session in apps without Logic, and Logic reuses the same runtime.
+fn start_host_audio(runtime: &std::sync::Arc<lingxia_platform::Platform>) -> bool {
+    if !lingxia_media::audio::available() {
+        return false;
+    }
+    let backend: std::sync::Arc<dyn lingxia_platform::traits::audio::AudioBackend> =
+        runtime.clone();
+    lingxia_media::audio::start(backend)
+        .inspect_err(|error| log::warn!("host audio unavailable: {error}"))
+        .is_ok()
+}
+
 /// Common initialization after Platform is created.
 /// Registers built-in runtime and initializes the lxapp system.
 pub(crate) fn init_with_platform(
@@ -275,6 +288,9 @@ pub(crate) fn init_with_platform(
     crate::host_addon::run_before_init();
 
     let runtime = std::sync::Arc::new(platform.clone());
+    if start_host_audio(&runtime) {
+        crate::gpu_page::wire_video_audio_focus();
+    }
     #[cfg(any(
         target_os = "android",
         target_os = "ios",

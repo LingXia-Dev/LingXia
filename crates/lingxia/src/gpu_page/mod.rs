@@ -924,6 +924,37 @@ pub(crate) fn warm() {
     lingxia_view_android::warm();
 }
 
+/// Connects GPU `<video>` audibility and focus-loss pause to the host audio coordinator. Only
+/// once the coordinator runs: a change reported before it attaches would be latched but lost.
+pub(crate) fn wire_video_audio_focus() {
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
+        windows
+    ))]
+    {
+        fn on_video_audible(key: &str, audible: bool) {
+            let _ = lingxia_platform::traits::audio::notify_video_audible(
+                &format!("gpu:{key}"),
+                audible,
+            );
+        }
+        #[cfg(target_os = "android")]
+        use lingxia_view_android::lingxia_view::renderer::gpu::video;
+        #[cfg(any(target_os = "ios", target_os = "macos"))]
+        use lingxia_view_apple::lingxia_view::renderer::gpu::video;
+        #[cfg(target_env = "ohos")]
+        use lingxia_view_harmony::lingxia_view::renderer::gpu::video;
+        #[cfg(windows)]
+        use lingxia_view_windows::lingxia_view::renderer::gpu::video;
+
+        video::set_audibility_observer(on_video_audible);
+        lingxia_platform::traits::audio::set_gpu_video_pauser(video::pause_for_focus);
+    }
+}
+
 /// Compiled View modules persist under `dir`, so a later open skips the QuickJS compile.
 pub(crate) fn set_bytecode_dir(dir: std::path::PathBuf) {
     #[cfg(target_os = "android")]
