@@ -197,6 +197,7 @@ class LxNativeVideoRuntimeSnapshot {
 export struct LxNativeVideoPlayer {
   @Prop @Watch('onPlayerIdChange') playerId: string = '';
   @Prop @Watch('onConfigChange') config: LxNativeVideoConfig = new LxNativeVideoConfig();
+  private appliedVolume: number = -1;
   @State state: LxNativeVideoState = new LxNativeVideoState();
   @State showControls: boolean = false;
   @State isFullscreen: boolean = false;
@@ -826,7 +827,7 @@ export struct LxNativeVideoPlayer {
         videoPlayerSetUrl(this.componentId, resolveLxUriForFileAccess(selectedQuality.url));
         videoPlayerSetSurface(this.componentId, surface);
 
-        if (this.config.volume !== undefined) videoPlayerSetVolume(this.componentId, this.config.volume);
+        this.applyVolume();
         videoPlayerSetLoop(this.componentId, this.playlistItems.length > 1 ? false : this.config.loop);
         if (this.state.currentPlaybackRate !== 1.0) videoPlayerSetSpeed(this.componentId, this.state.currentPlaybackRate);
 
@@ -1090,6 +1091,19 @@ export struct LxNativeVideoPlayer {
     log(`[${this.componentId}] onConfigChange rotate=${this.config.rotate} appliedRotation=${this.appliedRotation}`);
     this.syncAppliedRotation();
     this.syncPlaylistFromConfig();
+    if (this.playerCreated && this.effectiveVolume() !== this.appliedVolume) {
+      this.applyVolume();
+    }
+  }
+
+  /** Mute is volume 0 natively; the audio coordinator reads a silent player as not audible. */
+  private effectiveVolume(): number {
+    return this.config.muted ? 0 : (this.config.volume ?? 1);
+  }
+
+  private applyVolume(): void {
+    this.appliedVolume = this.effectiveVolume();
+    videoPlayerSetVolume(this.componentId, this.appliedVolume);
   }
 
   private syncPlaylistFromConfig(): void {
@@ -1649,7 +1663,7 @@ export struct LxNativeVideoPlayer {
       this.boundSurfaceId = targetSurface;
     }
 
-    if (this.config.volume !== undefined) videoPlayerSetVolume(this.componentId, this.config.volume);
+    this.applyVolume();
     videoPlayerSetLoop(this.componentId, this.playlistItems.length > 1 ? false : (this.config.loop ?? false));
     if (this.config.src) {
       videoPlayerPrepare(this.componentId);
@@ -2425,11 +2439,11 @@ export struct LxNativeVideoPlayer {
       onPlayPauseClick: () => this.togglePlayPause(),
       onMuteClick: () => {
         this.config.muted = !this.config.muted;
-        videoPlayerSetVolume(this.componentId, this.config.muted ? 0 : this.config.volume);
+        this.applyVolume();
       },
       onVolumeChange: (value: number) => {
         this.config.volume = value / 100; this.config.muted = value === 0;
-        videoPlayerSetVolume(this.componentId, this.config.volume);
+        this.applyVolume();
       },
       onFullscreenClick: () => this.toggleFullscreen(),
       onExitClick: () => this.toggleFullscreen(),
