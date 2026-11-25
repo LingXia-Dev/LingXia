@@ -104,6 +104,12 @@
   "api.location": {
     "defaultMessage": "位置"
   },
+  "api.mediaAudio": {
+    "defaultMessage": "音频"
+  },
+  "api.mediaAudioDetail": {
+    "defaultMessage": "原生队列播放、短音效混音与输出路由"
+  },
   "api.mediaImageInfo": {
     "defaultMessage": "图片工具"
   },
@@ -259,6 +265,102 @@
   },
   "app.update.title": {
     "defaultMessage": "有新版本"
+  },
+  "audio.beep": {
+    "defaultMessage": "提示音"
+  },
+  "audio.events": {
+    "defaultMessage": "事件记录"
+  },
+  "audio.mute": {
+    "defaultMessage": "静音"
+  },
+  "audio.next": {
+    "defaultMessage": "下一首"
+  },
+  "audio.noEvents": {
+    "defaultMessage": "暂无事件"
+  },
+  "audio.nothingLoaded": {
+    "defaultMessage": "未加载曲目"
+  },
+  "audio.panLeft": {
+    "defaultMessage": "左声道"
+  },
+  "audio.panRight": {
+    "defaultMessage": "右声道"
+  },
+  "audio.pause": {
+    "defaultMessage": "暂停"
+  },
+  "audio.play": {
+    "defaultMessage": "播放"
+  },
+  "audio.player": {
+    "defaultMessage": "播放器"
+  },
+  "audio.playerDesc": {
+    "defaultMessage": "lx.audio.createPlayer 播放原生音频队列：两段合成音阶与一段远程 MP3。"
+  },
+  "audio.prev": {
+    "defaultMessage": "上一首"
+  },
+  "audio.queue": {
+    "defaultMessage": "播放队列"
+  },
+  "audio.rateLabel": {
+    "defaultMessage": "倍速 {rate}×"
+  },
+  "audio.repeatAll": {
+    "defaultMessage": "列表循环"
+  },
+  "audio.repeatOff": {
+    "defaultMessage": "不循环"
+  },
+  "audio.repeatOne": {
+    "defaultMessage": "单曲循环"
+  },
+  "audio.routeLine": {
+    "defaultMessage": "当前路由：{route}"
+  },
+  "audio.routeUnknown": {
+    "defaultMessage": "未知"
+  },
+  "audio.seekBack": {
+    "defaultMessage": "−1 秒"
+  },
+  "audio.seekForward": {
+    "defaultMessage": "+1 秒"
+  },
+  "audio.settings": {
+    "defaultMessage": "播放设置"
+  },
+  "audio.sounds": {
+    "defaultMessage": "短音效"
+  },
+  "audio.soundsDesc": {
+    "defaultMessage": "lx.audio.loadSound 预加载短提示音；每次点击都会起一个独立发声通道并与播放器混音。左右声道按钮可体验声像偏移（请佩戴耳机）。"
+  },
+  "audio.stop": {
+    "defaultMessage": "停止"
+  },
+  "audio.stopAll": {
+    "defaultMessage": "全部停止"
+  },
+  "audio.unmute": {
+    "defaultMessage": "取消静音"
+  },
+  "audio.unsupported": {
+    "defaultMessage": "当前平台不支持 lx.audio。"
+  },
+  "audio.useEarpiece": {
+    "defaultMessage": "切换听筒"
+  },
+  "audio.useSpeaker": {
+    "defaultMessage": "切换扬声器"
+  },
+  "audio.volumeLabel": {
+    "defaultMessage": "音量 {percent}%"
   },
   "channel.connected": {
     "defaultMessage": "已连接"
@@ -3430,6 +3532,9 @@
   },
   "title.api": {
     "defaultMessage": "接口"
+  },
+  "title.audio": {
+    "defaultMessage": "音频"
   },
   "title.channel": {
     "defaultMessage": "通道"

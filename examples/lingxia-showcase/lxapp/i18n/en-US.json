@@ -139,6 +139,14 @@
     "defaultMessage": "Location",
     "description": "API list entry for the location page."
   },
+  "api.mediaAudio": {
+    "defaultMessage": "Audio",
+    "description": "API list entry (api-audio)."
+  },
+  "api.mediaAudioDetail": {
+    "defaultMessage": "Native queue player, sound effects and output route",
+    "description": "Under the Audio entry."
+  },
   "api.mediaImageInfo": {
     "defaultMessage": "Image tools",
     "description": "API list entry (api-media-ImageInfo)."
@@ -346,6 +354,134 @@
   "app.update.title": {
     "defaultMessage": "Update Available",
     "description": "The update prompt's title."
+  },
+  "audio.beep": {
+    "defaultMessage": "Beep",
+    "description": "Center-panned sound effect button."
+  },
+  "audio.events": {
+    "defaultMessage": "Events",
+    "description": "Audio event log section heading."
+  },
+  "audio.mute": {
+    "defaultMessage": "Mute",
+    "description": "Mute player button."
+  },
+  "audio.next": {
+    "defaultMessage": "Next",
+    "description": "Next track button."
+  },
+  "audio.noEvents": {
+    "defaultMessage": "No events yet",
+    "description": "Placeholder when the audio event log is empty."
+  },
+  "audio.nothingLoaded": {
+    "defaultMessage": "Nothing loaded",
+    "description": "Placeholder before a queue item loads."
+  },
+  "audio.panLeft": {
+    "defaultMessage": "Left",
+    "description": "Left-panned sound effect button."
+  },
+  "audio.panRight": {
+    "defaultMessage": "Right",
+    "description": "Right-panned sound effect button."
+  },
+  "audio.pause": {
+    "defaultMessage": "Pause",
+    "description": "Pause player button."
+  },
+  "audio.play": {
+    "defaultMessage": "Play",
+    "description": "Start player button."
+  },
+  "audio.player": {
+    "defaultMessage": "Player",
+    "description": "Long-form audio player section heading."
+  },
+  "audio.playerDesc": {
+    "defaultMessage": "lx.audio.createPlayer plays a native queue: two generated tones, then a remote MP3.",
+    "description": "Description under the Player heading."
+  },
+  "audio.prev": {
+    "defaultMessage": "Prev",
+    "description": "Previous track button."
+  },
+  "audio.queue": {
+    "defaultMessage": "Queue",
+    "description": "Queue items section heading."
+  },
+  "audio.rateLabel": {
+    "defaultMessage": "Rate {rate}×",
+    "description": "Playback speed button label."
+  },
+  "audio.repeatAll": {
+    "defaultMessage": "Repeat all",
+    "description": "Repeat the entire queue."
+  },
+  "audio.repeatOff": {
+    "defaultMessage": "Repeat off",
+    "description": "Disable queue repeat."
+  },
+  "audio.repeatOne": {
+    "defaultMessage": "Repeat one",
+    "description": "Loop the active track."
+  },
+  "audio.routeLine": {
+    "defaultMessage": "Route: {route}",
+    "description": "Active audio output route line."
+  },
+  "audio.routeUnknown": {
+    "defaultMessage": "unknown",
+    "description": "Fallback when route has not been reported."
+  },
+  "audio.seekBack": {
+    "defaultMessage": "−1 s",
+    "description": "Seek backward by 1 second."
+  },
+  "audio.seekForward": {
+    "defaultMessage": "+1 s",
+    "description": "Seek forward by 1 second."
+  },
+  "audio.settings": {
+    "defaultMessage": "Settings",
+    "description": "Player settings section heading."
+  },
+  "audio.sounds": {
+    "defaultMessage": "Sound effects",
+    "description": "Polyphonic sound effects section heading."
+  },
+  "audio.soundsDesc": {
+    "defaultMessage": "lx.audio.loadSound preloads a short beep; each tap is an independent voice that mixes with the player. Left and Right pan it; use headphones to hear the difference.",
+    "description": "Description under the Sound effects heading."
+  },
+  "audio.stop": {
+    "defaultMessage": "Stop",
+    "description": "Stop player button."
+  },
+  "audio.stopAll": {
+    "defaultMessage": "Stop all",
+    "description": "Stop all active sound voices."
+  },
+  "audio.unmute": {
+    "defaultMessage": "Unmute",
+    "description": "Unmute player button."
+  },
+  "audio.unsupported": {
+    "defaultMessage": "lx.audio is not available on this platform.",
+    "description": "Shown when the host has no audio backend."
+  },
+  "audio.useEarpiece": {
+    "defaultMessage": "Use earpiece",
+    "description": "Switch built-in output to receiver."
+  },
+  "audio.useSpeaker": {
+    "defaultMessage": "Use speaker",
+    "description": "Switch built-in output to speaker."
+  },
+  "audio.volumeLabel": {
+    "defaultMessage": "Volume {percent}%",
+    "description": "Preset volume button label."
   },
   "channel.connected": {
     "defaultMessage": "Connected",
@@ -4574,6 +4710,10 @@
   "title.api": {
     "defaultMessage": "API",
     "description": "Navigation bar title of the api page."
+  },
+  "title.audio": {
+    "defaultMessage": "Audio",
+    "description": "Navigation bar title of the audio page."
   },
   "title.channel": {
     "defaultMessage": "Channel",

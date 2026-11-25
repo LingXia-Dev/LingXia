@@ -65,6 +65,10 @@
       "path": "pages/share/index"
     },
     {
+      "name": "audio",
+      "path": "pages/audio/index"
+    },
+    {
       "name": "api",
       "path": "pages/api/index"
     },
