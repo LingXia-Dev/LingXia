@@ -185,7 +185,7 @@ enum LxMediaEvent {
     case seeked(time: Double)
     case timeUpdate(currentTime: Double, duration: Double)
     case rateChange(rate: Double)
-    case volumeChange(volume: Double)
+    case volumeChange(volume: Double, muted: Bool)
     case fullscreenChange(fullScreen: Bool, direction: String)
     case loadedMetadata(width: Double, height: Double, duration: Double)
     case qualityChange(quality: String, url: String?)
@@ -226,8 +226,8 @@ enum LxMediaEvent {
             return ["currentTime": currentTime, "duration": duration]
         case .rateChange(let rate):
             return ["rate": rate]
-        case .volumeChange(let volume):
-            return ["volume": volume]
+        case .volumeChange(let volume, let muted):
+            return ["volume": volume, "muted": muted]
         case .fullscreenChange(let fullScreen, let direction):
             return ["fullScreen": fullScreen, "direction": direction]
         case .loadedMetadata(let width, let height, let duration):
