@@ -10,23 +10,37 @@ struct LxAppNetworkAccessGuard {
 
 impl NetworkAccessGuard for LxAppNetworkAccessGuard {
     fn check_access(&self, uri: &Uri) -> Result<(), HttpError> {
-        let Some(host) = uri.host() else {
-            return Err(HttpError::access_denied(
-                "Network access denied: URL has no host",
-            ));
-        };
-
-        if self.lxapp.session.is_cancelled() || !self.lxapp.is_domain_allowed(host) {
-            return Err(HttpError::access_denied(format!(
-                "Network access denied: domain '{host}' is not allowed by lxapp security policy"
-            )));
-        }
-        ensure_public_target(
-            host,
-            uri.port_u16().unwrap_or(0),
-            is_dev_fixture_target(host, crate::is_dev_session()),
-        )
+        check(&self.lxapp, uri)
     }
+}
+
+fn check(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
+    let Some(host) = uri.host() else {
+        return Err(HttpError::access_denied(
+            "Network access denied: URL has no host",
+        ));
+    };
+
+    if lxapp.session.is_cancelled() || !lxapp.is_domain_allowed(host) {
+        return Err(HttpError::access_denied(format!(
+            "Network access denied: domain '{host}' is not allowed by lxapp security policy"
+        )));
+    }
+    ensure_public_target(
+        host,
+        uri.port_u16().unwrap_or(0),
+        is_dev_fixture_target(host, crate::is_dev_session()),
+    )
+}
+
+/// The guard's verdict for a URL fetched outside the host HTTP client, such as
+/// by a native media player. It holds when called: that fetcher resolves the
+/// host and follows redirects on its own, unguarded.
+pub fn check_url(lxapp: &LxApp, url: &str) -> Result<(), HttpError> {
+    let uri: Uri = url.parse().map_err(|_| {
+        HttpError::access_denied(format!("Network access denied: '{url}' is not a valid URL"))
+    })?;
+    check(lxapp, &uri)
 }
 
 /// A dev-session fixture is reached by IP literal, where there is no DNS step
@@ -88,9 +102,8 @@ fn ensure_public_target(host: &str, port: u16, allow_private: bool) -> Result<()
     Ok(())
 }
 
-/// Apply the owning app network policy to every request and redirect.
-/// `lxapp`'s network policy, for a request made outside its scope.
-pub(crate) fn guard(lxapp: Arc<LxApp>) -> Arc<dyn NetworkAccessGuard> {
+/// The lxapp's network policy for a request made on its behalf.
+pub fn guard(lxapp: Arc<LxApp>) -> Arc<dyn NetworkAccessGuard> {
     Arc::new(LxAppNetworkAccessGuard { lxapp })
 }
 
@@ -118,6 +131,11 @@ mod tests {
         assert!(ensure_public_target("127.0.0.1", 80, false).is_err());
         assert!(ensure_public_target("169.254.169.254", 80, false).is_err());
         assert!(ensure_public_target("[::1]", 80, false).is_err());
+    }
+
+    #[test]
+    fn rejects_a_name_that_resolves_to_loopback() {
+        assert!(ensure_public_target("localhost", 80, false).is_err());
     }
 
     #[test]

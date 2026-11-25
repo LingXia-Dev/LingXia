@@ -1,5 +1,6 @@
 // Keep generic TypeScript-only aliases, correlated overloads, and types owned
 // by external Rong modules in this generated prelude.
+import type { LxErrorCode } from '../error.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
 /** Managed paths and relative userdata paths; system Downloads references are excluded. */
@@ -657,6 +658,12 @@ declare global {
   interface Lx {
     /** The host app: identity, notifications, badges, appearance, language, cache and updates. */
     readonly host: HostAppApi;
+    /**
+     * Audio playback owned by Logic: long-form players, short effects, and the output route.
+     * @supports audio
+     * @throws {E_NOT_SUPPORTED} This host has no audio backend.
+     */
+    readonly audio: AudioApi;
     /** Read and write the system clipboard. */
     readonly clipboard: ClipboardApi;
     /** The device: identity, screen, orientation, location, keys and haptics. */

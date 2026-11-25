@@ -51,14 +51,19 @@ On `ENOSPC`, `lx.fs` writes and `downloadFile` finalization evict LRU usercache
 
 ## HTTP store
 
-Bytes LingXia fetches for itself (remote GPU page images, favicons, registry
-icons, preview media) go through the `lingxia-transfer` HTTP store, under the OS
+Bytes LingXia fetches for itself (remote GPU page images, `lx.audio` sounds,
+favicons, registry icons, preview media) go through the `lingxia-transfer` HTTP store, under the OS
 cache dir at `lingxia/http`. Entries are keyed by partition and URL: an appid, or
 `host:<name>` for bytes shared across apps on purpose. Callers check their own
 grants before a lookup. Freshness follows `Cache-Control`/`Expires`, else 10% of
 the age since `Last-Modified` (at most 24 h); stale entries revalidate with
 validators, and a 304 serves the stored body. The store evicts LRU by bytes
 within a 256 MB budget.
+
+A remote sound is copied out of the store into session temp for the decoder;
+the copy goes with the sound, the cached body stays under the store's budget.
+Streamed media (`<video>`, audio players) never enters the store: the platform
+player fetches it.
 
 Package downloads (updates, plugins) bypass the store and resume from a `.part`
 file instead: they are large and used once, so caching them would only crowd

@@ -33,6 +33,9 @@ import type {
 } from '../automation/index.js';
 import type {
   AppAppearanceApi,
+  AudioApi,
+  AudioPlayer,
+  AudioRouteApi,
   AppCacheApi,
   AppLanguageApi,
   AutostartApi,
@@ -63,6 +66,8 @@ import type {
   TabSurface,
   PageSurface,
   ShellApi,
+  Sound,
+  SoundVoice,
   Storage,
   WorkspaceApi,
   TabBarApi,
@@ -84,6 +89,7 @@ import type {
 export const LX_API_NAMES = [
   'host',
   'app',
+  'audio',
   'automation',
   'clipboard',
   'fs',
@@ -204,6 +210,30 @@ const STORAGE_API = ['clear', 'delete', 'get', 'has', 'info', 'list', 'set'] as 
 const APP_API = ['appearance', 'info', 'language', 'moreActions', 't', 'tabBar', 'update'] as const;
 const APP_UPDATE_API = ['apply', 'onFailed', 'onReady'] as const;
 const MORE_ACTIONS_API = ['replace'] as const;
+const AUDIO_API = ['createPlayer', 'loadSound', 'route'] as const;
+const AUDIO_ROUTE_API = LIVE_API;
+const AUDIO_PLAYER_API = [
+  'dispose',
+  'load',
+  'next',
+  'onError',
+  'onInterruption',
+  'onItemChange',
+  'pause',
+  'play',
+  'previous',
+  'seek',
+  'setMuted',
+  'setOutput',
+  'setPlaybackRate',
+  'setRepeat',
+  'setVolume',
+  'skipTo',
+  'state',
+  'stop',
+] as const;
+const SOUND_API = ['dispose', 'durationMs', 'play', 'stopAll'] as const;
+const SOUND_VOICE_API = ['ended', 'stop'] as const;
 const PAGE_PLAYER_API = [
   'exitFullscreen',
   'pause',
@@ -403,6 +433,7 @@ export const LX_RUNTIME_SURFACES = [
     members: LX_API_NAMES,
     properties: [
       'app',
+      'audio',
       'clipboard',
       'fs',
       'device',
@@ -604,6 +635,19 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.host.terminal.conpty',
     members: CONPTY_API,
+  },
+  {
+    name: 'lx.audio',
+    layer: 'logic',
+    expression: 'lx.audio',
+    members: AUDIO_API,
+    properties: ['route'],
+  },
+  {
+    name: 'lx.audio.route',
+    layer: 'logic',
+    expression: 'lx.audio.route',
+    members: AUDIO_ROUTE_API,
   },
 
   {
@@ -812,6 +856,33 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     factory: 'page.video',
   },
   {
+    name: 'AudioPlayer',
+    members: AUDIO_PLAYER_API,
+    properties: ['state'],
+    optionalProperties: [],
+    fixture: 'external-media',
+    factory: 'lx.audio.createPlayer',
+    optional: true,
+  },
+  {
+    name: 'Sound',
+    members: SOUND_API,
+    properties: ['durationMs'],
+    optionalProperties: [],
+    fixture: 'external-media',
+    factory: 'lx.audio.loadSound',
+    optional: true,
+  },
+  {
+    name: 'SoundVoice',
+    members: SOUND_VOICE_API,
+    properties: ['ended'],
+    optionalProperties: [],
+    fixture: 'external-media',
+    factory: 'Sound.play',
+    optional: true,
+  },
+  {
     name: 'DownloadTask',
     members: DOWNLOAD_TASK_API,
     properties: ['result'],
@@ -969,6 +1040,11 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<Storage, typeof STORAGE_API>>,
   AssertTrue<Exact<LxAppApi, typeof APP_API>>,
   AssertTrue<Exact<PagePlayer, typeof PAGE_PLAYER_API>>,
+  AssertTrue<Exact<AudioApi, typeof AUDIO_API>>,
+  AssertTrue<Exact<AudioRouteApi, typeof AUDIO_ROUTE_API>>,
+  AssertTrue<Exact<AudioPlayer, typeof AUDIO_PLAYER_API>>,
+  AssertTrue<Exact<Sound, typeof SOUND_API>>,
+  AssertTrue<Exact<SoundVoice, typeof SOUND_VOICE_API>>,
   AssertTrue<Exact<Automation, typeof AUTOMATION_API>>,
   AssertTrue<Exact<ShellDriver, typeof SHELL_DRIVER_API>>,
   AssertTrue<Exact<TerminalDriver, typeof TERMINAL_DRIVER_API>>,
@@ -1061,6 +1137,8 @@ type RuntimeSurfaceTypes = {
   'lx.app': LxAppApi;
   'lx.app.update': LxAppUpdateApi;
   'lx.app.moreActions': MoreActionsApi;
+  'lx.audio': AudioApi;
+  'lx.audio.route': AudioRouteApi;
 };
 
 /**

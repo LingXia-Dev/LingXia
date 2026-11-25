@@ -4087,6 +4087,7 @@ impl LxApp {
         }
     }
 
+    /// Whether the lxapp is in front of the user (between `onShow` and `onHide`).
     pub fn is_shown(&self) -> bool {
         self.shown.load(Ordering::SeqCst)
     }

@@ -175,7 +175,30 @@
     "VisibilityPreference",
     "WifiConnectedCallback",
     "WifiConnectedInfo",
-    "WifiInfo"
+    "WifiInfo",
+    "AudioApi",
+    "AudioBytes",
+    "AudioFocus",
+    "AudioInterruption",
+    "AudioInterruptionReason",
+    "AudioItemChange",
+    "AudioLoadOptions",
+    "AudioOutput",
+    "AudioPlaybackState",
+    "AudioPlayer",
+    "AudioPlayerError",
+    "AudioPlayerOptions",
+    "AudioPlayerState",
+    "AudioQueueItem",
+    "AudioRepeat",
+    "AudioRequestSource",
+    "AudioRoute",
+    "AudioRouteApi",
+    "AudioSource",
+    "LoadSoundOptions",
+    "Sound",
+    "SoundPlayOptions",
+    "SoundVoice"
   ],
   "documented": [
     "HostAppApi",
@@ -192,6 +215,9 @@
     "WifiApi",
     "DeviceApi",
     "OrientationApi",
-    "PickedFile"
+    "PickedFile",
+    "AudioApi",
+    "AudioPlayer",
+    "Sound"
   ]
 }
