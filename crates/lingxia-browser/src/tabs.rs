@@ -11,7 +11,7 @@ use crate::webview::{
 use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_webview::{WebView, WebViewDataMode};
 use lxapp::LxApp;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
@@ -313,11 +313,104 @@ fn lock_automation_tab() -> MutexGuard<'static, Option<String>> {
         .unwrap_or_else(|e| e.into_inner())
 }
 
+/// Main tabs a declared browser main holds: internal to it, so no main of their own.
+static DECLARED_TABS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn declared_tabs() -> MutexGuard<'static, HashSet<String>> {
+    DECLARED_TABS
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether `tab_id` is a window main of its own: a main-area tab that no declared browser
+/// main holds and no flow (URL callback, ephemeral data, side panel) owns.
+fn is_window_main(tab_id: &str) -> bool {
+    let own = lock_state().tabs.get(tab_id).is_some_and(|tab| {
+        !tab.standalone
+            && !tab.aside
+            && !tab.url_callback.load(Ordering::Acquire)
+            && tab.data_mode != WebViewDataMode::Ephemeral
+    });
+    own && !declared_tabs().contains(tab_id)
+}
+
+/// Lists `tab_id` among the window's mains. Never called with a browser lock held: the graph
+/// commit presents the layout synchronously.
+fn add_window_main(tab_id: &str) {
+    if !is_window_main(tab_id) {
+        return;
+    }
+    let url = lock_state()
+        .tabs
+        .get(tab_id)
+        .and_then(|tab| tab.initial_url.clone().or_else(|| tab.current_url.clone()))
+        .unwrap_or_default();
+    if let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID)
+        && let Err(error) = browser.add_browser_main(tab_id, &url)
+    {
+        lxapp::warn!("[InternalBrowser] browser tab {tab_id} has no window main: {error}");
+    }
+}
+
+fn remove_window_main(tab_id: &str) {
+    if let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID) {
+        browser.remove_browser_main(tab_id);
+    }
+}
+
+/// Showing a main tab selects its main; the shell never takes the main area on its own.
+fn select_window_main(tab_id: &str) {
+    if is_window_main(tab_id)
+        && let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID)
+    {
+        browser.set_active_main_surface(&lxapp::browser_main_surface_id(tab_id));
+    }
+}
+
+/// Opens (or, under a known `tab_key`, reuses) a main-area tab a declared browser main holds.
+/// The tab is marked before it opens, so it never gets a main of its own.
+pub(crate) fn open_declared_main_tab(
+    owner_appid: &str,
+    owner_session_id: u64,
+    url: &str,
+    tab_key: Option<&str>,
+) -> Result<String, lingxia_error::Error> {
+    let scope = BrowserTabScope::OwnerSession {
+        owner_appid,
+        owner_session_id,
+    };
+    let tab_key = tab_key.map_or_else(generate_tab_id, str::to_string);
+    let tab_id = resolve_browser_tab_id(Some(&tab_key), scope)?;
+    let existed = lock_state().tabs.contains_key(&tab_id);
+    declared_tabs().insert(tab_id.clone());
+    let opened = open_internal_browser_tab_for_owner(
+        owner_appid,
+        owner_session_id,
+        url,
+        Some(&tab_key),
+        false,
+        false,
+        WebViewDataMode::ProfileDefault,
+        false,
+    );
+    match &opened {
+        Ok(tab_id) => remove_window_main(tab_id),
+        Err(_) if !existed => {
+            declared_tabs().remove(&tab_id);
+        }
+        Err(_) => {}
+    }
+    opened
+}
+
 /// Sets the active tab; returns whether the active tab actually changed.
 fn set_active_browser_tab(tab_id: &str) -> bool {
     if is_standalone_tab(tab_id) {
         return false;
     }
+    // The graph may have selected another main since; selecting is idempotent there.
+    select_window_main(tab_id);
     let mut active = lock_active_tab();
     if active.as_deref() == Some(tab_id) {
         return false;
@@ -645,7 +738,7 @@ fn browser_update_tab_info_inner(
     let Some(normalized) = normalize_runtime_tab_id(tab_id) else {
         return false;
     };
-    let (changed, changed_title) = {
+    let (changed, changed_title, new_title) = {
         let mut state = lock_state();
         let Some(tab) = state.tabs.get_mut(&normalized) else {
             return false;
@@ -657,6 +750,7 @@ fn browser_update_tab_info_inner(
         }
         let mut changed = false;
         let mut changed_title = None;
+        let mut new_title = None;
         if current_url.is_some() {
             let value = normalize_optional_string(current_url);
             if tab.current_url != value {
@@ -673,6 +767,7 @@ fn browser_update_tab_info_inner(
             tab.title_url = tab.current_url.clone();
             if tab.title.as_deref() != Some(value.as_str()) {
                 tab.title = Some(value.clone());
+                new_title = Some(value.clone());
                 if records_browser_history(tab)
                     && let Some(url) = tab.current_url.clone()
                 {
@@ -681,8 +776,17 @@ fn browser_update_tab_info_inner(
                 changed = true;
             }
         }
-        (changed, changed_title)
+        (changed, changed_title, new_title)
     };
+    if let Some(title) = &new_title
+        && is_window_main(&normalized)
+        && let Some(browser) = lxapp::try_get(BUILTIN_BROWSER_APPID)
+    {
+        browser.update_shell_surface_automatic_title(
+            &lxapp::browser_main_surface_id(&normalized),
+            Some(title),
+        );
+    }
     if changed {
         notify_tabs_changed();
     }
@@ -1027,6 +1131,7 @@ fn open_internal_browser_tab_with_scope(
         // A standalone browser is hosted outside product browser chrome, so it
         // must not drive the main coordinator's active-tab and memory policy.
         if !standalone {
+            add_window_main(&tab_id);
             let _ = set_active_browser_tab(&tab_id);
         }
         notify_tabs_changed();
@@ -1247,6 +1352,7 @@ pub(crate) fn promote_standalone_tab(tab_id: &str) -> Result<(), lingxia_error::
         }
         tab.standalone = false;
     }
+    add_window_main(&normalized);
     set_active_browser_tab(&normalized);
     // It now appears in the product listing, which excludes standalone tabs.
     notify_tabs_changed();
@@ -1296,6 +1402,8 @@ pub(crate) fn demote_tab_to_standalone(
         tab.owner_appid = Some(owner_appid.to_string());
         tab.owner_session_id = Some(owner_session_id);
     }
+    // The side panel shows it now; one surface at a time, never a main and an aside.
+    remove_window_main(&normalized);
     {
         let mut active = lock_active_tab();
         if active.as_deref() == Some(normalized.as_str()) {
@@ -1355,6 +1463,8 @@ fn close_browser_tab_inner(tab_id: &str, remember: bool) -> Result<(), lingxia_e
     let removed_any = removed.is_some();
     if removed_any {
         crate::page::forget_tab(&normalized);
+        declared_tabs().remove(&normalized);
+        remove_window_main(&normalized);
     }
     if removed_any && let Some(webview) = closing_webview {
         browser_destroy_webview_if_matches(&webview);

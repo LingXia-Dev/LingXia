@@ -1034,6 +1034,26 @@ impl WindowSurfaceController {
         Ok(snapshot)
     }
 
+    /// Add a main without selecting it. Never the first main: the root is the host's
+    /// declaration, and a root cannot close. `false` when there is no root yet.
+    fn add_main(
+        &self,
+        surface: lingxia_surface::Surface,
+        presentation: lingxia_surface::SurfacePresentation,
+    ) -> Result<bool, lingxia_error::Error> {
+        {
+            let mut manager = self.manager.lock().unwrap();
+            if manager.graph().mains().is_empty() {
+                return Ok(false);
+            }
+            manager
+                .add_main(surface, presentation)
+                .map_err(|error| lingxia_error::Error::invalid_arg(error.to_string()))?;
+        }
+        self.commit();
+        Ok(true)
+    }
+
     fn set_active_main_surface(&self, surface_id: &str) -> bool {
         let active = self.manager.lock().unwrap().set_active_main(surface_id);
         if active {
@@ -1610,6 +1630,27 @@ pub struct ShellSurfaceIdentity {
     pub declaration: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
+}
+
+/// The graph id of main browser tab `tab_id`'s surface.
+pub fn browser_main_surface_id(tab_id: &str) -> String {
+    format!("{BROWSER_MAIN_SURFACE_PREFIX}{tab_id}")
+}
+
+/// The tab behind main browser surface `surface_id`; `None` for any other surface.
+pub fn browser_main_tab_id(surface_id: &str) -> Option<&str> {
+    surface_id.strip_prefix(BROWSER_MAIN_SURFACE_PREFIX)
+}
+
+const BROWSER_MAIN_SURFACE_PREFIX: &str = "browser-tab:";
+
+/// The main browser tab `tab_id`, as a window main.
+fn browser_main_surface(tab_id: &str, initial_url: &str) -> lingxia_surface::Surface {
+    lingxia_surface::Surface::browser(
+        browser_main_surface_id(tab_id),
+        lingxia_surface::Role::Main,
+        initial_url,
+    )
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -2914,6 +2955,30 @@ impl LxApp {
         window_controller(PRIMARY_WINDOW, &self.runtime).open_host_main(registration)
     }
 
+    /// Give main browser tab `tab_id` its main in the window's graph, unselected: the
+    /// graph belongs to the window, so the lxapp that opened the tab is only metadata.
+    /// `false` when the window has no main yet (a browser-only host): a tab never becomes the
+    /// root.
+    pub fn add_browser_main(
+        &self,
+        tab_id: &str,
+        initial_url: &str,
+    ) -> Result<bool, lingxia_error::Error> {
+        let surface = browser_main_surface(tab_id, initial_url);
+        let presentation = lingxia_surface::SurfacePresentation::for_content(&surface.content);
+        window_controller(PRIMARY_WINDOW, &self.runtime).add_main(surface, presentation)
+    }
+
+    /// Remove main browser tab `tab_id`'s main; the graph selects the next main when it
+    /// was the active one.
+    pub fn remove_browser_main(&self, tab_id: &str) {
+        let controller = window_controller(PRIMARY_WINDOW, &self.runtime);
+        let id = browser_main_surface_id(tab_id);
+        if controller.contains(&id) {
+            controller.close(&id, "closed");
+        }
+    }
+
     pub fn set_active_main_surface(&self, surface_id: &str) -> bool {
         let surface_id = surface_id.trim();
         if surface_id.is_empty() {
@@ -4111,6 +4176,79 @@ fn close_reason_str(reason: CloseReason) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_a_browser_tab_opened_over_an_lxapp_main_selects_that_lxapp_again() {
+        use lingxia_surface::{Role, Surface, SurfaceManager, SurfacePresentation};
+        let mut manager = SurfaceManager::new(700.0);
+        let home = Surface::lxapp("home", Role::Main, "home");
+        let control = Surface::lxapp("control", Role::Main, "control");
+        for main in [home, control] {
+            let presentation = SurfacePresentation::for_content(&main.content);
+            manager.open_main(main, presentation).unwrap();
+        }
+        assert_eq!(manager.graph().active_main_id.as_deref(), Some("control"));
+
+        let tab = browser_main_surface("t1", "https://example.com/");
+        let presentation = SurfacePresentation::for_content(&tab.content);
+        let before = manager.switcher_snapshot().revision;
+        manager.add_main(tab, presentation).unwrap();
+        assert!(
+            manager.switcher_snapshot().revision > before,
+            "the switcher lists the tab"
+        );
+        assert_eq!(
+            manager.graph().active_main_id.as_deref(),
+            Some("control"),
+            "opening never selects"
+        );
+
+        let id = browser_main_surface_id("t1");
+        let before = manager.switcher_snapshot().revision;
+        assert!(manager.set_active_main(&id));
+        assert!(
+            manager.switcher_snapshot().revision > before,
+            "showing the tab is a real change"
+        );
+
+        let before = manager.switcher_snapshot().revision;
+        assert!(matches!(
+            manager.close(&id),
+            lingxia_surface::CloseOutcome::Closed { .. }
+        ));
+        assert_eq!(manager.graph().active_main_id.as_deref(), Some("control"));
+        assert!(
+            manager.switcher_snapshot().revision > before,
+            "the uncovered lxapp is a new layout, so it is mounted again"
+        );
+    }
+
+    #[test]
+    fn a_browser_tab_main_is_listed_once_and_leaves_with_its_tab() {
+        use lingxia_surface::{Role, Surface, SurfaceManager, SurfacePresentation};
+        let mut manager = SurfaceManager::new(700.0);
+        let home = Surface::lxapp("home", Role::Main, "home");
+        let presentation = SurfacePresentation::for_content(&home.content);
+        manager.open_main(home, presentation).unwrap();
+        for _ in 0..2 {
+            let tab = browser_main_surface("t1", "https://example.com/");
+            let presentation = SurfacePresentation::for_content(&tab.content);
+            manager.add_main(tab, presentation).unwrap();
+        }
+        let id = browser_main_surface_id("t1");
+        let listed = |manager: &SurfaceManager| {
+            manager
+                .switcher_snapshot()
+                .items
+                .iter()
+                .filter(|item| item.surface_id == id)
+                .count()
+        };
+        assert_eq!(listed(&manager), 1);
+        manager.close(&id);
+        assert_eq!(listed(&manager), 0);
+        assert_eq!(manager.graph().active_main_id.as_deref(), Some("home"));
+    }
 
     fn lxapp_slot(active: &str, collapsed: bool) -> lingxia_surface::PlanAsideSlot {
         lingxia_surface::PlanAsideSlot {

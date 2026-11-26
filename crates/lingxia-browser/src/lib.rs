@@ -209,6 +209,17 @@ pub fn can_demote_tab_to_standalone(tab_id: &str) -> bool {
     tabs::can_demote_tab_to_standalone(tab_id)
 }
 
+/// Open a tab a declared browser main holds, reusing the one under `tab_key`. Its tabs are
+/// internal to that main, so the tab never joins the window's mains.
+pub fn open_declared_main(
+    appid: &str,
+    session_id: u64,
+    url: &str,
+    tab_key: Option<&str>,
+) -> Result<String, lingxia_error::Error> {
+    tabs::open_declared_main_tab(appid, session_id, url, tab_key)
+}
+
 pub fn close(tab_id: &str) -> Result<(), lingxia_error::Error> {
     let owner_appid = tabs::tab_owner_appid(tab_id);
     tabs::close_browser_tab(tab_id)?;

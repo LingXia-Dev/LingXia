@@ -133,10 +133,10 @@ pub(crate) use surface::SurfaceRecord;
 pub use surface::{
     HostMainSurfaceRegistration, HostSurfaceMenuExecution, LxAppRuntimeSurfaceInfo,
     ManagedNativeSurface, PageSurface, PageSurfaceRequest, PageSurfaceTarget, ShellSurfaceIdentity,
-    UrlCallbackSurface, UrlCallbackWaitError, next_surface_context_revision,
-    register_surface_active_main_observer, register_surface_close_observer,
-    register_surface_context_observer, register_surface_context_snapshot,
-    register_surface_visibility_observer,
+    UrlCallbackSurface, UrlCallbackWaitError, browser_main_surface_id, browser_main_tab_id,
+    next_surface_context_revision, register_surface_active_main_observer,
+    register_surface_close_observer, register_surface_context_observer,
+    register_surface_context_snapshot, register_surface_visibility_observer,
 };
 pub(crate) use surface::{
     SurfaceRecords, view_surface_context_script_for, view_surface_context_snapshot,

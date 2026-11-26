@@ -257,6 +257,25 @@ impl SurfaceManager {
         Ok(self.switcher_snapshot())
     }
 
+    /// Add a main without selecting it; the switcher lists it at the end. A main that
+    /// already exists keeps its place and takes `presentation`.
+    pub fn add_main(
+        &mut self,
+        surface: Surface,
+        presentation: SurfacePresentation,
+    ) -> Result<(), ReplaceMainsError> {
+        if surface.role != Role::Main {
+            return Err(ReplaceMainsError::InvalidRole {
+                surface_id: surface.id,
+            });
+        }
+        let surface_id = surface.id.clone();
+        self.graph.insert(surface);
+        self.presentations.insert(surface_id, presentation);
+        self.bump_revision();
+        Ok(())
+    }
+
     /// Turn a live aside into the active main in one graph change. The
     /// surface keeps its id and content and joins the end of the switcher;
     /// returns `false` unless `id` is an aside.
