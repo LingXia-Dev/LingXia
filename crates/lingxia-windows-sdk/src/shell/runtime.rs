@@ -161,9 +161,6 @@ static LIVE_BROWSER_TAB_LIMIT: OnceLock<usize> = OnceLock::new();
 static DEFAULT_TABBAR_POSITION: OnceLock<Mutex<WindowsShellTabBarPosition>> = OnceLock::new();
 static TABBAR_POSITION_OVERRIDES: OnceLock<Mutex<HashMap<String, WindowsShellTabBarPosition>>> =
     OnceLock::new();
-/// Stable shared order of main lxapp and browser tabs. The currently selected
-/// lxapp expands in place instead of jumping above every web tab.
-static MAIN_TAB_ORDER: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 /// The main-area rows the sidebar last laid out, in order: the close family
 /// of any row counts them all.
 static MAIN_AREA_ROWS: OnceLock<Mutex<Vec<MainAreaRow>>> = OnceLock::new();
@@ -802,7 +799,7 @@ pub(crate) fn open_declared_browser(
         );
         return Ok(());
     }
-    let tab_id = lingxia_browser::open_for_app(owner_appid, owner.session_id(), url, None)
+    let tab_id = lingxia_browser::open_declared_main(owner_appid, owner.session_id(), url, None)
         .map_err(|error| error.to_string())?;
     if let Ok(mut tabs) = DECLARED_BROWSER_TABS
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -1731,7 +1728,7 @@ fn on_browser_tabs_changed() {
     reconcile_declared_browser_surfaces();
     if !SELF_BROWSER_HOST.load(Ordering::Acquire) && !has_browser_main_tabs() {
         if clear_browser_presentation() {
-            restore_lxapp_main_after_browser(shell_owner_appid().as_deref());
+            present_graph_lxapp_main();
         }
     } else if let Some(presented) = presented_browser_tab()
         && browser_tab_summary(&presented).is_none()
@@ -1755,7 +1752,7 @@ fn on_browser_tabs_changed() {
                 present_browser_tab_when_ready(lingxia_browser::BUILTIN_BROWSER_APPID, successor);
             }
         } else {
-            restore_lxapp_main_after_browser(shell_owner_appid().as_deref());
+            present_graph_lxapp_main();
         }
     }
     refresh_aside_panel_nav_state();
@@ -1765,6 +1762,34 @@ fn on_browser_tabs_changed() {
     if let Some(appid) = shell_owner_appid() {
         sync_shell_layout(&appid);
     }
+}
+
+/// Whether the window's graph lists a main other than the active one.
+fn graph_has_inactive_main() -> bool {
+    shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .is_some_and(|owner| {
+            owner
+                .surface_switcher_snapshot()
+                .items
+                .iter()
+                .any(|item| !item.active)
+        })
+}
+
+/// Whether the window's graph lists `tab_id` as a main of its own.
+#[cfg(feature = "browser-runtime")]
+fn has_window_main(tab_id: &str) -> bool {
+    let surface_id = lxapp::browser_main_surface_id(tab_id);
+    shell_owner_appid()
+        .and_then(|appid| lxapp::try_get(&appid))
+        .is_some_and(|owner| {
+            owner
+                .surface_switcher_snapshot()
+                .items
+                .iter()
+                .any(|item| item.surface_id == surface_id)
+        })
 }
 
 #[cfg(feature = "browser-runtime")]
@@ -2379,7 +2404,8 @@ fn build_address_bar_layout() -> Option<WindowsShellAddressBarLayout> {
     let tab_count = browser_tabs().len();
     Some(WindowsShellAddressBarLayout {
         visible: true,
-        dismissible: true,
+        // A main tab's close is offered only while the graph has another main to show.
+        dismissible: aside || graph_has_inactive_main(),
         url_text: browser_tab_display_url(&tab),
         aside,
         can_go_back: tab.can_go_back,
@@ -2624,7 +2650,8 @@ fn build_tab_bars(
     let group_target_id = this_item
         .map(|item| format!("{AUX_SURFACE_PREFIX}{}", item.surface_id))
         .unwrap_or_else(|| format!("{AUX_LXAPP_PREFIX}{}", app.appid));
-    let mut main_rows = build_surface_switcher_items(switcher_app, &switcher, &group_target_id);
+    let (mut main_rows, group_order_index) =
+        build_surface_switcher_items(switcher_app, &switcher, &group_target_id, &browser_tabs);
     main_rows.extend(
         build_open_lxapp_items(&app.appid)
             .into_iter()
@@ -2632,8 +2659,14 @@ fn build_tab_bars(
                 auxiliary_lxapp_id(&row.id).is_none_or(|appid| !declared_lxapps.contains(appid))
             }),
     );
+    // Tabs without a main of their own (a window with no mains yet) trail the graph's rows.
+    browser_tabs.retain(|tab| {
+        !switcher
+            .items
+            .iter()
+            .any(|item| lxapp::browser_main_tab_id(&item.surface_id) == Some(tab.tab_id.as_str()))
+    });
     main_rows.extend(build_browser_tab_items(browser_tabs));
-    let (group_order_index, main_rows) = order_main_tab_rows(&group_target_id, main_rows);
     record_main_area_rows(
         &main_rows,
         group_order_index,
@@ -3059,33 +3092,51 @@ fn build_pinned_items(tabs: &[BrowserTabSummary]) -> Vec<WindowsShellAuxiliaryIt
         .collect()
 }
 
+/// The switcher's rows in graph order, and where the expanded group sits among them (the
+/// end when the graph does not list it). A main browser tab is its browser row, so tabs and
+/// lxapp groups interleave as the graph lists them.
 fn build_surface_switcher_items(
     owner: &LxApp,
     snapshot: &lingxia_surface::SurfaceSwitcherSnapshot,
     expanded_group_id: &str,
-) -> Vec<WindowsShellAuxiliaryItemLayout> {
-    snapshot
-        .items
-        .iter()
-        .filter(|item| {
-            // The expanded group occupies one switcher slot. Include the
-            // root when a guest main is expanded, otherwise home vanishes.
-            format!("{AUX_SURFACE_PREFIX}{}", item.surface_id) != expanded_group_id
-        })
-        .map(|item| WindowsShellAuxiliaryItemLayout {
-            id: format!("{AUX_SURFACE_PREFIX}{}", item.surface_id),
-            title: surface_switcher_title(item),
-            active: item.active,
-            pinned: false,
-            closable: item.closable,
-            icon_png: None,
-            icon_path: surface_switcher_icon_path(owner, item),
-            tabs: match &item.content {
-                SwitcherContentKind::Lxapp { app_id } => lxapp_rail_tabs(app_id),
-                _ => None,
-            },
-        })
-        .collect()
+    browser_tabs: &[BrowserTabSummary],
+) -> (Vec<WindowsShellAuxiliaryItemLayout>, usize) {
+    let mut rows = Vec::with_capacity(snapshot.items.len());
+    let mut group_index = None;
+    for item in &snapshot.items {
+        // The expanded group occupies one switcher slot. Include the
+        // root when a guest main is expanded, otherwise home vanishes.
+        if format!("{AUX_SURFACE_PREFIX}{}", item.surface_id) == expanded_group_id {
+            group_index = Some(rows.len());
+            continue;
+        }
+        match lxapp::browser_main_tab_id(&item.surface_id) {
+            None => rows.push(switcher_row(owner, item)),
+            Some(tab_id) => {
+                if let Some(tab) = browser_tabs.iter().find(|tab| tab.tab_id == tab_id) {
+                    rows.push(browser_tab_row(tab.clone(), item.active));
+                }
+            }
+        }
+    }
+    let group_index = group_index.unwrap_or(rows.len());
+    (rows, group_index)
+}
+
+fn switcher_row(owner: &LxApp, item: &SurfaceSwitcherItem) -> WindowsShellAuxiliaryItemLayout {
+    WindowsShellAuxiliaryItemLayout {
+        id: format!("{AUX_SURFACE_PREFIX}{}", item.surface_id),
+        title: surface_switcher_title(item),
+        active: item.active,
+        pinned: false,
+        closable: item.closable,
+        icon_png: None,
+        icon_path: surface_switcher_icon_path(owner, item),
+        tabs: match &item.content {
+            SwitcherContentKind::Lxapp { app_id } => lxapp_rail_tabs(app_id),
+            _ => None,
+        },
+    }
 }
 
 fn surface_switcher_title(item: &SurfaceSwitcherItem) -> String {
@@ -3254,40 +3305,6 @@ fn close_main_area_rows(appid: &str, menu_id: &str, below: bool) {
     }
 }
 
-fn order_main_tab_rows(
-    group_id: &str,
-    rows: Vec<WindowsShellAuxiliaryItemLayout>,
-) -> (usize, Vec<WindowsShellAuxiliaryItemLayout>) {
-    let group_id = group_id.to_string();
-    let mut live = HashSet::with_capacity(rows.len() + 1);
-    live.insert(group_id.clone());
-    live.extend(rows.iter().map(|row| row.id.clone()));
-    let order = MAIN_TAB_ORDER.get_or_init(|| Mutex::new(Vec::new()));
-    let Ok(mut order) = order.lock() else {
-        return (0, rows);
-    };
-    order.retain(|id| live.contains(id));
-    for id in std::iter::once(&group_id).chain(rows.iter().map(|row| &row.id)) {
-        if !order.contains(id) {
-            order.push(id.clone());
-        }
-    }
-    let positions: HashMap<&str, usize> = order
-        .iter()
-        .enumerate()
-        .map(|(index, id)| (id.as_str(), index))
-        .collect();
-    let group_order_index = positions.get(group_id.as_str()).copied().unwrap_or(0);
-    let mut rows = rows;
-    rows.sort_by_key(|row| {
-        positions
-            .get(row.id.as_str())
-            .copied()
-            .unwrap_or(usize::MAX)
-    });
-    (group_order_index, rows)
-}
-
 fn build_sidebar_header_actions(app: &LxApp) -> Vec<WindowsShellHeaderActionLayout> {
     if owner_window_handle(&app.appid).is_some_and(window_has_device_frame)
         || tabbar_position(&app.appid) == WindowsShellTabBarPosition::Bottom
@@ -3354,20 +3371,24 @@ fn build_browser_tab_items(tabs: Vec<BrowserTabSummary>) -> Vec<WindowsShellAuxi
     tabs.into_iter()
         .map(|tab| {
             let active = presented.as_deref() == Some(tab.tab_id.as_str());
-            let title = browser_tab_display_title(&tab);
-            let icon_png = tab.favicon_png.clone();
-            WindowsShellAuxiliaryItemLayout {
-                id: tab.tab_id,
-                title,
-                active,
-                pinned: false,
-                closable: true,
-                icon_png,
-                icon_path: String::new(),
-                tabs: None,
-            }
+            browser_tab_row(tab, active)
         })
         .collect()
+}
+
+fn browser_tab_row(tab: BrowserTabSummary, active: bool) -> WindowsShellAuxiliaryItemLayout {
+    let title = browser_tab_display_title(&tab);
+    let icon_png = tab.favicon_png.clone();
+    WindowsShellAuxiliaryItemLayout {
+        id: tab.tab_id,
+        title,
+        active,
+        pinned: false,
+        closable: true,
+        icon_png,
+        icon_path: String::new(),
+        tabs: None,
+    }
 }
 
 #[cfg(feature = "browser-shell")]
@@ -3944,6 +3965,17 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     let Some(active_id) = plan.active_main_id.as_deref() else {
         return;
     };
+    // A main browser tab is shown because the graph made it active, never on the shell's own.
+    #[cfg(feature = "browser-runtime")]
+    if let Some(tab_id) = lxapp::browser_main_tab_id(active_id) {
+        drop_lxapp_main_activation_unless(None);
+        if presented_browser_tab().as_deref() != Some(tab_id) {
+            let owner = shell_owner_appid()
+                .unwrap_or_else(|| lingxia_browser::BUILTIN_BROWSER_APPID.to_string());
+            present_browser_tab_when_ready(&owner, tab_id.to_string());
+        }
+        return;
+    }
     let Some(app_id) = plan
         .main_switcher
         .items
@@ -3981,8 +4013,13 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         .and_then(|key| key.split_once(':').map(|(appid, _)| appid.to_string()))
         .as_deref()
         == Some(app_id);
+    // A web host's browser is its own main area, outside the graph's mains.
     #[cfg(feature = "browser-runtime")]
     let browser_covering = presented_browser_tab().is_some();
+    #[cfg(feature = "browser-runtime")]
+    if browser_covering && SELF_BROWSER_HOST.load(Ordering::Acquire) {
+        return;
+    }
     #[cfg(not(feature = "browser-runtime"))]
     let browser_covering = false;
     let LxappMainFocus::Focus { present } =
@@ -3990,9 +4027,8 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
     else {
         return;
     };
-    // A browser tab intentionally covers the graph's lxapp main until its own
-    // close/back action restores it. An explicit lxapp activation is the one
-    // exception: it replaces that cover; resize/aside commits preserve it.
+    // Every main browser tab has a main of its own: with an lxapp main active,
+    // a browser still on screen is stale.
     #[cfg(feature = "browser-runtime")]
     if browser_covering {
         clear_browser_presentation();
@@ -4023,10 +4059,7 @@ fn lxapp_main_focus_action(
     explicitly_requested: bool,
     browser_covering: bool,
 ) -> LxappMainFocus {
-    if browser_covering && !explicitly_requested {
-        return LxappMainFocus::Skip;
-    }
-    if physical_matches && !explicitly_requested {
+    if physical_matches && !browser_covering && !explicitly_requested {
         return LxappMainFocus::Skip;
     }
     LxappMainFocus::Focus {
@@ -4915,8 +4948,10 @@ fn handle_chrome_event(appid: &str, event: WindowsChromeCommand) {
         // The device-framed browser's close button: dismiss the presented tab
         // back to the lxapp (tabs stay alive, like the macOS phone browser).
         chrome_command::BROWSER_CLOSE => {
-            return_to_lxapp_from_browser(appid);
-            sync_shell_layout(appid);
+            match presented_browser_tab() {
+                Some(tab_id) => handle_browser_tab_close(appid, &tab_id),
+                None => sync_shell_layout(appid),
+            }
             return;
         }
         chrome_command::FOOTER_ACTION_CLICK => {
@@ -5578,47 +5613,25 @@ fn browser_tab_id_for_webtag_key(_webtag_key: &str) -> Option<String> {
     None
 }
 
-/// Ends a browser-tab presentation (if any), restoring the lxapp webview
-/// as the main surface. Safe to call when nothing is presented.
-fn return_to_lxapp_from_browser(appid: &str) {
-    if !clear_browser_presentation() {
-        return;
+/// Ends a browser-tab presentation (if any) and shows the graph's active lxapp main.
+fn return_to_lxapp_from_browser() {
+    if clear_browser_presentation() {
+        present_graph_lxapp_main();
     }
-    restore_lxapp_main_after_browser(Some(appid));
 }
 
-/// Restores the graph's current lxapp main before consulting the physical
-/// cover stack. Browser tab-close notifications are debounced, so their saved
-/// target may have closed or stopped being active before this callback runs.
-fn restore_lxapp_main_after_browser(fallback_appid: Option<&str>) {
+/// Shows the graph's active main when it is an lxapp; a browser or native main is the
+/// layout pass's to show.
+fn present_graph_lxapp_main() {
     let active_appid = active_main_lxapp_id();
-    if active_appid
+    if !active_appid
         .as_deref()
         .and_then(lxapp::try_get)
         .as_deref()
         .is_some_and(present_current_lxapp_main)
     {
-        return;
+        log::debug!("browser exit left no lxapp main to show (active={active_appid:?})");
     }
-
-    match crate::window_host::try_restore_presented_group_main() {
-        Ok(true) => return,
-        Ok(false) => {}
-        Err(err) => log::warn!("failed to restore covered main after browser exit: {err}"),
-    }
-
-    let fallback = fallback_appid.filter(|appid| Some(*appid) != active_appid.as_deref());
-    if fallback
-        .and_then(lxapp::try_get)
-        .as_deref()
-        .is_some_and(present_current_lxapp_main)
-    {
-        return;
-    }
-
-    log::warn!(
-        "browser exit had no live lxapp main to restore (active={active_appid:?}, fallback={fallback_appid:?})"
-    );
 }
 
 /// Clears only the browser chrome-selection state. Callers that immediately
@@ -5867,6 +5880,15 @@ fn handle_browser_tab_close(appid: &str, tab_id: &str) {
         sync_shell_layout(appid);
         return;
     }
+    // A tab with a main of its own leaves the graph with its close; the layout pass shows
+    // the main the graph picks next.
+    if has_window_main(tab_id) {
+        if let Err(err) = lingxia_browser::close(tab_id) {
+            log::error!("failed to close browser tab {tab_id}: {err}");
+        }
+        sync_shell_layout(appid);
+        return;
+    }
     let was_presented = presented_browser_tab().as_deref() == Some(tab_id);
     let successor = was_presented
         .then(|| adjacent_main_tab(tab_id, &HashSet::from([tab_id])))
@@ -5878,10 +5900,8 @@ fn handle_browser_tab_close(appid: &str, tab_id: &str) {
         activate_main_tab(appid, successor.as_deref());
     } else if !has_browser_main_tabs() {
         // Closing tabs in quick succession can remove the successor before
-        // its asynchronous presentation updates PRESENTED_BROWSER_TAB. The
-        // last close must still restore the lxapp that the physical browser
-        // controller covers, even though the state marker names an older tab.
-        return_to_lxapp_from_browser(appid);
+        // its asynchronous presentation updates PRESENTED_BROWSER_TAB.
+        return_to_lxapp_from_browser();
     }
     // The tabs-changed observer re-syncs as well; sync directly so the row
     // disappears even if no observer is installed.
@@ -6787,12 +6807,9 @@ fn focus_existing_main_lxapp(appid: &str) {
     }
 }
 
+/// Main-area row ids in the order the sidebar last laid them out: the graph's.
 fn ordered_main_tabs() -> Vec<String> {
-    MAIN_TAB_ORDER
-        .get()
-        .and_then(|order| order.lock().ok())
-        .map(|order| order.clone())
-        .unwrap_or_default()
+    main_area_rows().into_iter().map(|row| row.row_id).collect()
 }
 
 fn adjacent_main_tab(current: &str, excluded: &HashSet<&str>) -> Option<String> {
@@ -6831,7 +6848,7 @@ fn activate_main_tab(owner_appid: &str, tab_id: Option<&str>) {
             focus_or_open_lxapp(owner_appid, auxiliary_lxapp_id(tab_id).unwrap());
         }
         Some(tab_id) => handle_browser_tab_click(owner_appid, tab_id),
-        None => return_to_lxapp_from_browser(owner_appid),
+        None => return_to_lxapp_from_browser(),
     }
 }
 
@@ -8927,7 +8944,11 @@ mod tests {
         );
         assert_eq!(
             lxapp_main_focus_action(false, false, true),
-            LxappMainFocus::Skip
+            LxappMainFocus::Focus { present: true }
+        );
+        assert_eq!(
+            lxapp_main_focus_action(true, false, true),
+            LxappMainFocus::Focus { present: true }
         );
     }
 
