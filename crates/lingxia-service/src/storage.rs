@@ -3,6 +3,9 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const DOWNLOAD_STAGING_DIR: &str = ".download-staging";
+/// Shared roots of per-app dirs: `<data>/lingxia/{userdata,usercache}/<app>`.
+const USER_DATA_ROOT: &str = "userdata";
+const USER_CACHE_ROOT: &str = "usercache";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StorageQuotaError {
@@ -100,13 +103,45 @@ fn projected_size_with_removed(current: u64, incoming: u64, replaced: u64, remov
         .saturating_add(incoming)
 }
 
-fn storage_class_root(path: &Path) -> &Path {
-    path.parent().unwrap_or(path)
+fn is_named(path: &Path, name: &str) -> bool {
+    path.file_name().is_some_and(|file_name| file_name == name)
+}
+
+/// The root `dir` shares with other apps, or `dir` itself when it has none: an
+/// isolated test profile keeps userdata and usercache side by side in one dir.
+fn storage_class_root<'a>(dir: &'a Path, root_name: &str) -> &'a Path {
+    match dir.parent() {
+        Some(parent) if is_named(parent, root_name) => parent,
+        _ => dir,
+    }
+}
+
+/// Usercache dirs eviction may scan for `user_cache_dir`: every app's under the
+/// shared root, else only its own. A dir not named as usercache yields nothing,
+/// so eviction never walks a sibling data dir.
+fn usercache_dirs(user_cache_dir: &Path) -> Vec<PathBuf> {
+    let root = storage_class_root(user_cache_dir, USER_CACHE_ROOT);
+    if root == user_cache_dir {
+        return if is_named(user_cache_dir, USER_CACHE_ROOT) {
+            vec![user_cache_dir.to_path_buf()]
+        } else {
+            Vec::new()
+        };
+    }
+    let Ok(entries) = fs::read_dir(root) else {
+        return vec![user_cache_dir.to_path_buf()];
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .collect()
 }
 
 pub fn app_storage_usage_bytes(user_data_dir: &Path, user_cache_dir: &Path) -> u64 {
-    dir_size(storage_class_root(user_data_dir))
-        .saturating_add(dir_size(storage_class_root(user_cache_dir)))
+    dir_size(storage_class_root(user_data_dir, USER_DATA_ROOT)).saturating_add(dir_size(
+        storage_class_root(user_cache_dir, USER_CACHE_ROOT),
+    ))
 }
 
 fn app_storage_projected_size(
@@ -276,8 +311,8 @@ pub fn ensure_app_storage_quota_preserving_many(
 
     if cleanup_cache_for_storage_pressure_preserving_many(
         user_cache_dir,
-        storage_class_root(user_data_dir),
-        storage_class_root(user_cache_dir),
+        storage_class_root(user_data_dir, USER_DATA_ROOT),
+        storage_class_root(user_cache_dir, USER_CACHE_ROOT),
         destination,
         incoming_bytes,
         max,
@@ -395,24 +430,13 @@ pub fn cleanup_all_cache_dirs_preserving(
 }
 
 fn cleanup_all_cache_dirs_preserving_many(cache_dir: &Path, max_bytes: u64, preserve: &[&Path]) {
-    let Some(cache_parent) = cache_dir.parent() else {
-        cleanup_cache_dir_for_write(cache_dir, max_bytes, 0, preserve);
-        return;
-    };
-    let Ok(entries) = fs::read_dir(cache_parent) else {
-        cleanup_cache_dir_for_write(cache_dir, max_bytes, 0, preserve);
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-            let preserve_for_dir: Vec<&Path> = preserve
-                .iter()
-                .copied()
-                .filter(|path_to_keep| path_to_keep.starts_with(&path))
-                .collect();
-            cleanup_cache_dir_for_write(&path, max_bytes, 0, &preserve_for_dir);
-        }
+    for path in usercache_dirs(cache_dir) {
+        let preserve_for_dir: Vec<&Path> = preserve
+            .iter()
+            .copied()
+            .filter(|path_to_keep| path_to_keep.starts_with(&path))
+            .collect();
+        cleanup_cache_dir_for_write(&path, max_bytes, 0, &preserve_for_dir);
     }
 }
 
@@ -423,8 +447,10 @@ pub fn is_enospc(err: &std::io::Error) -> bool {
     err.raw_os_error() == Some(28)
 }
 
+/// Evict LRU files from the usercache dirs `user_cache_dir` shares a root with
+/// until `target_bytes` are freed.
 pub fn cleanup_cache_to_free_bytes(
-    cache_parent: &Path,
+    user_cache_dir: &Path,
     target_bytes: u64,
     preserve: &[&Path],
 ) -> u64 {
@@ -432,7 +458,7 @@ pub fn cleanup_cache_to_free_bytes(
         return 0;
     }
     let mut entries = Vec::new();
-    collect_all_cache_entries(cache_parent, &mut entries);
+    collect_all_cache_entries(&usercache_dirs(user_cache_dir), &mut entries);
     entries.sort_by_key(|entry| entry.last_access);
     let preserve = canonicalize_preserve_paths(preserve);
     let mut freed = 0u64;
@@ -530,17 +556,8 @@ fn cleanup_cache_for_storage_pressure_preserving_many(
     max_bytes: u64,
     preserve: &[&Path],
 ) -> bool {
-    let Some(cache_parent) = cache_dir.parent() else {
-        return app_storage_fits(
-            user_data_root,
-            user_cache_root,
-            destination,
-            incoming_bytes,
-            max_bytes,
-        );
-    };
     let mut files = Vec::new();
-    collect_all_cache_entries(cache_parent, &mut files);
+    collect_all_cache_entries(&usercache_dirs(cache_dir), &mut files);
     files.sort_by_key(|entry| entry.last_access);
     let preserve = canonicalize_preserve_paths(preserve);
 
@@ -665,17 +682,10 @@ fn collect_temp_files(root: &Path, out: &mut Vec<TempFileEntry>) {
     }
 }
 
-fn collect_all_cache_entries(cache_parent: &Path, out: &mut Vec<PressureCacheEntry>) {
-    let Ok(entries) = fs::read_dir(cache_parent) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let cache_dir = entry.path();
-        if !entry.file_type().map(|kind| kind.is_dir()).unwrap_or(false) {
-            continue;
-        }
+fn collect_all_cache_entries(cache_dirs: &[PathBuf], out: &mut Vec<PressureCacheEntry>) {
+    for cache_dir in cache_dirs {
         let mut total_bytes = 0;
-        for entry in collect_cache_entries(&cache_dir, &mut total_bytes) {
+        for entry in collect_cache_entries(cache_dir, &mut total_bytes) {
             out.push(PressureCacheEntry {
                 cache_root: cache_dir.clone(),
                 path: entry.path,
@@ -836,5 +846,49 @@ mod tests {
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].path, payload);
         assert_eq!(files[0].size, 7);
+    }
+
+    #[test]
+    fn eviction_in_a_profile_never_reaches_userdata() {
+        // `<profile>/live/{userdata,usercache,temp}`: the class dirs share a parent.
+        let live = tempfile::tempdir().unwrap();
+        let user_data = live.path().join(USER_DATA_ROOT);
+        let user_cache = live.path().join(USER_CACHE_ROOT);
+        fs::create_dir_all(&user_data).unwrap();
+        fs::create_dir_all(&user_cache).unwrap();
+        fs::write(user_data.join("keep.bin"), [0u8; 64]).unwrap();
+        fs::write(user_cache.join("evict.bin"), [0u8; 32]).unwrap();
+
+        assert_eq!(app_storage_usage_bytes(&user_data, &user_cache), 96);
+        assert_eq!(usercache_dirs(&user_cache), vec![user_cache.clone()]);
+        assert!(usercache_dirs(live.path()).is_empty());
+
+        assert_eq!(cleanup_cache_to_free_bytes(live.path(), u64::MAX, &[]), 0);
+        assert_eq!(cleanup_cache_to_free_bytes(&user_cache, u64::MAX, &[]), 32);
+        assert!(user_data.join("keep.bin").exists());
+        assert!(!user_cache.join("evict.bin").exists());
+    }
+
+    #[test]
+    fn eviction_in_the_shared_layout_spans_every_app() {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path().join("lingxia");
+        let user_data = root.join(USER_DATA_ROOT).join("app-a");
+        let cache_a = root.join(USER_CACHE_ROOT).join("app-a");
+        let cache_b = root.join(USER_CACHE_ROOT).join("app-b");
+        for dir in [&user_data, &cache_a, &cache_b] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        fs::write(user_data.join("keep.bin"), [0u8; 64]).unwrap();
+        fs::write(cache_a.join("a.bin"), [0u8; 16]).unwrap();
+        fs::write(cache_b.join("b.bin"), [0u8; 16]).unwrap();
+
+        assert_eq!(app_storage_usage_bytes(&user_data, &cache_a), 96);
+        let mut dirs = usercache_dirs(&cache_a);
+        dirs.sort();
+        assert_eq!(dirs, vec![cache_a.clone(), cache_b.clone()]);
+
+        assert_eq!(cleanup_cache_to_free_bytes(&cache_a, u64::MAX, &[]), 32);
+        assert!(user_data.join("keep.bin").exists());
     }
 }

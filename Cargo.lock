@@ -4883,6 +4883,7 @@ dependencies = [
  "http",
  "http-body-util",
  "httpdate",
+ "libc",
  "lingxia-error",
  "log",
  "redb",
@@ -4894,6 +4895,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.20",
  "tokio",
+ "windows 0.62.2",
 ]
 
 [[package]]

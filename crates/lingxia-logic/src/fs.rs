@@ -1527,7 +1527,8 @@ async fn fs_read_dir_scoped(
             "fs.readDir path must reference a directory",
         ));
     }
-    mark_usercache_access(&path);
+    // Eviction ranks files, not directories, so listing refreshes the listed files.
+    let touch_files = path.kind == ManagedPathKind::UserCache;
     let mut entries = tokio_fs::read_dir(&path.path)
         .await
         .map_err(|err| js_internal_error(format!("fs.readDir failed: {err}")))?;
@@ -1541,6 +1542,9 @@ async fn fs_read_dir_scoped(
             .await
             .map(|metadata| metadata.file_type())
             .map_err(|err| js_internal_error(format!("fs.readDir file type failed: {err}")))?;
+        if touch_files && file_type.is_file() {
+            lxapp::touch_access_time(&entry.path());
+        }
         children.push(DirEntry {
             name: entry.file_name().to_string_lossy().into_owned(),
             kind: entry_kind(file_type).to_string(),

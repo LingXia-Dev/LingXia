@@ -24,13 +24,17 @@ may change between releases.
 Downloads stage in a private location and move into place on success, so a
 failed or canceled download never leaves a partial final file; pausing keeps
 the staging for `resume()`, and identical URLs may download concurrently.
-`lx.fs` final writes use a sibling temp file and rename/replace.
+`lx.fs` final writes use a sibling temp file and rename/replace. A publish
+that must not overwrite uses the OS's exclusive rename, so a file that appears
+meanwhile is never replaced.
 
 Each download attempt owns an HTTP abort guard through body consumption;
 dropping the future must stop the transport as well as release its caller.
 Non-persistent shared-cache subscribers may elect a replacement when their
 leader disappears (at most three attempts). Ordinary transfer failures do not
 trigger this takeover; the existing retry policy still governs those failures.
+A persistent leader publishes its outcome to joiners like any other; a
+persistent caller never joins, since it owns its own task record.
 
 A download in `lingxia-transfer` may carry an optional bound on persisted
 bytes. The cumulative size, resumed data included, is checked before each chunk
@@ -43,7 +47,7 @@ transfer.
 Usercache cleanup runs at host startup, on usercache writes, and app-wide when
 total storage nears `appStorageMaxSizeMB`. A freshly written file is never
 evicted by the write that stored it. Access time is refreshed by `LxFile`
-reads, `readDir`, `stat`, `exists`, copy/move from usercache, and WebView
+reads, `readDir` (of the files it lists), `stat`, `exists`, copy/move from usercache, and WebView
 `lx://usercache` loads that reach the scheme handler.
 
 On `ENOSPC`, `lx.fs` writes and `downloadFile` finalization evict LRU usercache
@@ -58,9 +62,12 @@ cache dir at `lingxia/http`. Entries are keyed by partition and URL: an appid, o
 grants before a lookup. Freshness follows `Cache-Control`/`Expires`, else 10% of
 the age since `Last-Modified` (at most 24 h); stale entries revalidate with
 validators, and a 304 serves the stored body. The store evicts LRU by bytes
-within a 256 MB budget.
+within a 256 MB budget. A transfer stages its body in a `.part` file that a
+canceled or failed fetch removes; opening the store sweeps staging left by a
+crash, and `clear()` sweeps any not owned by the running process. Only one live
+store may own the directory: a second open fails instead of rebuilding it.
 
-A remote sound is copied out of the store into session temp for the decoder;
+A remote sound is copied out of the store into session temp for the decoder, under the temp quota;
 the copy goes with the sound, the cached body stays under the store's budget.
 Streamed media (`<video>`, audio players) never enters the store: the platform
 player fetches it.

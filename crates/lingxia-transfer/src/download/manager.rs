@@ -264,12 +264,15 @@ enum SharedDownloadState {
 #[derive(Debug, Clone)]
 struct SharedDownloadRegistration {
     signature: String,
+    /// Every leader, persistent or not, publishes its outcome here before it
+    /// leaves; only a dropped leader closes it, which is what elects a takeover.
     tx: watch::Sender<SharedDownloadState>,
 }
 
 #[derive(Debug, Clone)]
 struct SharedTargetPathDownload {
     signature: String,
+    /// Published as in `SharedDownloadRegistration`.
     tx: watch::Sender<SharedDownloadState>,
 }
 
@@ -818,15 +821,6 @@ impl Drop for EmptyPartReservation {
     }
 }
 
-fn link_part_file_no_overwrite(part_path: &Path, target_path: &Path) -> std::io::Result<()> {
-    std::fs::hard_link(part_path, target_path)?;
-    if let Err(err) = std::fs::remove_file(part_path) {
-        let _ = std::fs::remove_file(target_path);
-        return Err(err);
-    }
-    Ok(())
-}
-
 async fn commit_part_file(
     part_path: &Path,
     target_path: &Path,
@@ -838,7 +832,7 @@ async fn commit_part_file(
         if overwrite_existing_target {
             std::fs::rename(part_path, target_path)
         } else {
-            link_part_file_no_overwrite(&part_path, &target_path)
+            crate::fs::rename_no_replace(&part_path, &target_path)
         }
     })
     .await
@@ -1136,7 +1130,13 @@ async fn run_download_attempt(
         .unwrap_or(0);
 
     let has_resume_validator = resume_meta.etag.is_some() || resume_meta.last_modified.is_some();
-    if resume_offset > 0 && !has_resume_validator {
+    // The key shared by the part file ignores max_bytes, so a part left by an
+    // unbounded run may already exceed this run's limit.
+    let part_over_limit = task
+        .behavior
+        .max_bytes
+        .is_some_and(|limit| resume_offset > limit);
+    if resume_offset > 0 && (!has_resume_validator || part_over_limit) {
         let _ = fs::remove_file(part_path).await;
         resume_offset = 0;
         resume_meta = ResumeMetadata::default();
@@ -1490,22 +1490,28 @@ async fn run_download_attempt(
     }
     drop(file);
 
-    if !task.reuse_existing_target
-        && task.overwrite_existing_target
-        && fs::try_exists(target_path).await.unwrap_or(false)
-        && let Err(e) = fs::remove_file(target_path).await
-        && e.kind() != std::io::ErrorKind::NotFound
+    let part_len = fs::metadata(part_path)
+        .await
+        .map(|meta| meta.len())
+        .unwrap_or(progress.downloaded);
+    if task
+        .behavior
+        .max_bytes
+        .is_some_and(|limit| part_len > limit)
     {
-        save_resume_metadata(task, &resume_meta).await;
+        let _ = fs::remove_file(part_path).await;
+        clear_resume_metadata(task).await;
         return Err(DownloadAttemptFailure {
             kind: DownloadFailureKind::Internal,
-            error: format!("remove existing target failed: {}", e),
-            downloaded_bytes: progress.downloaded,
+            error: "download exceeds byte limit".into(),
+            downloaded_bytes: part_len,
             total_bytes,
             retryable: false,
         });
     }
 
+    // Overwrite commits by a single rename, which replaces the target
+    // atomically; removing it first would leave a window with no file.
     if let Err(e) = commit_part_file(part_path, target_path, task.overwrite_existing_target).await {
         let error = if !task.overwrite_existing_target && e.kind() == ErrorKind::AlreadyExists {
             "target already exists".to_string()
@@ -2007,6 +2013,7 @@ async fn download_to_user_cache_attempt(
     let mut leader = false;
     let rx = match tracker.entry(key.clone()) {
         DashEntry::Occupied(entry) => {
+            // A persistent caller owns its task record, so it never rides on another's.
             if !should_share {
                 return Err(DownloadFailure::new(
                     DownloadFailureKind::Conflict,
@@ -2075,15 +2082,14 @@ async fn download_to_user_cache_attempt(
         crate::download::unregister_active_download(task_id);
     }
 
-    if should_share && let Some(entry) = tracker.get(&key) {
+    if let Some(entry) = tracker.get(&key) {
+        let tx = &entry.tx;
         match &result {
             Ok(success) => {
-                let _ = entry
-                    .tx
-                    .send(SharedDownloadState::Completed(success.clone()));
+                let _ = tx.send(SharedDownloadState::Completed(success.clone()));
             }
             Err(failure) => {
-                let _ = entry.tx.send(SharedDownloadState::Failed(failure.clone()));
+                let _ = tx.send(SharedDownloadState::Failed(failure.clone()));
             }
         }
     }
@@ -2201,15 +2207,14 @@ pub async fn download_to_path_with_behavior(
         crate::download::unregister_active_download(task_id);
     }
 
-    if should_share && let Some(entry) = tracker.get(&path_key) {
+    if let Some(entry) = tracker.get(&path_key) {
+        let tx = &entry.tx;
         match &result {
             Ok(success) => {
-                let _ = entry
-                    .tx
-                    .send(SharedDownloadState::Completed(success.clone()));
+                let _ = tx.send(SharedDownloadState::Completed(success.clone()));
             }
             Err(failure) => {
-                let _ = entry.tx.send(SharedDownloadState::Failed(failure.clone()));
+                let _ = tx.send(SharedDownloadState::Failed(failure.clone()));
             }
         }
     }
@@ -2347,57 +2352,6 @@ mod tests {
         assert_eq!(sanitize_filename("."), "download.bin");
         assert_eq!(sanitize_filename(".."), "download.bin");
         assert_eq!(sanitize_filename("a/b:c"), "a_b_c");
-    }
-
-    #[test]
-    fn no_overwrite_commit_preserves_existing_target() {
-        let root = test_temp_dir("no-overwrite-existing");
-        std::fs::create_dir_all(&root).expect("create test dir");
-        let part = root.join("report.part");
-        let target = root.join("report.pdf");
-        std::fs::write(&part, b"partial").expect("write part");
-        std::fs::write(&target, b"existing").expect("write target");
-
-        let error = link_part_file_no_overwrite(&part, &target).expect_err("target exists");
-
-        assert_eq!(error.kind(), ErrorKind::AlreadyExists);
-        assert_eq!(std::fs::read(&target).expect("target remains"), b"existing");
-        assert_eq!(std::fs::read(&part).expect("part remains"), b"partial");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn no_overwrite_commit_moves_part_to_missing_target() {
-        let root = test_temp_dir("no-overwrite-missing");
-        std::fs::create_dir_all(&root).expect("create test dir");
-        let part = root.join("report.part");
-        let target = root.join("report.pdf");
-        std::fs::write(&part, b"partial").expect("write part");
-
-        link_part_file_no_overwrite(&part, &target).expect("commit part");
-
-        assert_eq!(std::fs::read(&target).expect("target written"), b"partial");
-        assert!(!part.exists());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[tokio::test]
-    async fn unique_path_reservation_avoids_existing_part_files() {
-        let root = test_temp_dir("unique-reservation");
-        std::fs::create_dir_all(&root).expect("create test dir");
-
-        let first = reserve_unique_download_path(&root, "report.pdf")
-            .await
-            .expect("reserve first path");
-        let second = reserve_unique_download_path(&root, "report.pdf")
-            .await
-            .expect("reserve second path");
-
-        assert_eq!(first, root.join("report.pdf"));
-        assert_eq!(second, root.join("report (1).pdf"));
-        assert!(part_path_for(&first).exists());
-        assert!(part_path_for(&second).exists());
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -2584,6 +2538,159 @@ mod tests {
         assert_eq!(fs::read(result.temp_path).await.unwrap(), b"abc");
         assert!(!user_cache_downloads().contains_key(&key));
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_caller_joining_a_persistent_leader_gets_its_file() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let root = test_temp_dir("persistent-leader-joiner");
+        std::fs::create_dir_all(&root).expect("create test dir");
+        let target = root.join("file.bin");
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let request = UserCacheDownloadRequest {
+            url: format!("http://{}/file.bin", listener.local_addr().unwrap()),
+            headers: vec![],
+        };
+        let behavior = DownloadBehavior {
+            max_retries: 0,
+            ..Default::default()
+        };
+        let (open_gate, gate) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            assert!(
+                socket.read(&mut bytes).await.unwrap() > 0,
+                "request headers"
+            );
+            gate.await.unwrap();
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc")
+                .await
+                .unwrap();
+        });
+        let leader = tokio::spawn({
+            let (root, target, request) = (root.clone(), target.clone(), request.clone());
+            async move {
+                download_to_path_with_behavior(
+                    Some(DownloadPersistence::new(
+                        root,
+                        "persistent-leader-task",
+                        DownloadOwner::default(),
+                        false,
+                    )),
+                    target,
+                    request,
+                    None,
+                    behavior,
+                    |_| {},
+                )
+                .await
+            }
+        });
+        let path_key = target.to_string_lossy().into_owned();
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while !target_path_downloads().contains_key(&path_key) {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let joiner = tokio::spawn({
+            let target = target.clone();
+            async move {
+                download_to_path_with_behavior(None, target, request, None, behavior, |_| {}).await
+            }
+        });
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while target_path_downloads()
+                .get(&path_key)
+                .is_some_and(|entry| entry.tx.receiver_count() == 0)
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        open_gate.send(()).unwrap();
+
+        let led = tokio::time::timeout(Duration::from_secs(5), leader)
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("leader downloads");
+        let joined = tokio::time::timeout(Duration::from_secs(5), joiner)
+            .await
+            .unwrap()
+            .unwrap()
+            .expect("joiner receives the leader's outcome");
+        assert_eq!(joined.temp_path, led.temp_path);
+        assert_eq!(fs::read(&joined.temp_path).await.unwrap(), b"abc");
+        server.await.unwrap();
+        let _ = fs::remove_dir_all(&root).await;
+    }
+
+    #[tokio::test]
+    async fn oversized_part_is_discarded_instead_of_resumed() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let root = test_temp_dir("oversized-part");
+        std::fs::create_dir_all(&root).expect("create test dir");
+        let target = root.join("file.bin");
+        let task_id = "oversized-part-task";
+        std::fs::write(part_path_for(&target), b"123456").expect("write part");
+        crate::download::save_resume_metadata(
+            &root,
+            task_id,
+            ResumeMetadata {
+                etag: Some("\"v1\"".to_string()),
+                last_modified: None,
+                downloaded: 6,
+                total: Some(6),
+            },
+        )
+        .expect("save resume metadata");
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/file.bin", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut bytes = [0; 4096];
+            let read = socket.read(&mut bytes).await.unwrap();
+            let head = String::from_utf8_lossy(&bytes[..read]).to_ascii_lowercase();
+            // A resumed request would publish the 6-byte part as-is.
+            let response: &[u8] = if head.contains("\r\nrange:") {
+                b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 6-5/6\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            } else {
+                b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\nabc"
+            };
+            socket.write_all(response).await.unwrap();
+        });
+
+        let result = download_to_path_with_behavior(
+            Some(DownloadPersistence::new(
+                root.clone(),
+                task_id,
+                DownloadOwner::default(),
+                false,
+            )),
+            target.clone(),
+            UserCacheDownloadRequest {
+                url,
+                headers: vec![],
+            },
+            None,
+            DownloadBehavior {
+                max_bytes: Some(4),
+                max_retries: 0,
+                ..Default::default()
+            },
+            |_| {},
+        )
+        .await
+        .expect("restarted download fits the limit");
+        server.await.unwrap();
+        assert_eq!(fs::read(&result.temp_path).await.unwrap(), b"abc");
+        let _ = fs::remove_dir_all(&root).await;
     }
 
     #[tokio::test]
