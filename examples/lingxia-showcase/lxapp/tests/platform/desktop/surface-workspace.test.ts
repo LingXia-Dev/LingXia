@@ -1991,10 +1991,9 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       await expectExactMainPresentation(host, baselineMain, reshownMain, () => desktop.windows());
     }
 
-    // A browser main intentionally covers the graph's active lxapp without
-    // changing its lifecycle visibility. A retained handle.show() is an
-    // explicit product-level activation request: it must replace that cover,
-    // restore the same physical Chat WebView, and emit no duplicate show event.
+    // A main browser tab is a main of its own: opening it selects it, so dynamic
+    // Chat hides as any unselected main does. A retained handle.show() selects
+    // Chat again and restores the same physical Chat WebView.
     browserTabId = (await browser.open({ url: 'about:blank' })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
@@ -2159,12 +2158,15 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   ]);
   expect(shownOverBrowser.visible).toBeTruthy();
   expect(shownOverBrowser.alive).toBeTruthy();
-  expect(shownOverBrowser.events).toEqual(shown.events);
+  expect(shownOverBrowser.events).toEqual([
+    ...shown.events,
+    { type: 'hide', source: 'shell' },
+    { type: 'show', source: 'opener' },
+  ]);
   expect(closed.closed.visible).toBeFalsy();
   expect(closed.closed.alive).toBeFalsy();
   expect(closed.closed.events).toEqual([
-    { type: 'hide', source: 'shell' },
-    { type: 'show', source: 'opener' },
+    ...shownOverBrowser.events,
     { type: 'close', reason: 'programmatic' },
   ]);
   expect(containsSurface(closed.afterClose, 'lingxia-showcase-web')).toBeFalsy();

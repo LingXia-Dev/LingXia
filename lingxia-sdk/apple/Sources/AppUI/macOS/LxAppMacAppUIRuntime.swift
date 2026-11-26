@@ -193,11 +193,11 @@ final class LxAppMacAppUIRuntime: NSObject {
             },
             onSurfaceClose: { [weak self] surfaceID in
                 self?.closeMainSurface(id: surfaceID)
-            },
-            onRestoreActiveMain: { [weak self] in
-                self?.restoreActiveMainProvider() ?? false
             }
         )
+        shell.setDeclaredMainPresenter { [weak self] surfaceID in
+            self?.presentDeclaredMain(id: surfaceID) ?? false
+        }
         // A float root never shows the sidebar; for other roots, content drives
         // visibility via the shell's auto-hide recompute.
         shell.setSidebarSuppressed(rootSurface.role == .float)
@@ -304,6 +304,22 @@ final class LxAppMacAppUIRuntime: NSObject {
 
     static func refreshSurfaceSwitcherProjection() {
         active?.refreshChromeActions()
+    }
+
+    /// Whether the window's graph lists a main other than the active one.
+    static func hasInactiveMain() -> Bool {
+        guard let ownerAppId = active?.graphOwnerAppId,
+              let snapshot = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)
+        else { return false }
+        return snapshot.items.contains { !$0.active }
+    }
+
+    /// Whether the window's graph lists `surfaceId` among its mains.
+    static func listsMain(surfaceId: String) -> Bool {
+        guard let ownerAppId = active?.graphOwnerAppId,
+              let snapshot = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId)
+        else { return false }
+        return snapshot.items.contains { $0.surfaceId == surfaceId }
     }
 
     /// An lxapp aside became a main without closing. A declared surface keeps
@@ -983,7 +999,7 @@ final class LxAppMacAppUIRuntime: NSObject {
     /// through `openSurface`. A dynamic lxapp opened via `lx.nav.go({ app })`
     /// has no YAML entry, so `openSurface` would throw "unknown surface" and
     /// leave its tabBar clicks stranded — attach it through the lxapp
-    /// provider path instead, matching `restoreActiveMainProvider`.
+    /// provider path instead.
     private func activateSwitcherMain(id: String) {
         if surfaceById[id] != nil {
             openSurfaceHandlingError(id: id)
@@ -998,13 +1014,8 @@ final class LxAppMacAppUIRuntime: NSObject {
             LXLog.error("AppUI cannot activate undeclared surface=\(id)", category: "MacAppUI")
             return
         }
-        // A click is an explicit request for this app. Without it a browser
-        // tab covering the main (e.g. the Settings control page) stays on
-        // screen: the reconciler only uncovers on request, so a tab click on
-        // the current tab did nothing and one on another tab navigated a
-        // detached view (blank). Same request `switchToTab` makes for
-        // unmanaged apps; kept off `activateMainLxAppProvider`, whose
-        // close/restore callers must not knock a browser tab off screen.
+        // A click is an explicit request for this app: the reconciler
+        // highlights its row even when the active main does not change.
         LxAppLayoutReconciler.requestLxappMainActivation(appId: appId, raiseHost: false)
         shell.activateMainLxAppProvider(appId: appId)
         _ = setActiveMainSurface(ownerAppId, id)
@@ -1026,25 +1037,24 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
     }
 
-    /// Browser automation can remove the core tab before native chrome observes
-    /// it. Re-query the graph here instead of guessing that the legacy lxapp tab
-    /// is the successor; terminal and browser mains use the same arbitration.
-    private func restoreActiveMainProvider() -> Bool {
-        guard let ownerAppId = graphOwnerAppId,
-              let snapshot = SurfaceSwitcherBridge.snapshot(ownerAppId: ownerAppId),
-              let activeID = snapshot.activeSurfaceId
-        else { return false }
-
-        if surfaceById[activeID] != nil {
-            guard openManagedSurfaceNow(id: activeID) else { return false }
-        } else if let active = snapshot.items.first(where: { $0.surfaceId == activeID }),
-                  active.content.kind == "lxapp",
-                  let appId = active.content.appId {
-            shell.activateMainLxAppProvider(appId: appId)
+    /// Present declared main `id` once the graph made it active, unless the main area
+    /// already shows it. Lxapp mains are the shell's.
+    private func presentDeclaredMain(id: String) -> Bool {
+        guard let surface = surfaceById[id], effectiveRole(for: surface) == .main else {
+            return false
+        }
+        if surface.content.isNativeTerminal {
+            if let workspace = terminalWorkspaces[id], shell.isPresentingManagedMainView(workspace) {
+                return false
+            }
+        } else if isBrowserMainSurface(surface) {
+            if shell.browserCoordinator.activeDeclaredSurfaceID == id {
+                return false
+            }
         } else {
             return false
         }
-        return setActiveMainSurface(ownerAppId, activeID)
+        return openManagedSurfaceNow(id: id)
     }
 
     private func openSurface(id: String, sourceActivatorID: String? = nil) throws {
@@ -1598,6 +1608,12 @@ final class LxAppMacAppUIRuntime: NSObject {
             .map(makeChromeActionItem)
 
         let switcher = graphOwnerAppId.flatMap(SurfaceSwitcherBridge.snapshot)
+        shell.setSidebarMainOrder(switcher?.items.compactMap { item -> SidebarMainRow? in
+            if let tabId = LxAppShell.browserMainTabId(item.surfaceId) {
+                return .browser(tabId)
+            }
+            return showsSidebarGroup(item) ? .group(item.surfaceId) : nil
+        } ?? [])
         shell.updateManagedMainSurfaces(
             mainSidebarItems(from: switcher),
             activeId: switcher?.activeSurfaceId
@@ -1612,6 +1628,10 @@ final class LxAppMacAppUIRuntime: NSObject {
         } onRename: { [weak self] surfaceID, title in
             self?.commitSurfaceRename(surfaceID: surfaceID, title: title)
         }
+        shell.updateBrowserMainRows(
+            switcher?.items.compactMap { LxAppShell.browserMainTabId($0.surfaceId) } ?? [],
+            activeTabId: switcher?.activeSurfaceId.flatMap(LxAppShell.browserMainTabId)
+        )
         let activeContentKind = switcher?.items.first(where: { $0.active })?.content.kind
         shell.setManagedNavigationToolbarVisible(activeContentKind == "lxapp")
         shell.updateToolbarHostActions(toolbarItems)
@@ -1773,6 +1793,11 @@ final class LxAppMacAppUIRuntime: NSObject {
         }
     }
 
+    /// Declared mains and lxapps get a sidebar group; browser tab mains get a browser row.
+    private func showsSidebarGroup(_ item: SurfaceSwitcherSnapshot.Item) -> Bool {
+        surfaceById[item.surfaceId] != nil || item.content.kind == "lxapp"
+    }
+
     /// Project every graph-owned main provider through one sidebar path. A
     /// dynamic lxapp has no YAML entry in `surfaceById`, but it still owns the
     /// same switcher lifecycle as a declared main and must never fall back to
@@ -1781,9 +1806,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         from snapshot: SurfaceSwitcherSnapshot?
     ) -> [LxAppUIActionItem] {
         snapshot?.items.compactMap { item in
-            guard surfaceById[item.surfaceId] != nil || item.content.kind == "lxapp" else {
-                return nil
-            }
+            guard showsSidebarGroup(item) else { return nil }
             let icon = SurfaceSwitcherBridge.resolvedIcon(item.icon)
             return LxAppUIActionItem(
                 id: item.surfaceId,

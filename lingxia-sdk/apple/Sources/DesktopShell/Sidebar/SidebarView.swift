@@ -604,6 +604,12 @@ private struct ShellPinItem: Codable, Equatable {
 /// with a `render()` call. `render()` never reads transient view state to decide
 /// *what* to show — it reads only `model` — so selection truth lives in exactly
 /// one place (`selection`).
+/// One main in the sidebar's list: an app group (keyed by its group id) or a browser tab row.
+enum SidebarMainRow: Hashable {
+    case group(String)
+    case browser(String)
+}
+
 private struct SidebarModel {
     /// One lxapp group entry. Carries only what `render()` needs; per-group page
     /// contents are still pulled from Rust by SidebarGroupView itself.
@@ -638,6 +644,8 @@ private struct SidebarModel {
 
     var appGroups: [AppGroupVM] = []
     var browserTabs: [BrowserTabVM] = []
+    /// The window's mains in graph order; groups and browser rows interleave by it.
+    var mainOrder: [SidebarMainRow] = []
     var browserRootVisible = false
     var panelItems: [PanelIconItem] = []
     var selection: Selection = .none
@@ -836,7 +844,7 @@ class SidebarView: NSView {
     private var updateReadyCallout: UpdateReadyCallout?
 
     /// The single immutable model that drives the whole sidebar. Mutated only by
-    /// the public `update*`/`setActiveHighlight`/`clearAllHighlights` methods,
+    /// the public `update*`/`setActiveHighlight` methods,
     /// each of which calls `render()` afterwards.
     private var model = SidebarModel()
     private var lxappGroups: [SidebarModel.AppGroupVM] = []
@@ -1483,92 +1491,95 @@ class SidebarView: NSView {
             ])
         }
 
-        for group in model.appGroups {
-            let tooltip: String
-            let image: NSImage?
-            if group.isManagedMain {
-                tooltip = group.managedLabel ?? group.appId
-                let iconAppId = group.contentAppId ?? group.appId
-                image = group.managedIcon
-                    ?? LxIcon.lxappImage(appId: iconAppId)
-            } else {
-                let info = getLxAppInfo(group.appId)
-                tooltip = info.app_name.toString()
-                image = LxIcon.lxappImage(appId: group.appId)
-            }
-            let key = "app:\(group.appId)"
-            let isTemplate = group.isManagedMain && group.contentAppId == nil
-            let btn = makeRailButton(
-                key: key,
-                tooltip: tooltip,
-                image: image,
-                // Native/browser glyphs are tintable. Lxapp provider assets are
-                // full-color artwork; treating their opaque tile as a template
-                // turns the entire icon into a flat white/gray square.
-                isTemplate: isTemplate,
-                roundRaster: !isTemplate
-            )
-            btn.action = #selector(railAppClicked(_:))
-            if let railButton = btn as? SidebarRailButton {
-                railButton.closable = group.closable && activeRailKey == key
-                railButton.onCloseRequested = { [weak self] in
-                    self?.closeRailHoverPanel()
-                    self?.onAppCloseRequested?(group.appId)
+        for row in orderedMainRows() {
+            switch row {
+            case .group(let groupId):
+                guard let group = model.appGroups.first(where: { $0.appId == groupId }) else { continue }
+                let tooltip: String
+                let image: NSImage?
+                if group.isManagedMain {
+                    tooltip = group.managedLabel ?? group.appId
+                    let iconAppId = group.contentAppId ?? group.appId
+                    image = group.managedIcon
+                        ?? LxIcon.lxappImage(appId: iconAppId)
+                } else {
+                    let info = getLxAppInfo(group.appId)
+                    tooltip = info.app_name.toString()
+                    image = LxIcon.lxappImage(appId: group.appId)
                 }
-                let surfaceId = group.appId
-                railButton.onContextMenuRequested = { [weak self] event, button in
-                    self?.closeRailHoverPanel()
-                    _ = self?.onManagedMainContextMenuRequested?(surfaceId, event, button)
-                }
-                // Same gate as the expanded group: a managed main only offers
-                // its pages when it actually hosts an lxapp, and the tabBar
-                // belongs to that lxapp, not to the surface.
-                let tabProviderAppId = !group.isManagedMain || group.showsLxappTabBar
-                    ? (group.contentAppId ?? group.appId)
-                    : nil
-                railButton.onHoverChanged = { [weak self, weak railButton] hovering in
-                    guard let self, let railButton else { return }
-                    if hovering {
-                        self.showRailHoverPanel(
-                            key: key,
-                            label: tooltip,
-                            selectionAppId: group.appId,
-                            tabProviderAppId: tabProviderAppId,
-                            relativeTo: railButton
-                        )
-                    } else {
-                        self.scheduleRailHoverDismiss()
+                let key = "app:\(group.appId)"
+                let isTemplate = group.isManagedMain && group.contentAppId == nil
+                let btn = makeRailButton(
+                    key: key,
+                    tooltip: tooltip,
+                    image: image,
+                    // Native/browser glyphs are tintable. Lxapp provider assets are
+                    // full-color artwork; treating their opaque tile as a template
+                    // turns the entire icon into a flat white/gray square.
+                    isTemplate: isTemplate,
+                    roundRaster: !isTemplate
+                )
+                btn.action = #selector(railAppClicked(_:))
+                if let railButton = btn as? SidebarRailButton {
+                    railButton.closable = group.closable && activeRailKey == key
+                    railButton.onCloseRequested = { [weak self] in
+                        self?.closeRailHoverPanel()
+                        self?.onAppCloseRequested?(group.appId)
+                    }
+                    let surfaceId = group.appId
+                    railButton.onContextMenuRequested = { [weak self] event, button in
+                        self?.closeRailHoverPanel()
+                        _ = self?.onManagedMainContextMenuRequested?(surfaceId, event, button)
+                    }
+                    // Same gate as the expanded group: a managed main only offers
+                    // its pages when it actually hosts an lxapp, and the tabBar
+                    // belongs to that lxapp, not to the surface.
+                    let tabProviderAppId = !group.isManagedMain || group.showsLxappTabBar
+                        ? (group.contentAppId ?? group.appId)
+                        : nil
+                    railButton.onHoverChanged = { [weak self, weak railButton] hovering in
+                        guard let self, let railButton else { return }
+                        if hovering {
+                            self.showRailHoverPanel(
+                                key: key,
+                                label: tooltip,
+                                selectionAppId: group.appId,
+                                tabProviderAppId: tabProviderAppId,
+                                relativeTo: railButton
+                            )
+                        } else {
+                            self.scheduleRailHoverDismiss()
+                        }
                     }
                 }
-            }
-            railStack.addArrangedSubview(btn)
-            railButtons[key] = btn
-        }
-
-        for item in model.browserTabs {
-            let key = "web:\(item.id)"
-            let image = item.favicon ?? LxIcon.image(
-                named: "icon_globe", size: CGSize(width: Layout.railIconSize, height: Layout.railIconSize))
-            let btn = makeRailButton(
-                key: key,
-                tooltip: browserTooltip(title: item.title, url: item.url),
-                image: image,
-                isTemplate: item.favicon == nil
-            )
-            btn.action = #selector(railBrowserClicked(_:))
-            if let railButton = btn as? SidebarRailButton {
-                railButton.closable = activeRailKey == key
-                railButton.onCloseRequested = { [weak self] in
-                    self?.closeRailHoverPanel()
-                    self?.onBrowserTabCloseRequested?(item.id)
+                railStack.addArrangedSubview(btn)
+                railButtons[key] = btn
+            case .browser(let tabId):
+                guard let item = model.browserTabs.first(where: { $0.id == tabId }) else { continue }
+                let key = "web:\(item.id)"
+                let image = item.favicon ?? LxIcon.image(
+                    named: "icon_globe", size: CGSize(width: Layout.railIconSize, height: Layout.railIconSize))
+                let btn = makeRailButton(
+                    key: key,
+                    tooltip: browserTooltip(title: item.title, url: item.url),
+                    image: image,
+                    isTemplate: item.favicon == nil
+                )
+                btn.action = #selector(railBrowserClicked(_:))
+                if let railButton = btn as? SidebarRailButton {
+                    railButton.closable = activeRailKey == key
+                    railButton.onCloseRequested = { [weak self] in
+                        self?.closeRailHoverPanel()
+                        self?.onBrowserTabCloseRequested?(item.id)
+                    }
+                    railButton.onContextMenuRequested = { [weak self] event, button in
+                        guard let menu = self?.browserContextMenu(for: item.id) else { return }
+                        NSMenu.popUpContextMenu(menu, with: event, for: button)
+                    }
                 }
-                railButton.onContextMenuRequested = { [weak self] event, button in
-                    guard let menu = self?.browserContextMenu(for: item.id) else { return }
-                    NSMenu.popUpContextMenu(menu, with: event, for: button)
-                }
+                railStack.addArrangedSubview(btn)
+                railButtons[key] = btn
             }
-            railStack.addArrangedSubview(btn)
-            railButtons[key] = btn
         }
 
         // New-tab affordance for the collapsed rail. URL Runner hosts opt in
@@ -1774,12 +1785,32 @@ class SidebarView: NSView {
         return menu.items.isEmpty ? nil : menu
     }
 
-    /// Every main-area row in sidebar order: the managed mains, then the
-    /// browser tabs. The close family of either kind of row counts them all.
+    /// Every main-area row in sidebar order, managed mains and browser tabs
+    /// alike. The close family of either kind of row counts them all.
     func mainAreaRows() -> [MainAreaRow] {
-        model.appGroups.filter(\.isManagedMain).map {
-            MainAreaRow(id: $0.appId, closable: $0.closable)
-        } + model.browserTabs.map { MainAreaRow(id: $0.id, closable: true) }
+        orderedMainRows().compactMap { row in
+            switch row {
+            case .group(let id):
+                guard let group = model.appGroups.first(where: { $0.appId == id }),
+                      group.isManagedMain else { return nil }
+                return MainAreaRow(id: id, closable: group.closable)
+            case .browser(let id):
+                return MainAreaRow(id: id, closable: true)
+            }
+        }
+    }
+
+    /// The list and rail order: the graph's order for the rows it lists; app
+    /// groups it does not list (unmanaged lxapp tabs) lead, unlisted tabs trail.
+    private func orderedMainRows() -> [SidebarMainRow] {
+        let groupRows = model.appGroups.map { SidebarMainRow.group($0.appId) }
+        let browserRows = model.browserTabs.map { SidebarMainRow.browser($0.id) }
+        let present = Set(groupRows + browserRows)
+        let ordered = model.mainOrder.filter { present.contains($0) }
+        let listed = Set(ordered)
+        return groupRows.filter { !listed.contains($0) }
+            + ordered
+            + browserRows.filter { !listed.contains($0) }
     }
 
     /// The main-area row shown now, if the selection is one.
@@ -2355,17 +2386,16 @@ class SidebarView: NSView {
         render()
     }
 
-    /// Clear all highlights (both lxapp and browser)
-    func clearAllHighlights() {
-        model.selection = .none
-        render()
-    }
-
     // MARK: - Browser Items
 
     func setBrowserRootVisible(_ visible: Bool) {
         model.browserRootVisible = visible
         render()
+    }
+
+    /// The graph's main order; applied by the next render.
+    func setMainOrder(_ order: [SidebarMainRow]) {
+        model.mainOrder = order
     }
 
     /// Update browser tab items in the sidebar
@@ -2409,7 +2439,8 @@ class SidebarView: NSView {
         renderBrowserItems()
         renderPinTiles()
         let pinY = layoutPinGrid(in: docView, yOffset: 6)
-        let yOffset = renderAppGroups(in: docView, startY: pinY)
+        renderAppGroups(in: docView)
+        let yOffset = layoutMainRows(in: docView, startY: pinY)
         let finalY = layoutBrowserSection(in: docView, yOffset: yOffset)
         docView.frame = NSRect(x: 0, y: 0, width: docView.frame.width, height: finalY)
 
@@ -2418,9 +2449,8 @@ class SidebarView: NSView {
         if isCompact { rebuildRail() }
     }
 
-    /// Diff app group views against `model.appGroups`, position them, and return
-    /// the Y offset where the browser section begins.
-    private func renderAppGroups(in docView: NSView, startY: CGFloat = 4) -> CGFloat {
+    /// Diff app group views against `model.appGroups`; `layoutMainRows` places them.
+    private func renderAppGroups(in docView: NSView) {
         // Remove groups for apps no longer present.
         let currentAppIds = Set(model.appGroups.map { $0.appId })
         for (appId, groupView) in groupViews where !currentAppIds.contains(appId) {
@@ -2430,7 +2460,6 @@ class SidebarView: NSView {
         }
 
         // Add/update groups.
-        var yOffset: CGFloat = startY
         for (index, group) in model.appGroups.enumerated() {
             let appId = group.appId
             let groupView: SidebarGroupView
@@ -2496,17 +2525,44 @@ class SidebarView: NSView {
                     groupView.trailingAnchor.constraint(equalTo: docView.trailingAnchor),
                 ])
             }
+        }
+    }
 
-            if let tc = groupTopConstraints[appId] {
-                tc.constant = yOffset
-            } else {
-                let tc = groupView.topAnchor.constraint(equalTo: docView.topAnchor, constant: yOffset)
-                tc.isActive = true
-                groupTopConstraints[appId] = tc
+    /// Place app groups and browser rows in `orderedMainRows()` order from
+    /// `startY`; returns the Y offset where the browser chrome begins.
+    private func layoutMainRows(in docView: NSView, startY: CGFloat) -> CGFloat {
+        let groupInset: CGFloat = SidebarGroupView.Layout.groupInset
+        var yOffset = startY
+        for row in orderedMainRows() {
+            switch row {
+            case .group(let appId):
+                guard let groupView = groupViews[appId] else { continue }
+                if let tc = groupTopConstraints[appId] {
+                    tc.constant = yOffset
+                } else {
+                    let tc = groupView.topAnchor.constraint(equalTo: docView.topAnchor, constant: yOffset)
+                    tc.isActive = true
+                    groupTopConstraints[appId] = tc
+                }
+                groupView.layoutSubtreeIfNeeded()
+                yOffset += groupView.fittingSize.height + 4
+            case .browser(let tabId):
+                guard let itemView = browserItemViews[tabId] else { continue }
+                ensureSubview(itemView, in: docView) {
+                    NSLayoutConstraint.activate([
+                        itemView.leadingAnchor.constraint(equalTo: docView.leadingAnchor, constant: groupInset),
+                        itemView.trailingAnchor.constraint(equalTo: docView.trailingAnchor, constant: -groupInset),
+                    ])
+                }
+                if let tc = browserItemTopConstraints[tabId] {
+                    tc.constant = yOffset
+                } else {
+                    let tc = itemView.topAnchor.constraint(equalTo: docView.topAnchor, constant: yOffset)
+                    tc.isActive = true
+                    browserItemTopConstraints[tabId] = tc
+                }
+                yOffset += SidebarBrowserItemView.Layout.height + 4
             }
-
-            groupView.layoutSubtreeIfNeeded()
-            yOffset += groupView.fittingSize.height + 4
         }
         return yOffset
     }
@@ -2602,7 +2658,7 @@ class SidebarView: NSView {
         return trimmedURL.isEmpty ? resolvedTitle : "\(resolvedTitle)\n\(trimmedURL)"
     }
 
-    /// Layout browser items and add button after lxapp groups
+    /// Layout the browser root header and the add button after the main rows
     private func layoutBrowserSection(in docView: NSView, yOffset startY: CGFloat) -> CGFloat {
         let groupInset: CGFloat = SidebarGroupView.Layout.groupInset
         var yOffset = startY
@@ -2635,27 +2691,6 @@ class SidebarView: NSView {
             browserRootTopConstraint?.isActive = false
             browserRootHeader.removeFromSuperview()
             browserRootTopConstraint = nil
-        }
-
-        // Browser item views remain visible independently of pinned shortcuts.
-        for tab in model.browserTabs {
-            let tabId = tab.id
-            guard let itemView = browserItemViews[tabId] else { continue }
-            ensureSubview(itemView, in: docView) {
-                NSLayoutConstraint.activate([
-                    itemView.leadingAnchor.constraint(equalTo: docView.leadingAnchor, constant: groupInset),
-                    itemView.trailingAnchor.constraint(equalTo: docView.trailingAnchor, constant: -groupInset),
-                ])
-            }
-
-            if let tc = browserItemTopConstraints[tabId] {
-                tc.constant = yOffset
-            } else {
-                let tc = itemView.topAnchor.constraint(equalTo: docView.topAnchor, constant: yOffset)
-                tc.isActive = true
-                browserItemTopConstraints[tabId] = tc
-            }
-            yOffset += SidebarBrowserItemView.Layout.height + 4
         }
 
         // "+" button — only shown when the browser capability is available
@@ -2741,16 +2776,8 @@ class SidebarView: NSView {
     private func relayoutAfterGroupToggle() {
         guard let docView = scrollView.documentView else { return }
 
-        // Reposition all groups below pinned website shortcuts.
-        var yOffset = layoutPinGrid(in: docView, yOffset: 6)
-        for group in model.appGroups {
-            guard let groupView = groupViews[group.appId] else { continue }
-            groupTopConstraints[group.appId]?.constant = yOffset
-            groupView.layoutSubtreeIfNeeded()
-            yOffset += groupView.fittingSize.height + 4
-        }
-
-        // Re-layout browser section below groups
+        // Reposition the main rows below pinned website shortcuts.
+        var yOffset = layoutMainRows(in: docView, startY: layoutPinGrid(in: docView, yOffset: 6))
         yOffset = layoutBrowserSection(in: docView, yOffset: yOffset)
 
         docView.frame = NSRect(x: 0, y: 0, width: docView.frame.width, height: yOffset)

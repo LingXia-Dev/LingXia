@@ -26,16 +26,12 @@ protocol BrowserCoordinatorHost: AnyObject {
     func browserDidActivateSurface(_ surfaceID: String)
     /// Reports that the last tab owned by a declared main surface closed.
     func browserDidCloseSurface(_ surfaceID: String)
-    /// Re-present the graph's active main after an out-of-band browser close.
-    func browserDidLoseAllTabs() -> Bool
-    /// Switch display to the lxapp tab with this appId.
-    func switchToLxAppTab(_ appId: String)
-    /// Currently active lxapp tab appId (if any).
-    func activeAppTabId() -> String?
-    /// Update sidebar browser items.
-    func updateSidebarBrowserItems(_ items: [(id: String, title: String, url: String, favicon: NSImage?)], activeId: String?)
-    /// Clear all sidebar highlights.
-    func clearSidebarHighlights()
+    /// Whether the window's graph lists `tabId` as a main of its own.
+    func browserTabHasWindowMain(_ tabId: String) -> Bool
+    /// Tab titles, icons or URLs changed; the sidebar re-renders the rows the graph lists.
+    func browserTabsDidChange()
+    /// Whether the graph has a main besides the active one to show after a dismiss.
+    func graphHasFallbackMain() -> Bool
     /// Show/hide the lxapp navigation toolbar.
     func forceHideNavigationToolbar(_ hidden: Bool)
     /// Distance from leading edge needed to clear traffic light buttons.
@@ -80,7 +76,6 @@ final class BrowserTabCoordinator: NSObject {
     private var lastObservedURLs: [String: String] = [:]
     private var stableTabIds: [String: String] = [:]
     private var declaredSurfaceIds: [String: String] = [:]
-    private var declaredWorkspaceSurfaceID: String?
     private var retainedNewTabOwner: (appId: String, sessionId: UInt64)?
 
     /// Tabs whose WebView has been discarded to free memory (Chrome-style).
@@ -152,6 +147,9 @@ final class BrowserTabCoordinator: NSObject {
 
 
     var isActive: Bool { activeTabId != nil }
+
+    /// The declared browser main whose tab is showing, if any.
+    var activeDeclaredSurfaceID: String? { activeTabId.flatMap { declaredSurfaceIds[$0] } }
 
     // MARK: - Lifecycle
 
@@ -255,7 +253,6 @@ final class BrowserTabCoordinator: NSObject {
     @discardableResult
     func openDeclaredMain(surfaceID: String, mode: DeclaredInitialMode) -> Bool {
         let stableTabID = Self.declaredStableTabID(surfaceID)
-        declaredWorkspaceSurfaceID = surfaceID
         switch mode {
         case .url(let url):
             return addTabWithURL(
@@ -313,7 +310,6 @@ final class BrowserTabCoordinator: NSObject {
 
     func selectTab(id: String) {
         switchToTab(id: id)
-        host?.updateSidebarBrowserItems(sidebarItems(), activeId: id)
     }
 
     func closeTab(id: String, notifyDeclaredSurfaceClose: Bool = true) {
@@ -335,9 +331,6 @@ final class BrowserTabCoordinator: NSObject {
 
         if let declaredSurfaceID,
            !declaredSurfaceIds.values.contains(declaredSurfaceID) {
-            if declaredWorkspaceSurfaceID == declaredSurfaceID {
-                declaredWorkspaceSurfaceID = nil
-            }
             if activeTabId == nil && tabIds.isEmpty {
                 hideBrowserView()
                 host?.forceHideNavigationToolbar(false)
@@ -345,34 +338,24 @@ final class BrowserTabCoordinator: NSObject {
             if notifyDeclaredSurfaceClose {
                 host?.browserDidCloseSurface(declaredSurfaceID)
             }
-            if activeTabId == nil && tabIds.isEmpty {
-                if host?.browserDidLoseAllTabs() != true,
-                   let appId = host?.activeAppTabId() {
-                    host?.switchToLxAppTab(appId)
-                }
-            }
-            host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
+            host?.browserTabsDidChange()
             return
         }
 
-        if activeTabId == nil {
-            if let lastBrowser = tabIds.last {
-                switchToTab(id: lastBrowser)
-                host?.updateSidebarBrowserItems(sidebarItems(), activeId: lastBrowser)
-            } else {
-                hideBrowserView()
-                host?.forceHideNavigationToolbar(false)
-                // Restore through the graph-aware provider path first (same as
-                // the out-of-band close reconciler): the graph's active main —
-                // not the legacy lxapp tab — owns the uncovered workspace.
-                if host?.browserDidLoseAllTabs() != true,
-                   let appId = host?.activeAppTabId() {
-                    host?.switchToLxAppTab(appId)
-                }
-            }
-        }
+        presentNextTab(after: removed)
+        host?.browserTabsDidChange()
+    }
 
-        host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
+    /// The active tab left. A window main's successor is the graph's choice, which the layout
+    /// pass already shows; a declared main shows its next tab; a tab without a main the last one.
+    private func presentNextTab(after removed: RemovedTab) {
+        guard removed.wasActive, activeTabId == nil, !removed.hadWindowMain else { return }
+        if let next = tabIds.last(where: { declaredSurfaceIds[$0] == removed.declaredSurfaceID }) {
+            switchToTab(id: next)
+        } else {
+            hideBrowserView()
+            host?.forceHideNavigationToolbar(false)
+        }
     }
 
     /// Move a main-area tab into the side panel without reloading it: the main
@@ -382,27 +365,16 @@ final class BrowserTabCoordinator: NSObject {
     @discardableResult
     func moveTabToSidePanel(id: String) -> Bool {
         guard tabIds.contains(id), declaredSurfaceIds[id] == nil else { return false }
-        guard removeTabState(id: id, closeCoreTab: false) != nil else { return false }
-        if activeTabId == nil {
-            if let neighbour = tabIds.last {
-                switchToTab(id: neighbour)
-            } else {
-                hideBrowserView()
-                host?.forceHideNavigationToolbar(false)
-                if host?.browserDidLoseAllTabs() != true,
-                   let appId = host?.activeAppTabId() {
-                    host?.switchToLxAppTab(appId)
-                }
-            }
-        }
-        host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
-        refreshCompactBrowserBar()
-        guard !moveBrowserTabToSidePanel(tabIdString(id)).toString().isEmpty else {
+        guard let removed = removeTabState(id: id, closeCoreTab: false) else { return false }
+        presentNextTab(after: removed)
+        // The core drops the tab's main as it docks it; the layout pass shows the successor.
+        let moved = !moveBrowserTabToSidePanel(tabIdString(id)).toString().isEmpty
+        if !moved {
             presentInternalBrowserTab(id: id)
-            host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
-            return false
         }
-        return true
+        host?.browserTabsDidChange()
+        refreshCompactBrowserBar()
+        return moved
     }
 
     /// Reconcile shell-owned browser chrome after the Rust tab registry changes
@@ -418,50 +390,44 @@ final class BrowserTabCoordinator: NSObject {
         let removedTabIDs = tabIds.filter { !coreTabSet.contains($0) }
         guard !removedTabIDs.isEmpty else { return }
 
-        let removedTabSet = Set(removedTabIDs)
-        let removedActiveTab = activeTabId.map(removedTabSet.contains) ?? false
+        var removedActive: RemovedTab?
         var removedSurfaceIDs = Set<String>()
         for id in removedTabIDs {
-            if let surfaceID = removeTabState(id: id, closeCoreTab: false)?.declaredSurfaceID {
+            guard let removed = removeTabState(id: id, closeCoreTab: false) else { continue }
+            if let surfaceID = removed.declaredSurfaceID {
                 removedSurfaceIDs.insert(surfaceID)
+            }
+            if removed.wasActive {
+                removedActive = removed
             }
         }
 
         for surfaceID in removedSurfaceIDs
             where !declaredSurfaceIds.values.contains(surfaceID) {
-            if declaredWorkspaceSurfaceID == surfaceID {
-                declaredWorkspaceSurfaceID = nil
-            }
             host?.browserDidCloseSurface(surfaceID)
         }
 
-        if removedActiveTab {
-            let currentID = browserCurrentTabId().toString()
-            if !currentID.isEmpty, tabIds.contains(currentID) {
-                switchToTab(id: currentID)
-            } else {
-                hideBrowserView()
-                host?.forceHideNavigationToolbar(false)
-                if host?.browserDidLoseAllTabs() != true,
-                   let appId = host?.activeAppTabId() {
-                    host?.switchToLxAppTab(appId)
-                }
-            }
+        if let removedActive {
+            presentNextTab(after: removedActive)
         }
 
-        host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
+        host?.browserTabsDidChange()
         refreshCompactBrowserBar()
+    }
+
+    private struct RemovedTab {
+        let declaredSurfaceID: String?
+        let wasActive: Bool
+        let hadWindowMain: Bool
     }
 
     /// Forget one tab from native projection. Core-owned close notifications use
     /// the same teardown as shell clicks but skip the already-completed Rust close.
-    private func removeTabState(
-        id: String,
-        closeCoreTab: Bool
-    ) -> (declaredSurfaceID: String?, wasActive: Bool)? {
+    private func removeTabState(id: String, closeCoreTab: Bool) -> RemovedTab? {
         guard let index = tabIds.firstIndex(of: id) else { return nil }
         let wasActive = activeTabId == id
         let declaredSurfaceID = declaredSurfaceIds[id]
+        let hadWindowMain = host?.browserTabHasWindowMain(id) ?? false
 
         // Detach before Rust destroys its WebView to avoid releasing an attached
         // AppKit view. Out-of-band closes have already destroyed core state, but
@@ -481,13 +447,19 @@ final class BrowserTabCoordinator: NSObject {
         tabRecency.removeAll { $0 == id }
         backgroundedAt.removeValue(forKey: id)
         tabIds.remove(at: index)
-        if closeCoreTab {
-            _ = browserTabClose(tabIdString(id))
-        }
+        // Cleared first: the core close commits the graph, whose layout pass may show the
+        // successor tab right away.
         if wasActive {
             activeTabId = nil
         }
-        return (declaredSurfaceID, wasActive)
+        if closeCoreTab {
+            _ = browserTabClose(tabIdString(id))
+        }
+        return RemovedTab(
+            declaredSurfaceID: declaredSurfaceID,
+            wasActive: wasActive,
+            hadWindowMain: hadWindowMain
+        )
     }
 
     func closeDeclaredSurface(_ surfaceID: String) {
@@ -526,13 +498,12 @@ final class BrowserTabCoordinator: NSObject {
         lastObservedURLs.removeAll()
         stableTabIds.removeAll()
         declaredSurfaceIds.removeAll()
-        declaredWorkspaceSurfaceID = nil
         discardedTabs.removeAll()
         tabRecency.removeAll()
         backgroundedAt.removeAll()
         activeTabId = nil
         hideBrowserView()
-        host?.updateSidebarBrowserItems([], activeId: nil)
+        host?.browserTabsDidChange()
         refreshCompactBrowserBar()
     }
 
@@ -731,7 +702,7 @@ final class BrowserTabCoordinator: NSObject {
                         self.fetchFavicon(for: origin, tabId: activeId, webView: webView)
                     }
                 }
-                self.host?.updateSidebarBrowserItems(self.sidebarItems(), activeId: activeId)
+                self.host?.browserTabsDidChange()
             }
         }
 
@@ -792,19 +763,23 @@ final class BrowserTabCoordinator: NSObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let requestedStableTabId = normalizedStableTabId?.isEmpty == false ? normalizedStableTabId : nil
         let requestedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A tab added inside a declared browser main's workspace is one of its tabs.
+        let declared = declaredSurfaceID ?? activeTabId.flatMap { declaredSurfaceIds[$0] }
 
         if let requestedStableTabId,
            let existingTabId = stableTabIds[requestedStableTabId],
            tabIds.contains(existingTabId),
            lastObservedURLs[existingTabId] == requestedURL {
-            if let surfaceID = declaredSurfaceID ?? declaredWorkspaceSurfaceID {
-                declaredSurfaceIds[existingTabId] = surfaceID
+            if let declared {
+                declaredSurfaceIds[existingTabId] = declared
             }
             presentInternalBrowserTab(id: existingTabId)
             return existingTabId
         }
 
-        let openedTab = if let requestedStableTabId {
+        let openedTab = if declared != nil {
+            openDeclaredBrowserMainTab(owner.appId, owner.sessionId, url, requestedStableTabId ?? "")
+        } else if let requestedStableTabId {
             openBrowserTabWithId(owner.appId, owner.sessionId, url, requestedStableTabId)
         } else {
             openBrowserTab(owner.appId, owner.sessionId, url)
@@ -827,8 +802,8 @@ final class BrowserTabCoordinator: NSObject {
         if let requestedStableTabId {
             stableTabIds[requestedStableTabId] = tabId
         }
-        if let surfaceID = declaredSurfaceID ?? declaredWorkspaceSurfaceID {
-            declaredSurfaceIds[tabId] = surfaceID
+        if let declared {
+            declaredSurfaceIds[tabId] = declared
         }
         if !requestedURL.isEmpty {
             lastObservedURLs[tabId] = requestedURL
@@ -840,7 +815,6 @@ final class BrowserTabCoordinator: NSObject {
     private func switchToTab(id: String) {
         guard tabIds.contains(id) else { return }
         if activeTabId == id {
-            host?.updateSidebarBrowserItems(sidebarItems(), activeId: id)
             refreshCompactBrowserBar()
             return
         }
@@ -852,8 +826,9 @@ final class BrowserTabCoordinator: NSObject {
         // active in Rust); otherwise sync the Rust-side active tab so a
         // previously-active live tab can be discarded once it's in the
         // background.
-        if discardedTabs.contains(id) {
+        if discardedTabs.remove(id) != nil {
             guard browserTabReactivate(tabIdString(id)) else {
+                discardedTabs.insert(id)
                 // Keep the previous tab attached and active so another click
                 // can retry recreation immediately instead of hitting the
                 // active-tab early return above with no WebView to present.
@@ -863,10 +838,12 @@ final class BrowserTabCoordinator: NSObject {
                 )
                 return
             }
-            discardedTabs.remove(id)
         } else {
+            // Selects the tab's main too; that layout pass presents this tab (re-entering
+            // here), so stop when it already has.
             browserTabActivate(tabIdString(id))
         }
+        guard activeTabId != id else { return }
 
         host?.browserWillActivateTab()
         clearWebViewAttachment()
@@ -878,14 +855,12 @@ final class BrowserTabCoordinator: NSObject {
 
         activeTabId = id
         if let surfaceID = declaredSurfaceIds[id] {
-            declaredWorkspaceSurfaceID = surfaceID
             host?.browserDidActivateSurface(surfaceID)
         }
         backgroundedAt.removeValue(forKey: id)
         touchRecency(id)
 
-        host?.clearSidebarHighlights()
-        host?.updateSidebarBrowserItems(sidebarItems(), activeId: id)
+        host?.browserTabsDidChange()
         host?.forceHideNavigationToolbar(true)
 
         showBrowserView()
@@ -966,7 +941,7 @@ final class BrowserTabCoordinator: NSObject {
             }
         }
         if changed {
-            host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
+            host?.browserTabsDidChange()
         }
     }
 
@@ -981,7 +956,7 @@ final class BrowserTabCoordinator: NSObject {
         guard tabIds.contains(id), id != activeTabId, !discardedTabs.contains(id) else { return }
         if browserTabDiscard(tabIdString(id)) {
             discardedTabs.insert(id)
-            host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
+            host?.browserTabsDidChange()
         }
     }
 
@@ -1011,10 +986,7 @@ final class BrowserTabCoordinator: NSObject {
                 hideBrowserView()
                 activeTabId = nil
                 host?.forceHideNavigationToolbar(false)
-                host?.updateSidebarBrowserItems(sidebarItems(), activeId: nil)
-                if let appId = host?.activeAppTabId() {
-                    host?.switchToLxAppTab(appId)
-                }
+                host?.browserTabsDidChange()
             }
             return
         }
@@ -1371,7 +1343,7 @@ final class BrowserTabCoordinator: NSObject {
         bv.addSubview(webContainer)
 
         let compactBar = CompactBrowserBar(
-            mode: .main(dismissible: host?.hasOpenTabs == true)
+            mode: .main(dismissible: host?.graphHasFallbackMain() == true)
         )
         compactBar.onBack = { [weak self] in self?.backClicked() }
         compactBar.onForward = { [weak self] in self?.forwardClicked() }
@@ -1514,7 +1486,7 @@ final class BrowserTabCoordinator: NSObject {
         }
         toolbar.isHidden = compactProjection
         toolbarHeightConstraint?.constant = compactProjection ? 0 : Layout.toolbarHeight
-        compactBrowserBar.setMode(.main(dismissible: host?.hasOpenTabs == true))
+        compactBrowserBar.setMode(.main(dismissible: host?.graphHasFallbackMain() == true))
         compactBrowserBar.isHidden = !compactProjection
         compactBrowserBarHeightConstraint?.constant = compactProjection
             ? compactBrowserBar.preferredHeight
@@ -1525,7 +1497,7 @@ final class BrowserTabCoordinator: NSObject {
 
     private func refreshCompactBrowserBar() {
         guard let compactBrowserBar else { return }
-        compactBrowserBar.setMode(.main(dismissible: host?.hasOpenTabs == true))
+        compactBrowserBar.setMode(.main(dismissible: host?.graphHasFallbackMain() == true))
         let interacted = activeTabInteracted()
         let rawURL = activeTabId.map { id in
             logicalURL(for: id, webViewURL: activeWebView?.url?.absoluteString)
@@ -1545,9 +1517,15 @@ final class BrowserTabCoordinator: NSObject {
         )
     }
 
+    /// The graph's mains changed: the compact bar's dismiss follows whether one is left to show.
+    func graphMainsDidChange() {
+        refreshCompactBrowserBar()
+    }
+
+    /// The compact bar's dismiss closes the shown tab; the graph picks what the main area shows next.
     private func dismissCompactBrowser() {
-        guard let appId = host?.activeAppTabId() else { return }
-        host?.switchToLxAppTab(appId)
+        guard let id = activeTabId else { return }
+        closeTab(id: id)
     }
 
     private func updateBackButtonState(canGoBack: Bool) {
@@ -1640,21 +1618,20 @@ final class BrowserTabCoordinator: NSObject {
         }
     }
 
-    private func sidebarItems() -> [(id: String, title: String, url: String, favicon: NSImage?)] {
+    /// What the sidebar row for main tab `id` shows. The graph decides which rows exist.
+    func sidebarRow(id: String) -> (title: String, url: String, favicon: NSImage?) {
         // Favicons are normally kicked by the URL observation — which never
-        // fires for tabs RESTORED across a restart. Kick any icon-less tab
+        // fires for tabs RESTORED across a restart. Kick an icon-less tab
         // here (idempotent: the request-origin map dedupes in-flight work).
-        for id in tabIds where tabFavicons[id] == nil {
-            guard let raw = lastObservedURLs[id], let url = URL(string: raw),
-                  let origin = faviconRequestOrigin(for: url),
-                  tabFaviconRequestOrigins[id] != origin,
-                  let webView = findWebView(for: id) else { continue }
+        if tabFavicons[id] == nil,
+           let raw = lastObservedURLs[id], let url = URL(string: raw),
+           let origin = faviconRequestOrigin(for: url),
+           tabFaviconRequestOrigins[id] != origin,
+           let webView = findWebView(for: id) {
             tabFaviconRequestOrigins[id] = origin
             fetchFavicon(for: origin, tabId: id, webView: webView)
         }
-        return tabIds.map { id in
-            (id, tabTitles[id] ?? L10n.string("lx_browser_new_tab"), lastObservedURLs[id] ?? "", tabFavicons[id])
-        }
+        return (tabTitles[id] ?? L10n.string("lx_browser_new_tab"), lastObservedURLs[id] ?? "", tabFavicons[id])
     }
 
     private func handleTitleChanged(id: String, title: String) {
@@ -1663,7 +1640,7 @@ final class BrowserTabCoordinator: NSObject {
             return
         }
         tabTitles[id] = title
-        host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
+        host?.browserTabsDidChange()
         refreshCompactBrowserBar()
     }
 
@@ -1694,7 +1671,7 @@ final class BrowserTabCoordinator: NSObject {
                   self.tabIds.contains(tabId),
                   self.tabFaviconRequestOrigins[tabId] == origin else { return }
             self.tabFavicons[tabId] = image
-            self.host?.updateSidebarBrowserItems(self.sidebarItems(), activeId: self.activeTabId)
+            self.host?.browserTabsDidChange()
         }
     }
 }

@@ -44,9 +44,8 @@ enum LxAppLayoutReconciler {
     private static var lastRevisionByWindow: [String: UInt64] = [:]
     /// The last committed plan sequence applied per window.
     private static var lastSequenceByWindow: [String: UInt64] = [:]
-    /// One-shot explicit lxapp activation intent (`lx` API / switcher). A
-    /// presented browser tab covers the lxapp main across unrelated layout
-    /// commits (resize, aside changes); only this intent may replace it.
+    /// One-shot explicit lxapp activation intent (`lx` API / switcher): the
+    /// sidebar highlight follows it even when the active main did not change.
     private static var requestedLxappMainActivation: String?
 
     /// `raiseHost` is true only for the runtime's explicit `lx.nav.go({ app }, { placement })`;
@@ -62,16 +61,11 @@ enum LxAppLayoutReconciler {
         }
         // The sidebar highlight is not in the surface graph. Selecting here
         // covers a reopen whose active main did not change, so no later plan
-        // would move the row. A browser cover is replaced first; otherwise
-        // its deactivation clears the selection we just set.
-        if shell.browserIsCoveringMain {
-            requestedLxappMainActivation = nil
-            shell.reconcileActiveMain(appId: appId)
-        }
+        // would move the row.
         shell.selectSidebarLxApp(appId: appId, surfaceId: appId)
     }
 
-    /// A newly-presented browser/native cover invalidates any older intent —
+    /// A newly-presented browser or native main invalidates any older intent —
     /// it must not be consumed later by an unrelated commit.
     static func clearLxappMainActivation() {
         requestedLxappMainActivation = nil
@@ -365,26 +359,21 @@ enum LxAppLayoutReconciler {
         presentFloats(plan.floats.map { $0.id })
 
         // Main provider pass. `activeMainId` is a Surface id, never a provider
-        // app id. Only lxapp content is attached here; browser/native providers
-        // already rendered their content before committing this plan.
+        // app id. The main area shows the graph's active main, whatever its
+        // kind; nothing else may take it.
         if let activeMainId = plan.activeMainId,
-           let item = plan.mainSwitcher?.items.first(where: { $0.surfaceId == activeMainId }),
-           item.content.kind == "lxapp",
-           let appId = item.content.appId {
-            let explicitlyRequested = requestedLxappMainActivation == appId
+           let item = plan.mainSwitcher?.items.first(where: { $0.surfaceId == activeMainId }) {
+            let appId = item.content.kind == "lxapp" ? item.content.appId : nil
+            let explicitlyRequested = appId != nil && requestedLxappMainActivation == appId
             if explicitlyRequested { requestedLxappMainActivation = nil }
-            // An undeclared browser tab covers the lxapp main until its own
-            // close/back flow restores it. Explicit activation is the one
-            // exception; unrelated commits must not evict the cover (mirrors
-            // the Windows reconciler). An already-attached main still needs
-            // the sidebar selection: that highlight is not in the graph, and
-            // `lx.nav.go({ app }, { placement })` never went through a sidebar click.
-            let show = !shell.browserIsCoveringMain || explicitlyRequested
-            let alreadyAttached = shell.attachedMainAppId == appId
-            if show && !alreadyAttached {
-                shell.reconcileActiveMain(appId: appId)
-            }
-            if explicitlyRequested || (show && !alreadyAttached) {
+            let changed = shell.presentActiveMain(
+                surfaceId: activeMainId,
+                kind: item.content.kind,
+                appId: item.content.appId
+            )
+            // That highlight is not in the graph, and `lx.nav.go({ app }, { placement })`
+            // never went through a sidebar click.
+            if let appId, explicitlyRequested || changed {
                 shell.selectSidebarLxApp(appId: appId, surfaceId: activeMainId)
             }
         }

@@ -58,6 +58,22 @@ pub(crate) fn open_for_app(
     }
 }
 
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn open_declared_main(
+    appid: &str,
+    session_id: u64,
+    url: &str,
+    tab_key: Option<&str>,
+) -> Result<String, lingxia_error::Error> {
+    #[cfg(feature = "browser-runtime")]
+    return lingxia_browser::open_declared_main(appid, session_id, url, tab_key);
+    #[cfg(not(feature = "browser-runtime"))]
+    {
+        let _ = (appid, session_id, url, tab_key);
+        unavailable()
+    }
+}
+
 /// Opens a browser system page (`app.lingxia.browser`) as its control surface.
 /// The native authority stays in Rust, so platform chrome names only the page.
 pub(crate) fn open_system_page(

@@ -301,7 +301,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     private var hostChromeSyncScheduled = false
     private var declaredBrowserSurfaceActivateHandler: ((String) -> Void)?
     private var declaredBrowserSurfaceCloseHandler: ((String) -> Void)?
-    private var browserRestoreActiveMainHandler: (() -> Bool)?
+    private var declaredMainPresenter: ((String) -> Bool)?
     private weak var managedMainView: NSView?
 
     var onManagedWindowCloseRequested: (() -> Void)?
@@ -1716,13 +1716,13 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         // The VC + page instance are ready; drive the actual main attach through
         // the surface graph: setActiveMain makes this lxapp's Surface active, then
         // commits a present_layout carrying that Surface id. That fires
-        // the layout reconciler synchronously, which calls reconcileActiveMain to
+        // the layout reconciler synchronously, which calls presentActiveMain to
         // attach this VC. We no longer call presentMain(.lxapp:) here — the graph
         // is the single source of truth for the active-main switch. The reconcile
         // is idempotent, so a redundant plan never re-attaches.
         if managedMainSurfaceByLxappId[appId] == nil {
             // This selection is an explicit activation: publish the one-shot
-            // intent so the reconciler may replace a covering browser tab.
+            // intent so the reconciler highlights it.
             // Managed switcher rows are activated by the runtime before it
             // calls back into this attach primitive; re-entering the runtime
             // here would recurse.
@@ -1746,11 +1746,6 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// The lxapp id currently attached to the primary content area, or `nil`
     /// when another provider owns it. The reconciler resolves the active
     /// Surface's provider identity before comparing it with this value.
-    /// True while a presented browser tab occupies the primary content area.
-    /// The layout reconciler must not replace that cover with the graph's
-    /// active lxapp main on unrelated commits.
-    var browserIsCoveringMain: Bool { browserCoordinator.isActive }
-
     var attachedMainAppId: String? {
         // "Attached" = the current VC's view is actually mounted, not just same app
         // id — after a restart the rebuilt VC shares the id but the old view is gone.
@@ -1764,12 +1759,56 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
         return currentViewController.appId
     }
 
-    func reconcileActiveMain(appId: String) {
-        // Idempotent fast path: skip if this lxapp's view is already the mounted main.
-        if attachedMainAppId == appId {
-            return
+    /// The core's surface id for main browser tab `tabId` (`browser_main_surface_id`).
+    static func browserMainSurfaceId(_ tabId: String) -> String {
+        browserMainSurfacePrefix + tabId
+    }
+
+    /// The tab behind main browser surface `surfaceId`; nil for any other surface.
+    static func browserMainTabId(_ surfaceId: String) -> String? {
+        guard surfaceId.hasPrefix(browserMainSurfacePrefix) else { return nil }
+        return String(surfaceId.dropFirst(browserMainSurfacePrefix.count))
+    }
+
+    private static let browserMainSurfacePrefix = "browser-tab:"
+
+    /// Show the graph's active main in the main area; true when it was not shown yet.
+    /// Declared YAML mains other than lxapps are the runtime's to present.
+    @discardableResult
+    func presentActiveMain(surfaceId: String, kind: String, appId: String?) -> Bool {
+        if kind == "lxapp", let appId {
+            guard attachedMainAppId != appId else { return false }
+            mountLxAppMainProvider(appId: appId)
+            return true
         }
-        mountLxAppMainProvider(appId: appId)
+        if let tabId = Self.browserMainTabId(surfaceId) {
+            guard browserCoordinator.activeTabId != tabId else { return false }
+            browserCoordinator.presentInternalBrowserTab(id: tabId)
+            return true
+        }
+        return declaredMainPresenter?(surfaceId) ?? false
+    }
+
+    /// Whether native main `view` is what the main area shows.
+    func isPresentingManagedMainView(_ view: NSView) -> Bool {
+        managedMainView === view && view.superview === workspaceManager.contentContainer
+    }
+
+    /// The graph's main order for the sidebar; the next row update renders it.
+    func setSidebarMainOrder(_ order: [SidebarMainRow]) {
+        sidebarView?.setMainOrder(order)
+    }
+
+    /// The sidebar's browser rows: the graph's main browser tabs, in graph order.
+    func updateBrowserMainRows(_ tabIds: [String], activeTabId: String?) {
+        let rows = tabIds.map { id in
+            let row = browserCoordinator.sidebarRow(id: id)
+            return (id: id, title: row.title, url: row.url, favicon: row.favicon)
+        }
+        sidebarBrowserItemCount = rows.count
+        sidebarView?.updateBrowserItems(rows, activeId: activeTabId)
+        reconcileSidebarAutoHide()
+        browserCoordinator.graphMainsDidChange()
     }
 
     /// Raise this host above other apps. `makeKeyAndOrderFront` only orders
@@ -2733,13 +2772,16 @@ extension LxAppShell {
     func configureDeclaredBrowser(
         ownerAppId: String?,
         onSurfaceActivate: @escaping (String) -> Void,
-        onSurfaceClose: @escaping (String) -> Void,
-        onRestoreActiveMain: @escaping () -> Bool
+        onSurfaceClose: @escaping (String) -> Void
     ) {
         declaredBrowserOwnerAppId = ownerAppId
         declaredBrowserSurfaceActivateHandler = onSurfaceActivate
         declaredBrowserSurfaceCloseHandler = onSurfaceClose
-        browserRestoreActiveMainHandler = onRestoreActiveMain
+    }
+
+    /// Presents a declared main the graph made active; true when the main area changed.
+    func setDeclaredMainPresenter(_ presenter: @escaping (String) -> Bool) {
+        declaredMainPresenter = presenter
     }
 
     @discardableResult
@@ -2839,26 +2881,16 @@ extension LxAppShell: BrowserCoordinatorHost {
         declaredBrowserSurfaceCloseHandler?(surfaceID)
     }
 
-    func browserDidLoseAllTabs() -> Bool {
-        browserRestoreActiveMainHandler?() ?? false
+    func browserTabHasWindowMain(_ tabId: String) -> Bool {
+        LxAppMacAppUIRuntime.listsMain(surfaceId: Self.browserMainSurfaceId(tabId))
     }
 
-    func switchToLxAppTab(_ appId: String) {
-        switchToTab(appId)
+    func browserTabsDidChange() {
+        LxAppMacAppUIRuntime.refreshSurfaceSwitcherProjection()
     }
 
-    func activeAppTabId() -> String? {
-        tabManager.activeTab?.appId
-    }
-
-    func updateSidebarBrowserItems(_ items: [(id: String, title: String, url: String, favicon: NSImage?)], activeId: String?) {
-        sidebarBrowserItemCount = items.count
-        sidebarView?.updateBrowserItems(items, activeId: activeId)
-        reconcileSidebarAutoHide()
-    }
-
-    func clearSidebarHighlights() {
-        sidebarView?.clearAllHighlights()
+    func graphHasFallbackMain() -> Bool {
+        LxAppMacAppUIRuntime.hasInactiveMain()
     }
 
     func forceHideNavigationToolbar(_ hidden: Bool) {

@@ -615,6 +615,16 @@ mod bridge {
             tab_id: &str,
         ) -> Option<String>;
 
+        // A tab a declared browser main holds; it never becomes a main of its own. An empty
+        // `tab_key` opens a fresh tab.
+        #[swift_bridge(swift_name = "openDeclaredBrowserMainTab")]
+        fn open_declared_browser_main_tab(
+            appid: &str,
+            session_id: u64,
+            url: &str,
+            tab_key: &str,
+        ) -> Option<String>;
+
         // Native browser chrome only: the authority remains sealed in Rust.
         #[swift_bridge(swift_name = "openBrowserSystemPage")]
         fn open_browser_system_page(page: &str, query_json: &str) -> bool;
@@ -1600,6 +1610,24 @@ pub fn open_browser_tab_with_id(
             Ok(tab_id) => Some(tab_id),
             Err(e) => {
                 log::error!("open_browser_tab_with_id failed: {}", e);
+                None
+            }
+        }
+    })
+}
+
+pub fn open_declared_browser_main_tab(
+    appid: &str,
+    session_id: u64,
+    url: &str,
+    tab_key: &str,
+) -> Option<String> {
+    ffi_catch_unwind!("open_declared_browser_main_tab", None, || {
+        let tab_key = Some(tab_key.trim()).filter(|key| !key.is_empty());
+        match crate::browser::open_declared_main(appid, session_id, url, tab_key) {
+            Ok(tab_id) => Some(tab_id),
+            Err(e) => {
+                log::error!("open_declared_browser_main_tab failed: {}", e);
                 None
             }
         }

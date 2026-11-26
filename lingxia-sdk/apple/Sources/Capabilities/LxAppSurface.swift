@@ -1277,14 +1277,16 @@ enum LxAppSurface {
     /// browser presents the same tab and webview.
     static func promoteBrowserAsideTab(surfaceId: String) -> Bool {
         guard let entry = entries[surfaceId],
-              let browser = entry.dockedBrowser,
+              entry.dockedBrowser != nil,
               let shell = LxAppActiveHost.activeShell,
-              let tabId = browser.releaseTab(surfaceId: surfaceId) else { return false }
+              let tabId = entry.dockedBrowser?.releaseTab(surfaceId: surfaceId) else { return false }
+        // The aside and the main share the tab's surface id: the aside leaves the
+        // graph before the promotion lists the main, or its close would take the main.
+        _ = close(id: surfaceId, appId: entry.appId, reason: "user")
         guard promoteDockedBrowserTab(tabId) else {
-            browser.unreleaseTab(surfaceId: surfaceId)
+            _ = browserTabClose(tabId)
             return false
         }
-        _ = close(id: surfaceId, appId: entry.appId, reason: "user")
         shell.browserCoordinator.presentInternalBrowserTab(id: tabId)
         return true
     }
