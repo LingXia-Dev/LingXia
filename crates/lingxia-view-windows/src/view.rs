@@ -317,6 +317,10 @@ fn handle(
         WM_SIZE | WM_DPICHANGED_AFTERPARENT => {
             page.report();
             crate::recovery::layout(hwnd.0 as isize);
+            // Synchronously fill any newly exposed resize strip in the HWND's GDI
+            // bitmap so DWM never composites an unpainted 0x00000000 hole showing
+            // underlying desktop/apps while the async GPU render thread catches up.
+            let _ = unsafe { UpdateWindow(hwnd) };
             None
         }
         // A host that destroys the window holding the page destroys the page's window too.
@@ -630,7 +634,7 @@ fn paint(page: &Page, hwnd: HWND) {
         let dc = BeginPaint(hwnd, &mut paint);
         let gpu = page.host().adapter().gpu.load(Ordering::Acquire) != 0;
         let drawn = if gpu {
-            page.host().snapshot().is_some()
+            false
         } else {
             page.host()
                 .adapter()
@@ -640,7 +644,11 @@ fn paint(page: &Page, hwnd: HWND) {
                 .is_some()
         };
         if !drawn {
-            // Nothing presented yet: an unpainted window shows whatever lies behind it.
+            // Keep the HWND's GDI surface painted in the page backdrop even after the
+            // first GPU frame: the DirectComposition visual sits above this HWND and
+            // WS_CLIPCHILDREN excludes child `<webview>`s, so filling `rcPaint` never
+            // covers live content while sealing newly exposed strips during live resize
+            // against transparent desktop bleed-through.
             let color = if page.dark() {
                 0x0020_2020
             } else {

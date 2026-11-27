@@ -11188,6 +11188,10 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 sync_window_layout(hwnd);
                 if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
                     invalidate_window(hwnd);
+                    // Flush buffered chrome + attached native panels synchronously during
+                    // live resize instead of letting low-priority WM_PAINT lag behind
+                    // WM_MOUSEMOVE/WM_SIZE bursts (which left trailing border ghosts).
+                    let _ = unsafe { windows::Win32::Graphics::Gdi::UpdateWindow(hwnd) };
                 }
                 // Maximize/restore never reaches WM_EXITSIZEMOVE; persist only on
                 // that transition so a live resize does not write every step.
