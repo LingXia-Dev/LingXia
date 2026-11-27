@@ -57,6 +57,14 @@ pub(crate) fn forget(page: isize) {
     trees().remove(&page);
 }
 
+pub(crate) fn commit(page: isize) {
+    let Some(tree) = existing(page) else {
+        return;
+    };
+    let _busy = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
+    tree.commit_now();
+}
+
 /// Frames stop above `top` (window pixels), where a child window's panel shows; `None` shows
 /// them whole.
 pub(crate) fn clip_above(page: isize, top: Option<f32>) {

@@ -363,6 +363,9 @@ pub struct Page {
     settle_presents: Cell<u8>,
     presented_once: Cell<bool>,
     /// The parent a host moved this page to while it stayed on screen for its replacement.
+    /// Last observed visibility of the root host window, so showing a deferred host refreshes
+    /// frames that were presented while the root was hidden.
+    root_visible: Cell<bool>,
     parked: Cell<Option<isize>>,
     /// The window is gone (its host destroyed it).
     destroyed: Cell<bool>,
@@ -430,6 +433,7 @@ impl Page {
             settle_epoch: Cell::new(0),
             settle_presents: Cell::new(0),
             presented_once: Cell::new(false),
+            root_visible: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
             presenter: Arc::new(Presenter {
@@ -552,7 +556,10 @@ impl Page {
     fn arrive(&self) {
         // Nothing shows in a hidden window, which never presents either.
         // SAFETY: this thread's window and its top-level ancestor.
-        if !unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool() {
+        let root_visible =
+            unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
+        self.root_visible.set(root_visible);
+        if !root_visible {
             self.show_window(true);
             return;
         }
@@ -694,6 +701,24 @@ impl Page {
             let _ = unsafe { ShowWindow(self.window(), SW_HIDE) };
         }
         self.set_parent(parent);
+    }
+
+    /// The host window moved or changed visibility: when a deferred root window becomes
+    /// visible, flush the child backdrop, commit DirectComposition, and present onto the live
+    /// DWM target.
+    pub fn parent_position_changed(&self) {
+        if self.destroyed.get() || !self.visible.get() {
+            return;
+        }
+        // SAFETY: this thread's window and its top-level ancestor.
+        let root_visible =
+            unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
+        let was_visible = self.root_visible.replace(root_visible);
+        if root_visible && !was_visible {
+            let _ = view::repaint(self.hwnd);
+            composition::commit(self.hwnd);
+            self.host.redraw();
+        }
     }
 
     pub fn bring_to_front(&self) {

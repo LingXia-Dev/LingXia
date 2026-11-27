@@ -17,7 +17,7 @@ use lxapp::{GpuViewGeneration, PageInstance};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicIsize, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
@@ -114,6 +114,7 @@ fn run(token: Token, webtag: WebTag, request: Creation) {
             current: AtomicIsize::new(parent.window),
             scale: AtomicU64::new(0),
             pending_geometry: Default::default(),
+            parent_sync_queued: Default::default(),
         });
         register_native_content(&webtag, content.clone());
         LIVE.with(|live| {
@@ -210,6 +211,7 @@ struct Content {
     scale: AtomicU64,
     /// Coalesces rapid `WM_SIZE` geometry updates into one task on the page thread.
     pending_geometry: Arc<Mutex<Option<PendingGeometry>>>,
+    parent_sync_queued: Arc<AtomicBool>,
 }
 
 impl Content {
@@ -263,6 +265,17 @@ impl WindowsNativeContent for Content {
                 if let Some((left, top, width, height, corner_radii)) = next {
                     page.set_bounds(left, top, width, height, corner_radii);
                 }
+            });
+        }
+        Ok(())
+    }
+
+    fn notify_parent_position_changed(&self) -> WebResult<()> {
+        if !self.parent_sync_queued.swap(true, Ordering::AcqRel) {
+            let queued = self.parent_sync_queued.clone();
+            self.post(move |page| {
+                queued.store(false, Ordering::Release);
+                page.parent_position_changed();
             });
         }
         Ok(())

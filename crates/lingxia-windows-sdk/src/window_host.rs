@@ -3505,17 +3505,33 @@ fn sync_navigation_bar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
     };
     unsafe {
         let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
+        let overlay_hwnd = hwnd_from_handle(window);
+        // Upload the opaque bar bitmap before SWP_SHOWWINDOW so the popup never enters DWM blank.
         let _ = WindowsAndMessaging::SetWindowPos(
-            hwnd_from_handle(window),
+            overlay_hwnd,
             Some(WindowsAndMessaging::HWND_TOP),
             origin.x,
             origin.y,
             rect.right - rect.left,
             rect.bottom - rect.top,
-            WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_SHOWWINDOW,
+            WindowsAndMessaging::SWP_NOACTIVATE,
         );
+        upload_navigation_bar_overlay(overlay_hwnd, &layout);
+        if !is_window_visible(overlay_hwnd) {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay_hwnd,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
+            );
+        }
     }
-    upload_navigation_bar_overlay(hwnd_from_handle(window), &layout);
 }
 
 #[cfg(feature = "shell-chrome")]
@@ -3869,17 +3885,32 @@ fn sync_transparent_tabbar_overlay(hwnd: HWND, webtag_key: Option<&str>) {
     };
     unsafe {
         let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
+        let overlay_hwnd = hwnd_from_handle(overlay);
         let _ = WindowsAndMessaging::SetWindowPos(
-            hwnd_from_handle(overlay),
+            overlay_hwnd,
             Some(WindowsAndMessaging::HWND_TOP),
             origin.x,
             origin.y,
             rect.right - rect.left,
             rect.bottom - rect.top,
-            WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_SHOWWINDOW,
+            WindowsAndMessaging::SWP_NOACTIVATE,
         );
+        upload_transparent_tabbar_overlay(overlay_hwnd, &layout);
+        if !is_window_visible(overlay_hwnd) {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay_hwnd,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
+            );
+        }
     }
-    upload_transparent_tabbar_overlay(hwnd_from_handle(overlay), &layout);
 
     if let Ok(mut overlays) = TRANSPARENT_TABBAR_OVERLAYS
         .get_or_init(|| Mutex::new(HashMap::new()))
@@ -7523,8 +7554,62 @@ fn prepare_shell_window_for_presentation(hwnd: HWND) -> StdResult<()> {
 
 #[cfg(feature = "runtime")]
 static INITIAL_HOME_READY: AtomicBool = AtomicBool::new(false);
+static CLOAKED_INITIAL_HOSTS: OnceLock<Mutex<HashSet<isize>>> = OnceLock::new();
+
+fn is_host_cloaked_for_initial_reveal(hwnd: HWND) -> bool {
+    CLOAKED_INITIAL_HOSTS
+        .get()
+        .and_then(|set| set.lock().ok())
+        .is_some_and(|set| set.contains(&hwnd_handle(hwnd)))
+}
+
+fn set_window_cloaked(hwnd: HWND, cloaked: bool) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let flag: i32 = i32::from(cloaked);
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAK,
+            (&flag as *const i32).cast(),
+            std::mem::size_of::<i32>() as u32,
+        );
+    }
+}
+
+fn cloak_owned_popups(owner: HWND, cloaked: bool) {
+    unsafe extern "system" fn visit(window: HWND, lparam: LPARAM) -> windows::core::BOOL {
+        let (owner, cloaked) = unsafe { *(lparam.0 as *const (HWND, bool)) };
+        if window != owner
+            && unsafe { WindowsAndMessaging::GetWindow(window, WindowsAndMessaging::GW_OWNER) }.ok()
+                == Some(owner)
+        {
+            set_window_cloaked(window, cloaked);
+        }
+        true.into()
+    }
+    let state = (owner, cloaked);
+    unsafe {
+        let _ = WindowsAndMessaging::EnumThreadWindows(
+            GetCurrentThreadId(),
+            Some(visit),
+            LPARAM((&state as *const (HWND, bool)) as isize),
+        );
+    }
+}
+
 #[cfg(feature = "runtime")]
-const INITIAL_HOME_COMPOSITOR_SETTLE: std::time::Duration = std::time::Duration::from_millis(180);
+fn set_host_family_cloaked(hwnd: HWND, cloaked: bool) {
+    let set = CLOAKED_INITIAL_HOSTS.get_or_init(|| Mutex::new(HashSet::new()));
+    if let Ok(mut set) = set.lock() {
+        if cloaked {
+            set.insert(hwnd_handle(hwnd));
+        } else {
+            set.remove(&hwnd_handle(hwnd));
+        }
+    }
+    set_window_cloaked(hwnd, cloaked);
+    cloak_owned_popups(hwnd, cloaked);
+}
 
 #[cfg(feature = "runtime")]
 fn defer_initial_home_window(webtag: &WebTag, hwnd: HWND) -> bool {
@@ -7545,36 +7630,68 @@ pub(crate) fn reveal_initial_home_window() {
         return;
     };
     let window = hwnd_handle(hwnd);
-    let _ = std::thread::Builder::new()
-        .name("lingxia-windows-first-frame".into())
-        .spawn(move || {
-            // `OnReady` follows the View's first render, but WebView2 commits
-            // that render to its composition surface asynchronously. Keep the
-            // still-hidden host out of DWM for that measured one-frame gap.
-            std::thread::sleep(INITIAL_HOME_COMPOSITOR_SETTLE);
-            let _ = post_to_window_thread(
-                window,
-                Box::new(move || unsafe {
-                    let hwnd = hwnd_from_handle(window);
-                    let _ = WindowsAndMessaging::SetWindowPos(
-                        hwnd,
-                        None,
-                        0,
-                        0,
-                        0,
-                        0,
-                        WindowsAndMessaging::SWP_NOMOVE
-                            | WindowsAndMessaging::SWP_NOSIZE
-                            | WindowsAndMessaging::SWP_SHOWWINDOW,
-                    );
-                    let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
-                    let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
-                    if let Some(webtag_key) = active_webtag_key_for_window(hwnd) {
-                        notify_webtag_visibility(&webtag_key, true);
-                    }
-                }),
+    // Stage 1: cloak the host in DWM, flip WS_VISIBLE so GDI UpdateWindow, owned chrome
+    // popups, WebView2, and child DirectComposition surfaces all map and paint into a live
+    // target without flashing separate layers onto the monitor.
+    let _ = post_to_window_thread(
+        window,
+        Box::new(move || unsafe {
+            let hwnd = hwnd_from_handle(window);
+            if !is_valid_host_window(hwnd) || is_window_visible(hwnd) {
+                return;
+            }
+            set_host_family_cloaked(hwnd, true);
+            let _ = WindowsAndMessaging::SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
             );
-        });
+            sync_window_layout(hwnd);
+            repaint_window_now(hwnd);
+            for webtag in lingxia_webview::platform::windows::list_content_webtags() {
+                if window_handle_for_key(webtag.key()) == Some(hwnd)
+                    && let Some(handler) = find_webview_handler(&webtag)
+                {
+                    let _ = handler.notify_parent_position_changed();
+                }
+            }
+            cloak_owned_popups(hwnd, true);
+            // Stage 2: wait two DWM composition passes while cloaked so the painted host
+            // chrome, uploaded layered popups, and child GPU/WebView2 swapchain are all
+            // committed, then uncloak the entire window family atomically.
+            let _ = std::thread::Builder::new()
+                .name("lingxia-windows-first-frame".into())
+                .spawn(move || {
+                    for _ in 0..2 {
+                        if windows::Win32::Graphics::Dwm::DwmFlush().is_err() {
+                            std::thread::sleep(std::time::Duration::from_millis(16));
+                        }
+                    }
+                    let _ = post_to_window_thread(
+                        window,
+                        Box::new(move || {
+                            let hwnd = hwnd_from_handle(window);
+                            if !is_valid_host_window(hwnd) {
+                                return;
+                            }
+                            set_host_family_cloaked(hwnd, false);
+                            let _ = WindowsAndMessaging::BringWindowToTop(hwnd);
+                            let _ = WindowsAndMessaging::SetForegroundWindow(hwnd);
+                            if let Some(webtag_key) = active_webtag_key_for_window(hwnd) {
+                                notify_webtag_visibility(&webtag_key, true);
+                            }
+                        }),
+                    );
+                });
+        }),
+    );
 }
 
 /// Last main shell host selected by a presentation. Unlike a page-derived
@@ -11145,6 +11262,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 sync_chrome_overlays(hwnd, active_webtag_key_for_window(hwnd).as_deref());
                 #[cfg(feature = "runtime")]
                 crate::dev_service_mark::sync(hwnd);
+                if is_host_cloaked_for_initial_reveal(hwnd) {
+                    cloak_owned_popups(hwnd, true);
+                }
                 unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_ACTIVATE => {
@@ -11240,6 +11360,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 // position change cannot stay above the dev mark.
                 #[cfg(feature = "runtime")]
                 crate::dev_service_mark::raise_owner(hwnd);
+                if is_host_cloaked_for_initial_reveal(hwnd) {
+                    cloak_owned_popups(hwnd, true);
+                }
                 result
             }
             WindowsAndMessaging::WM_ERASEBKGND => {
