@@ -651,6 +651,7 @@ impl ViewSession {
     fn recorded_throw(&self) -> Option<String> {
         let budget = eval_budget();
         let (thrown, _) = self.budget.run(budget, budget, || {
+            crate::engine::refresh_stack(&self.context);
             self.context
                 .eval::<String>(Source::from_bytes(
                     "typeof __lingxiaThrown === 'function' ? __lingxiaThrown() : ''",
@@ -676,6 +677,7 @@ impl ViewSession {
         };
         let limit = eval_limit();
         let (result, overrun) = self.budget.run(budget, limit, || {
+            crate::engine::refresh_stack(&self.context);
             let value = work()?;
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
             Ok(value)

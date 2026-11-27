@@ -9,6 +9,7 @@ mod quickjs;
 pub(crate) mod thread_clock;
 
 pub use bytecode::set_bytecode_dir;
+pub(crate) use quickjs::refresh_stack;
 // The View engine, beside whatever engine Logic uses. It must be preemptible: the budget
 // watchdog stops a runaway page. The rest of the crate names engine types only through here.
 pub(crate) use rong::quickjs::{
