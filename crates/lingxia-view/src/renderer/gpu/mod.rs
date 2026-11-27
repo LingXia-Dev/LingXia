@@ -214,7 +214,7 @@ pub(crate) struct PrepareJob {
     height: u32,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    target: wgpu::TextureView,
+    target: Option<wgpu::TextureView>,
     depth: Option<wgpu::TextureView>,
     renderer: crate::renderer::gpu::pass::SceneRenderer,
     scenes: crate::renderer::gpu::scene::SceneCache,
@@ -266,7 +266,6 @@ impl PrepareJob {
     /// Draws `display`; holds no presenter or context lock.
     pub(crate) fn run(&mut self, display: &crate::DisplayList) -> Result<(), String> {
         let (width, height) = (self.width, self.height);
-        let target = &self.target;
         let (has_video, imported) = if self.capture {
             (video::draws_video(display), false)
         } else {
@@ -289,6 +288,8 @@ impl PrepareJob {
             self.scene_cache_hit = false;
             return Ok(());
         }
+
+        let target = self.target.as_ref().ok_or("UI_SURFACE: no target")?;
 
         let size = vello_gpu::RenderSize {
             width: width as u16,
@@ -482,7 +483,12 @@ impl Offscreen {
         self.job.run(&self.display)?;
         let texture = match &self.job.output {
             Some(output) => output.texture(),
-            None => self.job.target.texture(),
+            None => self
+                .job
+                .target
+                .as_ref()
+                .ok_or("UI_SURFACE: no target")?
+                .texture(),
         };
         Ok((
             self.job.width,
@@ -773,8 +779,6 @@ impl Presenter {
         if !crate::renderer::sentinel::arm(&adapter) {
             return Err(format!("{BLOCKED}: {adapter}"));
         }
-        let device = &shared.devices[surface.dev_id].device;
-        let depth = depth_view(&surface, device);
         let device_id = surface.dev_id;
         drop(shared);
         let renderer = context.renderer(device_id).inspect_err(|_| {
@@ -799,7 +803,7 @@ impl Presenter {
             drawn: [None; 2],
             quiet: VIDEO_QUIET_FRAMES,
             glyph_cache: Default::default(),
-            depth: Some(depth),
+            depth: None,
             context,
             adapter,
             backend,
@@ -886,10 +890,7 @@ impl Presenter {
         if surface.dev_id != self.device_id {
             return Err("UI_SURFACE: device changed".into());
         }
-        self.depth = Some(depth_view(
-            &surface,
-            &context.devices[self.device_id].device,
-        ));
+        self.depth = None;
         self.surface = Some(surface);
         Ok(())
     }
@@ -985,7 +986,7 @@ impl Presenter {
             if let Some(target) = &self.target {
                 target.configured();
             }
-            self.depth = Some(depth_view(surface, &context.devices[surface.dev_id].device));
+            self.depth = None;
             self.prepared = [None; 2];
             self.drawn = [None; 2];
         } else {
@@ -1015,11 +1016,6 @@ impl Presenter {
             return Ok(None);
         };
         let context = self.context.lock()?;
-        if self.depth.is_none() {
-            self.depth = Some(depth_view(surface, &context.devices[surface.dev_id].device));
-        }
-        surface.ensure_targets(&context.devices[surface.dev_id].device);
-        let device = &context.devices[surface.dev_id];
         // The frames held belong to the page as it was before it loaded again: kept, the
         // higher one would look newest for good and every new frame would share one slot.
         if restarted(self.prepared, revision) {
@@ -1031,6 +1027,19 @@ impl Presenter {
             self.video_plan = None;
         }
         let slot = slot_for(self.prepared, revision);
+        let device = &context.devices[surface.dev_id];
+        let (target, depth) = if composed {
+            (None, None)
+        } else {
+            if self.depth.is_none() {
+                self.depth = Some(depth_view(surface, &device.device));
+            }
+            surface.ensure_targets(&device.device);
+            (
+                Some(surface.target(slot).ok_or("UI_SURFACE: no target")?.clone()),
+                self.depth.clone(),
+            )
+        };
         self.prepared[slot] = None;
         // The slot's previous output was presented; its texture can serve this frame.
         self.composed[slot] = None;
@@ -1049,8 +1058,8 @@ impl Presenter {
             height,
             device: device.device.clone(),
             queue: device.queue.clone(),
-            target: surface.target(slot).ok_or("UI_SURFACE: no target")?.clone(),
-            depth: self.depth.clone(),
+            target,
+            depth,
             renderer: self.renderer.clone(),
             scenes: std::mem::take(&mut self.scenes),
             glyph_cache: std::mem::take(&mut self.glyph_cache),
@@ -1368,7 +1377,7 @@ impl Presenter {
         if let Some(target) = &self.target {
             target.configured();
         }
-        self.depth = Some(depth_view(surface, &context.devices[self.device_id].device));
+        self.depth = None;
         // The resize allocated blank targets: nothing held is drawn in them any more.
         self.prepared = [None; 2];
         self.drawn = [None; 2];
@@ -1499,18 +1508,26 @@ impl Presenter {
             return Err(format!("UI_SURFACE: no capture at {width}x{height}"));
         }
         let (device, queue) = self.device_queue()?;
-        let depth = vello_gpu::Renderer::create_depth_texture_view(
-            &device,
-            &vello_gpu::RenderSize {
-                width: width as u16,
-                height: height as u16,
-            },
-        );
+        let composed = display.requires_composition();
+        let (target, depth) = if composed {
+            (None, None)
+        } else {
+            (
+                Some(device::target_view(&device, width, height)),
+                Some(vello_gpu::Renderer::create_depth_texture_view(
+                    &device,
+                    &vello_gpu::RenderSize {
+                        width: width as u16,
+                        height: height as u16,
+                    },
+                )),
+            )
+        };
         Ok(PrepareJob {
             slot: 0,
             epoch: self.epoch,
             revision,
-            composed: display.requires_composition(),
+            composed,
             keep_base: false,
             pass_cost: if self.backend == "vello-gles" {
                 crate::renderer::gpu::scene::PassCost::High
@@ -1519,10 +1536,10 @@ impl Presenter {
             },
             width,
             height,
-            target: device::target_view(&device, width, height),
+            target,
             device: device.clone(),
             queue: queue.clone(),
-            depth: Some(depth),
+            depth,
             renderer: self.renderer.clone(),
             scenes: Default::default(),
             glyph_cache: Default::default(),

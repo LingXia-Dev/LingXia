@@ -162,16 +162,20 @@ impl Pool {
                  ({max_side} px a side)"
             ));
         }
-        let resource = if let Some(index) = state.free.iter().position(|entry| {
+        let resource = if let Some(index) = state.free.iter().rposition(|entry| {
             entry.texture.width() == u32::from(width) && entry.texture.height() == u32::from(height)
         }) {
             state.reuses += 1;
-            state.free.swap_remove(index)
+            state.free.remove(index)
         } else {
             while state.bytes + bytes > state.budget {
-                let Some(evicted) = state.free.pop() else {
+                if state.free.is_empty() {
                     return Err("UI_COMPOSITE: live texture leases exceed budget".into());
-                };
+                }
+                // `Lease::drop` appends to `free`, so index 0 is the oldest unused texture
+                // (e.g. a stale root surface from an earlier resize step), keeping active
+                // filter/scratch textures warm at the tail.
+                let evicted = state.free.remove(0);
                 state.bytes -= evicted.bytes();
             }
             let texture = device.create_texture(&wgpu::TextureDescriptor {

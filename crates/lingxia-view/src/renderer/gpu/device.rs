@@ -145,7 +145,7 @@ impl Devices {
         configure(&surface, &handle.device, &config)?;
         source.configured();
         Ok(RenderSurface {
-            targets: Some(new_targets(&handle.device, width, height)),
+            targets: None,
             parked: None,
             blitter: TextureBlitter::new(&handle.device, format),
             surface,
@@ -186,7 +186,9 @@ impl Devices {
         let device = &self.devices[surface.dev_id].device;
         surface.config.width = width;
         surface.config.height = height;
-        surface.targets = Some(new_targets(device, width, height));
+        // Direct targets are allocated lazily only when a frame draws without `Compositor`,
+        // avoiding two unused full-window texture allocations per resize step on composited pages.
+        surface.targets = None;
         surface.parked = None;
         configure(&surface.surface, device, &surface.config)
     }
