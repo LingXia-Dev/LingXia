@@ -949,6 +949,7 @@ mod tests {
             width: 900,
             height: 600,
             scale: 1.0,
+            tab_bar: None,
             value: env_with(json!({"appearance": "dark"})),
         };
         host.apply(&mut before.value);
@@ -958,6 +959,7 @@ mod tests {
             width: 1020,
             height: 680,
             scale: 1.0,
+            tab_bar: None,
             value: env_with(json!({"appearance": "dark"})),
         };
         host.apply(&mut resized.value);

@@ -2863,11 +2863,12 @@ fn a_frame_past_its_budget_is_kept_without_recovery_and_counted() {
             * 1000.0)
             .max(0.001);
     let budget_ms = crate::session::eval_budget().as_secs_f64() * 1000.0;
-    // The page's second render runs two budgets once; every other render is quick.
+    // The page's second render runs two budgets once; every other render is quick. It reads the
+    // viewport, so the resize below runs it again.
     let host = platform.host(
         &worker,
         &source(&format!(
-            "let n=0;function render(){{n++;if(n===2){{let s=0;for(let i=0;i<{};i++)s+=i;}}return h('text',{{}},'frame '+n)}}",
+            "let n=0;function render({{env}}){{n++;void env.viewport;if(n===2){{let s=0;for(let i=0;i<{};i++)s+=i;}}return h('text',{{}},'frame '+n)}}",
             (per_ms * budget_ms * 2.0) as u64
         )),
         false,
