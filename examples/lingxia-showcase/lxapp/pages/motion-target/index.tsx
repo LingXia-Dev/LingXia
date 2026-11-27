@@ -1,5 +1,5 @@
 import '../../theme/index.css';
-import { Page } from '../../shared/ui';
+import { Page, Section } from '../../shared/ui';
 import { useSay } from '../../shared/view-lab/demo';
 import { labels } from '../../shared/view-lab/text';
 
@@ -8,7 +8,12 @@ export function render() {
   const t = useSay();
   return (
     <Page testId="motion-target">
-      <text data-testid="motion-target-body" className="px-1 text-sm text-muted">{t(labels.targetBody)}</text>
+      <Section title="Motion target">
+        <view className="p-4 rounded-xl bg-accent-soft border border-line gap-2">
+          <view className="w-16 h-2 rounded-full bg-accent-solid" />
+          <text data-testid="motion-target-body" className="text-sm text-text">{t(labels.targetBody)}</text>
+        </view>
+      </Section>
     </Page>
   );
 }

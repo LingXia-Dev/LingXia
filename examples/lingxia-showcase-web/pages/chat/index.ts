@@ -146,6 +146,11 @@ const initialData: ChatData = { messages: [], isStreaming: false };
 export default definePage({
   data: initialData,
   setup: page => ({
+    onLoad() {
+      // Opened directly as a host's Chat surface, the slot tab already names it;
+      // when pushed from `home`, `index > 0` still shows Back.
+      void page.navigationBar.update({ homeButton: 'hidden' });
+    },
     actions: {
       async *onSend({ text: raw }: { text: string }): AsyncGenerator<ChatChunk, void> {
         const text = raw.trim();

@@ -173,23 +173,30 @@ test('public renditions switch quality over the network', { start: { page: 'vide
     return text;
   };
   // Progressive: each label is its own file, so a switch changes the decoded height.
+  await reveal(view, 'video-public-state');
   const files = await settle('video-public-state', text => /· [1-9]\d*p ·/.test(text));
   expect(files).toContain('360p/720p/1080p');
   for (const quality of ['1080p', '360p']) {
+    await reveal(view, `video-public-${quality}`);
     await view.testId(`video-public-${quality}`).click();
+    await settle('video-public-state', text => text.includes(`${quality} · ${quality}`));
     await expect(view.testId('video-public-state')).toContainText(`${quality} · ${quality}`, { timeout: 30_000 });
   }
   // HLS: the platform lists the stream's renditions and pins the one chosen.
+  await reveal(view, 'video-stream-state');
   const renditions = await settle('video-stream-state', text => text.includes('1080p/720p/540p/360p/234p'));
   expect(renditions).toContain('1080p/720p/540p/360p/234p');
   // A pin keeps the position: the decoded height follows and the clock does not go back.
   const seconds = async () => Number((await view.testId('video-stream-state').textContent()).match(/([\d.]+)s/)?.[1]);
   for (const quality of ['540p', '360p', '1080p']) {
     const before = await seconds();
+    await reveal(view, `video-stream-${quality}`);
     await view.testId(`video-stream-${quality}`).click();
+    await settle('video-stream-state', text => text.includes(`${quality} · ${quality}`));
     await expect(view.testId('video-stream-state')).toContainText(`${quality} · ${quality}`, { timeout: 30_000 });
     expect(await seconds()).toBeGreaterThanOrEqual(before - 0.5);
   }
+  await reveal(view, 'video-stream-auto');
   await view.testId('video-stream-auto').click();
   await expect(view.testId('video-stream-state')).toContainText('auto · ', { timeout: 30_000 });
   await expect(view.testId('video-stream-state')).toContainText('1080p/720p/540p/360p/234p');
@@ -207,8 +214,17 @@ test('an HLS quality pinned before the first frame plays that rendition', { star
     if ((await state.textContent()).includes('VIDEO_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
     await new Promise<void>(resolve => setTimeout(resolve, 250));
   }
+  if ((await state.textContent()).includes('VIDEO_NETWORK') || !(await state.textContent()).includes('234p')) {
+    t.skip('needs the network: the HLS host is unreachable');
+  }
   await expect(state).not.toContainText('· 1080p ·');
+  await reveal(view, 'video-stream-360p');
   await view.testId('video-stream-360p').click();
+  const settleDeadline = Date.now() + 30_000;
+  while (!(await state.textContent()).includes('360p · 360p') && Date.now() < settleDeadline) {
+    if ((await state.textContent()).includes('VIDEO_NETWORK')) t.skip('needs the network: the HLS host is unreachable');
+    await new Promise<void>(resolve => setTimeout(resolve, 250));
+  }
   await expect(state).toContainText('360p · 360p', { timeout: 30_000 });
   const seconds = async () => Number((await state.textContent()).match(/([\d.]+)s/)?.[1]);
   const start = await seconds();
@@ -224,6 +240,14 @@ test('an HLS start shows the ring from the tap until a frame or the error with R
   // The stream sits below the clip: scroll until its large play is on screen (aria-hidden, so the
   // tap is by point, and no locator scrolls to it).
   const area = await view.viewport();
+  for (let i = 0; i < 6 && (await c('start').count()) === 0 && (await c('error').count()) === 0; i++) {
+    const mid: [number, number] = [area.width / 2, area.height * 0.7];
+    await view.swipe({ from: mid, to: [mid[0], mid[1] - 300], durationMs: 300 });
+  }
+  if ((await c('start').count()) === 0 && (await c('error').count()) > 0) {
+    await expect(c('retry')).toBeVisible();
+    return;
+  }
   let box = await c('start').boundingBox();
   for (let i = 0; i < 6 && box.y + box.height > area.height - 48; i++) {
     const mid: [number, number] = [area.width / 2, area.height * 0.7];

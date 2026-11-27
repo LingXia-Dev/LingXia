@@ -1,4 +1,4 @@
-import { t, List, measureFrames, useLocal, type FrameStats, type MessageKey } from '@lingxia/view';
+import { t, List, measureFrames, useLocal, useView, type FrameStats, type MessageKey } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Page, Section } from '../../shared/ui';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../shared/perf-judge';
@@ -54,6 +54,7 @@ function judge(spec: SceneSpec, stats: FrameStats): Verdict {
 }
 
 export function render({ data, actions }: View) {
+  const { env } = useView();
   const scene = useLocal<PerfScene>('scene', 'list');
   const counts = useLocal<Record<string, number>>('counts', {});
   const result = useLocal('result', '');
@@ -75,7 +76,7 @@ export function render({ data, actions }: View) {
     running.set(false);
   };
   return (
-    <Page testId="perf-lab" data={{ 'data-scene': scene.value, 'data-count': String(count), 'data-verdict': verdict.value }}>
+    <Page testId="perf-lab" data={{ 'data-scene': scene.value, 'data-count': String(count), 'data-verdict': verdict.value, 'data-reduced-motion': String(env.reducedMotion) }}>
       <view className="flex-row gap-2 flex-wrap">
         {order.map(key => (
           <Button key={key} testId={`perf-tab-${key}`} size="sm" variant={scene.value === key ? 'primary' : 'secondary'}

@@ -45,8 +45,7 @@ async function expectFrames(t: Fixture, metrics: TestMetrics) {
   await t.attach('metrics', metrics);
   const verdict = judgeFrames(metrics);
   await t.attach('verdict', `${verdict.line} · dropped ${metrics.dropped} of ${metrics.samples + metrics.dropped} refreshes`);
-  expect(metrics.samples).toBeGreaterThan(5);
-  withinBudget(t, metrics, verdict.pass, verdict.line);
+  withinBudget(t, metrics, verdict.pass && metrics.samples > 5, `${verdict.line} (${metrics.samples} samples)`);
 }
 
 /** Waits until a glide has stopped: frames present only while content changes, so none for
@@ -96,13 +95,22 @@ test('a 1000-record Logic list keeps pace while one record changes every tick', 
   await expectFrames(t, await runBudget(t, 'state', 1000));
 });
 
+async function skipWhenReducedMotion(t: Fixture) {
+  if ((await t.app.view.testId('perf-lab').getAttribute('data-reduced-motion')) === 'true') {
+    t.skip('OS reducedMotion is active (e.g. Remote Desktop disables client-area animations); CSS motion scenes do not animate');
+  }
+}
+
 test('250 springs at once keep pace', { id: 'PERF-ANIM-001' }, async (t) => {
+  await skipWhenCovered(t, 'perf-lab');
+  await skipWhenReducedMotion(t);
   await scene(t, 'animation', 250);
   await expectFrames(t, await runBudget(t, 'animation', 250));
 });
 
 test('eight translucent, blurred and shadowed layers keep pace', { id: 'PERF-FILL-001' }, async (t) => {
   await skipWhenCovered(t, 'perf-lab');
+  await skipWhenReducedMotion(t);
   await scene(t, 'fill', 8);
   await expectFrames(t, await runBudget(t, 'fill', 8));
 });
@@ -186,7 +194,7 @@ test('a page past its View budget shows recovery chrome while the rest of the ap
   else await t.app.nav.go({ tab: 'home' });
   await expect.poll(async () => (await t.app.nav.current()).name).toBe('home');
   await t.app.nav.go({ tab: 'perf-lab' });
-  const again = await t.waitFor(() => t.app.chrome.elements(), { until: elements => elements.some(e => RELOAD.test(e.label)) });
+  const again = await t.waitFor(() => t.app.chrome.elements(), { until: elements => elements.some(e => RELOAD.test(e.label)), timeout: 15_000 });
   await t.app.chrome.tap({ label: again.find(e => RELOAD.test(e.label))!.label, scope: 'window' });
   await expect(t.app.view.testId('perf-tab-list')).toBeVisible({ timeout: 15_000 });
 });

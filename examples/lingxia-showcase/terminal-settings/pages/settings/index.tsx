@@ -101,8 +101,8 @@ function sourceOf(scheme: Scheme): string {
 
 function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; schemes: Data['schemes']; actions: View['actions'] }) {
   const inUse = snapshot.effective.appearance;
-  const slotCell = useLocal<Slot>('schemeSlot', inUse);
-  const slot = slotCell.value;
+  const slotCell = useLocal<Slot | null>('schemeSlot', null);
+  const slot = slotCell.value ?? inUse;
   const saved = snapshot.value.theme[slot];
   // A slot lists schemes of its own tone, plus whatever it holds now.
   const shown = schemes.filter((scheme) => scheme.tone === slot || scheme.name === saved);

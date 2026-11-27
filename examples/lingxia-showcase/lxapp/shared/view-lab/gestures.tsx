@@ -91,7 +91,7 @@ export function DetentsDemo() {
   return (
     <>
       <view className="flex-row gap-2 items-center">
-        <Button testId="lab-detents-open" onClick={() => { detent.set(1); open.set(true); }}>{t(labels.openSheet)}</Button>
+        <Button testId="lab-detents-open" onClick={() => open.set(true)}>{t(labels.openSheet)}</Button>
         <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
       <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedby="any" aria-label="Places"
