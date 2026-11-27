@@ -97,6 +97,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         [false, false]
     }
+    /// Logical height of a `chrome: 'full'` window's top drag strip above this page on desktop.
+    fn window_top_inset(&self, token: i64) -> f32 {
+        let _ = token;
+        0.0
+    }
     /// Load authorized image bytes for the page; `done` runs once unless the
     /// returned handle is dropped first, which cancels the load.
     fn load_image(
@@ -783,7 +788,7 @@ impl Page {
     }
 
     /// Measure the window and tell the host; binds a presenter once it can.
-    pub(crate) fn report(&self) {
+    pub fn report(&self) {
         let (window_width, window_height) = view::client_size(self.hwnd);
         if window_width == 0 || window_height == 0 {
             return;
@@ -818,20 +823,31 @@ impl Page {
             system_insets: simulated
                 .as_ref()
                 .map_or([0.0; 4], |s| on_edge(s.safe_area).map(|v| v * scale)),
-            chrome_insets: simulated.as_ref().map_or([0.0; 4], |s| {
-                let [navigation, tabs] = self.host.adapter().shell.bars(self.host.adapter().token);
-                on_edge([
-                    if navigation {
-                        s.safe_area[0] + s.navigation_bar
-                    } else {
-                        0.0
-                    },
-                    0.0,
-                    if tabs { s.tab_bar_reach } else { 0.0 },
-                    0.0,
-                ])
-                .map(|v| v * scale)
-            }),
+            chrome_insets: simulated.as_ref().map_or_else(
+                || {
+                    let top = self
+                        .host
+                        .adapter()
+                        .shell
+                        .window_top_inset(self.host.adapter().token);
+                    on_edge([top, 0.0, 0.0, 0.0]).map(|v| v * scale)
+                },
+                |s| {
+                    let [navigation, tabs] =
+                        self.host.adapter().shell.bars(self.host.adapter().token);
+                    on_edge([
+                        if navigation {
+                            s.safe_area[0] + s.navigation_bar
+                        } else {
+                            0.0
+                        },
+                        0.0,
+                        if tabs { s.tab_bar_reach } else { 0.0 },
+                        0.0,
+                    ])
+                    .map(|v| v * scale)
+                },
+            ),
             keyboard: 0.0,
             smallest_width: simulated
                 .as_ref()
@@ -870,6 +886,8 @@ impl Page {
                 .unwrap_or_else(|p| p.into_inner());
             std::mem::replace(&mut *current, raster) != raster
         };
+        self.host
+            .window_covered_watched(!vsync::display_composing());
         self.measured(facts);
         if changed {
             self.host.redraw();

@@ -429,6 +429,14 @@ impl Shell for Bridge {
             });
         [navigation, tabs]
     }
+    fn window_top_inset(&self, token: i64) -> f32 {
+        let Some(page) = gpu_page::page_of(token) else {
+            return 0.0;
+        };
+        lxapp::try_get(&page.appid())
+            .map(|app| app.full_chrome_drag_strip_inset(&page) as f32)
+            .unwrap_or(0.0)
+    }
     fn load_image(
         &self,
         token: i64,
@@ -690,10 +698,14 @@ impl NativePage for WindowsPage {
         Ok(())
     }
     fn update_environment(&self, update: &serde_json::Value) -> Result<(), lingxia_error::Error> {
+        let refresh_chrome = update.get("kind").and_then(|v| v.as_str()) == Some("chrome");
         let update = update.to_string();
         on_page(self.token, move |page| {
             if let Err(error) = page.host().update_environment(&update) {
                 log::warn!("GPU environment update rejected: {error}");
+            }
+            if refresh_chrome {
+                page.report();
             }
         });
         Ok(())

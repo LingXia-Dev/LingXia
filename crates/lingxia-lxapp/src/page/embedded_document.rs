@@ -1055,8 +1055,22 @@ impl PageInstance {
         }
 
         let initial_url = document.apply_resolved_target(&lxapp, url, resolved);
-        if let Err(error) = document.webview.load_url(&initial_url) {
-            self.close_embedded_document(node_id);
+        let load_wv = document.webview.clone();
+        let load_target = initial_url.clone();
+        let loaded = rong_rt::RongExecutor::global()
+            .spawn_blocking(move || load_wv.load_url(&load_target))
+            .await
+            .map_err(|err| {
+                OpenEmbeddedError::Runtime(lingxia_error::Error::internal(format!(
+                    "embedded load task failed: {err}"
+                )))
+            })?;
+        if let Err(error) = loaded {
+            let page = self.clone();
+            let id = node_id.to_owned();
+            std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
+                page.close_embedded_document(&id);
+            }));
             return Err(OpenEmbeddedError::Runtime(error.into()));
         }
         Ok(document)

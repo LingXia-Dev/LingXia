@@ -2016,25 +2016,24 @@ impl LxApp {
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
-                self.runtime
-                    .present_surface(PlatformSurfaceRequest {
-                        id: id.clone(),
-                        app_id: self.appid.clone(),
-                        owner_session_id: self.session_id(),
-                        content,
-                        kind: present_kind,
-                        width: finite_or_nan(request.width),
-                        height: finite_or_nan(request.height),
-                        width_ratio: finite_or_nan(request.width_ratio),
-                        height_ratio: finite_or_nan(request.height_ratio),
-                        position: present_position,
-                        role: present_role.into(),
-                        interaction,
-                        chrome,
-                        ephemeral_web_data,
-                        url_callback,
-                        browser_tab_id,
-                    })
+                self.runtime.present_surface(PlatformSurfaceRequest {
+                    id: id.clone(),
+                    app_id: self.appid.clone(),
+                    owner_session_id: self.session_id(),
+                    content,
+                    kind: present_kind,
+                    width: finite_or_nan(request.width),
+                    height: finite_or_nan(request.height),
+                    width_ratio: finite_or_nan(request.width_ratio),
+                    height_ratio: finite_or_nan(request.height_ratio),
+                    position: present_position,
+                    role: present_role.into(),
+                    interaction,
+                    chrome,
+                    ephemeral_web_data,
+                    url_callback,
+                    browser_tab_id,
+                })
             });
         if let Err(err) = present_result {
             self.forget_surface(&id);
@@ -2194,26 +2193,25 @@ impl LxApp {
         let present_result = self
             .platform_surface_content(content, &path, &page_instance_id)
             .and_then(|content| {
-                self.runtime
-                    .present_surface(PlatformSurfaceRequest {
-                        id: id.clone(),
-                        app_id: self.appid.clone(),
-                        owner_session_id: self.session_id(),
-                        content,
-                        kind: SurfaceKind::Window,
-                        width: finite_or_nan(request.width),
-                        height: finite_or_nan(request.height),
-                        width_ratio: finite_or_nan(request.width_ratio),
-                        height_ratio: finite_or_nan(request.height_ratio),
-                        position: SurfacePosition::Center,
-                        role: PlatformSurfaceRole::Main,
-                        interaction,
-                        chrome,
-                        // Window surfaces host this lxapp's own pages, never external web.
-                        ephemeral_web_data: false,
-                        url_callback: false,
-                        browser_tab_id: None,
-                    })
+                self.runtime.present_surface(PlatformSurfaceRequest {
+                    id: id.clone(),
+                    app_id: self.appid.clone(),
+                    owner_session_id: self.session_id(),
+                    content,
+                    kind: SurfaceKind::Window,
+                    width: finite_or_nan(request.width),
+                    height: finite_or_nan(request.height),
+                    width_ratio: finite_or_nan(request.width_ratio),
+                    height_ratio: finite_or_nan(request.height_ratio),
+                    position: SurfacePosition::Center,
+                    role: PlatformSurfaceRole::Main,
+                    interaction,
+                    chrome,
+                    // Window surfaces host this lxapp's own pages, never external web.
+                    ephemeral_web_data: false,
+                    url_callback: false,
+                    browser_tab_id: None,
+                })
             });
         if let Err(err) = present_result {
             // Remove only our bookkeeping; there is no graph node to close.
@@ -2372,8 +2370,7 @@ impl LxApp {
         if controller.contains(id) {
             controller.show_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.runtime
-                .show_surface(&platform_owner_appid, id)
+            self.runtime.show_surface(&platform_owner_appid, id)
         } else {
             Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
@@ -2393,8 +2390,7 @@ impl LxApp {
         if controller.contains(id) {
             controller.hide_surface(&platform_owner_appid, id)
         } else if self.has_surface(id) {
-            self.runtime
-                .hide_surface(&platform_owner_appid, id)
+            self.runtime.hide_surface(&platform_owner_appid, id)
         } else {
             Err(lingxia_error::Error::invalid_arg(format!(
                 "unknown surface: {id}"
@@ -3333,7 +3329,7 @@ impl LxApp {
     /// Height of the drag strip a `chrome: 'full'` window keeps above `page`.
     /// The runtime owns that strip, so the page can lay out beneath it without
     /// being able to remove it.
-    pub(crate) fn full_chrome_drag_strip_inset(&self, page: &PageInstance) -> f64 {
+    pub fn full_chrome_drag_strip_inset(&self, page: &PageInstance) -> f64 {
         let instance_id = page.instance_id_string();
         let Ok(state) = self.state.lock() else {
             return 0.0;

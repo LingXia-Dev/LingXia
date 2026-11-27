@@ -45,6 +45,8 @@ const CHAR_BASE: i64 = 0x1_0000;
 pub(crate) struct InputState {
     /// The left button went down in the page and is held.
     pub(crate) pressed: bool,
+    /// Automation posted the held press; physical capture changes must not cancel it.
+    synthetic_press: bool,
     /// The press was the second of a double click.
     double: bool,
     /// `WM_MOUSELEAVE` is armed.
@@ -341,14 +343,18 @@ fn handle(
             if host.input_blocked() {
                 return None;
             }
+            let synthetic = wparam.0 & 0xffff_0000 == SYNTHETIC_MOUSE;
             // SAFETY: windows of this thread.
             unsafe {
                 let _ = SetFocus(Some(hwnd));
-                SetCapture(hwnd);
+                if !synthetic {
+                    SetCapture(hwnd);
+                }
             }
             {
                 let mut input = page.input.borrow_mut();
                 input.pressed = true;
+                input.synthetic_press = synthetic;
                 input.double = msg == WM_LBUTTONDBLCLK;
             }
             pointer(page, PointerPhase::Down, lparam);
@@ -378,10 +384,11 @@ fn handle(
             Some(LRESULT(0))
         }
         WM_LBUTTONUP => {
-            let (pressed, double) = {
+            let (pressed, synthetic, double) = {
                 let mut input = page.input.borrow_mut();
                 (
                     std::mem::take(&mut input.pressed),
+                    std::mem::take(&mut input.synthetic_press),
                     std::mem::take(&mut input.double),
                 )
             };
@@ -392,13 +399,23 @@ fn handle(
                     host.select_word_at([x, y]);
                 }
             }
-            // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees `pressed` false.
-            let _ = unsafe { ReleaseCapture() };
+            if !synthetic {
+                // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees `pressed` false.
+                let _ = unsafe { ReleaseCapture() };
+            }
             Some(LRESULT(0))
         }
         WM_CAPTURECHANGED => {
             crate::web_input::release(page);
-            if std::mem::take(&mut page.input.borrow_mut().pressed) {
+            let cancelled = {
+                let mut input = page.input.borrow_mut();
+                if input.synthetic_press {
+                    false
+                } else {
+                    std::mem::take(&mut input.pressed)
+                }
+            };
+            if cancelled {
                 pointer(page, PointerPhase::Cancel, LPARAM(0));
             }
             None

@@ -223,8 +223,20 @@ pub(crate) fn register_event_handlers(
                     let mut succeeded = BOOL::default();
                     args.IsSuccess(&mut succeeded)?;
                     let result = if succeeded.as_bool() {
-                        // Final URL captured inside the callback: WebView2 COM
-                        // objects are thread-affine and cannot be queried later.
+                        // Final URL and initial title captured inside the callback: WebView2 COM
+                        // objects are thread-affine and fast custom-scheme loads can finish with
+                        // their <title> already parsed before or without a separate title event.
+                        let mut title = PWSTR::null();
+                        if sender.DocumentTitle(&mut title).is_ok() {
+                            let title = CoTaskMemPWSTR::from(title).to_string();
+                            if !title.is_empty() {
+                                normalizer::submit(
+                                    &finished_tag,
+                                    finished_native_view_id,
+                                    NativeSignal::TitleChanged { title: Some(title) },
+                                );
+                            }
+                        }
                         let mut source = PWSTR::null();
                         sender.Source(&mut source)?;
                         let final_url = CoTaskMemPWSTR::from(source).to_string();
