@@ -3,7 +3,7 @@ name = "lingxia-terminal"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
-description = "Terminal backend integration helpers for LingXia hosts"
+description = "Terminal engine and shared GPU renderer for LingXia hosts"
 license = "MIT"
 
 [dependencies]
@@ -11,11 +11,14 @@ alacritty_terminal = { version = "0.26", default-features = false }
 base64 = { workspace = true }
 flate2 = "1.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+log = { workspace = true }
+pollster = { workspace = true }
 portable-pty = "0.9"
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 parking_lot = "0.12"
 regex = "1"
+wgpu = { workspace = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
