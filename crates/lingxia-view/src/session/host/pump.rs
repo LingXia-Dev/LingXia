@@ -462,9 +462,11 @@ impl<A: PlatformAdapter> Inner<A> {
                             inner.adapter.warn(overrun);
                         }
                         inner.main().retarget = false;
-                        if !current || missed {
-                            // Built on a frame that will not present, or both it and the frame
-                            // under it miss newer input: a fresh frame replaces them.
+                        let stale_surface = !inner.lifecycle.is_current_surface(surface);
+                        if !current || missed || stale_surface {
+                            // Built on a frame that will not present, for a surface ticket
+                            // already invalidated by resize, or missing newer input: a fresh
+                            // frame replaces it immediately without waiting for vsync.
                             let mut main = inner.main();
                             main.release_input(pacing.input);
                             if missed && current {

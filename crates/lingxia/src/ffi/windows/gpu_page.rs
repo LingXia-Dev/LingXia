@@ -113,6 +113,7 @@ fn run(token: Token, webtag: WebTag, request: Creation) {
             parent: parent.window,
             current: AtomicIsize::new(parent.window),
             scale: AtomicU64::new(0),
+            pending_geometry: Default::default(),
         });
         register_native_content(&webtag, content.clone());
         LIVE.with(|live| {
@@ -195,6 +196,8 @@ fn teardown() {
 
 const RETIRE_DEADLINE: Duration = Duration::from_secs(10);
 
+type PendingGeometry = (i32, i32, i32, i32, [i32; 4]);
+
 /// The host's handle on a page: every call lands on the page thread.
 struct Content {
     token: Token,
@@ -205,6 +208,8 @@ struct Content {
     current: AtomicIsize,
     /// `f64` bits of the rasterization scale; 0 while the window's DPI applies.
     scale: AtomicU64,
+    /// Coalesces rapid `WM_SIZE` geometry updates into one task on the page thread.
+    pending_geometry: Arc<Mutex<Option<PendingGeometry>>>,
 }
 
 impl Content {
@@ -246,7 +251,20 @@ impl WindowsNativeContent for Content {
         height: i32,
         corner_radii: [i32; 4],
     ) -> WebResult<()> {
-        self.post(move |page| page.set_bounds(left, top, width, height, corner_radii));
+        let pending = self.pending_geometry.clone();
+        let should_post = {
+            let mut slot = pending.lock().unwrap_or_else(|p| p.into_inner());
+            slot.replace((left, top, width, height, corner_radii))
+                .is_none()
+        };
+        if should_post {
+            self.post(move |page| {
+                let next = pending.lock().unwrap_or_else(|p| p.into_inner()).take();
+                if let Some((left, top, width, height, corner_radii)) = next {
+                    page.set_bounds(left, top, width, height, corner_radii);
+                }
+            });
+        }
         Ok(())
     }
 

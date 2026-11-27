@@ -74,7 +74,21 @@ impl Source {
 
 /// Microseconds to the next vblank, and the refresh period.
 fn timing() -> (i64, u64) {
-    let fallback = (16_667, 16_667);
+    let (present_in, interval, _) = timing_with_vblank();
+    (present_in, interval)
+}
+
+/// Microseconds to the next vblank, the refresh period, and a monotonic refresh-period id so
+/// live resize can present at most one immediate frame per display refresh.
+pub(crate) fn timing_with_vblank() -> (i64, u64, u64) {
+    static ORIGIN: OnceLock<std::time::Instant> = OnceLock::new();
+    let fallback_vblank = (ORIGIN
+        .get_or_init(std::time::Instant::now)
+        .elapsed()
+        .as_micros()
+        / 16_667) as u64
+        + 1;
+    let fallback = (16_667, 16_667, fallback_vblank);
     let mut info = DWM_TIMING_INFO {
         cbSize: std::mem::size_of::<DWM_TIMING_INFO>() as u32,
         ..Default::default()
@@ -95,5 +109,6 @@ fn timing() -> (i64, u64) {
     while next <= now {
         next += period;
     }
-    (micros(next - now), micros(period).max(1) as u64)
+    let vblank = (next / period.max(1)).max(1) as u64;
+    (micros(next - now), micros(period).max(1) as u64, vblank)
 }

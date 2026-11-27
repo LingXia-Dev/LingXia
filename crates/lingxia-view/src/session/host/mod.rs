@@ -869,12 +869,19 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 .still_fits(main.environment.as_ref(), measured)
         };
         if !fits {
-            log::info!(target: "lingxia_view", "surface changed: the frame no longer fits, rebuilding");
+            log::debug!(target: "lingxia_view", "surface changed: the frame no longer fits, rebuilding");
             self.inner.lifecycle.invalidate_surface();
         }
         let (hidden, kept) = {
             let mut main = self.inner.main();
             main.presented_environment = None;
+            if !fits {
+                // `invalidate_surface` already retired the ticket on any prepared or ahead
+                // frame; dropping them now lets `schedule` build the new size immediately
+                // instead of waiting until the next vsync just to discard them.
+                main.drop_prepared();
+                main.drop_ahead();
+            }
             main.catch_up = !main.visible && !main.interaction.parked();
             let kept = fits && (main.prepared.is_some() || main.in_flight.is_some());
             main.retarget |= kept && main.in_flight.is_some();

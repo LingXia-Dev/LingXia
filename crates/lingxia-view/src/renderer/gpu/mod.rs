@@ -657,6 +657,16 @@ impl SurfaceSource {
         false
     }
 
+    /// DirectComposition visuals already pace frames on `DwmFlush`; `Mailbox` (`Present(0, 0)`)
+    /// commits the newest buffer for the upcoming DWM pass without a second flip-queue frame.
+    pub(crate) fn low_latency_present(&self) -> bool {
+        #[cfg(windows)]
+        if matches!(self, Self::Visual(_)) {
+            return true;
+        }
+        false
+    }
+
     pub(crate) fn configured(&self) {
         #[cfg(windows)]
         if let Self::Visual(visual) = self {
@@ -972,6 +982,9 @@ impl Presenter {
         if surface.config.width != width || surface.config.height != height {
             surface.config.alpha_mode = surface.alpha_mode(transparent);
             context.resize_surface(surface, width, height)?;
+            if let Some(target) = &self.target {
+                target.configured();
+            }
             self.depth = Some(depth_view(surface, &context.devices[surface.dev_id].device));
             self.prepared = [None; 2];
             self.drawn = [None; 2];
@@ -1352,6 +1365,9 @@ impl Presenter {
         }
         let context = self.context.lock()?;
         context.resize_surface(surface, width, height)?;
+        if let Some(target) = &self.target {
+            target.configured();
+        }
         self.depth = Some(depth_view(surface, &context.devices[self.device_id].device));
         // The resize allocated blank targets: nothing held is drawn in them any more.
         self.prepared = [None; 2];
