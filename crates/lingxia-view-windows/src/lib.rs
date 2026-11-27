@@ -482,8 +482,11 @@ impl Page {
     /// Position in the parent's client area, device pixels, clipped to corner radii
     /// `[top-left, top-right, bottom-right, bottom-left]`.
     pub fn set_bounds(&self, left: i32, top: i32, width: i32, height: i32, radii: [i32; 4]) {
+        let clamped_w = width.max(0);
+        let clamped_h = height.max(0);
         self.shape.set((width, height, radii));
         self.origin.set((left, top));
+        composition::set_window_size(self.hwnd, clamped_w as u32, clamped_h as u32);
         // SAFETY: this thread's window.
         unsafe {
             let _ = SetWindowPos(
@@ -491,8 +494,8 @@ impl Page {
                 None,
                 left,
                 top,
-                width.max(0),
-                height.max(0),
+                clamped_w,
+                clamped_h,
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
@@ -785,6 +788,7 @@ impl Page {
         if window_width == 0 || window_height == 0 {
             return;
         }
+        composition::set_window_size(self.hwnd, window_width, window_height);
         let simulated = simulation();
         let placement = simulated.as_ref().and_then(|s| self.screen_placement(s));
         let shown = self.shown_scale();

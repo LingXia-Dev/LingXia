@@ -599,6 +599,13 @@ pub unsafe trait CompositionVisual: Send + Sync {
     fn visual(&self) -> std::ptr::NonNull<std::ffi::c_void>;
     /// The visual took a new swapchain, which shows only once its device commits.
     fn commit(&self);
+    /// A frame of `width`×`height` was just presented to the visual's swapchain.
+    fn presented(&self, width: u32, height: u32) {
+        let _ = (width, height);
+        self.commit();
+    }
+    /// The swapchain was suspended or detached from the visual.
+    fn reset(&self) {}
 }
 
 /// Refuses a surface no page can draw: empty, or past the largest texture side.
@@ -677,6 +684,22 @@ impl SurfaceSource {
         #[cfg(windows)]
         if let Self::Visual(visual) = self {
             visual.commit();
+        }
+    }
+
+    pub(crate) fn presented(&self, width: u32, height: u32) {
+        #[cfg(windows)]
+        if let Self::Visual(visual) = self {
+            visual.presented(width, height);
+        }
+        #[cfg(not(windows))]
+        let _ = (width, height);
+    }
+
+    pub(crate) fn reset(&self) {
+        #[cfg(windows)]
+        if let Self::Visual(visual) = self {
+            visual.reset();
         }
     }
 }
@@ -857,6 +880,9 @@ impl Presenter {
 
     pub fn suspend(&mut self) {
         self.epoch += 1;
+        if let Some(target) = &self.target {
+            target.reset();
+        }
         self.retained = None;
         self.presented = None;
         self.surface = None;
@@ -1450,6 +1476,9 @@ impl Presenter {
         self.presentation_us[2] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
         queue.present(texture);
+        if let Some(target) = &self.target {
+            target.presented(width, height);
+        }
         self.presentation_us[3] = started.elapsed().as_micros() as u64;
         crate::renderer::sentinel::presented(&self.adapter);
         self.keep_base = true;
