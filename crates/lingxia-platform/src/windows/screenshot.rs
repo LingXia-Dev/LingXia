@@ -881,18 +881,29 @@ fn encode_rgba_png(width: u32, height: u32, image: image::RgbaImage) -> Result<V
 }
 
 fn window_title(hwnd: windows::Win32::Foundation::HWND) -> String {
-    use windows::Win32::UI::WindowsAndMessaging::{GetWindowTextLengthW, GetWindowTextW};
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETTEXT,
+    };
 
-    let len = unsafe { GetWindowTextLengthW(hwnd) };
-    if len <= 0 {
+    let mut buffer = [0u16; 512];
+    let mut copied = 0usize;
+    let ok = unsafe {
+        SendMessageTimeoutW(
+            hwnd,
+            WM_GETTEXT,
+            WPARAM(buffer.len()),
+            LPARAM(buffer.as_mut_ptr() as isize),
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            150,
+            Some(&mut copied),
+        )
+    };
+    if ok.0 == 0 || copied == 0 {
         return String::new();
     }
-    let mut buffer = vec![0u16; len as usize + 1];
-    let copied = unsafe { GetWindowTextW(hwnd, &mut buffer) };
-    if copied <= 0 {
-        return String::new();
-    }
-    String::from_utf16_lossy(&buffer[..copied as usize])
+    let len = copied.min(buffer.len().saturating_sub(1));
+    String::from_utf16_lossy(&buffer[..len])
 }
 
 #[cfg(test)]

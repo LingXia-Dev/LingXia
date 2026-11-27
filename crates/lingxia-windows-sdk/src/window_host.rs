@@ -872,6 +872,12 @@ fn refresh_aside_panel_chrome(panel_id: &str) {
     let Some(hwnd) = active_host_window() else {
         return;
     };
+    let owner_thread = unsafe { WindowsAndMessaging::GetWindowThreadProcessId(hwnd, None) };
+    if owner_thread != 0 && owner_thread != unsafe { GetCurrentThreadId() } {
+        request_host_layout_sync(hwnd);
+    } else {
+        sync_window_layout(hwnd);
+    }
     let mut client = RECT::default();
     unsafe {
         if WindowsAndMessaging::GetClientRect(hwnd, &mut client).is_err() {
@@ -6096,6 +6102,7 @@ fn visible_panel_layout_inputs() -> Vec<WindowsChromePanelLayoutInput> {
                     maximized: panel.maximized
                         || (panel.overlay
                             && lingxia_windows_contract::aside_panel_maximized(panel_id)),
+                    main_surface: false,
                 });
             }
         }
@@ -6113,7 +6120,8 @@ fn visible_panel_layout_inputs() -> Vec<WindowsChromePanelLayoutInput> {
                     requested_size: panel.requested_size,
                     docked: panel.docked,
                     overlay: false,
-                    maximized: panel.maximized,
+                    maximized: panel.maximized && panel.show_maximize,
+                    main_surface: panel.maximized && !panel.show_maximize,
                 });
             }
         }

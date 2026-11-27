@@ -21,9 +21,9 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GetClassNameW, GetClientRect, GetWindowRect, GetWindowTextW, IsWindowVisible,
-    PostMessageW, RegisterWindowMessageW, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
+    EnumChildWindows, GetClassNameW, GetClientRect, GetWindowRect, IsWindowVisible, PostMessageW,
+    RegisterWindowMessageW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SWP_NOACTIVATE, SWP_NOZORDER,
+    SendMessageTimeoutW, SetWindowPos, WM_GETTEXT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE,
 };
 use windows::core::BOOL;
 use windows::core::w;
@@ -102,7 +102,21 @@ fn child_buttons(window: isize) -> Vec<ChromeElement> {
             if !IsWindowVisible(child).as_bool() {
                 return BOOL(1);
             }
-            let len = GetWindowTextW(child, &mut text) as usize;
+            let mut copied = 0usize;
+            let ok = SendMessageTimeoutW(
+                child,
+                WM_GETTEXT,
+                WPARAM(text.len()),
+                LPARAM(text.as_mut_ptr() as isize),
+                SMTO_ABORTIFHUNG | SMTO_BLOCK,
+                200,
+                Some(&mut copied),
+            );
+            let len = if ok.0 == 0 {
+                0
+            } else {
+                copied.min(text.len().saturating_sub(1))
+            };
             let mut rect = RECT::default();
             let _ = GetWindowRect(child, &mut rect);
             let mut origin = POINT {
