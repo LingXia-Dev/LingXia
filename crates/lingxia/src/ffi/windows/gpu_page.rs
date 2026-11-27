@@ -253,6 +253,13 @@ impl WindowsNativeContent for Content {
         height: i32,
         corner_radii: [i32; 4],
     ) -> WebResult<()> {
+        // Scale the DirectComposition visual immediately on the host UI thread so the live
+        // swapchain buffer tracks the resized frame in the very same DWM pass.
+        lingxia_view_windows::sync_composition_size(
+            self.window,
+            width.max(0) as u32,
+            height.max(0) as u32,
+        );
         let pending = self.pending_geometry.clone();
         let should_post = {
             let mut slot = pending.lock().unwrap_or_else(|p| p.into_inner());

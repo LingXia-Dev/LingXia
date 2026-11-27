@@ -123,6 +123,12 @@ pub trait Shell: Send + Sync + 'static {
     fn pull_refresh(&self, token: i64, pull: Pull);
 }
 
+/// Synchronously scales `hwnd`'s DirectComposition visual from any thread (such as the host UI
+/// thread during `WM_SIZE`) before the page thread processes its queued bounds task.
+pub fn sync_composition_size(hwnd: isize, width: u32, height: u32) {
+    composition::set_window_size(hwnd, width, height);
+}
+
 /// Pump this thread's messages until [`quit_message_loop`] runs on it.
 pub fn run_message_loop() {
     use windows::Win32::UI::WindowsAndMessaging::{
