@@ -153,6 +153,11 @@ pub struct ViewSession {
     /// The View depends on the appearance: its code read `env.appearance` or `env.highContrast`, or a
     /// class has a theme condition. True until it has run.
     reads_appearance: bool,
+    /// The View depends on the viewport: its code read `env.viewport`, a class or inline style uses
+    /// `minWidth`/`maxWidth`/`vw`/`vh`, or a list or top-layer overlay is mounted. True until it has run.
+    reads_viewport: bool,
+    /// The View read `env.capsule`. True until it has run.
+    reads_capsule: bool,
     /// The finest `useNow` step the View's last run read, in ms; 0 when none.
     clock_step: u64,
     /// The clock a test pinned or `still` froze, epoch ms.
@@ -494,6 +499,8 @@ impl ViewSession {
             pointer_dirty: false,
             reads_host_context: true,
             reads_appearance: true,
+            reads_viewport: true,
+            reads_capsule: true,
             clock_step: 0,
             clock_pin: None,
             input_rebuild: false,
@@ -566,6 +573,10 @@ impl ViewSession {
         self.input_dirty = false;
         self.pointer_dirty = false;
         self.input_rebuild = false;
+        self.reads_host_context = true;
+        self.reads_appearance = true;
+        self.reads_viewport = true;
+        self.reads_capsule = true;
         self.reveal_input = false;
         self.pending_inputs = None;
         // A reopened page starts unpressed, unfocused and unmeasured: the host's state for

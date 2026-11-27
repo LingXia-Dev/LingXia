@@ -500,10 +500,18 @@ impl ViewSession {
                 .viewport
                 .is_some_and(|viewport| viewport != (width, height, scale));
         let rebuild = rebuild || self.input_rebuild || self.reveal_input;
-        let mut native_input = !rebuild
-            && (self.input_dirty || self.pointer_dirty)
+        let native_relayout = !rebuild
+            && !self.reads_viewport
+            && self.lists.is_empty()
             && self.input_records.is_some()
-            && self.viewport == Some((width, height, scale));
+            && self.viewport.is_some_and(|(_, _, old_scale)| {
+                old_scale == scale && self.viewport != Some((width, height, scale))
+            });
+        let mut native_input = native_relayout
+            || (!rebuild
+                && (self.input_dirty || self.pointer_dirty)
+                && self.input_records.is_some()
+                && self.viewport == Some((width, height, scale)));
         let mut offsets = offsets.unwrap_or(&self.scroll_offsets).clone();
         // The host's offsets predate an anchor it has not shown a frame for: there the list is
         // where this session last put it.
@@ -1180,6 +1188,9 @@ impl ViewSession {
         })?;
         self.reads_host_context = reads & 1 != 0;
         self.reads_appearance = reads & 2 != 0;
+        let tracks_geometry = reads & 32 != 0;
+        self.reads_viewport = !tracks_geometry || (reads & 16 != 0);
+        self.reads_capsule = !tracks_geometry || (reads & 64 != 0);
         self.clock_step = match reads & 12 {
             0 => 0,
             4 => 1000,

@@ -11,6 +11,16 @@ impl ViewSession {
         self.reads_appearance
     }
 
+    /// Whether the View's last run depends on `env.viewport`, responsive breakpoints, or `vw`/`vh`.
+    pub fn reads_viewport(&self) -> bool {
+        self.reads_viewport
+    }
+
+    /// Whether the View's last run read `env.capsule`.
+    pub fn reads_capsule(&self) -> bool {
+        self.reads_capsule
+    }
+
     /// The finest `useNow` step the View's last run read, in ms; 0 when it read none.
     pub fn clock_step(&self) -> u64 {
         self.clock_step
