@@ -19,6 +19,8 @@ struct State {
     next: u64,
     /// Admitted and not yet started, oldest first, with the key each was admitted under.
     waiting: VecDeque<(u64, String)>,
+    /// Whether the back of `waiting` may still be joined; cleared once an intervening request is refused.
+    joinable: bool,
     /// Tickets dropped before their turn; the turn passes over them.
     abandoned: BTreeSet<u64>,
 }
@@ -51,17 +53,20 @@ impl Default for NavQueue {
 impl NavQueue {
     pub fn admit(self: &Arc<Self>, key: &str) -> Admission {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((id, last)) = state.waiting.back()
+        if state.joinable
+            && let Some((id, last)) = state.waiting.back()
             && last == key
         {
             return Admission::Join(*id);
         }
         if state.waiting.len() >= MAX_WAITING {
+            state.joinable = false;
             return Admission::Full;
         }
         let id = state.next;
         state.next += 1;
         state.waiting.push_back((id, key.to_string()));
+        state.joinable = true;
         Admission::Run(NavTicket {
             queue: self.clone(),
             id,
@@ -172,7 +177,11 @@ mod tests {
         let held: Vec<_> = (1..MAX_WAITING)
             .map(|n| run(&queue, &format!("push:{n}")))
             .collect();
+        let tail = format!("push:{}", MAX_WAITING - 1);
+        assert!(matches!(queue.admit(&tail), Admission::Join(_)));
         assert!(matches!(queue.admit("push:last"), Admission::Full));
+        // A refused operation between two identical keys breaks consecutive joining.
+        assert!(matches!(queue.admit(&tail), Admission::Full));
         drop(held);
         assert!(matches!(queue.admit("push:last"), Admission::Run(_)));
     }

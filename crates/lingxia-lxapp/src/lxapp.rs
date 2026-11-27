@@ -94,14 +94,14 @@ pub use display_language::{
     set_display_language_preference_in, subscribe_display_language_effective,
     subscribe_display_language_state,
 };
-pub use host_contrast::{
-    ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
-    set_host_contrast_preference,
-};
 pub use host_appearance::{
     HostAppearanceState, HostAppearanceUpdate, host_appearance_dark, host_appearance_state,
     host_appearance_update, initialize_host_appearance, observe_host_appearance,
     refresh_host_appearance_system, set_host_appearance_preference,
+};
+pub use host_contrast::{
+    ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
+    set_host_contrast_preference,
 };
 pub use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 pub use lingxia_surface::Role as SurfaceRole;
@@ -2373,9 +2373,7 @@ impl LxApp {
 
         // Close UI window
         if !skip_hide {
-            let _ = self
-                .runtime
-                .hide_lxapp(self.appid.clone(), self.session.id);
+            let _ = self.runtime.hide_lxapp(self.appid.clone(), self.session.id);
         }
 
         // Collect current pages
@@ -3181,7 +3179,7 @@ impl LxApp {
         if path_ref
             .components()
             .any(|component| matches!(component, std::path::Component::ParentDir))
-            || (!path_ref.is_absolute() && uri::has_invalid_segment(path))
+            || (!path_ref.is_absolute() && !path_ref.has_root() && uri::has_invalid_segment(path))
         {
             return Err(lingxia_error::Error::invalid_arg(
                 "directory traversal not allowed",
@@ -3189,7 +3187,7 @@ impl LxApp {
         }
 
         // 4. Handle Relative path: search in order user data -> user cache -> package
-        if !path_ref.is_absolute() && !path.contains(':') {
+        if !path_ref.is_absolute() && !path_ref.has_root() && !path.contains(':') {
             let rel = path.trim_start_matches('/');
 
             // In a simple logical resolve, we prioritize user data for relative paths
