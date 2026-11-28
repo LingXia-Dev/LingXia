@@ -1,4 +1,4 @@
-import { t, useChannel, useLocal, type ChannelEndpoint } from '@lingxia/view';
+import { t, useChannel, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Card, ErrorState, Page, Section } from '../../shared/ui';
 import type { TickerUpdate } from '../../shared/channel-types';
