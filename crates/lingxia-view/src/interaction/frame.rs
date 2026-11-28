@@ -195,11 +195,25 @@ impl PresentedFrame {
 
     /// The topmost `interestFor` trigger under a logical point, or the popover with id `hint`.
     pub fn interest_hit(&self, point: [f32; 2], hint: Option<&str>) -> Option<usize> {
+        // The hint's top layer may span the page; only its panel descendants count as the hint.
+        let hint_layer = hint.and_then(|id| {
+            self.nodes
+                .iter()
+                .find(|node| node.hint.as_ref().is_some_and(|(h, _)| h == id))
+                .map(|node| &*node.identity)
+        });
         self.reachable(point)
             .find(|(_, node)| {
-                (node.interest_for.is_some()
-                    || (hint.is_some() && node.element_id.as_deref() == hint))
-                    && contains(node, point, false)
+                let on_hint = match hint_layer {
+                    Some(layer) => {
+                        let own = &*node.identity;
+                        own.len() > layer.len()
+                            && own.starts_with(layer)
+                            && own.as_bytes()[layer.len()] == b'/'
+                    }
+                    None => hint.is_some() && node.element_id.as_deref() == hint,
+                };
+                (node.interest_for.is_some() || on_hint) && contains(node, point, false)
             })
             .map(|(index, _)| index)
     }
