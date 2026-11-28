@@ -197,6 +197,8 @@ pub struct EffectivePageChromeLayout {
     pub bottom_inset: f64,
     pub capsule_rect: Option<PageChromeRect>,
     pub capsule_inline_end_inset: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_class: Option<lingxia_surface::SizeClass>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -248,6 +250,10 @@ pub(crate) fn bootstrap_script(
       }});
       root.style.colorScheme = scheme;
       root.setAttribute('data-theme', scheme);
+      if (layout.sizeClass === 'compact' || layout.sizeClass === 'regular') {{
+        root.setAttribute('data-size-class', layout.sizeClass);
+        root.style.setProperty('--lx-size-class', layout.sizeClass);
+      }}
     }}
     window.__lingxiaPageChromeLayout = layout;
     window.dispatchEvent(new CustomEvent('lxpagechromechange', {{ detail: layout }}));
@@ -361,6 +367,13 @@ impl LxApp {
         let capsule_inline_end_inset = capsule_rect
             .map(|rect| rect.width + capsule_trailing_inset())
             .unwrap_or(0.0);
+        let size_class = Some(
+            crate::lxapp::surface::window_controller(
+                crate::lxapp::surface::PRIMARY_WINDOW,
+                &self.runtime,
+            )
+            .size_class(),
+        );
         {
             let mut state = self.state.lock().unwrap_or_else(|error| error.into_inner());
             if state.page_chrome_revision != revision {
@@ -374,6 +387,7 @@ impl LxApp {
                     bottom_inset,
                     capsule_rect,
                     capsule_inline_end_inset,
+                    size_class,
                 },
             );
         }
@@ -698,6 +712,7 @@ mod tests {
                 ..Default::default()
             }),
             capsule_inline_end_inset: 92.0,
+            size_class: Some(lingxia_surface::SizeClass::Compact),
         };
         let updated = EffectivePageChromeLayout {
             revision: 5,

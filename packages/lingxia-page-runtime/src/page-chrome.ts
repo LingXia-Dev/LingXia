@@ -19,6 +19,7 @@ export interface PageChromeLayoutSnapshot {
   readonly bottomInset: number;
   readonly capsuleRect: PageChromeRect | null;
   readonly capsuleInlineEndInset: number;
+  readonly sizeClass?: "compact" | "regular";
 }
 
 export interface LxPageChrome {
@@ -87,9 +88,10 @@ export function installPageChromeRuntime(): LxPageChrome | undefined {
   if (typeof window === "undefined") return undefined;
   if (window.lxPageChrome) return window.lxPageChrome;
 
+  let hostSizeClass: "compact" | "regular" | null = null;
   let currentSizeClass = resolveDomSizeClass(null, window.innerWidth);
   const syncSizeClass = () => {
-    const next = resolveDomSizeClass(currentSizeClass, window.innerWidth);
+    const next = hostSizeClass ?? resolveDomSizeClass(currentSizeClass, window.innerWidth);
     currentSizeClass = next;
     const root = document.documentElement;
     root?.setAttribute("data-size-class", next);
@@ -120,6 +122,10 @@ export function installPageChromeRuntime(): LxPageChrome | undefined {
         : null;
       layout = Object.freeze({ ...next, capsuleRect });
       projectPageChromeLayout(layout);
+      if (next.sizeClass === "compact" || next.sizeClass === "regular") {
+        hostSizeClass = next.sizeClass;
+        syncSizeClass();
+      }
       const root = document.documentElement;
       if (root) {
         root.style.colorScheme = scheme;
