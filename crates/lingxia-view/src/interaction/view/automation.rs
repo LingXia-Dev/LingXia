@@ -376,6 +376,9 @@ impl ViewInteraction {
                         {
                             Some(AccessibilityAction::Custom(*index))
                         }
+                        (crate::semantics::projection::Action::Click, "activate") => {
+                            Some(AccessibilityAction::Click)
+                        }
                         (crate::semantics::projection::Action::ScrollForward, "increment") => {
                             Some(AccessibilityAction::ScrollForward)
                         }
@@ -545,6 +548,14 @@ impl ViewInteraction {
                     && let Some(effects) = self.close_request()
                 {
                     return Ok(effects);
+                }
+                if key == super::Key::Space {
+                    return self.automation_act(
+                        selector,
+                        index,
+                        AutomationAct::Type(" ".to_string()),
+                        page,
+                    );
                 }
                 if key != super::Key::Activate {
                     return Err(format!(
