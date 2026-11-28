@@ -26,8 +26,8 @@ export const treeListRecipe = {
     inItem: 'grow basis-0 min-w-0 active:bg-text/7',
     described: 'py-1.5',
     guided: 'relative',
-    /** 20 px a level, to six levels; deeper rows stay at the sixth. */
-    level: { 1: 'ps-2', 2: 'ps-7', 3: 'ps-12', 4: 'ps-17', 5: 'ps-22', 6: 'ps-27' } satisfies Record<1 | 2 | 3 | 4 | 5 | 6, string>,
+    /** 22 px a level (chevron 16 px + gap 6 px), to six levels; deeper rows stay at the sixth. */
+    level: { 1: 'ps-2', 2: 'ps-7.5', 3: 'ps-13', 4: 'ps-18.5', 5: 'ps-24', 6: 'ps-29.5' } satisfies Record<1 | 2 | 3 | 4 | 5 | 6, string>,
   },
   chevron: {
     base: 'size-4 shrink-0 text-muted transition-transform duration-base ease-standard',
@@ -72,6 +72,6 @@ export const treeListRecipe = {
     base: 'absolute w-px bg-line',
     through: 'top-0 -bottom-0.5',
     last: 'top-0 bottom-0',
-    level: { 1: 'start-[calc(var(--spacing)*4-0.5px)]', 2: 'start-[calc(var(--spacing)*9-0.5px)]', 3: 'start-[calc(var(--spacing)*14-0.5px)]', 4: 'start-[calc(var(--spacing)*19-0.5px)]', 5: 'start-[calc(var(--spacing)*24-0.5px)]' } satisfies Record<1 | 2 | 3 | 4 | 5, string>,
+    level: { 1: 'start-[calc(var(--spacing)*4-0.5px)]', 2: 'start-[calc(var(--spacing)*9.5-0.5px)]', 3: 'start-[calc(var(--spacing)*15-0.5px)]', 4: 'start-[calc(var(--spacing)*20.5-0.5px)]', 5: 'start-[calc(var(--spacing)*26-0.5px)]' } satisfies Record<1 | 2 | 3 | 4 | 5, string>,
   },
 } as const;
