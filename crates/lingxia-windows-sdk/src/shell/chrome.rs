@@ -360,7 +360,7 @@ pub(super) fn attached_panel_handle_size() -> i32 {
 }
 
 pub(super) fn attached_main_min_width() -> i32 {
-    crate::dpi::px(320)
+    crate::dpi::px(lingxia_surface::Policy::default().main_min_width as i32)
 }
 
 pub(super) fn attached_main_min_height() -> i32 {

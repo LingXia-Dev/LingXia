@@ -68,7 +68,15 @@ struct RuntimeLxappAside {
 /// window-global slot plan decide which child is attached to the shared dock.
 static RUNTIME_LXAPP_ASIDES: LazyLock<Mutex<HashMap<String, RuntimeLxappAside>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
-static LAST_LAYOUT_PLAN: Mutex<Option<LayoutPresentationPlan>> = Mutex::new(None);
+#[derive(Default)]
+struct LayoutPlanQueue {
+    last: Option<LayoutPresentationPlan>,
+    applying: bool,
+    pending: Option<LayoutPresentationPlan>,
+}
+
+static LAYOUT_PLAN_QUEUE: LazyLock<Mutex<LayoutPlanQueue>> =
+    LazyLock::new(|| Mutex::new(LayoutPlanQueue::default()));
 
 pub type LayoutPlanHandler = Arc<dyn Fn(&LayoutPresentationPlan) + Send + Sync>;
 static LAYOUT_PLAN_HANDLER: Mutex<Option<LayoutPlanHandler>> = Mutex::new(None);
@@ -301,9 +309,9 @@ fn show_webview_handler_for_mode(
         LxAppOpenMode::Panel => {
             if sync_runtime_lxapp_asides_from_last_plan(panel_id) {
                 Ok(())
-            } else if LAST_LAYOUT_PLAN
+            } else if LAYOUT_PLAN_QUEUE
                 .lock()
-                .map(|plan| plan.is_some())
+                .map(|queue| queue.last.is_some())
                 .unwrap_or(false)
             {
                 // The adaptive host publishes the graph immediately after the
@@ -364,7 +372,10 @@ fn remember_runtime_lxapp_aside(panel_id: &str, webtag: WebTag, title: String) {
 }
 
 fn sync_runtime_lxapp_asides_from_last_plan(panel_id: &str) -> bool {
-    let plan = LAST_LAYOUT_PLAN.lock().ok().and_then(|plan| plan.clone());
+    let plan = LAYOUT_PLAN_QUEUE
+        .lock()
+        .ok()
+        .and_then(|queue| queue.last.clone());
     plan.as_ref().is_some_and(|plan| {
         plan.aside_slots.iter().any(|slot| {
             slot.kind == lingxia_surface::SlotKind::Panel
@@ -1510,17 +1521,57 @@ pub(super) fn present_layout(
     plan: &LayoutPresentationPlan,
     _product_name: &str,
 ) -> Result<(), Error> {
-    if let Ok(mut last) = LAST_LAYOUT_PLAN.lock() {
+    {
+        let mut queue = LAYOUT_PLAN_QUEUE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         // A commit from another thread that lost the race to a newer one
         // must not put the newer state back.
-        if last
+        if queue
+            .last
             .as_ref()
             .is_some_and(|last| !plan.supersedes(last.sequence))
         {
             return Ok(());
         }
-        *last = Some(plan.clone());
+        queue.last = Some(plan.clone());
+        if queue.applying {
+            // Re-entrant commit during an active pass: defer until the current
+            // pass finishes so the newest plan always applies last.
+            queue.pending = Some(plan.clone());
+            return Ok(());
+        }
+        queue.applying = true;
     }
+
+    struct ApplyingGuard;
+    impl Drop for ApplyingGuard {
+        fn drop(&mut self) {
+            let mut queue = LAYOUT_PLAN_QUEUE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            queue.applying = false;
+        }
+    }
+    let _guard = ApplyingGuard;
+
+    let mut current = plan.clone();
+    loop {
+        apply_layout_plan(&current)?;
+        let next = {
+            let mut queue = LAYOUT_PLAN_QUEUE
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            queue.pending.take()
+        };
+        match next {
+            Some(next_plan) => current = next_plan,
+            None => return Ok(()),
+        }
+    }
+}
+
+fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
     let known = SURFACES
         .lock()
         .ok()
