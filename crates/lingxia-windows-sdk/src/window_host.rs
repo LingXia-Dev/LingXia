@@ -2624,14 +2624,20 @@ fn overlay_reference_rect_for_host(host: HWND) -> Option<RECT> {
     let client = {
         let mut client = client;
         let mut host_client = RECT::default();
-        if unsafe { WindowsAndMessaging::GetClientRect(host, &mut host_client) }.is_ok()
-            && let Some(tabbar) =
-                crate::shell::bottom_tabbar_rect(host_client, &current_window_layout(&host_key))
-        {
-            // Floating surfaces are presented above shell chrome. An opaque
-            // bottom tab bar shortens the main content rect, but must not
-            // shorten a bottom sheet or the bar remains exposed below it.
-            client.bottom = client.bottom.max(tabbar.bottom);
+        if unsafe { WindowsAndMessaging::GetClientRect(host, &mut host_client) }.is_ok() {
+            let layout = current_window_layout(&host_key);
+            if let Some(navbar) = crate::shell::top_navbar_rect(host_client, &layout) {
+                // Floating surfaces (drawers, sheets, popovers) sit above the
+                // page's navigation bar while staying clear of the status bar /
+                // window caption strip above it.
+                client.top = client.top.min(navbar.top);
+            }
+            if let Some(tabbar) = crate::shell::bottom_tabbar_rect(host_client, &layout) {
+                // Floating surfaces are presented above shell chrome. An opaque
+                // bottom tab bar shortens the main content rect, but must not
+                // shorten a bottom sheet or the bar remains exposed below it.
+                client.bottom = client.bottom.max(tabbar.bottom);
+            }
         }
         client
     };
