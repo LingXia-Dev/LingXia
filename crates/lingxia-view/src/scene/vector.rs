@@ -927,13 +927,17 @@ mod tests {
             assert_eq!(outline.contains((x, 12.0).into()), painted);
         }
         assert_eq!(
-            Vector::parse(&crate::test_value(&source(json!([4, 2, 1])))).unwrap().shapes,
+            Vector::parse(&crate::test_value(&source(json!([4, 2, 1]))))
+                .unwrap()
+                .shapes,
             Vector::parse(&crate::test_value(&source(json!([4, 2, 1, 4, 2, 1]))))
                 .unwrap()
                 .shapes
         );
         assert!(
-            Vector::parse(&crate::test_value(&source(json!([])))).unwrap().shapes[0]
+            Vector::parse(&crate::test_value(&source(json!([]))))
+                .unwrap()
+                .shapes[0]
                 .0
                 .contains((5.0, 12.0).into())
         );
@@ -980,14 +984,10 @@ mod tests {
     #[test]
     fn rejects_invalid_or_unbounded_geometry_before_drawing() {
         let long = |segments: usize| format!("M0 0{}", "h1".repeat(segments - 1));
-        assert!(
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1024)}]}))
-                .is_ok()
-        );
-        let error =
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1025)}]}))
-                .err()
-                .unwrap();
+        assert!(Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1024)}]})).is_ok());
+        let error = Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1025)}]}))
+            .err()
+            .unwrap();
         assert_eq!(
             error,
             "UI_VECTOR: a path has 1025 segments; the limit is 1024 per path: split it into several paths"
@@ -1003,8 +1003,7 @@ mod tests {
             "M0 0<script>",
         ] {
             assert!(
-                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":d}]}))
-                    .is_err(),
+                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":d}]})).is_err(),
                 "{d}"
             );
         }
@@ -1012,15 +1011,10 @@ mod tests {
             json!({"d":"M0 0h2","strokeWidth":-1}),
             json!({"d":"M0 0h2","fill":"red"}),
         ] {
-            assert!(
-                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[extra]})).is_err()
-            );
+            assert!(Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[extra]})).is_err());
         }
         for view_box in [[0, 0, 0, 24], [0, 0, -1, 24], [0, 0, 20000, 24]] {
-            assert!(
-                Vector::parse(&json!({"viewBox":view_box,"paths":[{"d":"M0 0h2"}]}))
-                    .is_err()
-            );
+            assert!(Vector::parse(&json!({"viewBox":view_box,"paths":[{"d":"M0 0h2"}]})).is_err());
         }
     }
 

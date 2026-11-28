@@ -736,8 +736,7 @@ impl ViewInteraction {
                     if request > seen {
                         self.focus_requests
                             .insert(snapshot.identity.to_string(), request);
-                        let eligible =
-                            frame::focusable(snapshot) || snapshot.tab_index == Some(-1);
+                        let eligible = frame::focusable(snapshot) || snapshot.tab_index == Some(-1);
                         if !eligible {
                             #[cfg(feature = "dev")]
                             log::warn!(

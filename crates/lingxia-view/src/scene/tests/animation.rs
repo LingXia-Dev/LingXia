@@ -376,9 +376,9 @@ fn a_morphing_vector_paints_the_sampled_geometry_with_its_own_fill() {
     .unwrap();
     let display = page.layout(40, 40, 1.0).unwrap();
     let index = display.nodes.iter().position(|n| n.test_id == "v").unwrap();
-    let moved = crate::scene::vector::Vector::parse(
-        &crate::test_value(r##"{"viewBox":[0,0,40,40],"paths":[{"d":"M20 0H40V40H20Z","fill":"#ff0000"}]}"##),
-    )
+    let moved = crate::scene::vector::Vector::parse(&crate::test_value(
+        r##"{"viewBox":[0,0,40,40],"paths":[{"d":"M20 0H40V40H20Z","fill":"#ff0000"}]}"##,
+    ))
     .unwrap()
     .values(|_| None)
     .into();

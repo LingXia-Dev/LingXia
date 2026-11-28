@@ -114,7 +114,11 @@ fn a_control_hears_focus_and_blur_with_whether_focus_shows() {
         node(&frame, "off").identity.clone(),
     );
     assert!(node(&frame, "save").on_focus.iter().all(Option::is_some));
-    assert_eq!(node(&frame, "off").on_focus, [None; 2], "a disabled control takes no focus");
+    assert_eq!(
+        node(&frame, "off").on_focus,
+        [None; 2],
+        "a disabled control takes no focus"
+    );
     let log = |page: &mut ViewSession| {
         node(&page.layout(300, 400, 1.0).unwrap(), "log")
             .text

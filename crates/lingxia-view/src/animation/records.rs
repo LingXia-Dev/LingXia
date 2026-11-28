@@ -36,11 +36,7 @@ impl Inventory {
 
     /// Reconcile a fully measured View candidate, never an intermediate list window.
     pub(crate) fn reconcile(&self, records: &[Record]) -> Result<Self, String> {
-        if self.0.is_empty()
-            && !records
-                .iter()
-                .any(|record| record.has(field::ANIMATION))
-        {
+        if self.0.is_empty() && !records.iter().any(|record| record.has(field::ANIMATION)) {
             return Ok(Self::default());
         }
         let ids = identities(records);
@@ -145,20 +141,34 @@ mod tests {
         ))
         .unwrap();
         let mut records = vec![
-            record(6, None, "", vec![(crate::protocol::field::LIST_ITEM_KEYS, serde_json::json!(["outer"]))]),
+            record(
+                6,
+                None,
+                "",
+                vec![(
+                    crate::protocol::field::LIST_ITEM_KEYS,
+                    serde_json::json!(["outer"]),
+                )],
+            ),
             record(0, Some(0), "key:\"outer\"", vec![]),
             record(
                 6,
                 Some(1),
                 "",
-                vec![(crate::protocol::field::LIST_ITEM_KEYS, serde_json::json!(["inner"]))],
+                vec![(
+                    crate::protocol::field::LIST_ITEM_KEYS,
+                    serde_json::json!(["inner"]),
+                )],
             ),
             record(0, Some(2), "key:\"inner\"", vec![]),
             record(
                 0,
                 Some(3),
                 "chart",
-                vec![(crate::protocol::field::ANIMATION, fixture["chart-in"].clone())],
+                vec![(
+                    crate::protocol::field::ANIMATION,
+                    fixture["chart-in"].clone(),
+                )],
             ),
         ];
         let original = Inventory::default().reconcile(&records).unwrap();

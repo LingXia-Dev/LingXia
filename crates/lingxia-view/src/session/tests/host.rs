@@ -865,7 +865,14 @@ fn a_resize_storm_keeps_a_slow_page_and_lands_on_the_final_size() {
     host.set_visible(true);
     platform.settle(&[&host]);
     assert_eq!(last(&host), ["n 0"], "a slow first frame is kept");
-    let at_rest = *host.adapter().log.lock().unwrap().presented_sizes.last().unwrap();
+    let at_rest = *host
+        .adapter()
+        .log
+        .lock()
+        .unwrap()
+        .presented_sizes
+        .last()
+        .unwrap();
     let accepted = host.adapter().log.lock().unwrap().accepted.len();
     for width in 201..=210 {
         resize(&host, width);
@@ -1451,7 +1458,11 @@ fn a_hidden_page_catches_up_when_its_environment_changes_without_a_new_target() 
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.insets = crate::protocol::env::Edges { bottom: 40.0, ..Default::default() };
+        .value
+        .insets = crate::protocol::env::Edges {
+        bottom: 40.0,
+        ..Default::default()
+    };
     assert!(!hidden.frame_is_current());
     hidden.request_frame();
     platform.settle(&[&hidden]);
@@ -1476,7 +1487,9 @@ fn a_parked_page_renders_nothing_after_it_left() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render({env}){return h('text',{'data-testid':'t'},`page ${env.appearance}`)}"),
+        &source(
+            "function render({env}){return h('text',{'data-testid':'t'},`page ${env.appearance}`)}",
+        ),
         false,
     );
     host.set_visible(true);
@@ -1493,7 +1506,8 @@ fn a_parked_page_renders_nothing_after_it_left() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.appearance = crate::protocol::env::Appearance::Dark;
+        .value
+        .appearance = crate::protocol::env::Appearance::Dark;
     host.surface_changed();
     host.request_frame();
     platform.settle(&[&host]);
@@ -1528,7 +1542,8 @@ fn a_click_that_changes_the_look_logs_one_input_line() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.appearance = crate::protocol::env::Appearance::Dark;
+        .value
+        .appearance = crate::protocol::env::Appearance::Dark;
     host.surface_changed();
     platform.settle(&[&host]);
     // An image load lands afterwards: its callback is not an input and logs nothing.
@@ -2544,7 +2559,8 @@ fn a_reduced_motion_change_while_hidden_catches_up_once_and_stays_silent() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.reduced_motion = Some(true);
+        .value
+        .reduced_motion = Some(true);
     host.redraw();
     platform.settle(&[&host]);
     assert_eq!(presents(&host), hidden + 1, "one catch-up frame");
@@ -2725,7 +2741,8 @@ fn a_cover_stays_until_a_frame_in_the_new_scheme() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.appearance = crate::protocol::env::Appearance::Dark;
+        .value
+        .appearance = crate::protocol::env::Appearance::Dark;
     platform.settle(&[&host]);
     assert!(
         uncovered(&host).is_empty(),
@@ -3207,20 +3224,38 @@ fn a_page_that_never_presents_is_revealed_held_by_the_watchdog() {
 fn the_automation_frame_reports_the_page_clear_of_bars_and_its_canvas() {
     let worker = ViewWorker::spawn("test-automation-content").unwrap();
     let platform = Platform::new(&[&worker]);
-    let host = platform.host(&worker, &source("function render(){return h('text',null,'Hi')}"), false);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',null,'Hi')}"),
+        false,
+    );
     let (width, height, scale) = {
         let mut environment = host.adapter().environment.lock().unwrap();
         let environment = environment.as_mut().unwrap();
-        environment.value.insets = crate::protocol::env::Edges { top: 50.0, bottom: 40.0, left: 0.0, right: 10.0 };
-        (environment.width, environment.height, f64::from(environment.scale))
+        environment.value.insets = crate::protocol::env::Edges {
+            top: 50.0,
+            bottom: 40.0,
+            left: 0.0,
+            right: 10.0,
+        };
+        (
+            environment.width,
+            environment.height,
+            f64::from(environment.scale),
+        )
     };
     host.set_visible(true);
     platform.settle(&[&host]);
-    let frame = host.automation_request(&serde_json::json!({"op": "frame"})).unwrap();
+    let frame = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap();
     let content = &frame["content"];
     let near = |key: &str, want: f64| {
         let got = content["area"][key].as_f64().unwrap();
-        assert!((got - want).abs() < 1e-3, "{key}: {got} != {want} in {content}");
+        assert!(
+            (got - want).abs() < 1e-3,
+            "{key}: {got} != {want} in {content}"
+        );
     };
     near("left", 0.0);
     near("top", 50.0);
@@ -3425,7 +3460,8 @@ fn fill_and_pick(dev: bool, swap: bool, logic: bool) {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.reduced_motion = Some(true);
+        .value
+        .reduced_motion = Some(true);
     host.set_visible(true);
     if logic {
         let connection = ConnectionTicket::new(1);
@@ -5644,7 +5680,8 @@ fn an_off_screen_list_row_is_found_revealed_and_clicked_by_test_id() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.reduced_motion = Some(true);
+        .value
+        .reduced_motion = Some(true);
     host.set_visible(true);
     platform.settle(&[&host]);
     let act = |css: &str, action: serde_json::Value| {
@@ -5807,7 +5844,8 @@ fn a_pushed_pack_follows_increased_contrast_when_it_changes() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.high_contrast = Some(true);
+        .value
+        .high_contrast = Some(true);
     // What the Apple adapter does for a changed fact that is not a resize.
     host.request_frame();
     platform.settle(&[&host]);
@@ -5836,7 +5874,8 @@ fn a_list_row_below_the_fold_is_revealed_through_the_page_scroll_and_clicked() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.reduced_motion = Some(true);
+        .value
+        .reduced_motion = Some(true);
     host.set_visible(true);
     platform.settle(&[&host]);
     let act = |css: &str, action: serde_json::Value| {
@@ -6139,7 +6178,8 @@ fn close_request_case(reduced: bool, blur: bool) {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.reduced_motion = Some(reduced);
+        .value
+        .reduced_motion = Some(reduced);
     host.set_visible(true);
     platform.settle(&[&host]);
     let count = |css: &str| {
@@ -6292,7 +6332,8 @@ fn a_select_sheet_is_drivable_and_a_choice_made_elsewhere_closes_it() {
         .unwrap()
         .as_mut()
         .unwrap()
-        .value.reduced_motion = Some(true);
+        .value
+        .reduced_motion = Some(true);
     host.set_visible(true);
     platform.settle(&[&host]);
     let count = |css: &str| {
@@ -8428,7 +8469,10 @@ fn a_held_catch_up_frame_runs_on_the_clock_a_later_park_moved() {
         .as_mut()
         .unwrap()
         .value
-        .insets = crate::protocol::env::Edges { bottom: 40.0, ..Default::default() };
+        .insets = crate::protocol::env::Edges {
+        bottom: 40.0,
+        ..Default::default()
+    };
     spinner.request_frame();
     *spinner.adapter().clock.lock().unwrap() += Duration::from_millis(50);
     // The window stopping parks the timeline, as shown work, ahead of the catch-up frame.
@@ -8438,7 +8482,8 @@ fn a_held_catch_up_frame_runs_on_the_clock_a_later_park_moved() {
     platform.settle(&[&spinner, &incoming]);
     let log = spinner.adapter().log.lock().unwrap();
     assert!(
-        log.recovery.iter().all(Option::is_none) && log.warnings.iter().all(|w| !w.contains("UI_ANIMATION")),
+        log.recovery.iter().all(Option::is_none)
+            && log.warnings.iter().all(|w| !w.contains("UI_ANIMATION")),
         "{:?} {:?}",
         log.recovery,
         log.warnings

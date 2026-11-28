@@ -359,10 +359,7 @@ mod tests {
         ] {
             let mut payload = original.clone();
             *payload.pointer_mut(path).unwrap() = value;
-            assert!(
-                decode_definition(&payload).is_err(),
-                "{path}: {payload}"
-            );
+            assert!(decode_definition(&payload).is_err(), "{path}: {payload}");
         }
         let mut empty = original.clone();
         empty["opacity"] = Value::Null;

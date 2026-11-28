@@ -173,8 +173,9 @@ pub(crate) fn resolve(
         if !value.is_object() {
             return Ok(None);
         }
-        return Ok(transition(value, scales)?
-            .map(|resolved| (resolved, Step::Transition(value.clone()))));
+        return Ok(
+            transition(value, scales)?.map(|resolved| (resolved, Step::Transition(value.clone())))
+        );
     }
     let Some(step) = value.as_array() else {
         return Ok(None);

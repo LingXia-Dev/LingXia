@@ -18,7 +18,13 @@ fn runs_hash(runs: &[(std::ops::Range<usize>, &TextStyle)]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for (range, run) in runs {
         (range.start, range.end).hash(&mut hasher);
-        (run.size.to_bits(), run.weight.to_bits(), run.italic, run.dir_auto).hash(&mut hasher);
+        (
+            run.size.to_bits(),
+            run.weight.to_bits(),
+            run.italic,
+            run.dir_auto,
+        )
+            .hash(&mut hasher);
         run.max_text_scale.map(f32::to_bits).hash(&mut hasher);
         (&run.family, run.letter_spacing.to_bits(), &run.features).hash(&mut hasher);
     }

@@ -3,7 +3,22 @@ use serde_json::json;
 
 fn list(source: Value, count: usize) -> Vec<Value> {
     json!([
-        6, -1, "", "", "", 5, 11, "root", 12, count, 13, 0, 14, 0, field::LIST_ITEM_KEYS, source
+        6,
+        -1,
+        "",
+        "",
+        "",
+        5,
+        11,
+        "root",
+        12,
+        count,
+        13,
+        0,
+        14,
+        0,
+        field::LIST_ITEM_KEYS,
+        source
     ])
     .as_array()
     .unwrap()
@@ -34,7 +49,14 @@ fn item_keys_validate_complete_roster_and_realized_row_identity() {
     ] {
         assert!(decode(&list(source, count)).is_err());
     }
-    assert!(decode(json!([0, -1, "", "", "", 1, field::LIST_ITEM_KEYS, []]).as_array().unwrap()).is_err());
+    assert!(
+        decode(
+            json!([0, -1, "", "", "", 1, field::LIST_ITEM_KEYS, []])
+                .as_array()
+                .unwrap()
+        )
+        .is_err()
+    );
 }
 
 #[test]

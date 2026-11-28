@@ -614,7 +614,11 @@ impl DisplayList {
             text.content[3],
         ];
         let cursor = |byte| {
-            Cursor::from_byte_index(&*text.layout, text.to_shaped_byte(byte), Affinity::Downstream)
+            Cursor::from_byte_index(
+                &*text.layout,
+                text.to_shaped_byte(byte),
+                Affinity::Downstream,
+            )
         };
         let (anchor, focus) = (cursor(selection.anchor), cursor(selection.focus));
         let bounds = |rect: parley::BoundingBox| {

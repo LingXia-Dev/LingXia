@@ -414,7 +414,9 @@ fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped(
     let page = |action: &str| {
         super::source(&format!(
             "function render({{actions}}){{const go=actions.{action};return h('button',{{onClick(){{go()}}}},'{action}')}}"
-        )) + &format!("\nenableHotSwap();\nglobalThis.__lingxiaActionCatalog={{__names:['{action}'],__modes:{{{action}:'call'}}}};")
+        )) + &format!(
+            "\nenableHotSwap();\nglobalThis.__lingxiaActionCatalog={{__names:['{action}'],__modes:{{{action}:'call'}}}};"
+        )
     };
     let snapshot = json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}});
     let mut app = crate::ViewApp::new(4).unwrap();
@@ -425,11 +427,28 @@ fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped(
         session.begin_bridge().unwrap();
         session.write_state(super::state_write(&snapshot)).unwrap();
     }
-    assert_eq!(app.page(home).unwrap().layout(200, 200, 1.0).unwrap().nodes[0].text, "greet");
-    app.page(other).unwrap().swap_module(&page("toggle")).unwrap();
+    assert_eq!(
+        app.page(home).unwrap().layout(200, 200, 1.0).unwrap().nodes[0].text,
+        "greet"
+    );
+    app.page(other)
+        .unwrap()
+        .swap_module(&page("toggle"))
+        .unwrap();
     app.page(other).unwrap().begin_bridge().unwrap();
-    app.page(other).unwrap().write_state(super::state_write(&snapshot)).unwrap();
-    assert_eq!(app.page(other).unwrap().layout(200, 200, 1.0).unwrap().nodes[0].text, "toggle");
+    app.page(other)
+        .unwrap()
+        .write_state(super::state_write(&snapshot))
+        .unwrap();
+    assert_eq!(
+        app.page(other)
+            .unwrap()
+            .layout(200, 200, 1.0)
+            .unwrap()
+            .nodes[0]
+            .text,
+        "toggle"
+    );
     // The page that was neither swapped nor bridged again still finds its own action.
     let home = app.page(home).unwrap();
     home.begin_bridge().unwrap();

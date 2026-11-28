@@ -191,7 +191,8 @@ impl Plan {
         steps: Vec<Step>,
         mut extents: Vec<Extent>,
     ) -> Result<Self, String> {
-        let working_bytes = Self::validate_bounded(width, height, draw_count, &steps, &mut extents)?;
+        let working_bytes =
+            Self::validate_bounded(width, height, draw_count, &steps, &mut extents)?;
         Ok(Self {
             steps,
             extents,

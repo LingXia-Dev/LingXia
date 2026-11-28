@@ -131,7 +131,9 @@ enum Update {
         capsule: Option<Capsule>,
     },
     #[serde(rename = "textScaleLimit")]
-    TextScaleLimit { max: f32 },
+    TextScaleLimit {
+        max: f32,
+    },
     Contrast {
         revision: u64,
         more: bool,
@@ -558,7 +560,10 @@ mod tests {
         assert!(applied(&host).is_none());
         let rect = json!({"x": 280.0, "y": 50.0, "width": 87.0, "height": 32.0});
         assert!(host.update(&chrome(1, rect.clone())).unwrap());
-        assert_eq!(applied(&host), serde_json::from_value(rect.clone()).unwrap());
+        assert_eq!(
+            applied(&host),
+            serde_json::from_value(rect.clone()).unwrap()
+        );
         assert!(!host.update(&chrome(2, rect.clone())).unwrap(), "unchanged");
         assert!(!host.update(&chrome(1, json!(null))).unwrap(), "older");
         assert!(host.update(&chrome(3, json!(null))).unwrap());
@@ -715,10 +720,15 @@ mod tests {
         host.apply(&mut base);
         host.apply(&mut high);
         assert_ne!(base.palette, high.palette);
-        let mut env =
-            env_with(json!({"appearance": "light", "palette": {"revision": 9, "colors": ["#000000"]}}));
+        let mut env = env_with(
+            json!({"appearance": "light", "palette": {"revision": 9, "colors": ["#000000"]}}),
+        );
         host.apply(&mut env);
-        assert_eq!(env.palette.unwrap()["revision"], 9, "the platform's palette wins");
+        assert_eq!(
+            env.palette.unwrap()["revision"],
+            9,
+            "the platform's palette wins"
+        );
     }
 
     #[test]
@@ -754,12 +764,21 @@ mod tests {
             host.apply(&mut env);
             env
         };
-        assert!(!host.update(&contrast(1, false)).unwrap(), "auto redraws nothing");
+        assert!(
+            !host.update(&contrast(1, false)).unwrap(),
+            "auto redraws nothing"
+        );
         assert!(host.update(&contrast(2, true)).unwrap());
         let env = applied(&host);
         assert_eq!(env.high_contrast, Some(true));
-        assert!(env.palette.is_none(), "the measured palette was for standard contrast");
-        assert!(!host.update(&contrast(1, false)).unwrap(), "an older revision is dropped");
+        assert!(
+            env.palette.is_none(),
+            "the measured palette was for standard contrast"
+        );
+        assert!(
+            !host.update(&contrast(1, false)).unwrap(),
+            "an older revision is dropped"
+        );
         assert_eq!(applied(&host).high_contrast, Some(true));
         assert!(host.update(&contrast(3, false)).unwrap());
         assert_eq!(applied(&host).high_contrast, Some(false));
@@ -819,7 +838,10 @@ mod tests {
             !host.update(&region(1, "Europe/Berlin", "h23", 1)).unwrap(),
             "stale revision is dropped"
         );
-        assert!(host.update(&region(3, "America/New_York", "h12", 7)).unwrap());
+        assert!(
+            host.update(&region(3, "America/New_York", "h12", 7))
+                .unwrap()
+        );
         let mut env = env_with(json!({"timeZone": "UTC", "hourCycle": "h23", "firstWeekday": 1}));
         host.apply(&mut env);
         assert_eq!(env.time_zone.as_deref(), Some("America/New_York"));

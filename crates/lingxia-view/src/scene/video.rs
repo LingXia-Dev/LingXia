@@ -313,7 +313,6 @@ impl Orientation {
             _ => None,
         }
     }
-
 }
 
 /// What the full-screen layer asks of the window.

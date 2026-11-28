@@ -1113,7 +1113,10 @@ mod tests {
             r#"{"properties":["bg"],"durationMs":10001,"delayMs":0,"easing":"linear"}"#,
             r#"{"properties":["bg"],"durationMs":200,"delayMs":0,"easing":"bounce"}"#,
         ] {
-            assert!(TransitionDef::decode(&crate::test_value(broken)).is_err(), "{broken}");
+            assert!(
+                TransitionDef::decode(&crate::test_value(broken)).is_err(),
+                "{broken}"
+            );
         }
     }
 
@@ -1142,9 +1145,9 @@ mod tests {
 
     #[test]
     fn interruption_continues_from_the_sampled_value_and_removal_cancels() {
-        let def = TransitionDef::decode(
-            &crate::test_value(r#"{"properties":["opacity"],"durationMs":200,"delayMs":0,"easing":"linear"}"#),
-        )
+        let def = TransitionDef::decode(&crate::test_value(
+            r#"{"properties":["opacity"],"durationMs":200,"delayMs":0,"easing":"linear"}"#,
+        ))
         .unwrap();
         let input = |o: f64| [("a".to_owned(), def, style(o))];
         let first = Transitions::default()
@@ -1213,9 +1216,9 @@ mod tests {
 
     #[test]
     fn paths_morph_between_sources_of_the_same_commands_and_jump_otherwise() {
-        let def = TransitionDef::decode(
-            &crate::test_value(r#"{"properties":["d"],"durationMs":200,"delayMs":0,"easing":"linear"}"#),
-        )
+        let def = TransitionDef::decode(&crate::test_value(
+            r#"{"properties":["d"],"durationMs":200,"delayMs":0,"easing":"linear"}"#,
+        ))
         .unwrap();
         let geometry = |paths: &str| {
             crate::scene::vector::Vector::parse(&crate::test_value(&format!(
@@ -1274,9 +1277,9 @@ mod tests {
 
     #[test]
     fn a_path_dash_offset_and_width_move_with_the_vector_transition() {
-        let def = TransitionDef::decode(
-            &crate::test_value(r#"{"properties":["d"],"durationMs":200,"delayMs":0,"easing":"linear"}"#),
-        )
+        let def = TransitionDef::decode(&crate::test_value(
+            r#"{"properties":["d"],"durationMs":200,"delayMs":0,"easing":"linear"}"#,
+        ))
         .unwrap();
         let stroke = |offset: f64,
                       width: f64|
@@ -1310,9 +1313,9 @@ mod tests {
 
     #[test]
     fn a_spring_retarget_keeps_position_and_velocity() {
-        let def = TransitionDef::decode(
-            &crate::test_value(r#"{"properties":["transform"],"durationMs":300,"delayMs":0,"easing":{"spring":0.2}}"#),
-        )
+        let def = TransitionDef::decode(&crate::test_value(
+            r#"{"properties":["transform"],"durationMs":300,"delayMs":0,"easing":{"spring":0.2}}"#,
+        ))
         .unwrap();
         let moved = |y: f64| {
             let mut style = style(1.0);
@@ -1350,9 +1353,9 @@ mod tests {
             .unwrap();
         assert!(settled < 2000, "{settled}");
         assert!(
-            TransitionDef::decode(
-                &crate::test_value(r#"{"properties":["opacity"],"durationMs":300,"delayMs":0,"easing":{"spring":1.5}}"#)
-            )
+            TransitionDef::decode(&crate::test_value(
+                r#"{"properties":["opacity"],"durationMs":300,"delayMs":0,"easing":{"spring":1.5}}"#
+            ))
             .is_err()
         );
     }

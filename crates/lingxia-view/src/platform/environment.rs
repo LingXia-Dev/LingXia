@@ -177,10 +177,7 @@ pub fn obscured(env: &env::Environment) -> [[f32; 4]; 2] {
             insets.left as f32,
         ]
     };
-    [
-        edges(env.insets),
-        edges(env.safe_area.unwrap_or_default()),
-    ]
+    [edges(env.insets), edges(env.safe_area.unwrap_or_default())]
 }
 
 /// A well-formed environment with `fields` over a plain light phone's.
@@ -240,7 +237,10 @@ mod tests {
     #[test]
     fn the_increased_contrast_switch_reaches_the_environment() {
         let mut facts = phone();
-        assert_eq!(facts.environment().unwrap().value.high_contrast, Some(false));
+        assert_eq!(
+            facts.environment().unwrap().value.high_contrast,
+            Some(false)
+        );
         facts.high_contrast = true;
         assert_eq!(facts.environment().unwrap().value.high_contrast, Some(true));
     }
@@ -266,16 +266,25 @@ mod tests {
     fn either_motion_signal_reduces_motion_and_a_fine_pointer_is_reported() {
         let mut facts = phone();
         facts.reduce_motion = true;
-        assert_eq!(facts.environment().unwrap().value.reduced_motion, Some(true));
+        assert_eq!(
+            facts.environment().unwrap().value.reduced_motion,
+            Some(true)
+        );
         facts.reduce_motion = false;
         facts.animation_scale = 0.0;
-        assert_eq!(facts.environment().unwrap().value.reduced_motion, Some(true));
+        assert_eq!(
+            facts.environment().unwrap().value.reduced_motion,
+            Some(true)
+        );
         facts.animation_scale = f32::NAN;
         let env = facts.environment().unwrap();
         assert_eq!(env.value.reduced_motion, Some(false));
         assert_eq!(env.value.animator_duration_scale, Some(1.0));
         facts.fine_pointer = true;
-        assert_eq!(facts.environment().unwrap().value.pointer, env::Pointer::Fine);
+        assert_eq!(
+            facts.environment().unwrap().value.pointer,
+            env::Pointer::Fine
+        );
     }
 
     #[test]

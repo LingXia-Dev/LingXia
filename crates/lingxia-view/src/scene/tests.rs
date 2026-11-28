@@ -1,5 +1,5 @@
-use crate::scene::test_prelude::*;
 use crate::protocol::field;
+use crate::scene::test_prelude::*;
 
 #[test]
 fn bar_paths_stay_inside_short_narrow_and_zero_bounds() {

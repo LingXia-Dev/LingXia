@@ -241,10 +241,7 @@ fn validate_record_animations(
     records: &[crate::protocol::Record],
     frame: Option<&crate::animation::Prepared>,
 ) -> Result<(), String> {
-    if !records
-        .iter()
-        .any(|record| record.has(field::ANIMATION))
-    {
+    if !records.iter().any(|record| record.has(field::ANIMATION)) {
         return Ok(());
     }
     let frame = frame.ok_or("UI_ANIMATION: page requires animation presentation scheduling")?;

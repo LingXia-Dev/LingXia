@@ -1208,8 +1208,12 @@ impl RetainedLayout {
                         range,
                         color,
                     } => {
-                        let (mut left, mut right, mut top, mut bottom) =
-                            (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+                        let (mut left, mut right, mut top, mut bottom) = (
+                            f32::INFINITY,
+                            f32::NEG_INFINITY,
+                            f32::INFINITY,
+                            f32::NEG_INFINITY,
+                        );
                         for &[x, y] in points {
                             let sx = x - translation[0];
                             let sy = y - translation[1];
@@ -1244,8 +1248,12 @@ impl RetainedLayout {
                         points,
                         width,
                     } => {
-                        let (mut left, mut right, mut top, mut bottom) =
-                            (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+                        let (mut left, mut right, mut top, mut bottom) = (
+                            f32::INFINITY,
+                            f32::NEG_INFINITY,
+                            f32::INFINITY,
+                            f32::NEG_INFINITY,
+                        );
                         for &[x, y] in points {
                             let sx = x - translation[0];
                             let sy = y - translation[1];

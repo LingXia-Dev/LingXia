@@ -95,8 +95,28 @@ fn admitted_buffers_lay_out_to_finite_geometry_inside_the_viewport() {
 fn a_margin_wider_than_the_parent_never_yields_a_negative_size() {
     use lingxia_view::protocol::field::{FLEX_DIRECTION, MARGIN_LEFT};
     let wire = serde_json::json!([
-        0, -1, "", "root", "", 0, 0, 0, "row", "row", "", 2, FLEX_DIRECTION, "row", MARGIN_LEFT,
-        71.0, 0, 6, "gap", "gap", "", 0
+        0,
+        -1,
+        "",
+        "root",
+        "",
+        0,
+        0,
+        0,
+        "row",
+        "row",
+        "",
+        2,
+        FLEX_DIRECTION,
+        "row",
+        MARGIN_LEFT,
+        71.0,
+        0,
+        6,
+        "gap",
+        "gap",
+        "",
+        0
     ]);
     let wire = wire.as_array().unwrap();
     let records = lingxia_view::protocol::decode(wire).unwrap();

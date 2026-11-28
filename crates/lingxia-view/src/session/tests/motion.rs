@@ -7,18 +7,9 @@ use serde_json::json;
 fn transition_records_are_bounded_on_decode() {
     let wire = |value: serde_json::Value| {
         decode(
-            json!([
-                tag::COLUMN,
-                -1,
-                "",
-                "",
-                "",
-                1,
-                field::TRANSITION,
-                value
-            ])
-            .as_array()
-            .unwrap(),
+            json!([tag::COLUMN, -1, "", "", "", 1, field::TRANSITION, value])
+                .as_array()
+                .unwrap(),
         )
     };
     let valid = json!({"properties":["opacity","transform"],"durationMs":200,"delayMs":0,"easing":[0.4,0,0.2,1]});

@@ -49,7 +49,9 @@ pub(crate) fn state_styles(
 ) -> Result<Vec<(usize, Vec<(usize, Value)>)>, String> {
     let entries = value
         .as_array()
-        .filter(|arr| !arr.is_empty() && arr.len() <= 2 * STATES.len() && arr.len().is_multiple_of(2))
+        .filter(|arr| {
+            !arr.is_empty() && arr.len() <= 2 * STATES.len() && arr.len().is_multiple_of(2)
+        })
         .ok_or("UI_STYLE: invalid state styles")?;
     let mut out = Vec::with_capacity(entries.len() / 2);
     for chunk in entries.chunks_exact(2) {
@@ -64,7 +66,11 @@ pub(crate) fn state_styles(
         }
         let pairs = chunk[1]
             .as_array()
-            .filter(|p| !p.is_empty() && p.len() <= 2 * FOCUS_PAINT_FIELDS.len() && p.len().is_multiple_of(2))
+            .filter(|p| {
+                !p.is_empty()
+                    && p.len() <= 2 * FOCUS_PAINT_FIELDS.len()
+                    && p.len().is_multiple_of(2)
+            })
             .ok_or("UI_STYLE: invalid state style pairs")?;
         let mut fields = Vec::with_capacity(pairs.len() / 2);
         for pair in pairs.chunks_exact(2) {
@@ -104,7 +110,9 @@ pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
             .filter(|id| PART_FIELDS.contains(id))
             .ok_or_else(invalid)?;
         if matches!(id, field::WIDTH | field::HEIGHT)
-            && !pair[1].as_f64().is_some_and(|v| (0.0..=1024.0).contains(&v))
+            && !pair[1]
+                .as_f64()
+                .is_some_and(|v| (0.0..=1024.0).contains(&v))
         {
             return Err(invalid());
         }
@@ -251,10 +259,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             value.as_u64().is_some_and(|v| (1..=32).contains(&v)),
             "UI_PROP: aria-level must be 1..32",
         ),
-        field::TAB_INDEX => ensure(
-            value.as_i64() == Some(-1),
-            "UI_PROP: tabIndex must be -1",
-        ),
+        field::TAB_INDEX => ensure(value.as_i64() == Some(-1), "UI_PROP: tabIndex must be -1"),
         field::TEXT_SCALE_MAX => ensure(
             value
                 .as_f64()
@@ -317,9 +322,9 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         name.len() <= 64
                             && value.as_str().is_some_and(|v| v.len() <= 1024)
                             && name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
-                            && name.bytes().all(|b| {
-                                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'
-                            })
+                            && name
+                                .bytes()
+                                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
                     })
             }),
             "UI_PROP: invalid data-* attributes",
@@ -547,7 +552,10 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             matches!(value.as_str(), Some("cover" | "contain" | "fill")),
             "UI_IMAGE: invalid fit",
         ),
-        field::IMAGE_POSITION => ensure(image_position(value).is_some(), "UI_IMAGE: invalid position"),
+        field::IMAGE_POSITION => ensure(
+            image_position(value).is_some(),
+            "UI_IMAGE: invalid position",
+        ),
         field::ON_REACH_START | field::ON_REACH_END => {
             ensure(handle(value), "UI_SCROLL: invalid endpoint handle")
         }

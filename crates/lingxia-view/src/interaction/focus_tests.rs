@@ -596,5 +596,9 @@ fn tab_index_minus_one_takes_programmatic_focus_outside_tab_order() {
     let mut interaction = ViewInteraction::default();
     present(&mut interaction, vec![heading, after], 1);
     assert_eq!(interaction.keyboard_focus(), Some(0));
-    assert_eq!(tab(&mut interaction), Some(1), "Tab advances to the next focusable");
+    assert_eq!(
+        tab(&mut interaction),
+        Some(1),
+        "Tab advances to the next focusable"
+    );
 }

@@ -171,9 +171,11 @@ mod tests {
 
     #[test]
     fn an_offset_ring_leaves_a_gap_unless_a_role_fills_it() {
-        let ring = Ring::parse(&crate::test_value(r#"{"outer":{"width":2,"offset":3,"color":"accent"}}"#))
-            .unwrap()
-            .unwrap();
+        let ring = Ring::parse(&crate::test_value(
+            r#"{"outer":{"width":2,"offset":3,"color":"accent"}}"#,
+        ))
+        .unwrap()
+        .unwrap();
         let mut commands = Vec::new();
         ring.resolve(|_| Ok([1, 2, 3, 255]))
             .unwrap()
@@ -191,9 +193,9 @@ mod tests {
         assert_eq!(*bounds, [5.0, 5.0, 110.0, 50.0]);
         assert_eq!(*widths, [2.0; 4]);
         assert_eq!(*radius, 13.0);
-        let filled = Ring::parse(
-            &crate::test_value(r#"{"outer":{"width":2,"offset":3,"color":"accent","offsetColor":"surface"}}"#),
-        )
+        let filled = Ring::parse(&crate::test_value(
+            r#"{"outer":{"width":2,"offset":3,"color":"accent","offsetColor":"surface"}}"#,
+        ))
         .unwrap()
         .unwrap();
         commands.clear();
@@ -206,9 +208,11 @@ mod tests {
 
     #[test]
     fn an_inset_ring_strokes_inside_the_border_and_a_sharp_box_stays_sharp() {
-        let ring = Ring::parse(&crate::test_value(r#"{"inner":{"width":2,"color":"line"}}"#))
-            .unwrap()
-            .unwrap();
+        let ring = Ring::parse(&crate::test_value(
+            r#"{"inner":{"width":2,"color":"line"}}"#,
+        ))
+        .unwrap()
+        .unwrap();
         let mut commands = Vec::new();
         let sharp = RingBox {
             radius: 0.0,
@@ -239,9 +243,9 @@ mod tests {
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
         assert!(
-            Ring::parse(
-                &crate::test_value(r#"{"outer":{"width":2,"later":1},"inner":{"width":1,"later":1},"later":1}"#)
-            )
+            Ring::parse(&crate::test_value(
+                r#"{"outer":{"width":2,"later":1},"inner":{"width":1,"later":1},"later":1}"#
+            ))
             .is_ok_and(|ring| ring.is_some())
         );
     }

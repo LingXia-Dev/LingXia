@@ -108,9 +108,9 @@ mod tests {
 
     #[test]
     fn parses_bounded_parts_and_rejects_the_rest() {
-        let t = StaticTransform::parse(
-            &crate::test_value(r#"{"translate":[4,"-50%"],"rotate":90,"scale":[-1,1],"origin":[0,0]}"#),
-        )
+        let t = StaticTransform::parse(&crate::test_value(
+            r#"{"translate":[4,"-50%"],"rotate":90,"scale":[-1,1],"origin":[0,0]}"#,
+        ))
         .unwrap();
         assert_eq!(t.translation([10.0, 20.0]), [4.0, -10.0]);
         let m = t.matrix([10.0, 10.0, 20.0, 20.0]);
@@ -136,7 +136,10 @@ mod tests {
             r#"{"scale":[1,1e4]}"#,
             r#"[]"#,
         ] {
-            assert!(StaticTransform::parse(&crate::test_value(source)).is_err(), "{source}");
+            assert!(
+                StaticTransform::parse(&crate::test_value(source)).is_err(),
+                "{source}"
+            );
         }
     }
 

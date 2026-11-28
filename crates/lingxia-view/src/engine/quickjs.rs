@@ -26,7 +26,8 @@ impl Engine for QuickJs {
             Err(err) => format!("interpreter (JIT refused: {err})"),
         };
         static REPORTED: std::sync::Once = std::sync::Once::new();
-        REPORTED.call_once(|| log::info!(target: "lingxia_view", "View QuickJS runs on the {mode}"));
+        REPORTED
+            .call_once(|| log::info!(target: "lingxia_view", "View QuickJS runs on the {mode}"));
     }
 
     fn defer_collections(context: &super::JSContext) {

@@ -344,8 +344,8 @@ impl SegmentKey {
 
     fn matches(&self, display: &DisplayList, segment: &Segment) -> bool {
         let commands = &display.commands[segment.range.clone()];
-        let transform = (!matches!(commands.first(), Some(Paint::Transform(_))))
-            .then_some(segment.transform);
+        let transform =
+            (!matches!(commands.first(), Some(Paint::Transform(_)))).then_some(segment.transform);
         self.background == segment.background
             && self.transform == transform
             && self.clips == segment.clips
@@ -533,9 +533,9 @@ impl SceneCache {
                 }
                 old.iter_mut()
                     .find(|entry| {
-                        entry
-                            .as_ref()
-                            .is_some_and(|e| e.key.as_ref().is_some_and(|k| k.matches(display, segment)))
+                        entry.as_ref().is_some_and(|e| {
+                            e.key.as_ref().is_some_and(|k| k.matches(display, segment))
+                        })
                     })?
                     .take()
             })

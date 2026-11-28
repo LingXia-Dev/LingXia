@@ -13,16 +13,18 @@ pub(super) fn install(
     scope: u64,
     presentation: impl Fn(crate::scene::video::Presentation) + 'static,
 ) -> Result<(), String> {
-    let request = JSFunc::new(context, move |text: String| {
-        match crate::scene::video::Presentation::parse(&text) {
-            Some(value) => {
-                presentation(value);
-                String::new()
-            }
-            None => format!("UI_VIDEO: unknown orientation {text}"),
-        }
-    })
-    .map_err(|e| e.to_string())?;
+    let request =
+        JSFunc::new(
+            context,
+            move |text: String| match crate::scene::video::Presentation::parse(&text) {
+                Some(value) => {
+                    presentation(value);
+                    String::new()
+                }
+                None => format!("UI_VIDEO: unknown orientation {text}"),
+            },
+        )
+        .map_err(|e| e.to_string())?;
     context
         .global()
         .set("__lingxiaVideoOrientation", request)
@@ -315,7 +317,12 @@ mod tests {
         use crate::scene::video::variants;
         let two = r#"[{"src":"a.mp4","label":"360p"},{"src":"b.mp4","label":"720p"}]"#;
         assert_eq!(variants(&crate::test_value(two)).unwrap().len(), 2);
-        assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#)).is_none());
+        assert!(
+            variants(&crate::test_value(
+                r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#
+            ))
+            .is_none()
+        );
         assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"auto"}]"#)).is_none());
         assert!(variants(&crate::test_value("[]")).is_none());
     }

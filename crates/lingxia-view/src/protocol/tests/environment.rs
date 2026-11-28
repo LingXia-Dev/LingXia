@@ -37,7 +37,10 @@ fn the_builder_emits_the_device_keys_and_no_session_key() {
         }
     }
     // Pushes the host has not made yet stay at their unpushed values.
-    assert_eq!((env["canDock"].as_bool(), env.get("sizeClass")), (Some(false), None));
+    assert_eq!(
+        (env["canDock"].as_bool(), env.get("sizeClass")),
+        (Some(false), None)
+    );
     assert!(check_environment(&env));
     let mut wrong = env.clone();
     wrong["appearance"] = "sepia".into();

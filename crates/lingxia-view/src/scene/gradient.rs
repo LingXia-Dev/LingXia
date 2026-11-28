@@ -462,7 +462,11 @@ mod tests {
         ] {
             assert!(BackgroundGradient::parse(&crate::test_value(&source)).is_err());
         }
-        assert!(BackgroundGradient::parse(&serde_json::json!("none")).unwrap().is_none());
+        assert!(
+            BackgroundGradient::parse(&serde_json::json!("none"))
+                .unwrap()
+                .is_none()
+        );
     }
 
     fn pixel(source: &str, size: u16, [x, y]: [usize; 2]) -> [u8; 4] {
@@ -535,20 +539,30 @@ mod tests {
             ),
             format!(r#"{{"kind":"conic","from":-45,"at":[0.25,0.5],{stops}}}"#),
         ] {
-            assert!(BackgroundGradient::parse(&crate::test_value(&source)).unwrap().is_some());
+            assert!(
+                BackgroundGradient::parse(&crate::test_value(&source))
+                    .unwrap()
+                    .is_some()
+            );
         }
     }
 
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
         let later = r##"{"later":1,"stops":[{"offset":0,"color":"#000000","later":1},{"offset":1,"color":"#ffffff"}]}"##;
-        assert!(BackgroundGradient::parse(&crate::test_value(later)).is_ok_and(|gradient| gradient.is_some()));
+        assert!(
+            BackgroundGradient::parse(&crate::test_value(later))
+                .is_ok_and(|gradient| gradient.is_some())
+        );
     }
 
     #[test]
     fn an_app_colour_stop_decodes_and_resolves_against_the_pages_palette() {
         let source = r##"{"direction":"right","stops":[{"offset":0,"color":"app.sunrise"},{"offset":1,"color":"accent"}]}"##;
-        assert!(BackgroundGradient::parse(&crate::test_value(source)).is_ok_and(|gradient| gradient.is_some()));
+        assert!(
+            BackgroundGradient::parse(&crate::test_value(source))
+                .is_ok_and(|gradient| gradient.is_some())
+        );
         let colors = vec!["#000000"; lingxia_theme::ROLE_COUNT];
         let palette = crate::theme::Palette::decode(
             &serde_json::json!({"revision": 1, "colors": colors, "app": {"sunrise": "#c2410c"}}),
@@ -558,6 +572,11 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(gradient.stops[0].color, "#c2410cff");
-        assert!(BackgroundGradient::parse(&crate::test_value(&source.replace("app.sunrise", "app.Sun rise"))).is_err());
+        assert!(
+            BackgroundGradient::parse(&crate::test_value(
+                &source.replace("app.sunrise", "app.Sun rise")
+            ))
+            .is_err()
+        );
     }
 }

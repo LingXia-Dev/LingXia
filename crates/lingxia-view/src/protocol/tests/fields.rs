@@ -62,7 +62,10 @@ fn editing_shared_fields_copies_only_the_edited_record() {
 
 #[test]
 fn fields_print_and_convert_like_the_sorted_vec_they_hold() {
-    let fields = Fields::from(vec![(field::COLOR, json!("#123456")), (field::WIDTH, json!(4))]);
+    let fields = Fields::from(vec![
+        (field::COLOR, json!("#123456")),
+        (field::WIDTH, json!(4)),
+    ]);
     let pairs = vec![(field::WIDTH, json!(4)), (field::COLOR, json!("#123456"))];
     assert_eq!(format!("{fields:?}"), format!("{pairs:?}"));
     assert_eq!(*fields, pairs);

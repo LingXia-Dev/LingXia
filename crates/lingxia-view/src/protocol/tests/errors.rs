@@ -161,9 +161,7 @@ fn a_scale_step_decodes_on_the_fields_its_family_lists() {
             )]
         );
     }
-    let transition = |duration: Value, easing: Value| {
-        json!({"properties": ["opacity"], "durationMs": duration, "delayMs": 0, "easing": easing})
-    };
+    let transition = |duration: Value, easing: Value| json!({"properties": ["opacity"], "durationMs": duration, "delayMs": 0, "easing": easing});
     let ok = transition(
         step("duration.base", 1.0, 0.0),
         step("ease.enter", 1.0, 0.0),

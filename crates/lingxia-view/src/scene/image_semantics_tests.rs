@@ -3,13 +3,27 @@ use serde_json::{Value, json};
 
 #[test]
 fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
-    assert_eq!(protocol::FIELDS[protocol::field::IMAGE_ALT], ("alt", "image-alt"));
+    assert_eq!(
+        protocol::FIELDS[protocol::field::IMAGE_ALT],
+        ("alt", "image-alt")
+    );
     for alt in [
         json!(""),
         json!("A mountain lake"),
         json!("图片".repeat(170)),
     ] {
-        let values = json!([7, -1, "", "", "", 2, 19, "photo.png", protocol::field::IMAGE_ALT, alt]);
+        let values = json!([
+            7,
+            -1,
+            "",
+            "",
+            "",
+            2,
+            19,
+            "photo.png",
+            protocol::field::IMAGE_ALT,
+            alt
+        ]);
         assert!(protocol::decode(values.as_array().unwrap()).is_ok());
     }
     for (tag, alt) in [
@@ -26,7 +40,16 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
                 .contains("UI_IMAGE")
         );
     }
-    let values = json!([2, -1, "", "", "", 1, protocol::field::IMAGE_ALT, "Wrong tag"]);
+    let values = json!([
+        2,
+        -1,
+        "",
+        "",
+        "",
+        1,
+        protocol::field::IMAGE_ALT,
+        "Wrong tag"
+    ]);
     assert!(
         protocol::decode(values.as_array().unwrap())
             .unwrap_err()

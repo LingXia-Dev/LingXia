@@ -149,12 +149,7 @@ fn feedback_shape_is_the_own_shape_inside_visible_bounds_and_clips() {
 
 #[test]
 fn feedback_shape_is_none_when_clipped_away_or_malformed() {
-    assert!(
-        feedback_shape(&node(
-            r#"{"bounds":[0,0,10,10],"visibleBounds":[0,0,0,0]}"#
-        ))
-        .is_none()
-    );
+    assert!(feedback_shape(&node(r#"{"bounds":[0,0,10,10],"visibleBounds":[0,0,0,0]}"#)).is_none());
     assert!(
         feedback_shape(&node(
             r#"{"bounds":[0,0,10,10],"clips":[{"bounds":[0,0,10,10],"radii":[[1,1]]}]}"#

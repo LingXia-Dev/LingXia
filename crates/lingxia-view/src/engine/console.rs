@@ -37,8 +37,8 @@ pub(crate) fn install(context: &JSContext, sink: Option<ConsoleSink>) -> Result<
     global
         .set("__lingxiaConsole", sink)
         .map_err(|e| e.to_string())?;
-    let max = JSFunc::new(context, || log::max_level() as usize as f64)
-        .map_err(|e| e.to_string())?;
+    let max =
+        JSFunc::new(context, || log::max_level() as usize as f64).map_err(|e| e.to_string())?;
     global
         .set("__lingxiaConsoleMax", max)
         .map_err(|e| e.to_string())?;

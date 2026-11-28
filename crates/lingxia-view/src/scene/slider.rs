@@ -700,7 +700,10 @@ mod tests {
         let record = |background: Option<&str>| {
             let fields: Vec<_> = background
                 .map(|bg| {
-                    (field::TRACK_STYLE, serde_json::json!([field::BACKGROUND, bg]))
+                    (
+                        field::TRACK_STYLE,
+                        serde_json::json!([field::BACKGROUND, bg]),
+                    )
                 })
                 .into_iter()
                 .collect();

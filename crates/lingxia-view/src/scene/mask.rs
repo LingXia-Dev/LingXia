@@ -131,8 +131,10 @@ mod tests {
 
     #[test]
     fn fades_are_bounded_and_pixel_stops_resolve_against_the_box() {
-        let layers =
-            parse(&crate::test_value(r#"[{"to":"bottom","stops":[{"px":0,"alpha":0},{"px":16,"alpha":1}]}]"#)).unwrap();
+        let layers = parse(&crate::test_value(
+            r#"[{"to":"bottom","stops":[{"px":0,"alpha":0},{"px":16,"alpha":1}]}]"#,
+        ))
+        .unwrap();
         let brush = layers[0].brush([0.0, 10.0, 100.0, 64.0]);
         assert_eq!(brush.gradient.stops.len(), 2);
         assert!((brush.gradient.stops[1].offset - 0.25).abs() < 1e-6);

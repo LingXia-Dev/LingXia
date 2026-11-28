@@ -1,5 +1,5 @@
-use crate::scene::test_prelude::*;
 use crate::protocol::field;
+use crate::scene::test_prelude::*;
 
 #[test]
 fn zero_opacity_contains_input_decorations_without_removing_semantics() {
@@ -1110,7 +1110,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             &[
                 (1, json!(100)),
                 (41, json!("Series")),
-                (51, json!([10,20])),
+                (51, json!([10, 20])),
                 (52, json!("line")),
                 (53, json!(["#123456"])),
                 (56, json!(17)),
@@ -1150,7 +1150,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
         (2, 39, json!(1)),
         (3, 42, json!(6)),
         (5, 9, json!(0)),
-        (6, 51, json!([20,10])),
+        (6, 51, json!([20, 10])),
         (6, 57, json!(1)),
         (0, 58, json!(0.5)),
         (0, 59, json!(8)),

@@ -208,7 +208,9 @@ impl Renderer {
                 })
                 .collect();
             for (id, px) in steps {
-                record.fields.set(id, serde_json::Value::from(f64::from(px)));
+                record
+                    .fields
+                    .set(id, serde_json::Value::from(f64::from(px)));
             }
         }
         std::borrow::Cow::Owned(resolved)

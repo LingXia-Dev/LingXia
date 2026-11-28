@@ -122,8 +122,12 @@ impl CornerShadowGeometry {
     pub fn knockout(&self) -> BezPath {
         let [x, y, w, h] = self.extent;
         let [ox, oy, ow, oh] = self.owner.bounds;
-        let rect = Rect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64)
-            .union(Rect::new(ox, oy, ox + ow, oy + oh));
+        let rect = Rect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64).union(Rect::new(
+            ox,
+            oy,
+            ox + ow,
+            oy + oh,
+        ));
         let mut path = rect.to_path(0.1);
         path.extend(
             self.owner
@@ -308,7 +312,9 @@ mod tests {
     }
     #[test]
     fn overlapping_owner_corners_normalize_before_shadow_spread() {
-        let s = BoxShadow::parse(&crate::test_value(r#"[{"spread":10}]"#)).unwrap().remove(0);
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"spread":10}]"#))
+            .unwrap()
+            .remove(0);
         let geometry = s
             .corner_geometry([0.0, 0.0, 100.0, 60.0], [80.0, 40.0, 10.0, 20.0])
             .unwrap();
@@ -326,7 +332,9 @@ mod tests {
         use vello_cpu::color::{AlphaColor, Srgb};
         use vello_cpu::filter_effects::{Filter, FilterFunction};
         use vello_cpu::{Pixmap, RenderContext, Resources};
-        let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":8}]"#)).unwrap().remove(0);
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":8}]"#))
+            .unwrap()
+            .remove(0);
         let geometry = s
             .corner_geometry([20.0, 20.0, 80.0, 60.0], [20.0, 20.0, 4.0, 20.0])
             .unwrap();
@@ -354,7 +362,9 @@ mod tests {
     }
     #[test]
     fn mask_cache_reuses_pixels_and_bounds_memory_before_allocation() {
-        let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":0}]"#)).unwrap().remove(0);
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":0}]"#))
+            .unwrap()
+            .remove(0);
         let mut cache = MaskCache::default();
         let first = cache
             .get(
@@ -435,10 +445,21 @@ mod tests {
             r#"[{"spread":1025}]"#,
             r#"[{"color":"red"}]"#,
         ] {
-            assert!(BoxShadow::parse(&crate::test_value(source)).is_err(), "{source}");
+            assert!(
+                BoxShadow::parse(&crate::test_value(source)).is_err(),
+                "{source}"
+            );
         }
-        assert!(BoxShadow::parse(&serde_json::json!("none")).unwrap().is_empty());
-        assert!(BoxShadow::parse(&crate::test_value("[]")).unwrap().is_empty());
+        assert!(
+            BoxShadow::parse(&serde_json::json!("none"))
+                .unwrap()
+                .is_empty()
+        );
+        assert!(
+            BoxShadow::parse(&crate::test_value("[]"))
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -515,7 +536,9 @@ mod tests {
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
         assert_eq!(
-            BoxShadow::parse(&crate::test_value(r#"[{"blur":8,"later":1}]"#)).unwrap().len(),
+            BoxShadow::parse(&crate::test_value(r#"[{"blur":8,"later":1}]"#))
+                .unwrap()
+                .len(),
             1
         );
     }

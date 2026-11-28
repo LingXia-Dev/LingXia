@@ -361,7 +361,7 @@ fn selection_wire_rejects_invalid_handles_indices_and_other_tags() {
         41,
         "Chart",
         51,
-        [10,20],
+        [10, 20],
         52,
         "line",
         53,
@@ -546,7 +546,7 @@ fn area_flags_and_expanded_geometry_are_bounded_on_the_wire() {
         41,
         "Chart",
         51,
-        [1,2],
+        [1, 2],
         52,
         "line",
         53,
@@ -743,7 +743,7 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
             serde_json::json!(41),
             serde_json::json!("Chart"),
             serde_json::json!(51),
-            serde_json::json!([1,2]),
+            serde_json::json!([1, 2]),
             serde_json::json!(52),
             serde_json::json!("pie"),
             serde_json::json!(53),
@@ -760,7 +760,9 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
 #[test]
 fn a_pie_layout_key_this_host_does_not_know_is_ignored() {
     assert!(
-        PieLayout::parse(&crate::test_value(r#"{"center":[0.5,0.5],"innerRadius":0.5,"outerRadius":0.9,"later":1}"#))
-            .is_ok()
+        PieLayout::parse(&crate::test_value(
+            r#"{"center":[0.5,0.5],"innerRadius":0.5,"outerRadius":0.9,"later":1}"#
+        ))
+        .is_ok()
     );
 }
