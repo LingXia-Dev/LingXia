@@ -123,6 +123,40 @@ pub enum LxAppCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Collapse or restore a shell aside slot
+    Aside(AsideOptions),
+}
+
+#[derive(Args, Clone)]
+pub struct AsideOptions {
+    #[command(subcommand)]
+    command: AsideCommand,
+}
+
+#[derive(Subcommand, Clone)]
+pub enum AsideCommand {
+    /// Collapse the aside slot to its tongue
+    Collapse {
+        /// Slot name (default: panel)
+        #[arg(long, default_value = "panel")]
+        slot: String,
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Restore a collapsed aside slot
+    Restore {
+        /// Slot name (default: panel)
+        #[arg(long, default_value = "panel")]
+        slot: String,
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Args, Clone)]
@@ -650,6 +684,26 @@ pub fn execute(project_root: &Path, info: &SessionInfo, options: LxAppOptions) -
         LxAppCommand::Restart { app, json } => action(ws_url, methods::lxapp::RESTART, app, json)?,
         LxAppCommand::Uninstall { app, json } => {
             action(ws_url, methods::lxapp::UNINSTALL, app, json)?
+        }
+        LxAppCommand::Aside(options) => {
+            let (slot, app, collapsed, json_out) = match options.command {
+                AsideCommand::Collapse { slot, app, json } => (slot, app, true, json),
+                AsideCommand::Restore { slot, app, json } => (slot, app, false, json),
+            };
+            let data = client::execute_command(
+                ws_url,
+                methods::lxapp::ASIDE,
+                Some(json!({
+                    "appid": app,
+                    "slot": slot,
+                    "collapsed": collapsed,
+                })),
+            )?;
+            if json_out {
+                print_json(data.as_ref().unwrap_or(&json!({})), false)?;
+            } else {
+                println!("{}", if collapsed { "collapsed" } else { "restored" });
+            }
         }
     }
 

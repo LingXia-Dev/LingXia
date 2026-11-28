@@ -329,6 +329,8 @@ pub mod methods {
         pub const OPEN: &str = "lxapp.open";
         pub const CLOSE: &str = "lxapp.close";
         pub const RESTART: &str = "lxapp.restart";
+        /// Collapse or restore a shell aside slot (`{ appid?, slot?, collapsed }`).
+        pub const ASIDE: &str = "lxapp.aside";
         /// Dev sessions: swap a GPU page's module in place, keeping its state.
         pub const HOT_SWAP: &str = "lxapp.page.hot_swap";
         /// Dev sessions: a saved theme replaces an lxapp's (or, without `appid`, the host's) in
