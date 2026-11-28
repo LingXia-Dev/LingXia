@@ -1,7 +1,7 @@
 // The View's own words (`@view.*`), generated from i18n/view/. An lxapp's catalogue overrides one by
 // naming the same key; a language LingXia does not translate reads English.
 import { source, words } from '../generated/words.js';
-import { lxappText } from './i18n.js';
+import { isPseudoEnXA, lxappText, narrowTag, pseudoText } from './i18n.js';
 import { render, page } from './state.js';
 import { envOf } from './hooks.js';
 import { noteEnv } from './memo.js';
@@ -9,8 +9,9 @@ import { noteEnv } from './memo.js';
 export function word(key, language) {
   const own = lxappText(key, language);
   if (own !== undefined) return own;
-  const table = words[String(language ?? '').split(/[-_]/)[0].toLowerCase()] ?? words[source];
-  return (table[key] ?? words[source][key])({}, null);
+  const tag = narrowTag(language, Object.keys(words), source);
+  const text = (words[tag][key] ?? words[source][key])({}, null);
+  return isPseudoEnXA(language) ? pseudoText(text) : text;
 }
 
 // Codes a person can act on get their own word; the rest read as a plain failure.

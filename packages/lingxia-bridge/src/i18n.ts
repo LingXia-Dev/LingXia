@@ -41,19 +41,51 @@ export function registerCatalogues(compiled: CompiledCatalogues): void {
   resolvedTags.clear();
 }
 
-/** The page's language narrowed to a catalogue: exact tag, then same language, then the source. */
+function effectiveScript(tag: string): string | null {
+  const parts = tag.toLowerCase().split(/[-_]/);
+  const lang = parts[0];
+  let script: string | null = null;
+  let region: string | null = null;
+  for (let i = 1; i < parts.length; i++) {
+    const p = parts[i];
+    if (!script && !region && /^[a-z]{4}$/.test(p)) script = p;
+    else if (!region && (/^[a-z]{2}$/.test(p) || /^\d{3}$/.test(p))) region = p;
+  }
+  if (script) return script;
+  if (lang === 'zh') {
+    if (region === 'tw' || region === 'hk' || region === 'mo') return 'hant';
+    if (region === 'cn' || region === 'sg' || region === 'my') return 'hans';
+  }
+  return null;
+}
+
+/** The page's language narrowed to a catalogue: exact tag, then same language/script, then the source. */
 function catalogueFor(compiled: CompiledCatalogues, language: string): string {
   const cached = resolvedTags.get(language);
   if (cached !== undefined) return cached;
   const tags = Object.keys(compiled.languages);
   const lower = language.toLowerCase();
-  const primary = lower.split('-')[0];
-  const tag =
-    tags.find((entry) => entry.toLowerCase() === lower) ??
-    tags.find((entry) => entry.toLowerCase().split('-')[0] === primary) ??
-    compiled.source;
-  resolvedTags.set(language, tag);
-  return tag;
+  const exact = tags.find((entry) => entry.toLowerCase() === lower);
+  let tag = exact;
+  if (!tag) {
+    const primary = lower.split(/[-_]/)[0];
+    const wantScript = effectiveScript(lower);
+    let bestScore = -1;
+    for (const entry of tags) {
+      const entryLower = entry.toLowerCase();
+      if (entryLower.split(/[-_]/)[0] !== primary) continue;
+      const candScript = effectiveScript(entryLower);
+      if (wantScript && candScript && wantScript !== candScript) continue;
+      const score = wantScript && candScript && wantScript === candScript ? 2 : 1;
+      if (score > bestScore) {
+        bestScore = score;
+        tag = entry;
+      }
+    }
+  }
+  const resolved = tag ?? compiled.source;
+  resolvedTags.set(language, resolved);
+  return resolved;
 }
 
 /**

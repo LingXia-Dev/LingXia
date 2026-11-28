@@ -181,7 +181,8 @@ impl Tag {
         let mut score = 1;
         match (self.effective_script(), candidate.effective_script()) {
             (Some(a), Some(b)) if a == b => score += 4,
-            (Some(_), Some(_)) => score -= 4,
+            // Never fall across scripts (e.g. zh-Hant must not fall back to zh-Hans).
+            (Some(_), Some(_)) => return None,
             _ => {}
         }
         if self.region.is_some() && self.region == candidate.region {

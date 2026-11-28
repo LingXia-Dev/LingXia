@@ -19,16 +19,70 @@ export function registerLanguageCatalogue(tag, messages, formatter, source, decl
   resolvedCatalogues.clear();
 }
 
-/** The page's language narrowed to a catalogue: exact tag, then same language, then the source. */
+function effectiveScript(tag) {
+  const parts = String(tag ?? '').toLowerCase().split(/[-_]/);
+  const lang = parts[0];
+  let script = null;
+  let region = null;
+  for (let i = 1; i < parts.length; i++) {
+    const p = parts[i];
+    if (!script && !region && p.length === 4 && /^[a-z]{4}$/.test(p)) script = p;
+    else if (!region && (/^[a-z]{2}$/.test(p) || /^\d{3}$/.test(p))) region = p;
+  }
+  if (script) return script;
+  if (lang === 'zh') {
+    if (region === 'tw' || region === 'hk' || region === 'mo') return 'hant';
+    if (region === 'cn' || region === 'sg' || region === 'my') return 'hans';
+  }
+  return null;
+}
+
+/** Narrow `language` to a candidate in `tags` without crossing scripts (e.g. zh-Hant never falls back to zh-Hans). */
+export function narrowTag(language, tags, source) {
+  const lower = String(language ?? '').toLowerCase();
+  const exact = tags.find(tag => tag.toLowerCase() === lower);
+  if (exact) return exact;
+  const primary = lower.split(/[-_]/)[0];
+  const wantScript = effectiveScript(lower);
+  let best = null;
+  let bestScore = -1;
+  for (const tag of tags) {
+    const candLower = tag.toLowerCase();
+    if (candLower.split(/[-_]/)[0] !== primary) continue;
+    const candScript = effectiveScript(candLower);
+    if (wantScript && candScript && wantScript !== candScript) continue;
+    const score = wantScript && candScript && wantScript === candScript ? 2 : 1;
+    if (score > bestScore) { bestScore = score; best = tag; }
+  }
+  return best ?? source;
+}
+
+const PSEUDO_MAP = {
+  a: 'á', b: 'ƀ', c: 'ç', d: 'ð', e: 'é', f: 'ƒ', g: 'ĝ', h: 'ĥ', i: 'í', j: 'ĵ', k: 'ķ', l: 'ļ', m: 'ɱ',
+  n: 'ñ', o: 'ó', p: 'þ', q: 'ǫ', r: 'ŕ', s: 'š', t: 'ţ', u: 'ú', v: 'ṽ', w: 'ŵ', x: 'ẋ', y: 'ý', z: 'ž',
+  A: 'Á', B: 'Ɓ', C: 'Ç', D: 'Ð', E: 'É', F: 'Ƒ', G: 'Ĝ', H: 'Ĥ', I: 'Í', J: 'Ĵ', K: 'Ķ', L: 'Ļ', M: 'Ɱ',
+  N: 'Ñ', O: 'Ó', P: 'Þ', Q: 'Ǫ', R: 'Ŕ', S: 'Š', T: 'Ţ', U: 'Ú', V: 'Ṽ', W: 'Ŵ', X: 'Ẋ', Y: 'Ý', Z: 'Ž',
+};
+
+/** Pseudo-localise English text under `en-XA` so package words (@view.*, @liuli.*) match app strings. */
+export function pseudoText(text) {
+  const s = String(text);
+  let out = '';
+  for (let i = 0; i < s.length; i++) out += PSEUDO_MAP[s[i]] ?? s[i];
+  return `[${out}]`;
+}
+
+export function isPseudoEnXA(language) {
+  return String(language ?? '').toLowerCase() === 'en-xa';
+}
+
+/** The page's language narrowed to a catalogue: exact tag, then same language/script, then the source. */
 function catalogueFor(language) {
   const key = String(language ?? '');
   let found = resolvedCatalogues.get(key);
   if (found) return found;
   const tags = catalogues.declared ?? Object.keys(catalogues.languages);
-  const lower = key.toLowerCase();
-  const exact = tags.find(tag => tag.toLowerCase() === lower);
-  const primary = lower.split('-')[0];
-  const tag = exact ?? tags.find(tag => tag.toLowerCase().split('-')[0] === primary) ?? catalogues.source;
+  const tag = narrowTag(key, tags, catalogues.source);
   found = { tag, messages: catalogues.languages[tag] };
   resolvedCatalogues.set(key, found);
   return found;
@@ -52,11 +106,11 @@ export function packageText(words, key, args) {
   const language = envOf(render.view)?.language;
   const own = lxappText(key, language, args);
   if (own !== undefined) return own;
-  const primary = String(language ?? '').split(/[-_]/)[0].toLowerCase();
-  const tag = Object.keys(words.languages).find(tag => tag.toLowerCase().split('-')[0] === primary) ?? words.source;
+  const tag = narrowTag(language, Object.keys(words.languages), words.source);
   const message = words.languages[tag][key] ?? words.languages[words.source][key];
   if (!message) throw Error(`UI_I18N: no package word '${key}'`);
-  return join(message(args ?? {}, words.formatter(tag)));
+  const text = join(message(args ?? {}, words.formatter(tag)));
+  return isPseudoEnXA(language) ? pseudoText(text) : text;
 }
 
 const join = text => Array.isArray(text) ? text.join('') : String(text);
