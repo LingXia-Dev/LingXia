@@ -799,10 +799,23 @@ export struct TabBar {
   }
 
   /**
-   * Get background color - supports transparent for better integration
+   * Get background color - immersive (transparent) bars receive the translucent
+   * plate (alpha 217) required by the shell spec so scrolled content stays legible.
    */
   private getBackgroundColor(): ResourceColor {
     const bgColor: number = this.tabbar.backgroundColor ?? 0x00000000;
+    if (((bgColor >>> 24) & 0xFF) === 0) {
+      const rgb: number = bgColor & 0x00FFFFFF;
+      if (rgb !== 0) {
+        return this.toResourceColor((0xD9 << 24) | rgb);
+      }
+      const labelColor: number = this.tabbar.color ?? 0xFF000000;
+      const r: number = (labelColor >>> 16) & 0xFF;
+      const g: number = (labelColor >>> 8) & 0xFF;
+      const b: number = labelColor & 0xFF;
+      const isDark: boolean = (r * 299 + g * 587 + b * 114) / 1000 > 128;
+      return this.toResourceColor(isDark ? 0xD91C1C1E : 0xD9FFFFFF);
+    }
     return this.toResourceColor(bgColor);
   }
 
