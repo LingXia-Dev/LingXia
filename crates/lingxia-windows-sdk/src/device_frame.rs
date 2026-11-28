@@ -222,6 +222,15 @@ pub fn app_window_has_device_frame(appid: &str) -> Result<bool, String> {
     Ok(native::window_has_frame(host_window.window))
 }
 
+/// Whether the current top-level window for `appid` currently presents a live
+/// device-frame capsule overlay.
+pub fn app_window_has_capsule(appid: &str) -> Result<bool, String> {
+    let webtag = current_page_webtag(appid)?;
+    let host_window =
+        crate::window_host::find_host_window_for_webview(&webtag).map_err(|err| err.to_string())?;
+    Ok(native::window_has_capsule(host_window.window))
+}
+
 /// Applies a simulated-device frame and shell tabbar position as one UI-thread
 /// transaction. The Windows runner uses this for device switches so layout
 /// does not briefly sync against the previous device frame.

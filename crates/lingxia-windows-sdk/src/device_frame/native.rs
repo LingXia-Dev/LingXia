@@ -507,6 +507,15 @@ pub(super) fn window_has_frame(content: isize) -> bool {
     frame_state(content, |_| ()).is_some()
 }
 
+pub(super) fn window_has_capsule(content: isize) -> bool {
+    frame_state(content, |state| {
+        spec_wants_capsule(&state.spec)
+            && state.capsule != 0
+            && is_window_handle_valid(state.capsule)
+    })
+    .unwrap_or(false)
+}
+
 pub(super) fn frame_window(content: isize) -> Option<isize> {
     frame_state(content, |state| state.frame).filter(|frame| *frame != 0)
 }
@@ -813,12 +822,18 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
         return;
     }
     // One runner silhouette. Overflow tabs spawn a temporary top-level parent
-    // before present; wrapping it here would flash a second empty bezel.
+    // before present; wrapping an unframed window here would flash a second
+    // empty bezel. An already-framed window still proceeds so capsule/device
+    // updates are never blocked.
     let handle = hwnd_handle(content);
-    if framed_content_windows().into_iter().any(|existing| {
-        existing != handle
-            && unsafe { WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(existing)).as_bool() }
-    }) {
+    if !window_has_frame(handle)
+        && framed_content_windows().into_iter().any(|existing| {
+            existing != handle
+                && unsafe {
+                    WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(existing)).as_bool()
+                }
+        })
+    {
         return;
     }
     // Scale the logical preset to the monitor DPI, shrunk to the work area

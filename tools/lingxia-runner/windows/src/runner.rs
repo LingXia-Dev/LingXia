@@ -853,23 +853,20 @@ fn restart_lxapp(appid: &str, clean_cache: bool) -> Result<(), String> {
 fn maintain_device_frame(home_app_id: String) {
     std::thread::spawn(move || {
         let mut consecutive_failures = 0u32;
-        let mut last_capsule_shown: Option<bool> = None;
         loop {
             let active = current_or_home_app_id(&home_app_id);
             let want_capsule = capsule_shown(&active);
             let has_frame =
                 lingxia_windows_sdk::app_window_has_device_frame(&active).unwrap_or(false);
-            let restored = if has_frame && last_capsule_shown == Some(want_capsule) {
+            let has_capsule =
+                lingxia_windows_sdk::app_window_has_capsule(&active).unwrap_or(!want_capsule);
+            let restored = if has_frame && has_capsule == want_capsule {
                 true
             } else {
                 let index = CURRENT_DEVICE.load(Ordering::Acquire);
                 let posture_index = CURRENT_POSTURE.load(Ordering::Acquire);
                 let landscape = LANDSCAPE.load(Ordering::Acquire);
-                let ok = apply_device_to_app(&active, index, posture_index, landscape).is_ok();
-                if ok {
-                    last_capsule_shown = Some(want_capsule);
-                }
-                ok
+                apply_device_to_app(&active, index, posture_index, landscape).is_ok()
             };
             if restored {
                 consecutive_failures = 0;
