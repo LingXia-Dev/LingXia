@@ -799,10 +799,15 @@ fn authorize_remote_preview_url(lxapp: &LxApp, url: String) -> JSResult<String> 
 fn resolve_preview_path(lxapp: &LxApp, raw: &str) -> JSResult<String> {
     match classify_preview_path(raw).map_err(js_invalid_parameter_error)? {
         PreviewPath::Remote(url) => authorize_remote_preview_url(lxapp, url),
-        PreviewPath::Local(path) => lxapp
-            .resolve_accessible_path(&path)
-            .map(|resolved| resolved.to_string_lossy().into_owned())
-            .map_err(js_error),
+        PreviewPath::Local(path) => {
+            let resolved = lxapp.resolve_accessible_path(&path).map_err(js_error)?;
+            if !resolved.exists() {
+                return Err(js_error(lingxia_error::Error::not_found(format!(
+                    "media file not found: {raw}"
+                ))));
+            }
+            Ok(resolved.to_string_lossy().into_owned())
+        }
     }
 }
 

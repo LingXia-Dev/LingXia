@@ -497,8 +497,7 @@ extension LxApp {
         return executeOnMain {
             #if os(macOS)
             guard let runtime = LxAppMacAppUIRuntime.active else { return false }
-            runtime.setTrayIcon(value)
-            return true
+            return runtime.setTrayIcon(value)
             #else
             return true
             #endif

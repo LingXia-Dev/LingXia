@@ -213,14 +213,16 @@ final class LxAppMacTrayController: NSObject {
         refreshTrayText()
     }
 
-    func setIcon(_ iconPath: String) {
-        guard let id = defaultActivatorID, let button = statusItems[id]?.button else { return }
+    @discardableResult
+    func setIcon(_ iconPath: String) -> Bool {
+        guard let id = defaultActivatorID, let button = statusItems[id]?.button else { return false }
         guard let url = LxAppAppUIBundleLoader.resolveRelativeResource(iconPath, baseURL: uiConfigURL),
-              let image = NSImage(contentsOf: url) else { return }
+              let image = NSImage(contentsOf: url) else { return false }
         image.size = NSSize(width: 18, height: 18)
         image.isTemplate = isTemplateMenuBarIcon(url)
         button.image = image
         refreshTrayText()
+        return true
     }
 
     /// macOS status items have no native count badge, so the title and badge are

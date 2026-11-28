@@ -131,7 +131,7 @@ async fn compress_image_api(
 
     let request = CompressImageRequest {
         source_uri,
-        quality: clamp_quality(options.quality),
+        quality: validate_quality(options.quality)?,
         max_width: sanitize_dimension(options.max_width),
         max_height: sanitize_dimension(options.max_height),
         output_path,
@@ -161,9 +161,14 @@ fn sanitize_dimension(value: Option<u32>) -> Option<u32> {
     }
 }
 
-fn clamp_quality(value: Option<i32>) -> u8 {
+fn validate_quality(value: Option<i32>) -> JSResult<u8> {
     let raw = value.unwrap_or(80);
-    raw.clamp(0, 100) as u8
+    if !(0..=100).contains(&raw) {
+        return Err(js_invalid_parameter_error(
+            "quality must be between 0 and 100",
+        ));
+    }
+    Ok(raw as u8)
 }
 
 fn is_bundle_relative_path(value: &str) -> bool {

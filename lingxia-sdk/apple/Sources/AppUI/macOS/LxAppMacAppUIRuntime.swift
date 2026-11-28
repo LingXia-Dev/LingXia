@@ -399,7 +399,7 @@ final class LxAppMacAppUIRuntime: NSObject {
     // MARK: - Tray runtime updates (lx.host.tray.*)
 
     func setTrayBadge(_ text: String?) -> Bool { trayController.setBadge(text) }
-    func setTrayIcon(_ icon: String) { trayController.setIcon(icon) }
+    func setTrayIcon(_ icon: String) -> Bool { trayController.setIcon(icon) }
     func setTrayTitle(_ text: String?) { trayController.setTitle(text) }
     func setTrayMenu(_ json: String) { trayController.setMenu(json) }
     func setTrayVisible(_ visible: Bool) { trayController.setVisible(visible) }

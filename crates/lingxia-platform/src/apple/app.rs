@@ -204,7 +204,7 @@ impl AppRuntime for Platform {
         if ffi::set_tray_icon(icon) {
             Ok(())
         } else {
-            Err(Error::internal("Failed to set tray icon".to_string()))
+            Err(Error::not_found(format!("tray icon not found: {icon}")))
         }
     }
 
