@@ -1449,15 +1449,19 @@ mod video_native {
             })?;
         }
 
-        let source_info_result = get_video_info(&source_path);
-        if let Err(err) = &source_info_result {
-            log::info!(
-                "[LingXia.Media] compressVideo source={} get_video_info failed: {}",
-                source_path,
-                err
-            );
-        }
-        let source_info = source_info_result.ok();
+        // The transcoder accepts some non-video files and writes an empty result.
+        let source_info = match get_video_info(&source_path) {
+            Ok(info) => Some(info),
+            Err(err) if err.is(lingxia_error::code::INVALID_DATA) => return Err(err),
+            Err(err) => {
+                log::info!(
+                    "[LingXia.Media] compressVideo source={} get_video_info failed: {}",
+                    source_path,
+                    err
+                );
+                None
+            }
+        };
         let bitrate = resolve_bitrate_bps(request);
         let detected_resolution = detect_source_resolution(source_info.as_ref(), &source_path);
         let scaled_resolution = resolve_output_resolution(request, detected_resolution);
