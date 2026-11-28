@@ -7,8 +7,12 @@ import type {
   NavMessages,
   NavParams,
   NavResult,
+  OverlaySurfaceSize,
   PageHandle,
   PageTarget,
+  SurfaceFloatPosition,
+  SurfaceInteraction,
+  WindowChrome,
 } from './generated/logic.js';
 
 declare global {
@@ -55,18 +59,67 @@ export function isPluginCanceled(value: unknown): value is PluginCanceledResult 
   );
 }
 
+/** How a plugin entry page can be presented by `lx.plugin.open`. */
+export type PluginPlacement = 'push' | 'float' | 'window';
+
+/** Presentation options for `lx.plugin.open`, mirroring `lx.surface.open` for pages plus `'push'`. */
+export type PluginOpenPresentation =
+  | {
+      /** Push onto the host lxapp's navigation stack (default). */
+      readonly as?: 'push';
+      readonly position?: never;
+      readonly size?: never;
+      readonly interaction?: never;
+      readonly chrome?: never;
+    }
+  | {
+      /** Present as a floating overlay over the host lxapp. */
+      readonly as: 'float';
+      /** Where the float anchors (`'center' | 'bottom' | 'left' | 'right' | 'top'`). */
+      readonly position?: SurfaceFloatPosition;
+      /** Float size hint (logical px or percentage). */
+      readonly size?: OverlaySurfaceSize;
+      /** Backdrop / dismissal interaction rules. */
+      readonly interaction?: SurfaceInteraction;
+      readonly chrome?: never;
+    }
+  | {
+      /** Present in a separate desktop window. Rejects when the host cannot make one. */
+      readonly as: 'window';
+      /** Window decoration (`'system'` or `'full'`). */
+      readonly chrome?: WindowChrome;
+      /** Window size in logical pixels. */
+      readonly size?: OverlaySurfaceSize;
+      /** Window interaction rules. */
+      readonly interaction?: SurfaceInteraction;
+      readonly position?: never;
+    }
+  | {
+      /**
+       * An ordered preference: the first placement the host can realize wins.
+       * Placement-specific options that do not apply to the chosen placement are ignored.
+       */
+      readonly as: readonly PluginPlacement[];
+      readonly position?: SurfaceFloatPosition;
+      readonly size?: OverlaySurfaceSize;
+      readonly interaction?: SurfaceInteraction;
+      readonly chrome?: WindowChrome;
+    };
+
 /** Launch options passed to `lx.plugin.open(page, options)`. */
-export interface PluginOpenOptions<Params = Record<string, JsonValue>> {
+export type PluginOpenOptions<Params = Record<string, JsonValue>> = PluginOpenPresentation & {
   /** Initial parameters delivered to the plugin entry page's `onLoad`. */
   readonly params?: Params;
-}
+};
 
 type PluginOpenRest<N extends ConfiguredPageName> = {} extends NavParams<N>
   ? [options?: PluginOpenOptions<NavParams<N>>]
-  : [options: {
-      /** Initial parameters delivered to the plugin entry page's `onLoad`. */
-      readonly params: NavParams<N>;
-    }];
+  : [
+      options: PluginOpenPresentation & {
+        /** Initial parameters delivered to the plugin entry page's `onLoad`. */
+        readonly params: NavParams<N>;
+      },
+    ];
 
 type PluginFlowResult<N extends ConfiguredPageName> = [NavResult<N>] extends [never]
   ? JsonValue

@@ -988,7 +988,7 @@ async fn open_declared_with_placement(
 
 /// Resolves an `as` option against what the host can realize. A single value
 /// is a strict requirement; an ordered array is a preference list.
-fn resolve_placement(
+pub(crate) fn resolve_placement(
     ctx: &JSContext,
     options: &JSObject,
     allowed: &[&str],
@@ -3281,7 +3281,7 @@ fn parse_surface_options(
 }
 
 /// `chrome` is a window property; a float has no decoration to configure.
-fn parse_window_chrome(obj: &JSObject) -> JSResult<WindowChrome> {
+pub(crate) fn parse_window_chrome(obj: &JSObject) -> JSResult<WindowChrome> {
     match read_optional_string(obj, "chrome")?
         .as_deref()
         .map(str::trim)
@@ -3295,7 +3295,7 @@ fn parse_window_chrome(obj: &JSObject) -> JSResult<WindowChrome> {
     }
 }
 
-fn parse_surface_interaction(
+pub(crate) fn parse_surface_interaction(
     obj: &JSObject,
     kind: SurfaceKind,
 ) -> JSResult<Option<lxapp::lingxia_surface::SurfaceInteraction>> {
@@ -3409,7 +3409,7 @@ fn parse_surface_kind(obj: &JSObject) -> JSResult<SurfaceKind> {
     }
 }
 
-fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition> {
+pub(crate) fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition> {
     let Some(value) = get_property(obj, "position") else {
         return Ok(SurfacePosition::Center);
     };
@@ -3436,7 +3436,7 @@ fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition
 }
 
 #[allow(clippy::type_complexity)]
-fn parse_size(
+pub(crate) fn parse_size(
     obj: &JSObject,
     kind: SurfaceKind,
 ) -> JSResult<(Option<f64>, Option<f64>, Option<f64>, Option<f64>)> {

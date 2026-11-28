@@ -463,7 +463,12 @@ impl LxApp {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .as_ref()
-                .is_some_and(|flow| pos == flow.base_stack_len)
+                .is_some_and(|flow| {
+                    matches!(
+                        flow.carrier,
+                        super::PluginFlowCarrier::Stack { base_stack_len } if pos == base_stack_len
+                    )
+                })
         {
             return Err(lingxia_error::Error::not_supported(
                 "the plugin flow entry page cannot close itself with page.close(); call lx.plugin.close(result) instead",

@@ -202,6 +202,8 @@
       "PluginNavApi",
       "PluginNavTarget",
       "PluginOpenOptions",
+      "PluginOpenPresentation",
+      "PluginPlacement",
       "PreviewMediaAdvance",
       "PreviewMediaChange",
       "PreviewMediaCloseReason",
@@ -579,6 +581,8 @@
       "PluginNavApi",
       "PluginNavTarget",
       "PluginOpenOptions",
+      "PluginOpenPresentation",
+      "PluginPlacement",
       "PreviewMediaAdvance",
       "PreviewMediaChange",
       "PreviewMediaCloseReason",
@@ -1294,7 +1298,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/plugin.ts:36"
+      "source": "src/plugin.ts:40"
     },
     {
       "path": "defineStore",
@@ -1478,7 +1482,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/plugin.ts:50"
+      "source": "src/plugin.ts:54"
     },
     {
       "path": "isTimeZone",
@@ -14668,7 +14672,7 @@
       "description": "Alias names declared under `\"plugins\"` in `lxapp.json`, or `string` before type generation.",
       "text": "keyof LxAppPlugins extends never ? string : Extract<keyof LxAppPlugins, string>",
       "fields": [],
-      "source": "src/plugin.ts:25"
+      "source": "src/plugin.ts:29"
     },
     {
       "name": "PluginAppApi",
@@ -14676,7 +14680,7 @@
       "description": "App metadata and plugin-catalogue localization exposed at `lx.app` inside an `lxplugin`.",
       "text": "Omit<globalThis.Lx['app'], 'update' | 'tabBar' | 'moreActions'>",
       "fields": [],
-      "source": "src/plugin.ts:143"
+      "source": "src/plugin.ts:196"
     },
     {
       "name": "PluginCanceledResult",
@@ -14691,7 +14695,7 @@
           "description": "Fixed cancellation marker (`'canceled'`)."
         }
       ],
-      "source": "src/plugin.ts:41"
+      "source": "src/plugin.ts:45"
     },
     {
       "name": "PluginFlowApi",
@@ -14700,7 +14704,7 @@
       "fields": [
         {
           "name": "open",
-          "type": "{ <N extends ConfiguredPageName>(page: N, ...options: {} extends NavParams<N> ? [options?: PluginOpenOptions<NavParams<N>> | undefined] : [options: { readonly params: NavParams<N>; }]): Promise<([NavResult<N>] extends [never] ? JsonValue : [NavResult<N>] extends [void] ? JsonValue : NavResult<N>) | PluginCanceledResult>; <Result, N extends ConfiguredPageName = string>(page: N, ...options: {} extends NavParams<N> ? [options?: PluginOpenOptions<NavParams<N>> | undefined] : [options: { readonly params: NavParams<N>; }]): Promise<Result | PluginCanceledResult>; }",
+          "type": "{ <N extends ConfiguredPageName>(page: N, ...options: {} extends NavParams<N> ? [options?: PluginOpenOptions<NavParams<N>> | undefined] : [options: PluginOpenPresentation & { readonly params: NavParams<N>; }]): Promise<([NavResult<N>] extends [never] ? JsonValue : [NavResult<N>] extends [void] ? JsonValue : NavResult<N>) | PluginCanceledResult>; <Result, N extends ConfiguredPageName = string>(page: N, ...options: {} extends NavParams<N> ? [options?: PluginOpenOptions<NavParams<N>> | undefined] : [options: PluginOpenPresentation & { readonly params: NavParams<N>; }]): Promise<Result | PluginCanceledResult>; }",
           "required": true,
           "summary": "Pushes a page owned by this plugin onto the host lxapp's navigation stack and resolves when the flow closes (`lx.plugin.close(result)`) or cancels (`{ status: 'canceled' }`).",
           "description": "Pushes a page owned by this plugin onto the host lxapp's navigation stack and resolves when\nthe flow closes (`lx.plugin.close(result)`) or cancels (`{ status: 'canceled' }`).\n\nWhen `page` declares `result: type<T>()` in `definePage(...)`, the resolved value type is\ninferred automatically from that page.\nExplicit result-type overload for `lx.plugin.open<Result>(page, options)` when the entry page\ndoes not declare `result: type<...>()` or a custom flow result type is preferred.",
@@ -14733,7 +14737,7 @@
           }
         }
       ],
-      "source": "src/plugin.ts:78"
+      "source": "src/plugin.ts:131"
     },
     {
       "name": "PluginLx",
@@ -14882,7 +14886,7 @@
           "description": "Host app metadata (`info`, `language`, `appearance`) and plugin `i18n/` (`t`)."
         }
       ],
-      "source": "src/plugin.ts:146"
+      "source": "src/plugin.ts:199"
     },
     {
       "name": "PluginNavApi",
@@ -14911,7 +14915,7 @@
           "description": "Topmost active page of this plugin, or `null` when no page of this plugin is on top."
         }
       ],
-      "source": "src/plugin.ts:115"
+      "source": "src/plugin.ts:168"
     },
     {
       "name": "PluginNavTarget",
@@ -14961,22 +14965,15 @@
           "description": "The page's params, as its `definePage` declares them."
         }
       ],
-      "source": "src/plugin.ts:112"
+      "source": "src/plugin.ts:165"
     },
     {
       "name": "PluginOpenOptions",
       "summary": "Launch options passed to `lx.plugin.open(page, options)`.",
       "description": "Launch options passed to `lx.plugin.open(page, options)`.",
-      "fields": [
-        {
-          "name": "params",
-          "type": "Params | undefined",
-          "required": false,
-          "summary": "Initial parameters delivered to the plugin entry page's `onLoad`.",
-          "description": "Initial parameters delivered to the plugin entry page's `onLoad`."
-        }
-      ],
-      "source": "src/plugin.ts:59"
+      "text": "PluginOpenPresentation & { readonly params?: Params; }",
+      "fields": [],
+      "source": "src/plugin.ts:110"
     },
     {
       "name": "PreviewMediaAdvance",
@@ -15282,7 +15279,7 @@
       "description": "Exported API surface of a declared plugin alias.",
       "text": "Alias extends keyof LxAppPlugins ? LxAppPlugins[Alias] : Record<string, (...args: any[]) => Promise<any>>",
       "fields": [],
-      "source": "src/plugin.ts:30"
+      "source": "src/plugin.ts:34"
     },
     {
       "name": "ResultOf",

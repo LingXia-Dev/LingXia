@@ -1,16 +1,49 @@
 use crate::dismissal::canceled;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
+use crate::surface;
 use crate::ui::router;
 use lxapp::lx::LxPluginScope;
-use lxapp::{NavigationType, PluginFlowResolution};
+use lxapp::{
+    NavigationType, PageQueryInput, PageSurfaceRequest, PageSurfaceTarget, PageTarget,
+    PluginFlowResolution, SurfaceKind, SurfacePosition, WindowChrome,
+};
 use rong::function::Optional;
 use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, JsonToJSValue, Promise};
 
-fn resolve_plugin_open_url(
+enum PluginOpenPlacement {
+    Push,
+    Surface {
+        kind: SurfaceKind,
+        role: lxapp::lingxia_surface::Role,
+        position: SurfacePosition,
+        width: Option<f64>,
+        height: Option<f64>,
+        width_ratio: Option<f64>,
+        height_ratio: Option<f64>,
+        interaction: Option<lxapp::lingxia_surface::SurfaceInteraction>,
+        chrome: WindowChrome,
+    },
+}
+
+struct ResolvedPluginOpen {
+    base_path: String,
+    target_url: String,
+    query: Option<PageQueryInput>,
+    placement: PluginOpenPlacement,
+}
+
+fn has_defined_prop(obj: &JSObject, key: &str) -> bool {
+    obj.get::<_, JSValue>(key)
+        .ok()
+        .is_some_and(|v| !v.is_undefined() && !v.is_null())
+}
+
+fn resolve_plugin_open(
+    ctx: &JSContext,
     scope: &LxPluginScope,
     page: &str,
     options: Option<&JSObject>,
-) -> JSResult<String> {
+) -> JSResult<ResolvedPluginOpen> {
     let page = page.trim();
     if page.is_empty() {
         return Err(js_invalid_parameter_error(
@@ -29,12 +62,15 @@ fn resolve_plugin_open_url(
         })?;
 
     let mut params_obj: Option<JSObject> = None;
-    if let Some(opts) = options {
+    let placement = if let Some(opts) = options {
         for key in opts
             .keys_as::<String>()
             .map_err(|e| js_invalid_parameter_error(e.to_string()))?
         {
-            if key != "params" && key != "query" {
+            if !matches!(
+                key.as_str(),
+                "params" | "query" | "as" | "position" | "size" | "interaction" | "chrome"
+            ) {
                 return Err(js_invalid_parameter_error(format!(
                     "lx.plugin.open unknown option '{key}'"
                 )));
@@ -66,14 +102,107 @@ fn resolve_plugin_open_url(
             ));
         }
         params_obj = has_params.or(has_query);
-    }
+
+        let asked_one_placement = opts
+            .get::<_, JSValue>("as")
+            .ok()
+            .filter(|v| !v.is_undefined() && !v.is_null())
+            .and_then(|v| v.into_object().filter(|obj| obj.is_array()))
+            .is_none();
+
+        let realized = surface::resolve_placement(
+            ctx,
+            opts,
+            &["push", "float", "window"],
+            "push",
+            |placement| placement != "window" || crate::capability::exposes(ctx, "surface.window"),
+        )?;
+
+        match realized.as_str() {
+            "push" => {
+                if asked_one_placement {
+                    for surface_only in ["position", "size", "interaction", "chrome"] {
+                        if has_defined_prop(opts, surface_only) {
+                            return Err(js_invalid_parameter_error(format!(
+                                "lx.plugin.open '{surface_only}' applies to as: 'float' or 'window' only"
+                            )));
+                        }
+                    }
+                }
+                PluginOpenPlacement::Push
+            }
+            "float" => {
+                if has_defined_prop(opts, "chrome") {
+                    let _ = surface::parse_window_chrome(opts)?;
+                    if asked_one_placement {
+                        return Err(js_invalid_parameter_error(
+                            "lx.plugin.open 'chrome' applies to as: 'window' only",
+                        ));
+                    }
+                }
+                let position = surface::parse_position(opts, SurfaceKind::Overlay)?;
+                let (width, height, width_ratio, height_ratio) =
+                    surface::parse_size(opts, SurfaceKind::Overlay)?;
+                let interaction = surface::parse_surface_interaction(opts, SurfaceKind::Overlay)?;
+                PluginOpenPlacement::Surface {
+                    kind: SurfaceKind::Overlay,
+                    role: lxapp::lingxia_surface::Role::Float,
+                    position,
+                    width,
+                    height,
+                    width_ratio,
+                    height_ratio,
+                    interaction,
+                    chrome: WindowChrome::default(),
+                }
+            }
+            "window" => {
+                if has_defined_prop(opts, "position") && asked_one_placement {
+                    return Err(js_invalid_parameter_error(
+                        "lx.plugin.open 'position' applies to as: 'float' only",
+                    ));
+                }
+                let chrome = surface::parse_window_chrome(opts)?;
+                // When `as` is an ordered preference (e.g. `['window', 'float']`),
+                // percentage sizes meant for a float are ignored on a window, matching
+                // `lx.surface.open`.
+                let (width, height, width_ratio, height_ratio) = if asked_one_placement {
+                    surface::parse_size(opts, SurfaceKind::Window)?
+                } else {
+                    let (w, h, _, _) = surface::parse_size(opts, SurfaceKind::Overlay)?;
+                    (w, h, None, None)
+                };
+                let interaction = surface::parse_surface_interaction(opts, SurfaceKind::Window)?;
+                PluginOpenPlacement::Surface {
+                    kind: SurfaceKind::Window,
+                    role: lxapp::lingxia_surface::Role::Main,
+                    position: SurfacePosition::Center,
+                    width,
+                    height,
+                    width_ratio,
+                    height_ratio,
+                    interaction,
+                    chrome,
+                }
+            }
+            _ => unreachable!("resolve_placement constrains values to allowed"),
+        }
+    } else {
+        PluginOpenPlacement::Push
+    };
 
     let base_path = lxapp::build_plugin_page_path(plugin_id, &rel_path);
-    let url = router::append_query_js(base_path, params_obj.as_ref())?;
-    lxapp
-        .ensure_page_exists(&url)
-        .map_err(js_error)?;
-    Ok(url)
+    let target_url = router::append_query_js(base_path.clone(), params_obj.as_ref())?;
+    lxapp.ensure_page_exists(&target_url).map_err(js_error)?;
+    let query = target_url
+        .split_once('?')
+        .map(|(_, qs)| PageQueryInput::Raw(qs.to_string()));
+    Ok(ResolvedPluginOpen {
+        base_path,
+        target_url,
+        query,
+        placement,
+    })
 }
 
 fn serialize_close_result(
@@ -102,12 +231,10 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
     let open = JSFunc::new(
         ctx,
         move |ctx: JSContext, page: String, options: Optional<JSObject>| -> JSResult<JSObject> {
-            let target_url = resolve_plugin_open_url(&open_scope, &page, options.0.as_ref())?;
+            let resolved = resolve_plugin_open(&ctx, &open_scope, &page, options.0.as_ref())?;
             let lxapp = open_scope.lxapp().clone();
             let plugin_id = open_scope.plugin_id().to_string();
-            let (flow_id, rx) = lxapp
-                .begin_plugin_flow(&plugin_id)
-                .map_err(js_error)?;
+            let (flow_id, rx) = lxapp.begin_plugin_flow(&plugin_id).map_err(js_error)?;
             let ticket = match router::admit_unique(&lw_key("plugin-open", flow_id), &lxapp) {
                 Ok(ticket) => ticket,
                 Err(err) => {
@@ -118,30 +245,124 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
 
             let open_ctx = ctx.clone();
             Ok(Promise::from_future(&ctx, None, async move {
-                let push_outcome = {
+                let open_outcome = {
                     let mut ticket = ticket;
                     ticket.turn().await;
                     let res = async {
-                        lxapp
-                            .prepare_plugin_flow_turn(flow_id)
-                            .map_err(js_error)?;
-                        lxapp
-                            .validate_navigation_entry(&target_url, NavigationType::Forward)
-                            .map_err(js_error)?;
-                        let _page_svc = lxapp
-                            .create_page_for_entry_in_ctx(&open_ctx, &target_url)
-                            .await
-                            .map_err(|e| {
-                                js_internal_error(format!("Failed to create plugin page: {e}"))
-                            })?;
-                        router::navigate_on_stack(
-                            lxapp.clone(),
-                            target_url,
-                            NavigationType::Forward,
-                            true,
-                        )
-                        .await?;
-                        lxapp.mark_plugin_flow_opened(flow_id);
+                        lxapp.prepare_plugin_flow_turn(flow_id).map_err(js_error)?;
+                        match resolved.placement {
+                            PluginOpenPlacement::Push => {
+                                lxapp
+                                    .validate_navigation_entry(
+                                        &resolved.target_url,
+                                        NavigationType::Forward,
+                                    )
+                                    .map_err(js_error)?;
+                                let _page_svc = lxapp
+                                    .create_page_for_entry_in_ctx(&open_ctx, &resolved.target_url)
+                                    .await
+                                    .map_err(|e| {
+                                        js_internal_error(format!(
+                                            "Failed to create plugin page: {e}"
+                                        ))
+                                    })?;
+                                router::navigate_on_stack(
+                                    lxapp.clone(),
+                                    resolved.target_url,
+                                    NavigationType::Forward,
+                                    true,
+                                )
+                                .await?;
+                                lxapp.mark_plugin_flow_opened(flow_id);
+                            }
+                            PluginOpenPlacement::Surface {
+                                kind,
+                                role,
+                                position,
+                                width,
+                                height,
+                                width_ratio,
+                                height_ratio,
+                                interaction,
+                                chrome,
+                            } => {
+                                let surface_id = format!("plugin-flow:{plugin_id}:{flow_id}");
+                                let request = PageSurfaceRequest::new(
+                                    surface_id,
+                                    PageSurfaceTarget::Page(PageTarget::Path(resolved.base_path)),
+                                )
+                                .query(resolved.query)
+                                .kind(kind)
+                                .role(role)
+                                .position(position)
+                                .width(width)
+                                .height(height)
+                                .width_ratio(width_ratio)
+                                .height_ratio(height_ratio)
+                                .interaction(interaction);
+                                let opened = lxapp
+                                    .open_surface_with_chrome(request, chrome)
+                                    .map_err(js_error)?;
+                                let surface_id = opened.id.clone();
+                                if let Some(page_instance_id) = opened.page_instance_id.as_deref() {
+                                    let page_path = opened.page_path.clone().or_else(|| {
+                                        lxapp
+                                            .get_page_by_instance_id_str(page_instance_id)
+                                            .map(|page| page.path())
+                                    });
+                                    let Some(page_path) = page_path else {
+                                        let _ = lxapp.close_surface(&surface_id, "failed");
+                                        return Err(js_internal_error(format!(
+                                            "plugin surface page instance has no page path: {page_instance_id}"
+                                        )));
+                                    };
+                                    if let Err(err) = lxapp
+                                        .prepare_isolated_page_svc(
+                                            &open_ctx,
+                                            &page_path,
+                                            page_instance_id,
+                                        )
+                                        .await
+                                    {
+                                        let _ = lxapp.close_surface(&surface_id, "failed");
+                                        return Err(js_internal_error(format!(
+                                            "Failed to prepare plugin surface page: {err}"
+                                        )));
+                                    }
+                                    #[cfg(target_os = "windows")]
+                                    {
+                                        let _ = lxapp::notify_page_instance_by_id(
+                                            page_instance_id,
+                                            lxapp::PageInstanceEvent::Visible,
+                                        );
+                                    }
+                                    if let Err(err) = lxapp
+                                        .get_page_in_ctx_by_instance_id(&open_ctx, page_instance_id)
+                                        .await
+                                    {
+                                        let _ = lxapp.close_surface(&surface_id, "failed");
+                                        return Err(js_internal_error(format!(
+                                            "Failed to mount plugin surface page: {err}"
+                                        )));
+                                    }
+                                    #[cfg(target_os = "windows")]
+                                    {
+                                        let _ = lxapp::notify_page_instance_by_id(
+                                            page_instance_id,
+                                            lxapp::PageInstanceEvent::Visible,
+                                        );
+                                    }
+                                }
+                                lxapp.attach_plugin_flow_surface(flow_id, surface_id.clone());
+                                if !lxapp.has_surface(&surface_id) {
+                                    // Surface was dismissed while its isolated page was mounting.
+                                    let _ = lxapp.close_plugin_flow(
+                                        &plugin_id,
+                                        PluginFlowResolution::Canceled,
+                                    );
+                                }
+                            }
+                        }
                         Ok::<(), rong::RongJSError>(())
                     }
                     .await;
@@ -150,7 +371,7 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
                     }
                     res
                 };
-                push_outcome?;
+                open_outcome?;
 
                 match rx.await {
                     Ok(PluginFlowResolution::Closed(json)) => {

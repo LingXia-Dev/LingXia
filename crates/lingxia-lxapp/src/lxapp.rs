@@ -86,9 +86,9 @@ pub use display_language::{
     DisplayLanguageEffectiveSource, DisplayLanguageEffectiveUpdate, DisplayLanguagePreference,
     DisplayLanguageSessionOwner, DisplayLanguageState, DisplayLanguageStateUpdate, LanguageTag,
     add_display_language_effective_listener, begin_display_language_test_run,
-    clear_active_display_language_session_override,
-    clear_display_language_session_override, display_language, display_language_state,
-    display_language_state_update, end_display_language_test_run, initialize_display_language,
+    clear_active_display_language_session_override, clear_display_language_session_override,
+    display_language, display_language_state, display_language_state_update,
+    end_display_language_test_run, initialize_display_language,
     install_display_language_session_override, observe_display_language_state,
     refresh_display_language_system, set_display_language_preference,
     set_display_language_preference_in, subscribe_display_language_effective,
@@ -1311,10 +1311,15 @@ pub enum PluginFlowResolution {
     Canceled,
 }
 
+pub(crate) enum PluginFlowCarrier {
+    Stack { base_stack_len: usize },
+    Surface { surface_id: String },
+}
+
 pub(crate) struct ActivePluginFlow {
     pub flow_id: u64,
     pub plugin_id: String,
-    pub base_stack_len: usize,
+    pub carrier: PluginFlowCarrier,
     pub opening: bool,
     pub settle_tx: Option<tokio::sync::oneshot::Sender<PluginFlowResolution>>,
 }
@@ -3295,8 +3300,9 @@ impl LxApp {
             let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
                 lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
             })?;
-            let file_path = crate::plugin::canonical_plugin_resource_path(&locked.dir, &rel_path)
-                .ok_or_else(|| lingxia_error::Error::not_found(relative_path.to_string()))?;
+            let file_path =
+                crate::plugin::canonical_plugin_resource_path(&locked.dir, &rel_path)
+                    .ok_or_else(|| lingxia_error::Error::not_found(relative_path.to_string()))?;
             return fs::read(&file_path).map_err(|e| {
                 lingxia_error::Error::not_found(format!(
                     "{}:{} (resolved: {})",
@@ -3852,7 +3858,7 @@ impl LxApp {
         *active = Some(ActivePluginFlow {
             flow_id,
             plugin_id: plugin_id.to_string(),
-            base_stack_len,
+            carrier: PluginFlowCarrier::Stack { base_stack_len },
             opening: true,
             settle_tx: Some(tx),
         });
@@ -3876,7 +3882,7 @@ impl LxApp {
                 "plugin flow was canceled before opening",
             ));
         };
-        flow.base_stack_len = base_stack_len;
+        flow.carrier = PluginFlowCarrier::Stack { base_stack_len };
         Ok(())
     }
 
@@ -3892,6 +3898,19 @@ impl LxApp {
         }
     }
 
+    pub fn attach_plugin_flow_surface(&self, flow_id: u64, surface_id: String) {
+        let mut active = self
+            .active_plugin_flow
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some(flow) = active.as_mut()
+            && flow.flow_id == flow_id
+        {
+            flow.carrier = PluginFlowCarrier::Surface { surface_id };
+            flow.opening = false;
+        }
+    }
+
     pub fn abort_opening_plugin_flow(&self, flow_id: u64) {
         let mut active = self
             .active_plugin_flow
@@ -3903,7 +3922,7 @@ impl LxApp {
     }
 
     pub fn plugin_flow_base_index(&self, plugin_id: &str) -> Result<usize, lingxia_error::Error> {
-        let base = {
+        let carrier = {
             let active = self
                 .active_plugin_flow
                 .lock()
@@ -3911,11 +3930,19 @@ impl LxApp {
             active
                 .as_ref()
                 .filter(|flow| flow.plugin_id == plugin_id && !flow.opening)
-                .map(|flow| flow.base_stack_len)
+                .map(|flow| match &flow.carrier {
+                    PluginFlowCarrier::Stack { base_stack_len } => Some(*base_stack_len),
+                    PluginFlowCarrier::Surface { .. } => None,
+                })
         };
-        let Some(base) = base else {
+        let Some(base_opt) = carrier else {
             return Err(lingxia_error::Error::invalid_state(
                 "plugin navigation is only available while this plugin's flow is open",
+            ));
+        };
+        let Some(base) = base_opt else {
+            return Err(lingxia_error::Error::invalid_state(
+                "plugin stack navigation (lx.nav) is only available for push flows; use lx.plugin.close() for float/window flows",
             ));
         };
         if self.get_page_stack_size() <= base {
@@ -3926,7 +3953,7 @@ impl LxApp {
         Ok(base)
     }
 
-    /// End the active flow owned by `plugin_id` (if any), popping all its pages in one transition.
+    /// End the active flow owned by `plugin_id` (if any), popping its stack pages or closing its surface.
     pub fn close_plugin_flow(
         &self,
         plugin_id: &str,
@@ -3952,27 +3979,38 @@ impl LxApp {
         if let Some(tx) = flow.settle_tx.take() {
             let _ = tx.send(resolution);
         }
-        let stack_len = self.get_page_stack_size();
-        if stack_len > flow.base_stack_len
-            && let Ok(top) = self.current_page()
-        {
-            let delta = (stack_len - flow.base_stack_len) as u32;
-            top.navigate_back(delta)?;
-            return Ok(true);
+        match flow.carrier {
+            PluginFlowCarrier::Stack { base_stack_len } => {
+                let stack_len = self.get_page_stack_size();
+                if stack_len > base_stack_len
+                    && let Ok(top) = self.current_page()
+                {
+                    let delta = (stack_len - base_stack_len) as u32;
+                    top.navigate_back(delta)?;
+                    return Ok(true);
+                }
+                self.publish_current_page();
+                Ok(false)
+            }
+            PluginFlowCarrier::Surface { surface_id } => {
+                let _ = self.close_surface(&surface_id, "programmatic");
+                Ok(false)
+            }
         }
-        self.publish_current_page();
-        Ok(false)
     }
 
-    /// Called before a host `lx.nav.go({ page })` or `lx.nav.back()` move: if a plugin flow is
-    /// on top of the stack, cancel it (`{ status: 'canceled' }`) and pop all its pages first.
+    /// Called before a host `lx.nav.go({ page })` or `lx.nav.back()` move: if a stack-based plugin
+    /// flow is on top of the stack, cancel it (`{ status: 'canceled' }`) and pop all its pages first.
     pub fn cancel_active_plugin_flow_for_host_nav(&self) -> Result<bool, lingxia_error::Error> {
         let taken = {
             let mut active = self
                 .active_plugin_flow
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            if active.as_ref().is_some_and(|f| !f.opening) {
+            if active
+                .as_ref()
+                .is_some_and(|f| !f.opening && matches!(f.carrier, PluginFlowCarrier::Stack { .. }))
+            {
                 active.take()
             } else {
                 None
@@ -3984,13 +4022,15 @@ impl LxApp {
         if let Some(tx) = flow.settle_tx.take() {
             let _ = tx.send(PluginFlowResolution::Canceled);
         }
-        let stack_len = self.get_page_stack_size();
-        if stack_len > flow.base_stack_len
-            && let Ok(top) = self.current_page()
-        {
-            let delta = (stack_len - flow.base_stack_len) as u32;
-            top.navigate_back(delta)?;
-            return Ok(true);
+        if let PluginFlowCarrier::Stack { base_stack_len } = flow.carrier {
+            let stack_len = self.get_page_stack_size();
+            if stack_len > base_stack_len
+                && let Ok(top) = self.current_page()
+            {
+                let delta = (stack_len - base_stack_len) as u32;
+                top.navigate_back(delta)?;
+                return Ok(true);
+            }
         }
         Ok(false)
     }
@@ -4001,10 +4041,38 @@ impl LxApp {
                 .active_plugin_flow
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            if active
-                .as_ref()
-                .is_some_and(|flow| !flow.opening && new_stack_len <= flow.base_stack_len)
-            {
+            if active.as_ref().is_some_and(|flow| {
+                !flow.opening
+                    && matches!(
+                        flow.carrier,
+                        PluginFlowCarrier::Stack { base_stack_len } if new_stack_len <= base_stack_len
+                    )
+            }) {
+                active.take()
+            } else {
+                None
+            }
+        };
+        if let Some(mut flow) = taken
+            && let Some(tx) = flow.settle_tx.take()
+        {
+            let _ = tx.send(PluginFlowResolution::Canceled);
+        }
+    }
+
+    pub(crate) fn check_plugin_flow_after_surface_closed(&self, surface_id: &str) {
+        let taken = {
+            let mut active = self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active.as_ref().is_some_and(|flow| {
+                !flow.opening
+                    && matches!(
+                        &flow.carrier,
+                        PluginFlowCarrier::Surface { surface_id: id } if id == surface_id
+                    )
+            }) {
                 active.take()
             } else {
                 None
@@ -7505,6 +7573,23 @@ mod manifest_reload_tests {
         app.mark_plugin_flow_opened(flow2);
         app.pop_from_page_stack();
         assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        // Surface-backed flow (float/window): rejects stack nav, ignores host stack nav,
+        // and settles Canceled when its surface closes.
+        let (flow3, rx3) = app
+            .begin_plugin_flow("com.example.pay")
+            .expect("begin surface flow");
+        app.prepare_plugin_flow_turn(flow3).unwrap();
+        app.attach_plugin_flow_surface(flow3, "plugin-flow:com.example.pay:3".into());
+        assert!(app.plugin_flow_base_index("com.example.pay").is_err());
+        assert!(
+            !app.cancel_active_plugin_flow_for_host_nav()
+                .expect("host nav should not cancel surface flow")
+        );
+        app.check_plugin_flow_after_surface_closed("other-surface");
+        assert!(rx3.is_empty());
+        app.check_plugin_flow_after_surface_closed("plugin-flow:com.example.pay:3");
+        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
 
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);
     }
