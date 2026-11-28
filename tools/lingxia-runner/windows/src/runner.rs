@@ -28,6 +28,7 @@ static HIGH_CONTRAST: AtomicBool = AtomicBool::new(false);
 /// real host, it gets no capsule. Only from the launch argument, never an
 /// inherited environment variable.
 static HOST_HOME_APP_ID: OnceLock<String> = OnceLock::new();
+static HOME_APP_ID: OnceLock<String> = OnceLock::new();
 static BROWSER_HOST: OnceLock<lingxia_windows_sdk::WindowsHost> = OnceLock::new();
 static MORE_ACTION_TOKENS: OnceLock<Mutex<HashMap<u32, (String, String)>>> = OnceLock::new();
 
@@ -172,6 +173,7 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
             .lxapp_id()
             .ok_or(lingxia_windows_sdk::WindowsHostError::MissingLxApp)?
             .to_string();
+        let _ = HOME_APP_ID.set(lxapp_id.clone());
         install_runner_commands(lxapp_id.clone());
         maintain_device_frame(lxapp_id);
     }
@@ -495,15 +497,10 @@ fn refresh_device_frame_toolbar() {
         }
         return;
     }
-    for app in lxapp::list_lxapps() {
-        if app.status == "opened"
-            && let Err(err) = apply_device_to_app(&app.appid, index, posture_index, landscape)
-        {
-            eprintln!(
-                "lingxia-runner: failed to refresh frame toolbar for {}: {err}",
-                app.appid
-            );
-        }
+    if let Some(appid) = active_lxapp_id()
+        && let Err(err) = apply_device_to_app(&appid, index, posture_index, landscape)
+    {
+        eprintln!("lingxia-runner: failed to refresh frame toolbar for {appid}: {err}");
     }
 }
 
@@ -544,29 +541,18 @@ fn apply_device(index: usize, posture_index: usize, landscape: bool) -> Result<(
         return Ok(());
     }
 
-    let mut applied = false;
-    let mut last_err = None;
     for app in lxapp::list_lxapps() {
         if app.status == "closed" {
             continue;
         }
         lingxia_windows_sdk::set_windows_shell_tabbar_position(&app.appid, tabbar_position);
-        match apply_device_to_app(&app.appid, index, posture_index, landscape) {
-            Ok(()) => applied = true,
-            Err(err) => {
-                eprintln!(
-                    "lingxia-runner: failed to apply device to {}: {err}",
-                    app.appid
-                );
-                last_err = Some(err);
-            }
-        }
     }
-    if !applied {
-        return Err(
-            last_err.unwrap_or_else(|| "no opened lxapp is ready for device frame".to_string())
-        );
-    }
+    let target =
+        active_lxapp_id().ok_or_else(|| "no opened lxapp is ready for device frame".to_string())?;
+    apply_device_to_app(&target, index, posture_index, landscape).map_err(|err| {
+        eprintln!("lingxia-runner: failed to apply device to {target}: {err}");
+        err
+    })?;
     lingxia_windows_sdk::set_windows_browser_emulation_profile(
         presets()[index].browser_profile(),
         profile_changed,
@@ -748,6 +734,20 @@ fn install_browser_runner_commands(host: lingxia_windows_sdk::WindowsHost) {
     ));
 }
 
+fn active_lxapp_id() -> Option<String> {
+    let (appid, _, _) = lxapp::get_current_lxapp();
+    if !appid.is_empty() {
+        return Some(appid);
+    }
+    if let Some(home) = HOME_APP_ID.get() {
+        return Some(home.clone());
+    }
+    lxapp::list_lxapps()
+        .into_iter()
+        .find(|app| app.status != "closed")
+        .map(|app| app.appid)
+}
+
 fn current_or_home_app_id(home_app_id: &str) -> String {
     let (appid, _, _) = lxapp::get_current_lxapp();
     if appid.is_empty() {
@@ -853,14 +853,23 @@ fn restart_lxapp(appid: &str, clean_cache: bool) -> Result<(), String> {
 fn maintain_device_frame(home_app_id: String) {
     std::thread::spawn(move || {
         let mut consecutive_failures = 0u32;
+        let mut last_capsule_shown: Option<bool> = None;
         loop {
+            let active = current_or_home_app_id(&home_app_id);
+            let want_capsule = capsule_shown(&active);
             let has_frame =
-                lingxia_windows_sdk::app_window_has_device_frame(&home_app_id).unwrap_or(false);
-            let restored = has_frame || {
+                lingxia_windows_sdk::app_window_has_device_frame(&active).unwrap_or(false);
+            let restored = if has_frame && last_capsule_shown == Some(want_capsule) {
+                true
+            } else {
                 let index = CURRENT_DEVICE.load(Ordering::Acquire);
                 let posture_index = CURRENT_POSTURE.load(Ordering::Acquire);
                 let landscape = LANDSCAPE.load(Ordering::Acquire);
-                apply_device_to_app(&home_app_id, index, posture_index, landscape).is_ok()
+                let ok = apply_device_to_app(&active, index, posture_index, landscape).is_ok();
+                if ok {
+                    last_capsule_shown = Some(want_capsule);
+                }
+                ok
             };
             if restored {
                 consecutive_failures = 0;
@@ -868,7 +877,7 @@ fn maintain_device_frame(home_app_id: String) {
                 consecutive_failures = consecutive_failures.saturating_add(1);
                 if consecutive_failures == 80 {
                     eprintln!(
-                        "lingxia-runner: home page webview never became ready for the device frame"
+                        "lingxia-runner: active lxapp webview never became ready for the device frame"
                     );
                 }
             }
