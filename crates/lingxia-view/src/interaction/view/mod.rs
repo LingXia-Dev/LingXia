@@ -259,6 +259,10 @@ impl ViewInteraction {
 
     /// The page's `reveal(id)`: the scrolls around that element move until it shows.
     pub fn reveal_element(&mut self, id: &str) -> Vec<Effect> {
+        self.reveal_element_aligned(id, false)
+    }
+
+    pub fn reveal_element_aligned(&mut self, id: &str, block_start: bool) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
             return Vec::new();
         };
@@ -266,7 +270,7 @@ impl ViewInteraction {
             .nodes
             .iter()
             .find(|node| node.element_id.as_deref() == Some(id));
-        if node.is_some_and(|node| self.scroll.reveal(&frame, node)) {
+        if node.is_some_and(|node| self.scroll.reveal_aligned(&frame, node, 0.0, block_start)) {
             vec![Effect::StopFling, Effect::Redraw]
         } else {
             Vec::new()

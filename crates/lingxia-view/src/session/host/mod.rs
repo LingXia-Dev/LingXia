@@ -466,7 +466,7 @@ struct Main<F> {
     /// `measureFrames` windows a View step asked for: `(token, milliseconds)`.
     frame_measures: Vec<(u64, u64)>,
     /// Element ids the View asked to reveal, each with the frame that must show first.
-    reveals: Vec<(u64, String)>,
+    reveals: Vec<(u64, String, bool)>,
     /// The frame just prepared changed a box some `onLayout` reads.
     boxes_due: bool,
     /// The frame just prepared moved an `onVisibleChange` child short of a report.

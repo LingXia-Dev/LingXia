@@ -398,7 +398,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 {
                     let mut main = inner.main();
                     main.reveals
-                        .extend(ids.into_iter().map(|id| (flight.id, id)));
+                        .extend(ids.into_iter().map(|(id, block_start)| (flight.id, id, block_start)));
                 }
                 let prepared = prepared.map(|prepared| {
                     (
@@ -1250,10 +1250,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     .presented(snapshot.frame.clone(), revision, &offsets, page);
             let (due, later) = std::mem::take(&mut main.reveals)
                 .into_iter()
-                .partition(|(wanted, _)| *wanted <= flight);
+                .partition(|(wanted, _, _)| *wanted <= flight);
             main.reveals = later;
-            for (_, id) in due {
-                revealed.extend(main.interaction.reveal_element(&id));
+            for (_, id, block_start) in due {
+                revealed.extend(main.interaction.reveal_element_aligned(&id, block_start));
             }
             (presented, recovered, drawn_before)
         };

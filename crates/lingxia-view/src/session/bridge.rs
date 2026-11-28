@@ -87,8 +87,8 @@ impl ViewSession {
         serde_json::from_str(&json).map_err(|e| e.to_string())
     }
 
-    /// Element ids the View asked to `reveal` since the last call.
-    pub(crate) fn take_reveals(&self) -> Result<Vec<String>, String> {
+    /// Element ids the View asked to `reveal` since the last call: `(id, block_start)`.
+    pub(crate) fn take_reveals(&self) -> Result<Vec<(String, bool)>, String> {
         let json: String = self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
@@ -96,7 +96,19 @@ impl ViewSession {
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
-        serde_json::from_str(&json).map_err(|e| e.to_string())
+        let raw: Vec<serde_json::Value> = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        Ok(raw
+            .into_iter()
+            .filter_map(|entry| match entry {
+                serde_json::Value::String(id) => Some((id, false)),
+                serde_json::Value::Object(map) => {
+                    let id = map.get("id")?.as_str()?.to_string();
+                    let block_start = map.get("block").and_then(|v| v.as_str()) == Some("start");
+                    Some((id, block_start))
+                }
+                _ => None,
+            })
+            .collect())
     }
 
     /// `measureFrames` windows the View asked for since the last call: `(token, milliseconds)`.

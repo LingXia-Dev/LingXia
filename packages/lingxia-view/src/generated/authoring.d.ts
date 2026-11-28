@@ -434,7 +434,7 @@ export declare function useNow(granularity: "second" | "minute"): number;
  * render the handler causes is on screen. A `<List>` row that is not rendered has no element; use
  * the list's `anchor`.
  */
-export declare function reveal(id: string): void;
+export declare function reveal(id: string, options?: { block?: 'nearest' | 'start' }): void;
 
 export type LeaveReason = "back" | "home";
 export interface LeaveGuard {

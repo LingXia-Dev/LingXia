@@ -491,6 +491,18 @@ impl ScrollModel {
         target: &NodeSnapshot,
         margin: f32,
     ) -> Option<HashMap<String, f32>> {
+        self.reveal_offsets_aligned(frame, target, margin, false)
+    }
+
+    /// Like `reveal_offsets_with`, optionally aligning the target's start edge to the vertical
+    /// scroll viewport's leading edge (`block: 'start'`).
+    pub fn reveal_offsets_aligned(
+        &self,
+        frame: &PresentedFrame,
+        target: &NodeSnapshot,
+        margin: f32,
+        block_start: bool,
+    ) -> Option<HashMap<String, f32>> {
         let valid = |[x, y, w, h]: [f32; 4]| {
             [x, y, w, h].iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0
         };
@@ -557,7 +569,9 @@ impl ScrollModel {
                 high = high.min(root.bounds[axis] + root.bounds[axis + 2] - after_edge);
             }
             let high = high.max(low);
-            let delta = if start[axis] < low || end[axis] - start[axis] > high - low {
+            let delta = if block_start && region.axis == ScrollAxis::Vertical {
+                start[axis] - low
+            } else if start[axis] < low || end[axis] - start[axis] > high - low {
                 start[axis] - low
             } else {
                 (end[axis] - high).max(0.0)
@@ -610,10 +624,20 @@ impl ScrollModel {
         target: &NodeSnapshot,
         margin: f32,
     ) -> bool {
+        self.reveal_aligned(frame, target, margin, false)
+    }
+
+    pub fn reveal_aligned(
+        &mut self,
+        frame: &PresentedFrame,
+        target: &NodeSnapshot,
+        margin: f32,
+        block_start: bool,
+    ) -> bool {
         if target.scroll_parent.is_none() {
             return false;
         }
-        match self.reveal_offsets_with(frame, target, margin) {
+        match self.reveal_offsets_aligned(frame, target, margin, block_start) {
             Some(changes) if !changes.is_empty() => {
                 self.offsets.extend(changes);
                 self.revision += 1;
