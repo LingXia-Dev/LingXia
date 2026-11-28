@@ -26,10 +26,10 @@ final class LxAppAsideRegion {
     private final class Child {
         let view: UIView
         let title: () -> String
-        let close: () -> Void
+        let close: (String) -> Void
         let isURL: Bool
 
-        init(view: UIView, title: @escaping () -> String, close: @escaping () -> Void, isURL: Bool) {
+        init(view: UIView, title: @escaping () -> String, close: @escaping (String) -> Void, isURL: Bool) {
             self.view = view
             self.title = title
             self.close = close
@@ -163,7 +163,7 @@ final class LxAppAsideRegion {
     // MARK: - Children
 
     /// Hosts a surface's [view] as the child [id]; the core's next plan places it.
-    func adopt(id: String, view: UIView, isURL: Bool, title: @escaping () -> String, close: @escaping () -> Void) {
+    func adopt(id: String, view: UIView, isURL: Bool, title: @escaping () -> String, close: @escaping (String) -> Void) {
         release(id: id)
         view.isHidden = true
         view.frame = content.bounds
@@ -208,7 +208,7 @@ final class LxAppAsideRegion {
         // The plan dropped a child: the surface layer closes it.
         for id in placed.subtracting(listed) {
             placed.remove(id)
-            children[id]?.close()
+            children[id]?.close("programmatic")
         }
         let active = next?.active
         for (id, child) in children {
@@ -459,7 +459,7 @@ final class LxAppAsideRegion {
 
     /// Closes [id]; the surface layer lets it go and the slot drops it.
     func close(id: String) {
-        children[id]?.close()
+        children[id]?.close("user")
     }
 
     func collapse() {

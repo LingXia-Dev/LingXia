@@ -843,7 +843,7 @@ enum LxAppSurface {
                 }
                 return host ?? id
             },
-            close: { _ = close(id: id, appId: appId, reason: "user") }
+            close: { reason in _ = close(id: id, appId: appId, reason: reason) }
         )
     }
 
@@ -2377,7 +2377,7 @@ enum LxAppSurface {
                 }
                 return host ?? id
             },
-            close: { _ = close(id: id, appId: appId, reason: "user") }
+            close: { reason in _ = close(id: id, appId: appId, reason: reason) }
         )
         return true
     }

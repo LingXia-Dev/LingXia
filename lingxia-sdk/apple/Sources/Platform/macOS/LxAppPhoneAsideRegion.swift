@@ -25,10 +25,10 @@ final class LxAppPhoneAsideRegion {
         let view: NSView
         let appId: String
         let title: () -> String
-        let close: () -> Void
+        let close: (String) -> Void
         let isURL: Bool
 
-        init(view: NSView, appId: String, title: @escaping () -> String, close: @escaping () -> Void, isURL: Bool) {
+        init(view: NSView, appId: String, title: @escaping () -> String, close: @escaping (String) -> Void, isURL: Bool) {
             self.view = view
             self.appId = appId
             self.title = title
@@ -128,7 +128,7 @@ final class LxAppPhoneAsideRegion {
         on screen: NSView,
         isURL: Bool,
         title: @escaping () -> String,
-        close: @escaping () -> Void
+        close: @escaping (String) -> Void
     ) {
         release(id: id)
         attach(to: screen)
@@ -170,7 +170,7 @@ final class LxAppPhoneAsideRegion {
         // The plan dropped a child: the surface layer closes it.
         for id in placed.subtracting(listed) {
             placed.remove(id)
-            children[id]?.close()
+            children[id]?.close("programmatic")
         }
         let active = next?.active
         for (id, child) in children {
@@ -341,7 +341,7 @@ final class LxAppPhoneAsideRegion {
 
     /// Closes [id]; the surface layer lets it go and the slot drops it.
     func close(id: String) {
-        children[id]?.close()
+        children[id]?.close("user")
     }
 
     @objc private func collapseClicked() { collapse() }

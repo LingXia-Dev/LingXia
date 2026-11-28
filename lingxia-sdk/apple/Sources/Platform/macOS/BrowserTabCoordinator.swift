@@ -338,8 +338,18 @@ final class BrowserTabCoordinator: NSObject {
             if declaredWorkspaceSurfaceID == declaredSurfaceID {
                 declaredWorkspaceSurfaceID = nil
             }
+            if activeTabId == nil && tabIds.isEmpty {
+                hideBrowserView()
+                host?.forceHideNavigationToolbar(false)
+            }
             if notifyDeclaredSurfaceClose {
                 host?.browserDidCloseSurface(declaredSurfaceID)
+            }
+            if activeTabId == nil && tabIds.isEmpty {
+                if host?.browserDidLoseAllTabs() != true,
+                   let appId = host?.activeAppTabId() {
+                    host?.switchToLxAppTab(appId)
+                }
             }
             host?.updateSidebarBrowserItems(sidebarItems(), activeId: activeTabId)
             return
