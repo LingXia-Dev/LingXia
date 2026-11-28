@@ -1,8 +1,10 @@
 //! Text on the system clipboard.
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
+    CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
+    SetClipboardData,
 };
+use windows::core::w;
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
@@ -56,4 +58,50 @@ pub(crate) fn text() -> Option<String> {
         let _ = CloseClipboard();
         result
     }
+}
+
+/// Reads the `CF_HTML` ("HTML Format") fragment from the Windows clipboard, if present.
+pub(crate) fn html() -> Option<String> {
+    // SAFETY: reads a locked CF_HTML global (UTF-8 payload) and extracts its fragment slice.
+    unsafe {
+        let format = RegisterClipboardFormatW(w!("HTML Format"));
+        if format == 0 {
+            return None;
+        }
+        OpenClipboard(None).ok()?;
+        let result = (|| {
+            let handle = GetClipboardData(format).ok()?;
+            let global = HGLOBAL(handle.0);
+            let source = GlobalLock(global).cast::<u8>();
+            if source.is_null() {
+                return None;
+            }
+            let size = GlobalSize(global);
+            let slice = std::slice::from_raw_parts(source, size);
+            let end = slice.iter().position(|&b| b == 0).unwrap_or(size);
+            let raw = String::from_utf8_lossy(&slice[..end]).into_owned();
+            let _ = GlobalUnlock(global);
+            Some(extract_cf_html_fragment(&raw))
+        })();
+        let _ = CloseClipboard();
+        result.filter(|s| !s.is_empty())
+    }
+}
+
+fn extract_cf_html_fragment(raw: &str) -> String {
+    let parse_offset = |prefix: &str| -> Option<usize> {
+        raw.lines()
+            .find_map(|line| line.strip_prefix(prefix)?.trim().parse::<usize>().ok())
+    };
+    if let (Some(start), Some(end)) = (
+        parse_offset("StartFragment:"),
+        parse_offset("EndFragment:"),
+    ) && start <= end
+        && end <= raw.len()
+        && raw.is_char_boundary(start)
+        && raw.is_char_boundary(end)
+    {
+        return raw[start..end].to_string();
+    }
+    raw.to_string()
 }

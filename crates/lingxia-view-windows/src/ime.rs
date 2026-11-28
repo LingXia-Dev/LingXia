@@ -26,6 +26,8 @@ pub(crate) struct Mirror {
     newline: bool,
     /// A password: no input method composes into it.
     secure: bool,
+    /// `onPaste` handler attached: send the `paste` op with text + HTML flavors.
+    on_paste: bool,
 }
 
 impl Mirror {
@@ -67,6 +69,7 @@ impl Mirror {
         self.multiline = input.ime.multiline;
         self.newline = input.ime.multiline && input.ime.return_key == ReturnKey::Newline;
         self.secure = input.ime.secure;
+        self.on_paste = input.on_paste.is_some();
     }
 
     fn caret(&self) -> CaretState {
@@ -696,6 +699,33 @@ pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::Menu
             true
         }
         MenuAction::Paste => {
+            let paste_target = {
+                let state = host.adapter().ime.state();
+                state
+                    .mirror
+                    .as_ref()
+                    .filter(|m| m.on_paste)
+                    .map(|m| (m.identity.clone(), m.token))
+            };
+            if let Some((identity, token)) = paste_target {
+                let text = crate::clipboard::text().unwrap_or_default();
+                let html = crate::clipboard::html();
+                if text.is_empty() && html.is_none() {
+                    return true;
+                }
+                let mut payload = json!({
+                    "op": "paste",
+                    "identity": identity,
+                    "token": token,
+                    "text": text,
+                    "plain": false,
+                });
+                if let Some(html) = html {
+                    payload["html"] = json!(html);
+                }
+                host.input(payload.to_string(), |_| {});
+                return true;
+            }
             let Some(text) = crate::clipboard::text().filter(|t| !t.is_empty()) else {
                 return true;
             };

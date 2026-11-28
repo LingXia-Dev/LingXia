@@ -288,6 +288,22 @@ final class GpuInputConnection extends BaseInputConnection {
             return validText(result) ? result : null;
         } catch (SecurityException | IllegalStateException unavailable) { return null; }
     }
+    /** HTML clipboard text within the editor limits, or null. */
+    static String clipboardHtml(android.content.ClipboardManager clipboard) {
+        if (clipboard == null) return null;
+        try {
+            android.content.ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0 || clip.getItemCount() > GpuInput.LIMIT_CLIPBOARD_ITEMS) return null;
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                String html = clip.getItemAt(i).getHtmlText();
+                if (html != null && !html.isEmpty() && html.length() <= MAX_BYTES && validText(html)) {
+                    return html;
+                }
+            }
+            return null;
+        } catch (SecurityException | IllegalStateException unavailable) { return null; }
+    }
+
     @Override public boolean performContextMenuAction(int action) {
         if (closed || historyPending) return false;
         if (action == android.R.id.undo || action == android.R.id.redo) {
