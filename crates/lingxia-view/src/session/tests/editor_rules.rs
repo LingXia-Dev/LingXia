@@ -50,7 +50,7 @@ fn max_length_cuts_insertions_and_reports_the_kept_text() {
 
 #[test]
 fn a_numeric_keyboard_keeps_only_what_it_can_type() {
-    let (mut digits, id, token) = page("inputMode:'numeric'");
+    let (mut digits, id, token) = page("type:'number',inputMode:'numeric'");
     let reply = digits
         .edit_input(token, &id, &[replace(".0")], false)
         .unwrap()
@@ -141,7 +141,7 @@ fn the_frame_carries_the_keyboard_configuration_core_decided() {
 #[test]
 fn a_text_field_focused_after_a_numeric_one_takes_letters() {
     let module = super::source(
-        "function render(){const n=useLocal('n','');const t=useLocal('t','');return h('view',{},h('input',{key:'n',bind:n,inputMode:'numeric'}),h('input',{key:'t',bind:t}),h('text',{},'['+n.value+'|'+t.value+']'))}",
+        "function render(){const n=useLocal('n','');const t=useLocal('t','');return h('view',{},h('input',{key:'n',bind:n,type:'number',inputMode:'numeric'}),h('input',{key:'t',bind:t}),h('text',{},'['+n.value+'|'+t.value+']'))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(300, 300, 1.0).unwrap();

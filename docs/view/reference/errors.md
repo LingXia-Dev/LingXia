@@ -39,6 +39,7 @@ Every message starts with its code: `CODE: detail`. **build** codes stop `lingxi
 | `UI_FIELD` | native | error | A wire field reached a tag that does not accept it. | Rebuild the page with a matching compiler and host SDK contract. |
 | `UI_FIELDS` | native | error | A malformed field list reached the native decoder. | Rebuild the page with a matching compiler and host SDK contract. |
 | `UI_FILTER` | native | error | A backdrop filter is outside its allowed bounds. | Keep backdrop blur within 0..64px and saturation within 0..16. |
+| `UI_FOCUS` | native | warning | A focusRequest targeted a non-focusable element without tabIndex={-1}, or a tabIndex={-1} target had no accessible name. | Add tabIndex={-1} and visible text or aria-label to programmatic focus targets. |
 | `UI_FONT` | build, runtime, native | error | A font family is not declared with @font-face, its file is missing, outside the lxapp or too large, or a face could not be read. | Declare bundled .ttf/.otf/.ttc files (<= 8 MiB) inside the lxapp with @font-face and include a generic fallback. |
 | `UI_FRAGMENT` | build, runtime | error | A page returns a fragment instead of a single root element. | Wrap the page output in a single <page> element. |
 | `UI_FRAME` | native | warning | The platform presenter kept refusing frames prepared ahead and fell back to one frame at a time. | No authoring change required; inspect host presenter logs if frame pacing degrades. |
@@ -88,6 +89,7 @@ Every message starts with its code: `CODE: detail`. **build** codes stop `lingxi
 | `UI_TAG` | build, runtime, native | error | An element tag is not part of the View language. | Replace it with a supported View element from elements.md (e.g. <view>, <text>, <image>). |
 | `UI_TEST_ID` | native | error | An invalid data-testid reached the native decoder. | Use a non-empty string within identifierBytes for data-testid. |
 | `UI_TEXT` | build, runtime, native | error | A <span> sits outside <text>, a link label is invalid, the runs of a <text> hold more than `textBytes` of text, or a component inside <text> returns a non-run. | Keep <span> inside <text>, split long rich text across <text> elements, and return only runs, popovers or dialogs inside <text>. |
+| `UI_TEXT_SCALE` | native | warning | text-scale-none was used on a long text run (>40 characters). | Reserve text-scale-none for text inside graphics or fixed-size controls, or use text-scale-max-[1.3]. |
 | `UI_TIMEOUT` | native | recovery | View code ran to the CPU time limit (a runaway script or hang) and was interrupted. | Optimize or move expensive work to Logic, then reload the page. |
 | `UI_TRANSFORM` | build, native | error | A scaled or rotated box holds an editor, scroll, slider or webview, or a native transform is singular. | Translate instead of scaling/rotating containers holding native controls, or transform a sibling. |
 | `UI_TRANSITION` | native | error | An invalid transition definition reached the renderer. | Use transition-* utilities with supported painted properties and durations <= 10 s. |

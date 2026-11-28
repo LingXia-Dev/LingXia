@@ -40,6 +40,7 @@ impl Family {
 #[derive(Clone)]
 pub(crate) struct TextStyle {
     pub(crate) size: f32,
+    pub(crate) max_text_scale: Option<f32>,
     pub(crate) family: Family,
     pub(crate) italic: bool,
     pub(crate) weight: f32,
@@ -56,6 +57,8 @@ pub(crate) struct TextStyle {
     pub(crate) collapse: Collapse,
     /// The paragraph base direction; `start`/`end` alignment follows it.
     pub(crate) rtl: bool,
+    /// `dir="auto"` authored on this node (isolates inline runs and picks first-strong direction).
+    pub(crate) dir_auto: bool,
     /// `user-select`: 0 none, 1 text, 2 all; inherited.
     pub(crate) select: u8,
     /// OpenType feature settings in CSS source form; empty for `normal`.
@@ -207,6 +210,9 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
         let font_size = record
             .number(field::FONT_SIZE)
             .unwrap_or_else(|| parent.as_ref().map(|p| p.size).unwrap_or(14.0));
+        let max_text_scale = record
+            .number(field::TEXT_SCALE_MAX)
+            .or_else(|| parent.as_ref().and_then(|p| p.max_text_scale));
         // Decorations propagate through layout descendants; `none` only
         // removes a node's own decoration, not one drawn by its ancestor.
         // Links underline by default; an authored decoration line replaces that.
@@ -323,6 +329,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
         };
         styles.push(TextStyle {
             size: font_size,
+            max_text_scale,
             family,
             italic,
             weight,
@@ -338,6 +345,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             collapse,
             features,
             rtl: directions[index],
+            dir_auto: record.string(field::DIRECTION) == Some("auto"),
             select,
         });
     }

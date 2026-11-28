@@ -1140,6 +1140,20 @@ impl Renderer {
                                     .max(0.0),
                             ],
                             text: texts[index].clone(),
+                            isolated_runs: paragraphs[index]
+                                .as_ref()
+                                .filter(|p| {
+                                    (styles[index].rtl || p.text.bytes().any(|b| b >= 0x80))
+                                        && p.runs.iter().any(|(r, _)| styles[*r].dir_auto)
+                                })
+                                .map(|p| {
+                                    p.runs
+                                        .iter()
+                                        .filter(|(r, _)| styles[*r].dir_auto)
+                                        .map(|(_, range)| range.clone())
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
                         })
                     }),
             );
@@ -1644,6 +1658,12 @@ impl Renderer {
                 drag: record.string(field::DRAG).and_then(|source| {
                     drag_snapshot(source, record, [bounds[2], bounds[3]], directions[index])
                 }),
+                tab_index: record.number(field::TAB_INDEX).map(|n| n as i8),
+                focus_request: record
+                    .fields
+                    .iter()
+                    .find(|(id, _)| *id == field::FOCUS_REQUEST)
+                    .and_then(|(_, v)| v.as_u64()),
                 close_request: record.number(field::TOP_LAYER) == Some(1.0),
                 modal: record.number(field::MODAL) == Some(1.0),
                 drag_scrim: record.number(field::DRAG_SCRIM) == Some(1.0),
@@ -1942,6 +1962,7 @@ impl Renderer {
                                 "text"
                             })
                             .into(),
+                        input_filter: record.string(field::INPUT_FILTER).map(str::to_owned),
                         auto_focus: record.number(field::AUTO_FOCUS) == Some(1.0),
                         submit_on_enter: record.number(field::SUBMIT_ON_ENTER) == Some(1.0),
                         enabled: record.number(field::ENABLED) != Some(0.0),

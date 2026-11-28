@@ -244,7 +244,7 @@ export function editorKind(tag, props) {
   if (inputMode !== undefined && ['number', 'search', 'date', 'time'].includes(type) && !(type === 'number' && ['numeric', 'decimal'].includes(inputMode)))
     throw Error(`UI_INPUT: type="${type}" picks its own keyboard; drop inputMode`);
   const keyboard = inputMode !== undefined ? inputModes[inputMode] : type !== undefined ? inputTypes[type] : undefined;
-  return { keyboard, secure: type === 'password' };
+  return { keyboard, secure: type === 'password', inputFilter: type === 'number' ? 'number' : undefined };
 }
 
 /** Editor attributes as wire pairs; native enforces length and range again. */

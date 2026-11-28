@@ -18,6 +18,51 @@ pub(crate) struct SelectableText {
     pub(crate) origin: [f32; 2],
     pub(crate) content: [f32; 4],
     pub(crate) text: String,
+    /// Authored byte ranges wrapped in FSI/PDI (`\u{2068}`/`\u{2069}`) during shaping for `dir="auto"` runs.
+    pub(crate) isolated_runs: Vec<Range<usize>>,
+}
+
+impl SelectableText {
+    /// Convert an authored byte offset into `layout`'s shaped text byte offset.
+    pub(crate) fn to_shaped_byte(&self, byte: usize) -> usize {
+        if self.isolated_runs.is_empty() {
+            return byte;
+        }
+        let mut shift = 0;
+        for range in &self.isolated_runs {
+            if byte >= range.start {
+                shift += 3;
+            }
+            if byte > range.end {
+                shift += 3;
+            }
+        }
+        byte + shift
+    }
+
+    /// Convert a byte offset from `layout`'s shaped text back to an authored byte offset.
+    pub(crate) fn from_shaped_byte(&self, byte: usize) -> usize {
+        if self.isolated_runs.is_empty() {
+            return byte;
+        }
+        let mut authored = byte;
+        let mut shift = 0;
+        for range in &self.isolated_runs {
+            let open = range.start + shift;
+            if byte <= open {
+                break;
+            }
+            authored -= (byte - open).min(3);
+            shift += 3;
+            let close = range.end + shift;
+            if byte <= close {
+                break;
+            }
+            authored -= (byte - close).min(3);
+            shift += 3;
+        }
+        authored.min(self.text.len())
+    }
 }
 
 #[derive(Clone)]

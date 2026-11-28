@@ -209,6 +209,12 @@ export const viewExtensions = `@custom-variant exit (&:where(.lx-exit));
 @utility touch-target-auto {
   --lx-touch-target: auto;
 }
+@utility text-scale-none {
+  --lx-text-scale-max: 1;
+}
+@utility text-scale-max-* {
+  --lx-text-scale-max: --value(number, [number]);
+}
 @utility transition-layout {
   --lx-transition-layout: 1;
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
@@ -894,6 +900,12 @@ function declarations(nodes, vars, root) {
     // Border styles follow --tw-border-style, which only `border-solid|dashed|dotted` set.
     if (prop === '--tw-border-style') { style.borderStyle = longhand('border-style', variables(node.value, local).trim()); continue; }
     if (prop === '--lx-touch-target') { style.touchTarget = variables(node.value, local).trim(); continue; }
+    if (prop === '--lx-text-scale-max') {
+      const value = Number(variables(node.value, local).trim());
+      if (!Number.isFinite(value) || value < 1 || value > 10) unsupported(`text-scale-max (${node.value})`);
+      style.textScaleMax = value;
+      continue;
+    }
     if (prop.startsWith('--')) continue;
     // Tailwind writes the prefixed twin of user-select; it carries nothing more.
     if (prop === '-webkit-user-select') continue;

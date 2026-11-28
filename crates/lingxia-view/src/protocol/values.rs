@@ -162,9 +162,12 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             .ok_or("UI_STYLE: invalid style option")?;
         if id == field::DIRECTION
             && value == "auto"
-            && !matches!(tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH)
+            && !matches!(
+                tag,
+                tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::TEXT | tag::SPAN | tag::LINK
+            )
         {
-            return Err("UI_PROP: dir=\"auto\" is for editors".into());
+            return Err("UI_PROP: dir=\"auto\" is for editors and text".into());
         }
         if id == field::KEYBOARD {
             if (tag == tag::SEARCH) != (value == "search") {
@@ -226,6 +229,16 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         field::ARIA_LEVEL => ensure(
             value.as_u64().is_some_and(|v| (1..=32).contains(&v)),
             "UI_PROP: aria-level must be 1..32",
+        ),
+        field::TAB_INDEX => ensure(
+            value.as_i64() == Some(-1),
+            "UI_PROP: tabIndex must be -1",
+        ),
+        field::TEXT_SCALE_MAX => ensure(
+            value
+                .as_f64()
+                .is_some_and(|v| v.is_finite() && (1.0..=10.0).contains(&v)),
+            "UI_STYLE: invalid textScaleMax",
         ),
         field::STATE_PRESSED
         | field::STATE_SELECTED

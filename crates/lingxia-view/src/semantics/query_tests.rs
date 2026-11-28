@@ -1124,7 +1124,7 @@ fn an_editor_reads_the_keyboard_it_asks_for_as_inputmode() {
 #[test]
 fn a_typed_key_the_keyboard_has_no_place_for_fails_at_once() {
     let mut i = interaction(
-        "h('view',{},h('input',{'data-testid':'n','aria-label':'Count',inputMode:'numeric',value:'7'}),h('input',{'data-testid':'d','aria-label':'Price',inputMode:'decimal',value:'7.0'}))",
+        "h('view',{},h('input',{'data-testid':'n','aria-label':'Count',type:'number',inputMode:'numeric',value:'7'}),h('input',{'data-testid':'d','aria-label':'Price',type:'number',inputMode:'decimal',value:'7.0'}))",
     );
     let page = PageTicket::new(1);
     let mut typed = |id: &str, text: &str| {

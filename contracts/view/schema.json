@@ -63,6 +63,7 @@
     "anchor-area": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"],
     "live-region": ["off", "polite", "assertive"],
     "input-keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"],
+    "input-filter": ["number"],
     "auto-complete-mode": ["none", "list"],
     "auto-complete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"],
     "enter-key-hint": ["enter", "done", "go", "next", "previous", "search", "send"],
@@ -247,7 +248,7 @@
     {"id": 170, "key": "inputStep", "wire": "step", "kind": "input-step", "tags": ["input"]},
     {"id": 171, "key": "transition", "wire": "transition", "kind": "transition"},
     {"id": 172, "key": "userSelect", "wire": "userSelect", "kind": "user-select"},
-    {"id": 173, "key": "focusRequest", "wire": "focusRequest", "kind": "focus-request", "tags": ["input", "textarea", "search"]},
+    {"id": 173, "key": "focusRequest", "wire": "focusRequest", "kind": "focus-request"},
     {"id": 174, "key": "statePressed", "wire": "statePressed", "kind": "semantic-state"},
     {"id": 175, "key": "stateSelected", "wire": "stateSelected", "kind": "semantic-state"},
     {"id": 176, "key": "stateExpanded", "wire": "stateExpanded", "kind": "semantic-state"},
@@ -299,7 +300,7 @@
     {"id": 222, "key": "stateRequired", "wire": "stateRequired", "ignorable": true, "kind": "semantic-state"},
     {"id": 223, "key": "ariaDescribedBy", "wire": "ariaDescribedBy", "ignorable": true, "kind": "element-ids", "tags": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"]},
     {"id": 224, "key": "stateChecked", "wire": "stateChecked", "kind": "semantic-state"},
-    {"id": 225, "key": "focusVisibleStyle", "wire": "focusVisibleStyle", "kind": "state-style", "tags": ["button", "checkbox", "switch", "radio", "slider", "link", "select", "input", "textarea", "search", "link-box"]},
+    {"id": 225, "key": "focusVisibleStyle", "wire": "focusVisibleStyle", "kind": "state-style", "tags": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "select", "video", "webview", "link-box"]},
     {"id": 226, "key": "trackStyle", "wire": "trackStyle", "kind": "part-style"},
     {"id": 227, "key": "rangeStyle", "wire": "rangeStyle", "kind": "part-style"},
     {"id": 228, "key": "secondaryStyle", "wire": "secondaryStyle", "kind": "part-style"},
@@ -363,7 +364,10 @@
     {"id": 286, "key": "selectionRequest", "wire": "selectionRequest", "kind": "selection-request", "tags": ["input", "textarea", "search"]},
     {"id": 287, "key": "onSelectionChange", "wire": "onSelectionChange", "kind": "handle", "tags": ["input", "textarea", "search"]},
     {"id": 288, "key": "onVisibleChange", "wire": "onVisibleChange", "kind": "handle", "tags": ["scroll", "list"]},
-    {"id": 289, "key": "onPaste", "wire": "onPaste", "kind": "handle", "tags": ["input", "textarea", "search"]}
+    {"id": 289, "key": "onPaste", "wire": "onPaste", "kind": "handle", "tags": ["input", "textarea", "search"]},
+    {"id": 290, "key": "inputFilter", "wire": "inputFilter", "kind": "input-filter", "tags": ["input", "textarea", "search"]},
+    {"id": 291, "key": "textScaleMax", "wire": "textScaleMax", "kind": "number"},
+    {"id": 292, "key": "tabIndex", "wire": "tabIndex", "kind": "tab-index"}
   ],
   "input": {
     "autofill": {"username": "username", "current-password": "password", "new-password": "newPassword", "one-time-code": "smsOTPCode", "email": "emailAddress", "tel": "phone", "name": "personName", "given-name": "personGivenName", "family-name": "personFamilyName", "street-address": "postalAddress", "postal-code": "postalCode", "country": "addressCountry", "cc-number": "creditCardNumber", "cc-exp": "creditCardExpirationDate", "cc-csc": "creditCardSecurityCode", "bday": "birthDateFull"},
@@ -592,7 +596,7 @@
     "palette": {"type": "never", "check": "external", "origin": "push", "optional": true, "internal": true, "doc": "The resolved theme: `{ revision, colors }`, one #rrggbbaa per role slot; the page never sees it."},
     "scales": {"type": "never", "check": "external", "origin": "push", "optional": true, "internal": true, "doc": "The resolved pack scales: `{ revision, values }`, one value per scale slot (points, ms for durations, a timing function for easings); the page never sees it."}
   },
-  "styleGroups": {"accent": ["color"], "part": ["backgroundColor", "width", "height", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderColor", "boxShadow", "ring", "translate", "rotate", "scale", "transformOrigin"], "ellipsis": ["textOverflow"], "run": ["color", "fontSize", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"]},
+  "styleGroups": {"accent": ["color"], "part": ["backgroundColor", "width", "height", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderColor", "boxShadow", "ring", "translate", "rotate", "scale", "transformOrigin"], "ellipsis": ["textOverflow"], "run": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"]},
   "style": {
     "width": {"type": "number | `${number}%` | `${number}vw` | `${number}vh` | `${number}ch` | \"auto\" | \"fit-content\" | \"max-content\" | \"min-content\"", "group": "box", "lower": "dimension", "wire": "width", "css": "width", "doc": "Width in logical pixels, a percent of the parent, a viewport unit, `ch`, or an intrinsic size."},
     "height": {"type": "number | `${number}%` | `${number}vw` | `${number}vh` | \"auto\" | \"fit-content\" | \"max-content\" | \"min-content\"", "group": "box", "lower": "dimension", "wire": "height", "css": "height", "doc": "Height in logical pixels, a percent of the parent, a viewport unit, or an intrinsic size."},
@@ -688,6 +692,7 @@
     "justifyItems": {"type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"baseline\" | \"safe center\" | \"safe end\"", "group": "grid", "lower": "alignment", "wire": "justifyItems", "css": "justify-items", "doc": "Inline alignment of every grid item in its cell."},
     "color": {"type": "ColorValue", "group": "text", "lower": "color", "wire": "color", "paint": true, "css": "color", "doc": "Text and icon colour, as a colour role; inherited."},
     "fontSize": {"type": "number", "group": "text", "lower": "font-size", "wire": "fontSize", "css": "font-size", "doc": "Font size in logical pixels, scaled by the system text size; inherited."},
+    "textScaleMax": {"type": "number", "group": "text", "lower": "text-scale-max", "wire": "textScaleMax", "doc": "Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited."},
     "fontWeight": {"type": "number", "group": "text", "lower": "font-weight", "wire": "fontWeight", "css": "font-weight", "doc": "Font weight, 1..1000; inherited."},
     "fontFamily": {"type": "\"sans-serif\" | \"monospace\" | \"serif\" | (string & {})", "group": "text", "lower": "family", "wire": "fontFamily", "css": "font-family", "doc": "A generic family or a font the app declares; inherited."},
     "fontStyle": {"type": "\"normal\" | \"italic\"", "group": "text", "lower": "option", "wire": "fontStyle", "css": "font-style", "doc": "Upright or italic; inherited."},
@@ -945,6 +950,8 @@
   },
   "errors": {
     "UI_A11Y": {"stages":["build","runtime","native"],"severity":"error","when":"An image lacks alt, or a control, editor, plot, select, dialog or webview lacks an accessible name.","fix":"Add alt (or alt=\"\" when decorative) on <image>, or aria-label / visible text on the control."},
+    "UI_FOCUS": {"stages":["native"],"severity":"warning","when":"A focusRequest targeted a non-focusable element without tabIndex={-1}, or a tabIndex={-1} target had no accessible name.","fix":"Add tabIndex={-1} and visible text or aria-label to programmatic focus targets."},
+    "UI_TEXT_SCALE": {"stages":["native"],"severity":"warning","when":"text-scale-none was used on a long text run (>40 characters).","fix":"Reserve text-scale-none for text inside graphics or fixed-size controls, or use text-scale-max-[1.3]."},
     "UI_ACTION": {"stages":["runtime","native"],"severity":"error","when":"An action call was malformed, cyclic, unknown, or its reply was invalid.","fix":"Call a declared action from view.actions with at most one acyclic JSON payload."},
     "UI_ANIMATION": {"stages":["build","runtime","native"],"severity":"error","when":"An animation definition is invalid or over budget, or style.animation was set inline.","fix":"Use animate-* utilities with valid @keyframes in the theme stylesheet and keep definitions within animationBytes."},
     "UI_BACK": {"stages":["runtime"],"severity":"error","when":"useBackHandler was given an enabled flag that is not a boolean or an onBack that is not a function.","fix":"Pass a boolean enabled and an onBack function to useBackHandler."},

@@ -98,8 +98,11 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         setAccessibilityRequired(node.required == true)
         setAccessibilityEnabled(node.enabled)
         setAccessibilitySelected(node.selected == true || node.checked == true)
+        focusedNode = node.focused
         // An outline row's depth counts from 0.
-        setAccessibilityDisclosureLevel(max(Int(node.level ?? 1) - 1, 0))
+        if let level = node.level {
+            setAccessibilityDisclosureLevel(max(Int(level) - 1, 0))
+        }
         // A swipe row's `aria-actions`: the same actions VoiceOver's rotor and automation perform.
         let token = self.token, id = self.id
         setAccessibilityCustomActions(node.actions.compactMap { action in
@@ -190,7 +193,9 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         }
     }
 
-    override func isAccessibilityFocused() -> Bool { false }
+    private var focusedNode = false
+
+    override func isAccessibilityFocused() -> Bool { focusedNode }
 
     override func setAccessibilityFocused(_ focused: Bool) { _ = send(focused ? 0 : 1) }
 }

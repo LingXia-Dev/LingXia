@@ -307,6 +307,12 @@ pub struct NodeSnapshot {
     /// A `drag` element: the host moves it between its snap points.
     #[serde(skip)]
     pub drag: Option<DragSnapshot>,
+    /// `-1` marks a non-interactive element as programmatically focusable outside Tab order.
+    #[serde(skip)]
+    pub tab_index: Option<i8>,
+    /// Monotonic focus request counter from `focus()` / `useFocus()`; in-process only.
+    #[serde(skip)]
+    pub focus_request: Option<u64>,
 }
 
 /// Snap points of a `drag` element, in logical pixels from where layout put it along `axis`
@@ -384,6 +390,8 @@ pub struct InputSnapshot {
     pub placeholder: String,
     pub secure: bool,
     pub keyboard: String,
+    #[serde(skip)]
+    pub input_filter: Option<String>,
     pub auto_focus: bool,
     pub submit_on_enter: bool,
     pub enabled: bool,

@@ -210,6 +210,7 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.input.is_some()
             || matches!(node.tag, "image" | "video" | "webview")
             || node.drag.is_some()
+            || node.tab_index == Some(-1)
             || steppable(node)
             || (node.tag == "plot"
                 && node

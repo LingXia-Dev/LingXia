@@ -5,7 +5,7 @@ import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, envOf, scopedSizeClass } from './hooks.js';
+import { cellOf, envOf, focusHandleSymbol, scopedSizeClass } from './hooks.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -16,7 +16,7 @@ import { defaultSeries } from '../style/color.js';
 import { keyPositions } from './keys.js';
 import { expand, invokerHandler, interestTrigger, popoverScope, dragClose, scrimMark, presenceStyle, backdropOwner, panelMark } from './toplayer.js';
 import { rangeSlider, thumbMark } from './range.js';
-import { recall, enter, leave, remember, noteEnv } from './memo.js';
+import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, fullscreenHandler } from './video.js';
 import { boxBinding } from './box.js';
@@ -328,8 +328,13 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     paintOnly(name, tag, delta);
     states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
   };
+  const takesFocus =
+    ['button', 'checkbox', 'switch', 'radio', 'slider', 'link', 'select', 'input', 'textarea', 'search', 'link-box'].includes(tag) ||
+    props.tabIndex === -1 ||
+    props.drag !== undefined ||
+    (props.onPointer !== undefined && props['aria-valuenow'] !== undefined);
   state('focus', 'focusStyle', accepts('focusStyle', tag), 'an editor or <select>');
-  state('focusVisible', 'focusVisibleStyle', accepts('focusVisibleStyle', tag), 'an element that takes focus');
+  state('focusVisible', 'focusVisibleStyle', accepts('focusVisibleStyle', tag) && takesFocus, 'an element that takes focus');
   if (!disabled) {
     state('active', 'pressedStyle', accepts('pressedStyle', tag), 'a control');
     state('hover', 'hoverStyle', true);
@@ -739,7 +744,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       check.label(props.accessibilityLabel, 'UI_INPUT');
       if (!validInputText(props.value === undefined ? '' : props.value) || !validInputText(props.placeholder === undefined ? '' : props.placeholder)) throw Error('UI_INPUT: invalid text');
       if (props.autoFocus !== undefined && typeof props.autoFocus !== 'boolean') throw Error('UI_INPUT: autoFocus');
-      const { keyboard, secure } = check.editorKind(tag, props);
+      const { keyboard, secure, inputFilter } = check.editorKind(tag, props);
       const attributes = check.editor(tag, props, keyboard);
       if (props.onSubmit !== undefined && typeof props.onSubmit !== 'function') throw Error('UI_INPUT: onSubmit');
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
@@ -747,6 +752,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.value !== undefined) wire('inputValue', props.value);
       if (props.placeholder !== undefined) wire('placeholder', props.placeholder);
       if (keyboard !== undefined) wire('keyboard', keyboard);
+      if (inputFilter !== undefined) wire('inputFilter', inputFilter);
       if (keyboard === 'date' || keyboard === 'time') {
         // Shown in the user's clock and sized to its widest value; the bound value stays ISO.
         const env = envOf(render.view);
@@ -764,7 +770,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.autoFocus !== undefined) wire('autoFocus', +props.autoFocus);
       // A textarea whose Return key names an action submits instead of breaking the line.
       if (tag === 'textarea' && ['done', 'go', 'search', 'send'].includes(props.enterKeyHint)) wire('submitOnEnter', 1);
-      if (props.bind !== undefined && cellOf(props.bind).cell.focus) wire('focusRequest', cellOf(props.bind).cell.focus);
+      if (props.bind !== undefined && cellOf(props.bind).cell.focus && props.focusHandle === undefined) wire('focusRequest', cellOf(props.bind).cell.focus);
       if (props.bind !== undefined && cellOf(props.bind).cell.selection) wire('selectionRequest', cellOf(props.bind).cell.selection);
       if (props.bind !== undefined && cellOf(props.bind).cell.picker) {
         const request = cellOf(props.bind).cell.picker;
@@ -1138,6 +1144,17 @@ function semantics(tag, props, wire) {
   if (ariaLevel !== undefined) {
     if (!Number.isInteger(ariaLevel) || ariaLevel < 1 || ariaLevel > 32) throw Error('UI_PROP: aria-level is an integer 1..32');
     wire('ariaLevel', ariaLevel);
+  }
+  if (props.tabIndex !== undefined) {
+    if (props.tabIndex !== -1) throw Error('UI_PROP: tabIndex must be -1');
+    wire('tabIndex', -1);
+  }
+  if (props.focusHandle !== undefined) {
+    const cell = props.focusHandle?.[focusHandleSymbol];
+    if (!cell) throw Error('UI_PROP: focusHandle must come from useFocus()');
+    noteRead(cell);
+    const total = (cell.focus ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
+    if (total > 0) wire('focusRequest', total);
   }
   if (accessibilityHidden !== undefined) {
     if (typeof accessibilityHidden !== 'boolean') throw Error('UI_PROP: aria-hidden must be boolean');

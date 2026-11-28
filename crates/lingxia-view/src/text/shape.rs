@@ -18,7 +18,8 @@ fn runs_hash(runs: &[(std::ops::Range<usize>, &TextStyle)]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     for (range, run) in runs {
         (range.start, range.end).hash(&mut hasher);
-        (run.size.to_bits(), run.weight.to_bits(), run.italic).hash(&mut hasher);
+        (run.size.to_bits(), run.weight.to_bits(), run.italic, run.dir_auto).hash(&mut hasher);
+        run.max_text_scale.map(f32::to_bits).hash(&mut hasher);
         (&run.family, run.letter_spacing.to_bits(), &run.features).hash(&mut hasher);
     }
     hasher.finish() | 1
@@ -206,7 +207,15 @@ impl Renderer {
         }
         // Keep inherited values in author units; scaling inherited output again
         // would compound with every nested layout container.
-        let scaled_font_size = self.text_scale.map(style.size);
+        #[cfg(feature = "dev")]
+        if style.max_text_scale == Some(1.0) && text.chars().count() > 40 {
+            log::warn!(
+                target: "lingxia_view",
+                "UI_TEXT_SCALE: text-scale-none on a long text run ({} chars); reserve it for graphics or fixed-size controls",
+                text.chars().count()
+            );
+        }
+        let scaled_font_size = self.text_scale.map_capped(style.size, style.max_text_scale);
         let text_ratio = if style.size > 0.0 {
             scaled_font_size / style.size
         } else {
@@ -234,7 +243,15 @@ impl Renderer {
                     (word_break, overflow_wrap, style.nowrap, &style.features),
                     style.rtl,
                 )
-                .map(|key| key.with_runs(runs_hash(runs)))
+                .map(|key| {
+                    let hash = runs_hash(runs)
+                        ^ if style.dir_auto {
+                            0x9e37_79b9_7f4a_7c15
+                        } else {
+                            0
+                        };
+                    key.with_runs(hash)
+                })
             })
             .flatten();
         if let Some(cached) = key.as_ref().and_then(|key| self.text_cache.get(key)) {
@@ -242,11 +259,50 @@ impl Renderer {
             return Some(cached);
         }
         let shaped = {
+            // Isolate `dir="auto"` inline runs with FSI/PDI only when the paragraph can be mixed-direction.
+            let isolate_runs = runs.iter().any(|(_, run)| run.dir_auto)
+                && (style.rtl || text.bytes().any(|b| b >= 0x80));
+            let (isolated_text, isolated_runs);
+            let (shaped_text, shaped_runs): (&str, &[(std::ops::Range<usize>, &TextStyle)]) =
+                if isolate_runs {
+                    let mut out = String::with_capacity(text.len() + runs.len() * 6);
+                    let mut mapped = Vec::with_capacity(runs.len());
+                    let mut cursor = 0usize;
+                    for (range, run) in runs {
+                        if range.start > cursor {
+                            out.push_str(&text[cursor..range.start]);
+                        }
+                        if run.dir_auto {
+                            out.push('\u{2068}');
+                            let start = out.len();
+                            out.push_str(&text[range.clone()]);
+                            let end = out.len();
+                            out.push('\u{2069}');
+                            mapped.push((start..end, *run));
+                        } else {
+                            let start = out.len();
+                            out.push_str(&text[range.clone()]);
+                            let end = out.len();
+                            mapped.push((start..end, *run));
+                        }
+                        cursor = range.end;
+                    }
+                    if cursor < text.len() {
+                        out.push_str(&text[cursor..]);
+                    }
+                    isolated_text = out;
+                    isolated_runs = mapped;
+                    (&isolated_text, &isolated_runs)
+                } else {
+                    (text, runs)
+                };
             let mut shape = |rung| {
-                let breaks = crate::text::breaks::overrides(text, rung);
-                let mut builder = self.text.ranged_builder(&mut self.fonts, text, 1.0, true);
+                let breaks = crate::text::breaks::overrides(shaped_text, rung);
+                let mut builder = self
+                    .text
+                    .ranged_builder(&mut self.fonts, shaped_text, 1.0, true);
                 builder.set_line_break_override(breaks.as_deref());
-                // `dir="auto"` editors follow their first strong character; others the box.
+                // `dir="auto"` editors and text follow their first strong character; others the box.
                 builder.set_base_direction(if record.string(field::DIRECTION) == Some("auto") {
                     parley::BaseDirection::Auto
                 } else if style.rtl {
@@ -285,13 +341,11 @@ impl Renderer {
                 if let Some(height) = line_height {
                     builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(height)));
                 }
-                for (position, (range, run)) in runs.iter().enumerate() {
+                for (position, (range, run)) in shaped_runs.iter().enumerate() {
                     let range = range.clone();
-                    builder.push(
-                        StyleProperty::FontSize(self.text_scale.map(run.size)),
-                        range.clone(),
-                    );
-                    builder.push(optical_size(self.text_scale.map(run.size)), range.clone());
+                    let run_size = self.text_scale.map_capped(run.size, run.max_text_scale);
+                    builder.push(StyleProperty::FontSize(run_size), range.clone());
+                    builder.push(optical_size(run_size), range.clone());
                     builder.push(
                         StyleProperty::FontWeight(FontWeight::new(run.weight)),
                         range.clone(),
@@ -310,7 +364,7 @@ impl Renderer {
                     );
                     if run.letter_spacing != style.letter_spacing {
                         let ratio = if run.size > 0.0 {
-                            self.text_scale.map(run.size) / run.size
+                            run_size / run.size
                         } else {
                             1.0
                         };
@@ -328,14 +382,14 @@ impl Renderer {
                     // The brush names the run, so glyph runs split where paint changes.
                     builder.push(StyleProperty::Brush(position as u16 + 1), range);
                 }
-                let mut layout = builder.build(text);
+                let mut layout = builder.build(shaped_text);
                 layout.break_all_lines(None);
                 layout
             };
             use crate::text::breaks::Rung;
             let layout = shape(Rung::At);
             // Lines that still overflow take this one, with the address's dots open too.
-            let spans = crate::text::breaks::email_spans(text);
+            let spans = crate::text::breaks::email_spans(shaped_text);
             let fallback = (!spans.is_empty()).then(|| (shape(Rung::Dots), spans));
             match key {
                 Some(key) => self.text_cache.insert(key, layout, fallback),
@@ -376,8 +430,9 @@ impl Renderer {
         if !style.features.is_empty() {
             builder.push_default(StyleProperty::FontFeatures(style.features.as_str().into()));
         }
-        builder.push_default(StyleProperty::FontSize(self.text_scale.map(style.size)));
-        builder.push_default(optical_size(self.text_scale.map(style.size)));
+        let scaled = self.text_scale.map_capped(style.size, style.max_text_scale);
+        builder.push_default(StyleProperty::FontSize(scaled));
+        builder.push_default(optical_size(scaled));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
         builder.push_default(StyleProperty::Locale(self.locale));
         builder.push_default(Self::font_stack(&self.font_faces, &style.family));

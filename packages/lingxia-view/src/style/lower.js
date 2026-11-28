@@ -327,6 +327,9 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn) 
       case 'z-index':
         if (!Number.isInteger(value) || Math.abs(value) > 10000) invalid(name, value, 'a whole number from -10000 to 10000');
         out[key] = value; break;
+      case 'text-scale-max':
+        if (!finite(value) || value < 1 || value > 10) invalid(name, value, 'a number from 1 to 10');
+        out[key] = value; break;
       case 'grid-template':
         if (Number.isInteger(value) && value >= 1 && value <= limits.gridTracks) out[key] = `repeat(${value}, minmax(0, 1fr))`;
         else out[key] = tracks(name, value);

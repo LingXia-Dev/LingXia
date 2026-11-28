@@ -582,3 +582,19 @@ fn a_dragged_slider_stays_pressed_until_release() {
     assert!(!moved.contains(&Effect::ClearPress), "{moved:?}");
     assert!(at(PointerPhase::Up, 120.0).contains(&Effect::ClearPress));
 }
+
+#[test]
+fn tab_index_minus_one_takes_programmatic_focus_outside_tab_order() {
+    // UI_FOCUS: tabIndex={-1} accepts focusRequest without entering the Tab order.
+    let mut heading = super::policy_tests::node("/heading", "text", [0.0, 0.0, 200.0, 32.0]);
+    heading.role = Some("heading".into());
+    heading.heading_level = Some(2);
+    heading.text = "Step 2".into();
+    heading.tab_index = Some(-1);
+    heading.focus_request = Some(1);
+    let after = button("/next", 60.0);
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![heading, after], 1);
+    assert_eq!(interaction.keyboard_focus(), Some(0));
+    assert_eq!(tab(&mut interaction), Some(1), "Tab advances to the next focusable");
+}

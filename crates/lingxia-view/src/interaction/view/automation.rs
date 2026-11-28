@@ -412,6 +412,7 @@ impl ViewInteraction {
                     .as_ref()
                     .map(|input| input.keyboard.clone())
                     .unwrap_or_default();
+                let input_filter = input.as_ref().and_then(|input| input.input_filter.clone());
                 // Keys replace a focused editor's selection and leave the caret after them;
                 // an unfocused field takes them at its end.
                 let units: Vec<u16> = value.encode_utf16().collect();
@@ -429,7 +430,13 @@ impl ViewInteraction {
                 let after = String::from_utf16_lossy(&units[end..]);
                 // A key the field's keyboard has no place for would wait out the edit's
                 // patience and fail late; it fails now, naming what the field takes.
-                match crate::interaction::input_rules::typed(&keyboard, &before, &after, &text) {
+                match crate::interaction::input_rules::typed(
+                    &keyboard,
+                    input_filter.as_deref(),
+                    &before,
+                    &after,
+                    &text,
+                ) {
                     Some(kept) => {
                         if focused {
                             let caret = (start + kept.encode_utf16().count()) as i32;

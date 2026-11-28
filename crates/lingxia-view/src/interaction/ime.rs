@@ -154,6 +154,7 @@ mod tests {
             placeholder: String::new(),
             secure: false,
             keyboard: keyboard.into(),
+            input_filter: None,
             auto_focus: false,
             submit_on_enter: false,
             enabled: true,

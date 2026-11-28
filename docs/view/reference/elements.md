@@ -24,6 +24,8 @@ Styles each element accepts are in [styles.md](styles.md).
 | `"aria-invalid"` | `boolean` | A field's error and required states; the error text belongs in `aria-describedby`. |
 | `"aria-required"` | `boolean` |  |
 | `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. |
+| `tabIndex` | `-1` | `-1` makes a non-interactive element programmatically focusable without entering the Tab order. |
+| `focusHandle` | `FocusHandle` | Focus handle from `useFocus()`; calling `handle.focus()` focuses this element on the next frame. |
 
 `style` takes the element's own style subset; `className` takes complete Tailwind utilities.
 
