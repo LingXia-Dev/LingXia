@@ -115,7 +115,7 @@ fn resolve_plugin_open(
             opts,
             &["push", "float", "window"],
             "push",
-            |placement| placement != "window" || crate::capability::exposes(ctx, "surface.window"),
+            |placement| placement != "window" || surface::window_placement_available(),
         )?;
 
         match realized.as_str() {

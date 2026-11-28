@@ -166,7 +166,7 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
     } else {
         Some(unsafe {
             CreateFontW(
-                -layout.px(11),
+                -layout.px(10),
                 0,
                 0,
                 0,
@@ -185,9 +185,9 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
     };
     let mut posture_widths: Vec<i32> = Vec::new();
     let posture_total_w = if let Some(pfont) = posture_font {
-        let pad_x = layout.px(7);
+        let pad_x = layout.px(5);
         let track_pad = layout.px(2);
-        let seg_gap = layout.px(2);
+        let seg_gap = layout.px(1);
         unsafe {
             let old = SelectObject(dc, HGDIOBJ(pfont.0));
             for item in toolbar.posture_items.iter().take(MAX_POSTURE_SEGMENTS) {
@@ -209,9 +209,10 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
         0
     };
 
+    let selector_font_px = if posture_total_w > 0 { 13 } else { 14 };
     let font = unsafe {
         CreateFontW(
-            -layout.px(15),
+            -layout.px(selector_font_px),
             0,
             0,
             0,
@@ -238,20 +239,25 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
         };
         reserve_trailing_icons(toolbar, layout, text.arrow);
         let (span_left, span_right) = selector_span(layout);
-        let posture_gap = if posture_total_w > 0 { layout.px(8) } else { 0 };
+        let selector_pad = if posture_total_w > 0 {
+            layout.px(4)
+        } else {
+            layout.px(SELECTOR_PADDING)
+        };
+        let posture_gap = if posture_total_w > 0 { layout.px(4) } else { 0 };
         let show_posture = posture_total_w > 0
             && span_right - span_left
-                >= text.arrow + 2 * layout.px(SELECTOR_PADDING) + posture_gap + posture_total_w;
+                >= text.arrow + 2 * selector_pad + posture_gap + posture_total_w;
         let posture_block = if show_posture {
             posture_gap + posture_total_w
         } else {
             0
         };
         let avail_for_selector = (span_right - span_left - posture_block).max(0);
-        let selector_w = (text.label + text.spacing + text.arrow + 2 * layout.px(SELECTOR_PADDING))
-            .min(avail_for_selector);
+        let selector_w =
+            (text.label + text.spacing + text.arrow + 2 * selector_pad).min(avail_for_selector);
         let group_w = selector_w + posture_block;
-        if selector_w >= text.arrow + 2 * layout.px(SELECTOR_PADDING) {
+        if selector_w >= text.arrow + 2 * selector_pad {
             let group_x = ((layout.toolbar.left + layout.toolbar.right - group_w) / 2)
                 .clamp(span_left, (span_right - group_w).max(span_left));
             layout.selector_rect = RECT {
@@ -261,12 +267,15 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
                 bottom: layout.toolbar.bottom,
             };
             let (label_rect, arrow_rect) =
-                selector_text_rects(layout.selector_rect, layout.px(SELECTOR_PADDING), text);
+                selector_text_rects(layout.selector_rect, selector_pad, text);
             let line = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
             if let Some(rect) = label_rect {
-                // Right-aligned: an ellipsized label is shorter than its slot and
-                // should stay next to the arrow. A label that fits fills the slot.
-                let format = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
+                let align = if text.label <= rect.right - rect.left {
+                    DT_RIGHT
+                } else {
+                    DT_LEFT
+                };
+                let format = align | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
                 draw_text_in(dc, &toolbar.selector_label, rect, format);
             }
             if let Some(rect) = arrow_rect {
@@ -278,7 +287,7 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
                     + ((layout.toolbar.bottom - layout.toolbar.top) - track_h) / 2;
                 let track_left = layout.selector_rect.right + posture_gap;
                 let track_pad = layout.px(2);
-                let seg_gap = layout.px(2);
+                let seg_gap = layout.px(1);
                 let track_brush =
                     windows::Win32::Graphics::Gdi::CreateSolidBrush(COLORREF(0x001E1E1E));
                 let active_brush =

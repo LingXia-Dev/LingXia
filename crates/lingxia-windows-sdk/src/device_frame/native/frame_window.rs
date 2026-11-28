@@ -304,9 +304,15 @@ fn frame_class() -> PCWSTR {
         let module = unsafe { LibraryLoader::GetModuleHandleW(None) }
             .map(|module| HINSTANCE(module.0))
             .unwrap_or_default();
+        // Pin a normal arrow cursor so the frame never inherits a stale wait or
+        // resize cursor after a device switch or popup menu dismissal.
+        let cursor =
+            unsafe { WindowsAndMessaging::LoadCursorW(None, WindowsAndMessaging::IDC_ARROW) }
+                .unwrap_or_default();
         let class = WNDCLASSW {
             lpfnWndProc: Some(frame_proc),
             hInstance: module,
+            hCursor: cursor,
             lpszClassName: w!("LingXiaDeviceFrame"),
             ..Default::default()
         };

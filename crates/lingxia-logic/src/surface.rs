@@ -537,7 +537,7 @@ fn open_page(
         PAGE_API,
     )?;
     let realized = resolve_placement(&ctx, &options, &["float", "window"], "float", |placement| {
-        placement != "window" || crate::capability::exposes(&ctx, "surface.window")
+        placement != "window" || window_placement_available()
     })?;
 
     let asked_one_placement = get_property(&options, "as")
@@ -1787,7 +1787,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
             }
             #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
             {
-                if !crate::capability::exposes(&ctx, "surface.window") {
+                if !window_placement_available() {
                     return Err(surface_error(
                         SurfaceErrorCode::UnsupportedPlacement,
                         "as: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
@@ -2552,7 +2552,7 @@ pub(crate) fn window_full_chrome_available() -> bool {
 fn simulating_handheld_device() -> bool {
     matches!(
         lxapp::device::device_get(),
-        Ok(state) if state.group == "phone" || state.group == "tablet"
+        Ok(state) if matches!(state.group.as_str(), "phone" | "fold" | "tablet")
     )
 }
 

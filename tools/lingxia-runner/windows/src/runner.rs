@@ -162,8 +162,8 @@ pub(crate) fn run() -> lingxia_windows_sdk::Result<()> {
     if let Some(url) = &web_url {
         app = app.with_browser(url);
     }
-    let host = lingxia_windows_sdk::start_default_host(app)?;
     lingxia::dev::register_device_controller(Box::new(RunnerDeviceController));
+    let host = lingxia_windows_sdk::start_default_host(app)?;
     if web_url.is_some() {
         let _ = BROWSER_HOST.set(host.clone());
         install_browser_runner_commands(host);
