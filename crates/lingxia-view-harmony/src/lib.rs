@@ -393,17 +393,17 @@ impl Page {
         });
     }
 
+    /// The host shows a picture over the page: see [`ViewHost::cover`].
+    pub fn cover(&self) {
+        pages::with(self.token, |host| host.cover());
+    }
+
     /// Runs `work` on this page's host.
     pub fn with_host<T>(&self, work: impl FnOnce(&ViewHost<HarmonyAdapter>) -> T) -> Option<T> {
         pages::with(self.token, work)
     }
 
     /// Creates the page's XComponent node in the ArkTS `NodeContent` passed as `content`.
-    /// The host shows a picture over the page: see [`ViewHost::cover`].
-    pub fn cover(&self) {
-        pages::with(self.token, |host| host.cover());
-    }
-
     ///
     /// # Safety
     /// `env` must be the main thread's environment and `content` a `NodeContent` value in it.

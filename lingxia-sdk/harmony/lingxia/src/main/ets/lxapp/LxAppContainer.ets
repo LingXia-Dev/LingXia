@@ -731,6 +731,9 @@ export struct LxAppContainer {
     LxAppSurface.applyAppearance(appId, dark);
     const container = LxAppContainer.activeContainers.get(appId);
     if (container) {
+      if (container.appearanceDark !== dark) {
+        container.beginSchemeFade(dark);
+      }
       container.appearanceDark = dark;
       LxAppContainer.setAppearanceNow(dark);
       AsideRegionModel.setDark(dark);
@@ -744,9 +747,6 @@ export struct LxAppContainer {
   }
 
   /**
-      if (container.appearanceDark !== dark) {
-        container.beginSchemeFade(dark);
-      }
    * Static method to update tab selection for a specific appId and path
    */
   public static updateTabSelection(appId: string, path: string): boolean {
@@ -1033,12 +1033,15 @@ export struct LxAppContainer {
         })
       }
 
+      this.buildSchemeFade()
+
       // Capsule menu bottom sheet - renders on top of everything
       CapsuleMenuBottomSheetComponent()
 
 	    }
 	    .width('100%')
 	    .height('100%')
+    .id(this.rootId())
     // A docked side panel takes the trailing edge; the reported width stays the window's.
     .padding({ right: this.asideState.dockWidth })
     .onAreaChange((_, newValue) => {
@@ -1046,15 +1049,12 @@ export struct LxAppContainer {
         this.reportShellWidth(Number(newValue.width) || 0);
         // Track where the container actually sits: when the window manager
         // already insets the page root below the system bar, the chrome must
-      this.buildSchemeFade()
-
         // not add its own status spacer on top of that.
         const globalY = Number((newValue.globalPosition?.y as number) ?? 0);
         this.containerTopVp = Math.max(0, Math.round(globalY));
       } catch (error) {
         hilog.warn(DOMAIN, TAG, `container onAreaChange failed: ${error}`);
       }
-    .id(this.rootId())
     })
 	    .expandSafeArea(this.shouldExpandSafeAreaForContainer() || this.fullscreenComponentId.length > 0 ? [SafeAreaType.SYSTEM, SafeAreaType.CUTOUT] : [], this.shouldExpandSafeAreaForContainer() || this.fullscreenComponentId.length > 0 ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
 	  }
@@ -2140,53 +2140,6 @@ export struct LxAppContainer {
     return `lx-bar-${edge}-${this.appId}`;
   }
 
-  private applyBarHandoff(page: GpuPageModel): void {
-    if (!page.topLayer) {
-      this.dropBarSnapshots();
-      this.gpuRaised = false;
-      return;
-    }
-    if (this.barPage === page) {
-      return;
-    }
-    this.dropBarSnapshots();
-    this.barPage = page;
-    if (this.captureBars(page)) {
-      this.armRaise();
-    } else {
-      this.raiseGpuPage();
-    }
-  }
-
-  private barSnapshotShown(page: GpuPageModel): void {
-    if (this.barSnapshots.size === 0) {
-      return;
-    }
-    if (page.chromeSnapshot === 0) {
-      // The page dropped them (its surface changed): the real bars show until it has new ones.
-      this.barSnapshots.clear();
-      this.gpuRaised = false;
-      if (this.captureBars(page)) {
-        this.armRaise();
-      } else {
-        this.raiseGpuPage();
-      }
-    } else if (page.chromeSnapshot >= Math.max(...Array.from(this.barSnapshots.values()))) {
-      this.raiseGpuPage();
-    }
-  }
-
-  private raiseGpuPage(): void {
-    this.clearRaiseFallback();
-    this.gpuRaised = true;
-  }
-
-  private armRaise(): void {
-    if (this.raiseFallback !== -1) {
-      return;
-    }
-    this.raiseFallback = setTimeout(() => {
-      this.raiseFallback = -1;
   private rootId(): string {
     return `lx-container-${this.appId}`;
   }
@@ -2265,6 +2218,53 @@ export struct LxAppContainer {
     }
   }
 
+  private applyBarHandoff(page: GpuPageModel): void {
+    if (!page.topLayer) {
+      this.dropBarSnapshots();
+      this.gpuRaised = false;
+      return;
+    }
+    if (this.barPage === page) {
+      return;
+    }
+    this.dropBarSnapshots();
+    this.barPage = page;
+    if (this.captureBars(page)) {
+      this.armRaise();
+    } else {
+      this.raiseGpuPage();
+    }
+  }
+
+  private barSnapshotShown(page: GpuPageModel): void {
+    if (this.barSnapshots.size === 0) {
+      return;
+    }
+    if (page.chromeSnapshot === 0) {
+      // The page dropped them (its surface changed): the real bars show until it has new ones.
+      this.barSnapshots.clear();
+      this.gpuRaised = false;
+      if (this.captureBars(page)) {
+        this.armRaise();
+      } else {
+        this.raiseGpuPage();
+      }
+    } else if (page.chromeSnapshot >= Math.max(...Array.from(this.barSnapshots.values()))) {
+      this.raiseGpuPage();
+    }
+  }
+
+  private raiseGpuPage(): void {
+    this.clearRaiseFallback();
+    this.gpuRaised = true;
+  }
+
+  private armRaise(): void {
+    if (this.raiseFallback !== -1) {
+      return;
+    }
+    this.raiseFallback = setTimeout(() => {
+      this.raiseFallback = -1;
       if (this.barPage !== null) {
         this.raiseGpuPage();
       }

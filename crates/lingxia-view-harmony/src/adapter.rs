@@ -878,14 +878,14 @@ impl HostEvents for HarmonyAdapter {
     fn revealed(&self, hold_surface: bool) {
         self.shell.revealed(self.token, hold_surface);
     }
+    fn uncover(&self) {
+        self.shell.uncover(self.token);
+    }
     fn host_chrome(&self, chrome: &HostChrome) {
         self.shell.host_chrome(self.token, chrome);
     }
     fn warn(&self, message: &str) {
         log::warn!(target: "lingxia_view", "{message}");
-    }
-    fn uncover(&self) {
-        self.shell.uncover(self.token);
     }
     fn console(&self, level: log::Level, message: &str) {
         self.shell.console(self.token, level, message);
