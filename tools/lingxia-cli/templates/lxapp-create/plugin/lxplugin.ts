@@ -1,13 +1,5 @@
 import { definePlugin, lx } from '@lingxia/logic';
-
-export interface FlowParams {
-  prompt?: string;
-}
-
-export interface FlowResult {
-  status: 'confirmed';
-  message: string;
-}
+import type { FlowParams } from './pages/home/index';
 
 export default definePlugin({
   async greet(name: string): Promise<string> {
@@ -15,7 +7,7 @@ export default definePlugin({
   },
 
   async openFlow(params?: FlowParams) {
-    return lx.plugin.open<FlowResult>('home', {
+    return lx.plugin.open('home', {
       params: {
         prompt: params?.prompt ?? 'Confirm from {{APP_DISPLAY_NAME}}',
       },

@@ -19,7 +19,7 @@ import type {
 } from './generated/logic.js';
 
 export type { JsonData } from './generated/logic.js';
-export { definePlugin } from './plugin.js';
+export { definePlugin, isPluginCanceled } from './plugin.js';
 export type {
   PluginAlias,
   PluginAppApi,

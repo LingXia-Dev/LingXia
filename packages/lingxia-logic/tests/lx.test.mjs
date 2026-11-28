@@ -54,3 +54,13 @@ test("definePlugin returns the plugin API surface and requirePlugin resolves plu
   }
   await assert.rejects(requirePlugin("pay"), (err) => err.code === "E_NOT_SUPPORTED");
 });
+
+test("isPluginCanceled narrows plugin cancellation results", async () => {
+  const { isPluginCanceled } = await import("@lingxia/logic");
+  assert.equal(isPluginCanceled({ status: "canceled" }), true);
+  assert.equal(isPluginCanceled({ status: "confirmed", token: "abc" }), false);
+  assert.equal(isPluginCanceled({ token: "abc" }), false);
+  assert.equal(isPluginCanceled(null), false);
+  assert.equal(isPluginCanceled(undefined), false);
+  assert.equal(isPluginCanceled("canceled"), false);
+});

@@ -43,6 +43,18 @@ export interface PluginCanceledResult {
   readonly status: 'canceled';
 }
 
+/**
+ * Type guard that checks whether a plugin flow result resolved as canceled (`{ status: 'canceled' }`).
+ * Useful when the plugin's own result object does not define a `status` discriminant.
+ */
+export function isPluginCanceled(value: unknown): value is PluginCanceledResult {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { status?: unknown }).status === 'canceled'
+  );
+}
+
 /** Launch options passed to `lx.plugin.open(page, options)`. */
 export interface PluginOpenOptions<Params = Record<string, JsonValue>> {
   /** Initial parameters delivered to the plugin entry page's `onLoad`. */
@@ -56,15 +68,34 @@ type PluginOpenRest<N extends ConfiguredPageName> = {} extends NavParams<N>
       readonly params: NavParams<N>;
     }];
 
+type PluginFlowResult<N extends ConfiguredPageName> = [NavResult<N>] extends [never]
+  ? JsonValue
+  : [NavResult<N>] extends [void]
+    ? JsonValue
+    : NavResult<N>;
+
 /** Flow lifecycle API exposed at `lx.plugin` inside an `lxplugin`. */
 export interface PluginFlowApi {
   /**
    * Pushes a page owned by this plugin onto the host lxapp's navigation stack and resolves when
    * the flow closes (`lx.plugin.close(result)`) or cancels (`{ status: 'canceled' }`).
+   *
+   * When `page` declares `result: type<T>()` in `definePage(...)`, the resolved value type is
+   * inferred automatically from that page.
+   *
    * @throws {E_INVALID_STATE} The host lxapp is hidden or another plugin flow is already open.
    * @throws {E_NOT_FOUND} `page` is not declared in `lxplugin.json`.
    */
-  open<Result = JsonValue, N extends ConfiguredPageName = ConfiguredPageName>(
+  open<N extends ConfiguredPageName>(
+    page: N,
+    ...options: PluginOpenRest<N>
+  ): Promise<PluginFlowResult<N> | PluginCanceledResult>;
+
+  /**
+   * Explicit result-type overload for `lx.plugin.open<Result>(page, options)` when the entry page
+   * does not declare `result: type<...>()` or a custom flow result type is preferred.
+   */
+  open<Result, N extends ConfiguredPageName = ConfiguredPageName>(
     page: N,
     ...options: PluginOpenRest<N>
   ): Promise<Result | PluginCanceledResult>;

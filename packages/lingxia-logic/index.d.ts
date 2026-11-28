@@ -13,6 +13,11 @@ export declare const lx: LxResolvedScope;
 /**
  * Loads a plugin declared under `"plugins"` in `lxapp.json` by its alias, downloading it on demand
  * on first call and returning its exported async API for the session.
+ *
+ * @throws {E_INVALID_ARG} `alias` is empty or invalid.
+ * @throws {E_NOT_FOUND} `alias` is not declared under `"plugins"` in `lxapp.json`, or no matching package version exists on the server.
+ * @throws {E_NOT_SUPPORTED} Called from inside a plugin (plugins cannot call `requirePlugin()`).
+ * @throws {6002} The plugin's `minRuntime` is newer than the current host runtime (`reason: 'hostUpgradeRequired'`).
  */
 export declare function requirePlugin<Alias extends PluginAlias>(
   alias: Alias,

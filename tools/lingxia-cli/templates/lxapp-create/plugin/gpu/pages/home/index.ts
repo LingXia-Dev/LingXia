@@ -1,6 +1,17 @@
-import { definePage, lx } from '@lingxia/logic';
+import { definePage, lx, type } from '@lingxia/logic';
+
+export interface FlowParams {
+  prompt?: string;
+}
+
+export interface FlowResult {
+  status: 'confirmed';
+  message: string;
+}
 
 export default definePage({
+  params: type<FlowParams>(),
+  result: type<FlowResult>(),
   data: {
     prompt: 'Confirm from {{APP_DISPLAY_NAME}}',
   },
@@ -19,8 +30,8 @@ export default definePage({
     };
 
     return {
-      onLoad(params?: { prompt?: string }) {
-        const prompt = params?.prompt?.trim();
+      onLoad(params) {
+        const prompt = params.prompt?.trim();
         if (prompt) {
           page.update(d => {
             d.prompt = prompt;
