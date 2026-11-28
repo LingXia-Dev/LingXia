@@ -52,6 +52,9 @@ pub(crate) struct WindowSurfaceController {
     /// Collapsing hides that lxapp's page without any WebView detaching, so
     /// the core owes it `onHide` now and `onShow` when the slot comes back.
     collapsed_lxapp_child: std::sync::Mutex<Option<String>>,
+    /// The last plan presented to the platform skin, with `sequence` zeroed,
+    /// so unchanged commits skip redundant `present_layout` calls.
+    last_presented_plan: std::sync::Mutex<Option<lingxia_surface::LayoutPresentationPlan>>,
 }
 
 #[derive(Clone)]
@@ -191,12 +194,17 @@ pub(crate) fn window_controller(
                 last_published_active_main: std::sync::Mutex::new(None),
                 active_main_publication_blocked: std::sync::Mutex::new(false),
                 collapsed_lxapp_child: std::sync::Mutex::new(None),
+                last_presented_plan: std::sync::Mutex::new(None),
             })
         })
         .clone()
 }
 
 impl WindowSurfaceController {
+    pub(crate) fn size_class(&self) -> lingxia_surface::SizeClass {
+        self.manager.lock().unwrap().size_class()
+    }
+
     async fn open_managed_native_surface(
         &self,
         declaration_id: &str,
@@ -335,11 +343,29 @@ impl WindowSurfaceController {
     /// lock is scoped to the `derive` call and dropped before `present_layout`,
     /// so the lock is never held across the outbound call.
     fn commit(&self) -> bool {
-        let plan = self.manager.lock().unwrap().commit_plan();
+        let plan = {
+            let mut manager = self.manager.lock().unwrap();
+            let preview = manager.presentation_plan();
+            if self
+                .last_presented_plan
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|last| *last == preview)
+            {
+                return true;
+            }
+            manager.commit_plan()
+        };
         match self.runtime.present_layout(&self.window_id, &plan) {
             Ok(()) => {}
             Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {}
             Err(_) => return false,
+        }
+        {
+            let mut presented = plan.clone();
+            presented.sequence = 0;
+            *self.last_presented_plan.lock().unwrap() = Some(presented);
         }
         self.publish_collapsed_lxapp_visibility(&plan);
         if *self.active_main_publication_blocked.lock().unwrap() {
