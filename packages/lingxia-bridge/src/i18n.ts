@@ -33,22 +33,27 @@ export interface CompiledCatalogues {
 
 let catalogues: CompiledCatalogues | null = null;
 const formatters = new Map<string, unknown>();
+const resolvedTags = new Map<string, string>();
 
 export function registerCatalogues(compiled: CompiledCatalogues): void {
   catalogues = compiled;
   formatters.clear();
+  resolvedTags.clear();
 }
 
 /** The page's language narrowed to a catalogue: exact tag, then same language, then the source. */
 function catalogueFor(compiled: CompiledCatalogues, language: string): string {
+  const cached = resolvedTags.get(language);
+  if (cached !== undefined) return cached;
   const tags = Object.keys(compiled.languages);
   const lower = language.toLowerCase();
   const primary = lower.split('-')[0];
-  return (
-    tags.find((tag) => tag.toLowerCase() === lower) ??
-    tags.find((tag) => tag.toLowerCase().split('-')[0] === primary) ??
-    compiled.source
-  );
+  const tag =
+    tags.find((entry) => entry.toLowerCase() === lower) ??
+    tags.find((entry) => entry.toLowerCase().split('-')[0] === primary) ??
+    compiled.source;
+  resolvedTags.set(language, tag);
+  return tag;
 }
 
 /**

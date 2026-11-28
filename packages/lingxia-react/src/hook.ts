@@ -79,8 +79,11 @@ export function useLxHost(): LxHost {
  * language; the component re-renders when that language changes.
  */
 export function useText(): typeof t {
-  React.useSyncExternalStore(subscribeLanguage, getLanguage, getLanguage);
-  return t;
+  const language = React.useSyncExternalStore(subscribeLanguage, getLanguage, getLanguage);
+  return React.useMemo(
+    () => ((...args: Parameters<typeof t>) => t(...args)) as typeof t,
+    [language],
+  );
 }
 
 /**

@@ -1,7 +1,7 @@
 //! A catalogue compiled to a JS module: one function per message, `(args, f) => text`.
 //!
-//! The functions do no formatting of their own. `f` is the runtime's, so a GPU page backs it with
-//! the Rust formatter and a WebView page with `Intl`:
+//! The functions do no formatting of their own. `f` is the runtime's `formatter(tag)` (backed by
+//! `Intl` on every engine — QuickJS, JavaScriptCore, ArkJS/JSVM, and WebViews):
 //! - `f.j(parts)` joins parts: a string, or an array when a tag returned something else;
 //! - `f.n(value, style)`, `f.d(value, style)`, `f.t(value, style)` format a number, date, time;
 //! - `f.p(value, offset, ordinal, cases)` calls the case for `=value`, else for the plural
@@ -16,8 +16,7 @@ use crate::message::{Arg, DateStyle, NumberStyle, Part, PluralCategory, Selector
 use std::fmt::Write;
 
 /// `formatter(tag)`: the `f` each compiled message is called with, as the compiled index exports it,
-/// with the CLDR plural rules of `languages` (the catalogue's tags). Number and date shapes are plain
-/// until the runtime has `Intl`. `format::format` matches it.
+/// with the CLDR plural rules of `languages` (the catalogue's tags) and `Intl`-backed number/date/time formatting.
 pub fn formatter(languages: &[&str]) -> String {
     format!("{}{}{FORMATTER}", crate::plural::js(languages), direction())
 }
@@ -48,6 +47,8 @@ fn direction() -> String {
 
 const FORMATTER: &str = r#"
 
+const hasOwn = Object.prototype.hasOwnProperty;
+
 function group(n, digits) {
   const fixed = digits === undefined ? String(Math.abs(n)) : Math.abs(n).toFixed(digits);
   const [whole, fraction] = fixed.split('.');
@@ -60,11 +61,44 @@ const pad = n => String(n).padStart(2, '0');
 export function formatter(tag) {
   const rtl = rightToLeft(tag);
   const isolate = (text, open) => (rtl || RTL_TEXT.test(text) ? `${open}${text}\u2069` : text);
+  const hasIntl = typeof Intl !== 'undefined';
+  const numCache = Object.create(null);
+  const dateCache = Object.create(null);
+  const timeCache = Object.create(null);
+  const formatNumber = (value, style) => {
+    const key = style || 'default';
+    if (hasIntl && typeof Intl.NumberFormat === 'function') {
+      try {
+        let nf = numCache[key];
+        if (!nf) {
+          const opts = style === 'percent' ? { style: 'percent' }
+            : style === 'integer' ? { maximumFractionDigits: 0 }
+            : undefined;
+          nf = numCache[key] = new Intl.NumberFormat(tag, opts);
+        }
+        return nf.format(value);
+      } catch (_) {}
+    }
+    return style === 'percent' ? `${group(value * 100, 0)}%` : group(value, style === 'integer' ? 0 : undefined);
+  };
   const language = tag.toLowerCase().split('-')[0];
   const zh = language === 'zh' || language === 'ja';
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const date = (value, style) => {
     const d = value instanceof Date ? value : new Date(value);
+    const key = style || 'medium';
+    if (hasIntl && typeof Intl.DateTimeFormat === 'function') {
+      try {
+        let df = dateCache[key];
+        if (!df) {
+          const opts = style === 'short' ? { year: '2-digit', month: 'numeric', day: 'numeric' }
+            : style === 'long' ? { year: 'numeric', month: 'long', day: 'numeric' }
+            : { year: 'numeric', month: 'short', day: 'numeric' };
+          df = dateCache[key] = new Intl.DateTimeFormat(tag, opts);
+        }
+        return df.format(d);
+      } catch (_) {}
+    }
     const [y, m, day] = [d.getFullYear(), d.getMonth() + 1, d.getDate()];
     if (zh) return style === 'short' ? `${y}/${m}/${day}` : `${y}年${m}月${day}日`;
     return style === 'short' ? `${m}/${day}/${String(y).slice(2)}` : style === 'long'
@@ -73,23 +107,37 @@ export function formatter(tag) {
   };
   const time = (value, style) => {
     const d = value instanceof Date ? value : new Date(value);
+    const key = style || 'medium';
+    if (hasIntl && typeof Intl.DateTimeFormat === 'function') {
+      try {
+        let tf = timeCache[key];
+        if (!tf) {
+          const opts = style === 'short' ? { hour: '2-digit', minute: '2-digit' }
+            : { hour: '2-digit', minute: '2-digit', second: '2-digit' };
+          tf = timeCache[key] = new Intl.DateTimeFormat(tag, opts);
+        }
+        return tf.format(d);
+      } catch (_) {}
+    }
     const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
     return style === 'short' ? clock : `${clock}:${pad(d.getSeconds())}`;
   };
   return {
     j: parts => (parts.every(part => typeof part === 'string' || typeof part === 'number') ? parts.join('') : parts),
-    n: (value, style) => isolate(style === 'percent' ? `${group(value * 100, 0)}%` : group(value, style === 'integer' ? 0 : undefined), '\u2066'),
+    n: (value, style) => isolate(formatNumber(value, style), '\u2066'),
     d: (value, style) => isolate(date(value, style), '\u2066'),
     t: (value, style) => isolate(time(value, style), '\u2066'),
     i: value => (value !== null && typeof value === 'object'
       ? (rtl ? ['\u2068', value, '\u2069'] : [value])
       : [isolate(value == null ? '' : String(value), '\u2068')]),
     p: (value, offset, isOrdinal, cases) => {
-      const exact = cases[`=${value}`];
-      if (exact) return exact(value - offset);
-      return (cases[plural(tag, isOrdinal, value - offset)] ?? cases.other)(value - offset);
+      const exactKey = `=${value}`;
+      if (hasOwn.call(cases, exactKey)) return cases[exactKey](value - offset);
+      const cat = plural(tag, isOrdinal, value - offset);
+      const fn = hasOwn.call(cases, cat) ? cases[cat] : cases.other;
+      return fn(value - offset);
     },
-    s: (value, cases) => (cases[value] ?? cases.other)(),
+    s: (value, cases) => (hasOwn.call(cases, value) ? cases[value] : cases.other)(),
     tag: (fn, contents) => (typeof fn === 'function' ? fn(contents) : contents),
   };
 }

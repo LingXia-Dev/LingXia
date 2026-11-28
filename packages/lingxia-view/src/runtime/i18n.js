@@ -5,9 +5,10 @@ import { envOf } from './hooks.js';
 import { noteEnv } from './memo.js';
 
 let catalogues = null;
+const resolvedCatalogues = new Map();
 
 /** `{ source, languages: { [tag]: { [key]: (args, f) => text } }, formatter(tag) }`, from the page compiler. */
-export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); }
+export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); resolvedCatalogues.clear(); }
 
 /** Registers one per-language catalogue module (`lx:view/<id>/<tag>`), evaluated by the host
  *  before a frame needs it; `declared` is every tag the lxapp has, loaded or not. */
@@ -15,16 +16,22 @@ export function registerLanguageCatalogue(tag, messages, formatter, source, decl
   catalogues ??= { source, declared, languages: {}, formatter };
   catalogues.languages[tag] = messages;
   formatters.delete(tag);
+  resolvedCatalogues.clear();
 }
 
 /** The page's language narrowed to a catalogue: exact tag, then same language, then the source. */
 function catalogueFor(language) {
+  const key = String(language ?? '');
+  let found = resolvedCatalogues.get(key);
+  if (found) return found;
   const tags = catalogues.declared ?? Object.keys(catalogues.languages);
-  const lower = String(language ?? '').toLowerCase();
+  const lower = key.toLowerCase();
   const exact = tags.find(tag => tag.toLowerCase() === lower);
   const primary = lower.split('-')[0];
   const tag = exact ?? tags.find(tag => tag.toLowerCase().split('-')[0] === primary) ?? catalogues.source;
-  return { tag, messages: catalogues.languages[tag] };
+  found = { tag, messages: catalogues.languages[tag] };
+  resolvedCatalogues.set(key, found);
+  return found;
 }
 
 export function t(key, args) {
@@ -32,7 +39,7 @@ export function t(key, args) {
   // Elsewhere (a handler) it is a plain read in the shown page's language.
   const view = render.active ? render.view : page.committed?.view;
   if (!view) throw Error(`UI_SCOPE: t('${key}') before the page's first frame; call it in render or an event handler`);
-  noteEnv('language');
+  if (render.active) noteEnv('language');
   const { tag, messages } = catalogueFor(envOf(view)?.language);
   const message = messages?.[key] ?? catalogues.languages[catalogues.source]?.[key];
   if (!message) throw Error(`UI_I18N: no message '${key}'`);
