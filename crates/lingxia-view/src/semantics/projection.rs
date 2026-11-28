@@ -212,6 +212,7 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.input.is_some()
             || matches!(node.tag, "image" | "video" | "webview")
             || node.drag.is_some()
+            || node.panel
             || node.tab_index == Some(-1)
             || steppable(node)
             || (node.tag == "plot"
@@ -514,6 +515,8 @@ impl Projection<'_> {
             Role::WebView
         } else if matches!(node.tag, "image" | "plot") {
             Role::Image
+        } else if node.panel {
+            Role::Group
         } else {
             Role::Text
         };
