@@ -35,27 +35,6 @@ pub enum DevicePosture {
     HalfOpened,
 }
 
-/// Orientation of a physical display hinge/crease.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum HingeOrientation {
-    Vertical,
-    Horizontal,
-}
-
-/// Physical hinge/crease geometry intersecting a window or page canvas,
-/// in local logical dp/pt coordinates.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct HingeRect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub orientation: HingeOrientation,
-    pub posture: DevicePosture,
-}
-
 impl SizeClass {
     pub fn from_width(width: f64) -> Self {
         if width < COMPACT_MAX {
@@ -193,7 +172,6 @@ pub enum SwitcherForm {
 pub enum SplitForm {
     None,
     Split,
-    Collapsible,
     FullScreen,
 }
 
@@ -366,7 +344,4 @@ pub struct LayoutPresentationPlan {
     /// The full authoritative layout tree (ids only).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tree: Option<LayoutTree>,
-    /// Physical hinge/crease geometry intersecting the window, if any.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hinge: Option<HingeRect>,
 }

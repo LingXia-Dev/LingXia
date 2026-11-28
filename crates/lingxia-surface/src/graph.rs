@@ -768,7 +768,6 @@ impl SurfaceGraph {
                 })
                 .collect(),
             tree: derived.layout_tree,
-            hinge: None,
         }
     }
 

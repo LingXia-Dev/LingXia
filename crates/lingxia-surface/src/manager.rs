@@ -34,8 +34,6 @@ pub struct SurfaceManager {
     maximized_slot: Option<crate::SlotKind>,
     /// Sequence of the last plan handed out by [`Self::commit_plan`].
     plan_sequence: u64,
-    /// Physical hinge/crease geometry reported by the host window manager.
-    hinge: Option<crate::layout::HingeRect>,
 }
 
 impl SurfaceManager {
@@ -57,7 +55,6 @@ impl SurfaceManager {
             overlay_fallback_surface_id: None,
             maximized_slot: None,
             plan_sequence: 0,
-            hinge: None,
         }
     }
 
@@ -69,16 +66,6 @@ impl SurfaceManager {
     }
     pub fn width(&self) -> f64 {
         self.width
-    }
-    pub fn hinge(&self) -> Option<crate::layout::HingeRect> {
-        self.hinge
-    }
-    pub fn set_hinge(&mut self, hinge: Option<crate::layout::HingeRect>) -> bool {
-        if self.hinge == hinge {
-            return false;
-        }
-        self.hinge = hinge;
-        true
     }
 
     fn workspace_width(&self) -> f64 {
@@ -658,7 +645,6 @@ impl SurfaceManager {
             self.workspace_width(),
             &self.policy,
         );
-        plan.hinge = self.hinge;
         plan.main_switcher = self.switcher_snapshot();
         if self.size_class == SizeClass::Compact {
             for slot in plan.aside_slots.iter_mut().filter(|slot| slot.visible) {

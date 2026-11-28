@@ -944,15 +944,6 @@ impl WindowSurfaceController {
         Some(successor)
     }
 
-    /// Report physical hinge/crease geometry for the window.
-    fn set_hinge(&self, hinge: Option<lingxia_surface::HingeRect>) -> bool {
-        let changed = self.manager.lock().unwrap().set_hinge(hinge);
-        if changed {
-            self.commit();
-        }
-        changed
-    }
-
     fn replace_host_mains(
         &self,
         registrations: Vec<HostMainSurfaceRegistration>,
@@ -2873,11 +2864,6 @@ impl LxApp {
             state.startup_options.open_mode,
             state.startup_options.panel_id,
         ) = previous_startup;
-    }
-
-    /// Report physical display hinge/crease geometry for the primary window.
-    pub fn set_surface_hinge(&self, hinge: Option<lingxia_surface::HingeRect>) -> bool {
-        window_controller(PRIMARY_WINDOW, &self.runtime).set_hinge(hinge)
     }
 
     pub fn replace_host_mains(
