@@ -328,6 +328,8 @@ export interface Locator {
   isVisible(): Promise<boolean>;
   /** The single match's text as the user sees it, whitespace-collapsed; rejects unless exactly one matches. */
   textContent(): Promise<string>;
+  /** The single match's accessible description (`aria-describedby`), or `null` when absent. */
+  description(): Promise<string | null>;
   /** The single match's value (input, textarea, select); rejects unless exactly one matches, or it has no value. */
   inputValue(): Promise<string>;
   /** The single match's attribute, `null` when absent; rejects unless exactly one matches. */
@@ -1316,6 +1318,8 @@ export interface LocatorMatchers extends NeedsMatcher<"expect(locator) checks no
   toHaveAttribute(name: string, value?: string | RegExp, options?: ExpectOptions): Promise<void>;
   toHaveCount(expected: number, options?: ExpectOptions): Promise<void>;
   toHaveValue(expected: string | RegExp, options?: ExpectOptions): Promise<void>;
+  /** The single match's accessible description (`aria-describedby`) equals or matches `expected`. */
+  toHaveAccessibleDescription(expected: string | RegExp, options?: ExpectOptions): Promise<void>;
 }
 
 /** What `expect(promise)` gives: nothing to call. Await the promise, or poll a read. */

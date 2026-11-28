@@ -1788,6 +1788,8 @@ export class LiveFixture implements Fixture {
         this.retryLocator(locator, "toHaveCount", inverted, withMessage(options), expected),
       toHaveValue: (expected: string | RegExp, options?: ExpectOptions) =>
         this.retryLocator(locator, "toHaveValue", inverted, withMessage(options), expected),
+      toHaveAccessibleDescription: (expected: string | RegExp, options?: ExpectOptions) =>
+        this.retryLocator(locator, "toHaveAccessibleDescription", inverted, withMessage(options), expected),
     };
     Object.defineProperty(self, "not", {
       get: () => this.locatorMatchers(locator, !inverted, message),
@@ -2157,6 +2159,7 @@ function locatorActual(matcher: string, resolved: LocatorResolve | undefined, ex
   if (matcher === "toHaveCount") return resolved.count;
   if (matcher === "toHaveText") return resolved.text;
   if (matcher === "toHaveValue") return resolved.value;
+  if (matcher === "toHaveAccessibleDescription") return resolved.description ?? null;
   if (matcher === "toBeVisible") return resolved.kind;
   return resolved.kind;
 }
@@ -2258,6 +2261,11 @@ function matchLocator(
   if (matcher === "toHaveValue") {
     if (expected instanceof RegExp) applyMatcher("toMatch", resolved.value ?? "", expected, inverted);
     else applyMatcher("toBe", resolved.value, expected, inverted);
+    return;
+  }
+  if (matcher === "toHaveAccessibleDescription") {
+    if (expected instanceof RegExp) applyMatcher("toMatch", resolved.description ?? "", expected, inverted);
+    else applyMatcher("toBe", resolved.description ?? null, typeof expected === "string" ? normalizeText(expected) : expected, inverted);
   }
 }
 

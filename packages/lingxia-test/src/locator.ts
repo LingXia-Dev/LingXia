@@ -38,6 +38,8 @@ export interface QueryMatch {
   inViewport?: boolean;
   /** The `aria-label`; on a GPU page, the accessible name. */
   ariaLabel?: string | null;
+  /** Accessible description (`aria-describedby` joined text); null/absent when none. */
+  description?: string | null;
   /** `gpu` for a native View page; absent for a WebView page. */
   renderer?: "gpu";
   text?: string;
@@ -129,6 +131,7 @@ export interface LocatorResolve {
   inViewport: boolean;
   text: string;
   value: string | null;
+  description?: string | null;
   index: number;
   enabled?: boolean;
   editable?: boolean;
@@ -442,6 +445,10 @@ export class PageLocator implements Locator {
     return this.read("textContent", async () => (await this.single("textContent")).text);
   }
 
+  description(): Promise<string | null> {
+    return this.read("description", async () => (await this.single("description")).description ?? null);
+  }
+
   inputValue(): Promise<string> {
     return this.read("inputValue", async () => {
       const resolved = await this.single("inputValue");
@@ -581,6 +588,7 @@ export class PageLocator implements Locator {
         inViewport: false,
         text: items[0]?.text ?? "",
         value: items[0]?.value ?? null,
+        description: items[0]?.description ?? null,
         index: items[0]?.index ?? 0,
         enabled: items[0]?.enabled, editable: items[0]?.editable, focused: items[0]?.focused,
         ...states(items[0]),
@@ -596,6 +604,7 @@ export class PageLocator implements Locator {
         inViewport: unique.inViewport === true,
         text: unique.text ?? "",
         value: unique.value ?? null,
+        description: unique.description ?? null,
         index: unique.index ?? items.indexOf(unique),
         enabled: unique.enabled, editable: unique.editable, focused: unique.focused, rect: unique.rect,
         ...states(unique),

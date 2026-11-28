@@ -1572,8 +1572,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           ? [`it holds host drivers the run cannot revoke (${unfenced.map((name) => `rawAutomation().${name}`).join(", ")})`]
           : []),
       ];
-      if (stuck.spec) {
-        // Isolation cannot be guaranteed: stop, and revoke all spec code.
+      if (stuck.spec && (unfenced.length > 0 || failure !== undefined)) {
+        // Unfenced drivers or failed recovery cannot guarantee isolation: stop, and revoke all spec code.
         const revokeError = await revokeSpecAuthority(host, undefined, `${summary}; the run stopped`);
         const recovered = failure === undefined
           ? "Relaunched the app under test on its home page for inspection"
@@ -1589,6 +1589,13 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         forceRelaunchNext = false;
         await host.emit({ type: "diagnostic", phase: failure === undefined ? "run_stopped" : "recovery_failed",
           message: `${reason} The remaining tests are not run.${recover}` });
+      } else if (stuck.spec && failure === undefined) {
+        // Only tracked pending lx/automation work was abandoned and the app recovered cleanly:
+        // revoke this test's grant, record the failure naming the pending call, and continue the run.
+        await revokeSpecAuthority(host, grant, `${summary}; continuing with next test`);
+        forceRelaunchNext = false;
+        await host.emit({ type: "diagnostic", phase: "recovery",
+          message: `${summary}. Relaunched the app under test on its home page; the run continues.` });
       } else if (failure === undefined) {
         forceRelaunchNext = false;
         await host.emit({ type: "diagnostic", phase: "recovery",
