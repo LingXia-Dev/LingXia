@@ -137,11 +137,7 @@ fn decisions(chars: &[char], rung: Rung) -> Vec<Option<bool>> {
 /// A URL: `scheme://…` or `www.…`.
 fn is_url(token: &[char]) -> bool {
     let scheme = token.windows(3).any(|w| w == [':', '/', '/']);
-    let www = token.len() > 4
-        && token[..4]
-            .iter()
-            .collect::<String>()
-            .eq_ignore_ascii_case("www.");
+    let www = token.len() > 4 && matches!(token[..4], ['w' | 'W', 'w' | 'W', 'w' | 'W', '.']);
     scheme || www
 }
 

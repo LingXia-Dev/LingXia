@@ -251,9 +251,13 @@ impl ViewSession {
         visible: bool,
         now: Duration,
     ) -> Result<(), String> {
-        let mut candidate = self.animations.fork();
         let visible = visible && surface.is_some();
         let retarget = surface != self.animation_surface;
+        if !retarget && self.animations.visible() == visible {
+            self.animations.set_visible(visible, now)?;
+            return Ok(());
+        }
+        let mut candidate = self.animations.fork();
         if retarget {
             candidate.set_visible(false, now)?;
         }
@@ -369,12 +373,13 @@ impl ViewSession {
             reduced: self.environment["reducedMotion"].as_bool() == Some(true),
             scale: duration_scale.clamp(0.01, 10.0),
         })?;
+        let has_base = base.is_some();
         let mut animation = FrameAnimations::Collected {
             inventory: self.animation_inventory.clone(),
             timeline: Box::new(timeline),
             now,
             sample,
-            base: base.clone(),
+            base,
             frame: None,
             visible: Default::default(),
         };
@@ -403,7 +408,7 @@ impl ViewSession {
         self.metrics.ghosts = frame.as_ref().map_or(0, |frame| frame.ghosts().len());
         self.metrics.layout_motions = frame.as_ref().map_or(0, |frame| frame.layout_motions());
         let frame = frame.map(|frame| (self.generation, surface, *frame));
-        if base.is_some() && frame.is_some() {
+        if has_base && frame.is_some() {
             self.presenting_animation = self.pending_animation.take();
         } else {
             self.presenting_animation = None;

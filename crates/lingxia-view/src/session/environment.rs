@@ -41,6 +41,19 @@ impl ViewSession {
         })
     }
 
+    /// Fast path for host frames whose typed environment is unchanged since the last apply.
+    pub(crate) fn set_typed_environment(
+        &mut self,
+        env: &crate::protocol::env::Environment,
+    ) -> Result<(), String> {
+        if self.last_environment.as_ref() == Some(env) {
+            return Ok(());
+        }
+        self.set_environment(env.to_json())?;
+        self.last_environment = Some(env.clone());
+        Ok(())
+    }
+
     /// Native measurements are sampled with the frame; viewport stays renderer-owned.
     pub fn set_environment(&mut self, mut value: serde_json::Value) -> Result<(), String> {
         // Hover styles apply only to fine pointers; adapters that cannot tell report touch.
@@ -164,6 +177,7 @@ impl ViewSession {
         // Without a language the source catalogue still loads: `t` needs one in the first frame.
         self.ensure_language_catalogue(value["language"].as_str().unwrap_or(""))?;
         self.environment = value;
+        self.last_environment = None;
         Ok(())
     }
 

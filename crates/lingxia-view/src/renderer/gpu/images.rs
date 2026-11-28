@@ -27,6 +27,17 @@ impl ImageTextures {
             .map(|pixels| Arc::as_ptr(pixels) as usize)
             .collect();
         self.images.retain(|key, _| wanted.contains(key));
+        self.bind_retained(device, queue, pixels)
+    }
+
+    /// Upload and bind `pixels` without evicting other cached textures; pair with
+    /// [`Self::retain`] once all spans of a composited frame have encoded.
+    pub(crate) fn bind_retained(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        pixels: impl IntoIterator<Item = Arc<vello_gpu::Pixmap>>,
+    ) -> vello_gpu::TextureBindings {
         let mut bindings = vello_gpu::TextureBindings::new();
         for pixels in pixels {
             let key = Arc::as_ptr(&pixels) as usize;
@@ -61,5 +72,14 @@ impl ImageTextures {
             bindings.insert(vello_gpu::TextureId(key as u64), entry.1.clone());
         }
         bindings
+    }
+
+    /// Evict cached textures not present in `pixels`.
+    pub(crate) fn retain(&mut self, pixels: impl IntoIterator<Item = Arc<vello_gpu::Pixmap>>) {
+        let wanted: HashSet<_> = pixels
+            .into_iter()
+            .map(|pixels| Arc::as_ptr(&pixels) as usize)
+            .collect();
+        self.images.retain(|key, _| wanted.contains(key));
     }
 }

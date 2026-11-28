@@ -178,6 +178,17 @@ impl Renderer {
         text: &str,
         runs: &[(std::ops::Range<usize>, &TextStyle)],
     ) -> Option<crate::text::cache::ShapedText> {
+        self.shape_inner(record, style, text, runs, true)
+    }
+
+    fn shape_inner(
+        &mut self,
+        record: &Record,
+        style: &TextStyle,
+        text: &str,
+        runs: &[(std::ops::Range<usize>, &TextStyle)],
+        cache: bool,
+    ) -> Option<crate::text::cache::ShapedText> {
         if !matches!(
             record.tag,
             tag::TEXT
@@ -212,7 +223,7 @@ impl Renderer {
         );
 
         let started = std::time::Instant::now();
-        let key = (!matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
+        let key = (cache && !matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
             .then(|| {
                 crate::text::cache::Key::new(
                     text,
@@ -419,16 +430,17 @@ impl Renderer {
             let ends: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
             // Prefixes of `k` characters for k < count; the whole text is known not to fit.
             let (mut low, mut high) = (0, ends.len().saturating_sub(1));
-            let mut best = self.shape(record, style, "\u{2026}", &clipped(0, 3))?;
+            let mut best = self.shape_inner(record, style, "\u{2026}", &clipped(0, 3), false)?;
             while low < high {
                 let middle = (low + high).div_ceil(2);
                 let prefix = text[..ends[middle]].trim_end();
                 let candidate = format!("{prefix}\u{2026}");
-                let mut layout = self.shape(
+                let mut layout = self.shape_inner(
                     record,
                     style,
                     &candidate,
                     &clipped(prefix.len(), candidate.len()),
+                    false,
                 )?;
                 if fits(&mut self.text_cache, &mut layout) {
                     best = layout;

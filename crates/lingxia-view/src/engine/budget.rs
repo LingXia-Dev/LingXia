@@ -139,15 +139,17 @@ impl Budget {
         };
         // Outside the lock, so the panic cannot poison it for the Drops that follow.
         assert!(!nested, "View evaluations must be serial");
-        let guard = Evaluation { budget: self };
+        let mut guard = Evaluation { budget: Some(self) };
         let result = work();
         // Wall time alone fails only through the watchdog, which leaves out a frozen process.
+        // Combine reading interrupt status and disarming into one lock on normal exit.
         let (interrupted, evaluating) = {
-            let state = self.shared.0.lock().unwrap_or_else(|p| p.into_inner());
-            (
-                state.interrupt.is_some(),
-                state.evaluating.unwrap_or(evaluating),
-            )
+            let mut state = self.shared.0.lock().unwrap_or_else(|p| p.into_inner());
+            let interrupted = state.interrupt.take().is_some();
+            let evaluating = state.evaluating.take().unwrap_or(evaluating);
+            guard.budget = None;
+            self.shared.1.notify_one();
+            (interrupted, evaluating)
         };
         let (cpu, wall) = evaluating.used();
         // An engine without preemption never reports one, so there only the clock times out a value.
@@ -160,9 +162,8 @@ impl Budget {
                     Some(cpu) => cpu >= limit,
                     None => wall >= limit,
                 });
-        drop(guard);
-        let used = cpu.map_or("n/a".to_owned(), |cpu| format!("{}ms", cpu.as_millis()));
         if expired {
+            let used = cpu.map_or("n/a".to_owned(), |cpu| format!("{}ms", cpu.as_millis()));
             return (
                 Err(format!(
                     "UI_TIMEOUT: View JavaScript exceeded its execution limit (cpu {used}, wall {}ms, limit {}ms); discard this page",
@@ -176,12 +177,15 @@ impl Budget {
             Some(cpu) => cpu > budget,
             None => wall > budget,
         };
-        let overrun = over.then(|| Overrun {
-            detail: format!(
-                "cpu {used}, wall {}ms, budget {}ms",
-                wall.as_millis(),
-                budget.as_millis()
-            ),
+        let overrun = over.then(|| {
+            let used = cpu.map_or("n/a".to_owned(), |cpu| format!("{}ms", cpu.as_millis()));
+            Overrun {
+                detail: format!(
+                    "cpu {used}, wall {}ms, budget {}ms",
+                    wall.as_millis(),
+                    budget.as_millis()
+                ),
+            }
         });
         (result, overrun)
     }
@@ -193,19 +197,17 @@ pub(crate) struct Overrun {
 }
 
 struct Evaluation<'a> {
-    budget: &'a Budget,
+    budget: Option<&'a Budget>,
 }
 impl Drop for Evaluation<'_> {
     fn drop(&mut self) {
-        let mut state = self
-            .budget
-            .shared
-            .0
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
+        let Some(budget) = self.budget else {
+            return;
+        };
+        let mut state = budget.shared.0.lock().unwrap_or_else(|p| p.into_inner());
         state.evaluating = None;
         state.interrupt = None;
-        self.budget.shared.1.notify_one();
+        budget.shared.1.notify_one();
     }
 }
 impl Drop for Budget {

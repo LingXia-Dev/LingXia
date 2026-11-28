@@ -124,8 +124,9 @@ impl BoxShadow {
 impl CornerShadowGeometry {
     pub fn knockout(&self) -> BezPath {
         let [x, y, w, h] = self.extent;
+        let [ox, oy, ow, oh] = self.owner.bounds;
         let rect = Rect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64)
-            .union(self.owner.path().bounding_box());
+            .union(Rect::new(ox, oy, ox + ow, oy + oh));
         let mut path = rect.to_path(0.1);
         path.extend(
             self.owner

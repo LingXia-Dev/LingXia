@@ -354,29 +354,45 @@ pub fn prepare(
     display: &crate::DisplayList,
     revision: u64,
 ) -> Result<Option<serde_json::Value>, String> {
-    let _work = gpu_work();
     let _layers = super::gpu::LayerTransaction::begin();
     let Some(presenter) = presenter(id)? else {
         return Ok(None);
     };
+    let width = u32::from(display.width);
+    let height = u32::from(display.height);
+    let transparent = display.composites_with_alpha();
     // Draw without the presenter: the main thread presents the previous frame meanwhile. A
     // surface bound anew while the frame drew gets it drawn again, as the locked path would.
     let mut attempts = 0;
-    let presenter = loop {
-        let job = lock(&presenter)?.begin_prepare(
-            display,
-            u32::from(display.width),
-            u32::from(display.height),
-            revision,
-            display.requires_composition(),
-        )?;
+    let (_work, presenter) = loop {
+        let work = gpu_work();
+        let job = {
+            let mut held = lock(&presenter)?;
+            // Surface reconfiguration (`surface.configure()`) waits for the shared device to
+            // idle and must run under `GPU.write()`, never concurrently with another page's
+            // draw or `present_in_transaction`.
+            if held.needs_configure(width, height, transparent) {
+                drop(held);
+                drop(work);
+                let _binding = gpu_binding();
+                lock(&presenter)?.configure_for_prepare(width, height, transparent)?;
+                continue;
+            }
+            held.begin_prepare(
+                display,
+                width,
+                height,
+                revision,
+                display.requires_composition(),
+            )?
+        };
         let Some(mut job) = job else {
             return Ok(None);
         };
         let result = job.run(display);
         let mut held = lock(&presenter)?;
         if held.finish_prepare(job, result)? {
-            break held;
+            break (work, held);
         }
         attempts += 1;
         if attempts == 3 {
@@ -405,30 +421,37 @@ pub fn prepare(
 
 /// The presenter's timings when the frame reached the screen, `None` when it did not.
 pub fn present(id: u64, revision: u64) -> Result<Option<[u64; 4]>, String> {
-    let _work = gpu_work();
     let _layers = super::gpu::LayerTransaction::begin();
-    let Some(presenter) = presenter(id)? else {
-        log::debug!(target: "lingxia_view", "gpu present refused: no presenter, page removed");
-        return Ok(None);
-    };
-    let mut presenter = lock(&presenter)?;
-    Ok(presenter
-        .present(revision)?
-        .then(|| presenter.presentation_timings_us()))
+    present_with_discipline(id, revision)
 }
 
 /// Main thread: presents `revision` in the thread's current layer transaction, so layer
 /// changes made on the main thread in this turn show with it. The layer must present with
 /// transactions (`CAMetalLayer.presentsWithTransaction`).
 pub fn present_in_transaction(id: u64, revision: u64) -> Result<Option<[u64; 4]>, String> {
-    let _work = gpu_work();
+    present_with_discipline(id, revision)
+}
+
+fn present_with_discipline(id: u64, revision: u64) -> Result<Option<[u64; 4]>, String> {
+    let work = gpu_work();
     let Some(presenter) = presenter(id)? else {
+        log::debug!(target: "lingxia_view", "gpu present refused: no presenter, page removed");
         return Ok(None);
     };
-    let mut presenter = lock(&presenter)?;
-    Ok(presenter
-        .present(revision)?
-        .then(|| presenter.presentation_timings_us()))
+    let outcome = {
+        let mut held = lock(&presenter)?;
+        match held.try_present(revision)? {
+            super::gpu::PresentOutcome::Presented => {
+                return Ok(Some(held.presentation_timings_us()));
+            }
+            super::gpu::PresentOutcome::Refused => return Ok(None),
+            super::gpu::PresentOutcome::Outdated(width, height) => (width, height),
+        }
+    };
+    drop(work);
+    let _binding = gpu_binding();
+    lock(&presenter)?.reconfigure_outdated(outcome.0, outcome.1)?;
+    Ok(None)
 }
 
 /// Presenters keeping a frame that draws video; read on the main thread at every refresh, so
@@ -487,7 +510,7 @@ pub fn tick(id: u64) -> bool {
 /// Draws the kept frame again with the players' newest frames and shows it, with no View
 /// worker involved; nothing when no player has a new frame or a newer frame awaits its present.
 pub(crate) fn rebind(id: u64) -> Result<(), String> {
-    let _work = gpu_work();
+    let mut work = gpu_work();
     let _layers = super::gpu::LayerTransaction::begin();
     let lookup = video_surfaces().get(&id).copied();
     let Some(presenter) = lookup.map_or(Ok(None), |lookup| lookup(id))? else {
@@ -516,13 +539,35 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
             Ok(false)
         }
         Ok(None) => {
-            let job = lock(&presenter)?.begin_prepare(
-                &display,
-                u32::from(display.width),
-                u32::from(display.height),
-                revision,
-                display.requires_composition(),
-            );
+            let width = u32::from(display.width);
+            let height = u32::from(display.height);
+            let transparent = display.composites_with_alpha();
+            let job = loop {
+                let mut held = match lock(&presenter) {
+                    Ok(held) => held,
+                    Err(error) => break Err(error),
+                };
+                if held.needs_configure(width, height, transparent) {
+                    drop(held);
+                    drop(work);
+                    let _binding = gpu_binding();
+                    let configured = lock(&presenter)
+                        .and_then(|mut p| p.configure_for_prepare(width, height, transparent));
+                    drop(_binding);
+                    work = gpu_work();
+                    if let Err(error) = configured {
+                        break Err(error);
+                    }
+                    continue;
+                }
+                break held.begin_prepare(
+                    &display,
+                    width,
+                    height,
+                    revision,
+                    display.requires_composition(),
+                );
+            };
             match job {
                 Ok(Some(mut job)) => {
                     let result = job.run(&display);
@@ -535,21 +580,33 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
         Err(error) => Err(error),
     };
     let render = crate::session::metrics::micros(started);
-    let mut held = lock(&presenter)?;
-    held.restore(revision, display);
     let presenting = std::time::Instant::now();
-    let shown = match drawn {
-        Ok(true) => held.present(revision),
-        Ok(false) => Ok(false),
-        Err(error) => Err(error),
+    let (outcome, timings) = {
+        let mut held = lock(&presenter)?;
+        held.restore(revision, display);
+        let outcome = match drawn {
+            Ok(true) => held.try_present(revision),
+            Ok(false) => Ok(super::gpu::PresentOutcome::Refused),
+            Err(error) => Err(error),
+        };
+        let timings = held.preparation_timings_us();
+        (outcome, timings)
     };
     if sampled && let Ok((device, queue)) = &device {
         super::gpu::timing::finish(device, queue);
     }
-    if shown? {
-        let [scene, images, encode, submit] = held.preparation_timings_us();
-        let present = crate::session::metrics::micros(presenting);
-        super::gpu::video::note_rebind(Some([render, present, scene, images, encode, submit]));
+    match outcome? {
+        super::gpu::PresentOutcome::Presented => {
+            let [scene, images, encode, submit] = timings;
+            let present = crate::session::metrics::micros(presenting);
+            super::gpu::video::note_rebind(Some([render, present, scene, images, encode, submit]));
+        }
+        super::gpu::PresentOutcome::Refused => {}
+        super::gpu::PresentOutcome::Outdated(width, height) => {
+            drop(work);
+            let _binding = gpu_binding();
+            lock(&presenter)?.reconfigure_outdated(width, height)?;
+        }
     }
     Ok(())
 }

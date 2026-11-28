@@ -926,21 +926,30 @@ impl Presenter {
         self.finish_prepare(job, result)
     }
 
-    /// Picks the target slot and lends the drawing state to a [`PrepareJob`], which draws
-    /// without this presenter: presenting the other slot does not wait for it.
-    pub(crate) fn begin_prepare(
+    /// Whether `begin_prepare` needs to call `surface.configure()` (unpark, resize, or alpha toggle).
+    pub(crate) fn needs_configure(&self, width: u32, height: u32, transparent: bool) -> bool {
+        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+            return false;
+        }
+        let Some(surface) = &self.surface else {
+            return false;
+        };
+        surface.parked() == Some((width, height))
+            || surface.config.width != width
+            || surface.config.height != height
+            || surface.config.alpha_mode != surface.alpha_mode(transparent)
+    }
+
+    /// Runs surface configuration (`unpark_surface`, GLES `bind`, `resize_surface`,
+    /// `set_surface_transparent`). Callers sharing a device must hold `GPU.write()`.
+    pub(crate) fn configure_for_prepare(
         &mut self,
-        display: &crate::DisplayList,
         width: u32,
         height: u32,
-        revision: u64,
-        composed: bool,
-    ) -> Result<Option<PrepareJob>, String> {
+        transparent: bool,
+    ) -> Result<(), String> {
         if width == 0 || height == 0 || width > 4096 || height > 4096 {
-            return Ok(None);
-        }
-        if u32::from(display.width) != width || u32::from(display.height) != height {
-            return Err("UI_SURFACE: display dimensions mismatch".into());
+            return Ok(());
         }
         if let Some(surface) = &mut self.surface
             && surface.parked() == Some((width, height))
@@ -957,18 +966,42 @@ impl Presenter {
             self.bind(width, height)?;
         }
         let Some(surface) = &mut self.surface else {
-            return Ok(None);
+            return Ok(());
         };
         let context = self.context.lock()?;
         if surface.config.width != width || surface.config.height != height {
-            surface.config.alpha_mode = surface.alpha_mode(display.composites_with_alpha());
+            surface.config.alpha_mode = surface.alpha_mode(transparent);
             context.resize_surface(surface, width, height)?;
             self.depth = Some(depth_view(surface, &context.devices[surface.dev_id].device));
             self.prepared = [None; 2];
             self.drawn = [None; 2];
         } else {
-            context.set_surface_transparent(surface, display.composites_with_alpha())?;
+            context.set_surface_transparent(surface, transparent)?;
         }
+        Ok(())
+    }
+
+    /// Picks the target slot and lends the drawing state to a [`PrepareJob`], which draws
+    /// without this presenter: presenting the other slot does not wait for it.
+    pub(crate) fn begin_prepare(
+        &mut self,
+        display: &crate::DisplayList,
+        width: u32,
+        height: u32,
+        revision: u64,
+        composed: bool,
+    ) -> Result<Option<PrepareJob>, String> {
+        if width == 0 || height == 0 || width > 4096 || height > 4096 {
+            return Ok(None);
+        }
+        if u32::from(display.width) != width || u32::from(display.height) != height {
+            return Err("UI_SURFACE: display dimensions mismatch".into());
+        }
+        self.configure_for_prepare(width, height, display.composites_with_alpha())?;
+        let Some(surface) = &mut self.surface else {
+            return Ok(None);
+        };
+        let context = self.context.lock()?;
         if self.depth.is_none() {
             self.depth = Some(depth_view(surface, &context.devices[surface.dev_id].device));
         }
@@ -1298,6 +1331,36 @@ impl Presenter {
     }
 
     pub fn present(&mut self, revision: u64) -> Result<bool, String> {
+        match self.try_present(revision)? {
+            PresentOutcome::Presented => Ok(true),
+            PresentOutcome::Refused => Ok(false),
+            PresentOutcome::Outdated(width, height) => {
+                self.reconfigure_outdated(width, height)?;
+                Ok(false)
+            }
+        }
+    }
+
+    /// Reconfigures an outdated swapchain after [`Self::try_present`] returns
+    /// [`PresentOutcome::Outdated`]. Callers sharing a device must hold `GPU.write()`.
+    pub(crate) fn reconfigure_outdated(&mut self, width: u32, height: u32) -> Result<(), String> {
+        let Some(surface) = &mut self.surface else {
+            return Ok(());
+        };
+        if surface.config.width != width || surface.config.height != height {
+            return Ok(());
+        }
+        let context = self.context.lock()?;
+        context.resize_surface(surface, width, height)?;
+        self.depth = Some(depth_view(surface, &context.devices[self.device_id].device));
+        // The resize allocated blank targets: nothing held is drawn in them any more.
+        self.prepared = [None; 2];
+        self.drawn = [None; 2];
+        self.composed = [None, None];
+        Ok(())
+    }
+
+    pub(crate) fn try_present(&mut self, revision: u64) -> Result<PresentOutcome, String> {
         self.presentation_us = [0; 4];
         let Some(slot) = self
             .prepared
@@ -1305,13 +1368,17 @@ impl Presenter {
             .position(|held| *held == Some(revision))
         else {
             log::debug!(target: "lingxia_view", "gpu present refused: revision {revision} is no longer held");
-            return Ok(false);
+            return Ok(PresentOutcome::Refused);
         };
         let Some(surface) = &mut self.surface else {
             log::debug!(target: "lingxia_view", "gpu present refused: no surface");
-            return Ok(false);
+            return Ok(PresentOutcome::Refused);
         };
-        let context = self.context.lock()?;
+        let (device, queue) = {
+            let context = self.context.lock()?;
+            let device = &context.devices[surface.dev_id];
+            (device.device.clone(), device.queue.clone())
+        };
         let width = surface.config.width;
         let height = surface.config.height;
         let started = Instant::now();
@@ -1320,38 +1387,29 @@ impl Presenter {
             | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
             wgpu::CurrentSurfaceTexture::Outdated => {
                 log::debug!(target: "lingxia_view", "gpu present refused: surface outdated, resized to {width}x{height}");
-                context.resize_surface(surface, width, height)?;
-                self.depth = Some(depth_view(surface, &context.devices[self.device_id].device));
-                // The resize allocated blank targets: nothing held is drawn in them any more.
-                self.prepared = [None; 2];
-                self.drawn = [None; 2];
-                self.composed = [None, None];
-                return Ok(false);
+                return Ok(PresentOutcome::Outdated(width, height));
             }
             wgpu::CurrentSurfaceTexture::Timeout => {
                 log::debug!(target: "lingxia_view", "gpu present refused: surface acquire timed out");
-                return Ok(false);
+                return Ok(PresentOutcome::Refused);
             }
             wgpu::CurrentSurfaceTexture::Occluded => {
                 log::debug!(target: "lingxia_view", "gpu present refused: surface occluded");
-                return Ok(false);
+                return Ok(PresentOutcome::Refused);
             }
             other => return Err(format!("UI_SURFACE: {other:?}")),
         };
         self.presentation_us[0] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
-        let device = &context.devices[surface.dev_id];
-        let mut encoder = device
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("LingXia UI present"),
-            });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("LingXia UI present"),
+        });
         let view = texture
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let span = timing::begin(&mut encoder);
         surface.blitter.copy(
-            &device.device,
+            &device,
             &mut encoder,
             match &self.composed[slot] {
                 Some(output) => output.view(),
@@ -1363,10 +1421,10 @@ impl Presenter {
         let command = encoder.finish();
         self.presentation_us[1] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
-        device.queue.submit([command]);
+        queue.submit([command]);
         self.presentation_us[2] = started.elapsed().as_micros() as u64;
         let started = Instant::now();
-        device.queue.present(texture);
+        queue.present(texture);
         self.presentation_us[3] = started.elapsed().as_micros() as u64;
         crate::renderer::sentinel::presented(&self.adapter);
         self.keep_base = true;
@@ -1374,7 +1432,7 @@ impl Presenter {
         if let Some((_, display)) = &self.retained {
             video::presented(display);
         }
-        Ok(true)
+        Ok(PresentOutcome::Presented)
     }
 
     /// The newest frame at the device's pixels: read from the target holding it, or, when the
@@ -1482,12 +1540,22 @@ impl Presenter {
                 None => return Ok(None),
             },
         };
-        let context = self.context.lock()?;
-        let device = &context.devices[surface.dev_id];
-        let pixels = read_texture(&device.device, &device.queue, texture)?;
+        let (device, queue) = {
+            let context = self.context.lock()?;
+            let device = &context.devices[surface.dev_id];
+            (device.device.clone(), device.queue.clone())
+        };
+        let pixels = read_texture(&device, &queue, texture)?;
         let size = texture.size();
         Ok(Some((size.width, size.height, pixels)))
     }
+}
+
+pub(crate) enum PresentOutcome {
+    Presented,
+    Refused,
+    /// Swapchain is outdated; caller must call `Presenter::reconfigure_outdated` under `GPU.write()`.
+    Outdated(u32, u32),
 }
 
 /// Copy an RGBA8 texture to the CPU: rows packed, premultiplied alpha undone.

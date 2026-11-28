@@ -13,6 +13,7 @@ pub struct PresentedFrame {
     pub layout: Option<(u64, u64)>,
     /// A hash of the serialized nodes: frames with equal content compare as one integer.
     pub content: Option<u64>,
+    hit_order: std::sync::OnceLock<Vec<usize>>,
 }
 
 impl PresentedFrame {
@@ -23,6 +24,7 @@ impl PresentedFrame {
             nodes,
             layout: None,
             content: None,
+            hit_order: std::sync::OnceLock::new(),
         }
     }
 
@@ -62,11 +64,17 @@ impl PresentedFrame {
 
     /// Nodes from topmost to bottommost paint order.
     pub fn hit_order(&self) -> impl Iterator<Item = (usize, &NodeSnapshot)> {
-        let mut order: Vec<_> = self.nodes.iter().enumerate().collect();
-        order.sort_by_key(|(index, node)| {
-            (std::cmp::Reverse(node.order), std::cmp::Reverse(*index))
+        let order = self.hit_order.get_or_init(|| {
+            let mut order: Vec<usize> = (0..self.nodes.len()).collect();
+            order.sort_by_key(|&index| {
+                (
+                    std::cmp::Reverse(self.nodes[index].order),
+                    std::cmp::Reverse(index),
+                )
+            });
+            order
         });
-        order.into_iter()
+        order.iter().map(|&index| (index, &self.nodes[index]))
     }
 
     /// The topmost interactive node under a logical point; an open top-layer panel over the

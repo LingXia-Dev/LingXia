@@ -308,6 +308,14 @@ impl Inputs {
         display: &mut DisplayList,
         renderer: &mut Renderer,
     ) -> Result<(), String> {
+        if self.entries.is_empty() && self.focused.is_none() {
+            if let Some(selection) = &self.text_selection
+                && !display.decorate_selection(selection)
+            {
+                self.text_selection = None;
+            }
+            return Ok(());
+        }
         for entry in self.entries.values_mut() {
             entry.visible = false;
             entry.sized = false;

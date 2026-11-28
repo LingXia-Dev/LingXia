@@ -329,14 +329,20 @@ impl Renderer {
                 style.max_size.height = length(cap);
             }
             let ch = |id| record.number(id);
-            if let Some(n) = ch(field::WIDTH_CH) {
-                style.size.width = length(n * self.zero_advance(&styles[index]));
-            }
-            if let Some(n) = ch(field::MIN_WIDTH_CH) {
-                style.min_size.width = length(n * self.zero_advance(&styles[index]));
-            }
-            if let Some(n) = ch(field::MAX_WIDTH_CH) {
-                style.max_size.width = length(n * self.zero_advance(&styles[index]));
+            let width_ch = ch(field::WIDTH_CH);
+            let min_width_ch = ch(field::MIN_WIDTH_CH);
+            let max_width_ch = ch(field::MAX_WIDTH_CH);
+            if width_ch.is_some() || min_width_ch.is_some() || max_width_ch.is_some() {
+                let zero = self.zero_advance(&styles[index]);
+                if let Some(n) = width_ch {
+                    style.size.width = length(n * zero);
+                }
+                if let Some(n) = min_width_ch {
+                    style.min_size.width = length(n * zero);
+                }
+                if let Some(n) = max_width_ch {
+                    style.max_size.width = length(n * zero);
+                }
             }
             // A date or time field is never narrower than the widest value it can show.
             // A percent minimum is left to the author.

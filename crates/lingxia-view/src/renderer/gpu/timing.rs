@@ -13,6 +13,7 @@ struct Sample {
 }
 
 static ACTIVE: Mutex<Option<Sample>> = Mutex::new(None);
+static HAS_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Sampled redraws: count, total and max µs.
 static GPU_US: Mutex<[u64; 3]> = Mutex::new([0; 3]);
 
@@ -47,6 +48,7 @@ pub(crate) fn start(device: &wgpu::Device) -> bool {
         used: 0,
         probe,
     });
+    HAS_ACTIVE.store(true, std::sync::atomic::Ordering::Release);
     true
 }
 
@@ -56,12 +58,16 @@ pub(crate) struct Abandon;
 
 impl Drop for Abandon {
     fn drop(&mut self) {
+        HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Release);
         ACTIVE.lock().unwrap_or_else(|p| p.into_inner()).take();
     }
 }
 
 /// Opens a timed span in `encoder` while a redraw is measured; pass it to [`end`].
 pub(crate) fn begin(encoder: &mut wgpu::CommandEncoder) -> Option<u32> {
+    if !HAS_ACTIVE.load(std::sync::atomic::Ordering::Acquire) {
+        return None;
+    }
     let mut active = ACTIVE.lock().unwrap_or_else(|p| p.into_inner());
     let sample = active.as_mut().filter(|sample| sample.used < PAIRS)?;
     let index = sample.used * 2;
@@ -111,6 +117,7 @@ fn stamp(
 
 /// Ends the measured redraw: its spans are read back off the render thread.
 pub(crate) fn finish(device: &wgpu::Device, queue: &wgpu::Queue) {
+    HAS_ACTIVE.store(false, std::sync::atomic::Ordering::Release);
     let Some(sample) = ACTIVE.lock().unwrap_or_else(|p| p.into_inner()).take() else {
         return;
     };

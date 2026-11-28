@@ -692,19 +692,18 @@ impl DisplayList {
         &mut self,
         images: &HashMap<String, crate::scene::image::Bitmap>,
     ) -> Result<(), String> {
-        if self
-            .image_sources()
-            .collect::<std::collections::HashSet<_>>()
-            .len()
-            > 128
-        {
-            return Err("UI_IMAGE: too many visible sources".into());
+        let mut seen = std::collections::HashSet::new();
+        let mut bound = HashMap::new();
+        for src in self.image_sources() {
+            if seen.insert(src) {
+                if seen.len() > 128 {
+                    return Err("UI_IMAGE: too many visible sources".into());
+                }
+                if let Some(image) = images.get(src) {
+                    bound.insert(src.to_owned(), image.clone());
+                }
+            }
         }
-        // The session binds at most `VISIBLE_IMAGE_BYTES` of painted sources.
-        let bound: HashMap<_, _> = self
-            .image_sources()
-            .filter_map(|src| images.get(src).map(|image| (src.to_owned(), image.clone())))
-            .collect();
         self.images = bound;
         Ok(())
     }

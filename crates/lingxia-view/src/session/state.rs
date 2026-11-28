@@ -159,9 +159,15 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
         if !path.starts_with('/') {
             return Err("UI_PATCH: invalid pointer".into());
         }
-        let segments: Vec<String> = path[1..]
+        let segments: Vec<std::borrow::Cow<'_, str>> = path[1..]
             .split('/')
-            .map(|s| s.replace("~1", "/").replace("~0", "~"))
+            .map(|s| {
+                if s.contains('~') {
+                    std::borrow::Cow::Owned(s.replace("~1", "/").replace("~0", "~"))
+                } else {
+                    std::borrow::Cow::Borrowed(s)
+                }
+            })
             .collect();
         if segments.len() > 128 {
             return Err("UI_PATCH: excessive depth".into());
@@ -170,10 +176,10 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
         for (index, segment) in segments[..segments.len() - 1].iter().enumerate() {
             current = match current {
                 Value::Object(object) => {
-                    if !remove && !object.contains_key(segment) {
+                    if !remove && !object.contains_key(segment.as_ref()) {
                         let next = &segments[index + 1];
                         object.insert(
-                            segment.clone(),
+                            segment.as_ref().to_owned(),
                             if !next.is_empty() && next.bytes().all(|c| c.is_ascii_digit()) {
                                 json!([])
                             } else {
@@ -182,7 +188,7 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
                         );
                     }
                     object
-                        .get_mut(segment)
+                        .get_mut(segment.as_ref())
                         .ok_or("UI_PATCH: missing container")?
                 }
                 Value::Array(array) => array
@@ -195,10 +201,10 @@ fn apply_patch(root: &mut Value, ops: Vec<PatchOp>) -> Result<(), String> {
         match current {
             Value::Object(object) => match value {
                 None => {
-                    object.remove(key);
+                    object.remove(key.as_ref());
                 }
                 Some((_, value)) => {
-                    object.insert(key.clone(), value);
+                    object.insert(key.as_ref().to_owned(), value);
                 }
             },
             Value::Array(array) => {

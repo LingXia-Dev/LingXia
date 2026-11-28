@@ -120,7 +120,12 @@ impl LayoutTree {
         parent: NodeId,
         children: &[NodeId],
     ) -> Result<(), String> {
-        if self.tree.children(parent).map_err(|e| e.to_string())? != children {
+        let same = taffy::TraversePartialTree::child_count(&self.tree, parent) == children.len()
+            && children
+                .iter()
+                .enumerate()
+                .all(|(i, &child)| self.tree.child_at_index(parent, i).ok() == Some(child));
+        if !same {
             self.tree
                 .set_children(parent, children)
                 .map_err(|e| e.to_string())?;

@@ -341,6 +341,16 @@ impl SegmentKey {
             commands: commands.to_vec(),
         }
     }
+
+    fn matches(&self, display: &DisplayList, segment: &Segment) -> bool {
+        let commands = &display.commands[segment.range.clone()];
+        let transform = (!matches!(commands.first(), Some(Paint::Transform(_))))
+            .then_some(segment.transform);
+        self.background == segment.background
+            && self.transform == transform
+            && self.clips == segment.clips
+            && self.commands.as_slice() == commands
+    }
 }
 
 #[derive(PartialEq)]
@@ -511,27 +521,29 @@ impl SceneCache {
             self.segments.iter_mut().for_each(|entry| entry.key = None);
             self.frame = Some(frame);
         }
-        let mut keys: Vec<_> = plan
-            .iter()
-            .map(|segment| (!segment.animated).then(|| SegmentKey::of(display, segment)))
-            .collect();
         let mut old: Vec<_> = std::mem::take(&mut self.segments)
             .into_iter()
             .map(Some)
             .collect();
-        let mut next: Vec<Option<SegmentEntry>> = keys
+        let mut next: Vec<Option<SegmentEntry>> = plan
             .iter()
-            .map(|key| {
-                let key = key.as_ref()?;
+            .map(|segment| {
+                if segment.animated {
+                    return None;
+                }
                 old.iter_mut()
-                    .find(|entry| entry.as_ref().is_some_and(|e| e.key.as_ref() == Some(key)))?
+                    .find(|entry| {
+                        entry
+                            .as_ref()
+                            .is_some_and(|e| e.key.as_ref().is_some_and(|k| k.matches(display, segment)))
+                    })?
                     .take()
             })
             .collect();
-        let hit = keys
+        let hit = plan
             .iter()
             .zip(&next)
-            .all(|(key, entry)| key.is_none() || entry.is_some());
+            .all(|(segment, entry)| segment.animated || entry.is_some());
         let base_kept = !plan[0].animated && next[0].is_some();
         let mut spare = old.into_iter().flatten();
         let images = display
@@ -555,6 +567,15 @@ impl SceneCache {
                     entry: Entry::new(),
                     key: None,
                 });
+            let reuse_key = if segment.animated {
+                None
+            } else {
+                entry
+                    .key
+                    .take()
+                    .filter(|k| k.matches(display, segment))
+                    .or_else(|| Some(SegmentKey::of(display, segment)))
+            };
             entry.key = None;
             entry.entry.glyph_images.clear();
             display.sparse_segment(
@@ -565,7 +586,7 @@ impl SceneCache {
                 segment,
                 underlay == Some(index),
             )?;
-            entry.key = keys[index].take();
+            entry.key = reuse_key;
             next[index] = Some(entry);
         }
         self.segments = next.into_iter().flatten().collect();

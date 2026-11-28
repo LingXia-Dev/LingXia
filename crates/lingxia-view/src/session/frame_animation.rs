@@ -164,7 +164,7 @@ fn transition_inputs(
             presence(field::EXIT_STYLE)?,
         );
         inputs.push(transition::Input {
-            identity: retained.nodes[index].identity.to_string().into(),
+            identity: retained.nodes[index].identity.clone(),
             definition,
             origin: exit
                 .is_some()

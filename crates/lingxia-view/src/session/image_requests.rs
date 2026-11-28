@@ -31,6 +31,10 @@ pub struct ImageRequests {
 }
 
 impl ImageRequests {
+    pub fn is_empty(&self) -> bool {
+        self.wanted.is_empty() && self.inflight.is_empty()
+    }
+
     pub fn update(&mut self, sources: &[String]) -> Result<(), String> {
         self.update_resources(
             &sources

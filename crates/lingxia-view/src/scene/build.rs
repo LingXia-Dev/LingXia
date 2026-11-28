@@ -2059,6 +2059,11 @@ impl Renderer {
         }
         self.webviews.retain_live(&live_webviews);
         snap_points(records, &mut nodes);
+        // The first node of an identity owns it, as the lookups it replaced found.
+        let mut identity_index = std::collections::HashMap::with_capacity(nodes.len());
+        for (i, node) in nodes.iter().enumerate() {
+            identity_index.entry(node.identity.clone()).or_insert(i);
+        }
         Ok(RetainedLayout {
             top_layer: records
                 .iter()
@@ -2080,6 +2085,7 @@ impl Renderer {
             paint_styles,
             commands,
             nodes,
+            identity_index,
             ranges,
             order: crate::scene::retained::paint_order(
                 &parents,

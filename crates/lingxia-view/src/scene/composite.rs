@@ -138,14 +138,28 @@ impl Plan {
     ) -> Result<(Self, usize), String> {
         let mut flattened = 0;
         loop {
-            match Self::bounded(width, height, draw_count, steps.clone(), extents.clone()) {
+            let mut trial = extents.clone();
+            match Self::validate_bounded(width, height, draw_count, &steps, &mut trial) {
+                Ok(working_bytes) => {
+                    return Ok((
+                        Self {
+                            steps,
+                            extents: trial,
+                            width,
+                            height,
+                            draw_count,
+                            working_bytes,
+                        },
+                        flattened,
+                    ));
+                }
                 Err(error) if error == OVER_BUDGET => {
                     if !flatten_deepest(&mut steps, &mut extents) {
                         return Err(error);
                     }
                     flattened += 1;
                 }
-                result => return result.map(|plan| (plan, flattened)),
+                Err(error) => return Err(error),
             }
         }
     }
@@ -177,10 +191,28 @@ impl Plan {
         steps: Vec<Step>,
         mut extents: Vec<Extent>,
     ) -> Result<Self, String> {
-        if extents.len() != pushes(&steps) {
+        let working_bytes = Self::validate_bounded(width, height, draw_count, &steps, &mut extents)?;
+        Ok(Self {
+            steps,
+            extents,
+            width,
+            height,
+            draw_count,
+            working_bytes,
+        })
+    }
+
+    fn validate_bounded(
+        width: u16,
+        height: u16,
+        draw_count: usize,
+        steps: &[Step],
+        extents: &mut [Extent],
+    ) -> Result<u64, String> {
+        if extents.len() != pushes(steps) {
             return Err("UI_COMPOSITE: extent count".into());
         }
-        for extent in &mut extents {
+        for extent in extents.iter_mut() {
             *extent = within_frame(*extent, width, height);
         }
         let pixels = u64::from(width) * u64::from(height);
@@ -194,7 +226,7 @@ impl Plan {
         let frame_bytes = pixels * 4;
         let mut working_bytes = frame_bytes;
         let mut drawn = 0;
-        for step in &steps {
+        for step in steps {
             match step {
                 Step::Draw(range)
                     if range.start < drawn || range.start > range.end || range.end > draw_count =>
@@ -283,14 +315,7 @@ impl Plan {
         if peak > 32 || working_bytes > budget {
             return Err(OVER_BUDGET.into());
         }
-        Ok(Self {
-            steps,
-            extents,
-            width,
-            height,
-            draw_count,
-            working_bytes,
-        })
+        Ok(working_bytes)
     }
 
     pub fn working_bytes(&self) -> u64 {
