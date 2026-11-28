@@ -394,6 +394,8 @@ mod bridge {
         fn gpu_pages_uncover(token: i64);
         #[swift_bridge(swift_name = "GpuPages.topLayer")]
         fn gpu_pages_top_layer(token: i64, modal: bool);
+        #[swift_bridge(swift_name = "GpuPages.videoFullscreen")]
+        fn gpu_pages_video_fullscreen(token: i64, on: bool);
         // A presented frame draws the bar snapshots up to `generation`; 0 when none.
         #[swift_bridge(swift_name = "GpuPages.chromeSnapshot")]
         fn gpu_pages_chrome_snapshot(token: i64, generation: u64);
@@ -1187,6 +1189,9 @@ mod live {
         }
         fn chrome_snapshot(&self, token: i64, generation: u64) {
             super::bridge::gpu_pages_chrome_snapshot(token, generation);
+        }
+        fn video_fullscreen(&self, token: i64, on: bool) {
+            super::bridge::gpu_pages_video_fullscreen(token, on);
         }
         fn video_orientation(
             &self,

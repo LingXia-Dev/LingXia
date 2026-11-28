@@ -374,6 +374,8 @@ final class GpuPageView: UIView {
     /// Host chrome drawn over this view's edges: bars above it among its siblings that span
     /// most of its width and cross its top or bottom (an immersive tab bar, a clear title bar).
     private var chrome: (top: CGFloat, bottom: CGFloat) {
+        // Full screen, the page lies over every host bar: none is page chrome.
+        if fullscreen { return (0, 0) }
         if let raised { return raised.chrome }
         guard let parent = superview, let index = parent.subviews.firstIndex(of: self) else { return (0, 0) }
         var top: CGFloat = 0
@@ -452,6 +454,18 @@ final class GpuPageView: UIView {
             report()
         }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    /// A video on this page is full screen: the screen's own bars hide while it is.
+    private var fullscreen = false
+
+    func videoFullscreen(_ on: Bool) {
+        guard on != fullscreen else { return }
+        fullscreen = on
+        var responder = next
+        while let current = responder, !(current is LxAppViewController) { responder = current.next }
+        (responder as? LxAppViewController)?.setMediaFullscreen(on)
+        report()
     }
 
     /// The host changed its bars; the page re-measures what covers it.
@@ -990,6 +1004,10 @@ public enum GpuPages {
 
     static func topLayer(token: Int64, modal: Bool) {
         MainActor.assumeIsolated { views[token]?.topLayer(modal) }
+    }
+
+    static func videoFullscreen(token: Int64, on: Bool) {
+        MainActor.assumeIsolated { views[token]?.videoFullscreen(on) }
     }
 
     static func uncover(token: Int64) {

@@ -121,8 +121,8 @@ test('a full-screen video takes the whole window and gives it back on leaving', 
   const layer = view.testId('video-portrait-controls-fullscreen-view');
   await expect(layer).toBeVisible();
   await t.waitFor(nav, { until: items => items.length === 0 });
-  // No bar is left over the top: the status bar is hidden too (a cutout may still keep room).
-  await t.waitFor(top, { until: ([i, s]) => i === s && s < safe });
+  // No bar is left over the top. The status bar hides too, though a notch keeps its safe area.
+  await t.waitFor(top, { until: ([i, s]) => i === s && s <= safe });
   const area = await t.app.chrome.viewport();
   const box = await layer.boundingBox();
   expect(box.height).toBeGreaterThanOrEqual(area.height - 1);

@@ -20,6 +20,7 @@ impl Shell for Quiet {
     fn feedback(&self, _: i64, _: bool, _: &[f32], _: u32, _: f32) {}
     fn haptic(&self, _: i64) {}
     fn top_layer(&self, _: i64, _: bool) {}
+    fn video_fullscreen(&self, _: i64, _: bool) {}
     fn video_orientation(&self, _: i64, _: Option<lingxia_view::scene::video::Orientation>) {}
     fn claim(&self, _: i64, _: bool) {}
     fn copy_text(&self, _: &str) {}

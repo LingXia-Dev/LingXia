@@ -1401,7 +1401,21 @@ final class LxAppViewController: UIViewController, ObservableObject {
     }
 
     public override var prefersHomeIndicatorAutoHidden: Bool {
-        return false
+        return mediaFullscreen
+    }
+
+    public override var prefersStatusBarHidden: Bool {
+        return mediaFullscreen
+    }
+
+    /// A GPU page plays video full screen: the status bar and home indicator step aside.
+    private var mediaFullscreen = false
+
+    func setMediaFullscreen(_ on: Bool) {
+        guard on != mediaFullscreen else { return }
+        mediaFullscreen = on
+        setNeedsStatusBarAppearanceUpdate()
+        setNeedsUpdateOfHomeIndicatorAutoHidden()
     }
 
     /// Get current path for the active LxApp - always returns definitive value from Rust

@@ -39,6 +39,7 @@ pub struct AppleAdapter {
     highlights: Mutex<[Option<usize>; 2]>,
     /// A dialog of the top layer is open: the view sits above the host's bars.
     modal: std::sync::atomic::AtomicBool,
+    fullscreen: std::sync::atomic::AtomicBool,
     chrome_snapshot: std::sync::atomic::AtomicU64,
     orientation: std::sync::Mutex<Option<lingxia_view::scene::video::Orientation>>,
     /// A window overlay: frames leave clear what the page does not draw.
@@ -67,6 +68,7 @@ impl AppleAdapter {
             images: Mutex::new(HashMap::new()),
             highlights: Mutex::new([None; 2]),
             modal: Default::default(),
+            fullscreen: Default::default(),
             chrome_snapshot: Default::default(),
             orientation: Default::default(),
             see_through: Default::default(),
@@ -499,6 +501,14 @@ impl HostEvents for AppleAdapter {
         let modal = frame.metrics.top_layer_open;
         if self.modal.swap(modal, std::sync::atomic::Ordering::Relaxed) != modal {
             self.shell.top_layer(self.token, modal);
+        }
+        let fullscreen = frame.metrics.video_fullscreen;
+        if self
+            .fullscreen
+            .swap(fullscreen, std::sync::atomic::Ordering::Relaxed)
+            != fullscreen
+        {
+            self.shell.video_fullscreen(self.token, fullscreen);
         }
         let chrome = frame.metrics.chrome_snapshot;
         if self

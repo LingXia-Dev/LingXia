@@ -830,6 +830,9 @@ public enum GpuPages {
         MainActor.assumeIsolated { views[token]?.topLayerChanged?(modal) }
     }
 
+    /// A desktop window has no system bars to hide; the full-screen layer covers the page's box.
+    static func videoFullscreen(token: Int64, on: Bool) {}
+
     static func uncover(token: Int64) {
         MainActor.assumeIsolated { views[token]?.uncover() }
     }

@@ -90,6 +90,9 @@ pub trait Shell: Send + Sync + 'static {
     fn uncover(&self, token: i64) {
         let _ = token;
     }
+    /// A video went full screen (the page takes the whole window, the host's bars and the
+    /// system's step aside) or left it.
+    fn video_fullscreen(&self, token: i64, on: bool);
     /// A full-screen video asks the window for its orientation, or gives it back (`None`).
     fn video_orientation(
         &self,
