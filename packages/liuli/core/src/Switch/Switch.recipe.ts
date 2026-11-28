@@ -26,7 +26,7 @@ export const switchRecipe = {
     hidden: 'flex-row items-center gap-2',
   },
   control: {
-    base: 'min-h-8 track:rounded-full track:bg-line-strong/45 checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20',
+    base: 'min-h-8 track:rounded-full track:bg-line-strong/45 contrast-more:track:bg-line-strong checked:track:bg-accent-solid thumb:rounded-full thumb:bg-knob thumb:border thumb:border-line thumb:shadow-contact disabled:track:bg-text/12 disabled:checked:track:bg-text/20',
     /** With the label hidden: the track alone, as wide as it is, with a spinner before it while loading. */
     bare: 'self-start',
     /** Busy, not unavailable: the track keeps its colour while presses are held off. */

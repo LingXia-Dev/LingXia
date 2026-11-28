@@ -54,6 +54,7 @@ export function classEnvFields(className) {
     if (when?.appearance !== undefined) out.add('appearance');
     if (when?.sizeClass !== undefined) out.add('sizeClass');
     if (when?.reducedMotion !== undefined) out.add('reducedMotion');
+    if (when?.highContrast !== undefined) out.add('highContrast');
     if (when?.minWidth !== undefined || when?.maxWidth !== undefined) out.add('viewport');
     if (usesViewportUnits(rule.style)) for (const field of VIEWPORT_FIELDS) out.add(field);
   }
@@ -91,6 +92,7 @@ function applies(rule, env, checked) {
     if (own === undefined || (value !== undefined && own !== value)) return false;
   }
   if (rule.when?.reducedMotion !== undefined && (env.reducedMotion === true) !== rule.when.reducedMotion) return false;
+  if (rule.when?.highContrast !== undefined && (env.highContrast === true) !== rule.when.highContrast) return false;
   if (minWidth !== undefined && !(env.viewport?.width >= minWidth)) return false;
   if (maxWidth !== undefined && !(env.viewport?.width < maxWidth)) return false;
   return true;
@@ -221,7 +223,7 @@ export function resolveClasses(className, env = {}) {
   if (className === undefined) return undefined;
   if (typeof className !== 'string') throw Error('UI_CLASS: className must be a string');
   if (className.length > 16384) throw Error('UI_CLASS: className exceeds 16384 characters');
-  const environment = `${env.appearance ?? 'light'}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ''}|${env.direction ?? 'ltr'}|${(env.structure ?? []).join(',')}|${env.reducedMotion === true}|${env.data ? JSON.stringify(env.data) : ''}|${env.indeterminate === true}`;
+  const environment = `${env.appearance ?? 'light'}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ''}|${env.direction ?? 'ltr'}|${(env.structure ?? []).join(',')}|${env.reducedMotion === true}|${env.highContrast === true}|${env.data ? JSON.stringify(env.data) : ''}|${env.indeterminate === true}`;
   // Keyed by environment too: sibling structure changes it node to node, so clearing on change thrashed.
   const key = `${environment}\u0000${className}`;
   if (cache.has(key)) return copy(cache.get(key));

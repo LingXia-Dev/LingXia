@@ -27,7 +27,7 @@ export const bottomSheetRecipe = {
   },
   /** The handle that says the sheet moves; decoration, as the sheet itself is the adjustable. */
   grabber: {
-    base: 'self-center w-9 h-1 rounded-full bg-text/20',
+    base: 'self-center w-9 h-1 rounded-full bg-text/20 contrast-more:bg-line-strong',
   },
   header: {
     base: 'flex-row items-start gap-3 min-h-8',

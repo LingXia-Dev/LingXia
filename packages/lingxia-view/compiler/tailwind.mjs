@@ -974,6 +974,8 @@ function conditions(rule) {
     else if (parent.params === '(hover: hover)') result.hoverMedia = true;
     else if (parent.params === '(prefers-reduced-motion: reduce)') result.reducedMotion = true;
     else if (parent.params === '(prefers-reduced-motion: no-preference)') result.reducedMotion = false;
+    else if (parent.params === '(prefers-contrast: more)') result.highContrast = true;
+    else if (parent.params === '(prefers-contrast: no-preference)') result.highContrast = false;
     else {
       const match = parent.params.match(/^\(width (>=|<) ([\d.]+(?:rem|px))\)$/);
       if (!match) unsupported(`media query ${parent.params}`);

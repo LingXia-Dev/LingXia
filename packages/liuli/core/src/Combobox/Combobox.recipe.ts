@@ -75,7 +75,7 @@ export const comboboxRecipe = {
     base: 'mt-auto mb-0 w-full max-w-160 max-h-[90vh] px-4 pt-2 pb-4 gap-3 rounded-t-dialog border border-b-0 border-line bg-surface-overlay shadow-modal transition duration-slow ease-spring motion-safe:starting:translate-y-full motion-safe:exit:translate-y-full motion-reduce:starting:opacity-0 motion-reduce:exit:opacity-0',
   },
   grabber: {
-    base: 'self-center w-9 h-1 rounded-full bg-text/20',
+    base: 'self-center w-9 h-1 rounded-full bg-text/20 contrast-more:bg-line-strong',
   },
   header: {
     base: 'flex-row items-start gap-3 min-h-8 px-1',

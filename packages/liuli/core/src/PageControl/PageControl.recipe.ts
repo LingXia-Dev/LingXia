@@ -18,7 +18,7 @@ export const pageControlRecipe = {
     base: 'h-1.5 rounded-full transition-layout duration-base ease-standard',
     state: { on: 'w-4.5', off: 'w-1.5' },
     tone: {
-      accent: { on: 'bg-accent', off: 'bg-text/20' },
+      accent: { on: 'bg-accent', off: 'bg-text/20 contrast-more:bg-line-strong' },
       'on-media': { on: 'bg-on-media', off: 'bg-on-media/40' },
     } satisfies Record<PageControlTone, { on: string; off: string }>,
   },
