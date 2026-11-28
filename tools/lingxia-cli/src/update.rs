@@ -86,7 +86,6 @@ pub fn maybe_auto_update() -> bool {
             // the one that should be installed -- and only it can write it.
             #[cfg(not(target_os = "windows"))]
             Ok(SelfReplace::Complete) => {
-                sync_skill_through(&exe_path, false);
                 return true;
             }
             #[cfg(target_os = "windows")]

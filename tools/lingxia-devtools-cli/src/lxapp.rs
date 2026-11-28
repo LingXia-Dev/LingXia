@@ -92,7 +92,7 @@ pub enum LxAppCommand {
         #[arg(long)]
         path: Option<String>,
         /// Lxapp channel: release or draft.
-        /// Omitted: the host env default (`dev` → draft, `prod` → release).
+        /// Omitted: defaults to `release`.
         #[arg(long)]
         channel: Option<String>,
         /// Print JSON output

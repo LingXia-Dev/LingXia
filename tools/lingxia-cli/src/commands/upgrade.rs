@@ -55,17 +55,13 @@ pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) 
     };
     let cli = run_cli_step(check, version.as_deref(), project_root.is_some(), cli_only)?;
 
-    // CLI-only is the CI path: it leaves the home directory's skill alone.
-    if !cli_only && should_sync_skill(&cli, check) {
-        crate::update::sync_installed_skill(true);
-    }
-    // A replaced binary carries a skill this process cannot produce, so the new
-    // executable writes it before anything else runs.
-    #[cfg(not(target_os = "windows"))]
-    if let CliStep::Replaced { exe } = &cli
-        && !cli_only
-    {
-        crate::update::sync_skill_through(exe, true);
+    // Never silently rewrite ~/.agents/skills/lingxia on upgrade; direct users
+    // to the explicit `lingxia skill install` command instead.
+    if !cli_only && (should_sync_skill(&cli, check) || matches!(&cli, CliStep::Replaced { .. })) {
+        println!(
+            "{} Run `lingxia skill install` to install or update the LingXia agent skill.",
+            "ℹ".cyan()
+        );
     }
 
     if let Some(root) = project_root.as_deref() {

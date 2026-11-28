@@ -127,6 +127,12 @@ pub(crate) fn actions(
             let Some(reply) = answers.get(&page.logic) else {
                 continue;
             };
+            // Never cache a failed read: once its cause (e.g. missing @lingxia/types build)
+            // is fixed, the next run must re-read instead of replaying the stale error.
+            if reply.error.is_some() {
+                cache.pages.remove(&page.logic);
+                continue;
+            }
             let hashes = reply
                 .files
                 .iter()

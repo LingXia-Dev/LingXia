@@ -1029,7 +1029,6 @@ fn run() -> Result<()> {
     ) {
         // The new binary already wrote its skill; this one would roll it back.
         if !replaced {
-            update::sync_installed_skill_automatically();
             pin::sync_project_skill_if_pinned();
             // `dev` starts the developer's loop, so it installs what dependencies newly offer.
             commands::package_skills::sync_for_run(matches!(cli.command, Commands::Dev { .. }));

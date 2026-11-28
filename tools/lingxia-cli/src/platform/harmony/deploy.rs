@@ -281,12 +281,33 @@ impl HarmonyPlatform {
             "→".dimmed(),
             bundle_name
         );
-        signer
-            .sign_hap(&signing, signing_input, &output_path)
-            .context("HAP signing failed")?;
-        signer
-            .verify_hap(&output_path)
-            .context("Signed HAP verification failed")?;
+        let staging_path = output_path.with_extension(format!(
+            "{}.signing",
+            output_path
+                .extension()
+                .and_then(|ext| ext.to_str())
+                .unwrap_or("hap")
+        ));
+        let _ = std::fs::remove_file(&staging_path);
+        if let Err(err) = signer
+            .sign_hap(&signing, signing_input, &staging_path)
+            .context("HAP signing failed")
+            .and_then(|()| {
+                signer
+                    .verify_hap(&staging_path)
+                    .context("Signed HAP verification failed")
+            })
+        {
+            let _ = std::fs::remove_file(&staging_path);
+            return Err(err);
+        }
+        std::fs::rename(&staging_path, &output_path).with_context(|| {
+            let _ = std::fs::remove_file(&staging_path);
+            format!(
+                "Failed to move verified HAP into place at {}",
+                output_path.display()
+            )
+        })?;
 
         println!(
             "  {} Signed package created: {}",
