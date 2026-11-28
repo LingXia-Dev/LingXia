@@ -1371,6 +1371,8 @@ pub fn on_device_orientation_changed(appid: &str, session_id: u64, value: &str) 
 
 pub fn on_host_appearance_changed() {
     lxapp::refresh_auto_appearances();
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::refresh_appearance_for_app(lxapp::host_appearance_dark());
 }
 
 /// Handle lxapp-scoped UI events from Swift. `appid` must be a real lxapp id.

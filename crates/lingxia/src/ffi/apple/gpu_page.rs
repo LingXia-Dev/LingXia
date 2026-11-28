@@ -468,6 +468,15 @@ fn gpu_overlay_window_closed(window: u64) {
     let _ = window;
 }
 
+fn window_top_inset_px(token: i64, scale: f32) -> f32 {
+    crate::gpu_page::page_of(token)
+        .and_then(|page| {
+            lxapp::try_get(&page.appid())
+                .map(|app| (app.full_chrome_drag_strip_inset(&page) as f32 * scale).round())
+        })
+        .unwrap_or(0.0)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn gpu_page_measured(
     token: i64,
@@ -491,6 +500,7 @@ fn gpu_page_measured(
     first_weekday: u8,
     time_zone: &str,
 ) {
+    let effective_chrome_top = chrome_top.max(window_top_inset_px(token, scale));
     let facts = lingxia_view_apple::lingxia_view::platform::DeviceFacts {
         width,
         height,
@@ -503,7 +513,7 @@ fn gpu_page_measured(
         .into(),
         dark,
         system_insets: [inset_top, inset_right, inset_bottom, inset_left],
-        chrome_insets: [chrome_top, 0.0, chrome_bottom, 0.0],
+        chrome_insets: [effective_chrome_top, 0.0, chrome_bottom, 0.0],
         keyboard,
         smallest_width,
         locale: locale.into(),
@@ -523,6 +533,7 @@ fn gpu_page_measured(
         hinge: current_simulated_hinge(token),
         tab_bar: None,
     };
+    live::record_measured_facts(token, chrome_top, facts.clone());
     with_page(token, |page| page.measured(facts));
 }
 
@@ -1040,6 +1051,35 @@ mod live {
     thread_local! {
         /// Main thread only: every page call is posted there.
         static PAGES: RefCell<HashMap<Token, Page>> = RefCell::new(HashMap::new());
+        static MEASURED_FACTS: RefCell<
+            HashMap<Token, (f32, lingxia_view_apple::lingxia_view::platform::DeviceFacts)>,
+        > = RefCell::new(HashMap::new());
+    }
+
+    pub(super) fn record_measured_facts(
+        token: Token,
+        raw_chrome_top: f32,
+        facts: lingxia_view_apple::lingxia_view::platform::DeviceFacts,
+    ) {
+        MEASURED_FACTS.with(|slot| {
+            slot.borrow_mut().insert(token, (raw_chrome_top, facts));
+        });
+    }
+
+    fn refresh_window_chrome_insets(token: Token, page: &Page) {
+        let updated = MEASURED_FACTS.with(|slot| {
+            let mut map = slot.borrow_mut();
+            let (raw_top, facts) = map.get_mut(&token)?;
+            let next_top = raw_top.max(super::window_top_inset_px(token, facts.scale));
+            if (facts.chrome_insets[0] - next_top).abs() <= f32::EPSILON {
+                return None;
+            }
+            facts.chrome_insets[0] = next_top;
+            Some(facts.clone())
+        });
+        if let Some(facts) = updated {
+            page.measured(facts);
+        }
     }
 
     pub(super) fn with_page(token: Token, work: impl FnOnce(&Page)) {
@@ -1423,8 +1463,13 @@ mod live {
             &self,
             update: &serde_json::Value,
         ) -> Result<(), lingxia_error::Error> {
+            let chrome_changed = update.get("chrome").is_some();
+            let token = self.token;
             let update = update.to_string();
-            on_page(self.token, move |page| {
+            on_page(token, move |page| {
+                if chrome_changed {
+                    refresh_window_chrome_insets(token, page);
+                }
                 if let Err(error) = page.host().update_environment(&update) {
                     log::warn!("GPU environment update rejected: {error}");
                 }
@@ -1525,6 +1570,7 @@ mod live {
         fn dispose(&self, token: Token) {
             lingxia_view_apple::post_main(Box::new(move || {
                 super::clear_simulated_hinge(token);
+                MEASURED_FACTS.with(|slot| slot.borrow_mut().remove(&token));
                 let page = PAGES.with(|pages| pages.borrow_mut().remove(&token));
                 drop(page);
                 super::bridge::gpu_pages_dispose(token);

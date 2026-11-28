@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CLingXiaRustAPI
 import CoreText
 import QuartzCore
 import simd
@@ -455,10 +456,10 @@ final class LingXiaTerminalMetalRenderer {
             spriteCache.removeAll(keepingCapacity: true)
             refreshSolidUV()
             shaper.reset(
-                regular: context.font,
-                bold: LingXiaTerminalFont.bold(size: context.font.pointSize),
-                italic: LingXiaTerminalFont.italic(size: context.font.pointSize),
-                boldItalic: LingXiaTerminalFont.boldItalic(size: context.font.pointSize)
+                regular: LingXiaTerminalFont.withCascade(context.font),
+                bold: LingXiaTerminalFont.variant(of: context.font, traits: .boldFontMask),
+                italic: LingXiaTerminalFont.variant(of: context.font, traits: .italicFontMask),
+                boldItalic: LingXiaTerminalFont.variant(of: context.font, traits: [.boldFontMask, .italicFontMask])
             )
             atlasKey = key
         } else if terminalGpuPrepareFrame(gpuHandle) {

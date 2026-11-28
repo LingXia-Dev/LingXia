@@ -255,6 +255,19 @@ enum LingXiaTerminalFont {
         }
     }
 
+    static func variant(of base: NSFont, traits: NSFontTraitMask) -> NSFont {
+        if traits.isEmpty { return withCascade(base) }
+        let converted = NSFontManager.shared.convert(base, toHaveTrait: traits)
+        if converted.fontName != base.fontName {
+            return withCascade(converted)
+        }
+        return make(
+            size: base.pointSize,
+            bold: traits.contains(.boldFontMask),
+            italic: traits.contains(.italicFontMask)
+        )
+    }
+
     static func bestFont(for text: String, base: NSFont) -> NSFont {
         guard !text.isEmpty else { return base }
         let cfText = text as CFString
