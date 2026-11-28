@@ -3,7 +3,7 @@ name = "lingxia-view"
 version.workspace = true
 edition.workspace = true
 license = "MIT"
-description = "Experimental LingXia UI language and headless renderer"
+description = "LingXia GPU View UI runtime, layout engine, and renderer"
 
 [features]
 default = []

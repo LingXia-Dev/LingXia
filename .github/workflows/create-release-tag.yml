@@ -35,6 +35,7 @@ on:
           - lingxia-react
           - lingxia-test
           - lingxia-types
+          - lingxia-view
       version:
         description: "Version to publish (e.g. 0.9.0)"
         required: true
@@ -55,6 +56,7 @@ env:
     lingxia-react
     lingxia-types
     lingxia-logic
+    lingxia-view
     lingxia-test
 
 jobs:

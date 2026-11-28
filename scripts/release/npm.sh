@@ -9,7 +9,7 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|elements|react|html|page-runtime|polyfills|types|logic|test|all] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package bridge|elements|react|html|page-runtime|polyfills|types|logic|view|test|all] [--publish] [--dry-run]
 
 Options:
   --package <name>  Package set to process (default: all)
@@ -46,7 +46,7 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
 fi
 
 # Tier 1, then framework in dep order (bridge → elements/page-runtime → html/react).
-ALL_TARGETS=("bridge" "polyfills" "types" "logic" "test" "elements" "page-runtime" "html" "react")
+ALL_TARGETS=("bridge" "polyfills" "types" "logic" "view" "test" "elements" "page-runtime" "html" "react")
 
 case "$PACKAGE_SET" in
   bridge) targets=("bridge") ;;
@@ -57,6 +57,7 @@ case "$PACKAGE_SET" in
   polyfills) targets=("polyfills") ;;
   types) targets=("types") ;;
   logic) targets=("logic") ;;
+  view) targets=("view") ;;
   test) targets=("test") ;;
   all) targets=("${ALL_TARGETS[@]}") ;;
   *) echo "Unknown package set: $PACKAGE_SET" >&2; exit 2 ;;
@@ -72,6 +73,7 @@ pkg_dir() {
     polyfills) echo "$ROOT_DIR/packages/lingxia-polyfills" ;;
     types) echo "$ROOT_DIR/packages/lingxia-types" ;;
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
+    view) echo "$ROOT_DIR/packages/lingxia-view" ;;
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
     *) return 1 ;;
   esac
@@ -129,6 +131,7 @@ pkg_target_for_name() {
     @lingxia/polyfills) echo "polyfills" ;;
     @lingxia/types) echo "types" ;;
     @lingxia/logic) echo "logic" ;;
+    @lingxia/view) echo "view" ;;
     @lingxia/test) echo "test" ;;
     @lingxia/elements) echo "elements" ;;
     @lingxia/page-runtime) echo "page-runtime" ;;
