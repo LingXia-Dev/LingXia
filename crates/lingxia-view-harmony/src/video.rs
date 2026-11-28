@@ -260,10 +260,15 @@ extern "C" fn on_info(_: *mut c_void, kind: i32, body: *mut c_void, context: *mu
                 STATE_INITIALIZED => unsafe { bind_and_prepare(shared) },
                 STATE_PREPARED => {
                     let seek = shared.seek.swap(-1, Ordering::AcqRel);
+                    let play = shared.play.swap(false, Ordering::AcqRel);
                     if seek >= 0 {
                         unsafe { shared.seek_to(seek) };
+                    } else if !play {
+                        // A prepared player draws nothing until it plays or seeks: a seek to the
+                        // start gives a paused clip its first frame, as the other platforms show.
+                        unsafe { OH_AVPlayer_Seek(shared.player, 0, SEEK_CLOSEST) };
                     }
-                    if shared.play.swap(false, Ordering::AcqRel) {
+                    if play {
                         unsafe { OH_AVPlayer_Play(shared.player) };
                     }
                 }
