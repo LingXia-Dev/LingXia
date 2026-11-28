@@ -149,9 +149,10 @@ export const videoControlsRecipe = {
     slider: 'mx-0.5 grow basis-0 h-control-md p-0 text-accent track:h-1 track:rounded-full track:bg-line range:h-1 range:rounded-full range:bg-accent/80 secondary:h-1 secondary:rounded-full secondary:bg-line-strong/50 thumb:size-5 thumb:rounded-full thumb:bg-knob thumb:border-2 thumb:border-accent thumb:shadow-contact hover:thumb:scale-105 active:thumb:scale-110 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus focus-visible:thumb:ring-offset-2 disabled:range:bg-accent/40 disabled:thumb:bg-surface disabled:thumb:border-accent/40 disabled:thumb:shadow-none',
   },
   fullscreen: {
-    // The video fills the panel and backs itself in black.
-    panel: 'm-0 h-full max-h-full w-full max-w-full rounded-none bg-transparent p-0',
+    // The panel paints the media canvas out to the screen edges, under a cutout or notch too.
+    panel: 'm-0 h-full max-h-full w-full max-w-full rounded-none bg-media-canvas p-0',
     stage: 'relative grow justify-center',
-    video: 'w-full grow object-contain',
+    // Letterboxed on the same ground, so the bars and the safe-area edges read as one.
+    video: 'w-full grow object-contain bg-media-canvas',
   },
 } as const;

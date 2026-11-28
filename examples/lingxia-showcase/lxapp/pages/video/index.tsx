@@ -16,7 +16,7 @@ function Portrait() {
   return (
     <view className="gap-2">
       <view className="items-center">
-        <video data-testid="video-portrait" player={video} src="public/video/portrait.mp4" muted loop aria-label={t('video.portraitClip')} className="w-36 rounded-xl" />
+        <video data-testid="video-portrait" data-size={`${video.videoWidth}x${video.videoHeight}`} player={video} src="public/video/portrait.mp4" muted loop aria-label={t('video.portraitClip')} className="w-36 rounded-xl" />
       </view>
       {/* Under the clip at full width: beside it the bar ran out of room for full screen. */}
       <VideoControls player={video} variant="bar" data-testid="video-portrait-controls" />
@@ -29,7 +29,9 @@ function Hero({ actions }: { actions: View['actions'] }) {
   return (
     <view className="gap-2">
       {/* Unsized: a full-width 16:9 box. */}
-      <video data-testid="video-hero" player={hero} src={clips[0]} autoPlay muted loop aria-label={t('video.testPattern')} className="rounded-2xl" />
+      <video data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} player={hero} src={clips[0]} autoPlay muted loop aria-label={t('video.testPattern')} className="rounded-2xl" />
+      {/* A wide clip: full screen turns a phone. */}
+      <VideoControls player={hero} variant="bar" data-testid="video-hero-controls" />
       <view className="flex-row items-center justify-between gap-3">
         <text data-testid="video-hero-state" data-state={hero.paused ? 'paused' : 'playing'} className="text-muted">
           {hero.paused ? t('video.paused') : t('video.playing')} · {hero.currentTime.toFixed(1)}s / {(hero.duration ?? 0).toFixed(1)}s

@@ -21,12 +21,12 @@ export const fullscreenPlayer = () => fullscreenName;
 
 export function resetVideos() { fullscreenName = null; latest.clear(); syncOrientation(); }
 
-// The window turns to the full-screen picture's shape: landscape until a picture says it is tall,
-// and left free for a square one.
+// The window turns to the full-screen picture's shape once the picture has one, and stays free
+// for a square picture or one not yet known: guessing turns a tall clip sideways first.
 let orientation = '';
 function syncOrientation() {
   const { videoWidth: w = 0, videoHeight: h = 0 } = (fullscreenName !== null && latest.get(fullscreenName)) || {};
-  const next = fullscreenName === null ? '' : w === h && w > 0 ? 'free' : h > w && w > 0 ? 'portrait' : 'landscape';
+  const next = fullscreenName === null ? '' : w === h || w === 0 || h === 0 ? 'free' : h > w ? 'portrait' : 'landscape';
   if (next === orientation) return;
   orientation = next;
   globalThis.__lingxiaVideoOrientation?.(next);

@@ -43,23 +43,25 @@ test('a page that draws no full screen view gets the bare picture on black, whic
   // The same player again, with no controls of the runtime's own.
   assert.deepEqual(list.filter(node => node.tag === 'video').map(node => node.props.videoPlayer), ['name:hero', 'name:hero']);
   assert.equal(list.filter(node => node.tag === 'button').length, 2, 'the page button and the dialog backdrop only');
-  assert.deepEqual(turns, ['landscape']);
+  assert.deepEqual(turns, ['free'], 'a picture of no known shape leaves the window free');
   assert.equal(escapeOverlay(), true);
   assert.equal(by(nodes(), 'lx-fullscreen-video'), undefined);
   assert.equal(read(), false);
   assert.deepEqual(changes, [true, false]);
-  assert.deepEqual(turns, ['landscape', '']);
+  assert.deepEqual(turns, ['free', '']);
   done();
 });
 
-test('the window turns to the full screen picture: tall turns portrait, square stays free but full screen', () => {
+test('the window turns to the full screen picture: tall turns portrait, wide landscape, square stays free but full screen', () => {
   const { nodes, report, turns, done } = setup();
+  report({ videoWidth: 0, videoHeight: 0 });
   dispatch(by(nodes(), 'enter').props.onClick);
   report({ videoWidth: 360, videoHeight: 640 });
+  report({ videoWidth: 640, videoHeight: 360 });
   report({ videoWidth: 500, videoHeight: 500 });
   assert.equal(escapeOverlay(), true);
   nodes();
-  assert.deepEqual(turns, ['landscape', 'portrait', 'free', '']);
+  assert.deepEqual(turns, ['free', 'portrait', 'landscape', 'free', '']);
   done();
 });
 
