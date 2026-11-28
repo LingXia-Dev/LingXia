@@ -1611,9 +1611,9 @@ impl Renderer {
                 None => (bounds, visible_bounds),
             };
             // A run drops its box styles, so a focused link rings its glyphs here, where
-            // pictures of the page see the ring too: one ring per line, 1 pt clear of the
-            // glyphs inline and none on the block axis, so it stays off the words around it and
-            // the line above, with the theme's small control corners.
+            // pictures of the page see the ring too: one ring per line, 2 pt clear of the
+            // glyphs on both axes so it clears underlines and neighboring words, with the
+            // theme's small control corners.
             if !link_group.is_empty()
                 && self.focus_visible
                 && focused_identity.as_deref() == identities.get(index).map(String::as_str)
@@ -1634,18 +1634,19 @@ impl Renderer {
                     }
                 }
                 const WIDTH: f32 = 2.0;
+                const OFFSET: f32 = 2.0;
                 for (_, [rx, ry, rw, rh]) in lines {
                     commands.push(Paint::Border {
                         corners: None,
                         color: palette.role(Role::Focus),
                         bounds: [
-                            rx - 1.0 - WIDTH,
-                            ry - WIDTH,
-                            rw + 2.0 * (1.0 + WIDTH),
-                            rh + 2.0 * WIDTH,
+                            rx - OFFSET - WIDTH,
+                            ry - OFFSET - WIDTH,
+                            rw + 2.0 * (OFFSET + WIDTH),
+                            rh + 2.0 * (OFFSET + WIDTH),
                         ],
                         widths: [WIDTH; 4],
-                        radius: self.control_radius + WIDTH,
+                        radius: self.control_radius + OFFSET + WIDTH,
                         style: crate::scene::border::LineStyle::Solid,
                     });
                 }
