@@ -66,7 +66,7 @@ impl Bench {
             .as_array()
             .unwrap()
             .iter()
-            .find(|node| node["test_id"] == id)
+            .find(|node| node["testId"] == id)
             .unwrap()["identity"]
             .clone();
         let token = self.ask(serde_json::json!({"op":"focus","identity":identity,"generation":snapshot["generation"]}))["token"].clone();

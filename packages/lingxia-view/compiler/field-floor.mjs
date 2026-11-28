@@ -45,7 +45,11 @@ export function fieldFloor(sourceFiles, usages, rulesByName) {
     if (!has(elements, tag)) continue;
     for (const name of value.split(/\s+/)) for (const rule of (name && rulesByName.get(name)) || []) {
       if (rule.error) continue;
-      if (rule.when?.state) add(`${rule.when.state}Style`, tag);
+      if (rule.when?.state) {
+        const mapped = rule.when.state === 'active' ? 'pressed' : rule.when.state === 'groupActive' ? 'groupPressed' : rule.when.state;
+        const allowed = admission.states[mapped];
+        if (!allowed || allowed.includes(elements[tag].wire)) add('stateStyles', tag);
+      }
       for (const key of Object.keys(rule.style ?? {})) addStyle(key, tag);
     }
   }

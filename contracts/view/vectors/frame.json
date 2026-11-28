@@ -8,7 +8,7 @@
         "op": "query"
       },
       "value": {
-        "aria_label": "Name",
+        "ariaLabel": "Name",
         "attributes": {
           "aria-label": "Name",
           "data-testid": "name",
@@ -29,16 +29,16 @@
         "placeholder": "Name",
         "pressed": null,
         "rect": {
-          "bottom": 62.0,
-          "center_x": 50.0,
-          "center_y": 38.0,
-          "height": 48.0,
-          "left": 0.0,
-          "right": 100.0,
-          "top": 14.0,
-          "viewport_height": 400.0,
-          "viewport_width": 100.0,
-          "width": 100.0
+          "bottom": 62,
+          "centerX": 50,
+          "centerY": 38,
+          "height": 48,
+          "left": 0,
+          "right": 100,
+          "top": 14,
+          "viewportHeight": 400,
+          "viewportWidth": 100,
+          "width": 100
         },
         "renderer": "gpu",
         "role": "textbox",
@@ -49,22 +49,22 @@
         ],
         "tag": "input",
         "targetRect": {
-          "height": 48.0,
-          "left": 0.0,
-          "top": 14.0,
-          "width": 100.0
+          "height": 48,
+          "left": 0,
+          "top": 14,
+          "width": 100
         },
         "text": "",
-        "text_truncated": false,
+        "textTruncated": false,
         "type": "text",
         "value": "Ada",
-        "value_truncated": false,
+        "valueTruncated": false,
         "visible": true,
         "visibleRect": {
-          "height": 48.0,
-          "left": 0.0,
-          "top": 14.0,
-          "width": 100.0
+          "height": 48,
+          "left": 0,
+          "top": 14,
+          "width": 100
         }
       }
     },
@@ -96,7 +96,7 @@
         "count": 5,
         "items": [
           {
-            "aria_label": "Name",
+            "ariaLabel": "Name",
             "attributes": {
               "aria-label": "Name",
               "data-testid": "name",
@@ -117,16 +117,16 @@
             "placeholder": "Name",
             "pressed": null,
             "rect": {
-              "bottom": 62.0,
-              "center_x": 50.0,
-              "center_y": 38.0,
-              "height": 48.0,
-              "left": 0.0,
-              "right": 100.0,
-              "top": 14.0,
-              "viewport_height": 400.0,
-              "viewport_width": 100.0,
-              "width": 100.0
+              "bottom": 62,
+              "centerX": 50,
+              "centerY": 38,
+              "height": 48,
+              "left": 0,
+              "right": 100,
+              "top": 14,
+              "viewportHeight": 400,
+              "viewportWidth": 100,
+              "width": 100
             },
             "renderer": "gpu",
             "role": "textbox",
@@ -137,26 +137,26 @@
             ],
             "tag": "input",
             "targetRect": {
-              "height": 48.0,
-              "left": 0.0,
-              "top": 14.0,
-              "width": 100.0
+              "height": 48,
+              "left": 0,
+              "top": 14,
+              "width": 100
             },
             "text": "",
-            "text_truncated": false,
+            "textTruncated": false,
             "type": "text",
             "value": "Ada",
-            "value_truncated": false,
+            "valueTruncated": false,
             "visible": true,
             "visibleRect": {
-              "height": 48.0,
-              "left": 0.0,
-              "top": 14.0,
-              "width": 100.0
+              "height": 48,
+              "left": 0,
+              "top": 14,
+              "width": 100
             }
           },
           {
-            "aria_label": "Day",
+            "ariaLabel": "Day",
             "attributes": {
               "aria-label": "Day",
               "data-testid": "day"
@@ -176,16 +176,16 @@
             "placeholder": null,
             "pressed": null,
             "rect": {
-              "bottom": 110.0,
-              "center_x": 54.5,
-              "center_y": 86.0,
-              "height": 48.0,
-              "left": 0.0,
-              "right": 109.0,
-              "top": 62.0,
-              "viewport_height": 400.0,
-              "viewport_width": 100.0,
-              "width": 109.0
+              "bottom": 110,
+              "centerX": 54.5,
+              "centerY": 86,
+              "height": 48,
+              "left": 0,
+              "right": 109,
+              "top": 62,
+              "viewportHeight": 400,
+              "viewportWidth": 100,
+              "width": 109
             },
             "renderer": "gpu",
             "role": "textbox",
@@ -193,26 +193,26 @@
             "selection": null,
             "tag": "input",
             "targetRect": {
-              "height": 48.0,
-              "left": 0.0,
-              "top": 62.0,
-              "width": 109.0
+              "height": 48,
+              "left": 0,
+              "top": 62,
+              "width": 109
             },
             "text": "",
-            "text_truncated": false,
+            "textTruncated": false,
             "type": "text",
             "value": "",
-            "value_truncated": false,
+            "valueTruncated": false,
             "visible": true,
             "visibleRect": {
-              "height": 48.0,
-              "left": 0.0,
-              "top": 62.0,
-              "width": 100.0
+              "height": 48,
+              "left": 0,
+              "top": 62,
+              "width": 100
             }
           },
           {
-            "aria_label": "Level",
+            "ariaLabel": "Level",
             "attributes": {
               "aria-label": "Level",
               "data-testid": "level"
@@ -232,16 +232,16 @@
             "placeholder": null,
             "pressed": null,
             "rect": {
-              "bottom": 248.0,
-              "center_x": 60.0,
-              "center_y": 224.0,
-              "height": 48.0,
-              "left": 0.0,
-              "right": 120.0,
-              "top": 200.0,
-              "viewport_height": 400.0,
-              "viewport_width": 100.0,
-              "width": 120.0
+              "bottom": 248,
+              "centerX": 60,
+              "centerY": 224,
+              "height": 48,
+              "left": 0,
+              "right": 120,
+              "top": 200,
+              "viewportHeight": 400,
+              "viewportWidth": 100,
+              "width": 120
             },
             "renderer": "gpu",
             "role": "slider",
@@ -249,21 +249,21 @@
             "selection": null,
             "tag": "input",
             "targetRect": {
-              "height": 48.0,
-              "left": 0.0,
-              "top": 200.0,
-              "width": 120.0
+              "height": 48,
+              "left": 0,
+              "top": 200,
+              "width": 120
             },
             "text": "",
-            "text_truncated": false,
+            "textTruncated": false,
             "type": "range",
             "value": "3",
-            "value_truncated": false,
+            "valueTruncated": false,
             "visible": true,
             "visibleRect": null
           },
           {
-            "aria_label": "On",
+            "ariaLabel": "On",
             "attributes": {
               "data-testid": "on"
             },
@@ -282,16 +282,16 @@
             "placeholder": null,
             "pressed": null,
             "rect": {
-              "bottom": 296.0,
-              "center_x": 50.0,
-              "center_y": 272.0,
-              "height": 48.0,
-              "left": 0.0,
-              "right": 100.0,
-              "top": 248.0,
-              "viewport_height": 400.0,
-              "viewport_width": 100.0,
-              "width": 100.0
+              "bottom": 296,
+              "centerX": 50,
+              "centerY": 272,
+              "height": 48,
+              "left": 0,
+              "right": 100,
+              "top": 248,
+              "viewportHeight": 400,
+              "viewportWidth": 100,
+              "width": 100
             },
             "renderer": "gpu",
             "role": "checkbox",
@@ -299,21 +299,21 @@
             "selection": null,
             "tag": "input",
             "targetRect": {
-              "height": 48.0,
-              "left": 0.0,
-              "top": 248.0,
-              "width": 100.0
+              "height": 48,
+              "left": 0,
+              "top": 248,
+              "width": 100
             },
             "text": "On",
-            "text_truncated": false,
+            "textTruncated": false,
             "type": "checkbox",
             "value": null,
-            "value_truncated": false,
+            "valueTruncated": false,
             "visible": true,
             "visibleRect": null
           },
           {
-            "aria_label": "Remember",
+            "ariaLabel": "Remember",
             "attributes": {
               "aria-label": "Remember",
               "data-testid": "remember"
@@ -333,16 +333,16 @@
             "placeholder": null,
             "pressed": null,
             "rect": {
-              "bottom": 468.0,
-              "center_x": 51.0,
-              "center_y": 444.0,
-              "height": 48.0,
-              "left": 19.0,
-              "right": 83.0,
-              "top": 420.0,
-              "viewport_height": 400.0,
-              "viewport_width": 100.0,
-              "width": 64.0
+              "bottom": 468,
+              "centerX": 51,
+              "centerY": 444,
+              "height": 48,
+              "left": 19,
+              "right": 83,
+              "top": 420,
+              "viewportHeight": 400,
+              "viewportWidth": 100,
+              "width": 64
             },
             "renderer": "gpu",
             "role": "checkbox",
@@ -350,16 +350,16 @@
             "selection": null,
             "tag": "input",
             "targetRect": {
-              "height": 48.0,
-              "left": 19.0,
-              "top": 420.0,
-              "width": 64.0
+              "height": 48,
+              "left": 19,
+              "top": 420,
+              "width": 64
             },
             "text": "Remember",
-            "text_truncated": false,
+            "textTruncated": false,
             "type": "checkbox",
             "value": null,
-            "value_truncated": false,
+            "valueTruncated": false,
             "visible": true,
             "visibleRect": null
           }
@@ -376,18 +376,18 @@
         "nodes": [
           {
             "bounds": [
-              0.0,
-              0.0,
-              100.0,
-              200.0
+              0,
+              0,
+              100,
+              200
             ],
             "children": [
               {
                 "bounds": [
-                  0.0,
-                  0.0,
-                  100.0,
-                  14.0
+                  0,
+                  0,
+                  100,
+                  14
                 ],
                 "level": 1,
                 "name": "Frame contract",
@@ -396,10 +396,10 @@
               },
               {
                 "bounds": [
-                  0.0,
-                  14.0,
-                  100.0,
-                  48.0
+                  0,
+                  14,
+                  100,
+                  48
                 ],
                 "focused": true,
                 "inputmode": "email",
@@ -410,10 +410,10 @@
               },
               {
                 "bounds": [
-                  0.0,
-                  62.0,
-                  100.0,
-                  48.0
+                  0,
+                  62,
+                  100,
+                  48
                 ],
                 "name": "Day",
                 "role": "textbox",
@@ -422,10 +422,10 @@
               },
               {
                 "bounds": [
-                  0.0,
-                  110.0,
-                  100.0,
-                  52.0
+                  0,
+                  110,
+                  100,
+                  52
                 ],
                 "name": "Note",
                 "role": "textbox",
@@ -434,10 +434,10 @@
               },
               {
                 "bounds": [
-                  0.0,
-                  162.0,
-                  100.0,
-                  38.0
+                  0,
+                  162,
+                  100,
+                  38
                 ],
                 "name": "Plan",
                 "role": "combobox",
@@ -447,8 +447,8 @@
             "name": "",
             "role": "scroll-view",
             "scroll": [
-              0.0,
-              88.0
+              0,
+              88
             ],
             "testId": "page"
           }
@@ -727,10 +727,10 @@
   },
   "inputReplies": [
     {
-      "needs_view_render": false,
+      "needsViewRender": false,
       "state": {
-        "can_redo": false,
-        "can_undo": false,
+        "canRedo": false,
+        "canUndo": false,
         "composition": null,
         "focused": true,
         "selection": [
@@ -742,10 +742,10 @@
       "token": 1
     },
     {
-      "needs_view_render": false,
+      "needsViewRender": false,
       "state": {
-        "can_redo": false,
-        "can_undo": false,
+        "canRedo": false,
+        "canUndo": false,
         "composition": null,
         "focused": true,
         "selection": [
@@ -757,10 +757,10 @@
       "token": 1
     },
     {
-      "needs_view_render": true,
+      "needsViewRender": true,
       "state": {
-        "can_redo": false,
-        "can_undo": true,
+        "canRedo": false,
+        "canUndo": true,
         "composition": null,
         "focused": true,
         "selection": [
@@ -792,10 +792,10 @@
     {
       "generation": 2,
       "identity": "/i:0:5/i:3:9",
-      "op": "hit_test",
+      "op": "hitTest",
       "point": [
         12.5,
-        20.0
+        20
       ],
       "word": true
     },
@@ -806,9 +806,9 @@
       ],
       "generation": 2,
       "identity": "/i:0:5/i:1:8",
-      "op": "drag_hit_test",
+      "op": "dragHitTest",
       "point": [
-        3.0,
+        3,
         4.5
       ],
       "token": 1
@@ -837,13 +837,13 @@
           "start": 1
         },
         {
-          "op": "finish_composition"
+          "op": "finishComposition"
         },
         {
           "after": 0,
           "before": 1,
-          "code_points": true,
-          "op": "delete_surrounding"
+          "codePoints": true,
+          "op": "deleteSurrounding"
         },
         {
           "op": "undo"
@@ -869,10 +869,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        0.0,
-        100.0,
-        200.0
+        0,
+        0,
+        100,
+        200
       ],
       "checked": null,
       "children": [
@@ -886,10 +886,10 @@
       "enabled": true,
       "focusable": false,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 1,
       "index": 0,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "",
       "parent": null,
@@ -898,14 +898,14 @@
       "role": "scroll-view",
       "scroll": {
         "horizontal": false,
-        "max_offset": 88.0,
-        "offset": 0.0
+        "maxOffset": 88,
+        "offset": 0
       },
       "scrollable": true,
-      "test_id": "page",
+      "testId": "page",
       "text": "",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": true
     },
     {
@@ -918,10 +918,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        0.0,
-        100.0,
-        14.0
+        0,
+        0,
+        100,
+        14
       ],
       "checked": null,
       "children": [],
@@ -929,10 +929,10 @@
       "enabled": true,
       "focusable": false,
       "focused": false,
-      "heading_level": 1,
+      "headingLevel": 1,
       "id": 2,
       "index": 1,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Frame contract",
       "parent": 1,
@@ -940,10 +940,10 @@
       "range": null,
       "role": "heading",
       "scrollable": false,
-      "test_id": "title",
+      "testId": "title",
       "text": "Frame contract",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": true
     },
     {
@@ -965,10 +965,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        14.0,
-        100.0,
-        48.0
+        0,
+        14,
+        100,
+        48
       ],
       "checked": null,
       "children": [],
@@ -976,10 +976,10 @@
       "enabled": true,
       "focusable": true,
       "focused": true,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 3,
       "index": 2,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Name",
       "parent": 1,
@@ -987,9 +987,9 @@
       "range": null,
       "role": "text-field",
       "scrollable": false,
-      "test_id": "name",
+      "testId": "name",
       "text": "Ada",
-      "text_field": {
+      "textField": {
         "hint": "Name",
         "multiline": false,
         "secure": false,
@@ -999,7 +999,7 @@
         ],
         "text": "Ada"
       },
-      "text_selection": null,
+      "textSelection": null,
       "visible": true
     },
     {
@@ -1021,10 +1021,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        62.0,
-        100.0,
-        48.0
+        0,
+        62,
+        100,
+        48
       ],
       "checked": null,
       "children": [],
@@ -1032,10 +1032,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 4,
       "index": 3,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Day",
       "parent": 1,
@@ -1043,16 +1043,16 @@
       "range": null,
       "role": "text-field",
       "scrollable": false,
-      "test_id": "day",
+      "testId": "day",
       "text": "",
-      "text_field": {
+      "textField": {
         "hint": "",
         "multiline": false,
         "secure": false,
         "selection": null,
         "text": ""
       },
-      "text_selection": null,
+      "textSelection": null,
       "visible": true
     },
     {
@@ -1074,10 +1074,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        110.0,
-        100.0,
-        52.0
+        0,
+        110,
+        100,
+        52
       ],
       "checked": null,
       "children": [],
@@ -1085,10 +1085,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 5,
       "index": 4,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Note",
       "parent": 1,
@@ -1096,16 +1096,16 @@
       "range": null,
       "role": "text-field",
       "scrollable": false,
-      "test_id": "note",
+      "testId": "note",
       "text": "line",
-      "text_field": {
+      "textField": {
         "hint": "",
         "multiline": true,
         "secure": false,
         "selection": null,
         "text": "line"
       },
-      "text_selection": null,
+      "textSelection": null,
       "visible": true
     },
     {
@@ -1118,10 +1118,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        162.0,
-        100.0,
-        38.0
+        0,
+        162,
+        100,
+        38
       ],
       "checked": null,
       "children": [],
@@ -1129,10 +1129,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 6,
       "index": 5,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Plan",
       "parent": 1,
@@ -1140,10 +1140,10 @@
       "range": null,
       "role": "combo-box",
       "scrollable": false,
-      "test_id": "plan",
+      "testId": "plan",
       "text": "B",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "value": "B",
       "visible": true
     },
@@ -1163,10 +1163,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        200.0,
-        100.0,
-        0.0
+        0,
+        200,
+        100,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1174,25 +1174,25 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 7,
       "index": 6,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Level",
       "parent": 1,
       "position": null,
       "range": {
-        "max": 10.0,
-        "min": 0.0,
-        "value": 3.0
+        "max": 10,
+        "min": 0,
+        "value": 3
       },
       "role": "slider",
       "scrollable": false,
-      "test_id": "level",
+      "testId": "level",
       "text": "",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1205,10 +1205,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        248.0,
-        100.0,
-        0.0
+        0,
+        248,
+        100,
+        0
       ],
       "checked": true,
       "children": [],
@@ -1216,10 +1216,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 8,
       "index": 7,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "On",
       "parent": 1,
@@ -1227,10 +1227,10 @@
       "range": null,
       "role": "check-box",
       "scrollable": false,
-      "test_id": "on",
+      "testId": "on",
       "text": "On",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1258,10 +1258,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        296.0,
-        100.0,
-        0.0
+        0,
+        296,
+        100,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1269,10 +1269,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 9,
       "index": 8,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Share",
       "parent": 1,
@@ -1280,10 +1280,10 @@
       "range": null,
       "role": "image",
       "scrollable": false,
-      "test_id": "chart",
+      "testId": "chart",
       "text": "",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1293,10 +1293,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        386.0,
-        20.0,
-        0.0
+        0,
+        386,
+        20,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1304,10 +1304,10 @@
       "enabled": true,
       "focusable": false,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 11,
       "index": 10,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Photo",
       "parent": 1,
@@ -1315,10 +1315,10 @@
       "range": null,
       "role": "image",
       "scrollable": false,
-      "test_id": "photo",
+      "testId": "photo",
       "text": "",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1328,10 +1328,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        406.0,
-        100.0,
-        0.0
+        0,
+        406,
+        100,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1339,10 +1339,10 @@
       "enabled": true,
       "focusable": false,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 12,
       "index": 11,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Read the terms",
       "parent": 1,
@@ -1350,10 +1350,10 @@
       "range": null,
       "role": "text",
       "scrollable": false,
-      "test_id": "",
+      "testId": "",
       "text": "Read the terms",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1367,9 +1367,9 @@
       ],
       "bounds": [
         60.7099609375,
-        406.0,
-        35.0,
-        0.0
+        406,
+        35,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1377,10 +1377,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 14,
       "index": 13,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "terms",
       "parent": 1,
@@ -1388,10 +1388,10 @@
       "range": null,
       "role": "link",
       "scrollable": false,
-      "test_id": "",
+      "testId": "",
       "text": "terms",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1404,10 +1404,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        420.0,
-        100.0,
-        0.0
+        0,
+        420,
+        100,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1415,10 +1415,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 15,
       "index": 14,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Go",
       "parent": 1,
@@ -1426,10 +1426,10 @@
       "range": null,
       "role": "button",
       "scrollable": false,
-      "test_id": "go",
+      "testId": "go",
       "text": "Go",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1442,10 +1442,10 @@
         }
       ],
       "bounds": [
-        19.0,
-        420.0,
-        64.0,
-        0.0
+        19,
+        420,
+        64,
+        0
       ],
       "checked": true,
       "children": [],
@@ -1453,10 +1453,10 @@
       "enabled": true,
       "focusable": true,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 18,
       "index": 17,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "Remember",
       "parent": 1,
@@ -1464,10 +1464,10 @@
       "range": null,
       "role": "check-box",
       "scrollable": false,
-      "test_id": "remember",
+      "testId": "remember",
       "text": "Remember",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
@@ -1480,10 +1480,10 @@
         }
       ],
       "bounds": [
-        0.0,
-        468.0,
-        100.0,
-        0.0
+        0,
+        468,
+        100,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1491,10 +1491,10 @@
       "enabled": true,
       "focusable": false,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 19,
       "index": 18,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "",
       "parent": 1,
@@ -1503,23 +1503,23 @@
       "role": "horizontal-scroll-view",
       "scroll": {
         "horizontal": true,
-        "max_offset": 800.0,
-        "offset": 0.0
+        "maxOffset": 800,
+        "offset": 0
       },
       "scrollable": true,
-      "test_id": "inner",
+      "testId": "inner",
       "text": "",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     },
     {
       "actions": [],
       "bounds": [
-        0.0,
-        468.0,
-        100.0,
-        0.0
+        0,
+        468,
+        100,
+        0
       ],
       "checked": null,
       "children": [],
@@ -1527,10 +1527,10 @@
       "enabled": true,
       "focusable": false,
       "focused": false,
-      "heading_level": null,
+      "headingLevel": null,
       "id": 20,
       "index": 19,
-      "live_region": null,
+      "liveRegion": null,
       "mixed": false,
       "name": "",
       "parent": 1,
@@ -1538,10 +1538,10 @@
       "range": null,
       "role": "text",
       "scrollable": false,
-      "test_id": "",
+      "testId": "",
       "text": "",
-      "text_field": null,
-      "text_selection": null,
+      "textField": null,
+      "textSelection": null,
       "visible": false
     }
   ],
@@ -1555,7 +1555,7 @@
   "snapshot": {
     "feedback": {
       "focusRing": 4281752797,
-      "focusRingWidth": 2.0,
+      "focusRingWidth": 2,
       "noticeBackground": 4294967295,
       "noticeText": 4279705651,
       "pressOverlay": 571940915,
@@ -1599,71 +1599,71 @@
     "nodes": [
       {
         "bounds": [
-          0.0,
-          0.0,
-          100.0,
-          400.0
+          0,
+          0,
+          100,
+          400
         ],
         "identity": "/i:0:5",
-        "on_click": null,
+        "onClick": null,
         "order": 0,
-        "radius": 0.0,
+        "radius": 0,
         "scroll": {
           "axis": "vertical",
           "id": "/i:0:5",
-          "max_offset": 88.0,
-          "offset": 0.0,
+          "maxOffset": 88,
+          "offset": 0,
           "parent": null
         },
         "tag": "scroll",
-        "test_id": "page",
+        "testId": "page",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          0.0,
-          100.0,
-          200.0
+        "visibleBounds": [
+          0,
+          0,
+          100,
+          200
         ]
       },
       {
         "bounds": [
-          0.0,
-          0.0,
-          100.0,
-          14.0
+          0,
+          0,
+          100,
+          14
         ],
-        "heading_level": 1,
+        "headingLevel": 1,
         "identity": "/i:0:5/i:0:2",
-        "on_click": null,
+        "onClick": null,
         "order": 1,
-        "radius": 0.0,
+        "radius": 0,
         "role": "heading",
-        "scroll_parent": "/i:0:5",
+        "scrollParent": "/i:0:5",
         "selectable": "text",
         "tag": "text",
-        "test_id": "title",
+        "testId": "title",
         "text": "Frame contract",
-        "visible_bounds": [
-          0.0,
-          0.0,
-          100.0,
-          14.0
+        "visibleBounds": [
+          0,
+          0,
+          100,
+          14
         ]
       },
       {
-        "accessibility_label": "Name",
+        "accessibilityLabel": "Name",
         "bounds": [
-          0.0,
-          14.0,
-          100.0,
-          48.0
+          0,
+          14,
+          100,
+          48
         ],
         "identity": "/i:0:5/i:1:8",
         "input": {
-          "auto_focus": true,
+          "autoFocus": true,
           "edit": {
-            "can_redo": false,
-            "can_undo": false,
+            "canRedo": false,
+            "canUndo": false,
             "composition": null,
             "focused": true,
             "selection": [
@@ -1672,86 +1672,86 @@
             ],
             "text": "Ada"
           },
-          "edit_token": 1,
+          "editToken": 1,
           "enabled": true,
-          "enter_key_hint": "next",
+          "enterKeyHint": "next",
           "geometry": {
             "anchor": [
               36.910156,
-              31.0,
+              31,
               1.5,
-              14.0
+              14
             ],
             "caret": [
               36.910156,
-              31.0,
+              31,
               1.5,
-              14.0
+              14
             ],
             "composition": [],
-            "content_bounds": [
-              12.0,
-              26.0,
-              76.0,
-              24.0
+            "contentBounds": [
+              12,
+              26,
+              76,
+              24
             ],
             "selection": []
           },
           "ime": {
-            "auto_complete": null,
+            "autoComplete": null,
             "capitalize": "none",
-            "hide_on_submit": true,
+            "hideOnSubmit": true,
             "keyboard": "email",
-            "max_length": 40,
+            "maxLength": 40,
             "multiline": false,
             "picker": null,
-            "return_inserts_newline": false,
-            "return_key": "next",
+            "returnInsertsNewline": false,
+            "returnKey": "next",
             "secure": false,
             "suggestions": true
           },
           "keyboard": "email",
-          "max_length": 40,
-          "on_input": 1,
-          "on_submit": null,
+          "maxLength": 40,
+          "onInput": 1,
+          "onSubmit": null,
           "placeholder": "Name",
-          "raise_keyboard": true,
-          "scroll_offset": [
-            0.0,
-            0.0
+          "raiseKeyboard": true,
+          "scrollOffset": [
+            0,
+            0
           ],
           "secure": false,
-          "submit_on_enter": false,
+          "submitOnEnter": false,
           "value": "Ada"
         },
-        "on_click": null,
+        "onClick": null,
         "order": 2,
-        "radius": 12.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 12,
+        "scrollParent": "/i:0:5",
         "tag": "input",
-        "test_id": "name",
+        "testId": "name",
         "text": "Ada",
-        "visible_bounds": [
-          0.0,
-          14.0,
-          100.0,
-          48.0
+        "visibleBounds": [
+          0,
+          14,
+          100,
+          48
         ]
       },
       {
-        "accessibility_label": "Day",
+        "accessibilityLabel": "Day",
         "bounds": [
-          0.0,
-          62.0,
-          109.0,
-          48.0
+          0,
+          62,
+          109,
+          48
         ],
         "identity": "/i:0:5/i:2:8",
         "input": {
-          "auto_focus": false,
+          "autoFocus": false,
           "edit": {
-            "can_redo": false,
-            "can_undo": false,
+            "canRedo": false,
+            "canUndo": false,
             "composition": null,
             "focused": false,
             "selection": [
@@ -1760,65 +1760,65 @@
             ],
             "text": ""
           },
-          "edit_token": null,
+          "editToken": null,
           "enabled": true,
           "geometry": null,
           "ime": {
-            "auto_complete": null,
+            "autoComplete": null,
             "capitalize": "none",
-            "hide_on_submit": true,
+            "hideOnSubmit": true,
             "keyboard": "text",
-            "max_length": null,
+            "maxLength": null,
             "multiline": false,
             "picker": "date",
-            "return_inserts_newline": false,
-            "return_key": "done",
+            "returnInsertsNewline": false,
+            "returnKey": "done",
             "secure": false,
             "suggestions": true
           },
           "keyboard": "date",
           "min": "2024-01-01",
-          "on_input": null,
-          "on_submit": null,
+          "onInput": null,
+          "onSubmit": null,
           "picker": "date",
           "placeholder": "",
-          "raise_keyboard": false,
-          "scroll_offset": [
-            0.0,
-            0.0
+          "raiseKeyboard": false,
+          "scrollOffset": [
+            0,
+            0
           ],
           "secure": false,
-          "submit_on_enter": false,
+          "submitOnEnter": false,
           "value": ""
         },
-        "on_click": null,
+        "onClick": null,
         "order": 3,
-        "radius": 12.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 12,
+        "scrollParent": "/i:0:5",
         "tag": "input",
-        "test_id": "day",
+        "testId": "day",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          62.0,
-          100.0,
-          48.0
+        "visibleBounds": [
+          0,
+          62,
+          100,
+          48
         ]
       },
       {
-        "accessibility_label": "Note",
+        "accessibilityLabel": "Note",
         "bounds": [
-          0.0,
-          110.0,
-          100.0,
-          52.0
+          0,
+          110,
+          100,
+          52
         ],
         "identity": "/i:0:5/i:3:9",
         "input": {
-          "auto_focus": false,
+          "autoFocus": false,
           "edit": {
-            "can_redo": false,
-            "can_undo": false,
+            "canRedo": false,
+            "canUndo": false,
             "composition": null,
             "focused": false,
             "selection": [
@@ -1827,64 +1827,64 @@
             ],
             "text": "line"
           },
-          "edit_token": null,
+          "editToken": null,
           "enabled": true,
           "geometry": null,
           "ime": {
-            "auto_complete": null,
+            "autoComplete": null,
             "capitalize": "none",
-            "hide_on_submit": false,
+            "hideOnSubmit": false,
             "keyboard": "text",
-            "max_length": null,
+            "maxLength": null,
             "multiline": true,
             "picker": null,
-            "return_inserts_newline": true,
-            "return_key": "newline",
+            "returnInsertsNewline": true,
+            "returnKey": "newline",
             "secure": false,
             "suggestions": true
           },
           "keyboard": "text",
-          "on_input": null,
-          "on_submit": null,
+          "onInput": null,
+          "onSubmit": null,
           "placeholder": "",
-          "raise_keyboard": false,
-          "scroll_offset": [
-            0.0,
-            0.0
+          "raiseKeyboard": false,
+          "scrollOffset": [
+            0,
+            0
           ],
           "secure": false,
-          "submit_on_enter": false,
+          "submitOnEnter": false,
           "value": "line"
         },
-        "on_click": null,
+        "onClick": null,
         "order": 4,
-        "radius": 12.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 12,
+        "scrollParent": "/i:0:5",
         "tag": "textarea",
-        "test_id": "note",
+        "testId": "note",
         "text": "line",
-        "visible_bounds": [
-          0.0,
-          110.0,
-          100.0,
-          52.0
+        "visibleBounds": [
+          0,
+          110,
+          100,
+          52
         ]
       },
       {
-        "accessibility_label": "Plan",
+        "accessibilityLabel": "Plan",
         "bounds": [
-          0.0,
-          162.0,
-          100.0,
-          38.0
+          0,
+          162,
+          100,
+          38
         ],
         "identity": "/i:0:5/i:4:23",
-        "on_click": null,
+        "onClick": null,
         "order": 5,
-        "radius": 12.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 12,
+        "scrollParent": "/i:0:5",
         "select": {
-          "on_select": 2,
+          "onSelect": 2,
           "options": [
             {
               "enabled": true,
@@ -1900,437 +1900,437 @@
           "selected": 1
         },
         "tag": "select",
-        "test_id": "plan",
+        "testId": "plan",
         "text": "B",
-        "visible_bounds": [
-          0.0,
-          162.0,
-          100.0,
-          38.0
+        "visibleBounds": [
+          0,
+          162,
+          100,
+          38
         ]
       },
       {
-        "accessibility_label": "Level",
+        "accessibilityLabel": "Level",
         "bounds": [
-          0.0,
-          200.0,
-          120.0,
-          48.0
+          0,
+          200,
+          120,
+          48
         ],
         "identity": "/i:0:5/i:5:15",
-        "on_click": null,
+        "onClick": null,
         "order": 6,
-        "radius": 0.0,
+        "radius": 0,
         "range": {
           "enabled": true,
           "inset": [
-            24.0,
-            24.0
+            24,
+            24
           ],
-          "max": 10.0,
-          "min": 0.0,
-          "on_change": 3,
+          "max": 10,
+          "min": 0,
+          "onChange": 3,
           "secondary": null,
-          "step": 1.0,
+          "step": 1,
           "text": null,
-          "value": 3.0
+          "value": 3
         },
-        "scroll_parent": "/i:0:5",
+        "scrollParent": "/i:0:5",
         "tag": "slider",
-        "test_id": "level",
+        "testId": "level",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          200.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          200,
+          100,
+          0
         ]
       },
       {
         "bounds": [
-          0.0,
-          248.0,
-          100.0,
-          48.0
+          0,
+          248,
+          100,
+          48
         ],
         "checked": true,
-        "focus_style": true,
+        "focusStyle": true,
         "identity": "/i:0:5/i:6:10",
-        "on_click": 4,
+        "onClick": 4,
         "order": 7,
-        "pressed_style": true,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "pressedStyle": true,
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "checkbox",
-        "test_id": "on",
+        "testId": "on",
         "text": "On",
-        "visible_bounds": [
-          0.0,
-          248.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          248,
+          100,
+          0
         ]
       },
       {
-        "accessibility_label": "Share",
+        "accessibilityLabel": "Share",
         "bounds": [
-          0.0,
-          296.0,
-          100.0,
-          80.0
+          0,
+          296,
+          100,
+          80
         ],
-        "content_clip": {
+        "contentClip": {
           "bounds": [
-            0.0,
-            296.0,
-            100.0,
-            80.0
+            0,
+            296,
+            100,
+            80
           ],
           "radii": [
             [
-              0.0,
-              0.0
+              0,
+              0
             ],
             [
-              0.0,
-              0.0
+              0,
+              0
             ],
             [
-              0.0,
-              0.0
+              0,
+              0
             ],
             [
-              0.0,
-              0.0
+              0,
+              0
             ]
           ],
-          "radius": 0.0
+          "radius": 0
         },
         "identity": "/i:0:5/i:7:18",
-        "on_click": null,
+        "onClick": null,
         "order": 8,
         "plot": {
           "domain": [
-            0.0,
-            3.0
+            0,
+            3
           ],
           "kind": "pie",
-          "on_select": 5,
-          "pie_layout": {
+          "onSelect": 5,
+          "pieLayout": {
             "center": [
               0.5,
               0.5
             ],
-            "emphasisScale": 0.0,
+            "emphasisScale": 0,
             "innerRadius": 0.5336,
             "outerRadius": 0.92
           },
-          "selected_index": -1,
+          "selectedIndex": -1,
           "values": [
-            1.0,
-            2.0,
-            3.0
+            1,
+            2,
+            3
           ]
         },
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "plot",
-        "test_id": "chart",
+        "testId": "chart",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          296.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          296,
+          100,
+          0
         ]
       },
       {
-        "accessibility_hidden": true,
+        "accessibilityHidden": true,
         "bounds": [
-          0.0,
-          376.0,
-          10.0,
-          10.0
+          0,
+          376,
+          10,
+          10
         ],
         "identity": "/i:0:5/i:8:19",
-        "on_click": null,
+        "onClick": null,
         "order": 9,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "vector",
-        "test_id": "icon",
+        "testId": "icon",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          376.0,
-          10.0,
-          0.0
+        "visibleBounds": [
+          0,
+          376,
+          10,
+          0
         ]
       },
       {
-        "accessibility_label": "Photo",
+        "accessibilityLabel": "Photo",
         "bounds": [
-          0.0,
-          386.0,
-          20.0,
-          20.0
+          0,
+          386,
+          20,
+          20
         ],
         "identity": "/i:0:5/i:9:7",
-        "on_click": null,
+        "onClick": null,
         "order": 10,
-        "radius": 4.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 4,
+        "scrollParent": "/i:0:5",
         "tag": "image",
-        "test_id": "photo",
+        "testId": "photo",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          386.0,
-          20.0,
-          0.0
+        "visibleBounds": [
+          0,
+          386,
+          20,
+          0
         ]
       },
       {
         "bounds": [
-          0.0,
-          406.0,
-          100.0,
-          14.0
+          0,
+          406,
+          100,
+          14
         ],
         "identity": "/i:0:5/i:10:2",
-        "on_click": null,
+        "onClick": null,
         "order": 11,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "text",
-        "test_id": "",
+        "testId": "",
         "text": "Read the terms",
-        "visible_bounds": [
-          0.0,
-          406.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          406,
+          100,
+          0
         ]
       },
       {
-        "accessibility_hidden": true,
+        "accessibilityHidden": true,
         "bounds": [
-          0.0,
-          406.0,
+          0,
+          406,
           60.70996,
-          14.0
+          14
         ],
-        "hit_rects": [
+        "hitRects": [
           [
-            0.0,
-            406.0,
+            0,
+            406,
             60.70996,
-            14.0
+            14
           ]
         ],
         "identity": "/i:0:5/i:10:2/i:0:21",
-        "on_click": null,
+        "onClick": null,
         "order": 12,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "span",
-        "test_id": "",
+        "testId": "",
         "text": "Read the ",
-        "visible_bounds": [
-          0.0,
-          406.0,
+        "visibleBounds": [
+          0,
+          406,
           60.70996,
-          0.0
+          0
         ]
       },
       {
         "bounds": [
           60.70996,
-          406.0,
-          35.0,
-          14.0
+          406,
+          35,
+          14
         ],
-        "hit_rects": [
+        "hitRects": [
           [
             60.70996,
-            406.0,
-            35.0,
-            14.0
+            406,
+            35,
+            14
           ]
         ],
         "identity": "/i:0:5/i:10:2/i:1:22",
-        "on_click": 6,
+        "onClick": 6,
         "order": 13,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "link",
-        "test_id": "",
+        "testId": "",
         "text": "terms",
-        "visible_bounds": [
+        "visibleBounds": [
           60.70996,
-          406.0,
-          35.0,
-          0.0
+          406,
+          35,
+          0
         ]
       },
       {
         "bounds": [
-          0.0,
-          420.0,
-          100.0,
-          48.0
+          0,
+          420,
+          100,
+          48
         ],
-        "button_content": "bf13a61a63d3be68",
+        "buttonContent": "bf13a61a63d3be68",
         "identity": "/i:0:5/i:11:3",
-        "on_click": 7,
+        "onClick": 7,
         "order": 14,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "button",
-        "test_id": "go",
+        "testId": "go",
         "text": "Go",
-        "visible_bounds": [
-          0.0,
-          420.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          420,
+          100,
+          0
         ]
       },
       {
-        "accessibility_hidden": true,
+        "accessibilityHidden": true,
         "bounds": [
-          0.0,
-          420.0,
-          100.0,
-          48.0
+          0,
+          420,
+          100,
+          48
         ],
         "identity": "/i:0:5/i:11:3/i:0:0",
-        "on_click": null,
+        "onClick": null,
         "order": 15,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "column",
-        "test_id": "",
+        "testId": "",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          420.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          420,
+          100,
+          0
         ]
       },
       {
-        "accessibility_hidden": true,
+        "accessibilityHidden": true,
         "bounds": [
-          0.0,
-          420.0,
-          19.0,
-          48.0
+          0,
+          420,
+          19,
+          48
         ],
         "identity": "/i:0:5/i:11:3/i:0:0/i:0:2",
-        "on_click": null,
+        "onClick": null,
         "order": 16,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "text",
-        "test_id": "",
+        "testId": "",
         "text": "Go",
-        "visible_bounds": [
-          0.0,
-          420.0,
-          19.0,
-          0.0
+        "visibleBounds": [
+          0,
+          420,
+          19,
+          0
         ]
       },
       {
-        "accessibility_label": "Remember",
+        "accessibilityLabel": "Remember",
         "bounds": [
-          19.0,
-          420.0,
-          64.0,
-          48.0
+          19,
+          420,
+          64,
+          48
         ],
         "checked": true,
-        "focus_style": true,
+        "focusStyle": true,
         "identity": "/i:0:5/i:11:3/i:0:0/i:1:10",
-        "on_click": 8,
+        "onClick": 8,
         "order": 17,
-        "pressed_style": true,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5",
+        "pressedStyle": true,
+        "radius": 0,
+        "scrollParent": "/i:0:5",
         "tag": "checkbox",
-        "test_id": "remember",
+        "testId": "remember",
         "text": "Remember",
-        "visible_bounds": [
-          19.0,
-          420.0,
-          64.0,
-          0.0
+        "visibleBounds": [
+          19,
+          420,
+          64,
+          0
         ]
       },
       {
         "bounds": [
-          0.0,
-          468.0,
-          100.0,
-          20.0
+          0,
+          468,
+          100,
+          20
         ],
         "identity": "/i:0:5/i:12:5",
-        "on_click": null,
+        "onClick": null,
         "order": 18,
-        "radius": 0.0,
+        "radius": 0,
         "scroll": {
           "axis": "horizontal",
           "id": "/i:0:5/i:12:5",
-          "max_offset": 800.0,
-          "offset": 0.0,
+          "maxOffset": 800,
+          "offset": 0,
           "parent": "/i:0:5"
         },
-        "scroll_parent": "/i:0:5",
+        "scrollParent": "/i:0:5",
         "tag": "scroll",
-        "test_id": "inner",
+        "testId": "inner",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          468.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          468,
+          100,
+          0
         ]
       },
       {
         "bounds": [
-          0.0,
-          468.0,
-          900.0,
-          20.0
+          0,
+          468,
+          900,
+          20
         ],
         "identity": "/i:0:5/i:12:5/i:0:0",
-        "on_click": null,
+        "onClick": null,
         "order": 19,
-        "radius": 0.0,
-        "scroll_parent": "/i:0:5/i:12:5",
+        "radius": 0,
+        "scrollParent": "/i:0:5/i:12:5",
         "tag": "column",
-        "test_id": "",
+        "testId": "",
         "text": "",
-        "visible_bounds": [
-          0.0,
-          468.0,
-          100.0,
-          0.0
+        "visibleBounds": [
+          0,
+          468,
+          100,
+          0
         ]
       }
     ]
   },
   "textMenu": {
     "actions": [
-      "select_all",
+      "selectAll",
       "paste"
     ],
     "anchor": [
-      10.0,
-      20.0,
-      80.0,
-      24.0
+      10,
+      20,
+      80,
+      24
     ],
     "target": {
       "identity": "/i:0:5/i:1:8",

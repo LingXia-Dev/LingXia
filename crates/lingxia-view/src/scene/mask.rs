@@ -33,9 +33,9 @@ pub(crate) struct MaskLayer {
     stops: Vec<Stop>,
 }
 
-pub(crate) fn parse(source: &str) -> Result<Vec<MaskLayer>, String> {
+pub(crate) fn parse(source: &serde_json::Value) -> Result<Vec<MaskLayer>, String> {
     let invalid = || "UI_STYLE_VALUE: maskImage".to_string();
-    let layers: Vec<MaskLayer> = serde_json::from_str(source).map_err(|_| invalid())?;
+    let layers: Vec<MaskLayer> = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
     let valid = !layers.is_empty()
         && layers.len() <= 4
         && layers.iter().all(|layer| {
@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn fades_are_bounded_and_pixel_stops_resolve_against_the_box() {
         let layers =
-            parse(r#"[{"to":"bottom","stops":[{"px":0,"alpha":0},{"px":16,"alpha":1}]}]"#).unwrap();
+            parse(&crate::test_value(r#"[{"to":"bottom","stops":[{"px":0,"alpha":0},{"px":16,"alpha":1}]}]"#)).unwrap();
         let brush = layers[0].brush([0.0, 10.0, 100.0, 64.0]);
         assert_eq!(brush.gradient.stops.len(), 2);
         assert!((brush.gradient.stops[1].offset - 0.25).abs() < 1e-6);
@@ -143,12 +143,12 @@ mod tests {
             r#"[{"to":"top","stops":[{"offset":0,"px":1,"alpha":0},{"offset":1,"alpha":1}]}]"#,
             r#"[{"to":"top","stops":[{"offset":0,"alpha":0}]}]"#,
         ] {
-            assert!(parse(broken).is_err(), "{broken}");
+            assert!(parse(&crate::test_value(broken)).is_err(), "{broken}");
         }
     }
 
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
-        assert!(parse(r#"[{"to":"bottom","later":1,"stops":[{"px":0,"alpha":0,"later":1},{"px":16,"alpha":1}]}]"#).is_ok());
+        assert!(parse(&crate::test_value(r#"[{"to":"bottom","later":1,"stops":[{"px":0,"alpha":0,"later":1},{"px":16,"alpha":1}]}]"#)).is_ok());
     }
 }

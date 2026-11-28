@@ -102,16 +102,16 @@ mod tests {
                 serde_json::json!({"uiAbi":abi,"minField":field,"requiredFeatures":features,"compiler":"0.25.1"})
             )
         };
-        assert!(validate(&source(1, 102, vec!["candidate-transactions"])).is_ok());
-        let bounded = validate(&source(1, 102, vec!["bounded-jobs"]));
+        assert!(validate(&source(2, 102, vec!["candidate-transactions"])).is_ok());
+        let bounded = validate(&source(2, 102, vec!["bounded-jobs"]));
         assert_eq!(
             bounded.is_ok(),
             super::super::supports(super::super::Feature::BoundedJobs)
         );
         for invalid in [
-            source(2, 102, vec![]),
-            source(1, 999, vec![]),
-            source(1, 102, vec!["unknown"]),
+            source(1, 102, vec![]),
+            source(2, 999, vec![]),
+            source(2, 102, vec!["unknown"]),
         ] {
             assert!(
                 crate::ViewSession::new(&invalid)

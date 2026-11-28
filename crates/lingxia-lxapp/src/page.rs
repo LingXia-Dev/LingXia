@@ -1662,6 +1662,19 @@ impl PageInstance {
         });
     }
 
+    pub(crate) fn push_device_region(&self) {
+        let (region, revision) = crate::device_region_snapshot();
+        if revision == 0 {
+            return;
+        }
+        self.push_view_environment(PageViewEnvironment::DeviceRegion {
+            time_zone: region.time_zone,
+            hour_cycle: region.hour_cycle,
+            first_weekday: region.first_weekday,
+            revision,
+        });
+    }
+
     /// Run a host-to-View script in this page's document, if it has one.
     pub(crate) fn push_view_script(&self, script: &str) {
         if let Some(webview) = self.webview() {
@@ -1905,6 +1918,7 @@ impl PageInstance {
         self.inner.gpu_module_fresh.store(true, Ordering::SeqCst);
         self.push_text_scale_limit();
         self.push_contrast();
+        self.push_device_region();
         // Navigation may have queued Load/Show while the asynchronous factory ran.
         // As with the first WebView attachment, those entry requests must survive.
         Ok(())

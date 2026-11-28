@@ -1,26 +1,25 @@
 use crate::protocol::*;
 use serde_json::json;
 
-fn payload() -> String {
+fn payload() -> Value {
     let fixtures: Value = serde_json::from_str(include_str!(
         "../../../../../packages/lingxia-view/tests/fixtures/animations.json"
     ))
     .unwrap();
-    fixtures["blink"].to_string()
+    fixtures["blink"].clone()
 }
 
 #[test]
 fn animation_field_is_append_only_validated_and_not_silently_rendered() {
-    assert_eq!(FIELDS[100].0, "scrollAxis");
-    assert_eq!(FIELDS[101], ("animation", "animation"));
+    assert_eq!(FIELDS[field::ANIMATION], ("animation", "animation"));
     let source = payload();
     let records = decode(
-        json!([0, -1, "", "", "", 1, 101, source])
+        json!([0, -1, "", "", "", 1, field::ANIMATION, source])
             .as_array()
             .unwrap(),
     )
     .unwrap();
-    assert_eq!(records[0].string(field::ANIMATION), Some(source.as_str()));
+    assert_eq!(records[0].get(field::ANIMATION), Some(&source));
     assert!(
         crate::Renderer::default()
             .layout(&records, 80, 80, 1.0)
@@ -33,11 +32,16 @@ fn animation_field_is_append_only_validated_and_not_silently_rendered() {
         json!(0),
         json!("null"),
         json!("{}"),
-        json!(source.replace("step-end", "step-start")),
+        json!({}),
+        {
+            let mut stepped = source.clone();
+            stepped["easing"] = json!("step-start");
+            stepped
+        },
     ] {
         assert!(
             decode(
-                json!([0, -1, "", "", "", 1, 101, value])
+                json!([0, -1, "", "", "", 1, field::ANIMATION, value])
                     .as_array()
                     .unwrap()
             )
@@ -48,11 +52,13 @@ fn animation_field_is_append_only_validated_and_not_silently_rendered() {
 
 #[test]
 fn aggregate_animation_payload_is_bounded_before_layout() {
-    let source = format!("{}{}", " ".repeat(32000 - payload().len()), payload());
+    // A key this host does not know still counts toward the page's budget.
+    let mut source = payload();
+    source["padding"] = json!(" ".repeat(32000));
     let mut buffer = json!([0, -1, "", "", "", 0]).as_array().unwrap().clone();
     for index in 0..9 {
         buffer.extend(
-            json!([0, 0, index.to_string(), "", "", 1, 101, source])
+            json!([0, 0, index.to_string(), "", "", 1, field::ANIMATION, source])
                 .as_array()
                 .unwrap()
                 .clone(),
@@ -68,7 +74,7 @@ fn a_transition_takes_a_spring_easing_by_bounce() {
         let source =
             json!({"properties": ["transform"], "durationMs": 300, "delayMs": 0, "easing": easing});
         decode(
-            json!([0, -1, "", "", "", 1, field::TRANSITION, source.to_string()])
+            json!([0, -1, "", "", "", 1, field::TRANSITION, source])
                 .as_array()
                 .unwrap(),
         )

@@ -28,9 +28,9 @@ impl Default for PieLayout {
     }
 }
 impl PieLayout {
-    fn parse(source: &str) -> Result<Self, String> {
+    fn parse(source: &serde_json::Value) -> Result<Self, String> {
         let layout: Self =
-            serde_json::from_str(source).map_err(|_| "UI_PLOT: invalid pie layout")?;
+            serde_json::from_value(source.clone()).map_err(|_| "UI_PLOT: invalid pie layout")?;
         if layout
             .center
             .iter()
@@ -47,6 +47,7 @@ impl PieLayout {
 }
 
 #[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PlotSnapshot {
     pub kind: String,
     pub values: Vec<f64>,
@@ -174,10 +175,11 @@ impl Plot {
         if !matches!(kind, "bar" | "line" | "pie") {
             return Err("UI_PLOT: invalid kind".into());
         }
-        let values: Vec<f64> = serde_json::from_str(
+        let values: Vec<f64> = serde_json::from_value(
             record
-                .string(field::PLOT_VALUES)
-                .ok_or("UI_PLOT: missing values")?,
+                .get(field::PLOT_VALUES)
+                .ok_or("UI_PLOT: missing values")?
+                .clone(),
         )
         .map_err(|_| "UI_PLOT: invalid values")?;
         if values.is_empty()
@@ -190,10 +192,11 @@ impl Plot {
                 "UI_PLOT: expected 1..128 bounded values; pie values must be nonnegative".into(),
             );
         }
-        let series: Vec<String> = serde_json::from_str(
+        let series: Vec<String> = serde_json::from_value(
             record
-                .string(field::PLOT_COLORS)
-                .ok_or("UI_PLOT: missing colors")?,
+                .get(field::PLOT_COLORS)
+                .ok_or("UI_PLOT: missing colors")?
+                .clone(),
         )
         .map_err(|_| "UI_PLOT: invalid colors")?;
         let surface = palette.role(lingxia_theme::Role::Surface);
@@ -218,40 +221,30 @@ impl Plot {
             return Err("UI_PLOT: marker emphasis scale requires a line and range 1..4".into());
         }
         let selected_index = record
-            .fields
-            .iter()
-            .find(|(id, _)| *id == field::PLOT_SELECTED_INDEX)
-            .map(|(_, value)| value.as_i64().ok_or("UI_PLOT: invalid selected index"))
+            .get(field::PLOT_SELECTED_INDEX)
+            .map(|value| value.as_i64().ok_or("UI_PLOT: invalid selected index"))
             .transpose()?
             .unwrap_or(-1);
         if selected_index < -1 || selected_index >= values.len() as i64 {
             return Err("UI_PLOT: selected index outside values".into());
         }
-        let on_select = record
-            .fields
-            .iter()
-            .find(|(id, _)| *id == field::ON_PLOT_SELECT)
-            .and_then(|(_, value)| value.as_u64());
+        let on_select = record.u64(field::ON_PLOT_SELECT);
         if kind != "line" && (smooth || area) {
             return Err("UI_PLOT: smooth and area require a line plot".into());
         }
         let low = values.iter().copied().fold(0.0, f64::min);
         let high = values.iter().copied().fold(0.0, f64::max);
-        let bound = |id| {
-            record
-                .fields
-                .iter()
-                .find(|(field, _)| *field == id)
-                .and_then(|(_, value)| value.as_f64())
-        };
-        let domain = match (bound(85), bound(86)) {
+        let domain = match (
+            record.f64(field::PLOT_DOMAIN_MIN),
+            record.f64(field::PLOT_DOMAIN_MAX),
+        ) {
             (None, None) => [low, high],
             (Some(min), Some(max)) if kind != "pie" && min < max && min <= low && max >= high => {
                 [min, max]
             }
             _ => return Err("UI_PLOT: domain must contain zero and all values".into()),
         };
-        let pie_layout = match record.string(field::PLOT_PIE_LAYOUT) {
+        let pie_layout = match record.get(field::PLOT_PIE_LAYOUT) {
             Some(source) if kind == "pie" => PieLayout::parse(source)?,
             Some(_) => return Err("UI_PLOT: pie layout requires a pie".into()),
             None => PieLayout::default(),

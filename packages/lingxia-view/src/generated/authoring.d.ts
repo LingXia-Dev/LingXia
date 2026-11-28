@@ -44,6 +44,10 @@ export interface Props {
   "aria-invalid"?: boolean; "aria-required"?: boolean;
   /** Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. */
   "aria-describedby"?: string;
+  /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
+  tabIndex?: -1;
+  /** Focus handle from `useFocus()`; calling `handle.focus()` focuses this element on the next frame. */
+  focusHandle?: FocusHandle;
 }
 export type LeafProps = Omit<Props, "children"> & { children?: never };
 
@@ -116,6 +120,14 @@ export type LocalData<T> = unknown extends T ? T : T extends string | number | b
   : T extends (...args: any[]) => any ? never
   : T extends readonly unknown[] ? { [K in keyof T]: LocalData<T[K]> }
   : T extends object ? { [K in keyof T]: T[K] extends undefined ? undefined : LocalData<T[K]> } : never;
+/** Programmatic focus handle for any focusable control or `tabIndex={-1}` element. */
+export interface FocusHandle {
+  /** Focus the element this handle is attached to (`focusHandle`), on the next frame. */
+  focus(): void;
+}
+/** Creates a stable focus handle for programmatic focus (`focusHandle={handle}`). */
+export declare function useFocus(name?: string): FocusHandle;
+
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
   readonly [localCell]: true; readonly value: ReadonlyData<T>;
@@ -555,6 +567,8 @@ export interface Env {
   readonly animatorDurationScale: number;
   /** 12- or 24-hour clock: the user's system setting, else the custom of the system language. */
   readonly hourCycle: "h12" | "h23";
+  /** The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`. */
+  readonly timeZone: string;
   /** The first day of the week, a `Weekday` (1 = Monday … 7 = Sunday): the user's system setting, else the custom of the system language. */
   readonly firstWeekday: Weekday;
   /** Inline direction derived from `language`. */
@@ -762,6 +776,8 @@ export interface Style {
   color?: ColorValue;
   /** Font size in logical pixels, scaled by the system text size; inherited. */
   fontSize?: number;
+  /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
+  textScaleMax?: number;
   /** Font weight, 1..1000; inherited. */
   fontWeight?: number;
   /** A generic family or a font the app declares; inherited. */
@@ -1012,6 +1028,8 @@ export namespace StyleGroup {
     color?: ColorValue;
     /** Font size in logical pixels, scaled by the system text size; inherited. */
     fontSize?: number;
+    /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
+    textScaleMax?: number;
     /** Font weight, 1..1000; inherited. */
     fontWeight?: number;
     /** A generic family or a font the app declares; inherited. */
@@ -1114,6 +1132,8 @@ export namespace StyleGroup {
     color?: ColorValue;
     /** Font size in logical pixels, scaled by the system text size; inherited. */
     fontSize?: number;
+    /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
+    textScaleMax?: number;
     /** Font weight, 1..1000; inherited. */
     fontWeight?: number;
     /** A generic family or a font the app declares; inherited. */
@@ -1486,7 +1506,7 @@ export type VectorProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The drawing's coordinate box, `[x, y, width, height]`, scaled to fit the element. */ viewBox?: readonly [number, number, number, number];
 };
 export type SpanStyle = StyleGroup.Run;
-export type SpanProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "aria-describedby"> & { style?: SpanStyle; children?: RunChild;
+export type SpanProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "aria-describedby" | "tabIndex" | "focusHandle"> & { style?: SpanStyle; children?: RunChild;
 };
 export type LinkStyle = StyleGroup.Run & StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<link>` takes; reference/elements.md says where the others go. */

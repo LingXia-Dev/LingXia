@@ -515,6 +515,7 @@ impl EnvironmentSource for AndroidAdapter {
             first_weekday: facts["first_weekday"]
                 .as_u64()
                 .and_then(DeviceFacts::weekday_from_sunday_first),
+            time_zone: facts["time_zone"].as_str().map(str::to_owned),
             hinge: facts.get("hinge").filter(|h| !h.is_null()).cloned(),
             // `[x, y, width, height, radius]` in device pixels, or absent.
             tab_bar: facts["tab_bar"].as_array().and_then(|shape| {

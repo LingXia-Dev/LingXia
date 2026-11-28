@@ -31,6 +31,7 @@ fn field(identity: &str, bounds: [f32; 4]) -> NodeSnapshot {
         placeholder: String::new(),
         secure: false,
         keyboard: "text".into(),
+        input_filter: None,
         auto_focus: false,
         submit_on_enter: false,
         enabled: true,

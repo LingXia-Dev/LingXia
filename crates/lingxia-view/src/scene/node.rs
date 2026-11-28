@@ -103,6 +103,7 @@ pub struct ProgressSnapshot {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SelectSnapshot {
     pub options: Vec<SelectOption>,
     pub selected: Option<usize>,
@@ -111,6 +112,7 @@ pub struct SelectSnapshot {
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct NodeSnapshot {
     /// A top-layer box that takes close requests (a dialog, an auto popover).
     #[serde(skip)]
@@ -307,6 +309,12 @@ pub struct NodeSnapshot {
     /// A `drag` element: the host moves it between its snap points.
     #[serde(skip)]
     pub drag: Option<DragSnapshot>,
+    /// `-1` marks a non-interactive element as programmatically focusable outside Tab order.
+    #[serde(skip)]
+    pub tab_index: Option<i8>,
+    /// Monotonic focus request counter from `focus()` / `useFocus()`; in-process only.
+    #[serde(skip)]
+    pub focus_request: Option<u64>,
 }
 
 /// Snap points of a `drag` element, in logical pixels from where layout put it along `axis`
@@ -376,6 +384,7 @@ impl NodeSnapshot {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InputSnapshot {
     pub value: String,
     /// What a date or time field paints and reads aloud in place of its ISO value.
@@ -384,6 +393,8 @@ pub struct InputSnapshot {
     pub placeholder: String,
     pub secure: bool,
     pub keyboard: String,
+    #[serde(skip)]
+    pub input_filter: Option<String>,
     pub auto_focus: bool,
     pub submit_on_enter: bool,
     pub enabled: bool,
@@ -409,6 +420,7 @@ pub struct InputSnapshot {
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct EditorAttributes {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_length: Option<u32>,
@@ -435,6 +447,7 @@ pub struct EditorAttributes {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InputGeometry {
     /// Logical selection anchor, in surface dp; caret is the logical focus.
     pub anchor: [f32; 4],
@@ -565,6 +578,7 @@ impl ScrollAxis {
 }
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScrollSnapshot {
     /// A right-to-left horizontal scroll: offsets grow toward the left.
     #[serde(skip_serializing_if = "std::ops::Not::not")]

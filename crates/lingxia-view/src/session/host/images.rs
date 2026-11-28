@@ -8,13 +8,16 @@ use std::sync::Arc;
 impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn update_images(
         self: &Arc<Self>,
-        sources: Vec<ImageSource>,
-        buckets: std::collections::HashMap<String, crate::scene::image::Bucket>,
+        sources: &[ImageSource],
+        buckets: &std::collections::HashMap<String, crate::scene::image::Bucket>,
     ) {
         let result = {
             let mut main = self.main();
+            if sources.is_empty() && main.images.is_empty() {
+                return;
+            }
             let before = main.images.inflight_tokens();
-            main.images.update_sized(&sources, &buckets).map(|()| {
+            main.images.update_sized(sources, buckets).map(|()| {
                 before
                     .into_iter()
                     .filter(|token| !main.images.current(*token))

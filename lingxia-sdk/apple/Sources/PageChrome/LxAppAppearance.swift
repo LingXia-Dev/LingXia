@@ -12,6 +12,7 @@ enum LxAppAppearanceRegistry {
     private static var schemes: [String: Bool] = [:]
     private static var webViews: [String: NSHashTable<WKWebView>] = [:]
     private static var hostLocaleObserver: NSObjectProtocol?
+    private static var hostRegionObservers: [NSObjectProtocol] = []
     /// Product pin (`light`/`dark`); `nil` follows the system. Overlay chrome
     /// and `hostIsDark()` read this so iOS matches Android's night-mode pin.
     private static var hostPin: Bool?
@@ -71,15 +72,50 @@ enum LxAppAppearanceRegistry {
     }
     #endif
 
+    private static func pushHostRegion() {
+        let tz = TimeZone.current.identifier
+        let format = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: Locale.current) ?? ""
+        let hourCycle = format.contains("a") ? "h12" : "h23"
+        let firstWeekday = UInt8(Calendar.current.firstWeekday)
+        onHostRegionChanged(tz, hourCycle, firstWeekday)
+    }
+
     static func observeHostLocale() {
         guard hostLocaleObserver == nil else { return }
-        hostLocaleObserver = NotificationCenter.default.addObserver(
+        pushHostRegion()
+        let center = NotificationCenter.default
+        hostLocaleObserver = center.addObserver(
             forName: NSLocale.currentLocaleDidChangeNotification,
             object: nil,
             queue: .main
         ) { _ in
-            Task { @MainActor in onHostLocaleChanged(Locale.current.identifier) }
+            Task { @MainActor in
+                onHostLocaleChanged(Locale.current.identifier)
+                pushHostRegion()
+            }
         }
+        hostRegionObservers.append(center.addObserver(
+            forName: .NSSystemTimeZoneDidChange,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                pushHostRegion()
+            }
+        })
+        #if os(iOS)
+        hostRegionObservers.append(center.addObserver(
+            forName: UIApplication.significantTimeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                pushHostRegion()
+            }
+        })
+        #endif
     }
 
     /// The lxapp's applied scheme, if one has been resolved yet.

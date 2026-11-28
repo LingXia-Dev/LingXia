@@ -63,6 +63,13 @@ pub enum PageViewEnvironment {
     Theme { pack: String, revision: u64 },
     /// Dev sessions: the project's type errors, shown over the page; `None` once clean.
     DevProblems { report: Option<String> },
+    /// Host-sampled region settings (`timeZone`, `hourCycle`, `firstWeekday`).
+    DeviceRegion {
+        time_zone: String,
+        hour_cycle: String,
+        first_weekday: u8,
+        revision: u64,
+    },
 }
 
 /// Runtime-issued connection identity; the native worker must preserve it through queues.
@@ -320,6 +327,8 @@ impl PageView {
                     PageViewEnvironment::Theme { .. } => return Ok(()),
                     // The banner is drawn by the View core; a web page has the terminal's.
                     PageViewEnvironment::DevProblems { .. } => return Ok(()),
+                    // Web pages read Intl/timeZone from the WebView itself.
+                    PageViewEnvironment::DeviceRegion { .. } => return Ok(()),
                 };
                 view.exec_js(&script).map_err(lingxia_error::Error::from)
             }

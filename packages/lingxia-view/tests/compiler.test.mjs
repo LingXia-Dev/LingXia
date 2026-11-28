@@ -12,7 +12,7 @@ import { runInNewContext } from 'node:vm';
 import { maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 1, maxField, features: ['candidate-transactions', 'bounded-jobs'] };
+globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -32,8 +32,8 @@ const describePage = (view = { data: {}, env: {} }) => globalThis.__lingxiaDescr
 
 test('compiled entry refuses old native and missing capabilities before author code runs', () => {
   const source = moduleBanner('0.25.1', { minField: 200 }) + '\nglobalThis.didRender = true;';
-  for (const host of [undefined, { uiAbi: 2, maxField, features: [] }, { uiAbi: 1, features: ['candidate-transactions', 'bounded-jobs'] },
-    { uiAbi: 1, maxField: 199, features: ['candidate-transactions', 'bounded-jobs'] }, { uiAbi: 1, maxField, features: ['candidate-transactions'] }]) {
+  for (const host of [undefined, { uiAbi: 3, maxField, features: [] }, { uiAbi: 2, features: ['candidate-transactions', 'bounded-jobs'] },
+    { uiAbi: 2, maxField: 199, features: ['candidate-transactions', 'bounded-jobs'] }, { uiAbi: 2, maxField, features: ['candidate-transactions'] }]) {
     const context = { __lingxiaViewHost: host };
     assert.throws(() => runInNewContext(source, context), /UI_COMPAT/);
     assert.equal(context.didRender, undefined);
@@ -62,7 +62,7 @@ export function render() { const note = 'aria-controls hover:bg-accent pickerReq
     assert.equal(await floor('plain'), 0);
     assert.equal(await floor('mentions'), 0);
     assert.equal(await floor('combobox'), field.ariaControls);
-    assert.equal(await floor('hover'), field.hoverStyle);
+    assert.equal(await floor('hover'), field.stateStyles);
     // `<page title>` writes `pageTitle`, so an older host refuses the page at load.
     assert.equal(await floor('titled'), field.pageTitle);
   });

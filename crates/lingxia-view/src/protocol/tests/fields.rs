@@ -51,21 +51,19 @@ fn a_reuse_count_past_the_held_buffer_is_stale_not_a_panic() {
 fn editing_shared_fields_copies_only_the_edited_record() {
     let (decoded, _) = decode_wire(&text(1), None).unwrap();
     let mut edited = decoded.to_vec();
-    edited[1].fields.push((field::BACKGROUND, json!("#ffffff")));
+    edited[1].fields.set(field::BACKGROUND, json!("#ffffff"));
     assert_eq!(decoded[1].fields.len(), 1);
     assert_eq!(edited[1].fields.len(), 2);
     assert!(!Fields::ptr_eq(&decoded[1].fields, &edited[1].fields));
     assert!(Fields::ptr_eq(&decoded[0].fields, &edited[0].fields));
-    for (_, value) in &mut edited[1].fields {
-        *value = json!(null);
-    }
+    edited[1].fields.set(field::COLOR, json!(null));
     assert_eq!(decoded[1].fields[0].1, json!("#123456"));
 }
 
 #[test]
-fn fields_print_and_convert_like_the_vec_they_hold() {
-    let pairs = vec![(field::COLOR, json!("#123456")), (field::WIDTH, json!(4))];
-    let fields = Fields::from(pairs.clone());
+fn fields_print_and_convert_like_the_sorted_vec_they_hold() {
+    let fields = Fields::from(vec![(field::COLOR, json!("#123456")), (field::WIDTH, json!(4))]);
+    let pairs = vec![(field::WIDTH, json!(4)), (field::COLOR, json!("#123456"))];
     assert_eq!(format!("{fields:?}"), format!("{pairs:?}"));
     assert_eq!(*fields, pairs);
     let shared = fields.clone();

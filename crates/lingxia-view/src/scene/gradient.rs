@@ -123,15 +123,12 @@ fn rgba_hex([r, g, b, a]: [u8; 4]) -> String {
 impl BackgroundGradient {
     /// Validates the shape and each stop's colour syntax; stops stay unresolved, since an app
     /// colour is known only to the palette the page paints with ([`Self::parse_with`]).
-    pub fn parse(source: &str) -> Result<Option<Self>, String> {
-        if source == "none" {
+    pub fn parse(source: &serde_json::Value) -> Result<Option<Self>, String> {
+        if source.as_str() == Some("none") {
             return Ok(None);
         }
         let invalid = || "UI_GRADIENT: invalid gradient".to_string();
-        if source.len() > 8192 {
-            return Err(invalid());
-        }
-        let value: Self = serde_json::from_str(source).map_err(|_| invalid())?;
+        let value: Self = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
         let angle = |a: Option<f64>| a.is_some_and(|a| !a.is_finite() || a.abs() > 36000.0);
         // Each kind admits only its own geometry keys.
         let foreign = match value.kind {
@@ -202,7 +199,7 @@ impl BackgroundGradient {
 
     /// Stops may be hex, roles or app colours; they resolve against `palette` here.
     pub fn parse_with(
-        source: &str,
+        source: &serde_json::Value,
         palette: &crate::theme::Palette,
     ) -> Result<Option<Self>, String> {
         let Some(mut value) = Self::parse(source)? else {
@@ -368,7 +365,7 @@ impl BackgroundGradient {
 mod tests {
     use super::*;
     fn gradient(direction: &str) -> BackgroundGradient {
-        BackgroundGradient::parse(&format!(r##"{{{direction},"stops":[{{"offset":0,"color":"#ff0000"}},{{"offset":1,"color":"#0000ff"}}]}}"##)).unwrap().unwrap()
+        BackgroundGradient::parse(&crate::test_value(&format!(r##"{{{direction},"stops":[{{"offset":0,"color":"#ff0000"}},{{"offset":1,"color":"#0000ff"}}]}}"##))).unwrap().unwrap()
     }
     #[test]
     fn a_sized_layer_lays_the_gradient_out_in_its_own_rect_and_moves_with_its_position() {
@@ -378,7 +375,7 @@ mod tests {
         // At 100% the box shows its last 40%, all light.
         let shifted = source.replace("layerPosition:[0,0]", "layerPosition:[1,0]");
         assert!(pixel(&shifted, 100, [5, 50])[0] > 145);
-        let g = BackgroundGradient::parse(r##"{"layerSize":[2.5,1],"layerPosition":[0,0],"stops":[{"offset":0,"color":"#000000"},{"offset":1,"color":"#ffffff"}]}"##)
+        let g = BackgroundGradient::parse(&crate::test_value(r##"{"layerSize":[2.5,1],"layerPosition":[0,0],"stops":[{"offset":0,"color":"#000000"},{"offset":1,"color":"#ffffff"}]}"##))
             .unwrap()
             .unwrap();
         assert_eq!(
@@ -386,15 +383,15 @@ mod tests {
             [-150.0, 0.0]
         );
         assert_eq!(g.at_position([1.0, 0.0]).layer_position, Some([1.0, 0.0]));
-        assert!(BackgroundGradient::parse(r##"{"layerSize":[0,1],"stops":[{"offset":0,"color":"#000000"},{"offset":1,"color":"#ffffff"}]}"##).is_err());
+        assert!(BackgroundGradient::parse(&crate::test_value(r##"{"layerSize":[0,1],"stops":[{"offset":0,"color":"#000000"},{"offset":1,"color":"#ffffff"}]}"##)).is_err());
     }
 
     #[test]
     fn explicit_radial_radii_are_fractions_of_the_box_and_exclude_extents() {
         let parse = |geometry: &str| {
-            BackgroundGradient::parse(&format!(
+            BackgroundGradient::parse(&crate::test_value(&format!(
                 r##"{{"kind":"radial",{geometry}"stops":[{{"offset":0,"color":"#ff0000"}},{{"offset":1,"color":"#0000ff"}}]}}"##
-            ))
+            )))
         };
         let g = parse(r#""radii":[1.2,0.5],"at":[0.5,0],"#)
             .unwrap()
@@ -407,7 +404,7 @@ mod tests {
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
-        assert!(BackgroundGradient::parse(r##"{"radii":[1,1],"stops":[{"offset":0,"color":"#ff0000"},{"offset":1,"color":"#0000ff"}]}"##).is_err());
+        assert!(BackgroundGradient::parse(&crate::test_value(r##"{"radii":[1,1],"stops":[{"offset":0,"color":"#ff0000"},{"offset":1,"color":"#0000ff"}]}"##)).is_err());
     }
 
     #[test]
@@ -453,7 +450,7 @@ mod tests {
             r#"{"stops":[]}"#,
             r#"{"stops":[],"unknown":1}"#,
         ] {
-            assert!(BackgroundGradient::parse(source).is_err());
+            assert!(BackgroundGradient::parse(&crate::test_value(source)).is_err());
         }
         let valid =
             r##"{"stops":[{"offset":0,"color":"#ff0000"},{"offset":1,"color":"#0000ff"}]}"##;
@@ -463,9 +460,9 @@ mod tests {
             valid.replace("\"offset\":0", "\"offset\":2"),
             valid.replace("\"offset\":1", "\"offset\":17"),
         ] {
-            assert!(BackgroundGradient::parse(&source).is_err());
+            assert!(BackgroundGradient::parse(&crate::test_value(&source)).is_err());
         }
-        assert!(BackgroundGradient::parse("none").unwrap().is_none());
+        assert!(BackgroundGradient::parse(&serde_json::json!("none")).unwrap().is_none());
     }
 
     fn pixel(source: &str, size: u16, [x, y]: [usize; 2]) -> [u8; 4] {
@@ -530,7 +527,7 @@ mod tests {
             r##"{"kind":"conic","stops":[{"offset":0,"color":"#ff0000"},{"offset":2,"color":"#0000ff"}]}"##.into(),
             r##"{"kind":"radial","stops":[{"offset":-1,"color":"#ff0000"},{"offset":1,"color":"#0000ff"}]}"##.into(),
         ] {
-            assert!(BackgroundGradient::parse(&source).is_err(), "{source}");
+            assert!(BackgroundGradient::parse(&crate::test_value(&source)).is_err(), "{source}");
         }
         for source in [
             format!(
@@ -538,29 +535,29 @@ mod tests {
             ),
             format!(r#"{{"kind":"conic","from":-45,"at":[0.25,0.5],{stops}}}"#),
         ] {
-            assert!(BackgroundGradient::parse(&source).unwrap().is_some());
+            assert!(BackgroundGradient::parse(&crate::test_value(&source)).unwrap().is_some());
         }
     }
 
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
         let later = r##"{"later":1,"stops":[{"offset":0,"color":"#000000","later":1},{"offset":1,"color":"#ffffff"}]}"##;
-        assert!(BackgroundGradient::parse(later).is_ok_and(|gradient| gradient.is_some()));
+        assert!(BackgroundGradient::parse(&crate::test_value(later)).is_ok_and(|gradient| gradient.is_some()));
     }
 
     #[test]
     fn an_app_colour_stop_decodes_and_resolves_against_the_pages_palette() {
         let source = r##"{"direction":"right","stops":[{"offset":0,"color":"app.sunrise"},{"offset":1,"color":"accent"}]}"##;
-        assert!(BackgroundGradient::parse(source).is_ok_and(|gradient| gradient.is_some()));
+        assert!(BackgroundGradient::parse(&crate::test_value(source)).is_ok_and(|gradient| gradient.is_some()));
         let colors = vec!["#000000"; lingxia_theme::ROLE_COUNT];
         let palette = crate::theme::Palette::decode(
             &serde_json::json!({"revision": 1, "colors": colors, "app": {"sunrise": "#c2410c"}}),
         )
         .unwrap();
-        let gradient = BackgroundGradient::parse_with(source, &palette)
+        let gradient = BackgroundGradient::parse_with(&crate::test_value(source), &palette)
             .unwrap()
             .unwrap();
         assert_eq!(gradient.stops[0].color, "#c2410cff");
-        assert!(BackgroundGradient::parse(&source.replace("app.sunrise", "app.Sun rise")).is_err());
+        assert!(BackgroundGradient::parse(&crate::test_value(&source.replace("app.sunrise", "app.Sun rise"))).is_err());
     }
 }

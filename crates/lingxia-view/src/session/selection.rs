@@ -55,11 +55,10 @@ impl ViewSession {
         let range = if all {
             0..text.text.len()
         } else {
-            crate::text::words::snap(
-                &text.text,
-                Selection::word_from_point(&*text.layout, x, y).text_range(),
-                Cursor::from_point(&*text.layout, x, y).index(),
-            )
+            let word = Selection::word_from_point(&*text.layout, x, y).text_range();
+            let word = text.from_shaped_byte(word.start)..text.from_shaped_byte(word.end);
+            let at = text.from_shaped_byte(Cursor::from_point(&*text.layout, x, y).index());
+            crate::text::words::snap(&text.text, word, at)
         };
         self.set_selection(identity, &text.text, range.start, range.end);
         Ok(true)
@@ -87,8 +86,8 @@ impl ViewSession {
         ) else {
             return Ok(false);
         };
-        let anchor = Cursor::from_point(&*text.layout, fx, fy).index();
-        let focus = Cursor::from_point(&*text.layout, tx, ty).index();
+        let anchor = text.from_shaped_byte(Cursor::from_point(&*text.layout, fx, fy).index());
+        let focus = text.from_shaped_byte(Cursor::from_point(&*text.layout, tx, ty).index());
         self.set_selection(identity, &text.text, anchor, focus);
         Ok(true)
     }
@@ -113,7 +112,7 @@ impl ViewSession {
         else {
             return Ok(false);
         };
-        let at = Cursor::from_point(&*text.layout, x, y).index();
+        let at = text.from_shaped_byte(Cursor::from_point(&*text.layout, x, y).index());
         let (anchor, focus) = if which == 0 {
             (at, current.focus)
         } else {

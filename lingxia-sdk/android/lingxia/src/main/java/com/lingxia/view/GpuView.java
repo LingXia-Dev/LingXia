@@ -705,6 +705,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public void onReceive(android.content.Context context, android.content.Intent intent) {
             if (destroyed) return;
             nativeTimeChanged(host);
+            nativeEnvironmentChanged(host);
             requestFrame();
         }
     };
@@ -937,8 +938,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 .put("reduce_motion", false)
                 .put("high_contrast", android.provider.Settings.Secure.getInt(getContext().getContentResolver(), HIGH_TEXT_CONTRAST, 0) == 1)
                 .put("text_scale", textScale)
-                // The user's clock and week settings, which the language alone gets wrong.
+                // The user's clock, zone and week settings, which the language alone gets wrong.
                 .put("hour_cycle", android.text.format.DateFormat.is24HourFormat(getContext()) ? "h23" : "h12")
+                .put("time_zone", java.util.TimeZone.getDefault().getID())
                 .put("first_weekday", java.util.Calendar.getInstance(locale).getFirstDayOfWeek())
                 .put("platform", "android")
                 .put("hinge", localHinge()).toString();

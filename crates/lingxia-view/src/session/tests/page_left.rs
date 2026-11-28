@@ -41,7 +41,7 @@ fn a_left_page_closes_its_light_dismiss_layers_and_blurs_its_editor_but_keeps_ma
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "a")
+        .find(|node| node["testId"] == "a")
         .unwrap()["identity"]
         .clone();
     let (tx, rx) = channel();

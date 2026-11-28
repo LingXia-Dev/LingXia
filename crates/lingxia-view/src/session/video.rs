@@ -1,7 +1,7 @@
 //! `<video>` events and commands: player states become the page's typed events, and its
 //! handles' commands reach the players.
 use super::ViewSession;
-use crate::engine::JSContext;
+use crate::engine::{JSContext, JSFunc};
 use crate::protocol::{field, tag};
 use crate::scene::video::{Status, VideoOp};
 
@@ -13,7 +13,7 @@ pub(super) fn install(
     scope: u64,
     presentation: impl Fn(crate::scene::video::Presentation) + 'static,
 ) -> Result<(), String> {
-    let request = rong::quickjs::JSFunc::new(context, move |text: String| {
+    let request = JSFunc::new(context, move |text: String| {
         match crate::scene::video::Presentation::parse(&text) {
             Some(value) => {
                 presentation(value);
@@ -27,7 +27,7 @@ pub(super) fn install(
         .global()
         .set("__lingxiaVideoOrientation", request)
         .map_err(|e| e.to_string())?;
-    let command = rong::quickjs::JSFunc::new(
+    let command = JSFunc::new(
         context,
         move |player: String, op: String, value: f64, text: String| {
             let Some(op) = VideoOp::parse(&op, value, &text) else {
@@ -314,10 +314,10 @@ mod tests {
     fn sources_need_unique_labels_other_than_auto() {
         use crate::scene::video::variants;
         let two = r#"[{"src":"a.mp4","label":"360p"},{"src":"b.mp4","label":"720p"}]"#;
-        assert_eq!(variants(two).unwrap().len(), 2);
-        assert!(variants(r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#).is_none());
-        assert!(variants(r#"[{"src":"a.mp4","label":"auto"}]"#).is_none());
-        assert!(variants("[]").is_none());
+        assert_eq!(variants(&crate::test_value(two)).unwrap().len(), 2);
+        assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#)).is_none());
+        assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"auto"}]"#)).is_none());
+        assert!(variants(&crate::test_value("[]")).is_none());
     }
 
     #[test]

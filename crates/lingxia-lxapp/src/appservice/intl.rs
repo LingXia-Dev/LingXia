@@ -24,15 +24,18 @@ pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
     rong::jsvm::intl::init(ctx)?;
     #[cfg(not(target_env = "ohos"))]
     rong::quickjs::intl::init(ctx)?;
-    let app = Arc::downgrade(lxapp);
-    let own = ctx.clone();
-    let follow = rong::JSFunc::new(ctx, move || {
-        if let Some(app) = app.upgrade() {
-            intl::set_settings(&own, settings(&app));
-        }
-    })?;
-    super::event_bus::register_app_handler(ctx, crate::DISPLAY_LANGUAGE_CHANGE_EVENT, follow)
-        .map(|_| ())
+    // The lxapp language and the host region both feed the defaults.
+    for event in [crate::DISPLAY_LANGUAGE_CHANGE_EVENT, crate::DEVICE_REGION_CHANGE_EVENT] {
+        let app = Arc::downgrade(lxapp);
+        let own = ctx.clone();
+        let follow = rong::JSFunc::new(ctx, move || {
+            if let Some(app) = app.upgrade() {
+                intl::set_settings(&own, settings(&app));
+            }
+        })?;
+        super::event_bus::register_app_handler(ctx, event, follow)?;
+    }
+    Ok(())
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
@@ -42,9 +45,17 @@ pub(super) fn install(_ctx: &JSContext, _lxapp: &Arc<LxApp>) -> JSResult<()> {
 
 #[cfg(not(any(target_os = "ios", target_os = "macos")))]
 fn settings(lxapp: &LxApp) -> rong::intl::IntlSettings {
+    // Until the host reports its region, `Intl` keeps the system zone and the locale's clock.
+    let (region, revision) = crate::device_region_snapshot();
+    let reported = revision > 0;
+    let hour_cycle = match region.hour_cycle.as_str() {
+        "h12" if reported => Some(rong::intl::HourCycle::H12),
+        "h23" if reported => Some(rong::intl::HourCycle::H23),
+        _ => None,
+    };
     rong::intl::IntlSettings {
         locale: Some(lxapp.content_language(&crate::display_language())),
-        time_zone: None,
-        hour_cycle: None,
+        time_zone: reported.then_some(region.time_zone),
+        hour_cycle,
     }
 }

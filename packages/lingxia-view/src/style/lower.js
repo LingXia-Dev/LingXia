@@ -231,7 +231,7 @@ function maskValue(value) {
   if (!Array.isArray(value) || !value.length || value.length > 4 || value.some(layer => !layer || !['top', 'bottom', 'left', 'right'].includes(layer.to) ||
       Object.keys(layer).some(key => !['to', 'stops'].includes(key)) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 ||
       layer.stops.some(stop => !stop || Object.keys(stop).some(key => !['alpha', 'offset', 'px'].includes(key)) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)))) fail();
-  return JSON.stringify(value.map(({ to, stops }) => ({ to, stops: stops.map(({ alpha, offset, px }) => offset === undefined ? { px, alpha } : { offset, alpha }) })));
+  return value.map(({ to, stops }) => ({ to, stops: stops.map(({ alpha, offset, px }) => offset === undefined ? { px, alpha } : { offset, alpha }) }));
 }
 
 // One transition for the node's painted properties; `none` and an empty list mean no field.
@@ -251,7 +251,7 @@ function transitionValue(value) {
       !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs ||
       !(easing === 'linear' || easing === 'step-end' || (Array.isArray(easing) && easing.length === 4 && easing.every(finite)) ||
         (easing && typeof easing === 'object' && Object.keys(easing).join() === 'spring' && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9))) fail();
-  return JSON.stringify({ properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing });
+  return { properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing };
 }
 
 function animation(value) {
@@ -326,6 +326,9 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn) 
       }
       case 'z-index':
         if (!Number.isInteger(value) || Math.abs(value) > 10000) invalid(name, value, 'a whole number from -10000 to 10000');
+        out[key] = value; break;
+      case 'text-scale-max':
+        if (!finite(value) || value < 1 || value > 10) invalid(name, value, 'a number from 1 to 10');
         out[key] = value; break;
       case 'grid-template':
         if (Number.isInteger(value) && value >= 1 && value <= limits.gridTracks) out[key] = `repeat(${value}, minmax(0, 1fr))`;
@@ -413,12 +416,12 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn) 
         if (!(tag === 'vector' ? ['contain', 'fill'] : ['cover', 'contain', 'fill']).includes(value)) invalid(name, value, tag === 'vector' ? 'contain or fill' : 'cover, contain or fill');
         out[key] = value; break;
       case 'object-position':
-        out[key] = JSON.stringify(objectPosition(value)); break;
+        out[key] = objectPosition(value); break;
       case 'part': out[key] = partRecord(name, value, env); break;
       default: throw Error(`UI_STYLE: ${name} has no native lowering`);
     }
   }
-  if (Object.keys(transform).length) out.transform = JSON.stringify(transform);
+  if (Object.keys(transform).length) out.transform = transform;
   if (safe.bits) out.alignSafe = safe.bits;
   // Longhands win over the shorthand whatever their order, as in CSS.
   for (const axis of ['Column', 'Row']) {
@@ -457,8 +460,8 @@ function partRecord(name, value, env) {
   for (const key of ['width', 'height']) if (value[key] !== undefined && !(finite(value[key]) && value[key] >= 0 && value[key] <= 1024)) invalid(`${name}.${key}`, value[key], 'a number from 0 to 1024');
   const pairs = [];
   for (const [key, lowered] of Object.entries(lowerStyle('view', value, env).fields))
-    pairs.push(field[key], (key === 'boxShadow' || key === 'ring') && lowered !== 'none' ? JSON.stringify(lowered) : lowered);
-  return JSON.stringify(pairs);
+    pairs.push(field[key], lowered);
+  return pairs;
 }
 
 /** The paint subset of a style; state styles may carry nothing else. */

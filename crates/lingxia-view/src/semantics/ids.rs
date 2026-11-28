@@ -18,7 +18,7 @@ impl SemanticIds {
     }
 
     pub fn update<'a>(&mut self, identities: impl IntoIterator<Item = &'a str>) {
-        let mut retained = HashMap::new();
+        let mut retained = HashMap::with_capacity(self.by_identity.len());
         self.by_id.clear();
         self.ids.clear();
         for (index, identity) in identities.into_iter().enumerate() {

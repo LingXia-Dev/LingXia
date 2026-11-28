@@ -11,7 +11,7 @@ async function until(check) {
   for (let n=0;n<150;n++) { try { if (check()) return; } catch {} await delay(200); }
   throw Error('Page state timed out');
 }
-const count = () => snapshot().nodes.find(n => n.test_id === 'hello-count').text;
+const count = () => snapshot().nodes.find(n => n.testId === 'hello-count').text;
 async function tap(text) {
   shell('uiautomator','dump','/sdcard/ui-pages.xml');
   const xml=shell('cat','/sdcard/ui-pages.xml');

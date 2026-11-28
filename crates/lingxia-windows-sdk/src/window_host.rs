@@ -11249,6 +11249,7 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             // WM_DWMCOLORIZATIONCOLORCHANGED. Re-read the system theme and, only
             // when it actually changed, repaint the whole shell in the new palette.
             WindowsAndMessaging::WM_SETTINGCHANGE
+            | WindowsAndMessaging::WM_TIMECHANGE
             | WindowsAndMessaging::WM_SYSCOLORCHANGE
             | WindowsAndMessaging::WM_THEMECHANGED
             | WM_DWMCOLORIZATIONCOLORCHANGED => {
@@ -11258,6 +11259,11 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                     if let Err(error) = lxapp::refresh_display_language_system(&locale) {
                         log::warn!("Ignoring invalid Windows host locale '{locale}': {error}");
                     }
+                }
+                #[cfg(feature = "runtime")]
+                {
+                    lingxia::windows::refresh_windows_device_region();
+                    lingxia::windows::broadcast_gpu_settings_changed();
                 }
                 // refresh_system_theme() reports the change exactly once per
                 // process, and the broadcast may reach a hidden parked parent

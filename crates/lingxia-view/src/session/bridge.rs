@@ -56,7 +56,7 @@ impl ViewSession {
             let fail = |e: rong::RongJSError| crate::engine::js_error(ctx, e);
             let frame = message.to_js(ctx).map_err(fail)?;
             ctx.global()
-                .get::<_, rong::quickjs::JSFunc>("__lingxiaReceiveActionResponse")
+                .get::<_, crate::engine::JSFunc>("__lingxiaReceiveActionResponse")
                 .and_then(|receive| receive.call::<_, bool>(None, (frame,)))
                 .map_err(fail)
         })?;
@@ -287,7 +287,7 @@ impl ViewSession {
     /// What the View queued for Logic since the last call, walked out of the isolate in order.
     pub fn take_action_requests(&self) -> Result<Vec<crate::session::logic::ToLogic>, String> {
         self.execute(|| {
-            let queued: rong::quickjs::JSArray = self
+            let queued: crate::engine::JSArray = self
                 .context
                 .eval(Source::from_bytes("__lingxiaTakeViewEvents()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))?;
@@ -407,7 +407,7 @@ impl ViewSession {
             let fail = |e: rong::RongJSError| crate::engine::js_error(ctx, e);
             let frame = crate::session::js_tree::to_js(ctx, frame).map_err(fail)?;
             ctx.global()
-                .get::<_, rong::quickjs::JSFunc>("__lingxiaReceiveActionResponse")
+                .get::<_, crate::engine::JSFunc>("__lingxiaReceiveActionResponse")
                 .and_then(|receive| receive.call::<_, bool>(None, (frame,)))
                 .map_err(fail)
         })

@@ -1547,11 +1547,20 @@ pub(crate) fn frame_view(player: &str) -> Option<wgpu::TextureView> {
 /// Marks the players of `display` drawn, asking for those not open yet; true when one of them
 /// has a frame newer than the one bound.
 pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
+    let keys = keys(display);
+    if keys.is_empty() {
+        SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
+        let mut players = players();
+        if players.values().any(|entry| entry.box_wait) {
+            start_waiting(&mut players, display, &HashMap::new());
+        }
+        return false;
+    }
     let mut players = players();
     let mut new = false;
     let views = views(display);
     start_waiting(&mut players, display, &views);
-    for key in keys(display) {
+    for key in keys {
         let touched = touch(&mut players, key).is_some();
         if !touched {
             continue;
@@ -1692,6 +1701,14 @@ pub(crate) fn import_frames(
 ) -> (bool, bool) {
     let mut imported = false;
     let keys = keys(display);
+    if keys.is_empty() {
+        SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
+        let mut players = players();
+        if players.values().any(|entry| entry.box_wait) {
+            start_waiting(&mut players, display, &HashMap::new());
+        }
+        return (false, false);
+    }
     let mut players = players();
     // Desktop draws come here without passing `has_new`.
     start_waiting(&mut players, display, &views(display));

@@ -109,7 +109,7 @@ impl Mirror {
         self.collapse(self.text.len());
         self.composition = None;
         vec![
-            json!({"op": "finish_composition"}),
+            json!({"op": "finishComposition"}),
             json!({"op": "selection", "anchor": 0, "focus": end}),
             json!({"op": "replace", "text": text, "cursor": 1, "composing": false}),
         ]
@@ -118,7 +118,7 @@ impl Mirror {
     fn select(&mut self, anchor: u32, focus: u32) -> Vec<Value> {
         let mut edits = Vec::new();
         if self.composition.take().is_some() {
-            edits.push(json!({"op": "finish_composition"}));
+            edits.push(json!({"op": "finishComposition"}));
         }
         self.anchor = anchor;
         self.focus = focus;
@@ -157,7 +157,7 @@ impl Mirror {
         self.composition?;
         let mut edits = self.compose("");
         self.composition = None;
-        edits.push(json!({"op": "finish_composition"}));
+        edits.push(json!({"op": "finishComposition"}));
         Some(edits)
     }
 
@@ -188,7 +188,7 @@ impl Mirror {
         self.composition = None;
         let (before, after) = if forward { (0, 1) } else { (1, 0) };
         Some(vec![json!({
-            "op": "delete_surrounding", "before": before, "after": after, "code_points": true,
+            "op": "deleteSurrounding", "before": before, "after": after, "codePoints": true,
         })])
     }
 
@@ -296,7 +296,7 @@ fn answered(host: &Host, reply: Option<String>) {
         .and_then(|r| serde_json::from_str(&r).ok())
         .unwrap_or_default();
     let ime = &host.adapter().ime;
-    if let (Some(moved), Some(token)) = (reply["moved_to"].as_str(), reply["token"].as_u64()) {
+    if let (Some(moved), Some(token)) = (reply["movedTo"].as_str(), reply["token"].as_u64()) {
         // Next/previous moved focus: the reply is the new editor's.
         let mut mirror = Mirror::new(moved, token, &reply["state"]);
         if let Some(frame) = host.snapshot() {
@@ -320,7 +320,7 @@ fn answered(host: &Host, reply: Option<String>) {
     if let Some(Some(caret)) = settled {
         host.caret(true, Some(caret));
     }
-    if reply["needs_view_render"].as_bool() == Some(true) {
+    if reply["needsViewRender"].as_bool() == Some(true) {
         host.redraw();
     }
 }
@@ -843,7 +843,7 @@ mod tests {
         assert_eq!(String::from_utf16_lossy(&m.text), "a");
         assert_eq!((m.anchor, m.focus), (1, 1));
         // One code point, so the core deletes the same span it holds.
-        assert_eq!(edits[0]["code_points"], json!(true));
+        assert_eq!(edits[0]["codePoints"], json!(true));
         assert_eq!(edits[0]["before"], json!(1));
     }
 
@@ -866,6 +866,6 @@ mod tests {
         assert_eq!(String::from_utf16_lossy(&m.text), "axyzb");
         let edits = m.cancel_composition().unwrap();
         assert_eq!(String::from_utf16_lossy(&m.text), "ab");
-        assert_eq!(edits.last().unwrap()["op"], json!("finish_composition"));
+        assert_eq!(edits.last().unwrap()["op"], json!("finishComposition"));
     }
 }

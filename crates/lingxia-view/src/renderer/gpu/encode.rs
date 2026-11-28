@@ -402,15 +402,26 @@ impl DisplayList {
                     let brush = gradient.brush([*x, *y, *w, *h]);
                     context.set_paint(brush.gradient);
                     context.set_paint_transform(brush.transform);
-                    context.fill_path(
-                        &ClipSnapshot {
-                            bounds: pixel_snapped([*x, *y, *w, *h], transform),
-                            radius: *radius,
-                            radii: *corners,
-                            transform: None,
-                        }
-                        .path(),
-                    );
+                    let snapped = pixel_snapped([*x, *y, *w, *h], transform);
+                    if *radius == 0.0 && corners.is_none() {
+                        let [sx, sy, sw, sh] = snapped;
+                        context.fill_rect(&PaintRect::new(
+                            sx as f64,
+                            sy as f64,
+                            (sx + sw) as f64,
+                            (sy + sh) as f64,
+                        ));
+                    } else {
+                        context.fill_path(
+                            &ClipSnapshot {
+                                bounds: snapped,
+                                radius: *radius,
+                                radii: *corners,
+                                transform: None,
+                            }
+                            .path(),
+                        );
+                    }
                     context.reset_paint_transform();
                 }
                 Paint::Rect {
@@ -420,15 +431,26 @@ impl DisplayList {
                     radius,
                 } => {
                     context.set_paint(AlphaColor::<Srgb>::from_rgba8(*r, *g, *b, *a));
-                    context.fill_path(
-                        &ClipSnapshot {
-                            bounds: pixel_snapped(*bounds, transform),
-                            radius: *radius,
-                            radii: *corners,
-                            transform: None,
-                        }
-                        .path(),
-                    );
+                    let snapped = pixel_snapped(*bounds, transform);
+                    if *radius == 0.0 && corners.is_none() {
+                        let [sx, sy, sw, sh] = snapped;
+                        context.fill_rect(&PaintRect::new(
+                            sx as f64,
+                            sy as f64,
+                            (sx + sw) as f64,
+                            (sy + sh) as f64,
+                        ));
+                    } else {
+                        context.fill_path(
+                            &ClipSnapshot {
+                                bounds: snapped,
+                                radius: *radius,
+                                radii: *corners,
+                                transform: None,
+                            }
+                            .path(),
+                        );
+                    }
                 }
                 Paint::Image {
                     src,

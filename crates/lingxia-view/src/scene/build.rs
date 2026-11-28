@@ -167,7 +167,7 @@ impl Renderer {
             .iter()
             .map(|record| {
                 record
-                    .string(field::TRANSFORM)
+                    .get(field::TRANSFORM)
                     .map(crate::scene::transform::StaticTransform::parse)
                     .transpose()
             })
@@ -175,7 +175,7 @@ impl Renderer {
         // A control repaints on press when it or a descendant has pressed paint (`group-active:`).
         let mut group_pressed = vec![false; records.len()];
         for (index, record) in records.iter().enumerate().rev() {
-            if (record.string(field::GROUP_PRESSED_STYLE).is_some() || group_pressed[index])
+            if (record.has_state(crate::protocol::state::GROUP_PRESSED) || group_pressed[index])
                 && let Some(parent) = record.parent
             {
                 group_pressed[parent] = true;
@@ -480,7 +480,7 @@ impl Renderer {
                 shadows: Some(Vec::new()),
                 ..Default::default()
             };
-            if let Some(source) = record.string(field::BOX_SHADOW) {
+            if let Some(source) = record.get(field::BOX_SHADOW) {
                 for shadow in crate::scene::shadow::BoxShadow::parse(source)?
                     .into_iter()
                     .rev()
@@ -562,10 +562,7 @@ impl Renderer {
                     )
                     && !clip_text
                     && record.string(field::BACKGROUND).is_some()
-                    && !record
-                        .fields
-                        .iter()
-                        .any(|(id, _)| *id == field::PRESSED_STYLE);
+                    && !record.has_state(crate::protocol::state::PRESSED);
                 if default_press
                     && record.number(field::ENABLED) != Some(0.0)
                     && pressed_identity.as_deref() == identities.get(index).map(String::as_str)
@@ -584,7 +581,7 @@ impl Renderer {
                     });
                 }
             }
-            if let Some(source) = record.string(field::BACKGROUND_GRADIENT)
+            if let Some(source) = record.get(field::BACKGROUND_GRADIENT)
                 && let Some(gradient) =
                     crate::scene::gradient::BackgroundGradient::parse_with(source, palette)?
             {
@@ -625,7 +622,7 @@ impl Renderer {
                 });
             }
             let ring = match record
-                .string(field::RING)
+                .get(field::RING)
                 .map(crate::scene::ring::Ring::parse)
                 .transpose()?
                 .flatten()
@@ -654,7 +651,7 @@ impl Renderer {
             });
             if record.tag == tag::VECTOR {
                 let vector = crate::scene::vector::Vector::parse_with(
-                    record.string(field::VECTOR_SOURCE).unwrap(),
+                    record.get(field::VECTOR_SOURCE).unwrap(),
                     palette,
                 )?;
                 let vector_bounds = [
@@ -1140,6 +1137,20 @@ impl Renderer {
                                     .max(0.0),
                             ],
                             text: texts[index].clone(),
+                            isolated_runs: paragraphs[index]
+                                .as_ref()
+                                .filter(|p| {
+                                    (styles[index].rtl || p.text.bytes().any(|b| b >= 0x80))
+                                        && p.runs.iter().any(|(r, _)| styles[*r].dir_auto)
+                                })
+                                .map(|p| {
+                                    p.runs
+                                        .iter()
+                                        .filter(|(r, _)| styles[*r].dir_auto)
+                                        .map(|(_, range)| range.clone())
+                                        .collect()
+                                })
+                                .unwrap_or_default(),
                         })
                     }),
             );
@@ -1294,12 +1305,7 @@ impl Renderer {
                     indicator = (track, radius);
                 }
                 // An authored `focus-visible:` style, on the control or a part, replaces the built-in ring.
-                if focused
-                    && !record
-                        .fields
-                        .iter()
-                        .any(|(id, _)| *id == field::FOCUS_VISIBLE_STYLE)
-                {
+                if focused && !record.has_state(crate::protocol::state::FOCUS_VISIBLE) {
                     // A focus ring 2 px outside the indicator, as the platform rings other controls.
                     let ([ix, iy, iw, ih], radius) = indicator;
                     commands.push(Paint::Border {
@@ -1348,7 +1354,7 @@ impl Renderer {
                     _ => crate::scene::image::Fit::Cover,
                 };
                 let position = record
-                    .string(field::IMAGE_POSITION)
+                    .get(field::IMAGE_POSITION)
                     .and_then(crate::protocol::image_position)
                     .unwrap_or([0.5, 0.5]);
                 // A small stand-in, scaled smooth, shows until the image covers it.
@@ -1380,7 +1386,7 @@ impl Renderer {
                 let authored = match record.string(field::VIDEO_SRC) {
                     Some(src) => Some(vec![(String::new(), src.to_owned())]),
                     None => record
-                        .string(field::VIDEO_SOURCES)
+                        .get(field::VIDEO_SOURCES)
                         .and_then(crate::scene::video::variants),
                 };
                 if let Some(authored) = authored {
@@ -1408,7 +1414,7 @@ impl Renderer {
                     _ => crate::scene::image::Fit::Cover,
                 };
                 let position = record
-                    .string(field::IMAGE_POSITION)
+                    .get(field::IMAGE_POSITION)
                     .and_then(crate::protocol::image_position)
                     .unwrap_or([0.5, 0.5]);
                 let radius = if content_clip.is_some() { 0.0 } else { radius };
@@ -1641,9 +1647,15 @@ impl Renderer {
                 matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION)
                     && !(record.tag == tag::CHECKBOX && button_hashes.contains_key(&index));
             nodes.push(NodeSnapshot {
-                drag: record.string(field::DRAG).and_then(|source| {
+                drag: record.get(field::DRAG).and_then(|source| {
                     drag_snapshot(source, record, [bounds[2], bounds[3]], directions[index])
                 }),
+                tab_index: record.number(field::TAB_INDEX).map(|n| n as i8),
+                focus_request: record
+                    .fields
+                    .iter()
+                    .find(|(id, _)| *id == field::FOCUS_REQUEST)
+                    .and_then(|(_, v)| v.as_u64()),
                 close_request: record.number(field::TOP_LAYER) == Some(1.0),
                 modal: record.number(field::MODAL) == Some(1.0),
                 drag_scrim: record.number(field::DRAG_SCRIM) == Some(1.0),
@@ -1780,33 +1792,21 @@ impl Renderer {
                 rtl: directions[index],
                 plot_local: None,
                 data: record
-                    .string(field::DATA_ATTRIBUTES)
-                    .and_then(|source| serde_json::from_str(source).ok())
+                    .get(field::DATA_ATTRIBUTES)
+                    .and_then(|source| serde_json::from_value(source.clone()).ok())
                     .map(std::sync::Arc::new),
                 clips_children: record.string(field::OVERFLOW) == Some("hidden"),
                 // Indicator controls paint their own press state instead of a box overlay.
                 pressed_style: group_pressed[index]
                     || indicator_control
                     || default_press
-                    || record
-                        .fields
-                        .iter()
-                        .any(|(id, _)| *id == field::PRESSED_STYLE),
-                hover_style: record
-                    .fields
-                    .iter()
-                    .any(|(id, _)| *id == field::HOVER_STYLE),
+                    || record.has_state(crate::protocol::state::PRESSED),
+                hover_style: record.has_state(crate::protocol::state::HOVER),
                 // A select repaints its `focus:` delta; indicator controls ring their indicator.
                 focus_style: (record.tag == tag::SELECT
-                    && record
-                        .fields
-                        .iter()
-                        .any(|(id, _)| *id == field::FOCUS_STYLE))
+                    && record.has_state(crate::protocol::state::FOCUS))
                     || indicator_control,
-                focus_visible_style: record
-                    .fields
-                    .iter()
-                    .any(|(id, _)| *id == field::FOCUS_VISIBLE_STYLE),
+                focus_visible_style: record.has_state(crate::protocol::state::FOCUS_VISIBLE),
                 order: 0,
                 radii: corners,
                 plot: plot_snapshot,
@@ -1842,8 +1842,9 @@ impl Renderer {
                 select: (record.tag == tag::SELECT).then(|| {
                     let value = record.string(field::INPUT_VALUE).unwrap_or("");
                     let options: Vec<SelectOption> = record
-                        .string(field::SELECT_OPTIONS)
-                        .and_then(|text| serde_json::from_str::<Vec<serde_json::Value>>(text).ok())
+                        .get(field::SELECT_OPTIONS)
+                        .and_then(serde_json::Value::as_array)
+                        .map(Vec::as_slice)
                         .unwrap_or_default()
                         .iter()
                         .map(|option| SelectOption {
@@ -1942,6 +1943,7 @@ impl Renderer {
                                 "text"
                             })
                             .into(),
+                        input_filter: record.string(field::INPUT_FILTER).map(str::to_owned),
                         auto_focus: record.number(field::AUTO_FOCUS) == Some(1.0),
                         submit_on_enter: record.number(field::SUBMIT_ON_ENTER) == Some(1.0),
                         enabled: record.number(field::ENABLED) != Some(0.0),
@@ -2059,6 +2061,11 @@ impl Renderer {
         }
         self.webviews.retain_live(&live_webviews);
         snap_points(records, &mut nodes);
+        // The first node of an identity owns it, as the lookups it replaced found.
+        let mut identity_index = std::collections::HashMap::with_capacity(nodes.len());
+        for (i, node) in nodes.iter().enumerate() {
+            identity_index.entry(node.identity.clone()).or_insert(i);
+        }
         Ok(RetainedLayout {
             top_layer: records
                 .iter()
@@ -2080,6 +2087,7 @@ impl Renderer {
             paint_styles,
             commands,
             nodes,
+            identity_index,
             ranges,
             order: crate::scene::retained::paint_order(
                 &parents,
@@ -2130,7 +2138,7 @@ impl Renderer {
                 .iter()
                 .map(|record| {
                     record
-                        .string(field::MASK_IMAGE)
+                        .get(field::MASK_IMAGE)
                         .map(|source| crate::scene::mask::parse(source).map(Arc::new))
                         .transpose()
                 })
@@ -2206,12 +2214,11 @@ fn snap_points(records: &[crate::protocol::Record], nodes: &mut [NodeSnapshot]) 
 
 /// A record's `drag` field, its `%` points resolved against its own size; RTL mirrors `x`.
 fn drag_snapshot(
-    source: &str,
+    value: &serde_json::Value,
     record: &crate::protocol::Record,
     [width, height]: [f32; 2],
     rtl: bool,
 ) -> Option<crate::scene::node::DragSnapshot> {
-    let value: serde_json::Value = serde_json::from_str(source).ok()?;
     let horizontal = value["axis"].as_str()? == "x";
     let extent = if horizontal { width } else { height };
     let mirror = if horizontal && rtl { -1.0 } else { 1.0 };
@@ -2229,7 +2236,7 @@ fn drag_snapshot(
         .collect::<Option<Vec<_>>>()?;
     let index = usize::try_from(value["index"].as_u64()?).ok()?;
     let (duration, bounce) = record
-        .string(field::TRANSITION)
+        .get(field::TRANSITION)
         .and_then(|source| crate::animation::transition::TransitionDef::decode(source).ok())
         .or_else(|| {
             crate::animation::transition::TransitionDef::decode_release(&value["release"]).ok()

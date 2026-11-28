@@ -2,7 +2,7 @@ import { window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { i18n } from '@kit.LocalizationKit';
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
 import {
   AbilityConstant,
   Want,
@@ -34,6 +34,7 @@ import {
   onMemoryPressure,
   onHostForegroundChanged,
   onHostLocaleChanged,
+  onHostRegionChanged,
   onApplinkReceived,
   onNotificationActivated,
   CurrentLxApp
@@ -83,6 +84,7 @@ export class Lingxia {
   /** True while the application is in the foreground (any ability). */
   public static inForeground: boolean = true;
   private static environmentCallback: EnvironmentCallback | null = null;
+  private static regionSubscriber: commonEventManager.CommonEventSubscriber | null = null;
   /** The app's colour mode: under a pin the configuration reports the pin, not the system. */
   private static hostColorMode: string = 'auto';
   private static applicationStateCallback: ApplicationStateChangeCallback | null = null;
@@ -212,6 +214,7 @@ export class Lingxia {
         webview.WebviewController.setWebDebuggingAccess(true);
       }
       Lingxia.observeHostAppearance(appContext);
+      Lingxia.observeHostRegion();
       Lingxia.observeHostForeground(appContext);
       Lingxia.flushPendingNotificationWant();
     } else {
@@ -268,6 +271,7 @@ export class Lingxia {
     const callback: EnvironmentCallback = {
       onConfigurationUpdated: (config: Configuration): void => {
         onHostLocaleChanged(Lingxia.getSystemLocale());
+        Lingxia.pushHostRegion();
         // Under a pin the configuration carries the pin; the system's own scheme is unknown.
         if (Lingxia.hostColorMode === 'auto') {
           onHostAppearanceChanged(config.colorMode === ConfigurationConstant.ColorMode.COLOR_MODE_DARK);
@@ -281,6 +285,48 @@ export class Lingxia {
     };
     Lingxia.environmentCallback = callback;
     appContext.on('environment', callback);
+  }
+
+  private static pushHostRegion(): void {
+    try {
+      const locale = Lingxia.getSystemLocale();
+      const timeZone = i18n.getTimeZone().getID();
+      const hourCycle = i18n.System.is24HourClock() ? 'h23' : 'h12';
+      const firstWeekday = i18n.getCalendar(locale).getFirstDayOfWeek();
+      onHostRegionChanged(timeZone, hourCycle, firstWeekday);
+    } catch (error) {
+      LxLog.w(TAG, `pushHostRegion failed: ${error}`);
+    }
+  }
+
+  private static observeHostRegion(): void {
+    Lingxia.pushHostRegion();
+    if (Lingxia.regionSubscriber !== null) {
+      return;
+    }
+    const subscribeInfo: commonEventManager.CommonEventSubscribeInfo = {
+      events: [
+        commonEventManager.Support.COMMON_EVENT_TIMEZONE_CHANGED,
+        commonEventManager.Support.COMMON_EVENT_TIME_CHANGED,
+        commonEventManager.Support.COMMON_EVENT_LOCALE_CHANGED,
+      ],
+    };
+    commonEventManager.createSubscriber(subscribeInfo, (err: BusinessError, subscriber: commonEventManager.CommonEventSubscriber) => {
+      if (err || !subscriber) {
+        LxLog.w(TAG, `observeHostRegion createSubscriber failed: ${err?.message ?? err}`);
+        return;
+      }
+      Lingxia.regionSubscriber = subscriber;
+      commonEventManager.subscribe(subscriber, (subErr: BusinessError, data: commonEventManager.CommonEventData) => {
+        if (subErr) {
+          return;
+        }
+        if (data?.event === commonEventManager.Support.COMMON_EVENT_LOCALE_CHANGED) {
+          onHostLocaleChanged(Lingxia.getSystemLocale());
+        }
+        Lingxia.pushHostRegion();
+      });
+    });
   }
 
   /**

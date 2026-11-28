@@ -138,7 +138,7 @@ impl Uncontrolled {
             let Some(unbound) = self.unbound.get(&id) else {
                 continue;
             };
-            record.fields.push((field, value.field()));
+            record.fields.set(field, value.field());
             // A select shows its chosen option's label in place of the placeholder.
             if let (Kind::Choice(options), ControlValue::Text(chosen)) = (&unbound.kind, value)
                 && let Some((_, label)) = options.iter().find(|(value, _)| value == chosen)
@@ -302,7 +302,7 @@ impl super::ViewSession {
             };
             shown
                 .fields
-                .push((field::DISPLAY_VALUE, serde_json::Value::from(text)));
+                .set(field::DISPLAY_VALUE, serde_json::Value::from(text));
         }
     }
 
@@ -328,8 +328,9 @@ impl super::ViewSession {
 /// A select's options as its record lists them.
 fn options(record: &Record) -> Vec<(String, String)> {
     record
-        .string(field::SELECT_OPTIONS)
-        .and_then(|text| serde_json::from_str::<Vec<serde_json::Value>>(text).ok())
+        .get(field::SELECT_OPTIONS)
+        .and_then(serde_json::Value::as_array)
+        .map(Vec::as_slice)
         .unwrap_or_default()
         .iter()
         .map(|option| {
@@ -488,7 +489,7 @@ mod tests {
     #[test]
     fn a_bound_slider_is_left_to_the_page() {
         let mut bound = slider(7, 1.0);
-        bound.fields.push((field::SLIDER_VALUE, json!(4)));
+        bound.fields.set(field::SLIDER_VALUE, json!(4));
         let records = page(vec![bound]);
         let mut state = Uncontrolled::default();
         state.reconcile(&records);
@@ -505,7 +506,7 @@ mod tests {
                 vec![
                     (
                         field::SELECT_OPTIONS,
-                        json!(r#"[{"value":"a","label":"Apple"},{"value":"b","label":"Banana"}]"#),
+                        json!([{"value": "a", "label": "Apple"}, {"value": "b", "label": "Banana"}]),
                     ),
                     (field::ON_SELECT, json!(handle)),
                 ],

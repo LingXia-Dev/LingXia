@@ -78,13 +78,17 @@ must preserve the banner line.
 
 ## Engines
 
-View isolates run on QuickJS on every platform, with candidate transactions
-and bounded jobs (preemption), linked beside the platform's Logic
+View isolates run on QuickJS on every platform, with the Cranelift baseline
+JIT where the target allows it, candidate transactions and bounded jobs
+(preemption), linked beside the platform's Logic
 engine (JavaScriptCore on Apple, JSVM on HarmonyOS) through rong's per-engine
 types. The Logic engine stays rong's primary:
 `lingxia` pins `primary-jscore` on Apple, so linking QuickJS cannot flip it.
 A page that needs bounded jobs (all compiled modules do) cannot load on an
 engine without them. The engine adapter's capability list is the only source of these flags.
+Neither Logic engine can stand in: JavaScriptCore needs private SPI to interrupt
+a running script and JSVM has no terminate API, so a runaway page could not be
+stopped. `engine/mod.rs` names the View engine in one place.
 
 ## Lifecycle and transactions
 

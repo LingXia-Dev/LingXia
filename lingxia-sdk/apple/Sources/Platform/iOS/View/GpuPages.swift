@@ -126,6 +126,8 @@ final class GpuPageView: UIView {
         center.addObserver(self, selector: #selector(windowFocusChanged(_:)), name: UIApplication.didBecomeActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(windowFocusChanged(_:)), name: UIApplication.willResignActiveNotification, object: nil)
         center.addObserver(self, selector: #selector(barChanged(_:)), name: GpuHostChrome.barChanged, object: nil)
+        center.addObserver(self, selector: #selector(regionChanged(_:)), name: .NSSystemTimeZoneDidChange, object: nil)
+        center.addObserver(self, selector: #selector(regionChanged(_:)), name: NSLocale.currentLocaleDidChangeNotification, object: nil)
         webHandoff.addTarget(self, action: #selector(webHandedOff(_:)))
         webHandoff.delegate = webHandoffRule
         webHandoffRule.page = self
@@ -239,6 +241,13 @@ final class GpuPageView: UIView {
     }
 
     @objc private func resume() {
+        report()
+    }
+
+    @objc private func regionChanged(_ note: Notification) {
+        if note.name == .NSSystemTimeZoneDidChange {
+            NSTimeZone.resetSystemTimeZone()
+        }
         report()
     }
 
@@ -621,7 +630,8 @@ final class GpuPageView: UIView {
             UIAccessibility.isDarkerSystemColorsEnabled,
             Self.textScale(),
             GpuPageView.hourCycle(),
-            UInt8(Calendar.current.firstWeekday)
+            UInt8(Calendar.current.firstWeekday),
+            TimeZone.autoupdatingCurrent.identifier
         )
         metalView.layer.contentsScale = scale
         if !attached, UIApplication.shared.applicationState != .background {

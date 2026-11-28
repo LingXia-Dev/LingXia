@@ -11,6 +11,7 @@ pub struct ImageRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImageSource {
     pub source: String,
     #[serde(default)]
@@ -31,6 +32,10 @@ pub struct ImageRequests {
 }
 
 impl ImageRequests {
+    pub fn is_empty(&self) -> bool {
+        self.wanted.is_empty() && self.inflight.is_empty()
+    }
+
     pub fn update(&mut self, sources: &[String]) -> Result<(), String> {
         self.update_resources(
             &sources

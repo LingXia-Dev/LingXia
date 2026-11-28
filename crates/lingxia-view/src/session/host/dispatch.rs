@@ -926,7 +926,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 let needs_view = result.as_ref().map_or(true, |reply| {
                     serde_json::from_str::<serde_json::Value>(reply)
                         .ok()
-                        .and_then(|reply| reply.get("needs_view_render").and_then(|v| v.as_bool()))
+                        .and_then(|reply| reply.get("needsViewRender").and_then(|v| v.as_bool()))
                         .unwrap_or(false)
                 });
                 let update = if edit && needs_view {

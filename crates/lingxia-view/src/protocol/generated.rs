@@ -1,7 +1,7 @@
 // Generated from contracts/view/schema.json; do not edit.
-//! Wire ids are append-only; native validation stays independent of the JS runtime.
+//! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
-pub const UI_ABI: u32 = 1;
+pub const UI_ABI: u32 = 2;
 
 /// Wire tag ids.
 pub mod tag {
@@ -133,201 +133,230 @@ pub mod field {
     pub const BACKDROP_BLUR: usize = 95;
     pub const BACKDROP_SATURATION: usize = 96;
     pub const PLACEHOLDER_COLOR: usize = 97;
-    pub const FOCUS_STYLE: usize = 98;
-    pub const FLEX_BASIS: usize = 99;
-    pub const SCROLL_AXIS: usize = 100;
-    pub const ANIMATION: usize = 101;
-    pub const LIST_ITEM_KEYS: usize = 102;
-    pub const FLEX_DIRECTION: usize = 103;
-    pub const DISPLAY: usize = 104;
-    pub const IMAGE_ALT: usize = 105;
-    pub const IMAGE_RETRY_KEY: usize = 106;
-    pub const ON_IMAGE_LOAD: usize = 107;
-    pub const ON_IMAGE_ERROR: usize = 108;
-    pub const MARGIN_TOP: usize = 109;
-    pub const MARGIN_RIGHT: usize = 110;
-    pub const MARGIN_BOTTOM: usize = 111;
-    pub const MARGIN_LEFT: usize = 112;
-    pub const POSITION: usize = 113;
-    pub const INSET_TOP: usize = 114;
-    pub const INSET_RIGHT: usize = 115;
-    pub const INSET_BOTTOM: usize = 116;
-    pub const INSET_LEFT: usize = 117;
-    pub const Z_INDEX: usize = 118;
-    pub const OVERFLOW: usize = 119;
-    pub const ROW_GAP: usize = 120;
-    pub const COLUMN_GAP: usize = 121;
-    pub const TEXT_TRANSFORM: usize = 122;
-    pub const WHITE_SPACE: usize = 123;
-    pub const TEXT_OVERFLOW: usize = 124;
-    pub const PRESSED_STYLE: usize = 125;
-    pub const HOVER_STYLE: usize = 126;
-    pub const WIDTH_KEYWORD: usize = 127;
-    pub const HEIGHT_KEYWORD: usize = 128;
-    pub const BORDER_STYLE: usize = 129;
-    pub const TRANSFORM: usize = 130;
-    pub const FONT_VARIANT_NUMERIC: usize = 131;
-    pub const OVERSCROLL: usize = 132;
-    pub const ASPECT_RATIO: usize = 133;
-    pub const MAX_WIDTH_CH: usize = 134;
-    pub const GRID_TEMPLATE_COLUMNS: usize = 135;
-    pub const GRID_TEMPLATE_ROWS: usize = 136;
-    pub const GRID_AUTO_COLUMNS: usize = 137;
-    pub const GRID_AUTO_ROWS: usize = 138;
-    pub const GRID_AUTO_FLOW: usize = 139;
-    pub const GRID_COLUMN: usize = 140;
-    pub const GRID_ROW: usize = 141;
-    pub const JUSTIFY_ITEMS: usize = 142;
-    pub const JUSTIFY_SELF: usize = 143;
-    pub const ALIGN_CONTENT: usize = 144;
-    pub const ORDER: usize = 145;
-    pub const DIRECTION: usize = 146;
-    pub const MARGIN_INLINE_START: usize = 147;
-    pub const MARGIN_INLINE_END: usize = 148;
-    pub const PADDING_INLINE_START: usize = 149;
-    pub const PADDING_INLINE_END: usize = 150;
-    pub const INSET_INLINE_START: usize = 151;
-    pub const INSET_INLINE_END: usize = 152;
-    pub const BORDER_INLINE_START_WIDTH: usize = 153;
-    pub const BORDER_INLINE_END_WIDTH: usize = 154;
-    pub const RADIUS_START_START: usize = 155;
-    pub const RADIUS_START_END: usize = 156;
-    pub const RADIUS_END_START: usize = 157;
-    pub const RADIUS_END_END: usize = 158;
-    pub const ROLE: usize = 159;
-    pub const HEADING_LEVEL: usize = 160;
-    pub const ACCESSIBILITY_HIDDEN: usize = 161;
-    pub const ACCESSIBILITY_LIVE_REGION: usize = 162;
-    pub const MAX_LENGTH: usize = 163;
-    pub const AUTO_COMPLETE: usize = 164;
-    pub const ENTER_KEY_HINT: usize = 165;
-    pub const AUTO_CAPITALIZE: usize = 166;
-    pub const SPELL_CHECK: usize = 167;
-    pub const INPUT_MIN: usize = 168;
-    pub const INPUT_MAX: usize = 169;
-    pub const INPUT_STEP: usize = 170;
-    pub const TRANSITION: usize = 171;
-    pub const USER_SELECT: usize = 172;
-    pub const FOCUS_REQUEST: usize = 173;
-    pub const STATE_PRESSED: usize = 174;
-    pub const STATE_SELECTED: usize = 175;
-    pub const STATE_EXPANDED: usize = 176;
-    pub const STATE_BUSY: usize = 177;
-    pub const SELECT_OPTIONS: usize = 178;
-    pub const ON_SELECT: usize = 179;
-    pub const ROWS: usize = 180;
-    pub const MAX_ROWS: usize = 181;
-    pub const IMAGE_PLACEHOLDER: usize = 182;
-    pub const IMAGE_POSITION: usize = 183;
-    pub const CHILD_SLOT: usize = 184;
-    pub const STARTING_STYLE: usize = 185;
-    pub const EXIT_STYLE: usize = 186;
-    pub const FOCUS_WITHIN_STYLE: usize = 187;
-    pub const DATA_ATTRIBUTES: usize = 188;
-    pub const BACKGROUND_CLIP: usize = 189;
-    pub const MASK_IMAGE: usize = 190;
-    pub const FILTER_BLUR: usize = 191;
-    pub const GROUP_PRESSED_STYLE: usize = 192;
-    pub const ANCHOR_TO: usize = 193;
-    pub const SCROLL_SNAP: usize = 194;
-    pub const SNAP_ALIGN: usize = 195;
-    pub const TOP_LAYER: usize = 196;
-    pub const ANCHOR_AREA: usize = 197;
-    pub const ANCHOR_NAME: usize = 198;
-    pub const DRAG: usize = 199;
-    pub const ON_DRAG_EVENT: usize = 200;
-    pub const DRAG_SCRIM: usize = 201;
-    pub const ELEMENT_ID: usize = 202;
-    pub const ARIA_ACTIONS: usize = 203;
-    pub const SNAP_STOP: usize = 204;
-    pub const SNAP_INDEX: usize = 205;
-    pub const ON_SNAP_CHANGE: usize = 206;
-    pub const VIDEO_SRC: usize = 207;
-    pub const VIDEO_PLAYER: usize = 208;
-    pub const VIDEO_POSTER: usize = 209;
-    pub const VIDEO_PAUSED: usize = 210;
-    pub const VIDEO_MUTED: usize = 211;
-    pub const VIDEO_LOOP: usize = 212;
-    pub const VIDEO_RATE: usize = 213;
-    pub const VIDEO_VOLUME: usize = 214;
-    pub const ON_VIDEO_EVENT: usize = 215;
-    pub const VIDEO_SOURCES: usize = 216;
-    pub const ARIA_VALUE_NOW: usize = 217;
-    pub const ARIA_VALUE_MIN: usize = 218;
-    pub const ARIA_VALUE_MAX: usize = 219;
-    pub const ARIA_VALUE_TEXT: usize = 220;
-    pub const STATE_INVALID: usize = 221;
-    pub const STATE_REQUIRED: usize = 222;
-    pub const ARIA_DESCRIBED_BY: usize = 223;
-    pub const STATE_CHECKED: usize = 224;
-    pub const FOCUS_VISIBLE_STYLE: usize = 225;
-    pub const TRACK_STYLE: usize = 226;
-    pub const RANGE_STYLE: usize = 227;
-    pub const SECONDARY_STYLE: usize = 228;
-    pub const THUMB_STYLE: usize = 229;
-    pub const SLIDER_SECONDARY: usize = 230;
-    pub const INTEREST_FOR: usize = 231;
-    pub const ON_POINTER_ENTER: usize = 232;
-    pub const ON_POINTER_LEAVE: usize = 233;
-    pub const RING: usize = 234;
-    pub const HINT: usize = 235;
-    pub const ON_SLIDER_PRESS: usize = 236;
-    pub const CLOSE_AFTER: usize = 237;
-    pub const TOUCH_TARGET: usize = 238;
-    pub const MIN_WIDTH_CH: usize = 239;
-    pub const WIDTH_CH: usize = 240;
-    pub const DISPLAY_VALUE: usize = 241;
-    pub const SIZE_TEXT: usize = 242;
-    pub const ALIGN_SAFE: usize = 243;
-    pub const ON_LAYOUT: usize = 244;
-    pub const ON_POINTER: usize = 245;
-    pub const POINTER_AXIS: usize = 246;
-    pub const ON_FOCUS: usize = 247;
-    pub const ON_BLUR: usize = 248;
-    pub const READ_ONLY: usize = 249;
-    pub const KEY_MAP: usize = 250;
-    pub const ON_KEY_DOWN: usize = 251;
-    pub const ARIA_ACTIVE_DESCENDANT: usize = 252;
-    pub const MIXED: usize = 253;
-    pub const ON_CONTEXT_MENU: usize = 254;
-    pub const ON_PAGE: usize = 255;
-    pub const TEXT_DECORATION_STYLE: usize = 256;
-    pub const TEXT_DECORATION_COLOR: usize = 257;
-    pub const SLIDER_OTHER: usize = 258;
-    pub const SLIDER_THUMB: usize = 259;
-    pub const WEB_SRC: usize = 260;
-    pub const WEB_SESSION: usize = 261;
-    pub const ON_WEB_EVENT: usize = 262;
-    pub const WEB_HANDLES_DRAGS: usize = 263;
-    pub const ON_SCROLL_EDGE: usize = 264;
-    pub const ARIA_CONTROLS: usize = 265;
-    pub const ARIA_AUTOCOMPLETE: usize = 266;
-    pub const SCALE_REFS: usize = 267;
-    pub const MIN_WIDTH_KEYWORD: usize = 268;
-    pub const MIN_HEIGHT_KEYWORD: usize = 269;
-    pub const MAX_WIDTH_KEYWORD: usize = 270;
-    pub const MAX_HEIGHT_KEYWORD: usize = 271;
-    pub const DEFAULT_VALUE: usize = 272;
-    pub const CHECKED_STYLE: usize = 273;
-    pub const HAS_CHECKED_STYLE: usize = 274;
-    pub const MODAL: usize = 275;
-    pub const SIDE_TOP_STYLE: usize = 276;
-    pub const SIDE_BOTTOM_STYLE: usize = 277;
-    pub const SIDE_START_STYLE: usize = 278;
-    pub const SIDE_END_STYLE: usize = 279;
-    pub const BLEED: usize = 280;
-    pub const PAGE_TITLE: usize = 281;
-    pub const PICKER_REQUEST: usize = 282;
-    pub const ARIA_LEVEL: usize = 283;
-    pub const ARIA_CURRENT: usize = 284;
-    pub const KEEPS_FOCUS: usize = 285;
-    pub const SELECTION_REQUEST: usize = 286;
-    pub const ON_SELECTION_CHANGE: usize = 287;
-    pub const ON_VISIBLE_CHANGE: usize = 288;
-    pub const ON_PASTE: usize = 289;
+    pub const FLEX_BASIS: usize = 98;
+    pub const SCROLL_AXIS: usize = 99;
+    pub const ANIMATION: usize = 100;
+    pub const LIST_ITEM_KEYS: usize = 101;
+    pub const FLEX_DIRECTION: usize = 102;
+    pub const DISPLAY: usize = 103;
+    pub const IMAGE_ALT: usize = 104;
+    pub const IMAGE_RETRY_KEY: usize = 105;
+    pub const ON_IMAGE_LOAD: usize = 106;
+    pub const ON_IMAGE_ERROR: usize = 107;
+    pub const MARGIN_TOP: usize = 108;
+    pub const MARGIN_RIGHT: usize = 109;
+    pub const MARGIN_BOTTOM: usize = 110;
+    pub const MARGIN_LEFT: usize = 111;
+    pub const POSITION: usize = 112;
+    pub const INSET_TOP: usize = 113;
+    pub const INSET_RIGHT: usize = 114;
+    pub const INSET_BOTTOM: usize = 115;
+    pub const INSET_LEFT: usize = 116;
+    pub const Z_INDEX: usize = 117;
+    pub const OVERFLOW: usize = 118;
+    pub const ROW_GAP: usize = 119;
+    pub const COLUMN_GAP: usize = 120;
+    pub const TEXT_TRANSFORM: usize = 121;
+    pub const WHITE_SPACE: usize = 122;
+    pub const TEXT_OVERFLOW: usize = 123;
+    pub const WIDTH_KEYWORD: usize = 124;
+    pub const HEIGHT_KEYWORD: usize = 125;
+    pub const BORDER_STYLE: usize = 126;
+    pub const TRANSFORM: usize = 127;
+    pub const FONT_VARIANT_NUMERIC: usize = 128;
+    pub const OVERSCROLL: usize = 129;
+    pub const ASPECT_RATIO: usize = 130;
+    pub const MAX_WIDTH_CH: usize = 131;
+    pub const GRID_TEMPLATE_COLUMNS: usize = 132;
+    pub const GRID_TEMPLATE_ROWS: usize = 133;
+    pub const GRID_AUTO_COLUMNS: usize = 134;
+    pub const GRID_AUTO_ROWS: usize = 135;
+    pub const GRID_AUTO_FLOW: usize = 136;
+    pub const GRID_COLUMN: usize = 137;
+    pub const GRID_ROW: usize = 138;
+    pub const JUSTIFY_ITEMS: usize = 139;
+    pub const JUSTIFY_SELF: usize = 140;
+    pub const ALIGN_CONTENT: usize = 141;
+    pub const ORDER: usize = 142;
+    pub const DIRECTION: usize = 143;
+    pub const MARGIN_INLINE_START: usize = 144;
+    pub const MARGIN_INLINE_END: usize = 145;
+    pub const PADDING_INLINE_START: usize = 146;
+    pub const PADDING_INLINE_END: usize = 147;
+    pub const INSET_INLINE_START: usize = 148;
+    pub const INSET_INLINE_END: usize = 149;
+    pub const BORDER_INLINE_START_WIDTH: usize = 150;
+    pub const BORDER_INLINE_END_WIDTH: usize = 151;
+    pub const RADIUS_START_START: usize = 152;
+    pub const RADIUS_START_END: usize = 153;
+    pub const RADIUS_END_START: usize = 154;
+    pub const RADIUS_END_END: usize = 155;
+    pub const ROLE: usize = 156;
+    pub const HEADING_LEVEL: usize = 157;
+    pub const ACCESSIBILITY_HIDDEN: usize = 158;
+    pub const ACCESSIBILITY_LIVE_REGION: usize = 159;
+    pub const MAX_LENGTH: usize = 160;
+    pub const AUTO_COMPLETE: usize = 161;
+    pub const ENTER_KEY_HINT: usize = 162;
+    pub const AUTO_CAPITALIZE: usize = 163;
+    pub const SPELL_CHECK: usize = 164;
+    pub const INPUT_MIN: usize = 165;
+    pub const INPUT_MAX: usize = 166;
+    pub const INPUT_STEP: usize = 167;
+    pub const TRANSITION: usize = 168;
+    pub const USER_SELECT: usize = 169;
+    pub const FOCUS_REQUEST: usize = 170;
+    pub const STATE_PRESSED: usize = 171;
+    pub const STATE_SELECTED: usize = 172;
+    pub const STATE_EXPANDED: usize = 173;
+    pub const STATE_BUSY: usize = 174;
+    pub const SELECT_OPTIONS: usize = 175;
+    pub const ON_SELECT: usize = 176;
+    pub const ROWS: usize = 177;
+    pub const MAX_ROWS: usize = 178;
+    pub const IMAGE_PLACEHOLDER: usize = 179;
+    pub const IMAGE_POSITION: usize = 180;
+    pub const CHILD_SLOT: usize = 181;
+    pub const DATA_ATTRIBUTES: usize = 182;
+    pub const BACKGROUND_CLIP: usize = 183;
+    pub const MASK_IMAGE: usize = 184;
+    pub const FILTER_BLUR: usize = 185;
+    pub const ANCHOR_TO: usize = 186;
+    pub const SCROLL_SNAP: usize = 187;
+    pub const SNAP_ALIGN: usize = 188;
+    pub const TOP_LAYER: usize = 189;
+    pub const ANCHOR_AREA: usize = 190;
+    pub const ANCHOR_NAME: usize = 191;
+    pub const DRAG: usize = 192;
+    pub const ON_DRAG_EVENT: usize = 193;
+    pub const DRAG_SCRIM: usize = 194;
+    pub const ELEMENT_ID: usize = 195;
+    pub const ARIA_ACTIONS: usize = 196;
+    pub const SNAP_STOP: usize = 197;
+    pub const SNAP_INDEX: usize = 198;
+    pub const ON_SNAP_CHANGE: usize = 199;
+    pub const VIDEO_SRC: usize = 200;
+    pub const VIDEO_PLAYER: usize = 201;
+    pub const VIDEO_POSTER: usize = 202;
+    pub const VIDEO_PAUSED: usize = 203;
+    pub const VIDEO_MUTED: usize = 204;
+    pub const VIDEO_LOOP: usize = 205;
+    pub const VIDEO_RATE: usize = 206;
+    pub const VIDEO_VOLUME: usize = 207;
+    pub const ON_VIDEO_EVENT: usize = 208;
+    pub const VIDEO_SOURCES: usize = 209;
+    pub const ARIA_VALUE_NOW: usize = 210;
+    pub const ARIA_VALUE_MIN: usize = 211;
+    pub const ARIA_VALUE_MAX: usize = 212;
+    pub const ARIA_VALUE_TEXT: usize = 213;
+    pub const STATE_INVALID: usize = 214;
+    pub const STATE_REQUIRED: usize = 215;
+    pub const ARIA_DESCRIBED_BY: usize = 216;
+    pub const STATE_CHECKED: usize = 217;
+    pub const TRACK_STYLE: usize = 218;
+    pub const RANGE_STYLE: usize = 219;
+    pub const SECONDARY_STYLE: usize = 220;
+    pub const THUMB_STYLE: usize = 221;
+    pub const SLIDER_SECONDARY: usize = 222;
+    pub const INTEREST_FOR: usize = 223;
+    pub const ON_POINTER_ENTER: usize = 224;
+    pub const ON_POINTER_LEAVE: usize = 225;
+    pub const RING: usize = 226;
+    pub const HINT: usize = 227;
+    pub const ON_SLIDER_PRESS: usize = 228;
+    pub const CLOSE_AFTER: usize = 229;
+    pub const TOUCH_TARGET: usize = 230;
+    pub const MIN_WIDTH_CH: usize = 231;
+    pub const WIDTH_CH: usize = 232;
+    pub const DISPLAY_VALUE: usize = 233;
+    pub const SIZE_TEXT: usize = 234;
+    pub const ALIGN_SAFE: usize = 235;
+    pub const ON_LAYOUT: usize = 236;
+    pub const ON_POINTER: usize = 237;
+    pub const POINTER_AXIS: usize = 238;
+    pub const ON_FOCUS: usize = 239;
+    pub const ON_BLUR: usize = 240;
+    pub const READ_ONLY: usize = 241;
+    pub const KEY_MAP: usize = 242;
+    pub const ON_KEY_DOWN: usize = 243;
+    pub const ARIA_ACTIVE_DESCENDANT: usize = 244;
+    pub const MIXED: usize = 245;
+    pub const ON_CONTEXT_MENU: usize = 246;
+    pub const ON_PAGE: usize = 247;
+    pub const TEXT_DECORATION_STYLE: usize = 248;
+    pub const TEXT_DECORATION_COLOR: usize = 249;
+    pub const SLIDER_OTHER: usize = 250;
+    pub const SLIDER_THUMB: usize = 251;
+    pub const WEB_SRC: usize = 252;
+    pub const WEB_SESSION: usize = 253;
+    pub const ON_WEB_EVENT: usize = 254;
+    pub const WEB_HANDLES_DRAGS: usize = 255;
+    pub const ON_SCROLL_EDGE: usize = 256;
+    pub const ARIA_CONTROLS: usize = 257;
+    pub const ARIA_AUTOCOMPLETE: usize = 258;
+    pub const SCALE_REFS: usize = 259;
+    pub const MIN_WIDTH_KEYWORD: usize = 260;
+    pub const MIN_HEIGHT_KEYWORD: usize = 261;
+    pub const MAX_WIDTH_KEYWORD: usize = 262;
+    pub const MAX_HEIGHT_KEYWORD: usize = 263;
+    pub const DEFAULT_VALUE: usize = 264;
+    pub const MODAL: usize = 265;
+    pub const BLEED: usize = 266;
+    pub const PAGE_TITLE: usize = 267;
+    pub const PICKER_REQUEST: usize = 268;
+    pub const ARIA_LEVEL: usize = 269;
+    pub const ARIA_CURRENT: usize = 270;
+    pub const KEEPS_FOCUS: usize = 271;
+    pub const SELECTION_REQUEST: usize = 272;
+    pub const ON_SELECTION_CHANGE: usize = 273;
+    pub const ON_VISIBLE_CHANGE: usize = 274;
+    pub const ON_PASTE: usize = 275;
+    pub const INPUT_FILTER: usize = 276;
+    pub const TEXT_SCALE_MAX: usize = 277;
+    pub const TAB_INDEX: usize = 278;
+    pub const STATE_STYLES: usize = 279;
+}
+
+/// Wire state-style ids (carried inside `field::STATE_STYLES`).
+pub mod state {
+    pub const FOCUS: usize = 0;
+    pub const FOCUS_VISIBLE: usize = 1;
+    pub const PRESSED: usize = 2;
+    pub const HOVER: usize = 3;
+    pub const STARTING: usize = 4;
+    pub const EXIT: usize = 5;
+    pub const FOCUS_WITHIN: usize = 6;
+    pub const GROUP_PRESSED: usize = 7;
+    pub const CHECKED: usize = 8;
+    pub const HAS_CHECKED: usize = 9;
+    pub const SIDE_TOP: usize = 10;
+    pub const SIDE_BOTTOM: usize = 11;
+    pub const SIDE_START: usize = 12;
+    pub const SIDE_END: usize = 13;
+    pub const COUNT: usize = 14;
 }
 
 pub const TAGS: &[&str] = &["column", "reserved-1", "text", "button", "reserved-4", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "link-box", "reserved-17", "plot", "vector", "page", "span", "link", "select", "video", "webview"];
+
+pub const STATES: &[&str] = &["focus", "focusVisible", "pressed", "hover", "starting", "exit", "focusWithin", "groupPressed", "checked", "hasChecked", "sideTop", "sideBottom", "sideStart", "sideEnd"];
+
+/// The tags each state style applies to (`None`: every tag), indexed by state id.
+pub const STATE_ADMISSION: &[Option<&'static [usize]>] = &[
+    Some(&[tag::INPUT, tag::TEXTAREA, tag::SEARCH, tag::SELECT]),
+    Some(&[tag::COLUMN, tag::TEXT, tag::BUTTON, tag::LINK, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::RADIO, tag::SEARCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX]),
+    Some(&[tag::BUTTON, tag::CHECKBOX, tag::SWITCH, tag::RADIO, tag::LINK, tag::SLIDER, tag::LINK_BOX]),
+    None,
+    None,
+    None,
+    None,
+    None,
+    Some(&[tag::CHECKBOX, tag::SWITCH, tag::RADIO_OPTION]),
+    None,
+    None,
+    None,
+    None,
+    None,
+];
 
 /// Wire name and value kind, indexed by field id.
 pub const FIELDS: &[(&str, &str)] = &[
@@ -429,7 +458,6 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("backdropBlur", "number"),
     ("backdropSaturation", "number"),
     ("placeholderColor", "string"),
-    ("focusStyle", "focus-style"),
     ("flexBasis", "flex-basis"),
     ("scrollAxis", "scroll-axis"),
     ("animation", "animation"),
@@ -456,8 +484,6 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("textTransform", "text-transform"),
     ("whiteSpace", "white-space"),
     ("textOverflow", "text-overflow"),
-    ("pressedStyle", "state-style"),
-    ("hoverStyle", "state-style"),
     ("widthKeyword", "sizing-keyword"),
     ("heightKeyword", "sizing-keyword"),
     ("borderStyle", "border-style"),
@@ -516,14 +542,10 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("placeholderSrc", "image-src"),
     ("objectPosition", "image-position"),
     ("slot", "child-slot"),
-    ("startingStyle", "state-style"),
-    ("exitStyle", "state-style"),
-    ("focusWithinStyle", "state-style"),
     ("dataAttributes", "string"),
     ("backgroundClip", "background-clip"),
     ("maskImage", "string"),
     ("filterBlur", "number"),
-    ("groupPressedStyle", "state-style"),
     ("anchorTo", "anchor"),
     ("scrollSnap", "scroll-snap"),
     ("snapAlign", "snap-align"),
@@ -556,7 +578,6 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("stateRequired", "semantic-state"),
     ("ariaDescribedBy", "element-ids"),
     ("stateChecked", "semantic-state"),
-    ("focusVisibleStyle", "state-style"),
     ("trackStyle", "part-style"),
     ("rangeStyle", "part-style"),
     ("secondaryStyle", "part-style"),
@@ -604,13 +625,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("maxWidthKeyword", "sizing-keyword"),
     ("maxHeightKeyword", "sizing-keyword"),
     ("defaultValue", "default-value"),
-    ("checkedStyle", "state-style"),
-    ("hasCheckedStyle", "state-style"),
     ("modal", "flag"),
-    ("sideTopStyle", "state-style"),
-    ("sideBottomStyle", "state-style"),
-    ("sideStartStyle", "state-style"),
-    ("sideEndStyle", "state-style"),
     ("bleed", "bleed"),
     ("title", "string"),
     ("pickerRequest", "picker-request"),
@@ -621,6 +636,10 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("onSelectionChange", "handle"),
     ("onVisibleChange", "handle"),
     ("onPaste", "handle"),
+    ("inputFilter", "input-filter"),
+    ("textScaleMax", "number"),
+    ("tabIndex", "tab-index"),
+    ("stateStyles", "state-styles"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -659,6 +678,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
         "anchor-area" => Some(&["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"]),
         "live-region" => Some(&["off", "polite", "assertive"]),
         "input-keyboard" => Some(&["text", "number", "email", "phone", "search", "date", "time", "decimal"]),
+        "input-filter" => Some(&["number"]),
         "auto-complete-mode" => Some(&["none", "list"]),
         "auto-complete" => Some(&["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"]),
         "enter-key-hint" => Some(&["enter", "done", "go", "next", "previous", "search", "send"]),
@@ -738,6 +758,7 @@ pub const ENVIRONMENT_KEYS: &[(&str, &str)] = &[
     ("highContrast", "device"),
     ("animatorDurationScale", "device"),
     ("hourCycle", "device"),
+    ("timeZone", "device"),
     ("firstWeekday", "device"),
     ("direction", "session"),
     ("canDock", "push"),
@@ -764,6 +785,7 @@ pub fn check_environment(value: &serde_json::Value) -> bool {
         && (value.get("highContrast").is_none() || value["highContrast"].is_boolean())
         && (value.get("animatorDurationScale").is_none() || value["animatorDurationScale"].as_f64().is_some_and(|n| n.is_finite() && (0.0..=10.0).contains(&n)))
         && (value.get("hourCycle").is_none() || matches!(value["hourCycle"].as_str(), Some("h12") | Some("h23")))
+        && (value.get("timeZone").is_none() || value["timeZone"].as_str().is_some_and(|s| !s.is_empty() && s.len() <= 128))
         && (value.get("firstWeekday").is_none() || value["firstWeekday"].as_f64().is_some_and(|n| n.is_finite() && (1.0..=7.0).contains(&n)))
         && value["canDock"].is_boolean()
         && (value.get("renderer").is_none() || (matches!(value["renderer"]["fallback"].as_str(), None | Some("driver")) && value["renderer"].as_object().is_some_and(|r| r.len() == 1)))
@@ -812,6 +834,9 @@ pub mod env {
         /// 12- or 24-hour clock: the user's system setting, else the custom of the system language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub hour_cycle: Option<HourCycle>,
+        /// The device's time zone, an IANA name such as `Europe/Berlin` (`UTC` until the host reports one); pass it as `timeZone` to `dateParts` and `fromDateParts`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub time_zone: Option<String>,
         /// The first day of the week, a `Weekday` (1 = Monday … 7 = Sunday): the user's system setting, else the custom of the system language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub first_weekday: Option<u8>,
@@ -1310,7 +1335,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA, tag::SEARCH, tag::SELECT]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::SCROLL]), parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1336,8 +1360,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::BUTTON, tag::CHECKBOX, tag::SWITCH, tag::RADIO, tag::LINK, tag::SLIDER, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1385,7 +1407,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::INPUT]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA, tag::SEARCH]), parent: None },
+    FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1396,10 +1418,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::TEXTAREA]), parent: None },
     FieldAdmission { tags: Some(&[tag::IMAGE]), parent: None },
     FieldAdmission { tags: Some(&[tag::IMAGE, tag::VIDEO]), parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1437,7 +1455,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::COLUMN, tag::TEXT, tag::BUTTON, tag::LINK, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::RADIO, tag::SEARCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::PAGE, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::BUTTON, tag::CHECKBOX, tag::SWITCH, tag::RADIO, tag::SLIDER, tag::LINK, tag::SELECT, tag::INPUT, tag::TEXTAREA, tag::SEARCH, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1485,13 +1502,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::SELECT]), parent: None },
-    FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::SWITCH, tag::RADIO_OPTION]), parent: None },
-    FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::COLUMN, tag::SCROLL, tag::LIST, tag::IMAGE, tag::VIDEO, tag::WEBVIEW, tag::VECTOR]), parent: Some(tag::PAGE) },
     FieldAdmission { tags: Some(&[tag::PAGE]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT]), parent: None },
@@ -1502,4 +1513,8 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA, tag::SEARCH]), parent: None },
     FieldAdmission { tags: Some(&[tag::SCROLL, tag::LIST]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA, tag::SEARCH]), parent: None },
+    FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA, tag::SEARCH]), parent: None },
+    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: None, parent: None },
 ];

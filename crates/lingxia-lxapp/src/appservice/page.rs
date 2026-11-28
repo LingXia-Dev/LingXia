@@ -1949,6 +1949,7 @@ impl PageSvc {
         // before its bridge existed; hand it the current one.
         self.page.push_display_language();
         self.page.push_dev_problems();
+        self.page.push_device_region();
         if self.page.holds_first_state() {
             warn!("devHoldFirstState: holding this page's first state")
                 .with_appid(self.page.appid());

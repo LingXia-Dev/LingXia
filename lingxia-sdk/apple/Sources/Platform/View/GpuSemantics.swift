@@ -66,12 +66,12 @@ public enum GpuSemantics {
 
     /// A JSON key of a semantic node.
     public enum Key: String, Sendable, CaseIterable {
-        case headingLevel = "heading_level"
+        case headingLevel
         case level
         case current
-        case liveRegion = "live_region"
+        case liveRegion
         case position
-        case textSelection = "text_selection"
+        case textSelection
         case selectable
         case pressed
         case selected

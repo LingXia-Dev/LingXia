@@ -55,6 +55,7 @@ pub enum Edit {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub text: String,
     pub selection: [u32; 2],
@@ -186,6 +187,20 @@ impl Editor {
         if edits.len() > MAX_BATCH_EDITS {
             return Err(Error::TooManyEdits);
         }
+        // Fast path: per-frame controlled value sync that matches the current value without
+        // pending echoes is a no-op; avoid cloning the entire Editor and Parley layout.
+        if let [Edit::Value(value)] = edits
+            && *value == self.controlled
+            && (self.focused || self.visual.raw_text() == value.as_str())
+            && (!self.focused || self.visual.raw_text() == self.published.as_str())
+            && !self.unechoed.iter().any(|sent| sent == value)
+            && self.visual.raw_compose() == &self.composition
+        {
+            return Ok(Change {
+                snapshot: self.snapshot(),
+                input: None,
+            });
+        }
         let mut next = self.clone();
         let mut input = None;
         for edit in edits {
@@ -198,10 +213,16 @@ impl Editor {
                     input = Some(text);
                 }
             }
-            let before = next.history_point();
+            let record_history = !matches!(
+                edit,
+                Edit::Focus | Edit::Blur | Edit::Value(_) | Edit::Undo | Edit::Redo
+            );
+            let before = record_history.then(|| next.history_point());
             let composing = next.composition.is_some();
             next.edit(edit.clone())?;
-            next.record_edit(edit, before, composing, Instant::now());
+            if let Some(before) = before {
+                next.record_edit(edit, before, composing, Instant::now());
+            }
             // Every value change is input, composing or not, as DOM `input` events are.
             let text = next.visual.raw_text();
             if next.focused && text != next.published {

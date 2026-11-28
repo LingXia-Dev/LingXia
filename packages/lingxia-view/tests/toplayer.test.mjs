@@ -304,18 +304,18 @@ test('a dialog backdrop fades in and leaves with its dialog, on the dialog\'s ti
   configureClasses(await compileUtilities(new Set(['transition', 'duration-300', 'ease-in', 'exit:opacity-0',
     'backdrop:exit:opacity-50', 'exit:backdrop:opacity-50', 'backdrop:starting:opacity-20', 'backdrop:duration-500', 'backdrop:exit:p-2'])));
   const backdropOf = className => byId(render(() => h('page', {}, h('dialog', { open: true, 'aria-label': 'x', 'data-testid': 'd', className }))), 'd-backdrop').props;
-  const timing = props => { const { durationMs, easing } = JSON.parse(props.transition); return [durationMs, easing]; };
+  const timing = props => { const { durationMs, easing } = props.transition; return [durationMs, easing]; };
   const plain = backdropOf(undefined);
-  assert.deepEqual([plain.startingStyle, plain.exitStyle], [undefined, undefined], 'a dialog that comes and goes at once takes its backdrop with it');
+  assert.deepEqual([plain.stateStyles?.starting, plain.stateStyles?.exit], [undefined, undefined], 'a dialog that comes and goes at once takes its backdrop with it');
   assert.deepEqual(timing(plain), [200, [0, 0, 0.58, 1]]);
   const timed = backdropOf('transition duration-300 ease-in exit:opacity-0');
   assert.deepEqual(timing(timed), [300, [0.4, 0, 1, 1]], 'the dialog\'s duration and easing');
-  assert.deepEqual([timed.startingStyle, timed.exitStyle], [undefined, '[58,0]'], 'it fades out with a dialog that fades out');
-  assert.equal(backdropOf('exit:opacity-0').exitStyle, '[58,0]', 'on the default timing when the dialog sets none');
+  assert.deepEqual([timed.stateStyles?.starting, timed.stateStyles?.exit], [undefined, { opacity: 0 }], 'it fades out with a dialog that fades out');
+  assert.deepEqual(backdropOf('exit:opacity-0').stateStyles?.exit, { opacity: 0 }, 'on the default timing when the dialog sets none');
   const own = backdropOf('transition duration-300 ease-in backdrop:starting:opacity-20 backdrop:exit:opacity-50 backdrop:duration-500');
   assert.deepEqual(timing(own), [500, [0.4, 0, 1, 1]], 'backdrop:duration-* wins; the easing stays the dialog\'s');
-  assert.deepEqual([own.startingStyle, own.exitStyle], ['[58,0.2]', '[58,0.5]']);
-  assert.equal(backdropOf('exit:backdrop:opacity-50').exitStyle, '[58,0.5]', 'either order of the variants');
+  assert.deepEqual([own.stateStyles?.starting, own.stateStyles?.exit], [{ opacity: 0.2 }, { opacity: 0.5 }]);
+  assert.deepEqual(backdropOf('exit:backdrop:opacity-50').stateStyles?.exit, { opacity: 0.5 }, 'either order of the variants');
   assert.throws(() => backdropOf('backdrop:exit:p-2'), /UI_STYLE: backdrop:exit: supports paint properties only/);
   configureClasses([]);
 });

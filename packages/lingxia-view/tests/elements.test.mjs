@@ -80,7 +80,7 @@ test('video playback props: paused unless autoPlay, flags, rate and volume bound
 test('video sources carry labelled files, one of src or sources', () => {
   const sources = [{ src: 'a-360.mp4', label: '360p' }, { src: 'a-720.mp4', label: '720p' }];
   const props = rendered(() => h('video', { sources, autoPlay: true })).props;
-  assert.deepEqual(JSON.parse(props.videoSources), sources);
+  assert.deepEqual(props.videoSources, sources);
   assert.equal(props.videoPaused, 0);
   for (const bad of [[], [{ src: 'a.mp4' }], [{ src: 'a.mp4', label: 'auto' }], [{ src: 'a.mp4', label: 'x' }, { src: 'b.mp4', label: 'x' }]])
     throwsOn(() => h('video', { sources: bad }), /UI_VIDEO/);
@@ -124,12 +124,12 @@ test('useVideo names the player, re-renders only for read fields and rejects com
 
 test('objectPosition lowers CSS keywords and percentages to box fractions on images only', () => {
   const at = position => rendered(() => h('image', { src: 'a', style: { objectPosition: position } })).props.imagePosition;
-  assert.equal(at('center'), '[0.5,0.5]');
-  assert.equal(at('top'), '[0.5,0]');
-  assert.equal(at('right'), '[1,0.5]');
-  assert.equal(at('bottom left'), '[0,1]');
-  assert.equal(at('center top'), '[0.5,0]');
-  assert.equal(at('25% 75%'), '[0.25,0.75]');
+  assert.deepEqual(at('center'), [0.5, 0.5]);
+  assert.deepEqual(at('top'), [0.5, 0]);
+  assert.deepEqual(at('right'), [1, 0.5]);
+  assert.deepEqual(at('bottom left'), [0, 1]);
+  assert.deepEqual(at('center top'), [0.5, 0]);
+  assert.deepEqual(at('25% 75%'), [0.25, 0.75]);
   for (const bad of ['10px 0', 'left right', 'top top', 'a b c', 42]) throwsOn(() => h('image', { src: 'a', style: { objectPosition: bad } }), /UI_STYLE_VALUE: objectPosition/);
   throwsOn(() => h('vector', { paths: [{ d: 'M0 0H1', stroke: '#000000' }], style: { objectPosition: 'top' } }), /UI_STYLE: objectPosition is not supported on <vector>/);
 });
@@ -137,7 +137,7 @@ test('objectPosition lowers CSS keywords and percentages to box fractions on ima
 test('vector paths carry SVG transforms, caps, joins, dash offsets and named gradients', () => {
   const gradients = { sweep: { type: 'conic', from: 45, stops: [{ offset: 0, color: '#000000' }, { offset: 1, color: '#ffffff' }] }, glow: { type: 'radial', r: 0.5, stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#ff0000', opacity: 0.5 }] } };
   const paths = [{ d: 'M2 12h20', fill: 'url(#glow)', stroke: 'url(#glow)', strokeLinecap: 'round', strokeLinejoin: 'bevel', strokeDashoffset: 2, strokeDasharray: [4, 2], transform: 'rotate(45 12 12) translate(1,2)' }];
-  const source = JSON.parse(rendered(() => h('vector', { paths, gradients })).props.vectorSource);
+  const source = rendered(() => h('vector', { paths, gradients })).props.vectorSource;
   assert.deepEqual(source, { viewBox: [0, 0, 24, 24], paths, gradients });
   for (const [path, extra] of [
     [{ d: 'M0 0', fill: 'url(#missing)' }, {}], [{ d: 'M0 0', strokeLinecap: 'arrow' }, {}], [{ d: 'M0 0', strokeLinejoin: 'arcs' }, {}],
@@ -160,7 +160,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
   const paths = [{ d: 'M2 2h20v20H2z', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5 }];
   const vector = rendered(() => h('vector', { paths }));
   assert.equal(vector.tag, 'vector');
-  assert.deepEqual(JSON.parse(vector.props.vectorSource), { viewBox: [0, 0, 24, 24], paths });
+  assert.deepEqual(vector.props.vectorSource, { viewBox: [0, 0, 24, 24], paths });
   assert.doesNotThrow(() => describe(() => h('button', { 'aria-label': 'Open' }, h('vector', { paths })), {}));
   for (const props of [{ paths: [] }, { paths: [{ d: '' }] }, { paths: [{ d: 'M0 0', href: 'remote' }] }, { paths, viewBox: [0, 0, 0, 24] },
     { paths: [{ d: 'M0 0', strokeWidth: Infinity }] }, { paths: [{ d: 'M0 0', fill: 'url(remote)' }] }])
@@ -168,7 +168,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
   throwsOn(() => h('vector', { paths }, h('text', {}, 'child')), /UI_CHILD/);
   throwsOn(() => h('vector', { paths, onClick() {} }), /UI_PROP/);
   const stroke = { d: 'M0 .5H1', fill: 'none', stroke: '#000000', vectorEffect: 'non-scaling-stroke', strokeDasharray: [4, 2, 1] };
-  const fitted = JSON.parse(rendered(() => h('vector', { paths: [stroke], style: { objectFit: 'fill' } })).props.vectorSource);
+  const fitted = rendered(() => h('vector', { paths: [stroke], style: { objectFit: 'fill' } })).props.vectorSource;
   assert.equal(fitted.fit, 'fill'); assert.deepEqual(fitted.paths[0].strokeDasharray, [4, 2, 1]);
   throwsOn(() => h('vector', { paths, style: { objectFit: 'cover' } }), /UI_STYLE_VALUE/);
   for (const strokeDasharray of [[0, 2], [-1], [1 / 128], [1025], [Infinity], [NaN], '4 2', Array(17).fill(1)])
@@ -528,7 +528,7 @@ test('a host older than an accessibility-only field gets the page without it, wi
   // A host just below the first ignorable field; the banner decides separately whether it may run.
   const below = Math.min(...ignorableFields.map(key => field[key])) - 1;
   const warnings = [], current = globalThis.__lingxiaViewHost;
-  globalThis.__lingxiaViewHost = { uiAbi: 1, maxField: below, features: [] };
+  globalThis.__lingxiaViewHost = { uiAbi: 2, maxField: below, features: [] };
   globalThis.__lingxiaWarn = message => warnings.push(message);
   try {
     const zip = () => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-required': true, 'aria-describedby': 'hint' });
@@ -599,7 +599,7 @@ test('select sends its options and shows the chosen label or its placeholder', (
   assert.equal(chosen.tag, 'select');
   assert.equal(chosen.text, 'Monthly');
   assert.equal(chosen.props.inputValue, 'm');
-  assert.deepEqual(JSON.parse(chosen.props.selectOptions), options);
+  assert.deepEqual(chosen.props.selectOptions, options);
   assert.ok(chosen.props.onSelect > 0);
   const empty = rendered(() => h('select', { options, placeholder: 'Choose a plan', 'aria-label': 'Plan' }));
   assert.equal(empty.text, 'Choose a plan');

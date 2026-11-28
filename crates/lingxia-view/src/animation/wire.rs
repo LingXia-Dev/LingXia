@@ -123,11 +123,8 @@ fn track(keys: Vec<Key>, default: Easing) -> Result<Track, String> {
 }
 
 /// Decode one compiled animation; this does not enable authoring or scheduling.
-pub fn decode_definition(source: &str) -> Result<Definition, String> {
-    if source.len() > 32768 {
-        return Err("UI_ANIMATION: wire budget exceeded".into());
-    }
-    let wire: Wire = serde_json::from_str(source)
+pub fn decode_definition(value: &serde_json::Value) -> Result<Definition, String> {
+    let wire: Wire = serde_json::from_value(value.clone())
         .map_err(|error| format!("UI_ANIMATION: invalid payload: {error}"))?;
     if wire.name.is_empty()
         || wire.name.len() > 128
@@ -227,14 +224,14 @@ mod tests {
     #[test]
     fn compiler_fixtures_preserve_reference_timing_and_ordered_transforms() {
         let fixtures = fixtures();
-        let blink = decode_definition(&fixtures["blink"].to_string()).unwrap();
+        let blink = decode_definition(&fixtures["blink"]).unwrap();
         assert_eq!(blink.effect.sample(0.499).unwrap().opacity, Some(1.0));
         assert_eq!(blink.effect.sample(0.5).unwrap().opacity, Some(0.0));
         assert_eq!(
             blink.timing.sample(Duration::from_millis(900)).progress,
             0.0
         );
-        let chart = decode_definition(&fixtures["chart-in"].to_string()).unwrap();
+        let chart = decode_definition(&fixtures["chart-in"]).unwrap();
         let start = chart.effect.sample(0.0).unwrap();
         let matrix = start.matrix([50.0, 50.0]).unwrap().as_coeffs();
         assert_eq!(matrix[0], 0.96);
@@ -259,8 +256,7 @@ mod tests {
     fn a_background_position_sweep_samples_between_its_keyframes() {
         let definition = decode_definition(
             &json!({"name":"shimmer","durationMs":1800,"delayMs":0,"iterations":null,"easing":"linear","whenReduced":"base",
-                "opacity":null,"transforms":[],"backgroundPosition":{"x":[{"offset":0,"value":1},{"offset":1,"value":-1.5}],"y":[{"offset":0,"value":0},{"offset":1,"value":0}]}})
-            .to_string(),
+                "opacity":null,"transforms":[],"backgroundPosition":{"x":[{"offset":0,"value":1},{"offset":1,"value":-1.5}],"y":[{"offset":0,"value":0},{"offset":1,"value":0}]}}),
         )
         .unwrap();
         assert_eq!(
@@ -269,7 +265,7 @@ mod tests {
         );
         let out_of_bounds = json!({"name":"far","durationMs":100,"delayMs":0,"iterations":1,"easing":"linear","whenReduced":"base",
             "opacity":null,"transforms":[],"backgroundPosition":{"x":[{"offset":0,"value":0},{"offset":1,"value":40}],"y":[{"offset":0,"value":0},{"offset":1,"value":0}]}});
-        assert!(decode_definition(&out_of_bounds.to_string()).is_err());
+        assert!(decode_definition(&out_of_bounds).is_err());
     }
 
     /// The compiler's lowering of Tailwind's default `animate-*` keyframes.
@@ -294,7 +290,7 @@ mod tests {
     fn default_tailwind_animations_rotate_translate_relatively_and_ease_per_key() {
         use vello_cpu::kurbo::Point;
         let defaults = defaults();
-        let decode = |name: &str| decode_definition(&defaults[name].to_string()).unwrap();
+        let decode = |name: &str| decode_definition(&defaults[name]).unwrap();
         let spin = decode("spin");
         assert_eq!(spin.timing.iterations, None);
         let quarter = spin.effect.sample(0.25).unwrap();
@@ -364,19 +360,17 @@ mod tests {
             let mut payload = original.clone();
             *payload.pointer_mut(path).unwrap() = value;
             assert!(
-                decode_definition(&payload.to_string()).is_err(),
+                decode_definition(&payload).is_err(),
                 "{path}: {payload}"
             );
         }
         let mut empty = original.clone();
         empty["opacity"] = Value::Null;
         empty["transforms"] = json!([]);
-        assert!(decode_definition(&empty.to_string()).is_err());
+        assert!(decode_definition(&empty).is_err());
         let mut missing = original.clone();
         missing.as_object_mut().unwrap().remove("iterations");
-        assert!(decode_definition(&missing.to_string()).is_err());
-        assert!(decode_definition(&format!("{}{}", " ".repeat(32768), original)).is_err());
-        assert!(decode_definition(&original.to_string().replacen("350", "1e999", 1)).is_err());
+        assert!(decode_definition(&missing).is_err());
 
         let defaults = defaults();
         for (name, path, value) in [
@@ -398,7 +392,7 @@ mod tests {
                 }
             }
             assert!(
-                decode_definition(&payload.to_string()).is_err(),
+                decode_definition(&payload).is_err(),
                 "{name}{path}: {payload}"
             );
         }
@@ -411,6 +405,6 @@ mod tests {
         later["opacity"][0]["later"] = json!(1);
         later["transforms"][0]["later"] = json!(1);
         later["backgroundPosition"] = json!({"x":[{"offset":0,"value":0},{"offset":1,"value":1}],"y":[{"offset":0,"value":0},{"offset":1,"value":1}],"later":1});
-        assert!(decode_definition(&later.to_string()).is_ok());
+        assert!(decode_definition(&later).is_ok());
     }
 }

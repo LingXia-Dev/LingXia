@@ -59,6 +59,15 @@ impl TextScale {
         (f64::from(self.map(17.0)) / 17.0 * 100.0).round() / 100.0
     }
 
+    /// Maps `size` through the system text scale, capping growth to `max_scale` (`1.0` = unscaled).
+    pub(crate) fn map_capped(&self, size: f32, max_scale: Option<f32>) -> f32 {
+        let mapped = self.map(size);
+        match max_scale {
+            Some(cap) if size > 0.0 && mapped > size => mapped.min(size * cap.max(1.0)),
+            _ => mapped,
+        }
+    }
+
     pub(crate) fn map(&self, size: f32) -> f32 {
         if self.0.is_empty() || size <= 0.0 {
             return size;
@@ -100,5 +109,14 @@ mod tests {
         ] {
             assert!(TextScale::decode(Some(&invalid)).is_err());
         }
+    }
+
+    #[test]
+    fn map_capped_clamps_growth_and_keeps_unscaled_runs_bounded() {
+        // UI_TEXT_SCALE: text-scale-none (cap = 1.0) and text-scale-max-[1.3] clamp growth.
+        let mapping = TextScale::decode(Some(&json!([[0, 0], [14, 28], [16384, 32768]]))).unwrap();
+        assert_eq!(mapping.map_capped(14.0, None), 28.0);
+        assert_eq!(mapping.map_capped(14.0, Some(1.0)), 14.0);
+        assert!((mapping.map_capped(14.0, Some(1.3)) - 18.2).abs() < 1e-4);
     }
 }

@@ -7,6 +7,7 @@ use crate::text::input::Snapshot;
 pub(crate) struct Rules {
     pub max_length: Option<usize>,
     pub keyboard: String,
+    pub input_filter: Option<String>,
     min: Option<serde_json::Value>,
     max: Option<serde_json::Value>,
     step: Option<f64>,
@@ -23,11 +24,18 @@ impl Rules {
     }
 }
 
-/// What a `keyboard` editor keeps of `text` typed between `before` and `after`, as its own
+/// What an editor keeps of `text` typed between `before` and `after`, as its own
 /// filter does; `None` when it drops a character.
-pub(crate) fn typed(keyboard: &str, before: &str, after: &str, text: &str) -> Option<String> {
+pub(crate) fn typed(
+    keyboard: &str,
+    input_filter: Option<&str>,
+    before: &str,
+    after: &str,
+    text: &str,
+) -> Option<String> {
     let rules = Rules {
         keyboard: keyboard.to_owned(),
+        input_filter: input_filter.map(str::to_owned),
         ..Rules::default()
     };
     let caret = units(before) as u32;
@@ -114,6 +122,7 @@ impl Rules {
         Self {
             max_length: record.number(field::MAX_LENGTH).map(|n| n as usize),
             keyboard: record.string(field::KEYBOARD).unwrap_or("text").to_owned(),
+            input_filter: record.string(field::INPUT_FILTER).map(str::to_owned),
             min: value(field::INPUT_MIN),
             max: value(field::INPUT_MAX),
             step: record.number(field::INPUT_STEP).map(f64::from),
@@ -141,15 +150,15 @@ impl Rules {
             .collect()
     }
 
-    /// Inserted text a `number` or `decimal` editor keeps, as the platform's own numeric
-    /// field filters it: digits; for `decimal` also one `.` (a `,` is taken as one) and a
-    /// leading `-`. Full-width digits become ASCII. Other editors keep everything.
+    /// Inserted text a `number`-filtered editor (`type="number"`) keeps: digits, and unless
+    /// `keyboard == "number"` (`inputMode="numeric"`) also one `.` (a `,` is taken as one) and a
+    /// leading `-`. Full-width digits become ASCII. Other editors (`inputMode="decimal"` alone,
+    /// etc.) keep everything.
     pub fn filter(&self, before: &Snapshot, text: &str) -> String {
-        let decimal = match self.keyboard.as_str() {
-            "number" => false,
-            "decimal" => true,
-            _ => return text.to_owned(),
-        };
+        if self.input_filter.as_deref() != Some("number") {
+            return text.to_owned();
+        }
+        let decimal = self.keyboard != "number";
         let [a, b] = before.composition.unwrap_or(before.selection);
         let (head, tail) = split_utf16(&before.text, a.min(b), a.max(b));
         let mut separator = head.contains('.') || tail.contains('.');
@@ -198,7 +207,7 @@ impl Rules {
             }
             return (value != text).then(|| value.to_owned());
         }
-        if !matches!(self.keyboard.as_str(), "number" | "decimal") {
+        if self.input_filter.as_deref() != Some("number") {
             return None;
         }
         let parsed: f64 = text.parse().ok().filter(|v: &f64| v.is_finite())?;
@@ -257,6 +266,7 @@ mod tests {
         Rules {
             max_length: None,
             keyboard: keyboard.into(),
+            input_filter: matches!(keyboard, "number" | "decimal").then(|| "number".into()),
             min: (!min.is_null()).then_some(min),
             max: (!max.is_null()).then_some(max),
             step,

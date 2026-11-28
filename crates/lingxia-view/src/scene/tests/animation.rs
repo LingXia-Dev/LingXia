@@ -377,7 +377,7 @@ fn a_morphing_vector_paints_the_sampled_geometry_with_its_own_fill() {
     let display = page.layout(40, 40, 1.0).unwrap();
     let index = display.nodes.iter().position(|n| n.test_id == "v").unwrap();
     let moved = crate::scene::vector::Vector::parse(
-        r##"{"viewBox":[0,0,40,40],"paths":[{"d":"M20 0H40V40H20Z","fill":"#ff0000"}]}"##,
+        &crate::test_value(r##"{"viewBox":[0,0,40,40],"paths":[{"d":"M20 0H40V40H20Z","fill":"#ff0000"}]}"##),
     )
     .unwrap()
     .values(|_| None)
@@ -419,9 +419,9 @@ fn a_vector_transition_paints_the_sampled_dash_and_colour_against_its_path_lengt
         .position(|n| n.test_id == "v")
         .unwrap();
     let sampled = |offset: f64| -> std::sync::Arc<crate::scene::vector::PathValues> {
-        crate::scene::vector::Vector::parse(&format!(
+        crate::scene::vector::Vector::parse(&crate::test_value(&format!(
             r##"{{"viewBox":[0,0,40,40],"paths":[{{"d":"M0 20H40","stroke":"#ff0000","strokeWidth":8,"pathLength":1,"strokeDasharray":[1],"strokeDashoffset":{offset}}}]}}"##
-        ))
+        )))
         .unwrap()
         .values(|_| Some([255, 0, 0, 255]))
         .into()

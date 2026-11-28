@@ -7,6 +7,7 @@ use serde::Serialize;
 pub const THUMB: f32 = 24.0;
 
 #[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SliderSnapshot {
     pub min: f64,
     pub max: f64,
@@ -128,8 +129,8 @@ pub(crate) struct Part {
     pub radius: Option<f32>,
     pub border: f32,
     pub border_color: Option<String>,
-    pub shadow: Option<String>,
-    pub ring: Option<String>,
+    pub shadow: Option<serde_json::Value>,
+    pub ring: Option<serde_json::Value>,
     pub scale: [f32; 2],
 }
 
@@ -152,8 +153,8 @@ impl Default for Part {
 impl Part {
     /// The part in `id` of the record as its current state draws it.
     pub(crate) fn of(record: &Record, id: usize) -> Result<Self, String> {
-        match record.fields.iter().find(|(field, _)| *field == id) {
-            Some((_, value)) => Self::parse(value),
+        match record.get(id) {
+            Some(value) => Self::parse(value),
             None => Ok(Self::default()),
         }
     }
@@ -175,11 +176,10 @@ impl Part {
                     corners = Some(corners.unwrap_or(f32::MAX).min(number.unwrap_or(0.0)))
                 }
                 field::BORDER_COLOR => part.border_color = value.as_str().map(str::to_owned),
-                field::BOX_SHADOW => part.shadow = value.as_str().map(str::to_owned),
-                field::RING => part.ring = value.as_str().map(str::to_owned),
+                field::BOX_SHADOW => part.shadow = Some(value),
+                field::RING => part.ring = Some(value),
                 field::TRANSFORM => {
-                    let source = value.as_str().ok_or("UI_TRANSFORM: invalid transform")?;
-                    let scale = crate::scene::transform::StaticTransform::parse(source)?
+                    let scale = crate::scene::transform::StaticTransform::parse(&value)?
                         .decomposed([0.0; 2])
                         .scale;
                     part.scale = scale.map(|v| v as f32);
@@ -194,18 +194,15 @@ impl Part {
 
 /// The thumb's widest state: the track ends stay put while it grows on press or focus.
 pub(crate) fn widest_thumb(record: &Record) -> Result<f32, String> {
+    use crate::protocol::state;
     let mut widest = Part::of(record, field::THUMB_STYLE)?.width.unwrap_or(THUMB);
-    for state in [
-        field::PRESSED_STYLE,
-        field::HOVER_STYLE,
-        field::FOCUS_VISIBLE_STYLE,
-    ] {
-        let Some((_, delta)) = record.fields.iter().find(|(id, _)| *id == state) else {
+    for state_id in [state::PRESSED, state::HOVER, state::FOCUS_VISIBLE] {
+        let Some(delta) = record.state_style(state_id) else {
             continue;
         };
-        for (id, value) in crate::protocol::focus_style(delta)? {
-            if id == field::THUMB_STYLE {
-                widest = widest.max(Part::parse(&value)?.width.unwrap_or(THUMB));
+        for (id, value) in delta {
+            if *id == field::THUMB_STYLE {
+                widest = widest.max(Part::parse(value)?.width.unwrap_or(THUMB));
             }
         }
     }
@@ -470,7 +467,7 @@ fn thumb_ring(
 ) -> Result<(), String> {
     let Some(ring) = thumb
         .ring
-        .as_deref()
+        .as_ref()
         .map(crate::scene::ring::Ring::parse)
         .transpose()?
         .flatten()
@@ -703,8 +700,7 @@ mod tests {
         let record = |background: Option<&str>| {
             let fields: Vec<_> = background
                 .map(|bg| {
-                    let pairs = serde_json::json!([field::BACKGROUND, bg]).to_string();
-                    (field::TRACK_STYLE, serde_json::Value::String(pairs))
+                    (field::TRACK_STYLE, serde_json::json!([field::BACKGROUND, bg]))
                 })
                 .into_iter()
                 .collect();
@@ -771,12 +767,12 @@ mod tests {
             };
             let theme = lingxia_theme::resolve(&pack, &prefs).unwrap();
             let palette = crate::theme::Palette::from_theme(&theme);
-            let pairs = serde_json::json!([field::BACKGROUND, "accent-solid"]).to_string();
+            let pairs = serde_json::json!([field::BACKGROUND, "accent-solid"]);
             let record = crate::scene::test_prelude::node(
                 crate::protocol::tag::SWITCH,
                 None,
                 "s",
-                &[(field::TRACK_STYLE, serde_json::Value::String(pairs))],
+                &[(field::TRACK_STYLE, pairs)],
             );
             let switch = Switch {
                 right: 100.0,

@@ -335,6 +335,18 @@ impl GpuPageView for Endpoint {
             PageViewEnvironment::DevProblems { report } => {
                 serde_json::json!({"kind": "devProblems", "report": report})
             }
+            PageViewEnvironment::DeviceRegion {
+                time_zone,
+                hour_cycle,
+                first_weekday,
+                revision,
+            } => serde_json::json!({
+                "kind": "region",
+                "revision": revision,
+                "timeZone": time_zone,
+                "hourCycle": hour_cycle,
+                "firstWeekday": first_weekday,
+            }),
         };
         self.native.update_environment(&update)
     }

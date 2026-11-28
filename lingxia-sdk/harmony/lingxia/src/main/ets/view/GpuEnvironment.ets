@@ -26,6 +26,7 @@ export class GpuFacts {
   high_contrast: boolean = false;
   text_scale: number[][] | null = null;
   hour_cycle: string = 'h23';
+  time_zone: string = 'UTC';
   first_weekday: number = 1;
   hinge: HingeRect | null = null;
 }
@@ -87,6 +88,11 @@ export function sampleFacts(context: common.UIAbilityContext, win: window.Window
     // Before API 23 the setting is not readable; motion stays on.
   }
   facts.hour_cycle = i18n.System.is24HourClock() ? 'h23' : 'h12';
+  try {
+    facts.time_zone = i18n.getTimeZone().getID();
+  } catch (_) {
+    facts.time_zone = 'UTC';
+  }
   facts.first_weekday = i18n.getCalendar(locale).getFirstDayOfWeek();
   const origin: GpuCanvasOrigin = { x: rect.x, y: rect.y };
   const size: GpuCanvasSize = { width: rect.width, height: rect.height };

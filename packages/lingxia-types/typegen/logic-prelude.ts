@@ -557,6 +557,9 @@ declare global {
 
     /** Device permissions: read one without prompting, or ask for it. */
     readonly permission: PermissionApi;
+
+    /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the zone `Intl` defaults to: read it and follow it. */
+    readonly timeZone: Live<string>;
   }
 
   /** `lx.clipboard`: the system clipboard: text, images, and what it holds. */

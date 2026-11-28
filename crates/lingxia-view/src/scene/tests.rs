@@ -1,4 +1,5 @@
 use crate::scene::test_prelude::*;
+use crate::protocol::field;
 
 #[test]
 fn bar_paths_stay_inside_short_narrow_and_zero_bounds() {
@@ -793,13 +794,14 @@ fn boolean_controls_present_checked_state_and_distinct_pixels_at_each_scale() {
             assert_eq!(off.nodes[1].checked, Some(false));
             assert_eq!(off.nodes[1].on_click, Some(42));
             assert!(off.nodes[1].bounds[3] >= 44.0);
-            records[1].fields[0].1 = json!(1);
+            let id = records[1].fields[0].0;
+            records[1].fields.set(id, json!(1));
             let on = renderer.layout(&records, width, height, scale).unwrap();
             assert_eq!(on.nodes[1].checked, Some(true));
             assert_eq!(off.nodes[1].bounds, on.nodes[1].bounds);
             let on_pixels = on.rasterize().unwrap().pixels;
             assert_ne!(off.rasterize().unwrap().pixels.data(), on_pixels.data());
-            records[1].fields.push((9, json!(0)));
+            records[1].fields.set(field::ENABLED, json!(0));
             let disabled = renderer.layout(&records, width, height, scale).unwrap();
             assert_eq!(disabled.nodes[1].checked, Some(true));
             assert_eq!(disabled.nodes[1].on_click, None);

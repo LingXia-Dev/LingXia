@@ -123,6 +123,7 @@ pub struct TextField {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SemanticNode {
     pub id: u32,
     pub index: usize,
@@ -192,6 +193,7 @@ pub struct SemanticNode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScrollPosition {
     pub offset: f32,
     pub max_offset: f32,
@@ -210,6 +212,7 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.input.is_some()
             || matches!(node.tag, "image" | "video" | "webview")
             || node.drag.is_some()
+            || node.tab_index == Some(-1)
             || steppable(node)
             || (node.tag == "plot"
                 && node
@@ -1152,19 +1155,25 @@ pub fn semantic_changes(
     next: &PresentedFrame,
     ids: &SemanticIds,
 ) -> Vec<Event> {
-    let before: std::collections::HashMap<&str, &NodeSnapshot> = previous
-        .map(|frame| {
-            frame
-                .nodes
-                .iter()
-                .map(|node| (node.identity.as_ref(), node))
-                .collect()
-        })
-        .unwrap_or_default();
+    let same_layout = previous.is_some_and(|frame| frame.same_layout(next));
+    let before: std::collections::HashMap<&str, &NodeSnapshot> = if same_layout {
+        std::collections::HashMap::new()
+    } else {
+        previous
+            .map(|frame| {
+                frame
+                    .nodes
+                    .iter()
+                    .map(|node| (node.identity.as_ref(), node))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
     let mut events = Vec::new();
     for (index, node) in next.nodes.iter().enumerate() {
         // An alert speaks when it appears, not only when it changes; a status waits for a change.
-        if previous.is_some()
+        if !same_layout
+            && previous.is_some()
             && !before.contains_key(node.identity.as_ref())
             && node.role.as_deref() == Some("alert")
             && let Some(kind) = &node.live_region
@@ -1180,19 +1189,15 @@ pub fn semantic_changes(
                 });
             }
         }
-        let (Some(id), Some(prior)) = (ids.id(index), before.get(node.identity.as_ref())) else {
+        let prior = if same_layout {
+            previous.and_then(|frame| frame.nodes.get(index))
+        } else {
+            before.get(node.identity.as_ref()).copied()
+        };
+        let (Some(id), Some(prior)) = (ids.id(index), prior) else {
             continue;
         };
         if let (Some(input), Some(old)) = (&node.input, &prior.input) {
-            let (value, was) = (masked(input), masked(old));
-            if value != was {
-                events.push(Event::TextChanged {
-                    id,
-                    before: was.clone(),
-                    after: value.clone(),
-                    secure: input.secure,
-                });
-            }
             let selection = |input: &crate::scene::node::InputSnapshot| {
                 input
                     .edit_token
@@ -1200,16 +1205,38 @@ pub fn semantic_changes(
                     .and(input.edit.as_ref())
                     .map(|edit| edit.selection)
             };
-            if let Some([start, end]) = selection(input)
-                && (selection(old) != Some([start, end]) || value != was)
-            {
-                events.push(Event::SelectionChanged {
-                    id,
-                    text: value,
-                    start,
-                    end,
-                    secure: input.secure,
-                });
+            fn raw_text(input: &crate::scene::node::InputSnapshot) -> &str {
+                input
+                    .edit
+                    .as_ref()
+                    .map_or(input.value.as_str(), |edit| edit.text.as_str())
+            }
+            let text_same = input.display == old.display
+                && input.secure == old.secure
+                && raw_text(input) == raw_text(old);
+            let sel_next = selection(input);
+            let sel_changed = sel_next.is_some() && selection(old) != sel_next;
+            if !text_same || sel_changed {
+                let (value, was) = (masked(input), masked(old));
+                if value != was {
+                    events.push(Event::TextChanged {
+                        id,
+                        before: was.clone(),
+                        after: value.clone(),
+                        secure: input.secure,
+                    });
+                }
+                if let Some([start, end]) = sel_next
+                    && (sel_changed || value != was)
+                {
+                    events.push(Event::SelectionChanged {
+                        id,
+                        text: value,
+                        start,
+                        end,
+                        secure: input.secure,
+                    });
+                }
             }
         }
         if let (Some(range), Some(old)) = (&node.range, &prior.range)

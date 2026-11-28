@@ -56,8 +56,8 @@ public final class GpuFrame {
     public static final String AUTOMATION_REQUEST_ACTION = "action";
     public static final String AUTOMATION_REQUEST_DATA = "data";
     public static final String AUTOMATION_REQUEST_RESULT = "result";
-    public static final String INPUT_REQUEST_DRAG_HIT_TEST = "drag_hit_test";
-    public static final String INPUT_REQUEST_HIT_TEST = "hit_test";
+    public static final String INPUT_REQUEST_DRAG_HIT_TEST = "dragHitTest";
+    public static final String INPUT_REQUEST_HIT_TEST = "hitTest";
     public static final String INPUT_REQUEST_FOCUS = "focus";
     public static final String INPUT_REQUEST_QUERY = "query";
     public static final String INPUT_REQUEST_BLUR = "blur";
@@ -66,11 +66,11 @@ public final class GpuFrame {
     public static final String INPUT_EDIT_SELECTION = "selection";
     public static final String INPUT_EDIT_COMPOSITION = "composition";
     public static final String INPUT_EDIT_REPLACE = "replace";
-    public static final String INPUT_EDIT_SELECT_ALL = "select_all";
-    public static final String INPUT_EDIT_FINISH_COMPOSITION = "finish_composition";
+    public static final String INPUT_EDIT_SELECT_ALL = "selectAll";
+    public static final String INPUT_EDIT_FINISH_COMPOSITION = "finishComposition";
     public static final String INPUT_EDIT_UNDO = "undo";
     public static final String INPUT_EDIT_REDO = "redo";
-    public static final String INPUT_EDIT_DELETE_SURROUNDING = "delete_surrounding";
+    public static final String INPUT_EDIT_DELETE_SURROUNDING = "deleteSurrounding";
     public static final String AUTOMATION_ACTION_CLICK = "click";
     public static final String AUTOMATION_ACTION_FILL = "fill";
     public static final String AUTOMATION_ACTION_TYPE = "type";
@@ -84,7 +84,7 @@ public final class GpuFrame {
     public static final String MENU_ACTION_CUT = "cut";
     public static final String MENU_ACTION_COPY = "copy";
     public static final String MENU_ACTION_PASTE = "paste";
-    public static final String MENU_ACTION_SELECT_ALL = "select_all";
+    public static final String MENU_ACTION_SELECT_ALL = "selectAll";
     public static final String MENU_ACTION_UNDO = "undo";
     public static final String MENU_ACTION_REDO = "redo";
 
@@ -108,8 +108,8 @@ public final class GpuFrame {
         public ImageSource(JSONObject json) { this.json = json; }
         /** `source`: string */
         public String source() { return json.isNull("source") ? null : json.optString("source", null); }
-        /** `retry_key`: string */
-        public String retryKey() { return json.isNull("retry_key") ? null : json.optString("retry_key", null); }
+        /** `retryKey`: string */
+        public String retryKey() { return json.isNull("retryKey") ? null : json.optString("retryKey", null); }
     }
 
     public static final class FrameMetrics {
@@ -253,28 +253,28 @@ public final class GpuFrame {
         public String identity() { return json.isNull("identity") ? null : json.optString("identity", null); }
         /** `tag`: string */
         public String tag() { return json.isNull("tag") ? null : json.optString("tag", null); }
-        /** `test_id`: string */
-        public String testId() { return json.isNull("test_id") ? null : json.optString("test_id", null); }
+        /** `testId`: string */
+        public String testId() { return json.isNull("testId") ? null : json.optString("testId", null); }
         /** `text`: string */
         public String text() { return json.isNull("text") ? null : json.optString("text", null); }
         /** `bounds`: f32[4] */
         public float[] bounds() { return (float[]) GpuFrame.array(json.optJSONArray("bounds"), 1, "float"); }
-        /** `visible_bounds`: f32[4] */
-        public float[] visibleBounds() { return (float[]) GpuFrame.array(json.optJSONArray("visible_bounds"), 1, "float"); }
+        /** `visibleBounds`: f32[4] */
+        public float[] visibleBounds() { return (float[]) GpuFrame.array(json.optJSONArray("visibleBounds"), 1, "float"); }
         /** `selectable`: string? */
         public String selectable() { return json.isNull("selectable") ? null : json.optString("selectable", null); }
-        /** `text_selection`: InputGeometry? */
-        public InputGeometry textSelection() { JSONObject o = json.optJSONObject("text_selection"); return o == null ? null : new InputGeometry(o); }
-        /** `selection_range`: u32[2]? */
-        public long[] selectionRange() { return (long[]) GpuFrame.array(json.optJSONArray("selection_range"), 1, "long"); }
-        /** `hit_rects`: f32[4][]? */
-        public float[][] hitRects() { return (float[][]) GpuFrame.array(json.optJSONArray("hit_rects"), 2, "float"); }
+        /** `textSelection`: InputGeometry? */
+        public InputGeometry textSelection() { JSONObject o = json.optJSONObject("textSelection"); return o == null ? null : new InputGeometry(o); }
+        /** `selectionRange`: u32[2]? */
+        public long[] selectionRange() { return (long[]) GpuFrame.array(json.optJSONArray("selectionRange"), 1, "long"); }
+        /** `hitRects`: f32[4][]? */
+        public float[][] hitRects() { return (float[][]) GpuFrame.array(json.optJSONArray("hitRects"), 2, "float"); }
         /** `clips`: Clip[]? */
         public Clip[] clips() { return (Clip[]) GpuFrame.array(json.optJSONArray("clips"), 1, "Clip"); }
         /** `scroll`: Scroll? */
         public Scroll scroll() { JSONObject o = json.optJSONObject("scroll"); return o == null ? null : new Scroll(o); }
-        /** `on_click`: u64? */
-        public Long onClick() { if (json.isNull("on_click")) return null; return json.optLong("on_click"); }
+        /** `onClick`: u64? */
+        public Long onClick() { if (json.isNull("onClick")) return null; return json.optLong("onClick"); }
         /** `checked`: bool? */
         public Boolean checked() { if (json.isNull("checked")) return null; return json.optBoolean("checked"); }
         /** `mixed`: bool? */
@@ -283,44 +283,44 @@ public final class GpuFrame {
         public Slider range() { JSONObject o = json.optJSONObject("range"); return o == null ? null : new Slider(o); }
         /** `plot`: Plot? */
         public Plot plot() { JSONObject o = json.optJSONObject("plot"); return o == null ? null : new Plot(o); }
-        /** `radio_group`: string? */
-        public String radioGroup() { return json.isNull("radio_group") ? null : json.optString("radio_group", null); }
-        /** `scroll_parent`: string? */
-        public String scrollParent() { return json.isNull("scroll_parent") ? null : json.optString("scroll_parent", null); }
-        /** `accessibility_label`: string? */
-        public String accessibilityLabel() { return json.isNull("accessibility_label") ? null : json.optString("accessibility_label", null); }
-        /** `accessibility_hidden`: bool? */
-        public Boolean accessibilityHidden() { if (json.isNull("accessibility_hidden")) return null; return json.optBoolean("accessibility_hidden"); }
+        /** `radioGroup`: string? */
+        public String radioGroup() { return json.isNull("radioGroup") ? null : json.optString("radioGroup", null); }
+        /** `scrollParent`: string? */
+        public String scrollParent() { return json.isNull("scrollParent") ? null : json.optString("scrollParent", null); }
+        /** `accessibilityLabel`: string? */
+        public String accessibilityLabel() { return json.isNull("accessibilityLabel") ? null : json.optString("accessibilityLabel", null); }
+        /** `accessibilityHidden`: bool? */
+        public Boolean accessibilityHidden() { if (json.isNull("accessibilityHidden")) return null; return json.optBoolean("accessibilityHidden"); }
         /** `role`: string? */
         public String role() { return json.isNull("role") ? null : json.optString("role", null); }
-        /** `heading_level`: u8? */
-        public Long headingLevel() { if (json.isNull("heading_level")) return null; return json.optLong("heading_level"); }
-        /** `aria_level`: u8? */
-        public Long ariaLevel() { if (json.isNull("aria_level")) return null; return json.optLong("aria_level"); }
-        /** `aria_current`: string? */
-        public String ariaCurrent() { return json.isNull("aria_current") ? null : json.optString("aria_current", null); }
-        /** `live_region`: string? */
-        public String liveRegion() { return json.isNull("live_region") ? null : json.optString("live_region", null); }
+        /** `headingLevel`: u8? */
+        public Long headingLevel() { if (json.isNull("headingLevel")) return null; return json.optLong("headingLevel"); }
+        /** `ariaLevel`: u8? */
+        public Long ariaLevel() { if (json.isNull("ariaLevel")) return null; return json.optLong("ariaLevel"); }
+        /** `ariaCurrent`: string? */
+        public String ariaCurrent() { return json.isNull("ariaCurrent") ? null : json.optString("ariaCurrent", null); }
+        /** `liveRegion`: string? */
+        public String liveRegion() { return json.isNull("liveRegion") ? null : json.optString("liveRegion", null); }
         /** `select`: Select? */
         public Select select() { JSONObject o = json.optJSONObject("select"); return o == null ? null : new Select(o); }
-        /** `button_content`: string? */
-        public String buttonContent() { return json.isNull("button_content") ? null : json.optString("button_content", null); }
+        /** `buttonContent`: string? */
+        public String buttonContent() { return json.isNull("buttonContent") ? null : json.optString("buttonContent", null); }
         /** `radii`: f32[2][4]? */
         public float[][] radii() { return (float[][]) GpuFrame.array(json.optJSONArray("radii"), 2, "float"); }
         /** `radius`: f32 */
         public float radius() { return (float) json.optDouble("radius"); }
-        /** `content_clip`: Clip? */
-        public Clip contentClip() { JSONObject o = json.optJSONObject("content_clip"); return o == null ? null : new Clip(o); }
-        /** `control_bounds`: f32[4]? */
-        public float[] controlBounds() { return (float[]) GpuFrame.array(json.optJSONArray("control_bounds"), 1, "float"); }
+        /** `contentClip`: Clip? */
+        public Clip contentClip() { JSONObject o = json.optJSONObject("contentClip"); return o == null ? null : new Clip(o); }
+        /** `controlBounds`: f32[4]? */
+        public float[] controlBounds() { return (float[]) GpuFrame.array(json.optJSONArray("controlBounds"), 1, "float"); }
         /** `input`: Input? */
         public Input input() { JSONObject o = json.optJSONObject("input"); return o == null ? null : new Input(o); }
-        /** `clips_children`: bool? */
-        public Boolean clipsChildren() { if (json.isNull("clips_children")) return null; return json.optBoolean("clips_children"); }
-        /** `pressed_style`: bool? */
-        public Boolean pressedStyle() { if (json.isNull("pressed_style")) return null; return json.optBoolean("pressed_style"); }
-        /** `focus_style`: bool? */
-        public Boolean focusStyle() { if (json.isNull("focus_style")) return null; return json.optBoolean("focus_style"); }
+        /** `clipsChildren`: bool? */
+        public Boolean clipsChildren() { if (json.isNull("clipsChildren")) return null; return json.optBoolean("clipsChildren"); }
+        /** `pressedStyle`: bool? */
+        public Boolean pressedStyle() { if (json.isNull("pressedStyle")) return null; return json.optBoolean("pressedStyle"); }
+        /** `focusStyle`: bool? */
+        public Boolean focusStyle() { if (json.isNull("focusStyle")) return null; return json.optBoolean("focusStyle"); }
         /** `order`: u32 */
         public long order() { return json.optLong("order"); }
     }
@@ -347,18 +347,18 @@ public final class GpuFrame {
         public Boolean contain() { if (json.isNull("contain")) return null; return json.optBoolean("contain"); }
         /** `axis`: ScrollAxis */
         public String axis() { return json.isNull("axis") ? null : json.optString("axis", null); }
-        /** `on_reach_start`: u64? */
-        public Long onReachStart() { if (json.isNull("on_reach_start")) return null; return json.optLong("on_reach_start"); }
-        /** `on_reach_end`: u64? */
-        public Long onReachEnd() { if (json.isNull("on_reach_end")) return null; return json.optLong("on_reach_end"); }
+        /** `onReachStart`: u64? */
+        public Long onReachStart() { if (json.isNull("onReachStart")) return null; return json.optLong("onReachStart"); }
+        /** `onReachEnd`: u64? */
+        public Long onReachEnd() { if (json.isNull("onReachEnd")) return null; return json.optLong("onReachEnd"); }
         /** `id`: string */
         public String id() { return json.isNull("id") ? null : json.optString("id", null); }
         /** `parent`: string? */
         public String parent() { return json.isNull("parent") ? null : json.optString("parent", null); }
         /** `offset`: f32 */
         public float offset() { return (float) json.optDouble("offset"); }
-        /** `max_offset`: f32 */
-        public float maxOffset() { return (float) json.optDouble("max_offset"); }
+        /** `maxOffset`: f32 */
+        public float maxOffset() { return (float) json.optDouble("maxOffset"); }
     }
 
     public static final class InputGeometry {
@@ -368,8 +368,8 @@ public final class GpuFrame {
         public float[] anchor() { return (float[]) GpuFrame.array(json.optJSONArray("anchor"), 1, "float"); }
         /** `caret`: f32[4] */
         public float[] caret() { return (float[]) GpuFrame.array(json.optJSONArray("caret"), 1, "float"); }
-        /** `content_bounds`: f32[4] */
-        public float[] contentBounds() { return (float[]) GpuFrame.array(json.optJSONArray("content_bounds"), 1, "float"); }
+        /** `contentBounds`: f32[4] */
+        public float[] contentBounds() { return (float[]) GpuFrame.array(json.optJSONArray("contentBounds"), 1, "float"); }
         /** `selection`: f32[4][] */
         public float[][] selection() { return (float[][]) GpuFrame.array(json.optJSONArray("selection"), 2, "float"); }
         /** `composition`: f32[4][] */
@@ -391,8 +391,8 @@ public final class GpuFrame {
         public float[] inset() { return (float[]) GpuFrame.array(json.optJSONArray("inset"), 1, "float"); }
         /** `enabled`: bool */
         public boolean enabled() { return json.optBoolean("enabled"); }
-        /** `on_change`: u64? */
-        public Long onChange() { if (json.isNull("on_change")) return null; return json.optLong("on_change"); }
+        /** `onChange`: u64? */
+        public Long onChange() { if (json.isNull("onChange")) return null; return json.optLong("onChange"); }
         /** `secondary`: f64? */
         public Double secondary() { if (json.isNull("secondary")) return null; return json.optDouble("secondary"); }
         /** `text`: string? */
@@ -408,12 +408,12 @@ public final class GpuFrame {
         public double[] values() { return (double[]) GpuFrame.array(json.optJSONArray("values"), 1, "double"); }
         /** `domain`: f64[2] */
         public double[] domain() { return (double[]) GpuFrame.array(json.optJSONArray("domain"), 1, "double"); }
-        /** `pie_layout`: PieLayout */
-        public PieLayout pieLayout() { JSONObject o = json.optJSONObject("pie_layout"); return o == null ? null : new PieLayout(o); }
-        /** `selected_index`: i64 */
-        public long selectedIndex() { return json.optLong("selected_index"); }
-        /** `on_select`: u64? */
-        public Long onSelect() { if (json.isNull("on_select")) return null; return json.optLong("on_select"); }
+        /** `pieLayout`: PieLayout */
+        public PieLayout pieLayout() { JSONObject o = json.optJSONObject("pieLayout"); return o == null ? null : new PieLayout(o); }
+        /** `selectedIndex`: i64 */
+        public long selectedIndex() { return json.optLong("selectedIndex"); }
+        /** `onSelect`: u64? */
+        public Long onSelect() { if (json.isNull("onSelect")) return null; return json.optLong("onSelect"); }
     }
 
     public static final class PieLayout {
@@ -436,8 +436,8 @@ public final class GpuFrame {
         public SelectOption[] options() { return (SelectOption[]) GpuFrame.array(json.optJSONArray("options"), 1, "SelectOption"); }
         /** `selected`: usize? */
         public Long selected() { if (json.isNull("selected")) return null; return json.optLong("selected"); }
-        /** `on_select`: u64? */
-        public Long onSelect() { if (json.isNull("on_select")) return null; return json.optLong("on_select"); }
+        /** `onSelect`: u64? */
+        public Long onSelect() { if (json.isNull("onSelect")) return null; return json.optLong("onSelect"); }
     }
 
     public static final class SelectOption {
@@ -462,50 +462,50 @@ public final class GpuFrame {
         public boolean secure() { return json.optBoolean("secure"); }
         /** `keyboard`: string */
         public String keyboard() { return json.isNull("keyboard") ? null : json.optString("keyboard", null); }
-        /** `auto_focus`: bool */
-        public boolean autoFocus() { return json.optBoolean("auto_focus"); }
-        /** `submit_on_enter`: bool */
-        public boolean submitOnEnter() { return json.optBoolean("submit_on_enter"); }
+        /** `autoFocus`: bool */
+        public boolean autoFocus() { return json.optBoolean("autoFocus"); }
+        /** `submitOnEnter`: bool */
+        public boolean submitOnEnter() { return json.optBoolean("submitOnEnter"); }
         /** `enabled`: bool */
         public boolean enabled() { return json.optBoolean("enabled"); }
-        /** `on_input`: u64? */
-        public Long onInput() { if (json.isNull("on_input")) return null; return json.optLong("on_input"); }
-        /** `on_submit`: u64? */
-        public Long onSubmit() { if (json.isNull("on_submit")) return null; return json.optLong("on_submit"); }
-        /** `on_paste`: u64? */
-        public Long onPaste() { if (json.isNull("on_paste")) return null; return json.optLong("on_paste"); }
-        /** `max_length`: u32? */
-        public Long maxLength() { if (json.isNull("max_length")) return null; return json.optLong("max_length"); }
-        /** `auto_complete`: string? */
-        public String autoComplete() { return json.isNull("auto_complete") ? null : json.optString("auto_complete", null); }
-        /** `enter_key_hint`: string? */
-        public String enterKeyHint() { return json.isNull("enter_key_hint") ? null : json.optString("enter_key_hint", null); }
-        /** `auto_capitalize`: string? */
-        public String autoCapitalize() { return json.isNull("auto_capitalize") ? null : json.optString("auto_capitalize", null); }
-        /** `spell_check`: bool? */
-        public Boolean spellCheck() { if (json.isNull("spell_check")) return null; return json.optBoolean("spell_check"); }
+        /** `onInput`: u64? */
+        public Long onInput() { if (json.isNull("onInput")) return null; return json.optLong("onInput"); }
+        /** `onSubmit`: u64? */
+        public Long onSubmit() { if (json.isNull("onSubmit")) return null; return json.optLong("onSubmit"); }
+        /** `onPaste`: u64? */
+        public Long onPaste() { if (json.isNull("onPaste")) return null; return json.optLong("onPaste"); }
+        /** `maxLength`: u32? */
+        public Long maxLength() { if (json.isNull("maxLength")) return null; return json.optLong("maxLength"); }
+        /** `autoComplete`: string? */
+        public String autoComplete() { return json.isNull("autoComplete") ? null : json.optString("autoComplete", null); }
+        /** `enterKeyHint`: string? */
+        public String enterKeyHint() { return json.isNull("enterKeyHint") ? null : json.optString("enterKeyHint", null); }
+        /** `autoCapitalize`: string? */
+        public String autoCapitalize() { return json.isNull("autoCapitalize") ? null : json.optString("autoCapitalize", null); }
+        /** `spellCheck`: bool? */
+        public Boolean spellCheck() { if (json.isNull("spellCheck")) return null; return json.optBoolean("spellCheck"); }
         /** `min`: any? */
         public Object min() { return json.isNull("min") ? null : json.opt("min"); }
         /** `max`: any? */
         public Object max() { return json.isNull("max") ? null : json.opt("max"); }
         /** `step`: f64? */
         public Double step() { if (json.isNull("step")) return null; return json.optDouble("step"); }
-        /** `read_only`: bool? */
-        public Boolean readOnly() { if (json.isNull("read_only")) return null; return json.optBoolean("read_only"); }
+        /** `readOnly`: bool? */
+        public Boolean readOnly() { if (json.isNull("readOnly")) return null; return json.optBoolean("readOnly"); }
         /** `picker`: string? */
         public String picker() { return json.isNull("picker") ? null : json.optString("picker", null); }
         /** `edit`: Edit? */
         public Edit edit() { JSONObject o = json.optJSONObject("edit"); return o == null ? null : new Edit(o); }
-        /** `edit_token`: u64? */
-        public Long editToken() { if (json.isNull("edit_token")) return null; return json.optLong("edit_token"); }
+        /** `editToken`: u64? */
+        public Long editToken() { if (json.isNull("editToken")) return null; return json.optLong("editToken"); }
         /** `geometry`: InputGeometry? */
         public InputGeometry geometry() { JSONObject o = json.optJSONObject("geometry"); return o == null ? null : new InputGeometry(o); }
-        /** `scroll_offset`: f32[2] */
-        public float[] scrollOffset() { return (float[]) GpuFrame.array(json.optJSONArray("scroll_offset"), 1, "float"); }
+        /** `scrollOffset`: f32[2] */
+        public float[] scrollOffset() { return (float[]) GpuFrame.array(json.optJSONArray("scrollOffset"), 1, "float"); }
         /** `ime`: Ime */
         public Ime ime() { JSONObject o = json.optJSONObject("ime"); return o == null ? null : new Ime(o); }
-        /** `raise_keyboard`: bool */
-        public boolean raiseKeyboard() { return json.optBoolean("raise_keyboard"); }
+        /** `raiseKeyboard`: bool */
+        public boolean raiseKeyboard() { return json.optBoolean("raiseKeyboard"); }
     }
 
     public static final class Edit {
@@ -519,10 +519,10 @@ public final class GpuFrame {
         public long[] composition() { return (long[]) GpuFrame.array(json.optJSONArray("composition"), 1, "long"); }
         /** `focused`: bool */
         public boolean focused() { return json.optBoolean("focused"); }
-        /** `can_undo`: bool */
-        public boolean canUndo() { return json.optBoolean("can_undo"); }
-        /** `can_redo`: bool */
-        public boolean canRedo() { return json.optBoolean("can_redo"); }
+        /** `canUndo`: bool */
+        public boolean canUndo() { return json.optBoolean("canUndo"); }
+        /** `canRedo`: bool */
+        public boolean canRedo() { return json.optBoolean("canRedo"); }
     }
 
     public static final class Ime {
@@ -538,18 +538,18 @@ public final class GpuFrame {
         public String capitalize() { return json.isNull("capitalize") ? null : json.optString("capitalize", null); }
         /** `suggestions`: bool */
         public boolean suggestions() { return json.optBoolean("suggestions"); }
-        /** `return_key`: ReturnKey */
-        public String returnKey() { return json.isNull("return_key") ? null : json.optString("return_key", null); }
-        /** `return_inserts_newline`: bool */
-        public boolean returnInsertsNewline() { return json.optBoolean("return_inserts_newline"); }
-        /** `hide_on_submit`: bool */
-        public boolean hideOnSubmit() { return json.optBoolean("hide_on_submit"); }
+        /** `returnKey`: ReturnKey */
+        public String returnKey() { return json.isNull("returnKey") ? null : json.optString("returnKey", null); }
+        /** `returnInsertsNewline`: bool */
+        public boolean returnInsertsNewline() { return json.optBoolean("returnInsertsNewline"); }
+        /** `hideOnSubmit`: bool */
+        public boolean hideOnSubmit() { return json.optBoolean("hideOnSubmit"); }
         /** `picker`: PickerKind? */
         public String picker() { return json.isNull("picker") ? null : json.optString("picker", null); }
-        /** `auto_complete`: string? */
-        public String autoComplete() { return json.isNull("auto_complete") ? null : json.optString("auto_complete", null); }
-        /** `max_length`: u32? */
-        public Long maxLength() { if (json.isNull("max_length")) return null; return json.optLong("max_length"); }
+        /** `autoComplete`: string? */
+        public String autoComplete() { return json.isNull("autoComplete") ? null : json.optString("autoComplete", null); }
+        /** `maxLength`: u32? */
+        public Long maxLength() { if (json.isNull("maxLength")) return null; return json.optLong("maxLength"); }
     }
 
     public static final class SemanticNode {
@@ -565,8 +565,8 @@ public final class GpuFrame {
         public String name() { return json.isNull("name") ? null : json.optString("name", null); }
         /** `text`: string */
         public String text() { return json.isNull("text") ? null : json.optString("text", null); }
-        /** `test_id`: string */
-        public String testId() { return json.isNull("test_id") ? null : json.optString("test_id", null); }
+        /** `testId`: string */
+        public String testId() { return json.isNull("testId") ? null : json.optString("testId", null); }
         /** `bounds`: f32[4] */
         public float[] bounds() { return (float[]) GpuFrame.array(json.optJSONArray("bounds"), 1, "float"); }
         /** `visible`: bool */
@@ -587,8 +587,8 @@ public final class GpuFrame {
         public boolean scrollable() { return json.optBoolean("scrollable"); }
         /** `range`: SemanticRange? */
         public SemanticRange range() { JSONObject o = json.optJSONObject("range"); return o == null ? null : new SemanticRange(o); }
-        /** `text_field`: TextField? */
-        public TextField textField() { JSONObject o = json.optJSONObject("text_field"); return o == null ? null : new TextField(o); }
+        /** `textField`: TextField? */
+        public TextField textField() { JSONObject o = json.optJSONObject("textField"); return o == null ? null : new TextField(o); }
         /** `parent`: u32? */
         public Long parent() { if (json.isNull("parent")) return null; return json.optLong("parent"); }
         /** `children`: u32[] */
@@ -597,16 +597,16 @@ public final class GpuFrame {
         public long[] position() { return (long[]) GpuFrame.array(json.optJSONArray("position"), 1, "long"); }
         /** `actions`: SemanticAction[] */
         public SemanticAction[] actions() { return (SemanticAction[]) GpuFrame.array(json.optJSONArray("actions"), 1, "SemanticAction"); }
-        /** `heading_level`: u8? */
-        public Long headingLevel() { if (json.isNull("heading_level")) return null; return json.optLong("heading_level"); }
+        /** `headingLevel`: u8? */
+        public Long headingLevel() { if (json.isNull("headingLevel")) return null; return json.optLong("headingLevel"); }
         /** `level`: u8? */
         public Long level() { if (json.isNull("level")) return null; return json.optLong("level"); }
         /** `current`: string? */
         public String current() { return json.isNull("current") ? null : json.optString("current", null); }
-        /** `live_region`: string? */
-        public String liveRegion() { return json.isNull("live_region") ? null : json.optString("live_region", null); }
-        /** `text_selection`: u32[2]? */
-        public long[] textSelection() { return (long[]) GpuFrame.array(json.optJSONArray("text_selection"), 1, "long"); }
+        /** `liveRegion`: string? */
+        public String liveRegion() { return json.isNull("liveRegion") ? null : json.optString("liveRegion", null); }
+        /** `textSelection`: u32[2]? */
+        public long[] textSelection() { return (long[]) GpuFrame.array(json.optJSONArray("textSelection"), 1, "long"); }
         /** `pressed`: bool? */
         public Boolean pressed() { if (json.isNull("pressed")) return null; return json.optBoolean("pressed"); }
         /** `selected`: bool? */
@@ -662,8 +662,8 @@ public final class GpuFrame {
         public ScrollPosition(JSONObject json) { this.json = json; }
         /** `offset`: f32 */
         public float offset() { return (float) json.optDouble("offset"); }
-        /** `max_offset`: f32 */
-        public float maxOffset() { return (float) json.optDouble("max_offset"); }
+        /** `maxOffset`: f32 */
+        public float maxOffset() { return (float) json.optDouble("maxOffset"); }
         /** `horizontal`: bool */
         public boolean horizontal() { return json.optBoolean("horizontal"); }
     }
@@ -735,10 +735,10 @@ public final class GpuFrame {
         public Boolean plain() { if (json.isNull("plain")) return null; return json.optBoolean("plain"); }
         /** `omitted`: string[]? */
         public String[] omitted() { return (String[]) GpuFrame.array(json.optJSONArray("omitted"), 1, "String"); }
-        /** A `drag_hit_test` InputRequest. */
-        public static JSONObject dragHitTest(String identity, long generation, long token, float[] point, long[] edge) { return GpuFrame.message("op", "drag_hit_test", "identity", identity, "generation", generation, "token", token, "point", point, "edge", edge); }
-        /** A `hit_test` InputRequest. */
-        public static JSONObject hitTest(String identity, long generation, float[] point, boolean word) { return GpuFrame.message("op", "hit_test", "identity", identity, "generation", generation, "point", point, "word", word); }
+        /** A `dragHitTest` InputRequest. */
+        public static JSONObject dragHitTest(String identity, long generation, long token, float[] point, long[] edge) { return GpuFrame.message("op", "dragHitTest", "identity", identity, "generation", generation, "token", token, "point", point, "edge", edge); }
+        /** A `hitTest` InputRequest. */
+        public static JSONObject hitTest(String identity, long generation, float[] point, boolean word) { return GpuFrame.message("op", "hitTest", "identity", identity, "generation", generation, "point", point, "word", word); }
         /** A `focus` InputRequest. */
         public static JSONObject focus(String identity, long generation) { return GpuFrame.message("op", "focus", "identity", identity, "generation", generation); }
         /** A `query` InputRequest. */
@@ -774,24 +774,24 @@ public final class GpuFrame {
         public Long before() { if (json.isNull("before")) return null; return json.optLong("before"); }
         /** `after`: u32? */
         public Long after() { if (json.isNull("after")) return null; return json.optLong("after"); }
-        /** `code_points`: bool? */
-        public Boolean codePoints() { if (json.isNull("code_points")) return null; return json.optBoolean("code_points"); }
+        /** `codePoints`: bool? */
+        public Boolean codePoints() { if (json.isNull("codePoints")) return null; return json.optBoolean("codePoints"); }
         /** A `selection` InputEdit. */
         public static JSONObject selection(long anchor, long focus) { return GpuFrame.message("op", "selection", "anchor", anchor, "focus", focus); }
         /** A `composition` InputEdit. */
         public static JSONObject composition(long start, long end) { return GpuFrame.message("op", "composition", "start", start, "end", end); }
         /** A `replace` InputEdit. */
         public static JSONObject replace(String text, long cursor, boolean composing) { return GpuFrame.message("op", "replace", "text", text, "cursor", cursor, "composing", composing); }
-        /** A `select_all` InputEdit. */
-        public static JSONObject selectAll() { return GpuFrame.message("op", "select_all"); }
-        /** A `finish_composition` InputEdit. */
-        public static JSONObject finishComposition() { return GpuFrame.message("op", "finish_composition"); }
+        /** A `selectAll` InputEdit. */
+        public static JSONObject selectAll() { return GpuFrame.message("op", "selectAll"); }
+        /** A `finishComposition` InputEdit. */
+        public static JSONObject finishComposition() { return GpuFrame.message("op", "finishComposition"); }
         /** A `undo` InputEdit. */
         public static JSONObject undo() { return GpuFrame.message("op", "undo"); }
         /** A `redo` InputEdit. */
         public static JSONObject redo() { return GpuFrame.message("op", "redo"); }
-        /** A `delete_surrounding` InputEdit. */
-        public static JSONObject deleteSurrounding(long before, long after, boolean codePoints) { return GpuFrame.message("op", "delete_surrounding", "before", before, "after", after, "code_points", codePoints); }
+        /** A `deleteSurrounding` InputEdit. */
+        public static JSONObject deleteSurrounding(long before, long after, boolean codePoints) { return GpuFrame.message("op", "deleteSurrounding", "before", before, "after", after, "codePoints", codePoints); }
     }
 
     public static final class AutomationCall {
@@ -848,8 +848,8 @@ public final class GpuFrame {
         public String name() { return json.isNull("name") ? null : json.optString("name", null); }
         /** `role`: string? */
         public String role() { return json.isNull("role") ? null : json.optString("role", null); }
-        /** `aria_label`: string? */
-        public String ariaLabel() { return json.isNull("aria_label") ? null : json.optString("aria_label", null); }
+        /** `ariaLabel`: string? */
+        public String ariaLabel() { return json.isNull("ariaLabel") ? null : json.optString("ariaLabel", null); }
         /** `placeholder`: string? */
         public String placeholder() { return json.isNull("placeholder") ? null : json.optString("placeholder", null); }
         /** `visible`: bool */
@@ -874,12 +874,12 @@ public final class GpuFrame {
         public Boolean busy() { if (json.isNull("busy")) return null; return json.optBoolean("busy"); }
         /** `text`: string? */
         public String text() { return json.isNull("text") ? null : json.optString("text", null); }
-        /** `text_truncated`: bool? */
-        public Boolean textTruncated() { if (json.isNull("text_truncated")) return null; return json.optBoolean("text_truncated"); }
+        /** `textTruncated`: bool? */
+        public Boolean textTruncated() { if (json.isNull("textTruncated")) return null; return json.optBoolean("textTruncated"); }
         /** `value`: string? */
         public String value() { return json.isNull("value") ? null : json.optString("value", null); }
-        /** `value_truncated`: bool? */
-        public Boolean valueTruncated() { if (json.isNull("value_truncated")) return null; return json.optBoolean("value_truncated"); }
+        /** `valueTruncated`: bool? */
+        public Boolean valueTruncated() { if (json.isNull("valueTruncated")) return null; return json.optBoolean("valueTruncated"); }
         /** `rect`: AutomationRect? */
         public AutomationRect rect() { JSONObject o = json.optJSONObject("rect"); return o == null ? null : new AutomationRect(o); }
         /** `visibleRect`: AutomationArea? */
@@ -1232,14 +1232,14 @@ public final class GpuFrame {
         public float right() { return (float) json.optDouble("right"); }
         /** `bottom`: f32 */
         public float bottom() { return (float) json.optDouble("bottom"); }
-        /** `center_x`: f32 */
-        public float centerX() { return (float) json.optDouble("center_x"); }
-        /** `center_y`: f32 */
-        public float centerY() { return (float) json.optDouble("center_y"); }
-        /** `viewport_width`: f32 */
-        public float viewportWidth() { return (float) json.optDouble("viewport_width"); }
-        /** `viewport_height`: f32 */
-        public float viewportHeight() { return (float) json.optDouble("viewport_height"); }
+        /** `centerX`: f32 */
+        public float centerX() { return (float) json.optDouble("centerX"); }
+        /** `centerY`: f32 */
+        public float centerY() { return (float) json.optDouble("centerY"); }
+        /** `viewportWidth`: f32 */
+        public float viewportWidth() { return (float) json.optDouble("viewportWidth"); }
+        /** `viewportHeight`: f32 */
+        public float viewportHeight() { return (float) json.optDouble("viewportHeight"); }
     }
 
     public static final class AutomationTree {
@@ -1309,10 +1309,10 @@ public final class GpuFrame {
         public Long token() { if (json.isNull("token")) return null; return json.optLong("token"); }
         /** `state`: EditorState? */
         public EditorState state() { JSONObject o = json.optJSONObject("state"); return o == null ? null : new EditorState(o); }
-        /** `needs_view_render`: bool? */
-        public Boolean needsViewRender() { if (json.isNull("needs_view_render")) return null; return json.optBoolean("needs_view_render"); }
-        /** `moved_to`: string? */
-        public String movedTo() { return json.isNull("moved_to") ? null : json.optString("moved_to", null); }
+        /** `needsViewRender`: bool? */
+        public Boolean needsViewRender() { if (json.isNull("needsViewRender")) return null; return json.optBoolean("needsViewRender"); }
+        /** `movedTo`: string? */
+        public String movedTo() { return json.isNull("movedTo") ? null : json.optString("movedTo", null); }
         /** `selection`: u32[2]? */
         public long[] selection() { return (long[]) GpuFrame.array(json.optJSONArray("selection"), 1, "long"); }
     }
@@ -1328,10 +1328,10 @@ public final class GpuFrame {
         public long[] composition() { return (long[]) GpuFrame.array(json.optJSONArray("composition"), 1, "long"); }
         /** `focused`: bool */
         public boolean focused() { return json.optBoolean("focused"); }
-        /** `can_undo`: bool */
-        public boolean canUndo() { return json.optBoolean("can_undo"); }
-        /** `can_redo`: bool */
-        public boolean canRedo() { return json.optBoolean("can_redo"); }
+        /** `canUndo`: bool */
+        public boolean canUndo() { return json.optBoolean("canUndo"); }
+        /** `canRedo`: bool */
+        public boolean canRedo() { return json.optBoolean("canRedo"); }
     }
 
     public static final class CopyReply {

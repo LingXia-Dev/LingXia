@@ -33,8 +33,16 @@ impl ViewSession {
     }
 
     pub(super) fn retain_image_lifecycle(&mut self) {
-        let wanted: HashSet<_> = self.image_requests().into_iter().collect();
-        self.image_status.retain(|key, _| wanted.contains(key));
+        if self.image_status.is_empty() && self.image_notified.is_empty() {
+            return;
+        }
+        if !self.image_status.is_empty() {
+            let wanted: HashSet<_> = self.image_requests().into_iter().collect();
+            self.image_status.retain(|key, _| wanted.contains(key));
+        }
+        if self.image_notified.is_empty() {
+            return;
+        }
         let records = self.input_records.as_deref().unwrap_or_default();
         let identities = crate::protocol::identities(records);
         let alive: HashSet<_> = records
@@ -68,7 +76,7 @@ impl ViewSession {
         &mut self,
         presented: crate::session::lifecycle::CommitTicket,
     ) -> Result<bool, String> {
-        if presented.get() > self.generation.get() {
+        if presented.get() > self.generation.get() || self.image_status.is_empty() {
             return Ok(false);
         }
         let generation = self.generation;

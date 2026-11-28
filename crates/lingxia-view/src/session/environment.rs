@@ -41,6 +41,19 @@ impl ViewSession {
         })
     }
 
+    /// Fast path for host frames whose typed environment is unchanged since the last apply.
+    pub(crate) fn set_typed_environment(
+        &mut self,
+        env: &crate::protocol::env::Environment,
+    ) -> Result<(), String> {
+        if self.last_environment.as_ref() == Some(env) {
+            return Ok(());
+        }
+        self.set_environment(env.to_json())?;
+        self.last_environment = Some(env.clone());
+        Ok(())
+    }
+
     /// Native measurements are sampled with the frame; viewport stays renderer-owned.
     pub fn set_environment(&mut self, mut value: serde_json::Value) -> Result<(), String> {
         // Hover styles apply only to fine pointers; adapters that cannot tell report touch.
@@ -155,6 +168,7 @@ impl ViewSession {
         }
         let intl = crate::engine::intl::Settings {
             language: value["language"].as_str().map(str::to_owned),
+            time_zone: value["timeZone"].as_str().map(str::to_owned),
             hour_cycle: value["hourCycle"].as_str().map(str::to_owned),
         };
         if self.intl != intl {
@@ -164,6 +178,7 @@ impl ViewSession {
         // Without a language the source catalogue still loads: `t` needs one in the first frame.
         self.ensure_language_catalogue(value["language"].as_str().unwrap_or(""))?;
         self.environment = value;
+        self.last_environment = None;
         Ok(())
     }
 
@@ -308,34 +323,23 @@ impl ViewSession {
         &self,
         records: &mut [crate::protocol::Record],
     ) -> Result<(), String> {
+        use crate::protocol::state;
         if let Some(identity) = &self.focused_control {
-            crate::interaction::input_state::apply_state_style(
-                records,
-                identity,
-                crate::protocol::field::FOCUS_STYLE,
-            )?;
+            crate::interaction::input_state::apply_state_style(records, identity, state::FOCUS)?;
             if self.renderer.focus_visible {
                 crate::interaction::input_state::apply_state_style(
                     records,
                     identity,
-                    crate::protocol::field::FOCUS_VISIBLE_STYLE,
+                    state::FOCUS_VISIBLE,
                 )?;
             }
             crate::interaction::input_state::apply_focus_within(records, identity)?;
         }
         if let Some(identity) = &self.hovered {
-            crate::interaction::input_state::apply_state_style(
-                records,
-                identity,
-                crate::protocol::field::HOVER_STYLE,
-            )?;
+            crate::interaction::input_state::apply_state_style(records, identity, state::HOVER)?;
         }
         if let Some(identity) = &self.pressed {
-            crate::interaction::input_state::apply_state_style(
-                records,
-                identity,
-                crate::protocol::field::PRESSED_STYLE,
-            )?;
+            crate::interaction::input_state::apply_state_style(records, identity, state::PRESSED)?;
             crate::interaction::input_state::apply_group_pressed(records, identity)?;
         }
         Ok(())

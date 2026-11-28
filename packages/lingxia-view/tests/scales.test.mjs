@@ -72,7 +72,7 @@ test('motion steps resolve when the transition starts', async () => {
   reset();
   configureClasses(await compileUtilities(new Set(['transition-opacity', 'duration-fast', 'ease-enter'])));
   const { transition } = props('transition-opacity duration-fast ease-enter');
-  const { durationMs, easing } = JSON.parse(transition);
+  const { durationMs, easing } = transition;
   assert.deepEqual([durationMs, easing], [step('duration.fast'), step('ease.enter')]);
   configureClasses([]);
 });

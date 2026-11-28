@@ -27,9 +27,9 @@ pub enum Step {
         plus: f64,
     },
     /// A transition as encoded, with its motion steps.
-    Transition(String),
+    Transition(Value),
     /// A slider part as encoded, with its number steps.
-    Part(String),
+    Part(Value),
 }
 
 static BUILTIN: LazyLock<Arc<Scales>> = LazyLock::new(|| {
@@ -164,22 +164,17 @@ pub(crate) fn resolve(
     scales: &Scales,
 ) -> Result<Option<(Value, Step)>, String> {
     if super::PARTS.contains(&id) {
-        let Some(encoded) = value.as_str() else {
+        if !value.is_array() {
             return Ok(None);
-        };
-        return Ok(part(tag, encoded, scales)?
-            .map(|resolved| (Value::String(resolved), Step::Part(encoded.to_owned()))));
+        }
+        return Ok(part(tag, value, scales)?.map(|resolved| (resolved, Step::Part(value.clone()))));
     }
     if id == field::TRANSITION {
-        let Some(encoded) = value.as_str() else {
+        if !value.is_object() {
             return Ok(None);
-        };
-        return Ok(transition(encoded, scales)?.map(|resolved| {
-            (
-                Value::String(resolved),
-                Step::Transition(encoded.to_owned()),
-            )
-        }));
+        }
+        return Ok(transition(value, scales)?
+            .map(|resolved| (resolved, Step::Transition(value.clone()))));
     }
     let Some(step) = value.as_array() else {
         return Ok(None);
@@ -213,9 +208,9 @@ fn number(tag: usize, id: usize, step: &Step, scales: &Scales) -> Result<Value, 
 
 /// A slider part's `[field, value, …]` with its number steps replaced by their values; `None`
 /// when it has none. The part has no box, so an `em` step keeps the built-in value it decodes to.
-fn part(tag: usize, encoded: &str, scales: &Scales) -> Result<Option<String>, String> {
-    let mut pairs: Vec<Value> =
-        serde_json::from_str(encoded).map_err(|_| "UI_STYLE: invalid slider part")?;
+fn part(tag: usize, encoded: &Value, scales: &Scales) -> Result<Option<Value>, String> {
+    let raw = encoded.as_array().ok_or("UI_STYLE: invalid slider part")?;
+    let mut pairs = raw.clone();
     let mut changed = false;
     for pair in pairs.chunks_exact_mut(2) {
         let (Some(id), Some(step)) = (pair[0].as_u64().map(|id| id as usize), pair[1].as_array())
@@ -232,36 +227,37 @@ fn part(tag: usize, encoded: &str, scales: &Scales) -> Result<Option<String>, St
         pair[1] = number(tag, id, &Step::Number { slot, times, plus }, scales)?;
         changed = true;
     }
-    Ok(changed.then(|| Value::Array(pairs).to_string()))
+    Ok(changed.then(|| Value::Array(pairs)))
 }
 
 /// A transition with its motion steps replaced by their values; `None` when it has none.
-fn transition(encoded: &str, scales: &Scales) -> Result<Option<String>, String> {
-    if !encoded.contains('[') {
-        return Ok(None);
-    }
-    let mut value: Value =
-        serde_json::from_str(encoded).map_err(|_| "UI_TRANSITION: invalid transition")?;
-    let slot = |value: &Value| match value.as_array().map(Vec::as_slice) {
+fn transition(encoded: &Value, scales: &Scales) -> Result<Option<Value>, String> {
+    let object = encoded
+        .as_object()
+        .ok_or("UI_TRANSITION: invalid transition")?;
+    let slot = |value: Option<&Value>| match value.and_then(Value::as_array).map(Vec::as_slice) {
         Some([slot, _, _]) => slot.as_u64().map(|slot| slot as usize),
         _ => None,
     };
-    let mut changed = false;
-    if let Some(slot) = slot(&value["durationMs"]) {
+    let duration_slot = slot(object.get("durationMs"));
+    let easing_slot = slot(object.get("easing"));
+    if duration_slot.is_none() && easing_slot.is_none() {
+        return Ok(None);
+    }
+    let mut value = encoded.clone();
+    if let Some(slot) = duration_slot {
         let ms = scales
             .number(slot)
             .ok_or("UI_TRANSITION: invalid transition")?;
         value["durationMs"] = ms.into();
-        changed = true;
     }
-    if let Some(slot) = slot(&value["easing"]) {
+    if let Some(slot) = easing_slot {
         let Some(Slot::Easing(points)) = scales.slots.get(slot) else {
             return Err("UI_TRANSITION: invalid transition".into());
         };
         value["easing"] = points.iter().copied().collect();
-        changed = true;
     }
-    Ok(changed.then(|| value.to_string()))
+    Ok(Some(value))
 }
 
 /// `records` resolved again under `scales`; `None` when none holds a step.
@@ -286,15 +282,13 @@ pub(crate) fn rescale(
             let value = match &step {
                 Step::Number { .. } => number(tag, id, &step, scales)?,
                 Step::Transition(encoded) => {
-                    Value::String(transition(encoded, scales)?.unwrap_or_else(|| encoded.clone()))
+                    transition(encoded, scales)?.unwrap_or_else(|| encoded.clone())
                 }
                 Step::Part(encoded) => {
-                    Value::String(part(tag, encoded, scales)?.unwrap_or_else(|| encoded.clone()))
+                    part(tag, encoded, scales)?.unwrap_or_else(|| encoded.clone())
                 }
             };
-            if let Some((_, old)) = record.fields.iter_mut().find(|(field, _)| *field == id) {
-                *old = value;
-            }
+            record.fields.set(id, value);
         }
     }
     Ok(Some(rescaled.into()))
@@ -302,7 +296,7 @@ pub(crate) fn rescale(
 
 /// An `em` step on field `id` of `record`: its times and plus, resolved at layout.
 pub(crate) fn em(record: &Record, id: usize) -> Option<(f32, f32)> {
-    let (_, value) = record.fields.iter().find(|(field, _)| *field == id)?;
+    let value = record.get(id)?;
     match value.as_array()?.as_slice() {
         [slot, times, plus] if slot.as_u64().and_then(|s| SCALES.get(s as usize))?.1 == "em" => {
             Some((times.as_f64()? as f32, plus.as_f64()? as f32))

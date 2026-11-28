@@ -5,12 +5,12 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
-import { tags, field, maxField } from './generated/wire.js';
+import { uiAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
 import { scales, scaleDefaults, scaledFields } from './generated/contract.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
-const states = new Set(['focusStyle', 'focusVisibleStyle', 'pressedStyle', 'hoverStyle', 'checkedStyle', 'hasCheckedStyle', 'sideTopStyle', 'sideBottomStyle', 'sideStartStyle', 'sideEndStyle']);
+const stateNames = Object.fromEntries(Object.entries(stateIds).map(([name, id]) => [id, name]));
 
 // A `[slot, times, plus]` step reference, as theme-scaled lengths, durations and easings reach the wire.
 const isStep = value => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== undefined
@@ -35,7 +35,7 @@ export function points(value) {
 /** Loads a compiled page module into its own context, announcing what a current native host does. */
 export function installHost(source) {
   const host = createContext({
-    __lingxiaViewHost: { uiAbi: 1, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
+    __lingxiaViewHost: { uiAbi, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
   // The module's one export list is for the native loader; a script context cannot hold it.
@@ -60,7 +60,13 @@ export function decode(buffer) {
     const props = {};
     for (let i = 0; i < count; i++) {
       const name = fieldNames[buffer[cursor + 6 + i * 2]], value = buffer[cursor + 7 + i * 2];
-      props[name] = states.has(name) ? pairs(JSON.parse(value)) : value;
+      if (name === 'stateStyles') {
+        const decoded = {};
+        for (let j = 0; j < value.length; j += 2) decoded[stateNames[value[j]]] = pairs(value[j + 1]);
+        props.stateStyles = decoded;
+      } else {
+        props[name] = value;
+      }
     }
     const node = { tag: tagNames[tag], key, testId, text, props, children: [], parent: null };
     if (parent >= 0) { node.parent = offsets.get(parent); node.parent.children.push(node); }
@@ -136,7 +142,7 @@ export function defaultEnv(overrides = {}) {
   return {
     appearance: 'light', viewport, capsule: null, keyboard: { height: 0 }, pointer: 'coarse', os: 'unknown',
     sizeClass: viewport.width < 600 ? 'compact' : 'regular', language: 'en-US',
-    reducedMotion: false, highContrast: false, animatorDurationScale: 1, hourCycle: 'h12', firstWeekday: 7,
+    reducedMotion: false, highContrast: false, animatorDurationScale: 1, hourCycle: 'h12', timeZone: 'UTC', firstWeekday: 7,
     direction, canDock: false, hinge: null, ...overrides, insets, safeArea,
   };
 }

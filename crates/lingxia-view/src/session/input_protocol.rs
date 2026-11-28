@@ -10,7 +10,7 @@ pub const MAX_REQUEST_BYTES: usize = crate::protocol::limits::INPUT_REQUEST_BYTE
 pub const MAX_PASTE_REQUEST_BYTES: usize = crate::protocol::limits::PASTE_REQUEST_BYTES;
 
 #[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum Request {
     DragHitTest {
         identity: String,
@@ -58,7 +58,7 @@ enum Request {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 enum HostEdit {
     Selection {
         anchor: u32,
@@ -80,6 +80,7 @@ enum HostEdit {
     DeleteSurrounding {
         before: u32,
         after: u32,
+        #[serde(rename = "codePoints")]
         code_points: bool,
     },
 }
@@ -226,7 +227,7 @@ mod tests {
         let frame = page.prepare_native(300, 100, 1.0, true, None, Ok).unwrap();
         let id = &frame.nodes[0].identity;
         let generation = page.generation();
-        let request=serde_json::json!({"op":"hit_test","identity":id,"generation":generation,"point":[12,20],"word":true}).to_string();
+        let request=serde_json::json!({"op":"hitTest","identity":id,"generation":generation,"point":[12,20],"word":true}).to_string();
         let reply: serde_json::Value =
             serde_json::from_str(&page.input_request(&request).unwrap()).unwrap();
         assert_eq!(reply["selection"], serde_json::json!([0, 5]));
@@ -317,7 +318,7 @@ mod tests {
             &mut page,
             json!({"op":"paste","identity":doc,"token":token,"text":"3*4","html":"<b>3*4</b>","plain":false}),
         );
-        assert_eq!(reply["needs_view_render"], true);
+        assert_eq!(reply["needsViewRender"], true);
         assert_eq!(
             seen(&mut page),
             json!(["3*4", "<b>3*4</b>", 1, 1, false, []])

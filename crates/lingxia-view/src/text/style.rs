@@ -40,6 +40,7 @@ impl Family {
 #[derive(Clone)]
 pub(crate) struct TextStyle {
     pub(crate) size: f32,
+    pub(crate) max_text_scale: Option<f32>,
     pub(crate) family: Family,
     pub(crate) italic: bool,
     pub(crate) weight: f32,
@@ -56,6 +57,8 @@ pub(crate) struct TextStyle {
     pub(crate) collapse: Collapse,
     /// The paragraph base direction; `start`/`end` alignment follows it.
     pub(crate) rtl: bool,
+    /// `dir="auto"` authored on this node (isolates inline runs and picks first-strong direction).
+    pub(crate) dir_auto: bool,
     /// `user-select`: 0 none, 1 text, 2 all; inherited.
     pub(crate) select: u8,
     /// OpenType feature settings in CSS source form; empty for `normal`.
@@ -149,18 +152,18 @@ impl Transform {
             Self::Uppercase => text.to_uppercase(),
             Self::Lowercase => text.to_lowercase(),
             Self::Capitalize => {
+                let mut out = String::with_capacity(text.len());
                 let mut start = true;
-                text.chars()
-                    .flat_map(|c| {
-                        let upper = start && c.is_alphanumeric();
-                        start = c.is_whitespace();
-                        if upper {
-                            c.to_uppercase().collect::<Vec<_>>()
-                        } else {
-                            vec![c]
-                        }
-                    })
-                    .collect()
+                for c in text.chars() {
+                    let upper = start && c.is_alphanumeric();
+                    start = c.is_whitespace();
+                    if upper {
+                        out.extend(c.to_uppercase());
+                    } else {
+                        out.push(c);
+                    }
+                }
+                out
             }
         }
     }
@@ -203,10 +206,13 @@ pub(crate) fn single_line(text: &str) -> String {
 pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle> {
     let mut styles: Vec<TextStyle> = Vec::with_capacity(records.len());
     for (index, record) in records.iter().enumerate() {
-        let parent = record.parent.map(|p| styles[p].clone());
+        let parent = record.parent.map(|p| &styles[p]);
         let font_size = record
             .number(field::FONT_SIZE)
             .unwrap_or_else(|| parent.as_ref().map(|p| p.size).unwrap_or(14.0));
+        let max_text_scale = record
+            .number(field::TEXT_SCALE_MAX)
+            .or_else(|| parent.as_ref().and_then(|p| p.max_text_scale));
         // Decorations propagate through layout descendants; `none` only
         // removes a node's own decoration, not one drawn by its ancestor.
         // Links underline by default; an authored decoration line replaces that.
@@ -323,6 +329,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
         };
         styles.push(TextStyle {
             size: font_size,
+            max_text_scale,
             family,
             italic,
             weight,
@@ -338,6 +345,7 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             collapse,
             features,
             rtl: directions[index],
+            dir_auto: record.string(field::DIRECTION) == Some("auto"),
             select,
         });
     }

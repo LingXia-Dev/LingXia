@@ -634,6 +634,27 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostLocaleChanged(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_onHostRegionChanged(
+    mut env: EnvUnowned,
+    _class: JClass,
+    time_zone: JString,
+    hour_cycle: JString,
+    first_weekday: jint,
+) {
+    env.with_env(|env| -> Result<(), jni::errors::Error> {
+        let time_zone: String = time_zone.try_to_string(env)?;
+        let hour_cycle: String = hour_cycle.try_to_string(env)?;
+        lxapp::update_device_region(
+            Some(&time_zone),
+            Some(&hour_cycle),
+            lxapp::weekday_from_sunday_first(first_weekday),
+        );
+        Ok(())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_notifyPageInstanceVisible(
     mut env: EnvUnowned,
     _class: JClass,

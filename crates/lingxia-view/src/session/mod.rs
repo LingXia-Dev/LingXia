@@ -90,6 +90,8 @@ pub struct ViewSession {
     /// The warning for a render this frame that finished past its budget.
     overrun: std::cell::RefCell<Option<String>>,
     environment: serde_json::Value,
+    /// Last typed environment applied via `set_typed_environment`, skipping JSON round-trips on unchanged frames.
+    last_environment: Option<crate::protocol::env::Environment>,
     /// Connected to Logic: its page actions are configured.
     connected: bool,
     retained: Option<Arc<crate::scene::retained::RetainedLayout>>,
@@ -401,6 +403,7 @@ impl ViewSession {
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::intl::install(&context)?;
             video::install(&context, video_scope, video_orientation)?;
+            crate::engine::init_context(&context);
             crate::engine::defer_collections(&context);
             let module = <crate::engine::Active as crate::engine::Engine>::evaluate_module(
                 &context,
@@ -511,6 +514,7 @@ impl ViewSession {
             dev_warnings,
             chrome: Default::default(),
             environment: serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"safeArea":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"unknown","canDock":false,"language":"en","pointer":"coarse"}),
+            last_environment: None,
             state: if logic {
                 crate::session::state::StateReplica::default()
             } else {

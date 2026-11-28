@@ -45,6 +45,10 @@ export interface Props {
   "aria-invalid"?: boolean; "aria-required"?: boolean;
   /** Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. */
   "aria-describedby"?: string;
+  /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
+  tabIndex?: -1;
+  /** Focus handle from `useFocus()`; calling `handle.focus()` focuses this element on the next frame. */
+  focusHandle?: FocusHandle;
 }
 export type LeafProps = Omit<Props, "children"> & { children?: never };
 
@@ -117,6 +121,14 @@ export type LocalData<T> = unknown extends T ? T : T extends string | number | b
   : T extends (...args: any[]) => any ? never
   : T extends readonly unknown[] ? { [K in keyof T]: LocalData<T[K]> }
   : T extends object ? { [K in keyof T]: T[K] extends undefined ? undefined : LocalData<T[K]> } : never;
+/** Programmatic focus handle for any focusable control or `tabIndex={-1}` element. */
+export interface FocusHandle {
+  /** Focus the element this handle is attached to (`focusHandle`), on the next frame. */
+  focus(): void;
+}
+/** Creates a stable focus handle for programmatic focus (`focusHandle={handle}`). */
+export declare function useFocus(name?: string): FocusHandle;
+
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
   readonly [localCell]: true; readonly value: ReadonlyData<T>;

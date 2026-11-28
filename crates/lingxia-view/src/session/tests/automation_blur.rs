@@ -33,7 +33,7 @@ fn blur_takes_focus_from_the_editor_that_holds_it_and_leaves_any_other_match_alo
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "a")
+        .find(|node| node["testId"] == "a")
         .unwrap()["identity"]
         .clone();
     let (tx, rx) = channel();

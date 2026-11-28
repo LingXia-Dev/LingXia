@@ -36,7 +36,7 @@ impl FrameAnimations<'_> {
             #[cfg(feature = "hot-swap")]
             Self::Trial => records
                 .iter()
-                .filter_map(|record| record.string(field::ANIMATION))
+                .filter_map(|record| record.get(field::ANIMATION))
                 .try_for_each(|source| crate::animation::decode_definition(source).map(|_| ())),
             Self::Explicit(frame) => validate_record_animations(records, Some(frame)),
             Self::Collected { .. } => Ok(()),
@@ -75,8 +75,8 @@ impl FrameAnimations<'_> {
                     .iter()
                     .zip(&display.nodes)
                     .filter(|(record, _)| {
-                        record.string(field::ANIMATION).is_some()
-                            || record.string(field::TRANSITION).is_some()
+                        record.has(field::ANIMATION)
+                            || record.has(field::TRANSITION)
                             || eases_parts(record)
                     })
                     .map(|(_, node)| node.identity.clone())
@@ -141,7 +141,7 @@ fn transition_inputs(
     let mut inputs = Vec::new();
     for (index, record) in records.iter().enumerate() {
         let parts = eases_parts(record);
-        let definition = match record.string(field::TRANSITION) {
+        let definition = match record.get(field::TRANSITION) {
             Some(source) if parts => transition::TransitionDef::decode(source)?.with_parts(),
             Some(source) => transition::TransitionDef::decode(source)?,
             None if parts => transition::TransitionDef::parts(),
@@ -155,16 +155,16 @@ fn transition_inputs(
         let palette = palette.under(retained.surfaces[index]);
         let presence = |id| {
             record
-                .string(id)
+                .state_style(id)
                 .map(|delta| presence::apply(&target, delta, &palette, [w, h]))
                 .transpose()
         };
         let (starting, exit) = (
-            presence(field::STARTING_STYLE)?,
-            presence(field::EXIT_STYLE)?,
+            presence(crate::protocol::state::STARTING)?,
+            presence(crate::protocol::state::EXIT)?,
         );
         inputs.push(transition::Input {
-            identity: retained.nodes[index].identity.to_string().into(),
+            identity: retained.nodes[index].identity.clone(),
             definition,
             origin: exit
                 .is_some()
@@ -243,13 +243,13 @@ fn validate_record_animations(
 ) -> Result<(), String> {
     if !records
         .iter()
-        .any(|record| record.string(field::ANIMATION).is_some())
+        .any(|record| record.has(field::ANIMATION))
     {
         return Ok(());
     }
     let frame = frame.ok_or("UI_ANIMATION: page requires animation presentation scheduling")?;
     for (record, identity) in records.iter().zip(crate::protocol::identities(records)) {
-        if let Some(source) = record.string(field::ANIMATION) {
+        if let Some(source) = record.get(field::ANIMATION) {
             let definition = crate::animation::decode_definition(source)?;
             if !frame.contains_definition(&identity, &definition) {
                 return Err("UI_ANIMATION: frame definition does not match View record".into());

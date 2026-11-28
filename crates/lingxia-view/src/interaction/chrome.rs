@@ -57,6 +57,7 @@ struct Clip {
 }
 
 #[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Geometry {
     anchor: Option<[f64; 4]>,
     caret: Option<[f64; 4]>,
@@ -71,6 +72,7 @@ struct Input {
 
 /// The fields of a frame snapshot node that chrome geometry reads.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ChromeNode {
     bounds: Option<[f64; 4]>,
     visible_bounds: Option<[f64; 4]>,

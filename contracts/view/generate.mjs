@@ -46,6 +46,16 @@ function validate(schema) {
   const reserved = tag => tag.startsWith('reserved-');
   for (const field of schema.fields)
     if ([field.tags ?? [], field.parent ?? []].flat().some(reserved)) throw Error(`schema.json: field ${field.key} names a reserved tag`);
+  const stateIds = (schema.states ?? []).map(state => state.id);
+  if (stateIds.some((id, index) => id !== index)) throw Error('schema.json: state ids must be dense and ordered');
+  const stateKeys = new Set();
+  for (const state of schema.states ?? []) {
+    if (stateKeys.has(state.key)) throw Error(`schema.json: duplicate state key ${state.key}`);
+    stateKeys.add(state.key);
+    for (const tag of state.tags ?? []) {
+      if (!schema.tags.includes(tag) || reserved(tag)) throw Error(`schema.json: state ${state.key} names unknown or reserved tag ${tag}`);
+    }
+  }
   const admitted = Object.keys(schema.admission ?? {});
   if (admitted.join() !== schema.tags.join()) throw Error('schema.json: admission must list every tag in tag order');
   for (const [tag, entry] of Object.entries(schema.admission)) {
@@ -441,8 +451,11 @@ function rust(schema) {
   }).join('\n');
   const fieldAdmission = schema.fields.map(field => `    FieldAdmission { tags: ${field.tags ? `Some(&[${field.tags.map(tagConst).join(', ')}])` : 'None'}, `
     + `parent: ${field.parent ? `Some(${tagConst(field.parent)})` : 'None'} },`).join('\n');
+  const states = (schema.states ?? []).map(state => `    pub const ${screaming(state.key)}: usize = ${state.id};`).join('\n');
+  const stateNames = (schema.states ?? []).map(state => JSON.stringify(state.key)).join(', ');
+  const stateAdmission = (schema.states ?? []).map(state => `    ${state.tags ? `Some(&[${state.tags.map(tagConst).join(', ')}])` : 'None'},`).join('\n');
   const limits = Object.keys(schema.limits).map(name => `    pub const ${screaming(name)}: usize = ${schema.limits[name]};`).join('\n');
-  return `${header}//! Wire ids are append-only; native validation stays independent of the JS runtime.
+  return `${header}//! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
 pub const UI_ABI: u32 = ${schema.uiAbi};
 
@@ -456,7 +469,20 @@ pub mod field {
 ${fields}
 }
 
+/// Wire state-style ids (carried inside \`field::STATE_STYLES\`).
+pub mod state {
+${states}
+    pub const COUNT: usize = ${(schema.states ?? []).length};
+}
+
 pub const TAGS: &[&str] = &[${schema.tags.map(name => JSON.stringify(name)).join(', ')}];
+
+pub const STATES: &[&str] = &[${stateNames}];
+
+/// The tags each state style applies to (\`None\`: every tag), indexed by state id.
+pub const STATE_ADMISSION: &[Option<&'static [usize]>] = &[
+${stateAdmission}
+];
 
 /// Wire name and value kind, indexed by field id.
 pub const FIELDS: &[(&str, &str)] = &[
@@ -565,6 +591,7 @@ export const maxField = ${schema.fields.length - 1};
 export const ignorableFields = ${JSON.stringify(schema.fields.filter(field => field.ignorable).map(field => field.key))};
 export const tags = ${object(schema.tags.map((name, id) => [name, id]))};
 export const field = ${object(schema.fields.map(field => [field.key, field.id]))};
+export const state = ${object((schema.states ?? []).map(state => [state.key, state.id]))};
 export const fieldOptions = ${object(options)};
 `;
 }
@@ -899,6 +926,7 @@ function contract(schema, common) {
   const admission = {
     tags: schema.admission,
     fields: Object.fromEntries(schema.fields.filter(field => field.tags).map(field => [field.key, field.tags])),
+    states: Object.fromEntries((schema.states ?? []).filter(state => state.tags).map(state => [state.key, state.tags])),
   };
   return `${header}// Element admission and the author-style lowering table.
 export const elements = ${JSON.stringify(elements)};

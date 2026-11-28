@@ -70,6 +70,7 @@ rong_macro = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6
 rong_modules = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }
 rong_quickjs = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }
 rong_intl = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }
+rong_quickjs_jit = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }
 rong_quickjs_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }
 rong_tz = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }
 rong_redis = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a71aec6d6be95a7d3d4260ca98819a056254e165" }

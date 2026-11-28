@@ -17,7 +17,7 @@ fn a_named_list_says_its_name_to_assistive_tech() {
     let list = host
         .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"thread\"]"}))
         .unwrap();
-    assert_eq!(list["aria_label"], "Messages", "{list}");
+    assert_eq!(list["ariaLabel"], "Messages", "{list}");
     // It stays the scrolling container it is to assistive tech, now with a name.
     let named = host.semantics(|projection, _| {
         let projection = projection.unwrap();

@@ -324,7 +324,7 @@ impl Compositor {
                         origin,
                     )
                 })??;
-                *bindings = images.bindings(
+                *bindings = images.bind_retained(
                     device,
                     queue,
                     display
@@ -336,6 +336,12 @@ impl Compositor {
                 Ok(())
             },
             backdrops,
+        );
+        images.retain(
+            display
+                .bitmaps()
+                .map(|bitmap| bitmap.pixels().clone())
+                .chain(glyph_images.into_values()),
         );
         self.stats.flattened = flattened;
         self.stats.plan_us = plan_us;

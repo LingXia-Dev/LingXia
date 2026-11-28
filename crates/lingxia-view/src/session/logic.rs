@@ -1,5 +1,5 @@
 //! What the View and Logic send each other, in process: owned values, never text.
-use rong::quickjs::{JSContext, JSEngineValue, JSObject, JSValue};
+use crate::engine::{JSContext, JSEngineValue, JSObject, JSValue};
 use rong::{IntoJSValue, JSResult, error::HostError};
 use serde_json::Value;
 

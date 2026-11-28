@@ -156,6 +156,8 @@ pub struct ViewInteraction {
     /// Role-contract violations this page already logged.
     #[cfg(feature = "dev")]
     contract_logged: std::collections::HashSet<(crate::semantics::contract::Rule, String, String)>,
+    /// Last seen `focusRequest` counter per element identity, so each request fires once.
+    focus_requests: std::collections::HashMap<String, u64>,
 }
 
 /// What a presentation produced besides pixels.
@@ -448,6 +450,7 @@ impl ViewInteraction {
         self.pointer_over.clear();
         self.scrub = None;
         self.hovering = None;
+        self.focus_requests.clear();
         effects.push(Effect::ClearFocusRing);
         effects
     }
@@ -670,7 +673,9 @@ impl ViewInteraction {
             }
             if let Some(identity) = focused
                 && let Some(index) = next.nodes.iter().position(|node| {
-                    node.identity == identity && frame::focusable(node) && frame::visible(node)
+                    node.identity == identity
+                        && (frame::focusable(node) || node.tab_index == Some(-1))
+                        && frame::visible(node)
                 })
             {
                 self.keyboard_focus = Some(index);
@@ -707,6 +712,7 @@ impl ViewInteraction {
         // A frame answering `showPicker()` opens the picker through the editor dispatch a tap
         // takes; only the first presentation of its commit does, not its repaints.
         if new_commit {
+            let mut requested_focus: Option<usize> = None;
             for (node, snapshot) in next.nodes.iter().enumerate() {
                 if snapshot
                     .input
@@ -720,6 +726,86 @@ impl ViewInteraction {
                         word: false,
                         keyboard: false,
                     });
+                }
+                if let Some(request) = snapshot.focus_request {
+                    let seen = self
+                        .focus_requests
+                        .get(&*snapshot.identity)
+                        .copied()
+                        .unwrap_or(0);
+                    if request > seen {
+                        self.focus_requests
+                            .insert(snapshot.identity.to_string(), request);
+                        let eligible =
+                            frame::focusable(snapshot) || snapshot.tab_index == Some(-1);
+                        if !eligible {
+                            #[cfg(feature = "dev")]
+                            log::warn!(
+                                target: "lingxia_view",
+                                "UI_FOCUS: focusRequest on non-focusable element {} (add tabIndex={{-1}})",
+                                snapshot.identity
+                            );
+                        } else if frame::visible(snapshot) {
+                            #[cfg(feature = "dev")]
+                            if snapshot.tab_index == Some(-1)
+                                && snapshot
+                                    .accessibility_label
+                                    .as_deref()
+                                    .unwrap_or("")
+                                    .is_empty()
+                                && snapshot.text.is_empty()
+                            {
+                                log::warn!(
+                                    target: "lingxia_view",
+                                    "UI_FOCUS: tabIndex={{-1}} element {} has no accessible name",
+                                    snapshot.identity
+                                );
+                            }
+                            if requested_focus.is_none() {
+                                requested_focus = Some(node);
+                            }
+                        }
+                    }
+                }
+            }
+            // Prune unmounted identities so a remounted `useFocus()` counter starting at 1 fires again.
+            if !self.focus_requests.is_empty() {
+                let alive: std::collections::HashSet<&str> = next
+                    .nodes
+                    .iter()
+                    .filter(|n| n.focus_request.is_some())
+                    .map(|n| &*n.identity)
+                    .collect();
+                self.focus_requests
+                    .retain(|id, _| alive.contains(id.as_str()));
+            }
+            if let Some(node) = requested_focus {
+                let snapshot = &next.nodes[node];
+                if snapshot.input.is_none() {
+                    // Focusing a non-editor target blurs any active editor (keyboard down; no caret).
+                    if let Some(editor) = next.nodes.iter().find(|n| {
+                        n.identity != snapshot.identity
+                            && n.input.as_ref().is_some_and(|i| i.edit_token.is_some())
+                    }) {
+                        self.dispatches.push(Dispatch::BlurEditor {
+                            identity: editor.identity.to_string(),
+                        });
+                    }
+                    self.keyboard_focus = Some(node);
+                    self.focus_visible = self.origin == FocusOrigin::Keyboard;
+                    effects.push(Effect::FocusRing {
+                        node,
+                        visible: self.focus_visible,
+                    });
+                } else {
+                    self.keyboard_focus = Some(node);
+                }
+                if let Some(id) = self.ids.id(node) {
+                    self.accessibility_focus = Some(id);
+                    effects.push(Effect::Accessibility(AccessibilityEffect::Focused { id }));
+                    effects.push(Effect::Accessibility(AccessibilityEffect::InputFocused {
+                        id,
+                    }));
                 }
             }
         }

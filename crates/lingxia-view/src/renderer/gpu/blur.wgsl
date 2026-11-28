@@ -64,12 +64,13 @@ fn reduce(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 fn blur(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let center = vec2<i32>(floor(position.xy));
     let k = -0.5 / (parameters.amount * parameters.amount);
-    var sum = vec4<f32>(0.0);
-    var weights = 0.0;
-    for (var i = -parameters.radius; i <= parameters.radius; i++) {
+    var sum = fetch(center);
+    var weights = 1.0;
+    for (var i = 1; i <= parameters.radius; i++) {
         let w = exp(k * f32(i * i));
-        sum += w * fetch(center + i * parameters.step);
-        weights += w;
+        let offset = i * parameters.step;
+        sum += w * (fetch(center + offset) + fetch(center - offset));
+        weights += 2.0 * w;
     }
     return sum / weights;
 }

@@ -33,6 +33,20 @@ const bindings = new WeakMap();
 /** The cell behind a `useLocal` binding, if it is one. */
 export function cellOf(binding) { return bindings.get(binding); }
 
+export const focusHandleSymbol = Symbol('lingxia.focus');
+
+/** A focus handle for any focusable control or `tabIndex={-1}` element (`focusHandle={handle}`). */
+export function useFocus(name) {
+  const local = name === undefined ? useLocal(0) : useLocal(`__focus:${name}`, 0);
+  const { cell } = cellOf(local);
+  return (cell.focusHandle ??= Object.freeze({
+    [focusHandleSymbol]: cell,
+    focus() {
+      local.focus();
+    },
+  }));
+}
+
 export function local(name, initial, resource = '', order) {
   if (!render.active || render.scope === null || (order === undefined && (typeof name !== 'string' || !name || name.length > 256)))
     throw Error('UI_SCOPE: invalid local state');

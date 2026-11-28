@@ -1,5 +1,5 @@
 //! View isolate values to and from owned trees for Logic: walked through the engine, never serialized.
-use rong::quickjs::{JSArray, JSContext, JSFunc, JSObject, JSValue, PropertyDescriptor};
+use crate::engine::{JSArray, JSContext, JSFunc, JSObject, JSValue, PropertyDescriptor};
 use rong::{IntoJSValue, JSResult, error::HostError};
 use serde_json::{Map, Number, Value};
 
@@ -95,9 +95,18 @@ fn build(ctx: &JSContext, value: &Value, depth: usize) -> JSResult<JSValue> {
             let object = JSObject::new(ctx);
             // Code point order whatever serde_json's `preserve_order`: the isolate files a replayed
             // new key in that order (runtime/data.js), so a whole tree must iterate the same way.
-            let mut entries: Vec<_> = map.iter().collect();
-            entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
-            for (key, item) in entries {
+            let mut prev: Option<&str> = None;
+            let mut sorted = true;
+            for key in map.keys() {
+                if let Some(p) = prev
+                    && p > key.as_str()
+                {
+                    sorted = false;
+                    break;
+                }
+                prev = Some(key.as_str());
+            }
+            let set_entry = |key: &str, item: &Value| -> JSResult<()> {
                 let item = build(ctx, item, depth + 1)?;
                 if key == "__proto__" {
                     // An own property, as JSON.parse makes it; a plain set would replace the prototype.
@@ -105,9 +114,21 @@ fn build(ctx: &JSContext, value: &Value, depth: usize) -> JSResult<JSValue> {
                         .writable()
                         .enumerable()
                         .configurable();
-                    object.define_property(key.as_str(), own)?;
+                    object.define_property(key, own)?;
                 } else {
-                    object.set(key.as_str(), item)?;
+                    object.set(key, item)?;
+                }
+                Ok(())
+            };
+            if sorted {
+                for (key, item) in map {
+                    set_entry(key.as_str(), item)?;
+                }
+            } else {
+                let mut entries: Vec<_> = map.iter().collect();
+                entries.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                for (key, item) in entries {
+                    set_entry(key.as_str(), item)?;
                 }
             }
             object.into_js_value()

@@ -2,13 +2,16 @@
 use windows::Win32::Globalization::{
     GetLocaleInfoEx, GetUserDefaultLocaleName, LOCALE_IFIRSTDAYOFWEEK, LOCALE_STIMEFORMAT,
 };
-use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+use windows::Win32::System::Registry::{
+    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
     SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     SystemParametersInfoW,
 };
-use windows::core::{PCWSTR, w};
+use windows::core::{PCWSTR, s, w};
 
 const LOCALE_NAME_MAX: usize = 85;
 
@@ -36,6 +39,61 @@ pub(crate) fn hour_cycle() -> String {
         Some(format) if format.contains('H') => "h23".into(),
         _ => "h12".into(),
     }
+}
+
+/// The user's IANA time zone name (via system `icu.dll`, Windows 10 1903+), or `None`.
+pub(crate) fn time_zone() -> Option<String> {
+    type UcalGetTz = unsafe extern "C" fn(
+        *const u16,
+        i32,
+        *const std::ffi::c_char,
+        *mut u16,
+        i32,
+        *mut i32,
+    ) -> i32;
+
+    let mut win_id = [0u16; 128];
+    let mut bytes = (win_id.len() * std::mem::size_of::<u16>()) as u32;
+    // SAFETY: stack-allocated UTF-16 buffer for the system time zone key name.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!("SYSTEM\\CurrentControlSet\\Control\\TimeZoneInformation"),
+            w!("TimeZoneKeyName"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(win_id.as_mut_ptr().cast()),
+            Some(&mut bytes),
+        )
+    };
+    if status.is_err() || bytes < 2 {
+        return None;
+    }
+    // Cache the `icu.dll` entry point once per process to avoid leaking module refcounts.
+    static UCAL_GET_TZ: std::sync::OnceLock<Option<UcalGetTz>> = std::sync::OnceLock::new();
+    let convert = (*UCAL_GET_TZ.get_or_init(|| {
+        // SAFETY: `icu.dll` is a system DLL present on Windows 10 1903+; kept loaded for the process.
+        let icu = unsafe { LoadLibraryW(w!("icu.dll")) }.ok()?;
+        let proc = unsafe { GetProcAddress(icu, s!("ucal_getTimeZoneIDForWindowsID")) }?;
+        // SAFETY: `ucal_getTimeZoneIDForWindowsID` matches the C ICU signature above.
+        Some(unsafe { std::mem::transmute::<_, UcalGetTz>(proc) })
+    }))?;
+    let mut iana = [0u16; 128];
+    let mut err: i32 = 0;
+    let len = unsafe {
+        convert(
+            win_id.as_ptr(),
+            -1,
+            std::ptr::null(),
+            iana.as_mut_ptr(),
+            iana.len() as i32,
+            &mut err,
+        )
+    };
+    if err > 0 || len <= 0 || (len as usize) > iana.len() {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&iana[..len as usize]))
 }
 
 /// 1 = Monday to 7 = Sunday; Windows counts 0 = Monday.

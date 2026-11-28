@@ -220,18 +220,22 @@ impl<A: PlatformAdapter> Inner<A> {
                     super::environment::appearance_label(&environment.value)
                 );
             }
-            let same = main
-                .environment
-                .as_ref()
-                .is_some_and(|held| main.host_environment.same(held, &environment));
-            let repaints_only = main
-                .environment
-                .as_ref()
-                .is_some_and(|held| main.host_environment.repaints_only(held, &environment));
+            let exact_same = main.environment.as_ref() == Some(&environment);
+            let same = exact_same
+                || main
+                    .environment
+                    .as_ref()
+                    .is_some_and(|held| main.host_environment.same(held, &environment));
             if same {
-                // Host context only this page's View ignores: keep it for the next run, rebuild nothing.
-                main.environment = Some(environment.clone());
+                if !exact_same {
+                    // Host context only this page's View ignores: keep it for the next run, rebuild nothing.
+                    main.environment = Some(environment.clone());
+                }
             } else {
+                let repaints_only = main
+                    .environment
+                    .as_ref()
+                    .is_some_and(|held| main.host_environment.repaints_only(held, &environment));
                 main.environment = Some(environment.clone());
                 // A frame already being built is judged at its vsync by what its View read. An
                 // appearance its View never read repaints the committed records instead.
@@ -497,7 +501,9 @@ impl<A: PlatformAdapter> Inner<A> {
                         }
                         inner.request_frame();
                         inner.schedule_more();
-                        inner.collect_between_frames(page);
+                        if rebuild {
+                            inner.collect_between_frames(page);
+                        }
                     }
                     Some(Ok(((None, update), ..))) => {
                         if let Some((connection, update)) = update {
@@ -655,7 +661,7 @@ impl<A: PlatformAdapter> Inner<A> {
         {
             session.renderer.videos.set_resolver(resolver);
         }
-        session.set_environment(value.to_json())?;
+        session.set_typed_environment(&value)?;
         session.set_animation_target(Some(request.surface), request.visible, now)?;
         let (sample, ahead, single_target, dropped_activations, activations) = (
             request.sample,
@@ -1158,6 +1164,9 @@ impl<A: PlatformAdapter> Inner<A> {
     #[allow(clippy::too_many_arguments)]
     /// The first frame in a newly asked appearance reached the screen.
     fn log_appearance_presented(self: &Arc<Self>, now: Duration) {
+        if self.main().appearance_asked.is_none() {
+            return;
+        }
         let measured = self.adapter.environment();
         let mut main = self.main();
         let (Some(asked), Some(shown), Some(mut wanted)) = (
@@ -1265,8 +1274,10 @@ impl<A: PlatformAdapter> Inner<A> {
         if let Some(reach) = presented.reach {
             self.reach(page, reach);
         }
-        self.update_images(snapshot.images.clone(), snapshot.image_buckets.clone());
-        self.flush_image_events();
+        self.update_images(&snapshot.images, &snapshot.image_buckets);
+        if !snapshot.images.is_empty() {
+            self.flush_image_events();
+        }
         timing.main_us = micros(vsync.elapsed());
         timing.main_work_us += micros(entered.elapsed());
         let now = self.adapter.now();

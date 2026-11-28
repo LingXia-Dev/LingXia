@@ -1690,7 +1690,7 @@ fn clicking_an_option_of_a_focused_combobox_keeps_the_field_editing() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "f")
+        .find(|node| node["testId"] == "f")
         .unwrap()["identity"]
         .clone();
     host.input(
@@ -1734,7 +1734,7 @@ fn a_keeps_focus_button_leaves_the_field_editing() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "f")
+        .find(|node| node["testId"] == "f")
         .unwrap()["identity"]
         .clone();
     host.input(
@@ -1794,7 +1794,7 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|node| node["test_id"] == "f")
+            .find(|node| node["testId"] == "f")
             .unwrap()["identity"]
             .clone();
         host.input(
@@ -1818,7 +1818,7 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|node| node["test_id"] == "f")
+            .find(|node| node["testId"] == "f")
             .unwrap()["input"]["edit"]
             .clone();
         (
@@ -1887,7 +1887,7 @@ fn a_popover_anchored_to_the_caret_follows_it() {
     let node = |nodes: &[serde_json::Value], id: &str| {
         nodes
             .iter()
-            .find(|node| node["test_id"] == id)
+            .find(|node| node["testId"] == id)
             .unwrap()
             .clone()
     };
@@ -3459,7 +3459,7 @@ fn fill_and_pick(dev: bool, swap: bool, logic: bool) {
             .as_array()
             .unwrap()
             .iter()
-            .find(|n| n["test_id"] == test_id)
+            .find(|n| n["testId"] == test_id)
             .unwrap()
             .clone()
     };
@@ -4675,7 +4675,7 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|node| node["test_id"] == test_id)
+            .find(|node| node["testId"] == test_id)
             .unwrap()
             .clone()
     };
@@ -4713,7 +4713,7 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
         .unwrap()["generation"]
         .clone();
     input.push(ask(
-        serde_json::json!({"op": "hit_test", "identity": note["identity"], "generation": generation,
+        serde_json::json!({"op": "hitTest", "identity": note["identity"], "generation": generation,
         "point": center, "word": true}),
     ));
     for reply in &input {
@@ -4755,15 +4755,15 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
     let requests = vec![
         serde_json::json!({"op": "focus", "identity": identity, "generation": generation}),
         serde_json::json!({"op": "query", "identity": identity, "token": token}),
-        serde_json::json!({"op": "hit_test", "identity": note["identity"], "generation": generation, "point": [12.5, 20.0], "word": true}),
-        serde_json::json!({"op": "drag_hit_test", "identity": identity, "generation": generation, "token": token, "point": [3.0, 4.5], "edge": [-1, 1]}),
+        serde_json::json!({"op": "hitTest", "identity": note["identity"], "generation": generation, "point": [12.5, 20.0], "word": true}),
+        serde_json::json!({"op": "dragHitTest", "identity": identity, "generation": generation, "token": token, "point": [3.0, 4.5], "edge": [-1, 1]}),
         serde_json::json!({"op": "blur", "identity": identity, "token": token}),
         serde_json::json!({"op": "edit", "identity": identity, "token": token, "submit": true, "edits": [
             {"op": "replace", "text": "Ada", "cursor": -1, "composing": true},
             {"op": "selection", "anchor": 0, "focus": 3},
             {"op": "composition", "start": 1, "end": 2},
-            {"op": "finish_composition"},
-            {"op": "delete_surrounding", "before": 1, "after": 0, "code_points": true},
+            {"op": "finishComposition"},
+            {"op": "deleteSurrounding", "before": 1, "after": 0, "codePoints": true},
             {"op": "undo"},
             {"op": "redo"},
         ]}),
@@ -5306,7 +5306,7 @@ fn an_editor_selection_offers_copy_cut_and_paste_to_assistive_tech() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|n| n["test_id"] == test_id)
+            .find(|n| n["testId"] == test_id)
             .unwrap()
             .clone();
         let focused = ask(
@@ -5443,7 +5443,7 @@ fn a_pressable_row_holds_its_own_controls() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|n| n["test_id"] == id)
+            .find(|n| n["testId"] == id)
             .unwrap()
             .clone();
         let b = |i: usize| node["bounds"][i].as_f64().unwrap() as f32;
@@ -5455,7 +5455,7 @@ fn a_pressable_row_holds_its_own_controls() {
     let snapshot: serde_json::Value =
         serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
     let nodes = snapshot["nodes"].as_array().unwrap().clone();
-    let index = |id: &str| nodes.iter().position(|n| n["test_id"] == id).unwrap();
+    let index = |id: &str| nodes.iter().position(|n| n["testId"] == id).unwrap();
     let b = |i: usize| nodes[index("wifi")]["bounds"][i].as_f64().unwrap() as f32;
     host.pointer(Pointer {
         phase: PointerPhase::Down,
@@ -5483,7 +5483,7 @@ fn a_pressable_row_holds_its_own_controls() {
         pressed, [0usize; 0],
         "no overlay over the row or the switch box"
     );
-    assert_eq!(nodes[index("wifi")]["pressed_style"], true);
+    assert_eq!(nodes[index("wifi")]["pressedStyle"], true);
     host.pointer(Pointer {
         phase: PointerPhase::Cancel,
         x: 0.0,
@@ -6018,7 +6018,7 @@ fn the_views_pickers_announce_grid_cells_and_options_and_take_a_tapped_time() {
     .unwrap();
     let cell = query("[data-testid=\"lx-picker-day-2026-10-21\"]");
     assert_eq!(cell["role"], "gridcell", "{cell}");
-    assert_eq!(cell["aria_label"], "Wednesday, October 21, 2026");
+    assert_eq!(cell["ariaLabel"], "Wednesday, October 21, 2026");
     assert_eq!(query("[role=\"grid\"]")["exists"], true);
     assert!(host.key(crate::interaction::view::Key::Escape, false, false));
     platform.settle(&[&host]);
@@ -7201,7 +7201,7 @@ fn a_last_field_clears_a_keyboard_that_arrives_before_or_with_the_focus() {
                 .as_array()
                 .unwrap()
                 .iter()
-                .find(|node| node["test_id"] == "f")
+                .find(|node| node["testId"] == "f")
                 .unwrap()["identity"]
                 .clone();
             host.input(
@@ -7296,7 +7296,7 @@ fn a_field_stays_clear_of_a_keyboard_that_grows_in_two_steps() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|node| node["test_id"] == "f")
+            .find(|node| node["testId"] == "f")
             .unwrap()["identity"]
             .clone();
         host.input(
@@ -7362,7 +7362,7 @@ fn a_revealed_field_settles_back_when_the_keyboard_shrinks() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "f")
+        .find(|node| node["testId"] == "f")
         .unwrap()["identity"]
         .clone();
     host.input(
@@ -7487,7 +7487,7 @@ fn a_touch_on_a_filled_field_focuses_it() {
             serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
         let identity = snapshot["nodes"][node]["identity"].clone();
         let hit = request(
-            serde_json::json!({"op": "hit_test", "identity": identity, "generation": commit, "point": point, "word": word}),
+            serde_json::json!({"op": "hitTest", "identity": identity, "generation": commit, "point": point, "word": word}),
         );
         let hit: serde_json::Value =
             serde_json::from_str(&hit.unwrap_or_default()).unwrap_or_default();
@@ -7577,7 +7577,7 @@ fn a_frame_built_before_a_tap_focus_lands_without_dropping_it() {
         rx.recv_timeout(Duration::from_secs(5)).unwrap()
     };
     let hit = request(
-        serde_json::json!({"op": "hit_test", "identity": identity, "generation": commit, "point": point, "word": false}),
+        serde_json::json!({"op": "hitTest", "identity": identity, "generation": commit, "point": point, "word": false}),
     );
     assert!(
         hit.is_some_and(|hit| hit.contains("selection")),
@@ -7667,7 +7667,7 @@ fn a_tapped_field_clears_a_keyboard_that_rises_after_the_focus() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "f")
+        .find(|node| node["testId"] == "f")
         .unwrap()["identity"]
         .clone();
     let (tx, rx) = channel();
@@ -7815,7 +7815,7 @@ fn a_showcase_field_clears_a_keyboard_that_rises_after_the_focus() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "lab-input-amount")
+        .find(|node| node["testId"] == "lab-input-amount")
         .unwrap()["identity"]
         .clone();
     let (tx, rx) = channel();
@@ -8199,7 +8199,7 @@ fn a_dragged_scroll_reports_its_visible_children_on_the_gate_then_exactly_at_res
         .as_array()
         .unwrap()
         .iter()
-        .find(|node| node["test_id"] == "s")
+        .find(|node| node["testId"] == "s")
         .unwrap()["scroll"]["offset"]
         .as_f64()
         .unwrap();

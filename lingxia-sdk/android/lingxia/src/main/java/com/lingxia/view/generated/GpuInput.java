@@ -24,11 +24,11 @@ public final class GpuInput {
     public static final String CAPITALIZE_SENTENCES = "sentences";
     public static final String CAPITALIZE_WORDS = "words";
     public static final String CAPITALIZE_CHARACTERS = "characters";
-    public static final String KEY_MAX_LENGTH = "max_length";
-    public static final String KEY_AUTO_COMPLETE = "auto_complete";
-    public static final String KEY_ENTER_KEY_HINT = "enter_key_hint";
-    public static final String KEY_AUTO_CAPITALIZE = "auto_capitalize";
-    public static final String KEY_SPELL_CHECK = "spell_check";
+    public static final String KEY_MAX_LENGTH = "maxLength";
+    public static final String KEY_AUTO_COMPLETE = "autoComplete";
+    public static final String KEY_ENTER_KEY_HINT = "enterKeyHint";
+    public static final String KEY_AUTO_CAPITALIZE = "autoCapitalize";
+    public static final String KEY_SPELL_CHECK = "spellCheck";
     public static final String KEY_MIN = "min";
     public static final String KEY_MAX = "max";
     public static final String KEY_STEP = "step";

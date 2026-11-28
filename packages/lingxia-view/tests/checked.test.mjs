@@ -15,8 +15,8 @@ after(() => configureClasses([]));
 const toggle = (className, value, disabled) => byTestId(rendered(() => h('page', {},
   h('switch', { 'data-testid': 's', 'aria-label': 'S', value, disabled, onChange() {}, className }))), 's').props;
 // What the core paints: a control that reads checked takes its checked style over the base, field by field.
-const painted = ({ checkedStyle, onCheckedChange, ...props }) => props.checked === 1 && checkedStyle ? { ...props, ...checkedStyle } : props;
-const track = color => JSON.stringify([10, 16384, 90, 16384, 91, 16384, 92, 16384, 93, 16384, 6, color]);
+const painted = ({ stateStyles, onCheckedChange, ...props }) => props.checked === 1 && stateStyles?.checked ? { ...props, ...stateStyles.checked } : props;
+const track = color => [10, 16384, 90, 16384, 91, 16384, 92, 16384, 93, 16384, 6, color];
 
 test('a bound switch paints exactly as it did when checked: resolved from its value', () => {
   // The track colour each recipe drew before, by [checked, disabled].
@@ -28,11 +28,11 @@ test('a bound switch paints exactly as it did when checked: resolved from its va
     const thumb = toggle(className, false, false).thumbStyle;
     for (const value of [false, true]) for (const disabled of [false, true]) {
       const props = toggle(className, value, disabled), shown = painted(props);
-      assert.equal(shown.trackStyle, track(before[name][`${value},${disabled}`]), `${name} ${value} ${disabled}`);
-      assert.equal(shown.thumbStyle, thumb, 'the thumb never moves with checked');
+      assert.deepEqual(shown.trackStyle, track(before[name][`${value},${disabled}`]), `${name} ${value} ${disabled}`);
+      assert.deepEqual(shown.thumbStyle, thumb, 'the thumb never moves with checked');
       // The checked style carries only the part checked: changes, whole.
-      assert.deepEqual(Object.keys(props.checkedStyle), ['trackStyle']);
-      assert.deepEqual(toggle(className, !value, disabled).checkedStyle, props.checkedStyle, 'independent of the value');
+      assert.deepEqual(Object.keys(props.stateStyles.checked), ['trackStyle']);
+      assert.deepEqual(toggle(className, !value, disabled).stateStyles.checked, props.stateStyles.checked, 'independent of the value');
     }
   }
 });
@@ -42,9 +42,9 @@ test('a has-checked: container paints as it did, its style laid on while a contr
     h('checkbox', { 'aria-label': 'Agree', value, onChange() {} })))), 'row').props;
   const off = row(false), on = row(true);
   assert.deepEqual(off, on, 'the record no longer depends on the descendants');
-  const { hasCheckedStyle, ...base } = on;
+  const { stateStyles, ...base } = on;
   assert.deepEqual([base.background, base.color], ['surface-sunken', undefined]);
-  assert.deepEqual(hasCheckedStyle, { background: 'accent-solid', color: 'on-accent-solid' });
+  assert.deepEqual(stateStyles.hasChecked, { background: 'accent-solid', color: 'on-accent-solid' });
 });
 
 test('defaultChecked and defaultValue start an unbound control once and are refused on a bound one', () => {

@@ -19,6 +19,8 @@ pub const HOST_CONTRAST_CHANGE_EVENT: &str = "HostContrastChange";
 pub const DISPLAY_LANGUAGE_CHANGE_EVENT: &str = "DisplayLanguageChange";
 /// App-scoped event carrying the complete host display-language state.
 pub const DISPLAY_LANGUAGE_STATE_CHANGE_EVENT: &str = "DisplayLanguageStateChange";
+/// App-scoped event carrying the host's region settings (`timeZone`, `hourCycle`, `firstWeekday`).
+pub const DEVICE_REGION_CHANGE_EVENT: &str = "DeviceRegionChange";
 
 /// Internal scope marker. The page scope carries the page INSTANCE id, so
 /// one instance's teardown can never clear a same-path sibling's handlers.

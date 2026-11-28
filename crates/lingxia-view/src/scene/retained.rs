@@ -18,6 +18,51 @@ pub(crate) struct SelectableText {
     pub(crate) origin: [f32; 2],
     pub(crate) content: [f32; 4],
     pub(crate) text: String,
+    /// Authored byte ranges wrapped in FSI/PDI (`\u{2068}`/`\u{2069}`) during shaping for `dir="auto"` runs.
+    pub(crate) isolated_runs: Vec<Range<usize>>,
+}
+
+impl SelectableText {
+    /// Convert an authored byte offset into `layout`'s shaped text byte offset.
+    pub(crate) fn to_shaped_byte(&self, byte: usize) -> usize {
+        if self.isolated_runs.is_empty() {
+            return byte;
+        }
+        let mut shift = 0;
+        for range in &self.isolated_runs {
+            if byte >= range.start {
+                shift += 3;
+            }
+            if byte > range.end {
+                shift += 3;
+            }
+        }
+        byte + shift
+    }
+
+    /// Convert a byte offset from `layout`'s shaped text back to an authored byte offset.
+    pub(crate) fn from_shaped_byte(&self, byte: usize) -> usize {
+        if self.isolated_runs.is_empty() {
+            return byte;
+        }
+        let mut authored = byte;
+        let mut shift = 0;
+        for range in &self.isolated_runs {
+            let open = range.start + shift;
+            if byte <= open {
+                break;
+            }
+            authored -= (byte - open).min(3);
+            shift += 3;
+            let close = range.end + shift;
+            if byte <= close {
+                break;
+            }
+            authored -= (byte - close).min(3);
+            shift += 3;
+        }
+        authored.min(self.text.len())
+    }
 }
 
 #[derive(Clone)]
@@ -81,6 +126,8 @@ pub(crate) struct PaintStyle {
 #[derive(Clone)]
 pub(crate) struct RetainedLayout {
     pub(crate) nodes: Vec<NodeSnapshot>,
+    /// Lookup from node identity to its index in `nodes`.
+    pub(crate) identity_index: HashMap<crate::scene::node::Identity, usize>,
     pub(crate) paint_styles: Vec<PaintStyle>,
     pub(crate) commands: Vec<Paint>,
     pub(crate) ranges: Vec<Range<usize>>,
@@ -252,7 +299,7 @@ impl RetainedLayout {
                 .nodes
                 .get(root)
                 .is_none_or(|node| &node.identity != identity)
-                || next.nodes.iter().any(|node| &node.identity == identity)
+                || next.identity_index.contains_key(identity)
             {
                 continue;
             }
@@ -264,12 +311,8 @@ impl RetainedLayout {
                     _ => break,
                 }
             }
-            let anchor =
-                std::iter::successors(old.parents[root], |&p| old.parents[p]).find_map(|p| {
-                    next.nodes
-                        .iter()
-                        .position(|node| node.identity == old.nodes[p].identity)
-                });
+            let anchor = std::iter::successors(old.parents[root], |&p| old.parents[p])
+                .find_map(|p| next.identity_index.get(&old.nodes[p].identity).copied());
             // The exit style sits on the panel, inside the layer box that is gone.
             let lifted =
                 std::iter::successors(Some(root), |&p| old.parents[p]).any(|p| old.top_layer[p]);
@@ -298,6 +341,10 @@ impl RetainedLayout {
                 if let Some(drag) = node.drag.as_mut() {
                     drag.ghost = true;
                 }
+                let new_index = next.nodes.len();
+                next.identity_index
+                    .entry(node.identity.clone())
+                    .or_insert(new_index);
                 next.nodes.push(node);
                 let start = next.commands.len();
                 let shift = |command: usize| command + start - old.ranges[index].start;
@@ -473,7 +520,7 @@ impl RetainedLayout {
         }
         if visuals
             .keys()
-            .any(|id| !self.nodes.iter().any(|node| &node.identity == id))
+            .any(|id| !self.identity_index.contains_key(id))
         {
             return Err("UI_ANIMATION: visual identity missing from layout".into());
         }
@@ -639,7 +686,7 @@ impl RetainedLayout {
                 margin,
                 part,
             }) = &self.anchors[index]
-                && let Some(target) = self.nodes.iter().position(|node| &node.identity == anchor)
+                && let Some(&target) = self.identity_index.get(anchor.as_str())
             {
                 // The target is composed already: it precedes the popover in paint order.
                 let mut natural = self.nodes[index].bounds;
@@ -1099,16 +1146,22 @@ impl RetainedLayout {
                             && visible[3] > 0.0
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
-                            let shift = Affine::translate((
-                                -f64::from(translation[0]),
-                                -f64::from(translation[1]),
-                            ));
+                            let (path, gradient) = if translation == [0.0, 0.0] {
+                                (Arc::clone(path), gradient.clone())
+                            } else {
+                                let shift = Affine::translate((
+                                    -f64::from(translation[0]),
+                                    -f64::from(translation[1]),
+                                ));
+                                (
+                                    Arc::new(shift * path.as_ref()),
+                                    gradient.as_ref().map(|brush| Arc::new(brush.then(shift))),
+                                )
+                            };
                             painted.push(Paint::Vector {
-                                path: Arc::new(shift * path.as_ref()),
+                                path,
                                 color: *color,
-                                gradient: gradient
-                                    .as_ref()
-                                    .map(|brush| Arc::new(brush.then(shift))),
+                                gradient,
                                 bounds,
                             });
                         }
@@ -1155,27 +1208,31 @@ impl RetainedLayout {
                         range,
                         color,
                     } => {
-                        let points: Vec<_> = points
-                            .iter()
-                            .map(|[x, y]| [x - translation[0], y - translation[1]])
-                            .collect();
-                        let left = points.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min);
-                        let right = points
-                            .iter()
-                            .map(|p| p[0])
-                            .fold(f32::NEG_INFINITY, f32::max);
-                        let top = points.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min);
-                        let bottom = points
-                            .iter()
-                            .map(|p| p[1])
-                            .fold(f32::NEG_INFINITY, f32::max);
+                        let (mut left, mut right, mut top, mut bottom) =
+                            (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+                        for &[x, y] in points {
+                            let sx = x - translation[0];
+                            let sy = y - translation[1];
+                            left = left.min(sx);
+                            right = right.max(sx);
+                            top = top.min(sy);
+                            bottom = bottom.max(sy);
+                        }
                         let visible = intersect([left, top, right - left, bottom - top], clip);
                         if visible[2] > 0.0
                             && visible[3] > 0.0
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
+                            let shifted = if translation == [0.0, 0.0] {
+                                points.clone()
+                            } else {
+                                points
+                                    .iter()
+                                    .map(|[x, y]| [x - translation[0], y - translation[1]])
+                                    .collect()
+                            };
                             painted.push(Paint::Area {
-                                points,
+                                points: shifted,
                                 range: range.map(|y| y - translation[1]),
                                 color: *color,
                             });
@@ -1187,32 +1244,41 @@ impl RetainedLayout {
                         points,
                         width,
                     } => {
-                        let points: Vec<_> = points
-                            .iter()
-                            .map(|[x, y]| [x - translation[0], y - translation[1]])
-                            .collect();
-                        let left =
-                            points.iter().map(|p| p[0]).fold(f32::INFINITY, f32::min) - width;
-                        let top = points.iter().map(|p| p[1]).fold(f32::INFINITY, f32::min) - width;
-                        let right = points
-                            .iter()
-                            .map(|p| p[0])
-                            .fold(f32::NEG_INFINITY, f32::max)
-                            + width;
-                        let bottom = points
-                            .iter()
-                            .map(|p| p[1])
-                            .fold(f32::NEG_INFINITY, f32::max)
-                            + width;
-                        let visible = intersect([left, top, right - left, bottom - top], clip);
+                        let (mut left, mut right, mut top, mut bottom) =
+                            (f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY);
+                        for &[x, y] in points {
+                            let sx = x - translation[0];
+                            let sy = y - translation[1];
+                            left = left.min(sx);
+                            right = right.max(sx);
+                            top = top.min(sy);
+                            bottom = bottom.max(sy);
+                        }
+                        let visible = intersect(
+                            [
+                                left - width,
+                                top - width,
+                                (right + width) - (left - width),
+                                (bottom + width) - (top - width),
+                            ],
+                            clip,
+                        );
                         if visible[2] > 0.0
                             && visible[3] > 0.0
                             && node.clips.iter().all(|shape| shape.intersects(visible))
                         {
+                            let shifted = if translation == [0.0, 0.0] {
+                                points.clone()
+                            } else {
+                                points
+                                    .iter()
+                                    .map(|[x, y]| [x - translation[0], y - translation[1]])
+                                    .collect()
+                            };
                             painted.push(Paint::Stroke {
                                 round: *round,
                                 color: *color,
-                                points,
+                                points: shifted,
                                 width: *width,
                             });
                         }

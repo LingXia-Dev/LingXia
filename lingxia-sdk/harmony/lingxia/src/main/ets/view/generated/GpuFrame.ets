@@ -53,7 +53,7 @@ export class GpuFrameMenuActionValues {
   static readonly CUT: string = "cut";
   static readonly COPY: string = "copy";
   static readonly PASTE: string = "paste";
-  static readonly SELECT_ALL: string = "select_all";
+  static readonly SELECT_ALL: string = "selectAll";
   static readonly UNDO: string = "undo";
   static readonly REDO: string = "redo";
 }
@@ -90,8 +90,8 @@ export class GpuFrameAutomationRequestKinds {
 
 /** `InputRequest` variants, by its `op` key. */
 export class GpuFrameInputRequestKinds {
-  static readonly DRAG_HIT_TEST: string = "drag_hit_test";
-  static readonly HIT_TEST: string = "hit_test";
+  static readonly DRAG_HIT_TEST: string = "dragHitTest";
+  static readonly HIT_TEST: string = "hitTest";
   static readonly FOCUS: string = "focus";
   static readonly QUERY: string = "query";
   static readonly BLUR: string = "blur";
@@ -104,11 +104,11 @@ export class GpuFrameInputEditKinds {
   static readonly SELECTION: string = "selection";
   static readonly COMPOSITION: string = "composition";
   static readonly REPLACE: string = "replace";
-  static readonly SELECT_ALL: string = "select_all";
-  static readonly FINISH_COMPOSITION: string = "finish_composition";
+  static readonly SELECT_ALL: string = "selectAll";
+  static readonly FINISH_COMPOSITION: string = "finishComposition";
   static readonly UNDO: string = "undo";
   static readonly REDO: string = "redo";
-  static readonly DELETE_SURROUNDING: string = "delete_surrounding";
+  static readonly DELETE_SURROUNDING: string = "deleteSurrounding";
 }
 
 /** `AutomationAction` variants, by its `kind` key. */
@@ -141,7 +141,7 @@ export interface GpuFrameFrameSnapshot {
 /** `ImageSource` in the frame contract. */
 export interface GpuFrameImageSource {
   source: string;
-  retry_key: string;
+  retryKey: string;
 }
 
 /** `FrameMetrics` in the frame contract. */
@@ -221,40 +221,40 @@ export interface GpuFrameFeedbackStyle {
 export interface GpuFrameNode {
   identity: string;
   tag: string;
-  test_id: string;
+  testId: string;
   text: string;
   bounds: number[];
-  visible_bounds: number[];
+  visibleBounds: number[];
   selectable?: string | null;
-  text_selection?: GpuFrameInputGeometry | null;
-  selection_range?: number[] | null;
-  hit_rects?: number[][] | null;
+  textSelection?: GpuFrameInputGeometry | null;
+  selectionRange?: number[] | null;
+  hitRects?: number[][] | null;
   clips?: GpuFrameClip[] | null;
   scroll?: GpuFrameScroll | null;
-  on_click?: number | null;
+  onClick?: number | null;
   checked?: boolean | null;
   mixed?: boolean | null;
   range?: GpuFrameSlider | null;
   plot?: GpuFramePlot | null;
-  radio_group?: string | null;
-  scroll_parent?: string | null;
-  accessibility_label?: string | null;
-  accessibility_hidden?: boolean | null;
+  radioGroup?: string | null;
+  scrollParent?: string | null;
+  accessibilityLabel?: string | null;
+  accessibilityHidden?: boolean | null;
   role?: string | null;
-  heading_level?: number | null;
-  aria_level?: number | null;
-  aria_current?: string | null;
-  live_region?: string | null;
+  headingLevel?: number | null;
+  ariaLevel?: number | null;
+  ariaCurrent?: string | null;
+  liveRegion?: string | null;
   select?: GpuFrameSelect | null;
-  button_content?: string | null;
+  buttonContent?: string | null;
   radii?: number[][] | null;
   radius: number;
-  content_clip?: GpuFrameClip | null;
-  control_bounds?: number[] | null;
+  contentClip?: GpuFrameClip | null;
+  controlBounds?: number[] | null;
   input?: GpuFrameInput | null;
-  clips_children?: boolean | null;
-  pressed_style?: boolean | null;
-  focus_style?: boolean | null;
+  clipsChildren?: boolean | null;
+  pressedStyle?: boolean | null;
+  focusStyle?: boolean | null;
   order: number;
 }
 
@@ -271,19 +271,19 @@ export interface GpuFrameScroll {
   rtl?: boolean | null;
   contain?: boolean | null;
   axis: string;
-  on_reach_start?: number | null;
-  on_reach_end?: number | null;
+  onReachStart?: number | null;
+  onReachEnd?: number | null;
   id: string;
   parent?: string | null;
   offset: number;
-  max_offset: number;
+  maxOffset: number;
 }
 
 /** `InputGeometry` in the frame contract. */
 export interface GpuFrameInputGeometry {
   anchor: number[];
   caret: number[];
-  content_bounds: number[];
+  contentBounds: number[];
   selection: number[][];
   composition: number[][];
 }
@@ -296,7 +296,7 @@ export interface GpuFrameSlider {
   value: number;
   inset: number[];
   enabled: boolean;
-  on_change?: number | null;
+  onChange?: number | null;
   secondary?: number | null;
   text?: string | null;
 }
@@ -306,9 +306,9 @@ export interface GpuFramePlot {
   kind: string;
   values: number[];
   domain: number[];
-  pie_layout: GpuFramePieLayout;
-  selected_index: number;
-  on_select?: number | null;
+  pieLayout: GpuFramePieLayout;
+  selectedIndex: number;
+  onSelect?: number | null;
 }
 
 /** `PieLayout` in the frame contract. */
@@ -323,7 +323,7 @@ export interface GpuFramePieLayout {
 export interface GpuFrameSelect {
   options: GpuFrameSelectOption[];
   selected?: number | null;
-  on_select?: number | null;
+  onSelect?: number | null;
 }
 
 /** `SelectOption` in the frame contract. */
@@ -339,28 +339,28 @@ export interface GpuFrameInput {
   placeholder: string;
   secure: boolean;
   keyboard: string;
-  auto_focus: boolean;
-  submit_on_enter: boolean;
+  autoFocus: boolean;
+  submitOnEnter: boolean;
   enabled: boolean;
-  on_input?: number | null;
-  on_submit?: number | null;
-  on_paste?: number | null;
-  max_length?: number | null;
-  auto_complete?: string | null;
-  enter_key_hint?: string | null;
-  auto_capitalize?: string | null;
-  spell_check?: boolean | null;
+  onInput?: number | null;
+  onSubmit?: number | null;
+  onPaste?: number | null;
+  maxLength?: number | null;
+  autoComplete?: string | null;
+  enterKeyHint?: string | null;
+  autoCapitalize?: string | null;
+  spellCheck?: boolean | null;
   min?: Object | null;
   max?: Object | null;
   step?: number | null;
-  read_only?: boolean | null;
+  readOnly?: boolean | null;
   picker?: string | null;
   edit?: GpuFrameEdit | null;
-  edit_token?: number | null;
+  editToken?: number | null;
   geometry?: GpuFrameInputGeometry | null;
-  scroll_offset: number[];
+  scrollOffset: number[];
   ime: GpuFrameIme;
-  raise_keyboard: boolean;
+  raiseKeyboard: boolean;
 }
 
 /** `Edit` in the frame contract. */
@@ -369,8 +369,8 @@ export interface GpuFrameEdit {
   selection: number[];
   composition?: number[] | null;
   focused: boolean;
-  can_undo: boolean;
-  can_redo: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 /** `Ime` in the frame contract. */
@@ -380,12 +380,12 @@ export interface GpuFrameIme {
   multiline: boolean;
   capitalize: string;
   suggestions: boolean;
-  return_key: string;
-  return_inserts_newline: boolean;
-  hide_on_submit: boolean;
+  returnKey: string;
+  returnInsertsNewline: boolean;
+  hideOnSubmit: boolean;
   picker?: string | null;
-  auto_complete?: string | null;
-  max_length?: number | null;
+  autoComplete?: string | null;
+  maxLength?: number | null;
 }
 
 /** `SemanticNode` in the frame contract. */
@@ -395,7 +395,7 @@ export interface GpuFrameSemanticNode {
   role: string;
   name: string;
   text: string;
-  test_id: string;
+  testId: string;
   bounds: number[];
   visible: boolean;
   enabled: boolean;
@@ -406,16 +406,16 @@ export interface GpuFrameSemanticNode {
   mixed?: boolean | null;
   scrollable: boolean;
   range?: GpuFrameSemanticRange | null;
-  text_field?: GpuFrameTextField | null;
+  textField?: GpuFrameTextField | null;
   parent?: number | null;
   children: number[];
   position?: number[] | null;
   actions: GpuFrameSemanticAction[];
-  heading_level?: number | null;
+  headingLevel?: number | null;
   level?: number | null;
   current?: string | null;
-  live_region?: string | null;
-  text_selection?: number[] | null;
+  liveRegion?: string | null;
+  textSelection?: number[] | null;
   pressed?: boolean | null;
   selected?: boolean | null;
   expanded?: boolean | null;
@@ -448,7 +448,7 @@ export interface GpuFrameTextField {
 /** `ScrollPosition` in the frame contract. */
 export interface GpuFrameScrollPosition {
   offset: number;
-  max_offset: number;
+  maxOffset: number;
   horizontal: boolean;
 }
 
@@ -503,7 +503,7 @@ export interface GpuFrameInputEdit {
   composing?: boolean | null;
   before?: number | null;
   after?: number | null;
-  code_points?: boolean | null;
+  codePoints?: boolean | null;
 }
 
 /** `AutomationCall` in the frame contract. */
@@ -538,7 +538,7 @@ export interface GpuFrameAutomationElement {
   id?: string | null;
   name?: string | null;
   role?: string | null;
-  aria_label?: string | null;
+  ariaLabel?: string | null;
   placeholder?: string | null;
   visible: boolean;
   inViewport: boolean;
@@ -551,9 +551,9 @@ export interface GpuFrameAutomationElement {
   expanded?: boolean | null;
   busy?: boolean | null;
   text?: string | null;
-  text_truncated?: boolean | null;
+  textTruncated?: boolean | null;
   value?: string | null;
-  value_truncated?: boolean | null;
+  valueTruncated?: boolean | null;
   rect?: GpuFrameAutomationRect | null;
   visibleRect?: GpuFrameAutomationArea | null;
   targetRect?: GpuFrameAutomationArea | null;
@@ -757,10 +757,10 @@ export interface GpuFrameAutomationRect {
   height: number;
   right: number;
   bottom: number;
-  center_x: number;
-  center_y: number;
-  viewport_width: number;
-  viewport_height: number;
+  centerX: number;
+  centerY: number;
+  viewportWidth: number;
+  viewportHeight: number;
 }
 
 /** `AutomationTree` in the frame contract. */
@@ -800,8 +800,8 @@ export interface GpuFrameAutomationTreeNode {
 export interface GpuFrameInputReply {
   token?: number | null;
   state?: GpuFrameEditorState | null;
-  needs_view_render?: boolean | null;
-  moved_to?: string | null;
+  needsViewRender?: boolean | null;
+  movedTo?: string | null;
   selection?: number[] | null;
 }
 
@@ -811,8 +811,8 @@ export interface GpuFrameEditorState {
   selection: number[];
   composition?: number[] | null;
   focused: boolean;
-  can_undo: boolean;
-  can_redo: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 /** `CopyReply` in the frame contract. */

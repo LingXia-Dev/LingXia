@@ -10,7 +10,7 @@ impl ViewSession {
     /// was brought current by replaying the writes since its last frame, else the whole tree.
     /// Both reach the isolate as values built through the engine, never as JSON text.
     fn sync_view_data(&mut self, metrics: &mut crate::FrameMetrics) -> Result<String, String> {
-        use rong::quickjs::{JSArray, JSFunc, JSObject};
+        use crate::engine::{JSArray, JSFunc, JSObject};
         let revision = self.state.revision();
         let replayed = match self.state.journal() {
             Some((from, ops)) => {
@@ -251,9 +251,13 @@ impl ViewSession {
         visible: bool,
         now: Duration,
     ) -> Result<(), String> {
-        let mut candidate = self.animations.fork();
         let visible = visible && surface.is_some();
         let retarget = surface != self.animation_surface;
+        if !retarget && self.animations.visible() == visible {
+            self.animations.set_visible(visible, now)?;
+            return Ok(());
+        }
+        let mut candidate = self.animations.fork();
         if retarget {
             candidate.set_visible(false, now)?;
         }
@@ -369,12 +373,13 @@ impl ViewSession {
             reduced: self.environment["reducedMotion"].as_bool() == Some(true),
             scale: duration_scale.clamp(0.01, 10.0),
         })?;
+        let has_base = base.is_some();
         let mut animation = FrameAnimations::Collected {
             inventory: self.animation_inventory.clone(),
             timeline: Box::new(timeline),
             now,
             sample,
-            base: base.clone(),
+            base,
             frame: None,
             visible: Default::default(),
         };
@@ -403,7 +408,7 @@ impl ViewSession {
         self.metrics.ghosts = frame.as_ref().map_or(0, |frame| frame.ghosts().len());
         self.metrics.layout_motions = frame.as_ref().map_or(0, |frame| frame.layout_motions());
         let frame = frame.map(|frame| (self.generation, surface, *frame));
-        if base.is_some() && frame.is_some() {
+        if has_base && frame.is_some() {
             self.presenting_animation = self.pending_animation.take();
         } else {
             self.presenting_animation = None;
@@ -579,11 +584,11 @@ impl ViewSession {
                 inputs.decorate(&mut display, &mut self.renderer)?;
                 let changed_style = old_focus.as_deref() != inputs.focused()
                     && self.input_records.as_ref().is_some_and(|records| {
-                        records.iter().any(|r| {
-                            r.string(field::FOCUS_STYLE).is_some()
-                                || r.string(field::FOCUS_VISIBLE_STYLE).is_some()
-                                || r.string(field::FOCUS_WITHIN_STYLE).is_some()
-                        })
+                        use crate::protocol::state;
+                        const MASK: u32 = (1 << state::FOCUS)
+                            | (1 << state::FOCUS_VISIBLE)
+                            | (1 << state::FOCUS_WITHIN);
+                        records.iter().any(|r| r.has_any_state(MASK))
                     });
                 if !changed_style {
                     let input_dirty = inputs.needs_layout(&display);
@@ -864,13 +869,13 @@ impl ViewSession {
                 if self.adopt_editor_parts(&display) {
                     continue;
                 }
-                if old_focus.as_deref() != inputs.focused()
-                    && records.iter().any(|r| {
-                        r.string(field::FOCUS_STYLE).is_some()
-                            || r.string(field::FOCUS_VISIBLE_STYLE).is_some()
-                            || r.string(field::FOCUS_WITHIN_STYLE).is_some()
-                    })
-                {
+                if old_focus.as_deref() != inputs.focused() && {
+                    use crate::protocol::state;
+                    const MASK: u32 = (1 << state::FOCUS)
+                        | (1 << state::FOCUS_VISIBLE)
+                        | (1 << state::FOCUS_WITHIN);
+                    records.iter().any(|r| r.has_any_state(MASK))
+                } {
                     continue;
                 }
                 if let Some(windows) = crate::layout::list_layout::reconcile(
@@ -1260,9 +1265,7 @@ pub(super) fn strip_record_animations(records: &mut [crate::protocol::Record]) {
     let stripped = |id: usize| matches!(id, field::ANIMATION | field::LIST_ITEM_KEYS);
     for record in records {
         // Writing through `fields` copies it; leave records without these fields shared.
-        if record.fields.iter().any(|(id, _)| stripped(*id)) {
-            record.fields.retain(|(id, _)| !stripped(*id));
-        }
+        record.fields.retain(|id| !stripped(id));
     }
 }
 

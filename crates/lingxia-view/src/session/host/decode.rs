@@ -44,6 +44,7 @@ static POOL: LazyLock<Mutex<Sender<Job>>> = LazyLock::new(|| {
 const PANICKING_BYTES: &[u8] = b"test: decoder panic";
 
 static PENDING: AtomicUsize = AtomicUsize::new(0);
+static RETAINED_BYTES: AtomicUsize = AtomicUsize::new(0);
 static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(|| Mutex::new(Cache::new(BUDGET)));
 /// Keyed per process, so colliding encodings cannot be crafted ahead of time.
 static HASH: LazyLock<std::collections::hash_map::RandomState> =
@@ -206,6 +207,7 @@ pub(super) fn decode(
             }
             if let Ok(bitmap) = &result {
                 cache.insert(key, bitmap.clone());
+                RETAINED_BYTES.store(cache.bytes(), Ordering::Relaxed);
             }
             let waiters = cache.inflight.entry(key).or_default();
             let mut ready = Vec::new();
@@ -233,7 +235,7 @@ pub(super) fn decode(
 
 /// Decoded bytes the process cache retains.
 pub fn retained_bytes() -> usize {
-    cache().bytes()
+    RETAINED_BYTES.load(Ordering::Relaxed)
 }
 
 /// Decoded bytes and bitmaps the process cache retains.

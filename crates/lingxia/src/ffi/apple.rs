@@ -230,6 +230,9 @@ mod bridge {
         #[swift_bridge(swift_name = "onHostLocaleChanged")]
         fn on_host_locale_changed(locale: &str);
 
+        #[swift_bridge(swift_name = "onHostRegionChanged")]
+        fn on_host_region_changed(time_zone: &str, hour_cycle: &str, first_weekday: u8);
+
         #[swift_bridge(swift_name = "splashMarkLaunchFace")]
         fn splash_mark_launch_face(dark: bool);
 
@@ -1075,6 +1078,15 @@ pub fn on_host_locale_changed(locale: &str) {
     if let Err(error) = lxapp::refresh_display_language_system(locale) {
         log::warn!("Ignoring invalid Apple host locale '{locale}': {error}");
     }
+}
+
+/// Refresh process-wide host region settings (`timeZone`, `hourCycle`, `firstWeekday`).
+pub fn on_host_region_changed(time_zone: &str, hour_cycle: &str, first_weekday: u8) {
+    lxapp::update_device_region(
+        Some(time_zone),
+        Some(hour_cycle),
+        lxapp::weekday_from_sunday_first(i32::from(first_weekday)),
+    );
 }
 
 /// Resolve the bootstrap-sealed Settings destination against current runtime

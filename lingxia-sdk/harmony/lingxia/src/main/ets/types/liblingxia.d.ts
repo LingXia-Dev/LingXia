@@ -159,6 +159,8 @@ declare module 'liblingxia.so' {
 
   export function onHostLocaleChanged(locale: string): void;
 
+  export function onHostRegionChanged(timeZone: string, hourCycle: string, firstWeekday: number): void;
+
   /**
    * Effective display language after resolving a Runner session override,
    * saved preference, and current system locale.

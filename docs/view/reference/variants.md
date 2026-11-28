@@ -21,7 +21,7 @@ Every Tailwind variant, tested against the native lowering. Supported variants m
 | `focus-within:` | any element; while it or a descendant has focus; paint only |
 | `hover:` | any element, while a mouse, stylus or trackpad is over it; paint only |
 | `focus:` | `<input>` `<textarea>` `<select>`; paint only |
-| `focus-visible:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<radio>` `<slider>` `<link>` `<select>`; while focused from a key, switch or assistive tool (editors on any focus); paint only |
+| `focus-visible:` | `<view>` `<text>` `<button>` `<scroll>` `<List>` `<image>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<radio>` `<slider>` `<dialog>` `<plot>` `<vector>` `<link>` `<select>` `<video>` `<webview>`; while focused from a key, switch or assistive tool (editors on any focus); paint only |
 | `active:` | `<button>` `<checkbox>` `<switch>` `<radio>` `<slider>` `<link>`; paint only |
 | `disabled:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<radio>` `<slider>` `<link>` `<select>`; replaces the whole class cascade |
 | `has:` | any element, alone; `has-checked:` (a descendant checkbox, switch or radio option that reads checked, bound or not), `has-disabled:` (a disabled descendant) and `has-focus:`; paint only |

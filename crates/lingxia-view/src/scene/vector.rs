@@ -390,16 +390,20 @@ impl VectorGradient {
 
 impl Vector {
     /// Validates with the built-in palette; painting resolves roles with [`Self::parse_with`].
-    pub fn parse(json: &str) -> Result<Self, String> {
-        Self::parse_with(json, &crate::theme::Palette::builtin(false))
+    pub fn parse(value: &serde_json::Value) -> Result<Self, String> {
+        Self::parse_with(value, &crate::theme::Palette::builtin(false))
     }
 
     /// Fills, strokes and gradient stops may be hex or roles; roles resolve against `palette`.
-    pub fn parse_with(json: &str, palette: &crate::theme::Palette) -> Result<Self, String> {
-        if json.len() > crate::protocol::limits::VECTOR_SOURCE_BYTES {
-            return Err("UI_VECTOR: source too large".into());
+    pub fn parse_with(
+        value: &serde_json::Value,
+        palette: &crate::theme::Palette,
+    ) -> Result<Self, String> {
+        if !value.is_object() {
+            return Err("UI_VECTOR: invalid source".into());
         }
-        let source: Source = serde_json::from_str(json).map_err(|_| "UI_VECTOR: invalid source")?;
+        let source: Source =
+            serde_json::from_value(value.clone()).map_err(|_| "UI_VECTOR: invalid source")?;
         if source.paths.is_empty()
             || source.paths.len() > 32
             || source
@@ -864,7 +868,7 @@ mod tests {
     #[test]
     fn fixed_stroke_expansion_has_per_vector_and_frame_budgets() {
         let json = json!({"viewBox":[0,0,1,1],"fit":"fill","paths":[{"d":"M0 .5H1","fill":"none","stroke":"#000000","strokeDasharray":[0.015625,0.015625],"vectorEffect":"non-scaling-stroke"}]}).to_string();
-        let vector = Vector::parse(&json).unwrap();
+        let vector = Vector::parse(&crate::test_value(&json)).unwrap();
         assert!(
             vector
                 .resolved_shapes([0.0, 0.0, 10000.0, 1.0])
@@ -888,7 +892,7 @@ mod tests {
             } else {
                 json!({"viewBox":[0,0,1,1],"paths":[{"d":"M0 0H1","vectorEffect":"other"}]})
             };
-            assert!(Vector::parse(&value.to_string()).is_err());
+            assert!(Vector::parse(&value).is_err());
         }
     }
 
@@ -917,19 +921,19 @@ mod tests {
             }]})
             .to_string()
         };
-        let vector = Vector::parse(&source(json!([4, 2]))).unwrap();
+        let vector = Vector::parse(&crate::test_value(&source(json!([4, 2])))).unwrap();
         let outline = &vector.shapes[0].0;
         for (x, painted) in [(2.0, true), (5.0, false), (8.0, true), (11.0, false)] {
             assert_eq!(outline.contains((x, 12.0).into()), painted);
         }
         assert_eq!(
-            Vector::parse(&source(json!([4, 2, 1]))).unwrap().shapes,
-            Vector::parse(&source(json!([4, 2, 1, 4, 2, 1])))
+            Vector::parse(&crate::test_value(&source(json!([4, 2, 1])))).unwrap().shapes,
+            Vector::parse(&crate::test_value(&source(json!([4, 2, 1, 4, 2, 1]))))
                 .unwrap()
                 .shapes
         );
         assert!(
-            Vector::parse(&source(json!([]))).unwrap().shapes[0]
+            Vector::parse(&crate::test_value(&source(json!([])))).unwrap().shapes[0]
                 .0
                 .contains((5.0, 12.0).into())
         );
@@ -941,13 +945,13 @@ mod tests {
             json!("4 2"),
             json!(vec![1; 17]),
         ] {
-            assert!(Vector::parse(&source(pattern)).is_err());
+            assert!(Vector::parse(&crate::test_value(&source(pattern))).is_err());
         }
         let excessive = json!({"viewBox":[0,0,24,24],"paths":[{
             "d":"M0 12H16384", "fill":"none", "stroke":"#000000", "strokeDasharray":[0.015625,0.015625]
         }]}).to_string();
         assert!(
-            Vector::parse(&excessive)
+            Vector::parse(&crate::test_value(&excessive))
                 .err()
                 .unwrap()
                 .contains("dash geometry budget")
@@ -959,7 +963,7 @@ mod tests {
         let vector = Vector::parse(&json!({"viewBox":[10,20,24,24],"paths":[
             {"d":"M10 20h24v24H10z","fill":"#123456"},
             {"d":"M10 20C12 20 14 22 16 24Q20 30 24 24A4 4 0 0 1 28 28","fill":"none","stroke":"currentColor","strokeWidth":1.5}
-        ]}).to_string()).unwrap();
+        ]})).unwrap();
         assert_eq!(vector.shapes.len(), 2);
         assert!(vector.work > 10);
         let t = vector.transform([0.0, 0.0, 96.0, 48.0]);
@@ -977,11 +981,11 @@ mod tests {
     fn rejects_invalid_or_unbounded_geometry_before_drawing() {
         let long = |segments: usize| format!("M0 0{}", "h1".repeat(segments - 1));
         assert!(
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1024)}]}).to_string())
+            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1024)}]}))
                 .is_ok()
         );
         let error =
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1025)}]}).to_string())
+            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1025)}]}))
                 .err()
                 .unwrap();
         assert_eq!(
@@ -999,7 +1003,7 @@ mod tests {
             "M0 0<script>",
         ] {
             assert!(
-                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":d}]}).to_string())
+                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":d}]}))
                     .is_err(),
                 "{d}"
             );
@@ -1009,12 +1013,12 @@ mod tests {
             json!({"d":"M0 0h2","fill":"red"}),
         ] {
             assert!(
-                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[extra]}).to_string()).is_err()
+                Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[extra]})).is_err()
             );
         }
         for view_box in [[0, 0, 0, 24], [0, 0, -1, 24], [0, 0, 20000, 24]] {
             assert!(
-                Vector::parse(&json!({"viewBox":view_box,"paths":[{"d":"M0 0h2"}]}).to_string())
+                Vector::parse(&json!({"viewBox":view_box,"paths":[{"d":"M0 0h2"}]}))
                     .is_err()
             );
         }
@@ -1038,7 +1042,7 @@ mod tests {
     #[test]
     fn caps_and_joins_follow_svg_stroke_geometry() {
         let line = |cap: &str| {
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M6 12H18","fill":"none","stroke":"#000000","strokeWidth":4,"strokeLinecap":cap}]}).to_string()).unwrap()
+            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M6 12H18","fill":"none","stroke":"#000000","strokeWidth":4,"strokeLinecap":cap}]})).unwrap()
         };
         let outline = |vector: &Vector| vector.shapes[0].0.clone();
         assert!(!outline(&line("butt")).contains((5.0, 12.0).into()));
@@ -1046,7 +1050,7 @@ mod tests {
         assert!(outline(&line("round")).contains((4.5, 12.0).into()));
         assert!(!outline(&line("round")).contains((4.5, 13.5).into()));
         let corner = |join: &str| {
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M4 20L12 4L20 20","fill":"none","stroke":"#000000","strokeWidth":4,"strokeLinejoin":join}]}).to_string()).unwrap().shapes[0].0.clone()
+            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M4 20L12 4L20 20","fill":"none","stroke":"#000000","strokeWidth":4,"strokeLinejoin":join}]})).unwrap().shapes[0].0.clone()
         };
         // The miter tip extends above the apex; bevel and round stay below it.
         assert!(corner("miter").contains((12.0, 1.2).into()));
@@ -1057,7 +1061,7 @@ mod tests {
     #[test]
     fn dash_offset_shifts_the_pattern_along_the_path() {
         let dashed = |offset: f64| {
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 12H24","fill":"none","stroke":"#000000","strokeWidth":2,"strokeDasharray":[4,4],"strokeDashoffset":offset}]}).to_string()).unwrap().shapes[0].0.clone()
+            Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 12H24","fill":"none","stroke":"#000000","strokeWidth":2,"strokeDasharray":[4,4],"strokeDashoffset":offset}]})).unwrap().shapes[0].0.clone()
         };
         assert!(dashed(0.0).contains((2.0, 12.0).into()));
         assert!(!dashed(4.0).contains((2.0, 12.0).into()));
@@ -1072,7 +1076,7 @@ mod tests {
         );
         assert_eq!(at(&pixels, 14, 14), [255, 0, 0, 255]);
         assert_eq!(at(&pixels, 4, 4), [255, 255, 255, 255]);
-        let rotated = Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M12 2V22","fill":"none","stroke":"#000000","strokeWidth":2,"transform":"rotate(90 12 12)"}]}).to_string()).unwrap();
+        let rotated = Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":"M12 2V22","fill":"none","stroke":"#000000","strokeWidth":2,"transform":"rotate(90 12 12)"}]})).unwrap();
         assert!(rotated.shapes[0].0.contains((3.0, 12.0).into()));
         assert!(!rotated.shapes[0].0.contains((12.0, 3.0).into()));
         for transform in [
@@ -1086,7 +1090,6 @@ mod tests {
             assert!(
                 Vector::parse(
                     &json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 0h1","transform":transform}]})
-                        .to_string()
                 )
                 .is_err(),
                 "{transform}"
@@ -1109,7 +1112,6 @@ mod tests {
         assert!(
             Vector::parse(
                 &json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 0h1","fill":"url(#missing)"}]})
-                    .to_string()
             )
             .err()
             .unwrap()
@@ -1133,7 +1135,7 @@ mod tests {
         let rotated = raster("[{d:'M0 0h24v24H0z',fill:'url(#r)'}]", quarters);
         assert!(at(&rotated, 18, 18)[0] > 200, "{:?}", at(&rotated, 18, 18));
         assert!(
-            Vector::parse(&json!({"viewBox":[0,0,24,24],"gradients":{"c":{"type":"conic","r":1,"stops":[{"offset":0,"color":"#000000"}]}},"paths":[{"d":"M0 0h1","fill":"url(#c)"}]}).to_string()).is_err()
+            Vector::parse(&json!({"viewBox":[0,0,24,24],"gradients":{"c":{"type":"conic","r":1,"stops":[{"offset":0,"color":"#000000"}]}},"paths":[{"d":"M0 0h1","fill":"url(#c)"}]})).is_err()
         );
     }
 
@@ -1141,6 +1143,6 @@ mod tests {
     fn a_key_this_host_does_not_know_is_ignored() {
         let later = json!({"viewBox":[0,0,1,1],"later":1,"paths":[{"d":"M0 0H1V1z","fill":"url(#g)","later":1}],
             "gradients":{"g":{"type":"linear","later":1,"stops":[{"offset":0,"color":"#000000","later":1},{"offset":1,"color":"#ffffff"}]}}});
-        assert!(Vector::parse(&later.to_string()).is_ok());
+        assert!(Vector::parse(&later).is_ok());
     }
 }

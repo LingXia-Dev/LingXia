@@ -40,6 +40,7 @@ fn element(tag: &'static str, way: Way) -> NodeSnapshot {
             placeholder: String::new(),
             secure: false,
             keyboard: "text".into(),
+            input_filter: None,
             auto_focus: false,
             submit_on_enter: false,
             enabled: true,

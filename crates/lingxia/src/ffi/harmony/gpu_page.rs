@@ -589,6 +589,7 @@ pub fn gpu_page_measured(token: i64, facts: String, origin_x: f64, origin_y: f64
         first_weekday: facts["first_weekday"]
             .as_u64()
             .and_then(DeviceFacts::weekday_from_sunday_first),
+        time_zone: facts["time_zone"].as_str().map(str::to_owned),
         hinge: facts.get("hinge").filter(|h| !h.is_null()).cloned(),
         tab_bar: None,
     };

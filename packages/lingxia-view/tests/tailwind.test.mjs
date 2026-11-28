@@ -58,10 +58,10 @@ test('static transforms compose per-axis variables, origins and rotations; skew 
   assert.deepEqual([classStyle('origin-top-left').transformOrigin, classStyle('origin-[25%_75%]').transformOrigin], [[0, 0], [.25, .75]]);
   assert.throws(() => classStyle('transform'), /apply without it/);
   for (const name of ['skew-x-6', 'rotate-x-45']) assert.throws(() => classStyle(name), /only translate, rotate and scale/);
-  assert.deepEqual(JSON.parse(node('view', { className: 'translate-x-2 rotate-45 -scale-x-100 origin-top-left' }).transform),
+  assert.deepEqual(node('view', { className: 'translate-x-2 rotate-45 -scale-x-100 origin-top-left' }).transform,
     { translate: [8, 0], rotate: 45, scale: [-1, 1], origin: [0, 0] });
   // Transforms are paint, so pressed states may scale.
-  assert.deepEqual(JSON.parse(rendered(() => h('button', { className: 'active:scale-95' }, 'Go')).props.pressedStyle.transform), { scale: [0.95, 0.95] });
+  assert.deepEqual(rendered(() => h('button', { className: 'active:scale-95' }, 'Go')).props.stateStyles.pressed.transform, { scale: [0.95, 0.95] });
 });
 
 test('numeric variants compose across classes and white-space keeps CSS keywords', async () => {
@@ -168,7 +168,7 @@ test('flow-relative utilities stay logical on the wire and rtl:/ltr: follow the 
   const tree = rendered(() => h('view', { dir: 'rtl' }, h('vector', { className: 'rtl:-scale-x-100 ltr:ml-2', paths: [{ d: 'M0 0h1' }] }),
     h('view', { dir: 'ltr' }, h('view', { className: 'rtl:mr-2 ltr:ml-2' }))));
   assert.equal(tree.props.direction, 'rtl');
-  assert.deepEqual(JSON.parse(tree.children[0].props.transform).scale, [-1, 1]);
+  assert.deepEqual(tree.children[0].props.transform.scale, [-1, 1]);
   assert.equal(tree.children[0].props.marginLeft, undefined);
   assert.deepEqual([tree.children[1].children[0].props.marginLeft, tree.children[1].children[0].props.marginRight], [8, undefined]);
   assert.equal(rendered(() => h('view', { className: 'rtl:mr-2' }), { env: { direction: 'rtl' } }).props.marginRight, 8);
@@ -234,7 +234,7 @@ test('cached class cascades isolate mutations, typography and environments', asy
   first.base.boxShadow[0].color = '#123456'; first.base.paddingTop = 900;
   const second = node('text', { className: classes, style: { fontSize: 20 } }, { env: env() });
   assert.equal(second.paddingTop, 16); assert.equal(second.lineHeight, 32.5); assert.equal(second.letterSpacing, 1);
-  assert.notEqual(JSON.parse(second.boxShadow)[0].color, '#123456');
+  assert.notEqual(second.boxShadow[0].color, '#123456');
   const dark = classStyle(classes, env('dark', 900));
   assert.equal(dark.paddingTop, 32); assert.notEqual(dark.letterSpacing, classStyle(classes, env()).letterSpacing);
   assert.equal(dark.color, 'danger');
@@ -285,9 +285,9 @@ test('margins, positioning, layering and line clamps are native utilities', asyn
   assert.equal(node('text', { className: 'line-clamp-3' }).textLines, 3);
   assert.equal(node('view', { className: 'grid grid-cols-3' }).gridTemplateColumns, 'repeat(3, minmax(0, 1fr))');
   assert.equal(node('image', { src: 'a.png', className: 'object-cover' }).imageFit, 'cover');
-  assert.equal(node('image', { src: 'a.png', className: 'object-top-left' }).imagePosition, '[0,0]');
-  assert.equal(node('image', { src: 'a.png', className: 'object-bottom' }).imagePosition, '[0.5,1]');
-  assert.equal(node('image', { src: 'a.png', className: 'object-[25%_75%]' }).imagePosition, '[0.25,0.75]');
+  assert.deepEqual(node('image', { src: 'a.png', className: 'object-top-left' }).imagePosition, [0, 0]);
+  assert.deepEqual(node('image', { src: 'a.png', className: 'object-bottom' }).imagePosition, [0.5, 1]);
+  assert.deepEqual(node('image', { src: 'a.png', className: 'object-[25%_75%]' }).imagePosition, [0.25, 0.75]);
   assert.throws(() => describe(() => h('view', { className: 'line-clamp-3' }), {}), /UI_CLASS_ELEMENT: line-clamp-3 does not apply to <view>; it applies to <text>/);
 });
 
@@ -309,10 +309,10 @@ test('state variants lower to state styles and disabled replaces the cascade', a
   assert.equal(states.disabled.opacity, 0.5);
   assert.ok(resolveClasses('hover:bg-surface-sunken', { pointer: 'coarse' }).hover, 'a coarse device can still hover with a mouse');
   const button = rendered(() => h('button', { className: 'bg-surface active:bg-surface-sunken disabled:opacity-50', disabled: true }, 'Save')).props;
-  assert.deepEqual([button.opacity, button.pressedStyle, button.enabled], [0.5, undefined, 0]);
-  assert.ok(rendered(() => h('input', { className: 'focus:bg-danger' })).props.focusStyle.background);
+  assert.deepEqual([button.opacity, button.stateStyles?.pressed, button.enabled], [0.5, undefined, 0]);
+  assert.ok(rendered(() => h('input', { className: 'focus:bg-danger' })).props.stateStyles.focus.background);
   assert.deepEqual(resolveClasses('focus-visible:ring-2').focusVisible.ring, { outer: { width: 2, offset: 0, color: 'currentColor' } });
-  assert.ok(rendered(() => h('button', { className: 'focus-visible:ring-2' }, 'Save')).props.focusVisibleStyle);
+  assert.ok(rendered(() => h('button', { className: 'focus-visible:ring-2' }, 'Save')).props.stateStyles.focusVisible);
 });
 
 test('starting and exit variants lower to presence states', async () => {
@@ -321,7 +321,7 @@ test('starting and exit variants lower to presence states', async () => {
   assert.equal(states.starting.opacity, 0);
   assert.equal(states.exit.opacity, 0);
   const panel = rendered(() => h('view', { className: 'opacity-100 starting:opacity-0 exit:opacity-0' })).props;
-  assert.deepEqual([panel.startingStyle, panel.exitStyle], ['[58,0]', '[58,0]'], 'opacity 0, wire-encoded');
+  assert.deepEqual([panel.stateStyles.starting, panel.stateStyles.exit], [{ opacity: 0 }, { opacity: 0 }], 'opacity 0, wire-encoded');
   assert.throws(() => rendered(() => h('view', { className: 'starting:p-2' })), /starting: supports paint properties only, not paddingTop/);
 });
 
@@ -368,7 +368,7 @@ test('mask edge fades and linear mask-image lower to intersected alpha fades', a
   assert.deepEqual(classStyle('mask-[linear-gradient(to_bottom,transparent_0,#000_1rem)]').maskImage, [{ to: 'bottom', stops: [{ alpha: 0, px: 0 }, { alpha: 1, px: 16 }] }]);
   assert.equal(classStyle('mask-t-from-80% mask-none').maskImage, 'none');
   const wire = rendered(() => h('view', { className: 'mask-b-to-4' })).props.maskImage;
-  assert.deepEqual(JSON.parse(wire), [{ to: 'bottom', stops: [{ offset: 0, alpha: 1 }, { px: 16, alpha: 0 }] }]);
+  assert.deepEqual(wire, [{ to: 'bottom', stops: [{ offset: 0, alpha: 1 }, { px: 16, alpha: 0 }] }]);
   assert.throws(() => classStyle('mask-radial-from-50%'), /radial and conic masks/);
   assert.throws(() => classStyle('mask-[radial-gradient(#000,transparent)]'), /only linear-gradient fades/);
 });
@@ -482,7 +482,7 @@ test('rings are strokes beside the shadows: an offset is a gap a role may fill, 
   assert.equal(resolveClasses('focus:ring-2 focus:ring-accent/30').focus.ring.outer.width, 2);
   assert.equal(resolveClasses('ring-2 focus-visible:ring-offset-2').focusVisible.ring.outer.offset, 2);
   assert.throws(() => classStyle('ring-inset'), /use inset-ring/);
-  assert.equal(node('view', { className: 'ring-2 ring-offset-2' }).ring, '{"outer":{"width":2,"offset":2,"color":"currentColor"}}');
+  assert.deepEqual(node('view', { className: 'ring-2 ring-offset-2' }).ring, { outer: { width: 2, offset: 2, color: 'currentColor' } });
 });
 
 test('gradient utilities compose across classes using Tailwind cascade and theme', async () => {
@@ -631,7 +631,7 @@ test('a class whose colours differ by appearance lowers once, painted by look; o
   assert.deepEqual(rules.filter(rule => rule.name === 'rounded-card').map(rule => rule.when.appearance), ['light', 'dark']);
   configureClasses(rules.filter(rule => rule.name === 'shadow-sm'));
   assert.equal(classesReadTheme(), false);
-  assert.equal(JSON.parse(node('view', { className: 'shadow-sm' }).boxShadow)[0].color, 'light-dark(shadow/5,shadow/35)');
+  assert.equal(node('view', { className: 'shadow-sm' }).boxShadow[0].color, 'light-dark(shadow/5,shadow/35)');
 });
 
 test('palette rules obey source order and diagnose invalid variables in either appearance', async () => {
@@ -818,8 +818,8 @@ test('group-active: paints while the enclosing control is pressed', async () => 
   await use(['group', 'group-active:scale-95', 'group-active:opacity-50']);
   const button = rendered(() => h('button', { className: 'group', onClick() {} }, h('view', { className: 'group-active:scale-95 group-active:opacity-50' })));
   const child = button.children[0].props;
-  assert.ok(child.groupPressedStyle, 'the child carries its group-pressed paint');
-  assert.equal(button.props.pressedStyle, undefined);
+  assert.ok(child.stateStyles?.groupPressed, 'the child carries its group-pressed paint');
+  assert.equal(button.props.stateStyles?.pressed, undefined);
 });
 
 test('dir="auto" takes the direction of the content\'s first strong character', () => {
@@ -863,13 +863,13 @@ test('slider parts lower to part records, and a state before the part carries it
   await use(['track:h-1', 'track:bg-line', 'thumb:size-4', 'thumb:bg-surface', 'active:thumb:size-5', 'hover:thumb:bg-accent',
     'focus-visible:thumb:ring-2', 'disabled:range:bg-line', 'thumb:active:size-4', 'thumb:p-2', 'thumb:transition', 'range:shadow-md']);
   const slider = (className, extra = {}, view) => rendered(() => h('slider', { 'aria-label': 'Volume', value: 40, className, ...extra }), view).props;
-  const pairs = text => Object.fromEntries(JSON.parse(text).reduce((out, v, i, all) => (i % 2 ? out : [...out, [v, all[i + 1]]]), []));
+  const pairs = flat => Object.fromEntries(flat.reduce((out, v, i, all) => (i % 2 ? out : [...out, [v, all[i + 1]]]), []));
   const base = slider('track:h-1 track:bg-line thumb:size-4 thumb:bg-surface active:thumb:size-5 focus-visible:thumb:ring-2');
   assert.equal(Object.values(pairs(base.trackStyle)).join(','), '4,line');
   assert.deepEqual(Object.values(pairs(base.thumbStyle)).sort(), [16, 16, 'surface'].sort());
-  assert.deepEqual(Object.values(pairs(base.pressedStyle.thumbStyle)).sort(), [20, 20, 'surface'].sort());
-  assert.ok(base.focusVisibleStyle);
-  assert.ok(slider('hover:thumb:bg-accent').hoverStyle);
+  assert.deepEqual(Object.values(pairs(base.stateStyles.pressed.thumbStyle)).sort(), [20, 20, 'surface'].sort());
+  assert.ok(base.stateStyles.focusVisible);
+  assert.ok(slider('hover:thumb:bg-accent').stateStyles.hover);
   assert.ok(slider('disabled:range:bg-line', { disabled: true }).rangeStyle);
   for (const [name, message] of [['thumb:active:size-4', /a state goes before the part: active:thumb:/], ['thumb:p-2', /thumb: takes bg-\*/],
     ['thumb:transition', /eases its own state changes over 150 ms/], ['range:shadow-md', /range: takes bg-\*, h-\* and rounded-\*/]])
@@ -879,22 +879,22 @@ test('slider parts lower to part records, and a state before the part carries it
 
 test('checked: lowers to a checked style the core lays over a switch part, and a track takes a width there', async () => {
   await use(['track:w-11', 'track:h-6', 'track:bg-line', 'checked:track:bg-success', 'thumb:size-5', 'active:thumb:w-6', 'checked:thumb:bg-on-accent', 'active:track:bg-line-strong']);
-  const pairs = text => Object.values(Object.fromEntries(JSON.parse(text).reduce((out, v, i, all) => (i % 2 ? out : [...out, [v, all[i + 1]]]), [])));
+  const pairs = flat => Object.values(Object.fromEntries(flat.reduce((out, v, i, all) => (i % 2 ? out : [...out, [v, all[i + 1]]]), [])));
   const classes = 'track:w-11 track:h-6 track:bg-line checked:track:bg-success thumb:size-5 checked:thumb:bg-on-accent';
   const toggle = (value, className = classes) => rendered(() => h('switch', { 'aria-label': 'Wi-Fi', value, onChange() {}, className })).props;
   const off = toggle(false), on = toggle(true);
   // The base is the unchecked look whatever the value; the core reads `checked` and lays the style over it.
   assert.deepEqual(pairs(on.trackStyle).sort(), [24, 44, 'line'].sort());
   assert.deepEqual(off.trackStyle, on.trackStyle);
-  assert.deepEqual(off.checkedStyle, on.checkedStyle);
+  assert.deepEqual(off.stateStyles.checked, on.stateStyles.checked);
   // Each part it changes arrives whole, since the core replaces a field, never a piece of one.
-  assert.deepEqual(pairs(on.checkedStyle.trackStyle).sort(), [24, 44, 'success'].sort());
-  assert.ok(pairs(on.checkedStyle.thumbStyle).includes('on-accent') && pairs(on.checkedStyle.thumbStyle).includes(20));
+  assert.deepEqual(pairs(on.stateStyles.checked.trackStyle).sort(), [24, 44, 'success'].sort());
+  assert.ok(pairs(on.stateStyles.checked.thumbStyle).includes('on-accent') && pairs(on.stateStyles.checked.thumbStyle).includes(20));
   // A press may style a part checked: leaves alone, and is then the same checked or not.
   const pressed = toggle(true, 'track:w-11 track:h-6 track:bg-line checked:track:bg-success thumb:size-5 active:thumb:w-6');
-  assert.ok(pairs(pressed.pressedStyle.thumbStyle).includes(24));
+  assert.ok(pairs(pressed.stateStyles.pressed.thumbStyle).includes(24));
   // So may a press that overrides all checked: sets on that part: its whole track is the same either way.
-  assert.ok(pairs(toggle(true, `${classes} active:track:bg-line-strong`).pressedStyle.trackStyle).includes('line-strong'));
+  assert.ok(pairs(toggle(true, `${classes} active:track:bg-line-strong`).stateStyles.pressed.trackStyle).includes('line-strong'));
   // A press that keeps some of the checked paint would replace it, so it is refused.
   assert.throws(() => describe(() => h('switch', { 'aria-label': 'x', value: true, onChange() {}, className: `${classes} active:thumb:w-6` }), {}),
     /checked: and active: style the same part/);

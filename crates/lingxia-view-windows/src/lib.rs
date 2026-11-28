@@ -277,6 +277,27 @@ pub fn set_simulation(simulation: Option<Simulation>) {
     }
 }
 
+/// Tell every live GPU page to re-sample system settings (theme, locale, time zone, clock).
+pub fn broadcast_settings_changed() {
+    let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    for (hwnd, dispatcher) in pages {
+        dispatcher.post(Box::new(move || {
+            if let Some(page) = view::page_for(hwnd) {
+                page.settings_changed();
+            }
+        }));
+    }
+}
+
+/// Sample Windows region settings (`timeZone`, `hourCycle`, ISO `firstWeekday`).
+pub fn device_region() -> (Option<String>, String, u8) {
+    (
+        environment::time_zone(),
+        environment::hour_cycle(),
+        environment::first_weekday(),
+    )
+}
+
 /// Pages coming on screen over the pages they replace, clipped until they present. Each page
 /// has its own thread, so these are shared and a page hides itself on its own.
 static SETTLING: Mutex<Vec<isize>> = Mutex::new(Vec::new());
@@ -796,6 +817,7 @@ impl Page {
             text_scale,
             hour_cycle: Some(environment::hour_cycle()),
             first_weekday: Some(environment::first_weekday()),
+            time_zone: environment::time_zone(),
             hinge: simulated.as_ref().and_then(|s| {
                 let hinge = s.hinge.as_ref()?;
                 match placement {
