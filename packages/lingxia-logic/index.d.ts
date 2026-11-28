@@ -1,7 +1,9 @@
 import type { LxResolvedScope, PluginAlias, ResolvedPlugin } from "@lingxia/types";
+import type { Format } from "@lingxia/types/format";
 
 export * from "@lingxia/types";
 export * from "@lingxia/types/page";
+export type { Format, DateShape, DateOptions, NumberOptions, ListOptions, RelativeTimeUnit, RelativeTimeOptions, DurationUnit, DurationParts, DurationOptions, UnitScaleOptions, TimeShape } from "@lingxia/types/format";
 
 /**
  * The runtime API. Import it in Logic: `import { defineApp, definePage, lx } from '@lingxia/logic'`.
@@ -35,3 +37,5 @@ export interface PackageWords {
  * one, else the package's, else the package's source language.
  */
 export declare function packageText(words: PackageWords, key: string, args: Readonly<Record<string, unknown>> | undefined, language: string): string;
+/** Locale-aware formatter bound to `lx.app.language` and the device time zone. */
+export declare const format: Format;

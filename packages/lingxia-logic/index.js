@@ -5,5 +5,6 @@ export function requirePlugin(alias) {
   return globalThis.requirePlugin(alias);
 }
 export { packageText } from "./package-text.js";
+export { format } from "./format.js";
 export * from "@lingxia/types/page";
 export * from "@lingxia/types/error";
