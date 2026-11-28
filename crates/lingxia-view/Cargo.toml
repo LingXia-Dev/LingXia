@@ -30,9 +30,10 @@ vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text"] }
 glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
-# The View isolate runs on QuickJS everywhere, beside the platform's Logic engine.
-# `intl`: rong's `Intl`, zones from the system tz database.
-rong = { workspace = true, features = ["quickjs", "intl"] }
+# The View isolate runs on QuickJS everywhere, beside the platform's Logic engine: it is
+# preemptible, so the budget watchdog can stop a runaway page. `quickjs-jit`: the Cranelift
+# baseline JIT where the target allows it. `intl`: rong's `Intl`, zones from the system tz database.
+rong = { workspace = true, features = ["quickjs", "quickjs-jit", "intl"] }
 rong_core = { workspace = true }
 rong_quickjs_sys = { workspace = true }
 sha2 = "0.10"

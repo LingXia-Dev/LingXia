@@ -119,9 +119,7 @@ impl Budget {
         limit: Duration,
         work: impl FnOnce() -> Result<T, String>,
     ) -> (Result<T, String>, Option<Overrun>) {
-        if self.thread.is_none() {
-            return (work(), None);
-        }
+        // Without preemption there is no watchdog, but the clock still reports an overrun.
         // Read on the worker: the watchdog thread charges this thread's clock.
         let evaluating = Evaluating {
             started: Instant::now(),

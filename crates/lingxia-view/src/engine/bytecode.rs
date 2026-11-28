@@ -37,13 +37,13 @@ pub(crate) fn key(source: &str) -> Key {
 
 /// Key including the module's specifier/filename, which QuickJS serializes inside bytecode.
 pub(crate) fn key_for(specifier: &str, source: &str) -> Key {
+    use rong::JSEngine;
     static ENGINE: LazyLock<String> = LazyLock::new(|| {
-        // SAFETY: QuickJS returns a static NUL-terminated string.
-        let version = unsafe { std::ffi::CStr::from_ptr(rong_quickjs_sys::JS_GetVersion()) };
         format!(
-            "{}|{}|{}",
+            "{}|{}|{}|{}",
             env!("CARGO_PKG_VERSION"),
-            version.to_string_lossy(),
+            crate::engine::RongJS::name(),
+            crate::engine::RongJS::version(),
             crate::protocol::UI_ABI
         )
     });

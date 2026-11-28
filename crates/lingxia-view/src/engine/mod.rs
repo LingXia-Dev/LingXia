@@ -8,9 +8,14 @@ pub mod intl;
 mod quickjs;
 pub(crate) mod thread_clock;
 
-// QuickJS on every target, beside whatever engine the app's Logic runtime uses.
 pub use bytecode::set_bytecode_dir;
-pub(crate) use rong::quickjs::{JSArray, JSContext, JSRuntime, RongJS};
+// The View engine, beside whatever engine Logic uses. It must be preemptible: the budget
+// watchdog stops a runaway page. The rest of the crate names engine types only through here.
+pub(crate) use rong::quickjs::{
+    JSArray, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSValue, PropertyDescriptor,
+    RongJS,
+};
+pub(crate) type Active = quickjs::QuickJs;
 
 /// A module feature an engine adapter implements for compiled UI bundles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +43,12 @@ pub(crate) trait Engine {
     const FEATURES: &'static [Feature];
     /// Whether the budget watchdog can interrupt running script.
     const PREEMPTIBLE: bool;
+    /// Per-context / per-runtime engine initialization (e.g. enabling the QuickJS JIT).
+    fn init_context(_context: &JSContext) {}
+    /// Hands this isolate's collections to the host where supported.
+    fn defer_collections(_context: &JSContext) {}
+    /// Runs a between-frames collection where the engine defers GC to the host.
+    fn collect_between_frames(_context: &JSContext) {}
     /// Returns the module's cache key, which also names what the module persists beside its bytecode.
     fn evaluate_module(
         context: &JSContext,
@@ -56,8 +67,6 @@ pub(crate) trait Engine {
     /// Drain under interruption before dropping a failed context or running a sibling page.
     fn discard_jobs(context: &JSContext);
 }
-
-pub(crate) type Active = quickjs::QuickJs;
 
 /// Features the linked engine provides.
 pub fn features() -> &'static [Feature] {
@@ -132,27 +141,19 @@ fn decode_context_timed(
     decode_buffer(context, invoke, false, None)
 }
 
-/// Heap growth at which QuickJS collects inside an allocation, as a backstop: View isolates
-/// collect between frames instead (`collect_between_frames`).
-const GC_BACKSTOP: usize = 16 << 20;
-
-/// Hands this isolate's collections to the host: an allocation collects only past the backstop.
-pub(crate) fn defer_collections(context: &JSContext) {
-    use rong_core::engine::JSContextImpl;
-    use rong_quickjs_sys as qjs;
-    unsafe { qjs::JS_SetGCThreshold(qjs::JS_GetRuntime(*context.as_ref().as_raw()), GC_BACKSTOP) };
+/// Per-context / per-runtime engine initialization (e.g. enabling the QuickJS JIT).
+pub(crate) fn init_context(context: &JSContext) {
+    <Active as Engine>::init_context(context);
 }
 
-/// A full collection now, between frames; an allocation-triggered one lowers the threshold
-/// below the backstop again, so it is restored.
+/// Hands this isolate's collections to the host where supported.
+pub(crate) fn defer_collections(context: &JSContext) {
+    <Active as Engine>::defer_collections(context);
+}
+
+/// Runs a between-frames collection where the engine defers GC to the host.
 pub(crate) fn collect_between_frames(context: &JSContext) {
-    use rong_core::engine::JSContextImpl;
-    use rong_quickjs_sys as qjs;
-    unsafe {
-        let runtime = qjs::JS_GetRuntime(*context.as_ref().as_raw());
-        qjs::JS_RunGC(runtime);
-        qjs::JS_SetGCThreshold(runtime, GC_BACKSTOP);
-    }
+    <Active as Engine>::collect_between_frames(context);
 }
 
 static DEV_GLOBALS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -204,10 +205,10 @@ pub(crate) fn install_dev_globals(
     }
     static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
     let started = *STARTED.get_or_init(std::time::Instant::now);
-    let clock = rong::quickjs::JSFunc::new(context, move || started.elapsed().as_secs_f64() * 1e6)
+    let clock = JSFunc::new(context, move || started.elapsed().as_secs_f64() * 1e6)
         .map_err(|e| e.to_string())?;
     let warnings = warnings.clone();
-    let warn = rong::quickjs::JSFunc::new(context, move |message: String| warnings.push(message))
+    let warn = JSFunc::new(context, move |message: String| warnings.push(message))
         .map_err(|e| e.to_string())?;
     let global = context.global();
     global
@@ -290,9 +291,9 @@ pub(crate) fn decode_buffer(
     ))
 }
 
-/// Convert a QuickJS wire value (primitive, array, or plain object) natively into `serde_json::Value`
+/// Convert a JS wire value (primitive, array, or plain object) natively into `serde_json::Value`
 /// without a JSON string round-trip.
-fn js_to_wire_value(value: rong::quickjs::JSValue, depth: u8) -> Result<serde_json::Value, String> {
+fn js_to_wire_value(value: JSValue, depth: u8) -> Result<serde_json::Value, String> {
     if depth > 16 {
         return Err("UI_BUFFER: structured value too deep".into());
     }
@@ -334,7 +335,7 @@ fn js_to_wire_value(value: rong::quickjs::JSValue, depth: u8) -> Result<serde_js
         let mut map = serde_json::Map::new();
         for key_value in keys {
             let key: String = key_value.to_rust().map_err(|e| e.to_string())?;
-            let val: rong::quickjs::JSValue = obj.get(key.as_str()).map_err(|e| e.to_string())?;
+            let val: JSValue = obj.get(key.as_str()).map_err(|e| e.to_string())?;
             if !val.is_undefined() {
                 map.insert(key, js_to_wire_value(val, depth + 1)?);
             }

@@ -1,5 +1,5 @@
 //! The View's `console`: lines go to the host's log pipeline; a call never throws.
-use super::JSContext;
+use super::{JSContext, JSFunc};
 use rong::Source;
 use std::sync::Arc;
 
@@ -19,7 +19,7 @@ g.console=Object.freeze({error:method(1),warn:method(2),info:method(3),log:metho
 /// Installs `console` (`error`, `warn`, `info`, `log`, `debug`); without a sink lines go to the
 /// `log` crate.
 pub(crate) fn install(context: &JSContext, sink: Option<ConsoleSink>) -> Result<(), String> {
-    let sink = rong::quickjs::JSFunc::new(context, move |level: f64, message: String| {
+    let sink = JSFunc::new(context, move |level: f64, message: String| {
         let level = match level as u8 {
             1 => log::Level::Error,
             2 => log::Level::Warn,
@@ -37,7 +37,7 @@ pub(crate) fn install(context: &JSContext, sink: Option<ConsoleSink>) -> Result<
     global
         .set("__lingxiaConsole", sink)
         .map_err(|e| e.to_string())?;
-    let max = rong::quickjs::JSFunc::new(context, || log::max_level() as usize as f64)
+    let max = JSFunc::new(context, || log::max_level() as usize as f64)
         .map_err(|e| e.to_string())?;
     global
         .set("__lingxiaConsoleMax", max)

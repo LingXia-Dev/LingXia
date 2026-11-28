@@ -1,5 +1,5 @@
 //! View isolate values to and from owned trees for Logic: walked through the engine, never serialized.
-use rong::quickjs::{JSArray, JSContext, JSFunc, JSObject, JSValue, PropertyDescriptor};
+use crate::engine::{JSArray, JSContext, JSFunc, JSObject, JSValue, PropertyDescriptor};
 use rong::{IntoJSValue, JSResult, error::HostError};
 use serde_json::{Map, Number, Value};
 

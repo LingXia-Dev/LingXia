@@ -1,5 +1,10 @@
-//! QuickJS adapter: native ESM evaluation, bounded microtask draining and preemption.
+//! QuickJS adapter: native ESM evaluation, Cranelift baseline JIT, bounded microtask draining
+//! and preemption.
 use super::{Engine, Feature};
+
+/// Heap growth at which QuickJS collects inside an allocation, as a backstop: View isolates
+/// collect between frames instead (`collect_between_frames`).
+const GC_BACKSTOP: usize = 16 << 20;
 
 pub(crate) struct QuickJs;
 
@@ -10,6 +15,37 @@ impl Engine for QuickJs {
         Feature::ViewChunks,
     ];
     const PREEMPTIBLE: bool = true;
+
+    fn init_context(context: &super::JSContext) {
+        // rong builds the JIT out where a platform forbids writable code (iOS); elsewhere a
+        // sandbox that refuses JIT memory leaves the interpreter.
+        let mode = match rong::quickjs::jit::init(context, rong::quickjs::jit::JitConfig::default())
+        {
+            Ok(true) => "JIT".to_owned(),
+            Ok(false) => "interpreter (no JIT on this target)".to_owned(),
+            Err(err) => format!("interpreter (JIT refused: {err})"),
+        };
+        static REPORTED: std::sync::Once = std::sync::Once::new();
+        REPORTED.call_once(|| log::info!(target: "lingxia_view", "View QuickJS runs on the {mode}"));
+    }
+
+    fn defer_collections(context: &super::JSContext) {
+        use rong_core::engine::JSContextImpl;
+        use rong_quickjs_sys as qjs;
+        unsafe {
+            qjs::JS_SetGCThreshold(qjs::JS_GetRuntime(*context.as_ref().as_raw()), GC_BACKSTOP)
+        };
+    }
+
+    fn collect_between_frames(context: &super::JSContext) {
+        use rong_core::engine::JSContextImpl;
+        use rong_quickjs_sys as qjs;
+        unsafe {
+            let runtime = qjs::JS_GetRuntime(*context.as_ref().as_raw());
+            qjs::JS_RunGC(runtime);
+            qjs::JS_SetGCThreshold(runtime, GC_BACKSTOP);
+        }
+    }
 
     fn evaluate_module(
         context: &super::JSContext,

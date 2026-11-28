@@ -403,6 +403,7 @@ impl ViewSession {
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::intl::install(&context)?;
             video::install(&context, video_scope, video_orientation)?;
+            crate::engine::init_context(&context);
             crate::engine::defer_collections(&context);
             let module = <crate::engine::Active as crate::engine::Engine>::evaluate_module(
                 &context,

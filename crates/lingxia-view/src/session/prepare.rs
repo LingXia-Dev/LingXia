@@ -10,7 +10,7 @@ impl ViewSession {
     /// was brought current by replaying the writes since its last frame, else the whole tree.
     /// Both reach the isolate as values built through the engine, never as JSON text.
     fn sync_view_data(&mut self, metrics: &mut crate::FrameMetrics) -> Result<String, String> {
-        use rong::quickjs::{JSArray, JSFunc, JSObject};
+        use crate::engine::{JSArray, JSFunc, JSObject};
         let revision = self.state.revision();
         let replayed = match self.state.journal() {
             Some((from, ops)) => {
