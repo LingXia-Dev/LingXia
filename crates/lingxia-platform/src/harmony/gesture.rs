@@ -246,14 +246,14 @@ impl AppGesture for Platform {
         }
     }
 
-    // Only what the shell reports is readable: its overlays and the tab bar.
+    // Only what the shell reports is readable: its overlays, the tab bar and the nav bar buttons.
     async fn chrome_elements(&self, scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
         if let Some(other) = scope
             .as_deref()
-            .filter(|s| !matches!(*s, "window" | "tabBar"))
+            .filter(|s| !matches!(*s, "window" | "tabBar" | "navigationBar"))
         {
             return Err(Error::not_supported(format!(
-                "HarmonyOS reads only the host's overlays and tab bar, not {other}"
+                "HarmonyOS reads only the host's overlays, tab bar and nav bar, not {other}"
             )));
         }
         // An overlay the shell has put up (a recovery panel) is read once it has laid out, not

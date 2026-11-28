@@ -29,7 +29,7 @@ class OverlayReport {
 }
 
 /**
- * The host's own overlays (toast, modal, action sheet) and tab bar items as chrome for automation:
+ * The host's own overlays (toast, modal, action sheet), tab bar items and nav bar buttons as chrome for automation:
  * their labels, bounds, and the press a window tap at those bounds runs. HarmonyOS keeps window
  * input injection from apps, so these are the only window elements a tap reaches.
  */
