@@ -96,6 +96,8 @@ test('a wide full-screen video turns the window and is drawn at its own aspect',
   const view = t.app.view;
   expect(await upright(view)).toBe(true);
   const aspect = await clipAspect(t, 'video-hero');
+  const hero = view.testId('video-hero');
+  const { y } = await hero.boundingBox();
   await view.testId('video-hero-controls-fullscreen').click();
   const layer = view.testId('video-hero-controls-fullscreen-view');
   await expect(layer).toBeVisible();
@@ -105,6 +107,8 @@ test('a wide full-screen video turns the window and is drawn at its own aspect',
   await view.testId('video-hero-controls-full-fullscreen').click();
   await expect(layer).not.toBeAttached();
   await t.waitFor(() => upright(view), { until: tall => tall });
+  // The page under the full screen comes back where it was.
+  await t.waitFor(async () => (await hero.boundingBox()).y, { until: at => Math.abs(at - y) < 1 });
 });
 
 // Full screen is the whole window: the host's nav bar and the system bars give way, and come back after.

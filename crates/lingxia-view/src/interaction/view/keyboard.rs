@@ -131,15 +131,18 @@ impl ViewInteraction {
         if !navigation::candidate(&frame, index, self.revealable(&frame)) {
             return Vec::new();
         }
+        // A focus the pointer moved shows no ring and leaves the scroll alone: a dialog closing
+        // after the window turned would scroll its invoker into the layout the window leaves.
+        let visible = self.origin != super::FocusOrigin::Pointer;
         self.pending_focus = Some(PendingFocus {
             identity: frame.nodes[index].identity.to_string(),
             activate,
             page,
-            visible: self.origin != super::FocusOrigin::Pointer,
+            visible,
             edit,
         });
         let mut effects = vec![Effect::StopFling];
-        if self.scroll.reveal(&frame, &frame.nodes[index]) {
+        if visible && self.scroll.reveal(&frame, &frame.nodes[index]) {
             effects.push(Effect::Redraw);
             return effects;
         }
@@ -265,7 +268,7 @@ impl ViewInteraction {
         if !navigation::candidate(&frame, index, self.revealable(&frame)) {
             return Vec::new();
         }
-        if self.scroll.reveal(&frame, &frame.nodes[index]) {
+        if pending.visible && self.scroll.reveal(&frame, &frame.nodes[index]) {
             self.pending_focus = Some(pending);
             return vec![Effect::Redraw];
         }
