@@ -197,6 +197,11 @@ object LxAppNetwork {
             put("networkType", info.networkType)
             put("ipv4", JSONArray(info.ipv4))
             put("ipv6", JSONArray(info.ipv6))
+            if (info.wifi != null) {
+                put("wifi", JSONObject().put("ipv4", info.wifi.ipv4 ?: JSONObject.NULL))
+            } else {
+                put("wifi", JSONObject.NULL)
+            }
         }
         NativeApi.onCallback(callbackId, true, payload.toString())
     }
@@ -219,6 +224,11 @@ object LxAppNetwork {
                 put("networkType", info.networkType)
                 put("ipv4", JSONArray(info.ipv4))
                 put("ipv6", JSONArray(info.ipv6))
+                if (info.wifi != null) {
+                    put("wifi", JSONObject().put("ipv4", info.wifi.ipv4 ?: JSONObject.NULL))
+                } else {
+                    put("wifi", JSONObject.NULL)
+                }
             }.toString()
             changeCallbacks.forEach { id ->
                 NativeApi.onCallback(id, true, payload)
@@ -251,11 +261,16 @@ object LxAppNetwork {
         val networkType: String,
     )
 
+    private data class WifiInfoData(
+        val ipv4: String?,
+    )
+
     private data class NetworkInfoData(
         val isConnected: Boolean,
         val networkType: String,
         val ipv4: List<String>,
         val ipv6: List<String>,
+        val wifi: WifiInfoData?,
     )
 
     private fun buildNetworkInfoSignature(info: NetworkInfoData): String {
@@ -267,6 +282,8 @@ object LxAppNetwork {
             append(info.ipv4.joinToString(","))
             append(':')
             append(info.ipv6.joinToString(","))
+            append(':')
+            append(if (info.wifi == null) "none" else info.wifi.ipv4 ?: "")
         }
     }
 
@@ -300,14 +317,34 @@ object LxAppNetwork {
         )
     }
 
+    private fun resolveWifiInfo(context: Context?): WifiInfoData? {
+        val connMgr = getConnectivityManager(context) ?: return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return null
+        @Suppress("DEPRECATION")
+        val networks = connMgr.allNetworks
+        for (net in networks) {
+            val caps = connMgr.getNetworkCapabilities(net) ?: continue
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+            val link = connMgr.getLinkProperties(net)
+            val ipv4 = link?.linkAddresses
+                ?.mapNotNull { it.address as? java.net.Inet4Address }
+                ?.firstOrNull { !it.isLoopbackAddress && !it.isAnyLocalAddress }
+                ?.hostAddress
+            return WifiInfoData(ipv4)
+        }
+        return null
+    }
+
     private fun resolveNetworkInfo(context: Context?): NetworkInfoData {
         val status = resolveNetworkStatus(context)
+        val wifi = resolveWifiInfo(context)
         if (!status.isConnected) {
             return NetworkInfoData(
                 isConnected = false,
                 networkType = "none",
                 ipv4 = emptyList(),
                 ipv6 = emptyList(),
+                wifi = wifi,
             )
         }
 
@@ -317,6 +354,7 @@ object LxAppNetwork {
             networkType = status.networkType,
             ipv4 = ips.ipv4,
             ipv6 = ips.ipv6,
+            wifi = wifi,
         )
     }
 

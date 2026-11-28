@@ -1960,6 +1960,8 @@ export type NetworkInfo = {
     ipv4: readonly string[];
     /** The primary IPv6 address, at most one; empty when not connected. */
     ipv6: readonly string[];
+    /** Joined Wi-Fi network's own IPv4 address (independent of any VPN default route), or `null` when not on Wi-Fi. */
+    wifi: { readonly ipv4: string | null } | null;
 };
 
 /** The kind of network the device is on. */

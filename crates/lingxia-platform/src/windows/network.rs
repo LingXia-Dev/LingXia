@@ -17,11 +17,18 @@ const CALLBACK_ERR_INTERNAL: u32 = 1000;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct WindowsWifiInfo {
+    ipv4: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WindowsNetworkInfo {
     is_connected: bool,
     network_type: &'static str,
     ipv4: Vec<String>,
     ipv6: Vec<String>,
+    wifi: Option<WindowsWifiInfo>,
 }
 
 static NETWORK_LISTENERS: OnceLock<Mutex<HashMap<u64, i64>>> = OnceLock::new();
@@ -135,6 +142,41 @@ fn local_ip_addresses(active_id: Option<windows::core::GUID>) -> (Vec<String>, V
     (ipv4, ipv6)
 }
 
+fn wifi_network_info() -> Option<WindowsWifiInfo> {
+    let mut joined = false;
+    let mut ipv4s = Vec::new();
+    if let Ok(profiles) = NetworkInformation::GetConnectionProfiles()
+        && let Ok(count) = profiles.Size()
+    {
+        for i in 0..count {
+            let Ok(profile) = profiles.GetAt(i) else { continue };
+            let level = connectivity_level(Some(&profile));
+            if !is_connected(level) {
+                continue;
+            }
+            let is_wlan = profile.IsWlanConnectionProfile().unwrap_or(false)
+                || profile
+                    .NetworkAdapter()
+                    .ok()
+                    .and_then(|a| a.IanaInterfaceType().ok())
+                    == Some(71);
+            if is_wlan {
+                joined = true;
+                let (v4, _) = local_ip_addresses(active_adapter_id(Some(&profile)));
+                ipv4s.extend(v4);
+            }
+        }
+    }
+    if !joined {
+        return None;
+    }
+    ipv4s.sort();
+    ipv4s.dedup();
+    Some(WindowsWifiInfo {
+        ipv4: ipv4s.into_iter().next(),
+    })
+}
+
 fn current_network_info() -> WindowsNetworkInfo {
     let profile = current_profile();
     let level = connectivity_level(profile.as_ref());
@@ -150,6 +192,7 @@ fn current_network_info() -> WindowsNetworkInfo {
         network_type: network_type(profile.as_ref(), level),
         ipv4,
         ipv6,
+        wifi: wifi_network_info(),
     }
 }
 

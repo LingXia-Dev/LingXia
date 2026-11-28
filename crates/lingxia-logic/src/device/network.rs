@@ -41,6 +41,12 @@ impl Drop for NetworkListener {
 
 #[derive(Debug, Clone, IntoJSObject)]
 #[ts_skip]
+struct JSWifiNetworkInfo {
+    ipv4: Option<String>,
+}
+
+#[derive(Debug, Clone, IntoJSObject)]
+#[ts_skip]
 struct JSNetworkInfoResult {
     #[js_name = "isConnected"]
     is_connected: bool,
@@ -48,6 +54,7 @@ struct JSNetworkInfoResult {
     network_type: String,
     ipv4: Vec<String>,
     ipv6: Vec<String>,
+    wifi: Option<JSWifiNetworkInfo>,
 }
 
 fn normalize_network_type(raw: Option<&str>) -> &'static str {
@@ -119,6 +126,17 @@ fn normalize_primary_ipv6(values: Vec<String>) -> Vec<String> {
     normalized.into_iter().take(1).collect()
 }
 
+fn normalize_wifi_info(parsed: &Value) -> Option<JSWifiNetworkInfo> {
+    let wifi = parsed.get("wifi")?.as_object()?;
+    let ipv4 = wifi
+        .get("ipv4")
+        .and_then(Value::as_str)
+        .and_then(|raw| raw.trim().parse::<Ipv4Addr>().ok())
+        .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
+        .map(|ip| ip.to_string());
+    Some(JSWifiNetworkInfo { ipv4 })
+}
+
 fn normalize_network_info(parsed: &Value) -> JSNetworkInfoResult {
     let mut network_type =
         normalize_network_type(parsed.get("networkType").and_then(Value::as_str)).to_string();
@@ -128,6 +146,7 @@ fn normalize_network_info(parsed: &Value) -> JSNetworkInfoResult {
         .unwrap_or(network_type != "none");
     let mut ipv4 = normalize_primary_ipv4(parse_string_array(parsed, "ipv4"));
     let mut ipv6 = normalize_primary_ipv6(parse_string_array(parsed, "ipv6"));
+    let wifi = normalize_wifi_info(parsed);
 
     if !is_connected {
         network_type = "none".to_string();
@@ -140,6 +159,7 @@ fn normalize_network_info(parsed: &Value) -> JSNetworkInfoResult {
         network_type,
         ipv4,
         ipv6,
+        wifi,
     }
 }
 
@@ -149,6 +169,7 @@ fn network_info_to_json(info: &JSNetworkInfoResult) -> String {
         "networkType": info.network_type,
         "ipv4": info.ipv4,
         "ipv6": info.ipv6,
+        "wifi": info.wifi.as_ref().map(|w| json!({ "ipv4": w.ipv4 })),
     })
     .to_string()
 }
@@ -166,6 +187,7 @@ fn not_yet_reported() -> JSNetworkInfoResult {
         network_type: "unknown".to_string(),
         ipv4: Vec::new(),
         ipv6: Vec::new(),
+        wifi: None,
     }
 }
 

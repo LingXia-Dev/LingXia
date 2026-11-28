@@ -175,22 +175,38 @@ final class LxAppNetwork {
         let connected = status.isConnected
         let ipv4 = connected ? addresses.ipv4 : [String]()
         let ipv6 = connected ? addresses.ipv6 : [String]()
+        let wifi = resolveWifiInfo(status: status)
         let payload: [String: Any] = [
             "isConnected": connected,
             "networkType": connected ? status.networkType : "none",
             "ipv4": ipv4,
-            "ipv6": ipv6
+            "ipv6": ipv6,
+            "wifi": wifi.map { ["ipv4": $0 as Any] } ?? NSNull()
         ]
         let json = jsonString(payload)
-            ?? "{\"isConnected\":false,\"networkType\":\"none\",\"ipv4\":[],\"ipv6\":[]}"
+            ?? "{\"isConnected\":false,\"networkType\":\"none\",\"ipv4\":[],\"ipv6\":[],\"wifi\":null}"
         let _ = onCallback(callbackId, true, json)
+    }
+
+    private static func resolveWifiInfo(status: Status) -> (String?)? {
+        let iface = "en0"
+        let wifiAddresses = resolveLocalIPAddresses(
+            preferredInterfaceNames: [iface],
+            strictPreferred: true
+        )
+        if let v4 = wifiAddresses.ipv4.first {
+            return .some(v4)
+        }
+        return status.isConnected && status.networkType == "wifi" ? .some(nil) : nil
     }
 
     private static func networkInfoSignature(
         status: Status,
         addresses: (ipv4: [String], ipv6: [String])
     ) -> String {
-        return "\(status.isConnected):\(status.networkType):\(addresses.ipv4.joined(separator: ",")):\(addresses.ipv6.joined(separator: ","))"
+        let wifi = resolveWifiInfo(status: status)
+        let wifiSig = wifi.map { $0 ?? "" } ?? "none"
+        return "\(status.isConnected):\(status.networkType):\(addresses.ipv4.joined(separator: ",")):\(addresses.ipv6.joined(separator: ",")):\(wifiSig)"
     }
 
     private static func scheduleNetworkInfoTimeout(for callbackId: UInt64) {
@@ -299,7 +315,8 @@ final class LxAppNetwork {
     }
 
     private static func resolveLocalIPAddresses(
-        preferredInterfaceNames: Set<String> = []
+        preferredInterfaceNames: Set<String> = [],
+        strictPreferred: Bool = false
     ) -> (ipv4: [String], ipv6: [String]) {
         struct IPEntry {
             let interfaceName: String
@@ -427,6 +444,9 @@ final class LxAppNetwork {
             )
             if !preferredWithLinkLocal.ipv4.isEmpty || !preferredWithLinkLocal.ipv6.isEmpty {
                 return primaryOnly(preferredWithLinkLocal)
+            }
+            if strictPreferred {
+                return (ipv4: [], ipv6: [])
             }
         }
 
