@@ -239,6 +239,7 @@ export class AsideRegionModel {
   /** Children a plan has listed: one missing from a later plan was taken out of the slot. */
   private static placed: Set<string> = new Set();
   private static dark: boolean = false;
+  private static mediaFullscreen: boolean = false;
   private static slot: AsideSlotPlan | null = null;
   private static width: number = 0;
   private static height: number = 0;
@@ -387,7 +388,19 @@ export class AsideRegionModel {
     return Math.min(AsideRegionModel.width, AsideRegionModel.height) >= COMPACT_MAX_VP;
   }
 
+  /** A page shows media full screen: the panel and its tongue step aside until it ends. */
+  static setMediaFullscreen(on: boolean): void {
+    if (AsideRegionModel.mediaFullscreen === on) {
+      return;
+    }
+    AsideRegionModel.mediaFullscreen = on;
+    AsideRegionModel.publish();
+  }
+
   private static showing(): boolean {
+    if (AsideRegionModel.mediaFullscreen) {
+      return false;
+    }
     const slot = AsideRegionModel.slot;
     if (slot === null || !slot.visible || slot.collapsed || !slot.activeChild) {
       return false;
@@ -534,7 +547,8 @@ export class AsideRegionModel {
     state.tabs = ids.map((id: string): AsideTab => {
       return { id: id, title: AsideRegionModel.titleOf(id), isUrl: AsideRegionModel.children.get(id)?.isUrl === true };
     });
-    state.tongueShown = !shown && !!slot?.activeChild && (slot?.collapsed === true || slot?.visible === false);
+    state.tongueShown = !shown && !AsideRegionModel.mediaFullscreen && !!slot?.activeChild
+      && (slot?.collapsed === true || slot?.visible === false);
     state.tongueCount = ids.length;
     const tongueWidth = state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP;
     const offset = placeTongue(height, AsideRegionModel.rightBlocks, AsideRegionModel.statusTop + BAR_RESERVE_VP,

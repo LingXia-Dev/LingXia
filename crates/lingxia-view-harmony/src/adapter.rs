@@ -67,6 +67,7 @@ pub struct HarmonyAdapter {
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     highlights: Mutex<[Option<usize>; 2]>,
     modal: AtomicBool,
+    fullscreen: AtomicBool,
     /// The bar-snapshot generation the last presented frame draws; 0 when none.
     chrome_snapshot: AtomicU64,
     /// The static-text selection the handles sit on: its identity, its node as frame JSON, and
@@ -142,6 +143,7 @@ impl HarmonyAdapter {
             images: Mutex::new(HashMap::new()),
             highlights: Mutex::new([None; 2]),
             modal: AtomicBool::new(false),
+            fullscreen: AtomicBool::new(false),
             chrome_snapshot: AtomicU64::new(0),
             selection: Mutex::new(None),
             orientation: Mutex::new(None),
@@ -800,6 +802,10 @@ impl HostEvents for HarmonyAdapter {
         let modal = frame.metrics.top_layer_open;
         if self.modal.swap(modal, Ordering::Relaxed) != modal {
             self.shell.top_layer(self.token, modal);
+        }
+        let fullscreen = frame.metrics.video_fullscreen;
+        if self.fullscreen.swap(fullscreen, Ordering::Relaxed) != fullscreen {
+            self.shell.video_fullscreen(self.token, fullscreen);
         }
         // The host hides a bar only once a frame on screen draws its snapshot.
         let chrome = frame.metrics.chrome_snapshot;

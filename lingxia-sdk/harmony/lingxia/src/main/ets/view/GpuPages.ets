@@ -110,6 +110,8 @@ export class GpuPageModel {
   /** Web views being pictured. */
   picturing: Set<string> = new Set();
   topLayer: boolean = false;
+  /** A player is shown full screen: the host hides its bars and the system's meanwhile. */
+  videoFullscreen: boolean = false;
   /** The bar-snapshot generation the frame on screen draws; 0 when none. */
   chromeSnapshot: number = 0;
   recovery: GpuRecovery | null = null;
@@ -277,6 +279,9 @@ export class GpuPages {
         break;
       case 'chromeSnapshot':
         page.chromeSnapshot = Number(payload) || 0;
+        break;
+      case 'videoFullscreen':
+        page.videoFullscreen = payload === 'true';
         break;
       case 'recovery':
         if (payload.length > 0) {

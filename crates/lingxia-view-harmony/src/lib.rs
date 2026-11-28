@@ -69,6 +69,8 @@ pub trait Shell: Send + Sync + 'static {
     fn focus_gained(&self, token: i64);
     /// A top-layer dialog opened or closed; while open the page covers the host's bars.
     fn top_layer(&self, token: i64, modal: bool);
+    /// A player is shown full screen, or no longer is: the host hides its bars meanwhile.
+    fn video_fullscreen(&self, token: i64, on: bool);
     /// The presented frame draws the host's bar snapshots up to `generation`; 0 when none.
     fn chrome_snapshot(&self, token: i64, generation: u64) {
         let _ = (token, generation);

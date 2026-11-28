@@ -198,6 +198,9 @@ impl Shell for Bridge {
     fn top_layer(&self, token: i64, modal: bool) {
         arkts(token, "topLayer", if modal { "true" } else { "false" });
     }
+    fn video_fullscreen(&self, token: i64, on: bool) {
+        arkts(token, "videoFullscreen", if on { "true" } else { "false" });
+    }
     fn chrome_snapshot(&self, token: i64, generation: u64) {
         arkts(token, "chromeSnapshot", &generation.to_string());
     }

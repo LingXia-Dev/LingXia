@@ -184,11 +184,14 @@ export struct LxAppContainer {
     }
     this.gpuTopLayers.delete(page.token);
     this.gpuChromes.delete(page.token);
+    this.gpuFullscreens.delete(page.token);
     this.handleGpuPage('destroy', page);
+    this.applyMediaFullscreen();
   };
   /** Bumped when a GPU page of this app opens or closes its top layer or changes its chrome; reads of them follow. */
   @State private gpuChangeKey: number = 0
   private gpuTopLayers: Set<number> = new Set();
+  private gpuFullscreens: Set<number> = new Set();
   private gpuChromes: Map<number, GpuChrome | null> = new Map();
   private gpuChanged = (page: GpuPageModel): void => {
     if (page.appId !== this.appId) {
@@ -196,8 +199,18 @@ export struct LxAppContainer {
     }
     const layered = this.gpuTopLayers.has(page.token) !== page.topLayer;
     const repainted = (this.gpuChromes.get(page.token) ?? null) !== page.chrome;
+    const fullscreened = this.gpuFullscreens.has(page.token) !== page.videoFullscreen;
     if (page === this.barPage && !layered) {
       this.barSnapshotShown(page);
+    }
+    if (fullscreened) {
+      if (page.videoFullscreen) {
+        this.gpuFullscreens.add(page.token);
+      } else {
+        this.gpuFullscreens.delete(page.token);
+      }
+      this.gpuChangeKey++;
+      this.applyMediaFullscreen();
     }
     if (!layered && !repainted) {
       return;
@@ -1151,7 +1164,8 @@ export struct LxAppContainer {
 
   /** The same rule as getTabBarCoverage, so the bar never shows where no room was kept for it. */
   private shouldShowTabBar(): boolean {
-    return (this.tabBarState?.items?.length ?? 0) > 0 && tabBarVisibleOn(this.appId, this.path);
+    return (this.tabBarState?.items?.length ?? 0) > 0 && tabBarVisibleOn(this.appId, this.path)
+      && !this.isGpuVideoFullscreen();
   }
 
   /**
@@ -1173,7 +1187,7 @@ export struct LxAppContainer {
 
   @Builder
   buildNavigationBar(): void {
-    if (this.pageConfig && this.pageConfig.showNavbar) {
+    if (this.shouldRenderNavigationBar()) {
       Stack() {
         this.renderNavigationBarCore()
         if (this.shouldRenderOverlayMask()) {
@@ -1321,7 +1335,7 @@ export struct LxAppContainer {
    * Home app doesn't show capsule button, other apps do
    */
   private shouldShowCapsuleButton(): boolean {
-    return !this.isHomeApp();
+    return !this.isHomeApp() && !this.isGpuVideoFullscreen();
   }
 
   /**
@@ -1477,6 +1491,40 @@ export struct LxAppContainer {
       this.loadPullDownRefreshState(path);
     }
     this.loadTabBarState();
+    this.applyMediaFullscreen();
+  }
+
+  /** The shown GPU page plays video full screen. */
+  private isGpuVideoFullscreen(): boolean {
+    void this.gpuChangeKey;
+    return this.gpuPages.get(this.currentWebTag)?.videoFullscreen === true;
+  }
+
+  private mediaFullscreen: boolean = false;
+  private systemBarsHidden: boolean = false;
+  private systemBarsOp: number = 0;
+
+  /** Media full screen (a GPU page's player or a web page's native one): the side panel steps
+   *  aside, and for a GPU page the system bars too; the web player's overlay hides its own. */
+  private applyMediaFullscreen(): void {
+    const gpu = this.isGpuVideoFullscreen();
+    const media = gpu || this.hasFullscreenTarget();
+    if (media !== this.mediaFullscreen) {
+      this.mediaFullscreen = media;
+      AsideRegionModel.setMediaFullscreen(media);
+    }
+    if (gpu !== this.systemBarsHidden) {
+      this.systemBarsHidden = gpu;
+      const op = ++this.systemBarsOp;
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      // The last window may be a sub-window (the dev mark, an overlay), whose bars are not the app's.
+      context.windowStage.getMainWindow().then((mainWindow: window.Window) => {
+        if (op !== this.systemBarsOp) {
+          return;
+        }
+        return mainWindow.setWindowSystemBarEnable(gpu ? [] : ['status', 'navigation']);
+      }).catch((error: Error) => LxLog.e(TAG, `full-screen system bars: ${error}`));
+    }
   }
 
   reportRefreshIndicator(): void {
@@ -1624,7 +1672,7 @@ export struct LxAppContainer {
 
   /** Navbar inset owned by the page rendered under webTag (0 for custom navigation). */
   private getPageNavTop(webTag: string): number {
-    if (this.hasFullscreenTarget()) {
+    if (this.hasFullscreenTarget() || this.gpuPages.get(webTag)?.videoFullscreen === true) {
       return 0;
     }
     const extracted = extractWebTag(webTag);
@@ -1696,7 +1744,7 @@ export struct LxAppContainer {
 
   private shouldRenderNavigationBar(): boolean {
     // Render the navigation bar only when showNavbar is true so the home page does not show a transparent bar
-    return this.pageConfig?.showNavbar === true;
+    return this.pageConfig?.showNavbar === true && !this.isGpuVideoFullscreen();
   }
 
   private handleTabSelected(index: number) {
@@ -2369,6 +2417,8 @@ export struct LxAppContainer {
 
   /** Host bars over a GPU page (top, right, bottom, left), device pixels. */
   private getGpuChromeInsets(webTag: string): number[] {
+    // A page's full screen flips a field inside the page map, which the build does not observe.
+    void this.gpuChangeKey;
     const px = (vp: number): number => this.getUIContext().vp2px(vp);
     return [px(this.getPageNavTop(webTag)), 0, px(this.getTabBarCoverage(webTag)), 0];
   }
@@ -2380,7 +2430,7 @@ export struct LxAppContainer {
    */
   private getTabBarCoverage(webTag: string): number {
     const hasTabBar = (this.tabBarState?.items?.length ?? 0) > 0;
-    if (!hasTabBar || this.isTabBarVertical()) {
+    if (!hasTabBar || this.isTabBarVertical() || this.gpuPages.get(webTag)?.videoFullscreen === true) {
       return 0;
     }
     const extracted = extractWebTag(webTag);
@@ -2430,6 +2480,7 @@ export struct LxAppContainer {
       this.fullscreenWebTag = '';
       this.fullscreenComponentId = '';
     }
+    this.applyMediaFullscreen();
   }
 
   private hasFullscreenTarget(): boolean {
