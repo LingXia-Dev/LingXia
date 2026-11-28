@@ -630,10 +630,15 @@ impl LxApp {
     /// for `Back`); otherwise the action happens.
     pub fn user_leave(self: &Arc<Self>, reason: LeaveReason) -> Result<(), lingxia_error::Error> {
         let page = self.current_page()?;
-        if (self.get_page_stack_size() > 1 || matches!(reason, LeaveReason::Back))
-            && page.is_leave_guarded()
-        {
-            page.request_leave(reason);
+        let stack_size = self.get_page_stack_size();
+        let back_only = matches!(reason, LeaveReason::Back) && self.is_home_lxapp && stack_size <= 1;
+        let guarded = if back_only {
+            page.holds_back()
+        } else {
+            (stack_size > 1 || matches!(reason, LeaveReason::Back)) && page.is_leave_guarded()
+        };
+        if guarded {
+            page.request_leave(reason, back_only);
             return Ok(());
         }
         self.leave(&page, reason)

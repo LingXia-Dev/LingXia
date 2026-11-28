@@ -166,7 +166,7 @@ declare global {
     /** Host push for a display language changed while the page is open. */
     __lingxiaApplyDisplayLanguage?: (language: string, revision?: number, content?: string) => void;
     /** Host push: the user tried to leave a page that holds the leave guard. */
-    __lingxiaDispatchLeaveRequest?: (reason: 'back' | 'home') => void;
+    __lingxiaDispatchLeaveRequest?: (reason: 'back' | 'home' | 'back:root') => void;
     /** Shared by every copy of the bridge module in this document. */
     __lxDisplayLanguage?: { value: string; revision?: number; content?: string; listeners: Set<() => void> };
     /** Host push for the page's adaptive context; see `surface-context.ts`. */

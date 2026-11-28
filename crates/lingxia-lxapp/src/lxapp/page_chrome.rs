@@ -720,7 +720,7 @@ mod tests {
                     r#"{"sizeClass":"regular"}"#,
                     3,
                 ),
-                "leaveRequest": crate::page::leave_request_script(crate::page::LeaveReason::Back),
+                "leaveRequest": crate::page::leave_request_script(crate::page::LeaveReason::Back, false),
             },
         });
         let spawned = Command::new("node")

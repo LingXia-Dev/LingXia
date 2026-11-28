@@ -138,9 +138,9 @@ fn messages_and_state_reach_the_shell_only_for_the_current_connection() {
     endpoint.write_state(generation(1), snapshot(1)).unwrap();
     endpoint.write_state(generation(2), snapshot(2)).unwrap();
     assert!(endpoint.connect(generation(1)).is_err(), "superseded");
-    endpoint.request_leave(LeaveReason::Back).unwrap();
+    endpoint.request_leave(LeaveReason::Back, false).unwrap();
     endpoint.park().unwrap();
-    endpoint.request_leave(LeaveReason::Home).unwrap();
+    endpoint.request_leave(LeaveReason::Home, false).unwrap();
     endpoint.deliver(generation(2), close("parked")).unwrap();
     assert_eq!(
         shell.calls(),

@@ -31,7 +31,7 @@ export type LxLeaveHandler = (request: LxLeaveRequest) => boolean | Promise<bool
 type GuardStore = {
   holders: LxLeaveHandler[];
   /** Holders that are back handlers (`holdBackHandler`). */
-  backs: number;
+  backHolders: LxLeaveHandler[];
   /** What the host was last told. */
   sent: boolean;
   sentBack: boolean;
@@ -44,7 +44,7 @@ type GuardStore = {
 type GuardWindow = Window & { __lxLeaveGuard?: GuardStore };
 
 function newStore(): GuardStore {
-  return { holders: [], backs: 0, sent: false, sentBack: false, tail: Promise.resolve(), asking: false };
+  return { holders: [], backHolders: [], sent: false, sentBack: false, tail: Promise.resolve(), asking: false };
 }
 
 const fallbackStore = newStore();
@@ -63,7 +63,7 @@ function syncGuard(): void {
   const s = store();
   s.tail = s.tail.then(() => {
     const want = s.holders.length > 0;
-    const wantBack = s.backs > 0;
+    const wantBack = s.backHolders.length > 0;
     if (want === s.sent && wantBack === s.sentBack) return undefined;
     const before = { sent: s.sent, sentBack: s.sentBack };
     s.sent = want;
@@ -81,14 +81,17 @@ function syncGuard(): void {
 }
 
 /** Host entry point: the user tried to leave a guarded page. */
-function dispatchLeaveRequest(reason: LxLeaveReason): void {
+function dispatchLeaveRequest(rawReason: LxLeaveReason | 'back:root'): void {
   const s = store();
   // One question at a time: a second back while a dialog is open is dropped.
   if (s.asking) return;
   s.asking = true;
+  const backOnly = rawReason === 'back:root';
+  const reason: LxLeaveReason = backOnly ? 'back' : rawReason;
   const request: LxLeaveRequest = { reason };
-  // Newest holder first; the first refusal keeps the page.
-  const holders = s.holders.slice().reverse();
+  // Newest holder first; the first refusal keeps the page. On the home root,
+  // only back handlers are asked so leave guards do not prompt before backgrounding.
+  const holders = (backOnly ? s.backHolders : s.holders).slice().reverse();
   let agreed: Promise<boolean> = Promise.resolve(true);
   holders.forEach((handler) => {
     agreed = agreed.then((leave) => (leave ? handler(request) : false));
@@ -149,13 +152,16 @@ function hold(onRequest: LxLeaveHandler, back: boolean): () => void {
   // A wrapper, so the same function held twice is two holds.
   const handler: LxLeaveHandler = (request) => onRequest(request);
   s.holders.push(handler);
-  if (back) s.backs += 1;
+  if (back) s.backHolders.push(handler);
   syncGuard();
   return () => {
     const index = s.holders.indexOf(handler);
     if (index < 0) return;
     s.holders.splice(index, 1);
-    if (back) s.backs -= 1;
+    if (back) {
+      const backIndex = s.backHolders.indexOf(handler);
+      if (backIndex >= 0) s.backHolders.splice(backIndex, 1);
+    }
     syncGuard();
   };
 }

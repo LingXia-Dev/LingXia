@@ -22,14 +22,17 @@ export function createLeaveGuards(callHost, report, fail) {
     });
   };
   const request = reason => {
+    const backOnly = reason === 'back:root';
+    if (backOnly) reason = 'back';
     if (!['back', 'home'].includes(reason)) throw Error('UI_LEAVE: invalid reason');
     if (asking) return;
     asking = true;
-    const current = epoch, pending = [...holders].reverse();
+    const source = backOnly ? backHolders : holders;
+    const current = epoch, pending = [...source].reverse();
     (async () => {
       try {
         for (const holder of pending) {
-          if (current !== epoch || !holders.has(holder) || !await holder.ask(reason)) return;
+          if (current !== epoch || !source.has(holder) || !await holder.ask(reason)) return;
         }
         if (current === epoch) await callHost('navigation.leave', { reason });
       } catch (error) {

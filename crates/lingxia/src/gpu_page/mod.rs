@@ -290,16 +290,21 @@ impl GpuPageView for Endpoint {
         self.native.connect(generation)
     }
 
-    fn request_leave(&self, reason: LeaveReason) -> Result<(), lingxia_error::Error> {
+    fn request_leave(
+        &self,
+        reason: LeaveReason,
+        back_only: bool,
+    ) -> Result<(), lingxia_error::Error> {
         let Some(generation) = *self.generation() else {
             return Ok(());
         };
         if self.lease.disposed() {
             return Ok(());
         }
-        let reason = match reason {
-            LeaveReason::Back => "back",
-            LeaveReason::Home => "home",
+        let reason = match (reason, back_only) {
+            (LeaveReason::Back, true) => "back:root",
+            (LeaveReason::Back, false) => "back",
+            (LeaveReason::Home, _) => "home",
         };
         self.native.request_leave(generation, reason)
     }

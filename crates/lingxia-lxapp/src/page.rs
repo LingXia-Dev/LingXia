@@ -398,10 +398,15 @@ impl LeaveReason {
 
 /// View push asking a guarded page whether the user may leave (ES5: it may
 /// run before the page polyfills load).
-pub(crate) fn leave_request_script(reason: LeaveReason) -> String {
+pub(crate) fn leave_request_script(reason: LeaveReason, back_only: bool) -> String {
+    let wire = if back_only && matches!(reason, LeaveReason::Back) {
+        "back:root"
+    } else {
+        reason.as_str()
+    };
     format!(
         "var f = window.__lingxiaDispatchLeaveRequest; if (typeof f === 'function') f('{}');",
-        reason.as_str()
+        wire
     )
 }
 
@@ -2562,13 +2567,13 @@ impl PageInstance {
 
     /// Ask the View of a guarded page whether the user may leave. The page
     /// stays put; the View answers through `navigation.leave`.
-    pub(crate) fn request_leave(&self, reason: LeaveReason) {
+    pub(crate) fn request_leave(&self, reason: LeaveReason, back_only: bool) {
         if let Some(PageView::Gpu(view)) = self.page_view() {
-            if let Err(error) = view.request_leave(reason) {
+            if let Err(error) = view.request_leave(reason, back_only) {
                 warn!("GPU leave request failed: {}", error).with_appid(self.appid());
             }
         } else {
-            self.push_view_script(&leave_request_script(reason));
+            self.push_view_script(&leave_request_script(reason, back_only));
         }
     }
 

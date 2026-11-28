@@ -2875,7 +2875,7 @@ mod tests {
             fn connect(&self, _: crate::GpuViewGeneration) -> Result<(), lingxia_error::Error> {
                 Ok(())
             }
-            fn request_leave(&self, _: crate::LeaveReason) -> Result<(), lingxia_error::Error> {
+            fn request_leave(&self, _: crate::LeaveReason, _: bool) -> Result<(), lingxia_error::Error> {
                 Ok(())
             }
             fn update_environment(

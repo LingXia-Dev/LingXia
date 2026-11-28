@@ -264,7 +264,11 @@ pub trait GpuPageView: Send + Sync {
     ) -> Result<(), lingxia_error::Error>;
     /// The View answers with [`GpuViewEvent::Connected`] once it can take this generation.
     fn connect(&self, generation: GpuViewGeneration) -> Result<(), lingxia_error::Error>;
-    fn request_leave(&self, reason: super::LeaveReason) -> Result<(), lingxia_error::Error>;
+    fn request_leave(
+        &self,
+        reason: super::LeaveReason,
+        back_only: bool,
+    ) -> Result<(), lingxia_error::Error>;
     fn update_environment(&self, update: PageViewEnvironment) -> Result<(), lingxia_error::Error>;
     /// Rebuild View state for a fresh Logic connection.
     fn reload(&self) -> Result<(), lingxia_error::Error>;
