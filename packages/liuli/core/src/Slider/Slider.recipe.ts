@@ -16,7 +16,7 @@ export const sliderParts = {
 /**
  * Label row, slider, help text. The thumb is a white disc with an accent rim, so it reads on a
  * dark page, on the range and on the plain track alike, and grows a little under a finger. The
- * range is the accent at 80 %, deeper in dark, so the knob keeps 3:1 against it. The primitive sets
+ * range uses `accent-solid`, which holds 3:1 against both the surface and the knob. The primitive sets
  * the track ends in by half the thumb; the control's negative margin lines them up with the label.
  */
 export const sliderRecipe = {
@@ -38,7 +38,7 @@ export const sliderRecipe = {
     variant: { standalone: 'text-footnote', row: 'text-body' } satisfies Record<SliderVariant, string>,
   },
   control: {
-    base: 'p-0 text-accent track:rounded-full track:bg-line range:rounded-full range:bg-accent/80 secondary:rounded-full secondary:bg-line-strong/50 thumb:rounded-full thumb:bg-knob thumb:border-2 thumb:border-accent thumb:shadow-contact hover:thumb:scale-105 active:thumb:scale-110 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus focus-visible:thumb:ring-offset-2 disabled:range:bg-accent/40 disabled:thumb:bg-surface disabled:thumb:border-accent/40 disabled:thumb:shadow-none',
+    base: 'p-0 text-accent track:rounded-full track:bg-line range:rounded-full range:bg-accent-solid secondary:rounded-full secondary:bg-line-strong/50 thumb:rounded-full thumb:bg-knob thumb:border-2 thumb:border-accent thumb:shadow-contact hover:thumb:scale-105 active:thumb:scale-110 focus-visible:thumb:ring-2 focus-visible:thumb:ring-focus focus-visible:thumb:ring-offset-2 disabled:range:bg-accent/40 disabled:thumb:bg-surface disabled:thumb:border-accent/40 disabled:thumb:shadow-none',
     size: {
       sm: '-mx-2 h-control-sm track:h-0.75 range:h-0.75 secondary:h-0.75 thumb:size-4',
       md: '-mx-2.5 h-control-md track:h-1 range:h-1 secondary:h-1 thumb:size-5',

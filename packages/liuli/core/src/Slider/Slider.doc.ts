@@ -30,10 +30,10 @@ export const doc: ComponentDoc = {
     ],
     target: { sm: 32, md: 40 },
     contrast: [
-      { what: 'filled range against the surface', pair: ['surface', 'accent/80'], over: 'surface', minimum: '3:1' },
+      { what: 'filled range against the surface', pair: ['surface', 'accent-solid'], over: 'surface', minimum: '3:1' },
       { what: 'thumb rim against the track', pair: ['accent', 'line'], minimum: '3:1' },
-      { what: 'thumb against the range', pair: ['knob', 'accent/80'], over: 'surface', minimum: '3:1' },
-      { what: 'thumb against the range, straight on the page', pair: ['knob', 'accent/80'], over: 'canvas', minimum: '3:1' },
+      { what: 'thumb against the range', pair: ['knob', 'accent-solid'], over: 'surface', minimum: '3:1' },
+      { what: 'thumb against the range, straight on the page', pair: ['knob', 'accent-solid'], over: 'canvas', minimum: '3:1' },
       { what: 'keyboard focus ring', pair: ['focus', 'surface'], minimum: '3:1' },
     ],
     notes: [
@@ -41,7 +41,7 @@ export const doc: ComponentDoc = {
       'A range is two sliders in a group named by `label`, each named by its `thumbLabels` entry and its own Tab stop; each reads its number, so `valueLabel` there is drawn only.',
       'The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb\'s drawn size.',
       'The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.',
-      'The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike. On the solid dark accent it would fall to 2.72:1, so the range is the accent at 80 %.',
+      'The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike; the range uses `accent-solid`.',
       'Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either.',
     ],
   },

@@ -96,11 +96,6 @@ export const doc: ComponentDoc = {
       needs: 'a popover anchor that does not depend on which control opened it',
       today: 'Opened from code it is placed by its classes; the trigger is the normal way in.',
     },
-    {
-      missing: 'A destructive item in danger-coloured text.',
-      needs: 'a text-grade danger role (4.5:1 on surface-overlay)',
-      today: 'The icon carries the danger colour; the text stays in the text role.',
-    },
   ],
   playground: { props: { isOpen: false, label: 'Sort by' }, fixture: true },
   related: ['Button', 'ContextMenu'],
