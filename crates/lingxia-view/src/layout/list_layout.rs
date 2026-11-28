@@ -32,11 +32,11 @@ pub(crate) struct ListState {
     padding: f32,
     window: Request,
     /// The anchor the host has shown a frame for.
-    anchor: Option<String>,
-    next_anchor: Option<String>,
+    anchor: Option<serde_json::Value>,
+    next_anchor: Option<serde_json::Value>,
     /// An anchor a committed frame moved to and the first such frame, until one presents: a
     /// frame the host drops must not use the anchor up.
-    applied: Option<(u64, Option<String>)>,
+    applied: Option<(u64, Option<serde_json::Value>)>,
     /// The viewport height and the offset of the end, as last laid out.
     height: f32,
     end: f32,
@@ -269,17 +269,15 @@ pub(crate) fn reconcile(
         let measured = state.metrics.adapt_estimate(measured, viewport)?;
         let mut target = scroll.offset + (measured - original_position) as f32;
         let mut glide = None;
-        let next_anchor = record.string(field::LIST_ANCHOR).map(str::to_owned);
+        let next_anchor = record.get(field::LIST_ANCHOR).cloned();
         let changed_anchor = next_anchor != state.anchor;
-        if let Some(encoded) = &next_anchor
-            && (changed_anchor || encoded.contains("\"duration\""))
+        if let Some(value) = &next_anchor
+            && (changed_anchor || value.get("duration").is_some())
         {
-            let value: serde_json::Value =
-                serde_json::from_str(encoded).map_err(|_| "UI_LIST: invalid anchor")?;
-            let to = anchor_target(state, node, &value)?;
+            let to = anchor_target(state, node, value)?;
             match value["duration"].as_f64().filter(|d| *d > 0.0) {
                 // The host scrolls there; each frame re-aims it as rows are measured.
-                Some(duration) => glide = Some((encoded.clone(), to, duration as f32)),
+                Some(duration) => glide = Some((value.to_string(), to, duration as f32)),
                 None => target = to,
             }
         }
@@ -289,7 +287,7 @@ pub(crate) fn reconcile(
         if (state.height - node.bounds[3]).abs() > 0.01
             && scroll.offset >= state.end - 1.0
             && next_anchor
-                .as_deref()
+                .as_ref()
                 .is_some_and(|anchor| anchors_end(anchor, count))
         {
             state.held_at_end = true;
@@ -385,10 +383,7 @@ pub(crate) fn presented(lists: &mut Lists, generation: u64) {
 }
 
 /// Whether `anchor` aims at the end of a list of `count` rows: `"end"`, or its last row's bottom.
-fn anchors_end(anchor: &str, count: usize) -> bool {
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(anchor) else {
-        return false;
-    };
+fn anchors_end(value: &serde_json::Value, count: usize) -> bool {
     value == "end"
         || (value["align"] == "end"
             && value["index"]

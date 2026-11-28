@@ -47,7 +47,7 @@ impl Bench {
             .as_array()
             .unwrap()
             .iter()
-            .find(|node| node["test_id"] == id)
+            .find(|node| node["testId"] == id)
             .unwrap()["identity"]
             .clone();
         let token = self.ask(serde_json::json!({"op":"focus","identity":identity,"generation":snapshot["generation"]}))["token"].clone();
@@ -120,7 +120,7 @@ fn a_composing_input_method_keeps_every_key_and_an_editor_without_a_map_keeps_th
     assert!(!bench.key(Key::Activate));
     bench.ask(
         serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,
-        "edits":[{"op":"finish_composition"}]}),
+        "edits":[{"op":"finishComposition"}]}),
     );
     bench.settle();
     assert!(

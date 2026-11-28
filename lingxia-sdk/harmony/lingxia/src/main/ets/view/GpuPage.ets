@@ -31,7 +31,7 @@ import {
 } from 'liblingxia.so';
 
 /** Core menu actions in `MenuAction` order, and their labels. */
-const MENU_ACTIONS: string[] = ['cut', 'copy', 'paste', 'select_all', 'undo', 'redo'];
+const MENU_ACTIONS: string[] = ['cut', 'copy', 'paste', 'selectAll', 'undo', 'redo'];
 const MENU_LABELS: Resource[] = [$r('app.string.lx_text_menu_cut'), $r('app.string.lx_text_menu_copy'),
   $r('app.string.lx_text_menu_paste'), $r('app.string.lx_text_menu_select_all'),
   $r('app.string.lx_text_menu_undo'), $r('app.string.lx_text_menu_redo')];

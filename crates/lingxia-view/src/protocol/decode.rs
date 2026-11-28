@@ -180,8 +180,10 @@ fn walk(
         let pairs = buffer
             .get(cursor..cursor + count * 2)
             .ok_or("UI_BUFFER: truncated fields")?;
-        let mut fields = Vec::new();
+        let mut fields = Vec::with_capacity(count);
         let mut steps = Vec::new();
+        let mut states = Vec::new();
+        let mut seen_state_styles = false;
         let place = |error: String, field: Option<(usize, &Value)>| {
             placed_at(error, tag, &test_id, &key, field)
         };
@@ -192,11 +194,16 @@ fn walk(
                 .ok_or_else(|| place("UI_FIELD: unknown field id".into(), None))?
                 as usize;
             let mut decode_field = || -> Result<(), String> {
-                if fields.iter().any(|(old, _)| *old == id) {
-                    return Err("UI_FIELD: duplicate".into());
-                }
                 admission::field(tag, parent_tag, id)?;
                 let value = &pair[1];
+                if id == field::STATE_STYLES {
+                    if seen_state_styles {
+                        return Err("UI_FIELD: duplicate".into());
+                    }
+                    seen_state_styles = true;
+                    states = super::values::state_styles(tag, value)?;
+                    return Ok(());
+                }
                 match id {
                     field::LIST_ITEM_KEYS => page.item_keys(records.len(), value)?,
                     field::ANIMATION => page.animation(value)?,
@@ -228,6 +235,10 @@ fn walk(
             };
             decode_field().map_err(|error| place(error, Some((id, &pair[1]))))?;
         }
+        fields.sort_unstable_by_key(|(id, _)| *id);
+        if fields.windows(2).any(|w| w[0].0 == w[1].0) {
+            return Err(place("UI_FIELD: duplicate".into(), None));
+        }
         admission::record(tag, parent_tag, &key, &fields).map_err(|error| place(error, None))?;
         page.rows(records.len(), parent, &key, &fields)
             .map_err(|error| place(error, None))?;
@@ -238,7 +249,7 @@ fn walk(
             key,
             test_id,
             text,
-            fields: super::Fields::with_steps(fields, steps),
+            fields: super::Fields::with_decoded(fields, steps, states),
         });
         cursor += count * 2;
     }
@@ -390,28 +401,31 @@ fn reuse(
 
 impl Page {
     fn item_keys(&mut self, record: usize, value: &Value) -> Result<(), String> {
-        let source = value.as_str().ok_or("UI_LIST: invalid itemKeys")?;
-        self.item_key_bytes = self.item_key_bytes.saturating_add(source.len());
+        let items = crate::layout::list::decode_item_keys(value)?;
+        let approx_bytes: usize = items.iter().map(|s| s.len() + 3).sum::<usize>() + 2;
+        self.item_key_bytes = self.item_key_bytes.saturating_add(approx_bytes);
         if self.item_key_bytes > limits::ITEM_KEY_BYTES {
             return Err("UI_LIST: itemKeys page budget exceeded".into());
         }
-        self.item_keys
-            .insert(record, crate::layout::list::decode_item_keys(source)?);
+        self.item_keys.insert(record, items);
         Ok(())
     }
 
     fn animation(&mut self, value: &Value) -> Result<(), String> {
-        let source = value
-            .as_str()
-            .ok_or("UI_ANIMATION: expected encoded definition")?;
+        if !value.is_object() {
+            return Err("UI_ANIMATION: expected encoded definition".into());
+        }
+        let encoded_len = serde_json::to_string(value)
+            .map(|s| s.len())
+            .unwrap_or(limits::ANIMATION_BYTES + 1);
         self.animation_bytes = self
             .animation_bytes
-            .checked_add(source.len())
+            .checked_add(encoded_len)
             .ok_or("UI_ANIMATION: page payload budget exceeded")?;
         if self.animation_bytes > limits::ANIMATION_BYTES {
             return Err("UI_ANIMATION: page payload budget exceeded".into());
         }
-        crate::animation::decode_definition(source)?;
+        crate::animation::decode_definition(value)?;
         Ok(())
     }
 
@@ -469,7 +483,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
     for record in records.iter().filter(|r| r.tag == tag::VECTOR) {
         let vector = crate::scene::vector::Vector::parse(
             record
-                .string(field::VECTOR_SOURCE)
+                .get(field::VECTOR_SOURCE)
                 .ok_or("UI_VECTOR: missing source")?,
         )?;
         vector_work += vector.work;

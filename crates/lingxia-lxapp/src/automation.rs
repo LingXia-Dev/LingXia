@@ -1268,7 +1268,7 @@ pub fn build_query_script(
       id: el.id || null,
       name: el.getAttribute("name"),
       role: el.getAttribute("role"),
-      aria_label: el.getAttribute("aria-label"),
+      ariaLabel: el.getAttribute("aria-label"),
       placeholder: el.getAttribute("placeholder"),
       visible,
       inViewport,
@@ -1281,9 +1281,9 @@ pub fn build_query_script(
       expanded: details && details.tagName.toLowerCase() === "details" ? details.open : aria("aria-expanded"),
       busy: aria("aria-busy"),
       text: text.value,
-      text_truncated: text.truncated,
+      textTruncated: text.truncated,
       value: value ? value.value : null,
-      value_truncated: value ? value.truncated : false,
+      valueTruncated: value ? value.truncated : false,
       rect: {{
         left: rect.left,
         top: rect.top,
@@ -1291,10 +1291,10 @@ pub fn build_query_script(
         height: rect.height,
         right: rect.right,
         bottom: rect.bottom,
-        center_x: rect.left + (rect.width / 2),
-        center_y: rect.top + (rect.height / 2),
-        viewport_width: window.innerWidth,
-        viewport_height: window.innerHeight
+        centerX: rect.left + (rect.width / 2),
+        centerY: rect.top + (rect.height / 2),
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight
       }}
     }};
   }};

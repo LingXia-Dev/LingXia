@@ -3,18 +3,14 @@
 use super::transition::{Resolved, ShadowLayer};
 use crate::protocol::field;
 
-/// `base` with the paint fields of a state-style delta (`[field, value, …]`) applied.
+/// `base` with the paint fields of a pre-decoded state-style delta applied.
 pub(crate) fn apply(
     base: &Resolved,
-    delta: &str,
+    pairs: &[(usize, serde_json::Value)],
     palette: &crate::theme::Palette,
     size: [f32; 2],
 ) -> Result<Resolved, String> {
     let invalid = || "UI_TRANSITION: invalid presence style".to_string();
-    let pairs: Vec<serde_json::Value> = serde_json::from_str(delta).map_err(|_| invalid())?;
-    if !pairs.len().is_multiple_of(2) {
-        return Err(invalid());
-    }
     let mut resolved = base.clone();
     let color = |value: &serde_json::Value| {
         value
@@ -22,10 +18,8 @@ pub(crate) fn apply(
             .ok_or_else(invalid)
             .and_then(|text| palette.resolve(text))
     };
-    for pair in pairs.chunks_exact(2) {
-        let id = pair[0].as_u64().ok_or_else(invalid)? as usize;
-        let value = &pair[1];
-        match id {
+    for (id, value) in pairs {
+        match *id {
             field::OPACITY => {
                 resolved.opacity = value
                     .as_f64()
@@ -35,9 +29,8 @@ pub(crate) fn apply(
             field::TRANSFORM => {
                 // A subtree that cannot take a paint affine keeps jumping.
                 if resolved.transform.is_some() {
-                    let source = value.as_str().ok_or_else(invalid)?;
                     let decomposed =
-                        crate::scene::transform::StaticTransform::parse(source)?.decomposed(size);
+                        crate::scene::transform::StaticTransform::parse(value)?.decomposed(size);
                     resolved.transform = Some(if resolved.translate_only {
                         super::transition::Decomposed {
                             translate: decomposed.translate,
@@ -62,10 +55,9 @@ pub(crate) fn apply(
                 }
             }
             field::BOX_SHADOW if resolved.shadows.is_some() => {
-                let source = value.as_str().ok_or_else(invalid)?;
                 let foreground = resolved.foreground;
                 resolved.shadows = Some(
-                    crate::scene::shadow::BoxShadow::parse(source)?
+                    crate::scene::shadow::BoxShadow::parse(value)?
                         .into_iter()
                         .map(|layer| {
                             Ok(ShadowLayer {
@@ -83,9 +75,8 @@ pub(crate) fn apply(
                 );
             }
             field::RING if resolved.ring.is_some() => {
-                let source = value.as_str().ok_or_else(invalid)?;
                 let foreground = resolved.foreground;
-                resolved.ring = Some(match crate::scene::ring::Ring::parse(source)? {
+                resolved.ring = Some(match crate::scene::ring::Ring::parse(value)? {
                     Some(ring) => ring.resolve(|tint| {
                         if tint == "currentColor" {
                             Ok(foreground)

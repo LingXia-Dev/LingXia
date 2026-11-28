@@ -19,12 +19,12 @@ test('side-* variants lower to paint-only state styles the core lays on by the s
   const page = rendered(popover('rounded-lg bg-surface-raised side-bottom:shadow-md', () => [h('view', { 'data-testid': 'down', className: down }),
     h('view', { 'data-testid': 'up', className: up }), h('view', { 'data-testid': 's', className: start }), h('view', { 'data-testid': 'e', className: end })]));
   const props = id => byTestId(page, id).props;
-  assert.ok(props('tip').sideBottomStyle, 'the popover itself takes one');
-  assert.equal(props('tip').sideTopStyle, undefined);
-  assert.deepEqual([props('down').opacity, props('down').sideTopStyle?.opacity], [0, 1]);
-  assert.deepEqual([props('up').opacity, props('up').sideBottomStyle?.opacity], [0, 1]);
-  assert.ok(props('s').sideStartStyle && !props('s').sideEndStyle);
-  assert.ok(props('e').sideEndStyle && !props('e').sideStartStyle);
+  assert.ok(props('tip').stateStyles?.sideBottom, 'the popover itself takes one');
+  assert.equal(props('tip').stateStyles?.sideTop, undefined);
+  assert.deepEqual([props('down').opacity, props('down').stateStyles?.sideTop?.opacity], [0, 1]);
+  assert.deepEqual([props('up').opacity, props('up').stateStyles?.sideBottom?.opacity], [0, 1]);
+  assert.ok(props('s').stateStyles?.sideStart && !props('s').stateStyles?.sideEnd);
+  assert.ok(props('e').stateStyles?.sideEnd && !props('e').stateStyles?.sideStart);
 });
 
 test('side-* variants refuse layout, as checked: does', async () => {

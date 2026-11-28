@@ -43,23 +43,27 @@ fn flex_container_directions_reflow_without_changing_identity() {
 
 #[test]
 fn wire_keeps_flex_layout_options_bounded_and_container_specific() {
-    assert_eq!(protocol::FIELDS[103], ("flexDirection", "flex-direction"));
-    assert_eq!(protocol::FIELDS[104], ("display", "display"));
+    assert_eq!(protocol::FIELDS[protocol::field::FLEX_DIRECTION], ("flexDirection", "flex-direction"));
+    assert_eq!(protocol::FIELDS[protocol::field::DISPLAY], ("display", "display"));
     for tag in [2, 5, 6, 17] {
-        let wire = json!([tag, -1, "", "", "", 1, 103, "row"]);
+        let wire = json!([tag, -1, "", "", "", 1, protocol::field::FLEX_DIRECTION, "row"]);
         assert!(protocol::decode(wire.as_array().unwrap()).is_err());
     }
     // A composed button, and a block link, may lay their content out in a row.
     for tag in [3, 16] {
-        let wire = json!([tag, -1, "", "", "", 1, 103, "row"]);
+        let wire = json!([tag, -1, "", "", "", 1, protocol::field::FLEX_DIRECTION, "row"]);
         assert!(protocol::decode(wire.as_array().unwrap()).is_ok());
     }
     // Any box may leave layout.
     for tag in [2, 3, 5] {
-        let wire = json!([tag, -1, "", "", "", 1, 104, "none"]);
+        let wire = json!([tag, -1, "", "", "", 1, protocol::field::DISPLAY, "none"]);
         assert!(protocol::decode(wire.as_array().unwrap()).is_ok());
     }
-    for (field, value) in [(103, "sideways"), (104, "contents"), (104, "table")] {
+    for (field, value) in [
+        (protocol::field::FLEX_DIRECTION, "sideways"),
+        (protocol::field::DISPLAY, "contents"),
+        (protocol::field::DISPLAY, "table"),
+    ] {
         assert!(
             protocol::decode(
                 json!([0, -1, "", "", "", 1, field, value])

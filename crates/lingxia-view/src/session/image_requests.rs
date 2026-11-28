@@ -11,6 +11,7 @@ pub struct ImageRequest {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImageSource {
     pub source: String,
     #[serde(default)]

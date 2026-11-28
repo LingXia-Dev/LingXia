@@ -208,9 +208,7 @@ impl Renderer {
                 })
                 .collect();
             for (id, px) in steps {
-                if let Some((_, value)) = record.fields.iter_mut().find(|(field, _)| *field == id) {
-                    *value = serde_json::Value::from(f64::from(px));
-                }
+                record.fields.set(id, serde_json::Value::from(f64::from(px)));
             }
         }
         std::borrow::Cow::Owned(resolved)

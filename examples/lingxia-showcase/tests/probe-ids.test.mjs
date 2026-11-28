@@ -44,7 +44,7 @@ const javaIds = source => [...source.replace(/\b(?:HandlerThread|screenshot)\("[
 const scriptIds = source => [
   ...source.matchAll(/\b(?:node|tap|center|find)\((?:[^'"()]*(?:\(\))?\s*,\s*)?['"]([a-z][A-Za-z0-9-]*)['"]/g),
   ...source.matchAll(/:id\\?\/([a-z][A-Za-z0-9-]*)/g),
-  ...source.matchAll(/test_id\s*===\s*['"]([a-z][A-Za-z0-9-]*)['"]/g),
+  ...source.matchAll(/testId\s*===\s*['"]([a-z][A-Za-z0-9-]*)['"]/g),
 ].map(match => match[1]);
 
 const files = [

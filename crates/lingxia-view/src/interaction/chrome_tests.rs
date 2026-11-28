@@ -7,7 +7,7 @@ fn node(json: &str) -> ChromeNode {
 #[test]
 fn independent_own_corners_shape_touches() {
     let n = node(
-        r#"{"bounds":[0,0,100,80],"visible_bounds":[0,0,100,80],"radius":24,"radii":[[24,24],[24,24],[6,6],[24,24]]}"#,
+        r#"{"bounds":[0,0,100,80],"visibleBounds":[0,0,100,80],"radius":24,"radii":[[24,24],[24,24],[6,6],[24,24]]}"#,
     );
     assert!(!contains(&n, 98.0, 2.0, true));
     assert!(contains(&n, 98.0, 78.0, true));
@@ -16,7 +16,7 @@ fn independent_own_corners_shape_touches() {
 #[test]
 fn invisible_rounded_corners_cannot_receive_child_touches() {
     let n = node(
-        r#"{"bounds":[0,0,100,200],"visible_bounds":[0,0,100,100],"clips":[{"bounds":[0,0,100,100],"radius":30}]}"#,
+        r#"{"bounds":[0,0,100,200],"visibleBounds":[0,0,100,100],"clips":[{"bounds":[0,0,100,100],"radius":30}]}"#,
     );
     assert!(!contains(&n, 1.0, 1.0, false));
     assert!(!contains(&n, 99.0, 99.0, false));
@@ -28,7 +28,7 @@ fn invisible_rounded_corners_cannot_receive_child_touches() {
 #[test]
 fn nested_masks_use_unclipped_geometry_and_all_ancestors() {
     let n = node(
-        r#"{"bounds":[0,-20,100,200],"visible_bounds":[0,0,100,60],"clips":[{"bounds":[0,-20,100,80],"radius":30},{"bounds":[0,0,100,100],"radius":10}]}"#,
+        r#"{"bounds":[0,-20,100,200],"visibleBounds":[0,0,100,60],"clips":[{"bounds":[0,-20,100,80],"radius":30},{"bounds":[0,0,100,100],"radius":10}]}"#,
     );
     assert!(contains(&n, 10.0, 1.0, false));
     assert!(!contains(&n, 1.0, 1.0, false));
@@ -37,7 +37,7 @@ fn nested_masks_use_unclipped_geometry_and_all_ancestors() {
 
 #[test]
 fn own_radius_is_capped_to_half_the_shorter_edge() {
-    let n = node(r#"{"bounds":[10,20,100,40],"visible_bounds":[10,20,100,40],"radius":1000}"#);
+    let n = node(r#"{"bounds":[10,20,100,40],"visibleBounds":[10,20,100,40],"radius":1000}"#);
     assert!(!contains(&n, 11.0, 21.0, true));
     assert!(contains(&n, 60.0, 21.0, true));
     assert!(contains(&n, 11.0, 40.0, true));
@@ -47,7 +47,7 @@ fn own_radius_is_capped_to_half_the_shorter_edge() {
 #[test]
 fn asymmetric_inner_corners_mask_touches() {
     let n = node(
-        r#"{"bounds":[0,0,100,80],"visible_bounds":[8,2,88,72],"clips":[{"bounds":[8,2,88,72],"radius":0,"radii":[[12,18],[16,18],[16,14],[12,14]]}]}"#,
+        r#"{"bounds":[0,0,100,80],"visibleBounds":[8,2,88,72],"clips":[{"bounds":[8,2,88,72],"radius":0,"radii":[[12,18],[16,18],[16,14],[12,14]]}]}"#,
     );
     assert!(!contains(&n, 9.0, 3.0, false));
     assert!(contains(&n, 20.0, 3.0, false));
@@ -69,7 +69,7 @@ fn malformed_inner_radii_cannot_receive_touches() {
 /// An editor 120x70 with content [10,10,100,40]; anchor and caret line rects.
 fn editor(anchor_x: f64, caret_x: f64, clips: &str) -> ChromeNode {
     node(&format!(
-        r#"{{"bounds":[0,0,120,70],"visible_bounds":[0,0,120,70],"clips":{clips},"input":{{"geometry":{{"anchor":[{anchor_x},15,1.5,20],"caret":[{caret_x},15,1.5,20],"content_bounds":[10,10,100,40]}}}}}}"#
+        r#"{{"bounds":[0,0,120,70],"visibleBounds":[0,0,120,70],"clips":{clips},"input":{{"geometry":{{"anchor":[{anchor_x},15,1.5,20],"caret":[{caret_x},15,1.5,20],"contentBounds":[10,10,100,40]}}}}}}"#
     ))
 }
 
@@ -130,7 +130,7 @@ fn drags_clamp_into_visible_content_and_report_the_edge() {
     assert_eq!(below.point, [50.0, 49.5]);
     assert_eq!(below.edge, [0, 1]);
     let gone = node(
-        r#"{"visible_bounds":[0,0,120,0.5],"input":{"geometry":{"content_bounds":[10,10,100,40]}}}"#,
+        r#"{"visibleBounds":[0,0,120,0.5],"input":{"geometry":{"contentBounds":[10,10,100,40]}}}"#,
     );
     assert_eq!(drag_point(&gone, 50.0, 20.0), None);
 }
@@ -138,7 +138,7 @@ fn drags_clamp_into_visible_content_and_report_the_edge() {
 #[test]
 fn feedback_shape_is_the_own_shape_inside_visible_bounds_and_clips() {
     let n = node(
-        r#"{"bounds":[10,20,100,40],"visible_bounds":[10,20,100,30],"radius":50,"clips":[{"bounds":[0,0,200,50],"radius":8}]}"#,
+        r#"{"bounds":[10,20,100,40],"visibleBounds":[10,20,100,30],"radius":50,"clips":[{"bounds":[0,0,200,50],"radius":8}]}"#,
     );
     let shapes = feedback_shape(&n).unwrap();
     assert_eq!(shapes.len(), 3);
@@ -151,7 +151,7 @@ fn feedback_shape_is_the_own_shape_inside_visible_bounds_and_clips() {
 fn feedback_shape_is_none_when_clipped_away_or_malformed() {
     assert!(
         feedback_shape(&node(
-            r#"{"bounds":[0,0,10,10],"visible_bounds":[0,0,0,0]}"#
+            r#"{"bounds":[0,0,10,10],"visibleBounds":[0,0,0,0]}"#
         ))
         .is_none()
     );

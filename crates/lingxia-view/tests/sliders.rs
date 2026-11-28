@@ -1,9 +1,10 @@
 use lingxia_view::protocol::field::{
     ACCESSIBILITY_LABEL, ARIA_VALUE_TEXT, BACKGROUND, CHECKED, COLOR, ENABLED, HEIGHT,
-    ON_CHECKED_CHANGE, ON_CLICK, ON_SLIDER_CHANGE, PADDING_LEFT, PADDING_RIGHT, PRESSED_STYLE,
-    SECONDARY_STYLE, SLIDER_MAX, SLIDER_MIN, SLIDER_SECONDARY, SLIDER_STEP, SLIDER_VALUE,
+    ON_CHECKED_CHANGE, ON_CLICK, ON_SLIDER_CHANGE, PADDING_LEFT, PADDING_RIGHT, SECONDARY_STYLE,
+    STATE_STYLES, SLIDER_MAX, SLIDER_MIN, SLIDER_SECONDARY, SLIDER_STEP, SLIDER_VALUE,
     THUMB_STYLE, TRACK_STYLE, WIDTH,
 };
+use lingxia_view::protocol::state;
 use lingxia_view::protocol::tag::{COLUMN, SLIDER, SWITCH, TEXT};
 use lingxia_view::{Renderer, protocol::decode};
 use serde_json::json;
@@ -161,7 +162,6 @@ fn pixels(frame: lingxia_view::DisplayList) -> impl Fn(usize, usize) -> [u8; 4] 
 
 #[test]
 fn slider_parts_restyle_track_secondary_and_thumb_and_the_widest_thumb_sets_the_ends() {
-    let part = |pairs: serde_json::Value| pairs.to_string();
     let wire = json!([
         SLIDER,
         -1,
@@ -178,17 +178,16 @@ fn slider_parts_restyle_track_secondary_and_thumb_and_the_widest_thumb_sets_the_
         ARIA_VALUE_TEXT,
         "0:00 of 1:00",
         TRACK_STYLE,
-        part(json!([HEIGHT, 8, BACKGROUND, "#0000ff"])),
+        json!([HEIGHT, 8, BACKGROUND, "#0000ff"]),
         SECONDARY_STYLE,
-        part(json!([BACKGROUND, "#00ff00"])),
+        json!([BACKGROUND, "#00ff00"]),
         THUMB_STYLE,
-        part(json!([WIDTH, 16, HEIGHT, 16, BACKGROUND, "#ff0000"])),
-        PRESSED_STYLE,
+        json!([WIDTH, 16, HEIGHT, 16, BACKGROUND, "#ff0000"]),
+        STATE_STYLES,
         json!([
-            THUMB_STYLE,
-            part(json!([WIDTH, 32, HEIGHT, 32, BACKGROUND, "#ff0000"]))
+            state::PRESSED,
+            [THUMB_STYLE, [WIDTH, 32, HEIGHT, 32, BACKGROUND, "#ff0000"]]
         ])
-        .to_string()
     ]);
     let frame = Renderer::default()
         .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
@@ -224,7 +223,7 @@ fn slider_parts_refuse_fields_a_part_cannot_draw() {
             ACCESSIBILITY_LABEL,
             "Volume",
             THUMB_STYLE,
-            pairs.to_string()
+            pairs
         ]);
         assert!(decode(wire.as_array().unwrap()).is_err(), "{pairs}");
     }
@@ -232,7 +231,6 @@ fn slider_parts_refuse_fields_a_part_cannot_draw() {
 
 #[test]
 fn switch_parts_size_the_track_and_seat_the_thumb_evenly_at_either_end() {
-    let part = |pairs: serde_json::Value| pairs.to_string();
     let frame = |checked: u8| {
         let wire = json!([
             SWITCH,
@@ -248,9 +246,9 @@ fn switch_parts_size_the_track_and_seat_the_thumb_evenly_at_either_end() {
             ON_CHECKED_CHANGE,
             1,
             TRACK_STYLE,
-            part(json!([WIDTH, 44, HEIGHT, 24, BACKGROUND, "#0000ff"])),
+            json!([WIDTH, 44, HEIGHT, 24, BACKGROUND, "#0000ff"]),
             THUMB_STYLE,
-            part(json!([WIDTH, 20, HEIGHT, 20, BACKGROUND, "#ff0000"]))
+            json!([WIDTH, 20, HEIGHT, 20, BACKGROUND, "#ff0000"])
         ]);
         let frame = Renderer::default()
             .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 100, 1.0)
@@ -311,7 +309,7 @@ fn a_switch_with_element_children_lays_them_beside_its_track_and_takes_their_tex
         ON_CHECKED_CHANGE,
         1,
         TRACK_STYLE,
-        json!([BACKGROUND, "#0000ff"]).to_string(),
+        json!([BACKGROUND, "#0000ff"]),
         COLUMN,
         0,
         "",

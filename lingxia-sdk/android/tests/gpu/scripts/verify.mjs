@@ -6,7 +6,7 @@ if (!adb || !serial) throw Error('Usage: node verify.mjs <adb> <serial>');
 const run = (...args) => execFileSync(adb, ['-s', serial, ...args], { timeout: 30000 });
 const shell = (...args) => run('shell', ...args).toString();
 const frame = () => JSON.parse(shell('run-as', 'com.lingxia.view.smoke', 'cat', 'files/ui-snapshot.json'));
-const node = id => frame().nodes.find(n => n.test_id === id);
+const node = id => frame().nodes.find(n => n.testId === id);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check) {
   for (let i = 0; i < 150; i++) { try { if (check()) return; } catch {} await delay(200); }
@@ -38,7 +38,7 @@ await tap('tab-explore');
 await until(() => node('explore-count').text === '1 greetings shared');
 await tap('reset-count');
 await until(() => node('explore-count').text === '0 greetings shared');
-assert.equal(node('reset-count').on_click, null, 'reset is disabled when empty');
+assert.equal(node('reset-count').onClick, null, 'reset is disabled when empty');
 await capture('explore');
 await tap('tab-hello');
 await until(() => node('hello-count').text === 'Your first hello starts here.');
@@ -60,7 +60,7 @@ try {
   const current=frame(); const [,,width,height]=current.nodes[0].bounds;
   for (const n of current.nodes) {
     const [x,y,w,h]=n.bounds;
-    assert.ok(x>=0 && y>=0 && x+w<=width+1 && y+h<=height+1, `Clipped: ${n.test_id || n.text}`);
+    assert.ok(x>=0 && y>=0 && x+w<=width+1 && y+h<=height+1, `Clipped: ${n.testId || n.text}`);
   }
   assert.equal(node('hello-count').text,'Hello received 1 time.');
   await capture('landscape');

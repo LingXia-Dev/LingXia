@@ -10,20 +10,24 @@ pub(crate) fn item_key(value: &str) -> String {
     format!("key:{}", serde_json::to_string(value).unwrap())
 }
 
-pub(crate) fn decode_item_keys(source: &str) -> Result<Vec<String>, String> {
-    if source.len() > crate::protocol::limits::ITEM_KEY_BYTES {
-        return Err("UI_LIST: itemKeys budget exceeded".into());
-    }
-    let keys: Vec<String> =
-        serde_json::from_str(source).map_err(|_| "UI_LIST: invalid itemKeys")?;
-    if keys.len() > MAX_ROWS {
+pub(crate) fn decode_item_keys(value: &serde_json::Value) -> Result<Vec<String>, String> {
+    let list = value.as_array().ok_or("UI_LIST: invalid itemKeys")?;
+    if list.len() > MAX_ROWS {
         return Err("UI_LIST: too many itemKeys".into());
     }
-    let mut seen = HashSet::new();
-    for key in &keys {
+    let mut keys = Vec::with_capacity(list.len());
+    let mut seen = HashSet::with_capacity(list.len());
+    let mut approx_bytes = 2usize;
+    for entry in list {
+        let key = entry.as_str().ok_or("UI_LIST: invalid itemKeys")?;
+        approx_bytes = approx_bytes.saturating_add(key.len() + 3);
+        if approx_bytes > crate::protocol::limits::ITEM_KEY_BYTES {
+            return Err("UI_LIST: itemKeys budget exceeded".into());
+        }
         if item_key(key).len() > 256 || !seen.insert(key) {
             return Err("UI_LIST: invalid or duplicate itemKey".into());
         }
+        keys.push(key.to_owned());
     }
     Ok(keys)
 }

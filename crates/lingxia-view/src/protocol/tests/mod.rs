@@ -6,6 +6,7 @@ pub(crate) mod frame_contract;
 mod list_keys;
 
 use super::*;
+use super::values::state_styles;
 use serde_json::json;
 #[test]
 fn letter_spacing_accepts_signed_lengths_and_rejects_invalid_wire_values() {
@@ -39,7 +40,7 @@ fn flex_basis_wire_is_bounded_and_typed() {
         json!(".5%"),
         json!("100%"),
     ] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 99, value]).as_array().unwrap()).is_ok());
+        assert!(decode(json!([0, -1, "", "", "", 1, field::FLEX_BASIS, value]).as_array().unwrap()).is_ok());
     }
     for value in [
         json!(-1),
@@ -51,7 +52,7 @@ fn flex_basis_wire_is_bounded_and_typed() {
         json!("10px"),
         json!(null),
     ] {
-        assert!(decode(json!([0, -1, "", "", "", 1, 99, value]).as_array().unwrap()).is_err());
+        assert!(decode(json!([0, -1, "", "", "", 1, field::FLEX_BASIS, value]).as_array().unwrap()).is_err());
     }
 }
 
@@ -229,12 +230,12 @@ fn composed_checkboxes_validate_names_and_descendants_on_the_wire() {
 #[test]
 fn scroll_axis_is_single_axis_and_requires_a_nonvirtual_scroll() {
     for axis in ["horizontal", "vertical"] {
-        assert!(decode(json!([5, -1, "", "", "", 1, 100, axis]).as_array().unwrap()).is_ok());
+        assert!(decode(json!([5, -1, "", "", "", 1, field::SCROLL_AXIS, axis]).as_array().unwrap()).is_ok());
     }
     for tag in [0, 1, 6, 8] {
         assert!(
             decode(
-                json!([tag, -1, "", "", "", 1, 100, "horizontal"])
+                json!([tag, -1, "", "", "", 1, field::SCROLL_AXIS, "horizontal"])
                     .as_array()
                     .unwrap()
             )
@@ -242,7 +243,7 @@ fn scroll_axis_is_single_axis_and_requires_a_nonvirtual_scroll() {
         );
     }
     for axis in [json!("both"), json!(0), json!(null)] {
-        assert!(decode(json!([5, -1, "", "", "", 1, 100, axis]).as_array().unwrap()).is_err());
+        assert!(decode(json!([5, -1, "", "", "", 1, field::SCROLL_AXIS, axis]).as_array().unwrap()).is_err());
     }
 }
 
@@ -347,24 +348,37 @@ fn backdrop_rejects_out_of_range_and_non_numeric_wire_values() {
 }
 
 #[test]
-fn focus_style_rejects_recursive_geometry_and_invalid_paints() {
-    assert!(focus_style(&json!("[6,\"#ffffff\",58,0.5]")).is_ok());
+fn state_styles_rejects_recursive_geometry_and_invalid_paints() {
+    assert!(state_styles(
+        tag::INPUT,
+        &json!([state::FOCUS, [field::BACKGROUND, "#ffffff", field::OPACITY, 0.5]])
+    )
+    .is_ok());
     for value in [
-        json!("[98,\"[]\"]"),
-        json!("[0,20]"),
-        json!("[58,2]"),
-        json!("[6,\"bad\"]"),
-        json!("[6,\"#fff\",6,\"#000\"]"),
-        json!("[6]"),
+        json!([state::FOCUS, [field::STATE_STYLES, []]]),
+        json!([state::FOCUS, [field::WIDTH, 20]]),
+        json!([state::FOCUS, [field::OPACITY, 2]]),
+        json!([state::FOCUS, [field::BACKGROUND, "bad"]]),
+        json!([state::FOCUS, [field::BACKGROUND, "#fff", field::BACKGROUND, "#000"]]),
+        json!([state::FOCUS, [field::BACKGROUND]]),
         json!([]),
     ] {
-        assert!(focus_style(&value).is_err(), "{value}");
+        assert!(state_styles(tag::INPUT, &value).is_err(), "{value}");
     }
     assert!(
         decode(
-            json!([3, -1, "", "", "", 1, 98, "[6,\"#fff\"]"])
-                .as_array()
-                .unwrap()
+            json!([
+                tag::BUTTON,
+                -1,
+                "",
+                "",
+                "",
+                1,
+                field::STATE_STYLES,
+                [state::FOCUS, [field::BACKGROUND, "#ffffff"]]
+            ])
+            .as_array()
+            .unwrap()
         )
         .is_err()
     );
@@ -537,7 +551,7 @@ fn percentage_dimensions_reject_conflicts_and_invalid_wire_values() {
 #[test]
 fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
     let source =
-        serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 0h24v24H0z"}]}).to_string();
+        serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":"M0 0h24v24H0z"}]});
     assert!(
         decode(
             json!([19, -1, "", "", "", 1, 80, source])
@@ -564,7 +578,7 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
         .is_err()
     );
     let path = format!("M0 0{}", "l1 0".repeat(1000));
-    let source = serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":path}]}).to_string();
+    let source = serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":path}]});
     let mut records = json!([0, -1, "", "", "", 0]).as_array().unwrap().clone();
     for _ in 0..33 {
         records.extend(

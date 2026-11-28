@@ -180,7 +180,7 @@ test('a gliding anchor keeps rendering the window it is in',()=>{
  anchor={index:999,align:'end',duration:500};visited=[];
  const output=records(prepare(page,{},window(0,3)));commit();
  assert.deepEqual(visited,[0,1,2],'native scrolls there; the window follows');
- assert.equal(output.find(r=>r.tag==='list').fields.get('listAnchor'),JSON.stringify(anchor));
+ assert.deepEqual(output.find(r=>r.tag==='list').fields.get('listAnchor'),anchor);
 });
 
 test('anchor refinement reevaluates overlapping rows with the new render props',()=>{
@@ -352,16 +352,16 @@ test('complete item keys describe offscreen lifetime without constructing offscr
  }});
  let output=records(prepare(page,{},window(1,2)));commit();
  assert.deepEqual(visited,[1]);
- assert.deepEqual(JSON.parse(output[0].fields.get('listItemKeys')),keys);
+ assert.deepEqual(output[0].fields.get('listItemKeys'),keys);
  dispatch(output.find(r=>r.id==='beta').fields.get('onClick'));
  keys=['beta','alpha','delta'];visited=[];
  output=records(prepare(page,{},window(0,1)));commit();
  assert.deepEqual(visited,[0]);
  assert.equal(output.find(r=>r.id==='beta').text,'beta:1','local identity follows key across row reorder');
- assert.deepEqual(JSON.parse(output[0].fields.get('listItemKeys')),['beta','alpha','delta'],'offscreen removal reaches native');
+ assert.deepEqual(output[0].fields.get('listItemKeys'),['beta','alpha','delta'],'offscreen removal reaches native');
  keys[2]='mutated';
  output=records(prepareWindows(window(0,1)));discard();
- assert.deepEqual(JSON.parse(output[0].fields.get('listItemKeys')),['beta','alpha','delta'],'candidate snapshots the roster');
+ assert.deepEqual(output[0].fields.get('listItemKeys'),['beta','alpha','delta'],'candidate snapshots the roster');
 });
 
 test('item key validation and failed anchor candidates preserve committed rows',()=>{

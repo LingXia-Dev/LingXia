@@ -293,15 +293,15 @@ function variants(schema, system, rules) {
     const error = matched.find(rule => rule.error)?.error.message;
     return matched.length && !error ? null : error ?? 'not generated';
   };
-  const wireTags = field => schema.fields.find(entry => entry.key === field).tags;
-  const on = field => Object.entries(schema.elements).filter(([, element]) => wireTags(field).includes(element.wire)).map(([name]) => code(`<${shown(schema, name)}>`)).join(' ');
+  const stateTags = state => schema.states.find(entry => entry.key === state).tags;
+  const on = state => Object.entries(schema.elements).filter(([, element]) => stateTags(state).includes(element.wire)).map(([name]) => code(`<${shown(schema, name)}>`)).join(' ');
   const disableable = Object.entries(schema.elements).filter(([, element]) => element.props.disabled).map(([name]) => code(`<${name}>`)).join(' ');
   const line = part => `\`<slider>\`; its ${part}: \`bg-*\`, \`h-*\`, \`rounded-*\`; after \`active:\` \`hover:\` \`focus-visible:\` or \`disabled:\`, eased over 150 ms`;
   const parts = { track: '`<slider>` and `<switch>`; its track: `bg-*`, `h-*`, `rounded-*`, and `w-*` on a switch; after `active:` `hover:` `focus-visible:` or `disabled:`, and `checked:` on a switch (while it reads checked, bound or not; another state may not keep part of its paint on the same part), eased over 150 ms',
     range: line('range, min to value'), secondary: line('secondary range, min to `secondaryValue`'),
     thumb: '`<slider>` and `<switch>`; its thumb: `bg-*`, `size-*`, `rounded-*`, `border-*`, `shadow-*`, `ring-*` (with `ring-offset-*`, `inset-ring-*`), `scale-*`; after a state like the track' };
   const admission = {
-    focus: `${on('focusStyle')}; paint only`, 'focus-visible': `${on('focusVisibleStyle')}; while focused from a key, switch or assistive tool (editors on any focus); paint only`, active: `${on('pressedStyle')}; paint only`,
+    focus: `${on('focus')}; paint only`, 'focus-visible': `${on('focusVisible')}; while focused from a key, switch or assistive tool (editors on any focus); paint only`, active: `${on('pressed')}; paint only`,
     hover: 'any element, while a mouse, stylus or trackpad is over it; paint only', disabled: `${disableable}; replaces the whole class cascade`,
     placeholder: `editors; \`text-*\` color only`,
     dark: 'any element; not on colours, which follow appearance',

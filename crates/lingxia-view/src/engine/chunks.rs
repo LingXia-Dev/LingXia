@@ -443,8 +443,8 @@ mod tests {
             "globalThis.__cat = {}; globalThis.__lingxiaRegisterCatalogue = (tag, msgs) => { globalThis.__cat[tag] = msgs; };",
             None,
         );
-        let en = "// LingXia UI module; {\"uiAbi\":1,\"minField\":102,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\"],\"compiler\":\"0.30.0\"}\nglobalThis.__lingxiaRegisterCatalogue('en-US', { greet: 'Hello' });\n";
-        let zh = "// LingXia UI module; {\"uiAbi\":1,\"minField\":102,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\"],\"compiler\":\"0.30.0\"}\nglobalThis.__lingxiaRegisterCatalogue('zh-CN', { greet: '你好' });\n";
+        let en = "// LingXia UI module; {\"uiAbi\":2,\"minField\":102,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\"],\"compiler\":\"0.30.0\"}\nglobalThis.__lingxiaRegisterCatalogue('en-US', { greet: 'Hello' });\n";
+        let zh = "// LingXia UI module; {\"uiAbi\":2,\"minField\":102,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\"],\"compiler\":\"0.30.0\"}\nglobalThis.__lingxiaRegisterCatalogue('zh-CN', { greet: '你好' });\n";
         let loader: ChunkLoader = Arc::new(move |path| match path {
             "_view/i18ntest.js" => Ok(chunk.clone()),
             "_view/i18ntest/en-US.js" => Ok(en.to_owned()),
@@ -495,10 +495,10 @@ globalThis.__lingxiaRender = ({{ env }}) => h('text', {{}}, (globalThis.__cat[en
             "globalThis.__cat = {}; globalThis.__lingxiaRegisterCatalogue = (tag, msgs) => { globalThis.__cat[tag] = msgs; };",
             None,
         );
-        let en = r#"// LingXia UI module; {"uiAbi":1,"minField":102,"requiredFeatures":["candidate-transactions","bounded-jobs"],"compiler":"0.30.0"}
+        let en = r#"// LingXia UI module; {"uiAbi":2,"minField":102,"requiredFeatures":["candidate-transactions","bounded-jobs"],"compiler":"0.30.0"}
 globalThis.__lingxiaRegisterCatalogue('en-US', { greet: 'Hello', onlyEn: 'Fallback' });
 "#;
-        let zh = r#"// LingXia UI module; {"uiAbi":1,"minField":102,"requiredFeatures":["candidate-transactions","bounded-jobs"],"compiler":"0.30.0"}
+        let zh = r#"// LingXia UI module; {"uiAbi":2,"minField":102,"requiredFeatures":["candidate-transactions","bounded-jobs"],"compiler":"0.30.0"}
 globalThis.__lingxiaRegisterCatalogue('zh-CN', { greet: '你好' });
 "#;
         let loader: ChunkLoader = Arc::new(move |path| match path {

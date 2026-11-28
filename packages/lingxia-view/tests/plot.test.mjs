@@ -21,13 +21,13 @@ test('plot uses append-only wire fields with bounded JSON arrays', () => {
   reset();
   const { tag, props } = rendered(() => plot({ kind: 'pie' }), view);
   assert.equal(tag, 'plot');
-  assert.deepEqual([props.plotValues, props.plotColors, props.plotKind], ['[10,20]', '["chart-1"]', 'pie']);
+  assert.deepEqual([props.plotValues, props.plotColors, props.plotKind], [[10, 20], ['chart-1'], 'pie']);
   assert.deepEqual(audit('const view = <plot kind="line" aria-label="Trend" values={[1,2]} colors={["chart-2"]} />;', 'plot.tsx'), []);
 });
 
 test('plot series are roles: chart-1..5 by default, hex refused at build with the role to use', () => {
   reset();
-  assert.equal(rendered(() => plot({ colors: undefined }), view).props.plotColors, '["chart-1","chart-2","chart-3","chart-4","chart-5"]');
+  assert.deepEqual(rendered(() => plot({ colors: undefined }), view).props.plotColors, ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']);
   // The build refuses authored hex; the runtime refuses only what the wire cannot carry.
   for (const colors of [['url(file)'], ['brand']])
     assert.throws(() => describe(() => plot({ colors }), view), /UI_COLOR: ".+" is not a role; plot series use 'chart-1' to 'chart-8'/);
@@ -120,12 +120,11 @@ test('rounded bar paths share the frame geometry budget', () => {
 test('pie layout encodes normalized geometry and rejects unsupported layouts', () => {
   const pieLayout = { center: [0.5, 0.44], innerRadius: 0.4, outerRadius: 0.68 };
   reset();
-  const wire = describe(() => plot({ kind: 'pie', pieLayout }), view);
-  assert.ok(wire.includes(JSON.stringify(pieLayout)));
+  assert.deepEqual(rendered(() => plot({ kind: 'pie', pieLayout }), view).props.plotPieLayout, pieLayout);
   for (const emphasisScale of [0, 5, 64]) {
     reset();
     const layout = {...pieLayout, emphasisScale};
-    assert.ok(describe(() => plot({kind:'pie',pieLayout:layout}),view).includes(JSON.stringify(layout)));
+    assert.deepEqual(rendered(() => plot({kind:'pie',pieLayout:layout}),view).props.plotPieLayout, layout);
   }
   for (const layout of [null, {}, {...pieLayout, center: [0.5]}, {...pieLayout, center: [0, Infinity]},
     {...pieLayout, innerRadius: -1}, {...pieLayout, outerRadius: 1.1}, {...pieLayout, innerRadius: 0.68},

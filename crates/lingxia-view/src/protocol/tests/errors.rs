@@ -22,9 +22,8 @@ fn malformed_wire_names_the_broken_part() {
 
 #[test]
 fn string_fields_parsed_again_are_bounded_before_parsing() {
-    use crate::protocol::{field, limits};
-    let padded = |body: &str, len: usize| format!("{}{body}", " ".repeat(len));
-    let data = |source: String| {
+    use crate::protocol::field;
+    let data = |source: serde_json::Value| {
         wire(json!([
             0,
             -1,
@@ -36,13 +35,10 @@ fn string_fields_parsed_again_are_bounded_before_parsing() {
             source
         ]))
     };
-    assert!(data(padded(r#"{"x":"1"}"#, 8)).is_ok());
-    assert_eq!(
-        code(data(padded(r#"{"x":"1"}"#, limits::DATA_ATTRIBUTE_BYTES))),
-        "UI_PROP"
-    );
-    assert!(crate::protocol::image_position(&padded("[0.5,0.5]", 8)).is_some());
-    assert!(crate::protocol::image_position(&padded("[0.5,0.5]", 64)).is_none());
+    assert!(data(json!({"x": "1"})).is_ok());
+    assert_eq!(code(data(json!({"x": "a".repeat(2048)}))), "UI_PROP");
+    assert!(crate::protocol::image_position(&json!([0.5, 0.5])).is_some());
+    assert!(crate::protocol::image_position(&json!([0.5, 0.5, 0.5])).is_none());
 }
 
 #[test]
@@ -167,13 +163,12 @@ fn a_scale_step_decodes_on_the_fields_its_family_lists() {
     }
     let transition = |duration: Value, easing: Value| {
         json!({"properties": ["opacity"], "durationMs": duration, "delayMs": 0, "easing": easing})
-            .to_string()
     };
     let ok = transition(
         step("duration.base", 1.0, 0.0),
         step("ease.enter", 1.0, 0.0),
     );
-    styled(field::TRANSITION, json!(ok)).unwrap();
+    styled(field::TRANSITION, ok).unwrap();
 }
 
 #[test]
@@ -253,8 +248,8 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
 
 #[test]
 fn a_state_style_holds_paint_only_so_no_scale_step() {
-    use crate::protocol::field;
-    let pairs = json!([field::OPACITY, step("space", 1.0, 0.0)]).to_string();
+    use crate::protocol::{field, state};
+    let pairs = json!([state::PRESSED, [field::OPACITY, step("space", 1.0, 0.0)]]);
     assert_eq!(
         code(wire(json!([
             3,
@@ -263,7 +258,7 @@ fn a_state_style_holds_paint_only_so_no_scale_step() {
             "",
             "",
             1,
-            field::PRESSED_STYLE,
+            field::STATE_STYLES,
             pairs
         ]))),
         "UI_STYLE"
@@ -287,7 +282,7 @@ fn an_array_on_a_field_no_scale_lists_reaches_the_session_unchanged() {
     ]))
     .unwrap();
     assert_eq!(
-        records[0].fields.as_slice(),
+        &records[0].fields[..],
         &[(field::SELECTION_REQUEST, request)]
     );
     assert!(records[0].fields.steps().is_empty());
@@ -312,7 +307,7 @@ fn size_keywords_decimal_keyboards_and_the_scale_flag_decode() {
 #[test]
 fn radius_steps_in_a_slider_part_resolve_and_follow_new_scales() {
     use crate::protocol::{field, scales, tag};
-    let thumb = json!([field::RADIUS, step("radius.md", 1.0, 0.0), field::WIDTH, 20]).to_string();
+    let thumb = json!([field::RADIUS, step("radius.md", 1.0, 0.0), field::WIDTH, 20]);
     let records = wire(json!([
         tag::SLIDER,
         -1,
@@ -358,9 +353,9 @@ fn radius_steps_in_a_slider_part_resolve_and_follow_new_scales() {
 #[test]
 fn motion_steps_in_a_transition_resolve_and_follow_new_scales() {
     use crate::protocol::{field, scales};
-    let encoded = json!({"properties": ["opacity"], "durationMs": step("duration.base", 1.0, 0.0), "delayMs": 0, "easing": step("ease.exit", 1.0, 0.0)}).to_string();
-    let records = styled(field::TRANSITION, json!(encoded)).unwrap();
-    let resolved: Value = serde_json::from_str(records[0].fields[0].1.as_str().unwrap()).unwrap();
+    let source = json!({"properties": ["opacity"], "durationMs": step("duration.base", 1.0, 0.0), "delayMs": 0, "easing": step("ease.exit", 1.0, 0.0)});
+    let records = styled(field::TRANSITION, source).unwrap();
+    let resolved = &records[0].fields[0].1;
     assert_eq!(resolved["durationMs"], json!(200.0));
     assert_eq!(resolved["easing"], json!([0.4, 0.0, 1.0, 1.0]));
 
@@ -373,13 +368,12 @@ fn motion_steps_in_a_transition_resolve_and_follow_new_scales() {
     let rescaled = scales::rescale(&records, &scales::Scales::decode(&pushed).unwrap())
         .unwrap()
         .unwrap();
-    let resolved: Value = serde_json::from_str(rescaled[0].fields[0].1.as_str().unwrap()).unwrap();
+    let resolved = &rescaled[0].fields[0].1;
     assert_eq!(resolved["durationMs"], json!(400.0));
     // A plain transition is not a step and is kept as written.
     let plain =
-        json!({"properties": ["opacity"], "durationMs": 120, "delayMs": 0, "easing": "linear"})
-            .to_string();
-    let records = styled(field::TRANSITION, json!(plain)).unwrap();
-    assert_eq!(records[0].fields[0].1, json!(plain));
+        json!({"properties": ["opacity"], "durationMs": 120, "delayMs": 0, "easing": "linear"});
+    let records = styled(field::TRANSITION, plain.clone()).unwrap();
+    assert_eq!(records[0].fields[0].1, plain);
     assert!(records[0].fields.steps().is_empty());
 }

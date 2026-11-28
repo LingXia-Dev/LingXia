@@ -19,7 +19,7 @@ test('drag sends its axis, points and bound index; its events reach the callback
       onDragStart: () => seen.push('start'), onDragEnd: info => seen.push(info) }));
   };
   const panel = byId(render(view), 'p');
-  assert.deepEqual(JSON.parse(panel.props.drag), { axis: 'y', points: [0, '50%', 240], index: 1 });
+  assert.deepEqual(panel.props.drag, { axis: 'y', points: [0, '50%', 240], index: 1 });
   const handle = panel.props.onDragEvent;
   assert.equal(dispatch(handle, event('start')), true);
   assert.equal(dispatch(handle, event('end', 2, 812.5)), true);
@@ -27,7 +27,7 @@ test('drag sends its axis, points and bound index; its events reach the callback
   assert.equal(cell.value, 1, 'the cell follows the settle, not the release');
   dispatch(handle, event('settle', 2));
   assert.equal(cell.value, 2);
-  assert.equal(JSON.parse(byId(render(view), 'p').props.drag).index, 2);
+  assert.equal(byId(render(view), 'p').props.drag.index, 2);
   dispatch(byId(render(view), 'p').props.onDragEvent, event('settle', 9));
   assert.equal(cell.value, 2, 'an index past the points is ignored');
 });
@@ -41,14 +41,14 @@ test('a dialog closed by its page reopens at the detent it opened at', () => {
       'aria-label': 'Sheet', 'data-testid': 'sheet' }));
   };
   dispatch(byId(render(view), 'sheet').props.onDragEvent, event('settle', 0));
-  assert.equal(JSON.parse(byId(render(view), 'sheet').props.drag).index, 0);
+  assert.equal(byId(render(view), 'sheet').props.drag.index, 0);
   open = false;
   render(view);
   assert.equal(hasLocalUpdates(), true, 'the close schedules the reset');
   render(view);
   assert.equal(cell.value, 1);
   open = true;
-  assert.equal(JSON.parse(byId(render(view), 'sheet').props.drag).index, 1);
+  assert.equal(byId(render(view), 'sheet').props.drag.index, 1);
 });
 
 test('drag props are checked where they are written', () => {
@@ -116,7 +116,7 @@ test('bare duration-*/ease-* time only a drag release: class changes keep Tailwi
     h('view', { drag: 'y', 'aria-label': 'Own', 'data-testid': 'own', className: 'transition-transform duration-200' }),
     h('view', { 'data-testid': 'plain', className: 'duration-500' }));
   const nodes = render(view);
-  const drag = id => JSON.parse(byId(nodes, id).props.drag);
+  const drag = id => byId(nodes, id).props.drag;
   assert.deepEqual(drag('bare').release, { durationMs: 500, easing: { spring: 0.25 } });
   assert.equal(byId(nodes, 'bare').props.transition, undefined, 'no transition record for class changes');
   assert.deepEqual(drag('ease').release, { durationMs: 300, easing: { spring: 0.25 } });
@@ -139,7 +139,7 @@ test('snapIndex with onSnapChange drives a snapping scroll and a drag detent fro
   const sheet = at => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'd',
     onSnapChange: index => heard.push(['drag', index]) }));
   const panel = byId(render(sheet(1)), 'd');
-  assert.equal(JSON.parse(panel.props.drag).index, 1);
+  assert.equal(panel.props.drag.index, 1);
   dispatch(panel.props.onDragEvent, event('settle', 0));
   dispatch(panel.props.onDragEvent, event('settle', 1));
   assert.deepEqual(heard.slice(1), [['drag', 0]]);
@@ -157,7 +157,7 @@ test('a controlled settle the page refuses springs back once; one it takes stays
     ['scroll', (at, heard) => () => h('page', {}, h('scroll', { snapIndex: at, onSnapChange: heard, 'data-testid': 'e' })),
       node => node.props.snapIndex, (node, index) => dispatch(node.props.onSnapChange, String(index))],
     ['drag', (at, heard) => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200, 400], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'e', onSnapChange: heard })),
-      node => JSON.parse(node.props.drag).index, (node, index) => dispatch(node.props.onDragEvent, event('settle', index))],
+      node => node.props.drag.index, (node, index) => dispatch(node.props.onDragEvent, event('settle', index))],
   ]) {
     reset();
     const heard = [];
@@ -193,7 +193,7 @@ test('a controlled settle waits for Logic: taken late stays put, refused or unan
     ['scroll', (at, heard) => () => h('page', {}, h('scroll', { snapIndex: at, onSnapChange: heard, 'data-testid': 'e' })),
       node => node.props.snapIndex, (node, index) => dispatch(node.props.onSnapChange, String(index))],
     ['drag', (at, heard) => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200, 400], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'e', onSnapChange: heard })),
-      node => JSON.parse(node.props.drag).index, (node, index) => dispatch(node.props.onDragEvent, event('settle', index))],
+      node => node.props.drag.index, (node, index) => dispatch(node.props.onDragEvent, event('settle', index))],
   ];
   for (const [name, view, sent, settle] of shapes) {
     const setup = () => {

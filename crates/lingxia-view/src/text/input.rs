@@ -55,6 +55,7 @@ pub enum Edit {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub text: String,
     pub selection: [u32; 2],

@@ -1,7 +1,7 @@
 //! Value grammars shared by decode and layout: lengths, colors, bases and paint deltas.
 use super::{
-    FIELDS, FOCUS_PAINT_FIELDS, PART_FIELDS, SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, field,
-    limits, tag,
+    FIELDS, FOCUS_PAINT_FIELDS, PART_FIELDS, SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES,
+    STATE_ADMISSION, STATES, field, limits, tag,
 };
 use serde_json::Value;
 
@@ -40,63 +40,82 @@ pub(crate) fn flex_basis(value: &Value) -> Result<Option<(f32, bool)>, String> {
     Ok(Some((number as f32, percent.is_some())))
 }
 
-pub(crate) fn focus_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
-    let text = value
-        .as_str()
-        .filter(|s| s.len() <= 16384)
-        .ok_or("UI_STYLE: invalid focus style")?;
-    let pairs: Vec<Value> =
-        serde_json::from_str(text).map_err(|_| "UI_STYLE: invalid focus style")?;
-    if pairs.len() > 2 * FOCUS_PAINT_FIELDS.len()
-        || !pairs.len().is_multiple_of(2)
-        || pairs.chunks_exact(2).any(|p| {
-            p[0].as_u64()
-                .is_none_or(|id| !FOCUS_PAINT_FIELDS.contains(&(id as usize)))
-        })
-    {
-        return Err("UI_STYLE: focus supports paint properties only".into());
+/// Decode and validate a node's `stateStyles` wire array `[stateId, [fieldId, val, ...], ...]`.
+/// Validates every pair directly against `FOCUS_PAINT_FIELDS` and `check()` without re-parsing
+/// JSON or fabricating a wire record.
+pub(crate) fn state_styles(
+    node_tag: usize,
+    value: &Value,
+) -> Result<Vec<(usize, Vec<(usize, Value)>)>, String> {
+    let entries = value
+        .as_array()
+        .filter(|arr| !arr.is_empty() && arr.len() <= 2 * STATES.len() && arr.len().is_multiple_of(2))
+        .ok_or("UI_STYLE: invalid state styles")?;
+    let mut out = Vec::with_capacity(entries.len() / 2);
+    for chunk in entries.chunks_exact(2) {
+        let state_id = chunk[0]
+            .as_u64()
+            .filter(|id| (*id as usize) < STATES.len())
+            .ok_or("UI_STYLE: unknown state style")? as usize;
+        if let Some(allowed_tags) = STATE_ADMISSION[state_id]
+            && !allowed_tags.contains(&node_tag)
+        {
+            return Err("UI_STYLE: state not allowed on this tag".into());
+        }
+        let pairs = chunk[1]
+            .as_array()
+            .filter(|p| !p.is_empty() && p.len() <= 2 * FOCUS_PAINT_FIELDS.len() && p.len().is_multiple_of(2))
+            .ok_or("UI_STYLE: invalid state style pairs")?;
+        let mut fields = Vec::with_capacity(pairs.len() / 2);
+        for pair in pairs.chunks_exact(2) {
+            let id = pair[0]
+                .as_u64()
+                .map(|id| id as usize)
+                .filter(|id| FOCUS_PAINT_FIELDS.contains(id))
+                .ok_or("UI_STYLE: state supports paint properties only")?;
+            check(node_tag, id, &pair[1])?;
+            fields.push((id, pair[1].clone()));
+        }
+        fields.sort_unstable_by_key(|(id, _)| *id);
+        if fields.windows(2).any(|w| w[0].0 == w[1].0) {
+            return Err("UI_FIELD: duplicate".into());
+        }
+        out.push((state_id, fields));
     }
-    let mut record = vec![
-        serde_json::json!(0),
-        serde_json::json!(-1),
-        serde_json::json!(""),
-        serde_json::json!(""),
-        serde_json::json!(""),
-        serde_json::json!(pairs.len() / 2),
-    ];
-    record.extend(pairs);
-    Ok(super::decode(&record)?.remove(0).fields.into_vec())
+    out.sort_unstable_by_key(|(id, _)| *id);
+    if out.windows(2).any(|w| w[0].0 == w[1].0) {
+        return Err("UI_STYLE: duplicate state style".into());
+    }
+    Ok(out)
 }
 
-/// A slider part record: `[field, value, …]` over the part fields, sizes in plain points.
+/// A slider part record: native `[field, value, …]` array over `PART_FIELDS`, sizes in plain points.
 pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
     let invalid = || "UI_STYLE: invalid slider part".to_string();
-    let text = value
-        .as_str()
-        .filter(|s| s.len() <= 4096)
+    let pairs = value
+        .as_array()
+        .filter(|p| p.len() <= 2 * PART_FIELDS.len() && p.len().is_multiple_of(2))
         .ok_or_else(invalid)?;
-    let pairs: Vec<Value> = serde_json::from_str(text).map_err(|_| invalid())?;
-    if pairs.len() > 2 * PART_FIELDS.len()
-        || !pairs.len().is_multiple_of(2)
-        || pairs.chunks_exact(2).any(|p| {
-            p[0].as_u64()
-                .is_none_or(|id| !PART_FIELDS.contains(&(id as usize)))
-                || (matches!(p[0].as_u64(), Some(id) if id as usize == field::WIDTH || id as usize == field::HEIGHT)
-                    && !p[1].as_f64().is_some_and(|v| (0.0..=1024.0).contains(&v)))
-        })
-    {
+    let mut fields = Vec::with_capacity(pairs.len() / 2);
+    for pair in pairs.chunks_exact(2) {
+        let id = pair[0]
+            .as_u64()
+            .map(|id| id as usize)
+            .filter(|id| PART_FIELDS.contains(id))
+            .ok_or_else(invalid)?;
+        if matches!(id, field::WIDTH | field::HEIGHT)
+            && !pair[1].as_f64().is_some_and(|v| (0.0..=1024.0).contains(&v))
+        {
+            return Err(invalid());
+        }
+        check(tag::COLUMN, id, &pair[1])?;
+        fields.push((id, pair[1].clone()));
+    }
+    fields.sort_unstable_by_key(|(id, _)| *id);
+    if fields.windows(2).any(|w| w[0].0 == w[1].0) {
         return Err(invalid());
     }
-    let mut record = vec![
-        serde_json::json!(0),
-        serde_json::json!(-1),
-        serde_json::json!(""),
-        serde_json::json!(""),
-        serde_json::json!(""),
-        serde_json::json!(pairs.len() / 2),
-    ];
-    record.extend(pairs);
-    Ok(super::decode(&record)?.remove(0).fields.into_vec())
+    Ok(fields)
 }
 
 /// A wire color; default tokens resolve to their light value.
@@ -113,11 +132,13 @@ pub fn color(value: &str) -> Result<[u8; 4], String> {
 }
 
 /// The `[x, y]` box fractions an image aligns to, bounded like CSS percentages.
-pub(crate) fn image_position(text: &str) -> Option<[f32; 2]> {
-    if text.len() > 64 {
+pub(crate) fn image_position(value: &Value) -> Option<[f32; 2]> {
+    let pair = value.as_array()?;
+    if pair.len() != 2 {
         return None;
     }
-    let [x, y] = serde_json::from_str::<[f32; 2]>(text).ok()?;
+    let x = pair[0].as_f64()? as f32;
+    let y = pair[1].as_f64()? as f32;
     [x, y]
         .iter()
         .all(|v| v.is_finite() && v.abs() <= 16.0)
@@ -273,16 +294,8 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 .is_some_and(|v| v.is_finite() && (0.0..=4096.0).contains(&v)),
             "UI_STYLE: invalid ch length",
         ),
-        field::TRANSFORM => crate::scene::transform::StaticTransform::parse(
-            value
-                .as_str()
-                .ok_or("UI_TRANSFORM: expected encoded transform")?,
-        )
-        .map(drop),
-        field::FOCUS_STYLE
-        | field::FOCUS_VISIBLE_STYLE
-        | field::FOCUS_WITHIN_STYLE
-        | field::GROUP_PRESSED_STYLE => focus_style(value).map(drop),
+        field::TRANSFORM => crate::scene::transform::StaticTransform::parse(value).map(drop),
+        field::STATE_STYLES => state_styles(tag, value).map(drop),
         field::FONT_FAMILY => ensure(
             value.as_str().is_some_and(|family| {
                 matches!(family, "sans" | "mono" | "serif")
@@ -296,54 +309,32 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             }),
             "UI_STYLE: invalid font family",
         ),
-        field::MASK_IMAGE => {
-            crate::scene::mask::parse(value.as_str().ok_or("UI_STYLE_VALUE: maskImage")?).map(drop)
-        }
+        field::MASK_IMAGE => crate::scene::mask::parse(value).map(drop),
         field::DATA_ATTRIBUTES => ensure(
-            value
-                .as_str()
-                // One node's attributes never exceed the page's budget for all of them.
-                .filter(|source| source.len() <= limits::DATA_ATTRIBUTE_BYTES)
-                .and_then(|source| {
-                    serde_json::from_str::<std::collections::BTreeMap<String, String>>(source).ok()
-                })
-                .is_some_and(|map| {
-                    map.len() <= 16
-                        && map.iter().all(|(name, value)| {
-                            name.len() <= 64
-                                && value.len() <= 1024
-                                && name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
-                                && name.bytes().all(|b| {
-                                    b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'
-                                })
-                        })
-                }),
+            value.as_object().is_some_and(|map| {
+                map.len() <= 16
+                    && map.iter().all(|(name, value)| {
+                        name.len() <= 64
+                            && value.as_str().is_some_and(|v| v.len() <= 1024)
+                            && name.bytes().next().is_some_and(|b| b.is_ascii_lowercase())
+                            && name.bytes().all(|b| {
+                                b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'
+                            })
+                    })
+            }),
             "UI_PROP: invalid data-* attributes",
         ),
-        field::VECTOR_SOURCE => ensure(value.is_string(), "UI_VECTOR: source requires vector node"),
+        field::VECTOR_SOURCE => ensure(value.is_object(), "UI_VECTOR: source requires vector node"),
         field::SUBMIT_ON_ENTER => ensure(flag(value), "UI_INPUT: invalid submitOnEnter"),
         field::HEIGHT_AUTO => ensure(
             value.as_u64() == Some(1),
             "UI_STYLE: invalid automatic height",
         ),
-        field::RING => crate::scene::ring::Ring::parse(
-            value
-                .as_str()
-                .ok_or("UI_SHADOW: expected an encoded ring")?,
-        )
-        .map(drop),
-        field::BOX_SHADOW => crate::scene::shadow::BoxShadow::parse(
-            value
-                .as_str()
-                .ok_or("UI_SHADOW: expected encoded shadows")?,
-        )
-        .map(drop),
-        field::BACKGROUND_GRADIENT => crate::scene::gradient::BackgroundGradient::parse(
-            value
-                .as_str()
-                .ok_or("UI_GRADIENT: expected encoded gradient")?,
-        )
-        .map(drop),
+        field::RING => crate::scene::ring::Ring::parse(value).map(drop),
+        field::BOX_SHADOW => crate::scene::shadow::BoxShadow::parse(value).map(drop),
+        field::BACKGROUND_GRADIENT => {
+            crate::scene::gradient::BackgroundGradient::parse(value).map(drop)
+        }
         field::LETTER_SPACING => ensure(
             finite_within(value, 1024.0),
             "UI_STYLE: invalid letter spacing",
@@ -354,7 +345,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 .is_some_and(|v| v.is_finite() && (1.0..=4.0).contains(&v)),
             "UI_PLOT: invalid marker emphasis scale",
         ),
-        field::PLOT_PIE_LAYOUT => ensure(bounded_str(value, 1024), "UI_PLOT: invalid pie layout"),
+        field::PLOT_PIE_LAYOUT => ensure(value.is_object(), "UI_PLOT: invalid pie layout"),
         field::PLOT_DOMAIN_MIN | field::PLOT_DOMAIN_MAX => {
             ensure(finite_within(value, 1e9), "UI_PLOT: invalid domain bound")
         }
@@ -367,8 +358,9 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             matches!(value.as_u64(), Some(0 | 1)),
             "UI_PLOT: invalid boolean property",
         ),
-        field::PLOT_VALUES | field::PLOT_KIND | field::PLOT_COLORS => ensure(
-            bounded_str(value, 8192),
+        field::PLOT_KIND => ensure(bounded_str(value, 64), "UI_PLOT: invalid kind"),
+        field::PLOT_VALUES | field::PLOT_COLORS => ensure(
+            value.as_array().is_some_and(|arr| arr.len() <= 256),
             "UI_PLOT: invalid encoded property",
         ),
         field::TEXT_LINES => ensure(
@@ -440,17 +432,13 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             ensure(flag(value), "UI_INPUT: invalid flag")
         }
         field::SELECT_OPTIONS => ensure(
-            value
-                .as_str()
-                .filter(|text| text.len() <= 65536)
-                .and_then(|text| serde_json::from_str::<Vec<Value>>(text).ok())
-                .is_some_and(|options| {
-                    (1..=64).contains(&options.len())
-                        && options.iter().all(|option| {
-                            option["value"].as_str().is_some_and(|v| !v.is_empty())
-                                && option["label"].is_string()
-                        })
-                }),
+            value.as_array().is_some_and(|options| {
+                (1..=64).contains(&options.len())
+                    && options.iter().all(|option| {
+                        option["value"].as_str().is_some_and(|v| !v.is_empty())
+                            && option["label"].is_string()
+                    })
+            }),
             "UI_SELECT: invalid options",
         ),
         field::ON_SELECT => ensure(handle(value), "UI_SELECT: invalid handle"),
@@ -533,9 +521,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         ),
         field::ON_VIDEO_EVENT => ensure(handle(value), "UI_VIDEO: invalid handle"),
         field::VIDEO_SOURCES => ensure(
-            value.as_str().is_some_and(|s| {
-                s.len() <= limits::SOURCE_BYTES * 8 && crate::scene::video::variants(s).is_some()
-            }),
+            crate::scene::video::variants(value).is_some(),
             "UI_VIDEO: invalid sources",
         ),
         field::VIDEO_SRC => ensure(
@@ -561,12 +547,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             matches!(value.as_str(), Some("cover" | "contain" | "fill")),
             "UI_IMAGE: invalid fit",
         ),
-        field::IMAGE_POSITION => ensure(
-            value
-                .as_str()
-                .is_some_and(|text| image_position(text).is_some()),
-            "UI_IMAGE: invalid position",
-        ),
+        field::IMAGE_POSITION => ensure(image_position(value).is_some(), "UI_IMAGE: invalid position"),
         field::ON_REACH_START | field::ON_REACH_END => {
             ensure(handle(value), "UI_SCROLL: invalid endpoint handle")
         }
@@ -624,12 +605,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                 8
             },
         ),
-        field::DRAG => ensure(
-            value
-                .as_str()
-                .is_some_and(|source| source.len() <= 1024 && drag(source)),
-            "UI_PROP: invalid drag",
-        ),
+        field::DRAG => ensure(drag(value), "UI_PROP: invalid drag"),
         // 1 takes close requests (Escape, back); 2 is a manual popover, which does not.
         field::TOP_LAYER => ensure(
             matches!(value.as_u64(), Some(1 | 2)),
@@ -655,7 +631,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                     || value.as_str() == Some(crate::scene::anchor::ANCHOR_CENTER),
                 "UI_STYLE: invalid inset",
             ),
-            "state-style" => focus_style(value).map(drop),
+            "state-styles" => state_styles(tag, value).map(drop),
             "part-style" => part_style(value).map(drop),
             // Where an unbound control starts: checked (0 or 1), a number, or an option's value.
             "default-value" => ensure(
@@ -780,13 +756,6 @@ fn number(id: usize, value: &Value) -> Result<(), String> {
 /// `{properties, durationMs, delayMs, easing}` with schema-bounded times.
 fn transition(value: &Value) -> Result<(), String> {
     let invalid = || "UI_TRANSITION: invalid transition".to_string();
-    let value: Value = serde_json::from_str(
-        value
-            .as_str()
-            .filter(|s| s.len() <= 512)
-            .ok_or_else(invalid)?,
-    )
-    .map_err(|_| invalid())?;
     let object = value.as_object().ok_or_else(invalid)?;
     let allowed = super::options("transition-property").unwrap_or_default();
     let time = |key: &str, minimum: f64| {
@@ -833,11 +802,6 @@ fn transition(value: &Value) -> Result<(), String> {
 }
 
 fn list_anchor(value: &Value) -> Result<(), String> {
-    let text = value
-        .as_str()
-        .filter(|s| s.len() <= 256)
-        .ok_or("UI_LIST: invalid anchor")?;
-    let value: Value = serde_json::from_str(text).map_err(|_| "UI_LIST: invalid anchor")?;
     if value != "end" {
         let object = value.as_object().ok_or("UI_LIST: invalid anchor")?;
         if object
@@ -860,10 +824,10 @@ fn list_anchor(value: &Value) -> Result<(), String> {
 }
 
 /// `{axis: "x"|"y", points: [px | "n%"], index}` with 1..dragSnapPoints points.
-fn drag(source: &str) -> bool {
-    let Ok(value) = serde_json::from_str::<Value>(source) else {
+fn drag(value: &Value) -> bool {
+    if !value.is_object() {
         return false;
-    };
+    }
     let points = value["points"].as_array();
     matches!(value["axis"].as_str(), Some("x" | "y"))
         && points.is_some_and(|points| {

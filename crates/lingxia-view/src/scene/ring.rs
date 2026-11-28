@@ -46,15 +46,12 @@ pub(crate) struct RingBox {
 
 impl Ring {
     /// `none` is no ring.
-    pub fn parse(source: &str) -> Result<Option<Self>, String> {
-        if source == "none" {
+    pub fn parse(source: &serde_json::Value) -> Result<Option<Self>, String> {
+        if source.as_str() == Some("none") {
             return Ok(None);
         }
         let invalid = || "UI_SHADOW: invalid ring".to_string();
-        if source.len() > 1024 {
-            return Err(invalid());
-        }
-        let ring: Self = serde_json::from_str(source).map_err(|_| invalid())?;
+        let ring: Self = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
         let size = |v: f32| v.is_finite() && (0.0..=1024.0).contains(&v);
         let color = |c: &str| c == "currentColor" || crate::theme::parse(c).is_ok();
         let outer_ok = ring.outer.as_ref().is_none_or(|o| {
@@ -174,7 +171,7 @@ mod tests {
 
     #[test]
     fn an_offset_ring_leaves_a_gap_unless_a_role_fills_it() {
-        let ring = Ring::parse(r#"{"outer":{"width":2,"offset":3,"color":"accent"}}"#)
+        let ring = Ring::parse(&crate::test_value(r#"{"outer":{"width":2,"offset":3,"color":"accent"}}"#))
             .unwrap()
             .unwrap();
         let mut commands = Vec::new();
@@ -195,7 +192,7 @@ mod tests {
         assert_eq!(*widths, [2.0; 4]);
         assert_eq!(*radius, 13.0);
         let filled = Ring::parse(
-            r#"{"outer":{"width":2,"offset":3,"color":"accent","offsetColor":"surface"}}"#,
+            &crate::test_value(r#"{"outer":{"width":2,"offset":3,"color":"accent","offsetColor":"surface"}}"#),
         )
         .unwrap()
         .unwrap();
@@ -209,7 +206,7 @@ mod tests {
 
     #[test]
     fn an_inset_ring_strokes_inside_the_border_and_a_sharp_box_stays_sharp() {
-        let ring = Ring::parse(r#"{"inner":{"width":2,"color":"line"}}"#)
+        let ring = Ring::parse(&crate::test_value(r#"{"inner":{"width":2,"color":"line"}}"#))
             .unwrap()
             .unwrap();
         let mut commands = Vec::new();
@@ -234,16 +231,16 @@ mod tests {
             r#"{"outer":{"width":2,"offset":2000}}"#,
             r#"{"inner":{"width":2,"color":"nope-role"}}"#,
         ] {
-            assert!(Ring::parse(source).is_err(), "{source}");
+            assert!(Ring::parse(&crate::test_value(source)).is_err(), "{source}");
         }
-        assert_eq!(Ring::parse("none").unwrap(), None);
+        assert_eq!(Ring::parse(&serde_json::json!("none")).unwrap(), None);
     }
 
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
         assert!(
             Ring::parse(
-                r#"{"outer":{"width":2,"later":1},"inner":{"width":1,"later":1},"later":1}"#
+                &crate::test_value(r#"{"outer":{"width":2,"later":1},"inner":{"width":1,"later":1},"later":1}"#)
             )
             .is_ok_and(|ring| ring.is_some())
         );

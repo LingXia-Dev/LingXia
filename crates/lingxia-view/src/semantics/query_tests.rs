@@ -74,7 +74,7 @@ fn locators_match_test_ids_roles_names_and_tags_in_reading_order() {
         (Some("button"), Some("button"), Some("Pay now"))
     );
     assert!(pay["rect"]["width"].as_f64().unwrap() > 0.0 && pay["inViewport"] == true);
-    assert_eq!(pay["rect"]["viewport_width"], 300.0);
+    assert_eq!(pay["rect"]["viewportWidth"], 300.0);
     let buttons = i
         .automation_query("button, [role=\"button\"]", None, true, None)
         .unwrap();
@@ -84,7 +84,7 @@ fn locators_match_test_ids_roles_names_and_tags_in_reading_order() {
     let amount = one("input, textarea, [role=\"textbox\"]");
     assert_eq!(
         (
-            amount["aria_label"].as_str(),
+            amount["ariaLabel"].as_str(),
             amount["value"].as_str(),
             amount["editable"].as_bool()
         ),
@@ -1230,7 +1230,7 @@ fn automation_reads_no_break_spaces_as_written() {
     let go = i
         .automation_query("[data-testid=\"go\"]", None, false, None)
         .unwrap();
-    assert_eq!(go["aria_label"], "Wait 14\u{a0}days");
+    assert_eq!(go["ariaLabel"], "Wait 14\u{a0}days");
 }
 
 #[test]

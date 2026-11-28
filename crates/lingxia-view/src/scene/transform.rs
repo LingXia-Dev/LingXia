@@ -36,12 +36,8 @@ fn pair<T: Copy>(value: &Value, item: impl Fn(&Value) -> Option<T>) -> Option<[T
 }
 
 impl StaticTransform {
-    pub fn parse(source: &str) -> Result<Self, String> {
+    pub fn parse(value: &Value) -> Result<Self, String> {
         let invalid = || "UI_TRANSFORM: invalid transform".to_string();
-        if source.len() > 512 {
-            return Err(invalid());
-        }
-        let value: Value = serde_json::from_str(source).map_err(|_| invalid())?;
         let object = value.as_object().ok_or_else(invalid)?;
         let mut transform = Self {
             scale: [1.0; 2],
@@ -113,7 +109,7 @@ mod tests {
     #[test]
     fn parses_bounded_parts_and_rejects_the_rest() {
         let t = StaticTransform::parse(
-            r#"{"translate":[4,"-50%"],"rotate":90,"scale":[-1,1],"origin":[0,0]}"#,
+            &crate::test_value(r#"{"translate":[4,"-50%"],"rotate":90,"scale":[-1,1],"origin":[0,0]}"#),
         )
         .unwrap();
         assert_eq!(t.translation([10.0, 20.0]), [4.0, -10.0]);
@@ -123,12 +119,12 @@ mod tests {
         assert!((p.x - 10.0).abs() < 1e-9 && p.y.abs() < 1e-9, "{p:?}");
         assert!(t.paints() && !t.collapsed());
         assert!(
-            StaticTransform::parse(r#"{"scale":[0,1]}"#)
+            StaticTransform::parse(&crate::test_value(r#"{"scale":[0,1]}"#))
                 .unwrap()
                 .collapsed()
         );
         assert!(
-            !StaticTransform::parse(r#"{"translate":[1,2],"rotate":360}"#)
+            !StaticTransform::parse(&crate::test_value(r#"{"translate":[1,2],"rotate":360}"#))
                 .unwrap()
                 .paints()
         );
@@ -140,7 +136,7 @@ mod tests {
             r#"{"scale":[1,1e4]}"#,
             r#"[]"#,
         ] {
-            assert!(StaticTransform::parse(source).is_err(), "{source}");
+            assert!(StaticTransform::parse(&crate::test_value(source)).is_err(), "{source}");
         }
     }
 

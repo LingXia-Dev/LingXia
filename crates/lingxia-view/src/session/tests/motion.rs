@@ -15,7 +15,7 @@ fn transition_records_are_bounded_on_decode() {
                 "",
                 1,
                 field::TRANSITION,
-                value.to_string()
+                value
             ])
             .as_array()
             .unwrap(),

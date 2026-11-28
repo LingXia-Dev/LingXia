@@ -52,6 +52,7 @@ pub enum PickerKind {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ImeConfig {
     pub keyboard: Keyboard,
     /// Masked entry; also implied by password autocomplete tokens.

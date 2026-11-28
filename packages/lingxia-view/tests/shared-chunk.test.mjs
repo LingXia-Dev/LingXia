@@ -261,7 +261,7 @@ import vm from 'node:vm';
 import { maxField } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
 const [dist, page, language] = process.argv.slice(1);
 const context = vm.createContext({
-  __lingxiaViewHost: { uiAbi: 1, maxField, features: ['candidate-transactions', 'bounded-jobs', 'view-chunks'] },
+  __lingxiaViewHost: { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'view-chunks'] },
   console, setTimeout, clearTimeout, queueMicrotask,
 });
 const source = readFileSync(join(dist, page), 'utf8');

@@ -1,4 +1,5 @@
 use crate::scene::test_prelude::*;
+use crate::protocol::field;
 
 #[test]
 fn zero_opacity_contains_input_decorations_without_removing_semantics() {
@@ -1109,9 +1110,9 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             &[
                 (1, json!(100)),
                 (41, json!("Series")),
-                (51, json!("[10,20]")),
+                (51, json!([10,20])),
                 (52, json!("line")),
-                (53, json!("[\"#123456\"]")),
+                (53, json!(["#123456"])),
                 (56, json!(17)),
                 (57, json!(-1)),
             ],
@@ -1121,11 +1122,13 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
     let first = renderer.layout(&records, 240, 400, 1.0).unwrap();
     let mut changed = records.clone();
     for record in &mut changed {
-        for (id, value) in &mut record.fields {
-            if matches!(*id, 8 | 17 | 18 | 26 | 27 | 40 | 46 | 56) {
-                *value = json!(value.as_u64().unwrap() + 100);
-            }
-        }
+        let handlers: Vec<_> = record
+            .fields
+            .iter()
+            .filter(|(id, _)| matches!(*id, 8 | 17 | 18 | 26 | 27 | 40 | 46 | 56))
+            .map(|(id, value)| (*id, json!(value.as_u64().unwrap() + 100)))
+            .collect();
+        record.fields.merge(&handlers);
     }
     let rebound = first
         .retained
@@ -1147,7 +1150,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
         (2, 39, json!(1)),
         (3, 42, json!(6)),
         (5, 9, json!(0)),
-        (6, 51, json!("[20,10]")),
+        (6, 51, json!([20,10])),
         (6, 57, json!(1)),
         (0, 58, json!(0.5)),
         (0, 59, json!(8)),
@@ -1156,15 +1159,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
         (0, 62, json!(8)),
     ] {
         let mut different = changed.clone();
-        if let Some((_, old)) = different[index]
-            .fields
-            .iter_mut()
-            .find(|(id, _)| *id == field)
-        {
-            *old = value;
-        } else {
-            different[index].fields.push((field, value));
-        }
+        different[index].fields.set(field, value);
         assert!(first.retained.rebind(&records, &different).is_none());
     }
 }
@@ -1202,7 +1197,7 @@ fn shared_fields_paint_like_deep_copies_and_rebind_without_comparing() {
     );
     // A shared record edited by a later frame no longer takes the fast path.
     let mut edited = records.to_vec();
-    edited[3].fields.push((5, json!("#00ff00")));
+    edited[3].fields.set(field::COLOR, json!("#00ff00"));
     assert!(shared.retained.rebind(&records, &edited).is_none());
     assert_eq!(records[3].fields.len(), 4);
 }

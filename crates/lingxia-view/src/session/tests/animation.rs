@@ -562,7 +562,7 @@ fn view_wire_requires_matching_definition_and_presentation_aware_rendering() {
     assert_eq!(page.generation().get(), 0);
     page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
         .unwrap();
-    let definition = crate::animation::decode_definition(&payload).unwrap();
+    let definition = crate::animation::decode_definition(&crate::test_value(&payload)).unwrap();
     let mut wrong = definition.clone();
     wrong.name = "different".into();
     assert!(

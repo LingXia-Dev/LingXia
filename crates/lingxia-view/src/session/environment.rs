@@ -323,34 +323,23 @@ impl ViewSession {
         &self,
         records: &mut [crate::protocol::Record],
     ) -> Result<(), String> {
+        use crate::protocol::state;
         if let Some(identity) = &self.focused_control {
-            crate::interaction::input_state::apply_state_style(
-                records,
-                identity,
-                crate::protocol::field::FOCUS_STYLE,
-            )?;
+            crate::interaction::input_state::apply_state_style(records, identity, state::FOCUS)?;
             if self.renderer.focus_visible {
                 crate::interaction::input_state::apply_state_style(
                     records,
                     identity,
-                    crate::protocol::field::FOCUS_VISIBLE_STYLE,
+                    state::FOCUS_VISIBLE,
                 )?;
             }
             crate::interaction::input_state::apply_focus_within(records, identity)?;
         }
         if let Some(identity) = &self.hovered {
-            crate::interaction::input_state::apply_state_style(
-                records,
-                identity,
-                crate::protocol::field::HOVER_STYLE,
-            )?;
+            crate::interaction::input_state::apply_state_style(records, identity, state::HOVER)?;
         }
         if let Some(identity) = &self.pressed {
-            crate::interaction::input_state::apply_state_style(
-                records,
-                identity,
-                crate::protocol::field::PRESSED_STYLE,
-            )?;
+            crate::interaction::input_state::apply_state_style(records, identity, state::PRESSED)?;
             crate::interaction::input_state::apply_group_pressed(records, identity)?;
         }
         Ok(())

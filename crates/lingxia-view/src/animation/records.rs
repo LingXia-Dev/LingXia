@@ -39,7 +39,7 @@ impl Inventory {
         if self.0.is_empty()
             && !records
                 .iter()
-                .any(|record| record.string(field::ANIMATION).is_some())
+                .any(|record| record.has(field::ANIMATION))
         {
             return Ok(Self::default());
         }
@@ -62,7 +62,7 @@ impl Inventory {
             owners.push(path);
             if record.tag == tag::LIST {
                 let keys = record
-                    .string(field::LIST_ITEM_KEYS)
+                    .get(field::LIST_ITEM_KEYS)
                     .map(crate::layout::list::decode_item_keys)
                     .transpose()?
                     .map(|keys| {
@@ -100,7 +100,7 @@ impl Inventory {
             }
         }
         for (index, record) in records.iter().enumerate() {
-            let Some(source) = record.string(field::ANIMATION) else {
+            let Some(source) = record.get(field::ANIMATION) else {
                 continue;
             };
             for owner in &owners[index] {
@@ -145,20 +145,20 @@ mod tests {
         ))
         .unwrap();
         let mut records = vec![
-            record(6, None, "", vec![(102, serde_json::json!("[\"outer\"]"))]),
+            record(6, None, "", vec![(crate::protocol::field::LIST_ITEM_KEYS, serde_json::json!(["outer"]))]),
             record(0, Some(0), "key:\"outer\"", vec![]),
             record(
                 6,
                 Some(1),
                 "",
-                vec![(102, serde_json::json!("[\"inner\"]"))],
+                vec![(crate::protocol::field::LIST_ITEM_KEYS, serde_json::json!(["inner"]))],
             ),
             record(0, Some(2), "key:\"inner\"", vec![]),
             record(
                 0,
                 Some(3),
                 "chart",
-                vec![(101, serde_json::json!(fixture["chart-in"].to_string()))],
+                vec![(crate::protocol::field::ANIMATION, fixture["chart-in"].clone())],
             ),
         ];
         let original = Inventory::default().reconcile(&records).unwrap();
@@ -187,7 +187,8 @@ mod tests {
                 .count(),
             0
         );
-        records[2].fields[0].1 = serde_json::json!("[]");
+        let id = records[2].fields[0].0;
+        records[2].fields.set(id, serde_json::json!([]));
         assert_eq!(
             original
                 .reconcile(&records[..3])
@@ -196,7 +197,8 @@ mod tests {
                 .count(),
             0
         );
-        records[0].fields[0].1 = serde_json::json!("[]");
+        let id = records[0].fields[0].0;
+        records[0].fields.set(id, serde_json::json!([]));
         assert_eq!(
             original
                 .reconcile(&records[..1])
@@ -205,7 +207,7 @@ mod tests {
                 .count(),
             0
         );
-        records[0].fields.clear();
+        records[0].fields = Default::default();
         assert!(original.reconcile(&records[..1]).is_err());
         assert_eq!(
             original.definitions().count(),

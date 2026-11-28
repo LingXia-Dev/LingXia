@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { scales } from '../src/generated/contract.js';
+import { field } from '../src/generated/wire.js';
 import {readFile} from 'node:fs/promises';
 import {compile} from 'tailwindcss';
 import postcss from 'postcss';
@@ -56,16 +57,16 @@ test('invalid effects report diagnostics and animate-none clears an animation', 
   assert.match(invalid[0].error.message,/unsupported animated property width/);
   configureClasses(await compileUtilities(new Set(['animate-enter','animate-none']),theme));
   const records = describe(()=>h('view',{className:'animate-enter'}));
-  assert.equal(records[6],101);
-  assert.equal(JSON.parse(records[7]).name,'enter');
+  assert.equal(records[6],field.animation);
+  assert.equal(records[7].name,'enter');
   assert.equal(describe(()=>h('view',{className:'animate-none'}))[5],0);
   assert.equal(describe(()=>h('view',{className:'animate-enter',style:{animation:null}}))[5],0);
 });
 
 test('animation wire preserves exact payload and bounds serialization before transport', () => {
   const encoded = describe(()=>h('view',{style:{animation:fixture.blink}}));
-  assert.equal(encoded[6],101);
-  assert.deepEqual(JSON.parse(encoded[7]),fixture.blink);
+  assert.equal(encoded[6],field.animation);
+  assert.deepEqual(encoded[7],fixture.blink);
   for (const value of [false,[],42,'blink', {value:NaN},{value:Infinity},{value:undefined},{value:()=>{}},{value:'x'.repeat(32768)}]) {
     assert.throws(()=>describe(()=>h('view',{style:{animation:value}})),/UI_ANIMATION/);
   }
@@ -197,8 +198,8 @@ test('transition utilities lower to one bounded transition of painted properties
   assert.throws(() => resolveClasses('transition-[padding]'), /animates layout; nearest supported: transition-size/);
   assert.throws(() => resolveClasses('duration-[12s]'), /over 10000ms/);
   const records = describe(() => h('view', { className: 'transition-opacity duration-200' }));
-  assert.equal(records[6], 171);
-  assert.deepEqual(JSON.parse(records[7]), { properties: ['opacity'], durationMs: 200, delayMs: 0, easing: [0.4, 0, 0.2, 1] });
+  assert.equal(records[6], field.transition);
+  assert.deepEqual(records[7], { properties: ['opacity'], durationMs: 200, delayMs: 0, easing: [0.4, 0, 0.2, 1] });
 });
 
 test('duration and easing names are pack steps the host resolves; a pack\'s spring replaces the built-in one', async () => {

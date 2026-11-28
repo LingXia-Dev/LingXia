@@ -67,13 +67,10 @@ pub(crate) fn cap_popovers(records: &mut [Record], caps: &std::collections::Hash
         }
         record
             .fields
-            .retain(|(id, _)| !matches!(*id, field::MAX_HEIGHT | field::SCROLL_AXIS));
+            .set(field::MAX_HEIGHT, serde_json::Value::from(f64::from(*cap)));
         record
             .fields
-            .push((field::MAX_HEIGHT, serde_json::Value::from(f64::from(*cap))));
-        record
-            .fields
-            .push((field::SCROLL_AXIS, serde_json::Value::from(CAPPED)));
+            .set(field::SCROLL_AXIS, serde_json::Value::from(CAPPED));
     }
 }
 

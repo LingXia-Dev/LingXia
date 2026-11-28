@@ -81,8 +81,8 @@ export function vector(props, fit) {
     if (path.strokeWidth !== undefined && (typeof path.strokeWidth !== 'number' || !Number.isFinite(path.strokeWidth) || path.strokeWidth < 0 || path.strokeWidth > 1024))
       throw Error(`UI_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show(path.strokeWidth)}`);
   }
-  const source = JSON.stringify({ viewBox: box, paths: props.paths, ...(Object.keys(gradients).length ? { gradients } : {}), ...(fit === undefined ? {} : { fit }) });
-  if (source.length > limits.vectorSourceBytes) throw Error('UI_VECTOR: source too large');
+  const source = { viewBox: box, paths: props.paths, ...(Object.keys(gradients).length ? { gradients } : {}), ...(fit === undefined ? {} : { fit }) };
+  if (JSON.stringify(source).length > limits.vectorSourceBytes) throw Error('UI_VECTOR: source too large');
   return source;
 }
 

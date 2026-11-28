@@ -123,6 +123,7 @@ pub struct TextField {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SemanticNode {
     pub id: u32,
     pub index: usize,
@@ -192,6 +193,7 @@ pub struct SemanticNode {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ScrollPosition {
     pub offset: f32,
     pub max_offset: f32,

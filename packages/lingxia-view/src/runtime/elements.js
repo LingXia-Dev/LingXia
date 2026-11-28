@@ -33,6 +33,7 @@ const videoEvents = [['loadedmetadata', 'onLoadedMetadata'], ['play', 'onPlay'],
 const common = new Set(commonProps);
 const semanticStates = { pressed: 'statePressed', selected: 'stateSelected', expanded: 'stateExpanded', busy: 'stateBusy', invalid: 'stateInvalid', required: 'stateRequired', checked: 'stateChecked' };
 const accepts = (field, tag) => admission.fields[field].includes(kindOf(tag).wire);
+const acceptsState = (name, tag) => admission.states[name].includes(kindOf(tag).wire);
 // An older host would refuse a field it lacks; an accessibility-only (ignorable) one is left out instead.
 const ignorable = new Set(ignorableFields);
 const warned = new Set();
@@ -333,42 +334,42 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     props.tabIndex === -1 ||
     props.drag !== undefined ||
     (props.onPointer !== undefined && props['aria-valuenow'] !== undefined);
-  state('focus', 'focusStyle', accepts('focusStyle', tag), 'an editor or <select>');
-  state('focusVisible', 'focusVisibleStyle', accepts('focusVisibleStyle', tag) && takesFocus, 'an element that takes focus');
+  state('focus', 'focus', acceptsState('focus', tag), 'an editor or <select>');
+  state('focusVisible', 'focusVisible', acceptsState('focusVisible', tag) && takesFocus, 'an element that takes focus');
   if (!disabled) {
-    state('active', 'pressedStyle', accepts('pressedStyle', tag), 'a control');
-    state('hover', 'hoverStyle', true);
+    state('active', 'pressed', acceptsState('pressed', tag), 'a control');
+    state('hover', 'hover', true);
   }
   // Presence: the paint an element enters from and leaves toward, with its own transition.
-  state('starting', 'startingStyle', true);
-  state('exit', 'exitStyle', true);
+  state('starting', 'starting', true);
+  state('exit', 'exit', true);
   // A dialog's backdrop takes its presence from the dialog's `backdrop:` classes and defaults.
   const presence = props[presenceStyle];
-  if (presence) for (const [name, wire] of [['starting', 'startingStyle'], ['exit', 'exitStyle']]) {
+  if (presence) for (const name of ['starting', 'exit']) {
     if (!presence[name] || !Object.keys(presence[name]).length) continue;
     paintOnly(`backdrop:${name}`, tag, presence[name]);
-    states[wire] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }).fields;
+    states[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }).fields;
   }
-  state('focusWithin', 'focusWithinStyle', true);
-  state('groupActive', 'groupPressedStyle', true);
+  state('focusWithin', 'focusWithin', true);
+  state('groupActive', 'groupPressed', true);
   // The side of its anchor an anchored popover ended on, after any flip, for it and its subtree.
   for (const side of ['Top', 'Bottom', 'Start', 'End']) {
     const delta = classes?.[`side${side}`];
     if (!delta || !Object.keys(delta).length) continue;
     paintOnly(`side-${side.toLowerCase()}`, tag, delta);
-    states[`side${side}Style`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
+    states[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
   }
   // The core paints `checked:` while the control reads checked, bound or not, and `has-checked:`
   // while a descendant does; each lays over the base before any interaction state.
   const checked = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
   if (checked && Object.keys(checked).length) {
-    if (!accepts('checkedStyle', tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
+    if (!acceptsState('checked', tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
     paintOnly('checked', tag, checked);
-    states.checkedStyle = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }).fields;
+    states.checked = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }).fields;
   }
   if (classes?.hasChecked && Object.keys(classes.hasChecked).length) {
     paintOnly('has-checked', tag, classes.hasChecked);
-    states.hasCheckedStyle = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }).fields;
+    states.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }).fields;
   }
   if (classes?.backdrop && !props[backdropOwner]) throw Error(`UI_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
   // `has-disabled:` depends on descendants, known once the children resolve.
@@ -548,7 +549,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     wire('bleed', mode);
   }
   // Authored data-* props reach automation (getAttribute, [data-x] selectors), never semantics.
-  if (data) wire('dataAttributes', JSON.stringify(data));
+  if (data) wire('dataAttributes', data);
   if (props.dir !== undefined) wire('direction', props.dir);
   semantics(tag, props, wire);
   if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
@@ -837,7 +838,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (!unbound) wire('inputValue', chosen ? chosen.value : '');
       else if (props.defaultValue !== undefined) wire('defaultValue', props.defaultValue);
       if (props.placeholder !== undefined) wire('placeholder', props.placeholder);
-      wire('selectOptions', JSON.stringify(options));
+      wire('selectOptions', options);
       // The core sends an unbound select only a new choice; without onChange it still needs the handler.
       if ((props.onChange || unbound) && !disabled) {
         const { onChange } = props;
@@ -861,7 +862,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       const source = props.src ?? props.sources;
       if (source === undefined && name === undefined) throw Error(`UI_PROP: ${authoringRules.exclusive.videoSource.missing}`);
       if (props.src !== undefined) wire('videoSrc', props.src);
-      if (props.sources !== undefined) wire('videoSources', JSON.stringify(props.sources.map(({ src, label }) => ({ src, label }))));
+      if (props.sources !== undefined) wire('videoSources', props.sources.map(({ src, label }) => ({ src, label })));
       // A named player is the page's; a bare <video> owns one keyed by its place in the tree.
       wire('videoPlayer', name === undefined ? `el:${identity}` : `name:${name}`);
       if (name !== undefined && parent.inDialog) shownInDialog(name);
@@ -899,12 +900,12 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     }
     case 'plot': {
       check.plot(props);
-      wire('plotValues', JSON.stringify(props.values)); wire('plotKind', props.kind);
-      wire('plotColors', JSON.stringify(props.colors ?? defaultSeries)); wire('accessibilityLabel', props.accessibilityLabel);
+      wire('plotValues', props.values); wire('plotKind', props.kind);
+      wire('plotColors', props.colors ?? defaultSeries); wire('accessibilityLabel', props.accessibilityLabel);
       for (const name of ['smooth', 'area']) if (props[name] !== undefined) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);
       for (const [key, name] of [['plotDomainMin', 'domainMin'], ['plotDomainMax', 'domainMax'], ['plotMarkerEmphasisScale', 'markerEmphasisScale'], ['plotSelectedIndex', 'selectedIndex']])
         if (props[name] !== undefined) wire(key, props[name]);
-      if (props.pieLayout !== undefined) wire('plotPieLayout', JSON.stringify(props.pieLayout));
+      if (props.pieLayout !== undefined) wire('plotPieLayout', props.pieLayout);
       if (props.onSelect) { const { onSelect, values } = props; on('onPlotSelect', index => {
         if (Number.isInteger(index) && index >= -1 && index < values.length) onSelect(index);
       }, 'number'); }
@@ -1209,7 +1210,7 @@ function dragElement(tag, props, wire, on, release, key) {
   } else if (snapIndex !== undefined) index = snapIndex;
   if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error('UI_PROP: the bound snap index is out of range');
   const sent = cell === undefined && snapIndex !== undefined ? controlledSnap(key, index) : index;
-  wire('drag', JSON.stringify({ axis, points, index: sent, ...(release ? { release } : {}) }));
+  wire('drag', { axis, points, index: sent, ...(release ? { release } : {}) });
   const close = props[dragClose];
   on('onDragEvent', payload => {
     const event = JSON.parse(payload);

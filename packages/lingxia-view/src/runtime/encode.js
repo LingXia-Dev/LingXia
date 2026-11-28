@@ -1,4 +1,4 @@
-import { tags, field, ignorableFields, maxField } from '../generated/wire.js';
+import { tags, field, state as stateIds, ignorableFields, maxField } from '../generated/wire.js';
 import { limits, elements, commonProps, style as styleTable } from '../generated/contract.js';
 import { utf8Bytes } from './data.js';
 import { now, spent } from './profile.js';
@@ -9,8 +9,6 @@ import { keyPayload } from './keys.js';
 import { resolveNode, handlesIssued, liftedFrom } from './elements.js';
 import { finishTopLayerRow } from './toplayer.js';
 
-const structured = new Set(['backgroundGradient', 'boxShadow', 'ring', 'animation']);
-const encodeValue = (key, value) => structured.has(key) && value !== 'none' ? JSON.stringify(value) : value;
 // A host older than a field would refuse the frame: an ignorable (accessibility-only) field is left
 // out, and any other fails this render with UI_COMPAT, which the host shows as "update the app".
 const ignorable = new Set(ignorableFields);
@@ -23,6 +21,7 @@ function authoredName(key) {
   }
   if (authored.has(key)) return authored.get(key);
   if (Object.prototype.hasOwnProperty.call(styleTable, key)) return `style ${key}`;
+  if (key === 'stateStyles') return 'state classes';
   return key.endsWith('Style') ? `${key.slice(0, -5)}: classes` : key;
 }
 function unknownToHost(key, host) {
@@ -136,17 +135,19 @@ export function encodeTree(tree, windows) {
         if (animationBytes > limits.animationBytes) throw Error('UI_ANIMATION: page payload budget exceeded');
       }
       if (older(key)) continue;
-      output.push(field[key], encodeValue(key, value));
+      output.push(field[key], value);
     }
+    const stateEntries = [];
     for (const key in states) {
       const style = states[key], pairs = [];
-      for (const name in style) if (!older(name)) pairs.push(field[name], encodeValue(name, style[name]));
-      if (pairs.length) put(key, JSON.stringify(pairs));
+      for (const name in style) if (!older(name)) pairs.push(field[name], style[name]);
+      if (pairs.length) stateEntries.push(stateIds[key], pairs);
     }
+    if (stateEntries.length) put('stateStyles', stateEntries);
     for (let i = 0; i < wire.length; i++) {
       const key = wire[i][0], value = wire[i][1];
       if (key === 'dataAttributes') {
-        dataBytes += utf8Bytes(value, limits.dataAttributeBytes);
+        dataBytes += utf8Bytes(JSON.stringify(value), limits.dataAttributeBytes);
         if (dataBytes > limits.dataAttributeBytes) throw Error('UI_PROP: data-* page budget exceeded');
       }
       put(key, value);
@@ -193,12 +194,12 @@ export function encodeTree(tree, windows) {
       node.list.window = { ...window };
       put('listId', identity); put('listCount', props.count); put('listLeading', window.leading); put('listTrailing', window.trailing);
       if (props.itemKeys !== undefined) {
-        const { payload, bytes } = keyPayload(props.itemKeys);
+        const { bytes } = keyPayload(props.itemKeys);
         itemKeyBytes += bytes;
         if (itemKeyBytes > limits.itemKeyBytes) throw Error('UI_LIST: itemKeys page budget exceeded');
-        put('listItemKeys', payload);
+        put('listItemKeys', props.itemKeys);
       }
-      if (props.anchor !== undefined) put('listAnchor', JSON.stringify(props.anchor));
+      if (props.anchor !== undefined) put('listAnchor', props.anchor);
       candidate.lists.set(identity, node.list);
     }
     output[start - 1] = (output.length - start) / 2;

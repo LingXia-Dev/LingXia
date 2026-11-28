@@ -584,11 +584,11 @@ impl ViewSession {
                 inputs.decorate(&mut display, &mut self.renderer)?;
                 let changed_style = old_focus.as_deref() != inputs.focused()
                     && self.input_records.as_ref().is_some_and(|records| {
-                        records.iter().any(|r| {
-                            r.string(field::FOCUS_STYLE).is_some()
-                                || r.string(field::FOCUS_VISIBLE_STYLE).is_some()
-                                || r.string(field::FOCUS_WITHIN_STYLE).is_some()
-                        })
+                        use crate::protocol::state;
+                        const MASK: u32 = (1 << state::FOCUS)
+                            | (1 << state::FOCUS_VISIBLE)
+                            | (1 << state::FOCUS_WITHIN);
+                        records.iter().any(|r| r.has_any_state(MASK))
                     });
                 if !changed_style {
                     let input_dirty = inputs.needs_layout(&display);
@@ -869,13 +869,13 @@ impl ViewSession {
                 if self.adopt_editor_parts(&display) {
                     continue;
                 }
-                if old_focus.as_deref() != inputs.focused()
-                    && records.iter().any(|r| {
-                        r.string(field::FOCUS_STYLE).is_some()
-                            || r.string(field::FOCUS_VISIBLE_STYLE).is_some()
-                            || r.string(field::FOCUS_WITHIN_STYLE).is_some()
-                    })
-                {
+                if old_focus.as_deref() != inputs.focused() && {
+                    use crate::protocol::state;
+                    const MASK: u32 = (1 << state::FOCUS)
+                        | (1 << state::FOCUS_VISIBLE)
+                        | (1 << state::FOCUS_WITHIN);
+                    records.iter().any(|r| r.has_any_state(MASK))
+                } {
                     continue;
                 }
                 if let Some(windows) = crate::layout::list_layout::reconcile(
@@ -1265,9 +1265,7 @@ pub(super) fn strip_record_animations(records: &mut [crate::protocol::Record]) {
     let stripped = |id: usize| matches!(id, field::ANIMATION | field::LIST_ITEM_KEYS);
     for record in records {
         // Writing through `fields` copies it; leave records without these fields shared.
-        if record.fields.iter().any(|(id, _)| stripped(*id)) {
-            record.fields.retain(|(id, _)| !stripped(*id));
-        }
+        record.fields.retain(|id| !stripped(id));
     }
 }
 

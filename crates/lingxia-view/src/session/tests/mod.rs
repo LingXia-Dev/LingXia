@@ -1444,8 +1444,8 @@ fn host_undo_redo_updates_bound_values_and_failed_frames_restore_history() {
     let reply: Value =
         serde_json::from_str(&page.input_request(&request.to_string()).unwrap()).unwrap();
     assert_eq!(reply["state"]["text"], "");
-    assert_eq!(reply["state"]["can_redo"], true);
-    assert_eq!(reply["needs_view_render"], true);
+    assert_eq!(reply["state"]["canRedo"], true);
+    assert_eq!(reply["needsViewRender"], true);
     let undone = page.prepare_native(200, 100, 1.0, false, None, Ok).unwrap();
     assert_eq!(undone.nodes[0].text, "");
     request["edits"] = json!([{"op":"redo"}]);
@@ -1485,7 +1485,7 @@ fn a_resent_fill_of_a_controlled_input_with_a_late_echo_never_duplicates() {
     let token = frame.nodes[0].input.as_ref().unwrap().edit_token.unwrap();
     // What a host sends for `fill('Gate N')`, whatever its mirror holds.
     let fill = json!({"op":"edit", "identity":id, "token":token, "submit":false, "edits":[
-        {"op":"finish_composition"}, {"op":"select_all"},
+        {"op":"finishComposition"}, {"op":"selectAll"},
         {"op":"replace", "text":"Gate N", "cursor":1, "composing":false}]})
     .to_string();
     let first: Value = serde_json::from_str(&page.input_request(&fill).unwrap()).unwrap();
@@ -1526,10 +1526,10 @@ fn host_input_messages_preserve_composition_and_reject_stale_connections() {
     assert_eq!(reply["state"]["selection"], json!([3, 3]));
     assert_eq!(reply["state"]["composition"], json!([0, 3]));
     assert_eq!(
-        reply["needs_view_render"], true,
+        reply["needsViewRender"], true,
         "the composed value is input"
     );
-    request["edits"] = json!([{"op":"finish_composition"}]);
+    request["edits"] = json!([{"op":"finishComposition"}]);
     page.input_request(&request.to_string()).unwrap();
     page.prepare_native(200, 100, 1.0, false, None, Ok).unwrap();
     let query = json!({"op":"query","identity":id,"token":token});
@@ -1538,7 +1538,7 @@ fn host_input_messages_preserve_composition_and_reject_stale_connections() {
             ["text"],
         "\u{4f60}\u{1f600}"
     );
-    request["edits"] = json!(vec![json!({"op":"finish_composition"}); 65]);
+    request["edits"] = json!(vec![json!({"op":"finishComposition"}); 65]);
     assert!(
         page.input_request(&request.to_string())
             .unwrap_err()
@@ -2362,7 +2362,7 @@ fn composed_text_reaches_the_page_and_survives_blur_through_input_requests() {
             &mut page,
             edit(serde_json::json!([{"op":"replace","text":word,"cursor":1,"composing":true}])),
         );
-        assert_eq!(reply["needs_view_render"], true, "{word}");
+        assert_eq!(reply["needsViewRender"], true, "{word}");
     }
     let shown = page.prepare_native(300, 200, 1.0, false, None, Ok).unwrap();
     let button = shown.nodes.iter().find(|n| n.tag == "button").unwrap();
@@ -2375,7 +2375,7 @@ fn composed_text_reaches_the_page_and_survives_blur_through_input_requests() {
     ask(
         &mut page,
         edit(
-            serde_json::json!([{"op":"finish_composition"},{"op":"selection","anchor":0,"focus":3},
+            serde_json::json!([{"op":"finishComposition"},{"op":"selection","anchor":0,"focus":3},
         {"op":"replace","text":"hellos","cursor":1,"composing":false}]),
         ),
     );

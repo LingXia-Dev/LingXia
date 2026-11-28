@@ -74,7 +74,7 @@ public enum GpuFrameMenuAction: String, Sendable {
     case cut = "cut"
     case copy = "copy"
     case paste = "paste"
-    case selectAll = "select_all"
+    case selectAll = "selectAll"
     case undo = "undo"
     case redo = "redo"
 }
@@ -103,7 +103,7 @@ public struct GpuFrameImageSource: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case source = "source"
-        case retryKey = "retry_key"
+        case retryKey = "retryKey"
     }
 }
 
@@ -292,40 +292,40 @@ public struct GpuFrameNode: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case identity = "identity"
         case tag = "tag"
-        case testId = "test_id"
+        case testId = "testId"
         case text = "text"
         case bounds = "bounds"
-        case visibleBounds = "visible_bounds"
+        case visibleBounds = "visibleBounds"
         case selectable = "selectable"
-        case textSelection = "text_selection"
-        case selectionRange = "selection_range"
-        case hitRects = "hit_rects"
+        case textSelection = "textSelection"
+        case selectionRange = "selectionRange"
+        case hitRects = "hitRects"
         case clips = "clips"
         case scroll = "scroll"
-        case onClick = "on_click"
+        case onClick = "onClick"
         case checked = "checked"
         case mixed = "mixed"
         case range = "range"
         case plot = "plot"
-        case radioGroup = "radio_group"
-        case scrollParent = "scroll_parent"
-        case accessibilityLabel = "accessibility_label"
-        case accessibilityHidden = "accessibility_hidden"
+        case radioGroup = "radioGroup"
+        case scrollParent = "scrollParent"
+        case accessibilityLabel = "accessibilityLabel"
+        case accessibilityHidden = "accessibilityHidden"
         case role = "role"
-        case headingLevel = "heading_level"
-        case ariaLevel = "aria_level"
-        case ariaCurrent = "aria_current"
-        case liveRegion = "live_region"
+        case headingLevel = "headingLevel"
+        case ariaLevel = "ariaLevel"
+        case ariaCurrent = "ariaCurrent"
+        case liveRegion = "liveRegion"
         case select = "select"
-        case buttonContent = "button_content"
+        case buttonContent = "buttonContent"
         case radii = "radii"
         case radius = "radius"
-        case contentClip = "content_clip"
-        case controlBounds = "control_bounds"
+        case contentClip = "contentClip"
+        case controlBounds = "controlBounds"
         case input = "input"
-        case clipsChildren = "clips_children"
-        case pressedStyle = "pressed_style"
-        case focusStyle = "focus_style"
+        case clipsChildren = "clipsChildren"
+        case pressedStyle = "pressedStyle"
+        case focusStyle = "focusStyle"
         case order = "order"
     }
 }
@@ -361,12 +361,12 @@ public struct GpuFrameScroll: Decodable, Sendable {
         case rtl = "rtl"
         case contain = "contain"
         case axis = "axis"
-        case onReachStart = "on_reach_start"
-        case onReachEnd = "on_reach_end"
+        case onReachStart = "onReachStart"
+        case onReachEnd = "onReachEnd"
         case id = "id"
         case parent = "parent"
         case offset = "offset"
-        case maxOffset = "max_offset"
+        case maxOffset = "maxOffset"
     }
 }
 
@@ -381,7 +381,7 @@ public struct GpuFrameInputGeometry: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case anchor = "anchor"
         case caret = "caret"
-        case contentBounds = "content_bounds"
+        case contentBounds = "contentBounds"
         case selection = "selection"
         case composition = "composition"
     }
@@ -406,7 +406,7 @@ public struct GpuFrameSlider: Decodable, Sendable {
         case value = "value"
         case inset = "inset"
         case enabled = "enabled"
-        case onChange = "on_change"
+        case onChange = "onChange"
         case secondary = "secondary"
         case text = "text"
     }
@@ -425,9 +425,9 @@ public struct GpuFramePlot: Decodable, Sendable {
         case kind = "kind"
         case values = "values"
         case domain = "domain"
-        case pieLayout = "pie_layout"
-        case selectedIndex = "selected_index"
-        case onSelect = "on_select"
+        case pieLayout = "pieLayout"
+        case selectedIndex = "selectedIndex"
+        case onSelect = "onSelect"
     }
 }
 
@@ -455,7 +455,7 @@ public struct GpuFrameSelect: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case options = "options"
         case selected = "selected"
-        case onSelect = "on_select"
+        case onSelect = "onSelect"
     }
 }
 
@@ -506,28 +506,28 @@ public struct GpuFrameInput: Decodable, Sendable {
         case placeholder = "placeholder"
         case secure = "secure"
         case keyboard = "keyboard"
-        case autoFocus = "auto_focus"
-        case submitOnEnter = "submit_on_enter"
+        case autoFocus = "autoFocus"
+        case submitOnEnter = "submitOnEnter"
         case enabled = "enabled"
-        case onInput = "on_input"
-        case onSubmit = "on_submit"
-        case onPaste = "on_paste"
-        case maxLength = "max_length"
-        case autoComplete = "auto_complete"
-        case enterKeyHint = "enter_key_hint"
-        case autoCapitalize = "auto_capitalize"
-        case spellCheck = "spell_check"
+        case onInput = "onInput"
+        case onSubmit = "onSubmit"
+        case onPaste = "onPaste"
+        case maxLength = "maxLength"
+        case autoComplete = "autoComplete"
+        case enterKeyHint = "enterKeyHint"
+        case autoCapitalize = "autoCapitalize"
+        case spellCheck = "spellCheck"
         case min = "min"
         case max = "max"
         case step = "step"
-        case readOnly = "read_only"
+        case readOnly = "readOnly"
         case picker = "picker"
         case edit = "edit"
-        case editToken = "edit_token"
+        case editToken = "editToken"
         case geometry = "geometry"
-        case scrollOffset = "scroll_offset"
+        case scrollOffset = "scrollOffset"
         case ime = "ime"
-        case raiseKeyboard = "raise_keyboard"
+        case raiseKeyboard = "raiseKeyboard"
     }
 }
 
@@ -545,8 +545,8 @@ public struct GpuFrameEdit: Decodable, Sendable {
         case selection = "selection"
         case composition = "composition"
         case focused = "focused"
-        case canUndo = "can_undo"
-        case canRedo = "can_redo"
+        case canUndo = "canUndo"
+        case canRedo = "canRedo"
     }
 }
 
@@ -570,12 +570,12 @@ public struct GpuFrameIme: Decodable, Sendable {
         case multiline = "multiline"
         case capitalize = "capitalize"
         case suggestions = "suggestions"
-        case returnKey = "return_key"
-        case returnInsertsNewline = "return_inserts_newline"
-        case hideOnSubmit = "hide_on_submit"
+        case returnKey = "returnKey"
+        case returnInsertsNewline = "returnInsertsNewline"
+        case hideOnSubmit = "hideOnSubmit"
         case picker = "picker"
-        case autoComplete = "auto_complete"
-        case maxLength = "max_length"
+        case autoComplete = "autoComplete"
+        case maxLength = "maxLength"
     }
 }
 
@@ -625,7 +625,7 @@ public struct GpuFrameSemanticNode: Decodable, Sendable {
         case role = "role"
         case name = "name"
         case text = "text"
-        case testId = "test_id"
+        case testId = "testId"
         case bounds = "bounds"
         case visible = "visible"
         case enabled = "enabled"
@@ -636,16 +636,16 @@ public struct GpuFrameSemanticNode: Decodable, Sendable {
         case mixed = "mixed"
         case scrollable = "scrollable"
         case range = "range"
-        case textField = "text_field"
+        case textField = "textField"
         case parent = "parent"
         case children = "children"
         case position = "position"
         case actions = "actions"
-        case headingLevel = "heading_level"
+        case headingLevel = "headingLevel"
         case level = "level"
         case current = "current"
-        case liveRegion = "live_region"
-        case textSelection = "text_selection"
+        case liveRegion = "liveRegion"
+        case textSelection = "textSelection"
         case pressed = "pressed"
         case selected = "selected"
         case expanded = "expanded"
@@ -698,7 +698,7 @@ public struct GpuFrameScrollPosition: Decodable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case offset = "offset"
-        case maxOffset = "max_offset"
+        case maxOffset = "maxOffset"
         case horizontal = "horizontal"
     }
 }
@@ -803,7 +803,7 @@ public struct GpuFrameInputEdit: Decodable, Sendable {
         case composing = "composing"
         case before = "before"
         case after = "after"
-        case codePoints = "code_points"
+        case codePoints = "codePoints"
     }
 }
 
@@ -889,7 +889,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
         case id = "id"
         case name = "name"
         case role = "role"
-        case ariaLabel = "aria_label"
+        case ariaLabel = "ariaLabel"
         case placeholder = "placeholder"
         case visible = "visible"
         case inViewport = "inViewport"
@@ -902,9 +902,9 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
         case expanded = "expanded"
         case busy = "busy"
         case text = "text"
-        case textTruncated = "text_truncated"
+        case textTruncated = "textTruncated"
         case value = "value"
-        case valueTruncated = "value_truncated"
+        case valueTruncated = "valueTruncated"
         case rect = "rect"
         case visibleRect = "visibleRect"
         case targetRect = "targetRect"
@@ -1291,10 +1291,10 @@ public struct GpuFrameAutomationRect: Decodable, Sendable {
         case height = "height"
         case right = "right"
         case bottom = "bottom"
-        case centerX = "center_x"
-        case centerY = "center_y"
-        case viewportWidth = "viewport_width"
-        case viewportHeight = "viewport_height"
+        case centerX = "centerX"
+        case centerY = "centerY"
+        case viewportWidth = "viewportWidth"
+        case viewportHeight = "viewportHeight"
     }
 }
 
@@ -1373,8 +1373,8 @@ public struct GpuFrameInputReply: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case token = "token"
         case state = "state"
-        case needsViewRender = "needs_view_render"
-        case movedTo = "moved_to"
+        case needsViewRender = "needsViewRender"
+        case movedTo = "movedTo"
         case selection = "selection"
     }
 }
@@ -1393,8 +1393,8 @@ public struct GpuFrameEditorState: Decodable, Sendable {
         case selection = "selection"
         case composition = "composition"
         case focused = "focused"
-        case canUndo = "can_undo"
-        case canRedo = "can_redo"
+        case canUndo = "canUndo"
+        case canRedo = "canRedo"
     }
 }
 
@@ -1477,14 +1477,14 @@ public enum GpuFrameInputRequestMessage: Encodable, Sendable {
         var container = encoder.container(keyedBy: GpuFrameKey.self)
         switch self {
         case .dragHitTest(let identity, let generation, let token, let point, let edge):
-            try container.encode("drag_hit_test", forKey: GpuFrameKey("op"))
+            try container.encode("dragHitTest", forKey: GpuFrameKey("op"))
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(generation, forKey: GpuFrameKey("generation"))
             try container.encode(token, forKey: GpuFrameKey("token"))
             try container.encode(point, forKey: GpuFrameKey("point"))
             try container.encode(edge, forKey: GpuFrameKey("edge"))
         case .hitTest(let identity, let generation, let point, let word):
-            try container.encode("hit_test", forKey: GpuFrameKey("op"))
+            try container.encode("hitTest", forKey: GpuFrameKey("op"))
             try container.encode(identity, forKey: GpuFrameKey("identity"))
             try container.encode(generation, forKey: GpuFrameKey("generation"))
             try container.encode(point, forKey: GpuFrameKey("point"))
@@ -1547,18 +1547,18 @@ public enum GpuFrameInputEditMessage: Encodable, Sendable {
             try container.encode(cursor, forKey: GpuFrameKey("cursor"))
             try container.encode(composing, forKey: GpuFrameKey("composing"))
         case .selectAll:
-            try container.encode("select_all", forKey: GpuFrameKey("op"))
+            try container.encode("selectAll", forKey: GpuFrameKey("op"))
         case .finishComposition:
-            try container.encode("finish_composition", forKey: GpuFrameKey("op"))
+            try container.encode("finishComposition", forKey: GpuFrameKey("op"))
         case .undo:
             try container.encode("undo", forKey: GpuFrameKey("op"))
         case .redo:
             try container.encode("redo", forKey: GpuFrameKey("op"))
         case .deleteSurrounding(let before, let after, let codePoints):
-            try container.encode("delete_surrounding", forKey: GpuFrameKey("op"))
+            try container.encode("deleteSurrounding", forKey: GpuFrameKey("op"))
             try container.encode(before, forKey: GpuFrameKey("before"))
             try container.encode(after, forKey: GpuFrameKey("after"))
-            try container.encode(codePoints, forKey: GpuFrameKey("code_points"))
+            try container.encode(codePoints, forKey: GpuFrameKey("codePoints"))
         }
     }
 }

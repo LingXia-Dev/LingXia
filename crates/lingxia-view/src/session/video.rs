@@ -314,10 +314,10 @@ mod tests {
     fn sources_need_unique_labels_other_than_auto() {
         use crate::scene::video::variants;
         let two = r#"[{"src":"a.mp4","label":"360p"},{"src":"b.mp4","label":"720p"}]"#;
-        assert_eq!(variants(two).unwrap().len(), 2);
-        assert!(variants(r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#).is_none());
-        assert!(variants(r#"[{"src":"a.mp4","label":"auto"}]"#).is_none());
-        assert!(variants("[]").is_none());
+        assert_eq!(variants(&crate::test_value(two)).unwrap().len(), 2);
+        assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"x"},{"src":"b.mp4","label":"x"}]"#)).is_none());
+        assert!(variants(&crate::test_value(r#"[{"src":"a.mp4","label":"auto"}]"#)).is_none());
+        assert!(variants(&crate::test_value("[]")).is_none());
     }
 
     #[test]

@@ -148,7 +148,7 @@ test('focus styles lower to paint deltas on editors and are rejected elsewhere',
     { name: 'focus:bg-surface', when: { state: 'focus' }, style: { backgroundColor: 'surface' } },
     { name: 'focus:p-4', when: { state: 'focus' }, style: { paddingTop: 16 } },
   ]);
-  assert.deepEqual(rendered(() => h('input', { className: 'focus:bg-surface' })).props.focusStyle, { background: 'surface' });
+  assert.deepEqual(rendered(() => h('input', { className: 'focus:bg-surface' })).props.stateStyles.focus, { background: 'surface' });
   assert.throws(() => describe(() => h('view', { className: 'focus:bg-surface' }), {}), /UI_STYLE: focus: requires an editor/);
   assert.throws(() => describe(() => h('input', { className: 'focus:p-4' }), {}), /UI_STYLE: focus: supports paint properties only/);
   configureClasses([]);
@@ -184,5 +184,5 @@ test('disabled editors and selects read as disabled without authoring', async ()
 test('a select takes focus: classes like the editors it sits beside', async () => {
   configureClasses(await compileUtilities(new Set(['border', 'border-line-strong', 'focus:border-focus'])));
   const props = rendered(() => h('select', { 'aria-label': 'Plan', options: [{ value: 'a', label: 'A' }], className: 'border border-line-strong focus:border-focus' })).props;
-  assert.deepEqual(props.focusStyle, { borderColor: 'focus' });
+  assert.deepEqual(props.stateStyles.focus, { borderColor: 'focus' });
 });

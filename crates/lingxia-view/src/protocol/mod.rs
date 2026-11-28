@@ -10,13 +10,13 @@ mod values;
 mod generated;
 pub use generated::{
     Children, ENVIRONMENT_KEYS, FIELD_ADMISSION, FIELDS, FOCUS_PAINT_FIELDS, FieldAdmission,
-    PART_FIELDS, SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, TAG_ADMISSION, TAGS, TagAdmission,
-    UI_ABI, check_environment, env, field, limits, options, tag,
+    PART_FIELDS, SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, STATE_ADMISSION, STATES, TAG_ADMISSION,
+    TAGS, TagAdmission, UI_ABI, check_environment, env, field, limits, options, state, tag,
 };
 
 pub use decode::{Wire, decode, decode_wire};
 pub use values::color;
-pub(crate) use values::{flex_basis, focus_style, image_position, length_or_percent, part_style};
+pub(crate) use values::{flex_basis, image_position, length_or_percent, part_style};
 
 /// Absolute dimension fields paired with their percentage forms.
 pub const DIMENSIONS: [(usize, usize); 6] = [
@@ -66,57 +66,168 @@ pub struct Record {
     pub fields: Fields,
 }
 
-/// A record's fields, shared by every frame that reuses the record until one edits them; with
-/// the theme step each resolved field came from, when any did.
+/// A record's fields, kept strictly sorted by field id and shared by every frame that reuses
+/// the record until one edits them; with resolved theme steps and pre-decoded state-style deltas.
 #[derive(Clone, Default, PartialEq)]
-pub struct Fields(
-    Arc<Vec<(usize, Value)>>,
-    Option<Arc<[(usize, scales::Step)]>>,
-);
+pub struct Fields {
+    entries: Arc<Vec<(usize, Value)>>,
+    steps: Option<Arc<[(usize, scales::Step)]>>,
+    states: Option<Arc<[(usize, Vec<(usize, Value)>)]>>,
+    state_mask: u32,
+}
 
 impl Fields {
-    pub(crate) fn with_steps(
-        fields: Vec<(usize, Value)>,
+    pub(crate) fn with_decoded(
+        mut fields: Vec<(usize, Value)>,
         steps: Vec<(usize, scales::Step)>,
+        mut states: Vec<(usize, Vec<(usize, Value)>)>,
     ) -> Self {
-        Self(Arc::new(fields), (!steps.is_empty()).then(|| steps.into()))
+        fields.sort_unstable_by_key(|(id, _)| *id);
+        states.sort_unstable_by_key(|(id, _)| *id);
+        let mut mask = 0u32;
+        for (id, _) in &states {
+            if *id < 32 {
+                mask |= 1u32 << *id;
+            }
+        }
+        Self {
+            entries: Arc::new(fields),
+            steps: (!steps.is_empty()).then(|| steps.into()),
+            states: (!states.is_empty()).then(|| states.into()),
+            state_mask: mask,
+        }
     }
+
     /// The theme steps resolved into these fields, by field id.
     pub(crate) fn steps(&self) -> &[(usize, scales::Step)] {
-        self.1.as_deref().unwrap_or_default()
+        self.steps.as_deref().unwrap_or_default()
     }
+
     /// Same allocation: the fields were carried over, not decoded again.
     pub fn ptr_eq(a: &Self, b: &Self) -> bool {
-        Arc::ptr_eq(&a.0, &b.0)
+        Arc::ptr_eq(&a.entries, &b.entries)
+            && match (&a.states, &b.states) {
+                (Some(x), Some(y)) => Arc::ptr_eq(x, y),
+                (None, None) => true,
+                _ => false,
+            }
     }
+
     pub fn into_vec(self) -> Vec<(usize, Value)> {
-        Arc::try_unwrap(self.0).unwrap_or_else(|shared| (*shared).clone())
+        Arc::try_unwrap(self.entries).unwrap_or_else(|shared| (*shared).clone())
+    }
+
+    pub fn get(&self, id: usize) -> Option<&Value> {
+        self.entries
+            .binary_search_by_key(&id, |(field_id, _)| *field_id)
+            .ok()
+            .map(|idx| &self.entries[idx].1)
+    }
+
+    pub fn has(&self, id: usize) -> bool {
+        self.entries
+            .binary_search_by_key(&id, |(field_id, _)| *field_id)
+            .is_ok()
+    }
+
+    /// Insert or replace `id` while keeping `entries` sorted.
+    pub fn set(&mut self, id: usize, value: Value) {
+        let entries = Arc::make_mut(&mut self.entries);
+        match entries.binary_search_by_key(&id, |(field_id, _)| *field_id) {
+            Ok(idx) => entries[idx].1 = value,
+            Err(idx) => entries.insert(idx, (id, value)),
+        }
+    }
+
+    /// Merge a sorted slice of `(field_id, Value)` overrides in one CoW step.
+    pub fn merge(&mut self, delta: &[(usize, Value)]) {
+        if delta.is_empty() {
+            return;
+        }
+        let entries = Arc::make_mut(&mut self.entries);
+        for (id, value) in delta {
+            match entries.binary_search_by_key(id, |(field_id, _)| *field_id) {
+                Ok(idx) => entries[idx].1 = value.clone(),
+                Err(idx) => entries.insert(idx, (*id, value.clone())),
+            }
+        }
+    }
+
+    pub fn remove(&mut self, id: usize) -> Option<Value> {
+        let idx = self
+            .entries
+            .binary_search_by_key(&id, |(field_id, _)| *field_id)
+            .ok()?;
+        Some(Arc::make_mut(&mut self.entries).remove(idx).1)
+    }
+
+    pub fn retain(&mut self, mut keep: impl FnMut(usize) -> bool) {
+        if self.entries.iter().all(|(id, _)| keep(*id)) {
+            return;
+        }
+        Arc::make_mut(&mut self.entries).retain(|(id, _)| keep(*id));
+    }
+
+    pub fn has_state(&self, state_id: usize) -> bool {
+        state_id < 32 && (self.state_mask & (1u32 << state_id)) != 0
+    }
+
+    pub fn has_any_state(&self, mask: u32) -> bool {
+        (self.state_mask & mask) != 0
+    }
+
+    pub fn state_style(&self, state_id: usize) -> Option<&[(usize, Value)]> {
+        if !self.has_state(state_id) {
+            return None;
+        }
+        let states = self.states.as_deref()?;
+        states
+            .binary_search_by_key(&state_id, |(id, _)| *id)
+            .ok()
+            .map(|idx| states[idx].1.as_slice())
+    }
+
+    pub fn state_styles(&self) -> &[(usize, Vec<(usize, Value)>)] {
+        self.states.as_deref().unwrap_or_default()
+    }
+
+    pub fn apply_state(&mut self, state_id: usize) -> bool {
+        if !self.has_state(state_id) {
+            return false;
+        }
+        let Some(states) = self.states.clone() else {
+            return false;
+        };
+        let Ok(idx) = states.binary_search_by_key(&state_id, |(id, _)| *id) else {
+            return false;
+        };
+        self.merge(&states[idx].1);
+        true
     }
 }
 
 impl std::ops::Deref for Fields {
-    type Target = Vec<(usize, Value)>;
+    type Target = [(usize, Value)];
     fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-/// Copies on first write so a frame's overrides never reach the decoded records it shares.
-impl std::ops::DerefMut for Fields {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        Arc::make_mut(&mut self.0)
+        &self.entries
     }
 }
 
 impl From<Vec<(usize, Value)>> for Fields {
-    fn from(fields: Vec<(usize, Value)>) -> Self {
-        Self(Arc::new(fields), None)
+    fn from(mut fields: Vec<(usize, Value)>) -> Self {
+        fields.sort_unstable_by_key(|(id, _)| *id);
+        Self {
+            entries: Arc::new(fields),
+            steps: None,
+            states: None,
+            state_mask: 0,
+        }
     }
 }
 
 impl std::fmt::Debug for Fields {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.fmt(f)
+        self.entries.fmt(f)
     }
 }
 
@@ -124,15 +235,7 @@ impl<'a> IntoIterator for &'a Fields {
     type Item = &'a (usize, Value);
     type IntoIter = std::slice::Iter<'a, (usize, Value)>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.iter()
-    }
-}
-
-impl<'a> IntoIterator for &'a mut Fields {
-    type Item = &'a mut (usize, Value);
-    type IntoIter = std::slice::IterMut<'a, (usize, Value)>;
-    fn into_iter(self) -> Self::IntoIter {
-        Arc::make_mut(&mut self.0).iter_mut()
+        self.entries.iter()
     }
 }
 
@@ -145,16 +248,38 @@ impl IntoIterator for Fields {
 }
 
 impl Record {
+    pub fn get(&self, field: usize) -> Option<&Value> {
+        self.fields.get(field)
+    }
+    pub fn has(&self, field: usize) -> bool {
+        self.fields.has(field)
+    }
     pub fn number(&self, field: usize) -> Option<f32> {
-        self.fields
-            .iter()
-            .find(|(id, _)| *id == field)?
-            .1
-            .as_f64()
-            .map(|v| v as f32)
+        self.get(field)?.as_f64().map(|v| v as f32)
+    }
+    pub fn f64(&self, field: usize) -> Option<f64> {
+        self.get(field)?.as_f64()
+    }
+    pub fn u64(&self, field: usize) -> Option<u64> {
+        self.get(field)?.as_u64()
+    }
+    pub fn i64(&self, field: usize) -> Option<i64> {
+        self.get(field)?.as_i64()
+    }
+    pub fn handle(&self, field: usize) -> Option<u64> {
+        self.u64(field).filter(|h| *h != 0)
     }
     pub fn string(&self, field: usize) -> Option<&str> {
-        self.fields.iter().find(|(id, _)| *id == field)?.1.as_str()
+        self.get(field)?.as_str()
+    }
+    pub fn has_state(&self, state_id: usize) -> bool {
+        self.fields.has_state(state_id)
+    }
+    pub fn has_any_state(&self, mask: u32) -> bool {
+        self.fields.has_any_state(mask)
+    }
+    pub fn state_style(&self, state_id: usize) -> Option<&[(usize, Value)]> {
+        self.fields.state_style(state_id)
     }
 }
 

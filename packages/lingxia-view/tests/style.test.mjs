@@ -104,18 +104,18 @@ test('positioning, layering and clipping are native box properties', () => {
 });
 
 test('outer shadows, gradients and backdrop filters are bounded composite values', () => {
-  assert.deepEqual(JSON.parse(style({ boxShadow: [{ offsetY: 2, blur: 4 }] }).boxShadow), [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
+  assert.deepEqual(style({ boxShadow: [{ offsetY: 2, blur: 4 }] }).boxShadow, [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
   for (const value of [null, {}, 'red', [{ inset: true }], [{ blur: -1 }], [{ blur: 257 }], [{ spread: 1025 }], [{ offsetX: null }], [{ color: 'red' }], Array(9).fill({})])
     rejects({ boxShadow: value }, /UI_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*#RRGGBB\/#RRGGBBAA or a theme role \}; got /);
   rejects({ ring: { outer: { width: -1 } } }, /UI_SHADOW: ring takes 'none' or \{ outer\?: .*#RRGGBB\/#RRGGBBAA or a theme role.*?\}; got \{"outer":\{"width":-1\}\}/);
   assert.equal(style({ boxShadow: 'none' }).boxShadow, 'none');
   const gradient = { direction: 'right', stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff80' }] };
-  assert.deepEqual(JSON.parse(style({ backgroundImage: gradient }).backgroundGradient), { ...gradient, colorSpace: 'srgb' });
+  assert.deepEqual(style({ backgroundImage: gradient }).backgroundGradient, { ...gradient, colorSpace: 'srgb' });
   for (const value of [null, 'red', {}, { ...gradient, angle: 30 }, { ...gradient, unknown: true }, { ...gradient, colorSpace: 'hsl' }, { ...gradient, stops: [] }])
     rejects({ backgroundImage: value }, /UI_GRADIENT/);
   const stops = [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff' }];
   for (const value of [{ kind: 'radial', shape: 'circle', size: 'closest-side', at: [0.25, 0.75], stops }, { kind: 'conic', from: 90, at: [0.5, 0.5], stops }])
-    assert.deepEqual(JSON.parse(style({ backgroundImage: value }).backgroundGradient), { ...value, colorSpace: 'srgb' });
+    assert.deepEqual(style({ backgroundImage: value }).backgroundGradient, { ...value, colorSpace: 'srgb' });
   for (const value of [{ kind: 'radial', angle: 30, stops }, { kind: 'conic', shape: 'circle', stops }, { kind: 'linear', at: [0, 0], stops },
     { kind: 'radial', stops: [{ offset: -0.1, color: '#ff0000' }, stops[1]] }, { kind: 'conic', stops: [stops[0], { offset: 1.5, color: '#0000ff' }] }, { kind: 'repeating', stops }])
     rejects({ backgroundImage: value }, /UI_GRADIENT/);
@@ -127,9 +127,9 @@ test('outer shadows, gradients and backdrop filters are bounded composite values
 });
 
 test('static transform style keys lower to one bounded wire transform', () => {
-  assert.deepEqual(JSON.parse(style({ translate: 4, rotate: 30, scale: 2, transformOrigin: [0, 1] }).transform),
+  assert.deepEqual(style({ translate: 4, rotate: 30, scale: 2, transformOrigin: [0, 1] }).transform,
     { translate: [4, 0], rotate: 30, scale: [2, 2], origin: [0, 1] });
-  assert.deepEqual(JSON.parse(style({ translate: ['-50%', 3] }).transform), { translate: ['-50%', 3] });
+  assert.deepEqual(style({ translate: ['-50%', 3] }).transform, { translate: ['-50%', 3] });
   for (const value of [{ translate: '2000%' }, { rotate: 'x' }, { scale: [1, 1, 1] }, { scale: 1e4 }, { transformOrigin: 0.5 }, { translate: [1, 'a'] }])
     rejects(value, /UI_STYLE_VALUE/);
 });
@@ -200,11 +200,11 @@ test('active and hover variants become paint deltas whatever the primary pointer
   rules([['bg-surface', { backgroundColor: 'surface' }], ['active:bg-line-strong', { backgroundColor: 'line-strong' }, { state: 'active' }],
     ['hover:bg-accent', { backgroundColor: 'accent' }, { state: 'hover' }], ['active:p-2', { paddingTop: 8 }, { state: 'active' }]]);
   const touch = rendered(() => h('button', { className: 'bg-surface active:bg-line-strong hover:bg-accent' }, 'Go'), { env: { pointer: 'coarse' } });
-  assert.deepEqual(touch.props.pressedStyle, { background: 'line-strong' });
+  assert.deepEqual(touch.props.stateStyles.pressed, { background: 'line-strong' });
   // A coarse device can still have a mouse plugged in; touch never hovers.
-  assert.deepEqual(touch.props.hoverStyle, { background: 'accent' });
+  assert.deepEqual(touch.props.stateStyles.hover, { background: 'accent' });
   const mouse = rendered(() => h('button', { className: 'bg-surface hover:bg-accent' }, 'Go'), { env: { pointer: 'fine' } });
-  assert.deepEqual(mouse.props.hoverStyle, { background: 'accent' });
+  assert.deepEqual(mouse.props.stateStyles.hover, { background: 'accent' });
   assert.throws(() => describe(() => h('view', { className: 'active:bg-line-strong' }), {}), /UI_STYLE: active: requires a control, not <view>/);
   assert.throws(() => describe(() => h('button', { className: 'active:p-2' }, 'x'), {}), /active: supports paint properties only, not paddingTop/);
 });
@@ -230,16 +230,16 @@ test('has-checked and has-disabled follow descendants; focus-within reaches nati
     h('view', {}, h('checkbox', { value: checked, onChange() {}, 'aria-label': 'x' }), h('input', { value: '', disabled })))).props;
   // The core applies has-checked: while a descendant control reads checked, bound or not.
   assert.deepEqual([card(false, false).background, card(true, false).background], [undefined, undefined]);
-  assert.deepEqual(card(false, false).hasCheckedStyle, { background: 'accent' });
+  assert.deepEqual(card(false, false).stateStyles.hasChecked, { background: 'accent' });
   assert.equal(card(false, true).opacity, 0.5);
-  assert.ok(rendered(() => h('view', { className: 'focus-within:bg-danger' }, h('input', { value: '' }))).props.focusWithinStyle);
+  assert.ok(rendered(() => h('view', { className: 'focus-within:bg-danger' }, h('input', { value: '' }))).props.stateStyles?.focusWithin);
   assert.throws(() => describe(() => h('view', { className: 'has-checked:p-2' }), {}), /has-checked: supports paint properties only, not paddingTop/);
 });
 
 test('focus-visible reaches native on focusable elements and is refused elsewhere', () => {
   rules([['focus-visible:bg-accent', { backgroundColor: 'accent' }, { state: 'focusVisible' }]]);
-  assert.ok(rendered(() => h('button', { className: 'focus-visible:bg-accent', onClick() {} }, 'Go')).props.focusVisibleStyle);
-  assert.ok(rendered(() => h('input', { className: 'focus-visible:bg-accent', value: '' })).props.focusVisibleStyle);
+  assert.ok(rendered(() => h('button', { className: 'focus-visible:bg-accent', onClick() {} }, 'Go')).props.stateStyles?.focusVisible);
+  assert.ok(rendered(() => h('input', { className: 'focus-visible:bg-accent', value: '' })).props.stateStyles?.focusVisible);
   assert.throws(() => describe(() => h('view', { className: 'focus-visible:bg-accent' }), {}), /focusVisible: requires an element that takes focus, not <view>/);
 });
 

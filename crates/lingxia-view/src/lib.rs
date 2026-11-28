@@ -12,6 +12,12 @@ pub mod session;
 pub mod text;
 pub mod theme;
 
+/// A JSON literal as the structured wire value it stands for.
+#[cfg(test)]
+pub(crate) fn test_value(json: &str) -> serde_json::Value {
+    serde_json::from_str(json).expect("test JSON")
+}
+
 pub use engine::chunks::{ChunkLoadError, ChunkLoader, set_app_chunks};
 pub use interaction::input_state::InputReply;
 pub use layout::Renderer;

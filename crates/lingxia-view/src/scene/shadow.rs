@@ -36,15 +36,12 @@ pub(crate) struct CornerShadowGeometry {
 }
 
 impl BoxShadow {
-    pub fn parse(source: &str) -> Result<Vec<Self>, String> {
-        if source == "none" {
+    pub fn parse(source: &serde_json::Value) -> Result<Vec<Self>, String> {
+        if source.as_str() == Some("none") {
             return Ok(Vec::new());
         }
         let invalid = || "UI_SHADOW: invalid box shadow".to_string();
-        if source.len() > 8192 {
-            return Err(invalid());
-        }
-        let shadows: Vec<Self> = serde_json::from_str(source).map_err(|_| invalid())?;
+        let shadows: Vec<Self> = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
         if shadows.len() > 8
             || shadows.iter().any(|s| {
                 [s.offset_x, s.offset_y, s.spread]
@@ -311,7 +308,7 @@ mod tests {
     }
     #[test]
     fn overlapping_owner_corners_normalize_before_shadow_spread() {
-        let s = BoxShadow::parse(r#"[{"spread":10}]"#).unwrap().remove(0);
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"spread":10}]"#)).unwrap().remove(0);
         let geometry = s
             .corner_geometry([0.0, 0.0, 100.0, 60.0], [80.0, 40.0, 10.0, 20.0])
             .unwrap();
@@ -329,7 +326,7 @@ mod tests {
         use vello_cpu::color::{AlphaColor, Srgb};
         use vello_cpu::filter_effects::{Filter, FilterFunction};
         use vello_cpu::{Pixmap, RenderContext, Resources};
-        let s = BoxShadow::parse(r#"[{"blur":8}]"#).unwrap().remove(0);
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":8}]"#)).unwrap().remove(0);
         let geometry = s
             .corner_geometry([20.0, 20.0, 80.0, 60.0], [20.0, 20.0, 4.0, 20.0])
             .unwrap();
@@ -357,7 +354,7 @@ mod tests {
     }
     #[test]
     fn mask_cache_reuses_pixels_and_bounds_memory_before_allocation() {
-        let s = BoxShadow::parse(r#"[{"blur":0}]"#).unwrap().remove(0);
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":0}]"#)).unwrap().remove(0);
         let mut cache = MaskCache::default();
         let first = cache
             .get(
@@ -414,7 +411,7 @@ mod tests {
     }
     #[test]
     fn spread_preserves_sharp_corners_and_collapses_empty_shadows() {
-        let s = BoxShadow::parse(r##"[{"spread":20,"color":"#000000"}]"##)
+        let s = BoxShadow::parse(&crate::test_value(r##"[{"spread":20,"color":"#000000"}]"##))
             .unwrap()
             .remove(0);
         assert_eq!(
@@ -438,10 +435,10 @@ mod tests {
             r#"[{"spread":1025}]"#,
             r#"[{"color":"red"}]"#,
         ] {
-            assert!(BoxShadow::parse(source).is_err(), "{source}");
+            assert!(BoxShadow::parse(&crate::test_value(source)).is_err(), "{source}");
         }
-        assert!(BoxShadow::parse("none").unwrap().is_empty());
-        assert!(BoxShadow::parse("[]").unwrap().is_empty());
+        assert!(BoxShadow::parse(&serde_json::json!("none")).unwrap().is_empty());
+        assert!(BoxShadow::parse(&crate::test_value("[]")).unwrap().is_empty());
     }
 
     #[test]
@@ -450,7 +447,7 @@ mod tests {
         use crate::protocol::field::{HEIGHT, INSET_LEFT, INSET_TOP, RADIUS, WIDTH};
         use crate::protocol::tag::COLUMN;
         use serde_json::json;
-        let ring = r#"[{"spread":2,"color":"surface"}]"#;
+        let ring = json!([{"spread": 2, "color": "surface"}]);
         let avatar = |left: f32| {
             json!([
                 COLUMN,
@@ -518,7 +515,7 @@ mod tests {
     #[test]
     fn a_key_this_host_does_not_know_is_ignored() {
         assert_eq!(
-            BoxShadow::parse(r#"[{"blur":8,"later":1}]"#).unwrap().len(),
+            BoxShadow::parse(&crate::test_value(r#"[{"blur":8,"later":1}]"#)).unwrap().len(),
             1
         );
     }

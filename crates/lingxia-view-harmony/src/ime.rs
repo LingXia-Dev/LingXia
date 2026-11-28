@@ -168,9 +168,9 @@ fn replace_all_edits(m: &mut Mirror, text: &str) -> Vec<Value> {
     m.focus = m.anchor;
     m.composition = None;
     vec![
-        json!({"op": "finish_composition"}),
+        json!({"op": "finishComposition"}),
         // The core's own extent: a mirror refreshed from an older frame must not shrink it.
-        json!({"op": "select_all"}),
+        json!({"op": "selectAll"}),
         json!({"op": "replace", "text": text, "cursor": 1, "composing": false}),
     ]
 }
@@ -178,7 +178,7 @@ fn replace_all_edits(m: &mut Mirror, text: &str) -> Vec<Value> {
 fn select_edits(m: &mut Mirror, start: u32, end: u32) -> Vec<Value> {
     let mut edits = Vec::new();
     if m.composition.take().is_some() {
-        edits.push(json!({"op": "finish_composition"}));
+        edits.push(json!({"op": "finishComposition"}));
     }
     m.anchor = start;
     m.focus = end;
@@ -284,7 +284,7 @@ pub(crate) fn focus_editor(
         return focus(page, identity, generation, None);
     };
     let request = json!({
-        "op": "hit_test", "identity": identity, "generation": generation,
+        "op": "hitTest", "identity": identity, "generation": generation,
         "point": point, "word": word,
     });
     let identity = identity.to_owned();
@@ -596,7 +596,7 @@ mod os {
                 m.focus = from as u32;
                 m.composition = None;
                 vec![
-                    json!({"op": "delete_surrounding", "before": before.max(0), "after": after.max(0), "code_points": false}),
+                    json!({"op": "deleteSurrounding", "before": before.max(0), "after": after.max(0), "codePoints": false}),
                 ]
             });
             if let Some(edits) = edits {
@@ -777,7 +777,7 @@ mod os {
         on_main(|| {
             let edits = mirror(|m| {
                 m.composition = None;
-                vec![json!({"op": "finish_composition"})]
+                vec![json!({"op": "finishComposition"})]
             });
             if let Some(edits) = edits {
                 send(edits, false);

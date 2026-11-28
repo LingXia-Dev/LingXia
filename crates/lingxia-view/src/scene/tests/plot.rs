@@ -100,7 +100,7 @@ fn marker_emphasis_preserves_stroke_and_changes_only_selected_circle() {
     let mut line_record = record("line", "[10,20]");
     line_record
         .fields
-        .extend([(94, serde_json::json!(1.1)), (57, serde_json::json!(0))]);
+        .merge(&[(57, serde_json::json!(0)), (94, serde_json::json!(1.1))]);
     let plot = Plot::from_record(&line_record, &crate::theme::Palette::builtin(false)).unwrap();
     let shapes = plot.shapes([0.0, 0.0, 100.0, 100.0]);
     let diameters: Vec<f32> = shapes
@@ -116,7 +116,9 @@ fn marker_emphasis_preserves_stroke_and_changes_only_selected_circle() {
     assert_eq!(diameters.len(), 4);
     for kind in ["bar", "pie"] {
         let mut record = record(kind, "[10,20]");
-        record.fields.push((94, serde_json::json!(1.1)));
+        record
+            .fields
+            .set(field::PLOT_MARKER_EMPHASIS_SCALE, serde_json::json!(1.1));
         assert!(Plot::from_record(&record, &crate::theme::Palette::builtin(false)).is_err());
     }
 }
@@ -208,7 +210,7 @@ fn pie_emphasis_expands_only_selected_outer_edge_in_logical_pixels() {
         let source = format!(
             r#"{{"center":[0.5,0.5],"innerRadius":0.4,"outerRadius":0.68,"emphasisScale":{value}}}"#
         );
-        assert!(PieLayout::parse(&source).is_err());
+        assert!(PieLayout::parse(&crate::test_value(&source)).is_err());
     }
 }
 #[test]
@@ -252,13 +254,13 @@ fn pie_layout_rejects_invalid_geometry_and_non_pies() {
         r#"{"center":[0.5,0.5],"innerRadius":0.8,"outerRadius":0.6}"#,
         r#"{"center":[-1,0.5],"innerRadius":0.4,"outerRadius":0.6}"#,
     ] {
-        assert!(PieLayout::parse(source).is_err());
+        assert!(PieLayout::parse(&crate::test_value(source)).is_err());
     }
     let mut record = record("bar", "[1]");
-    record.fields.push((
-        88,
-        serde_json::json!(r#"{"center":[0.5,0.44],"innerRadius":0.4,"outerRadius":0.68}"#),
-    ));
+    record.fields.set(
+        field::PLOT_PIE_LAYOUT,
+        serde_json::json!({"center":[0.5,0.44],"innerRadius":0.4,"outerRadius":0.68}),
+    );
     assert!(Plot::from_record(&record, &crate::theme::Palette::builtin(false)).is_err());
 }
 #[test]
@@ -343,7 +345,7 @@ fn selection_snapshot_and_events_follow_the_committed_generation() {
     );
     for value in [-2, 2, 128] {
         let mut record = record("line", "[10,20]");
-        record.fields.push((57, value.into()));
+        record.fields.set(field::PLOT_SELECTED_INDEX, value.into());
         assert!(Plot::from_record(&record, &crate::theme::Palette::builtin(false)).is_err());
     }
 }
@@ -359,11 +361,11 @@ fn selection_wire_rejects_invalid_handles_indices_and_other_tags() {
         41,
         "Chart",
         51,
-        "[10,20]",
+        [10,20],
         52,
         "line",
         53,
-        "[\"#123456\"]",
+        ["#123456"],
         56,
         1,
         57,
@@ -407,9 +409,9 @@ fn record(kind: &str, values: &str) -> Record {
         text: String::new(),
         fields: vec![
             (41, "Chart".into()),
-            (51, values.into()),
+            (51, crate::test_value(values)),
             (52, kind.into()),
-            (53, "[\"#435DD9\",\"#10B981\"]".into()),
+            (53, serde_json::json!(["#435DD9", "#10B981"])),
         ]
         .into(),
     }
@@ -419,7 +421,7 @@ fn explicit_domain_scales_geometry_and_preserves_exact_data() {
     for kind in ["bar", "line"] {
         let mut data = record(kind, "[-10,20]");
         data.fields
-            .extend([(85, (-20.0).into()), (86, 40.0.into())]);
+            .merge(&[(85, (-20.0).into()), (86, 40.0.into())]);
         let plot = Plot::from_record(&data, &crate::theme::Palette::builtin(false)).unwrap();
         assert_eq!(plot.snapshot().domain, [-20.0, 40.0]);
         assert_eq!(plot.snapshot().values, [-10.0, 20.0]);
@@ -447,16 +449,16 @@ fn explicit_domain_scales_geometry_and_preserves_exact_data() {
         ("pie", 0.0, 30.0),
     ] {
         let mut data = record(kind, "[10,20]");
-        data.fields.extend([(85, min.into()), (86, max.into())]);
+        data.fields.merge(&[(85, min.into()), (86, max.into())]);
         assert!(Plot::from_record(&data, &crate::theme::Palette::builtin(false)).is_err());
     }
     let mut data = record("line", "[0.1,0.3]");
-    data.fields.extend([(85, 0.0.into()), (86, 0.3.into())]);
+    data.fields.merge(&[(85, 0.0.into()), (86, 0.3.into())]);
     assert!(
         Plot::from_record(&data, &crate::theme::Palette::builtin(false)).is_ok(),
         "bounds retain f64 precision"
     );
-    data.fields.pop();
+    data.fields.remove(86);
     assert!(Plot::from_record(&data, &crate::theme::Palette::builtin(false)).is_err());
 }
 #[test]
@@ -469,7 +471,7 @@ fn wire_domain_fields_require_numeric_bounds_on_plots() {
         (0, serde_json::json!(0), serde_json::json!(30)),
     ] {
         let mut fields = record("bar", "[10,20]").fields;
-        fields.extend([(85, min.clone()), (86, max.clone())]);
+        fields.merge(&[(85, min.clone()), (86, max.clone())]);
         let mut wire = vec![
             serde_json::json!(tag),
             serde_json::json!(-1),
@@ -544,11 +546,11 @@ fn area_flags_and_expanded_geometry_are_bounded_on_the_wire() {
         41,
         "Chart",
         51,
-        "[1,2]",
+        [1,2],
         52,
         "line",
         53,
-        "[\"#ff0000\"]",
+        ["#ff0000"],
         54,
         1,
         55,
@@ -566,11 +568,12 @@ fn area_flags_and_expanded_geometry_are_bounded_on_the_wire() {
     }
     for kind in ["bar", "pie"] {
         let mut item = record(kind, "[1,2]");
-        item.fields.push((54, 1.into()));
+        item.fields.set(field::PLOT_SMOOTH, 1.into());
         assert!(Plot::from_record(&item, &crate::theme::Palette::builtin(false)).is_err());
     }
     let mut item = record("line", &serde_json::to_string(&vec![1; 128]).unwrap());
-    item.fields.extend([(54, 1.into()), (55, 1.into())]);
+    item.fields.set(field::PLOT_SMOOTH, 1.into());
+    item.fields.set(field::PLOT_AREA, 1.into());
     let plot = Plot::from_record(&item, &crate::theme::Palette::builtin(false)).unwrap();
     assert_eq!(plot.work(), 2292);
     let geometry = plot.shapes([0.0, 0.0, 100.0, 100.0]);
@@ -583,7 +586,7 @@ fn area_flags_and_expanded_geometry_are_bounded_on_the_wire() {
         let mut node = wire.as_array().unwrap().clone();
         node[1] = 0.into();
         node[2] = i.to_string().into();
-        node[9] = serde_json::to_string(&vec![1; 128]).unwrap().into();
+        node[9] = serde_json::json!(vec![1; 128]);
         many.extend(node);
     }
     assert!(
@@ -714,11 +717,11 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
     ];
     invalid.extend([
         serde_json::json!(51),
-        serde_json::json!("[-1]"),
+        serde_json::json!([-1]),
         serde_json::json!(52),
         serde_json::json!("pie"),
         serde_json::json!(53),
-        serde_json::json!("[\"#ffffff\"]"),
+        serde_json::json!(["#ffffff"]),
     ]);
     assert!(crate::protocol::decode(&invalid).is_err());
     let mut many = vec![
@@ -740,11 +743,11 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
             serde_json::json!(41),
             serde_json::json!("Chart"),
             serde_json::json!(51),
-            serde_json::json!("[1,2]"),
+            serde_json::json!([1,2]),
             serde_json::json!(52),
             serde_json::json!("pie"),
             serde_json::json!(53),
-            serde_json::json!("[\"#ffffff\"]"),
+            serde_json::json!(["#ffffff"]),
         ]);
     }
     assert!(
@@ -757,7 +760,7 @@ fn native_decode_and_reference_pixels_cover_each_plot_kind() {
 #[test]
 fn a_pie_layout_key_this_host_does_not_know_is_ignored() {
     assert!(
-        PieLayout::parse(r#"{"center":[0.5,0.5],"innerRadius":0.5,"outerRadius":0.9,"later":1}"#)
+        PieLayout::parse(&crate::test_value(r#"{"center":[0.5,0.5],"innerRadius":0.5,"outerRadius":0.9,"later":1}"#))
             .is_ok()
     );
 }

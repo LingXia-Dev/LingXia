@@ -8,7 +8,7 @@ if (!adb || !serial) throw Error('Usage: node verify.mjs <adb path> <device seri
 const run = (...args) => execFileSync(adb, ['-s', serial, ...args], { timeout: 30000, stdio: ['ignore','pipe','pipe'] });
 const shell = (...args) => run('shell', ...args).toString('utf8');
 const snapshot = () => JSON.parse(shell('run-as', 'com.lingxia.view.smoke', 'cat', 'files/ui-snapshot.json'));
-const countText = frame => frame.nodes.find(node => node.test_id === 'hello-count').text;
+const countText = frame => frame.nodes.find(node => node.testId === 'hello-count').text;
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(check) {
   const deadline = Date.now() + 30000;
@@ -59,7 +59,7 @@ try {
   const [,,width,height] = frame.nodes[0].bounds;
   for (const node of frame.nodes) {
     const [x,y,w,h] = node.bounds;
-    assert.ok(x>=0 && y>=0 && x+w<=width+1 && y+h<=height+1, `clipped node: ${node.test_id || node.text}`);
+    assert.ok(x>=0 && y>=0 && x+w<=width+1 && y+h<=height+1, `clipped node: ${node.testId || node.text}`);
   }
   await delay(500);
   await writeFile(resolve(evidence,'android-gpu-landscape.png'),run('exec-out','screencap','-p'));

@@ -90,8 +90,8 @@ impl Source {
 }
 
 /// The `{src, label}` list of a `sources` prop, already checked by the runtime.
-pub fn variants(json: &str) -> Option<Vec<(String, String)>> {
-    let list: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
+pub fn variants(value: &serde_json::Value) -> Option<Vec<(String, String)>> {
+    let list = value.as_array()?;
     if list.is_empty() || list.len() > 8 {
         return None;
     }

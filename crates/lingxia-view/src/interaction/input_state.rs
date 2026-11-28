@@ -11,6 +11,7 @@ const MAX_EDITORS: usize = 128;
 const MAX_EDITOR_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct InputReply {
     pub token: u64,
     pub state: Snapshot,
@@ -274,19 +275,11 @@ impl Inputs {
         for (record, id) in records.iter_mut().zip(ids) {
             if let Some(entry) = self.entries.get(&id) {
                 let value = serde_json::Value::String(entry.editor.snapshot().text);
-                if let Some((_, old)) = record
-                    .fields
-                    .iter_mut()
-                    .find(|(field, _)| *field == field::INPUT_VALUE)
-                {
-                    *old = value;
-                } else {
-                    record.fields.push((field::INPUT_VALUE, value));
+                if !record.has(field::INPUT_VALUE) {
                     // A shown form made from no value would cover the user's own text.
-                    record
-                        .fields
-                        .retain(|(field, _)| *field != field::DISPLAY_VALUE);
+                    record.fields.remove(field::DISPLAY_VALUE);
                 }
+                record.fields.set(field::INPUT_VALUE, value);
             }
         }
     }
@@ -294,9 +287,9 @@ impl Inputs {
     pub fn apply_styles(&self, records: &mut [Record]) -> Result<(), String> {
         match self.focused.as_deref() {
             Some(identity) => {
-                apply_state_style(records, identity, field::FOCUS_STYLE)?;
+                apply_state_style(records, identity, crate::protocol::state::FOCUS)?;
                 // An editor shows focus however it got it, as CSS `:focus-visible` does.
-                apply_state_style(records, identity, field::FOCUS_VISIBLE_STYLE)?;
+                apply_state_style(records, identity, crate::protocol::state::FOCUS_VISIBLE)?;
                 apply_focus_within(records, identity)
             }
             None => Ok(()),
@@ -744,9 +737,10 @@ fn select(
 /// Merge a node's paint-only state delta (focus, pressed or hover) into its record.
 /// `focus-within:`/`has-focus:`: the focused node and each of its ancestors take their style.
 pub(crate) fn apply_focus_within(records: &mut [Record], identity: &str) -> Result<(), String> {
+    use crate::protocol::state;
     if !records
         .iter()
-        .any(|record| record.string(field::FOCUS_WITHIN_STYLE).is_some())
+        .any(|record| record.has_state(state::FOCUS_WITHIN))
     {
         return Ok(());
     }
@@ -754,19 +748,7 @@ pub(crate) fn apply_focus_within(records: &mut [Record], identity: &str) -> Resu
     let mut at = ids.iter().position(|id| id == identity);
     while let Some(index) = at {
         let record = &mut records[index];
-        if let Some((_, value)) = record
-            .fields
-            .iter()
-            .find(|(field, _)| *field == field::FOCUS_WITHIN_STYLE)
-        {
-            for (field, value) in crate::protocol::focus_style(value)? {
-                if let Some((_, old)) = record.fields.iter_mut().find(|(id, _)| *id == field) {
-                    *old = value;
-                } else {
-                    record.fields.push((field, value));
-                }
-            }
-        }
+        record.fields.apply_state(state::FOCUS_WITHIN);
         at = record.parent;
     }
     Ok(())
@@ -774,9 +756,10 @@ pub(crate) fn apply_focus_within(records: &mut [Record], identity: &str) -> Resu
 
 /// `group-active:`: the pressed control's descendants take their group-pressed paint.
 pub(crate) fn apply_group_pressed(records: &mut [Record], identity: &str) -> Result<(), String> {
+    use crate::protocol::state;
     if !records
         .iter()
-        .any(|record| record.string(field::GROUP_PRESSED_STYLE).is_some())
+        .any(|record| record.has_state(state::GROUP_PRESSED))
     {
         return Ok(());
     }
@@ -792,20 +775,7 @@ pub(crate) fn apply_group_pressed(records: &mut [Record], identity: &str) -> Res
         if !inside[index] {
             continue;
         }
-        let record = &mut records[index];
-        if let Some((_, value)) = record
-            .fields
-            .iter()
-            .find(|(field, _)| *field == field::GROUP_PRESSED_STYLE)
-        {
-            for (field, value) in crate::protocol::focus_style(value)? {
-                if let Some((_, old)) = record.fields.iter_mut().find(|(id, _)| *id == field) {
-                    *old = value;
-                } else {
-                    record.fields.push((field, value));
-                }
-            }
-        }
+        records[index].fields.apply_state(state::GROUP_PRESSED);
     }
     Ok(())
 }
@@ -815,13 +785,12 @@ pub(crate) fn apply_group_pressed(records: &mut [Record], identity: &str) -> Res
 /// or its own; a mixed checkbox is not `checked:`, though it counts for an ancestor's
 /// `has-checked:` as CSS `:checked` does.
 pub(crate) fn apply_checked_styles(records: &mut [Record]) -> Result<(), String> {
-    let styled = |record: &Record| {
-        record
-            .fields
-            .iter()
-            .any(|(field, _)| *field == field::CHECKED_STYLE || *field == field::HAS_CHECKED_STYLE)
-    };
-    if !records.iter().any(styled) {
+    use crate::protocol::state;
+    const CHECKED_MASK: u32 = (1 << state::CHECKED) | (1 << state::HAS_CHECKED);
+    if !records
+        .iter()
+        .any(|record| record.has_any_state(CHECKED_MASK))
+    {
         return Ok(());
     }
     let checked: Vec<bool> = records
@@ -836,45 +805,30 @@ pub(crate) fn apply_checked_styles(records: &mut [Record]) -> Result<(), String>
     }
     for (index, record) in records.iter_mut().enumerate() {
         let mixed = record.number(field::MIXED) == Some(1.0);
-        for (state, on) in [
-            (field::CHECKED_STYLE, checked[index] && !mixed),
-            (field::HAS_CHECKED_STYLE, holds[index]),
-        ] {
-            if !on {
-                continue;
-            }
-            let Some(style) = record
-                .fields
-                .iter()
-                .find(|(field, _)| *field == state)
-                .map(|(_, style)| style.clone())
-            else {
-                continue;
-            };
-            for (field, value) in crate::protocol::focus_style(&style)? {
-                if let Some((_, old)) = record.fields.iter_mut().find(|(id, _)| *id == field) {
-                    *old = value;
-                } else {
-                    record.fields.push((field, value));
-                }
-            }
+        if checked[index] && !mixed {
+            record.fields.apply_state(state::CHECKED);
+        }
+        if holds[index] {
+            record.fields.apply_state(state::HAS_CHECKED);
         }
     }
     Ok(())
 }
 
 const SIDE_STYLES: [usize; 4] = [
-    field::SIDE_TOP_STYLE,
-    field::SIDE_BOTTOM_STYLE,
-    field::SIDE_START_STYLE,
-    field::SIDE_END_STYLE,
+    crate::protocol::state::SIDE_TOP,
+    crate::protocol::state::SIDE_BOTTOM,
+    crate::protocol::state::SIDE_START,
+    crate::protocol::state::SIDE_END,
 ];
+const SIDE_MASK: u32 = (1 << crate::protocol::state::SIDE_TOP)
+    | (1 << crate::protocol::state::SIDE_BOTTOM)
+    | (1 << crate::protocol::state::SIDE_START)
+    | (1 << crate::protocol::state::SIDE_END);
 
 /// Whether any record styles itself by the side its popover ended on.
 pub(crate) fn has_side_styles(records: &[Record]) -> bool {
-    records
-        .iter()
-        .any(|record| record.fields.iter().any(|(id, _)| SIDE_STYLES.contains(id)))
+    records.iter().any(|record| record.has_any_state(SIDE_MASK))
 }
 
 /// Merges each `side-*:` style whose popover sits on that side of its anchor: the side it
@@ -903,22 +857,7 @@ pub(crate) fn apply_side_styles(
     }
     for (record, side) in records.iter_mut().zip(sides) {
         let Some(side) = side else { continue };
-        let state = SIDE_STYLES[side as usize];
-        let Some(style) = record
-            .fields
-            .iter()
-            .find(|(field, _)| *field == state)
-            .map(|(_, style)| style.clone())
-        else {
-            continue;
-        };
-        for (field, value) in crate::protocol::focus_style(&style)? {
-            if let Some((_, old)) = record.fields.iter_mut().find(|(id, _)| *id == field) {
-                *old = value;
-            } else {
-                record.fields.push((field, value));
-            }
-        }
+        record.fields.apply_state(SIDE_STYLES[side as usize]);
     }
     Ok(())
 }
@@ -926,8 +865,11 @@ pub(crate) fn apply_side_styles(
 pub(crate) fn apply_state_style(
     records: &mut [Record],
     identity: &str,
-    state: usize,
+    state_id: usize,
 ) -> Result<(), String> {
+    if !records.iter().any(|record| record.has_state(state_id)) {
+        return Ok(());
+    }
     let ids = identities(records);
     let Some(target) = ids.iter().position(|id| id == identity) else {
         return Ok(());
@@ -938,17 +880,8 @@ pub(crate) fn apply_state_style(
         .take_while(|i| *i == target || crate::scene::build::link_leader(records, *i) == leader)
         .collect();
     for (index, record) in records.iter_mut().enumerate() {
-        if !group.contains(&index) {
-            continue;
-        }
-        if let Some((_, value)) = record.fields.iter().find(|(field, _)| *field == state) {
-            for (field, value) in crate::protocol::focus_style(value)? {
-                if let Some((_, old)) = record.fields.iter_mut().find(|(id, _)| *id == field) {
-                    *old = value;
-                } else {
-                    record.fields.push((field, value));
-                }
-            }
+        if group.contains(&index) {
+            record.fields.apply_state(state_id);
         }
     }
     Ok(())

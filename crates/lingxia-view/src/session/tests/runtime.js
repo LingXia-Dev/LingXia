@@ -257,7 +257,7 @@
   var kindOf = (name) => Object.hasOwn(elements, name) ? elements[name] : blocks[name];
   var style = { "width": { "lower": "dimension", "wire": "width" }, "height": { "lower": "dimension", "wire": "height" }, "minWidth": { "lower": "dimension", "wire": "minWidth" }, "minHeight": { "lower": "dimension", "wire": "minHeight" }, "maxWidth": { "lower": "dimension", "wire": "maxWidth" }, "aspectRatio": { "lower": "aspect-ratio", "wire": "aspectRatio" }, "maxHeight": { "lower": "dimension", "wire": "maxHeight" }, "margin": { "lower": "margin", "wire": ["marginTop", "marginRight", "marginBottom", "marginLeft"] }, "marginTop": { "lower": "margin", "wire": "marginTop" }, "marginRight": { "lower": "margin", "wire": "marginRight" }, "marginBottom": { "lower": "margin", "wire": "marginBottom" }, "marginLeft": { "lower": "margin", "wire": "marginLeft" }, "marginInlineStart": { "lower": "margin", "wire": "marginInlineStart" }, "marginInlineEnd": { "lower": "margin", "wire": "marginInlineEnd" }, "position": { "lower": "option", "wire": "position" }, "inset": { "lower": "inset", "wire": ["insetTop", "insetRight", "insetBottom", "insetLeft"] }, "top": { "lower": "inset", "wire": "insetTop" }, "right": { "lower": "inset", "wire": "insetRight" }, "bottom": { "lower": "inset", "wire": "insetBottom" }, "left": { "lower": "inset", "wire": "insetLeft" }, "insetInlineStart": { "lower": "inset", "wire": "insetInlineStart" }, "insetInlineEnd": { "lower": "inset", "wire": "insetInlineEnd" }, "zIndex": { "lower": "z-index", "wire": "zIndex" }, "positionArea": { "lower": "option", "wire": "anchorArea" }, "flexGrow": { "lower": "number", "wire": "grow" }, "flexShrink": { "lower": "number", "wire": "shrink" }, "flexBasis": { "lower": "basis", "wire": "flexBasis" }, "alignSelf": { "lower": "alignment", "wire": "alignSelf" }, "gridColumn": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnStart": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnEnd": { "lower": "grid-line", "wire": "gridColumn" }, "gridRow": { "lower": "grid-line", "wire": "gridRow" }, "gridRowStart": { "lower": "grid-line", "wire": "gridRow" }, "gridRowEnd": { "lower": "grid-line", "wire": "gridRow" }, "justifySelf": { "lower": "alignment", "wire": "justifySelf" }, "order": { "lower": "order", "wire": "order" }, "opacity": { "lower": "opacity", "wire": "opacity", "paint": true }, "overflow": { "lower": "option", "wire": "overflow" }, "backgroundColor": { "lower": "color", "wire": "background", "paint": true }, "backgroundImage": { "lower": "gradient", "wire": "backgroundGradient", "paint": true }, "borderRadius": { "lower": "length", "wire": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"] }, "borderTopLeftRadius": { "lower": "length", "wire": "radiusTopLeft" }, "borderTopRightRadius": { "lower": "length", "wire": "radiusTopRight" }, "borderBottomRightRadius": { "lower": "length", "wire": "radiusBottomRight" }, "borderBottomLeftRadius": { "lower": "length", "wire": "radiusBottomLeft" }, "borderStartStartRadius": { "lower": "length", "wire": "radiusStartStart" }, "borderStartEndRadius": { "lower": "length", "wire": "radiusStartEnd" }, "borderEndStartRadius": { "lower": "length", "wire": "radiusEndStart" }, "borderEndEndRadius": { "lower": "length", "wire": "radiusEndEnd" }, "borderWidth": { "lower": "length", "wire": ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] }, "borderTopWidth": { "lower": "length", "wire": "borderTopWidth" }, "borderRightWidth": { "lower": "length", "wire": "borderRightWidth" }, "borderBottomWidth": { "lower": "length", "wire": "borderBottomWidth" }, "borderLeftWidth": { "lower": "length", "wire": "borderLeftWidth" }, "borderInlineStartWidth": { "lower": "length", "wire": "borderInlineStartWidth" }, "borderInlineEndWidth": { "lower": "length", "wire": "borderInlineEndWidth" }, "borderStyle": { "lower": "option", "wire": "borderStyle" }, "borderColor": { "lower": "color", "wire": "borderColor", "paint": true }, "boxShadow": { "lower": "shadow", "wire": "boxShadow", "paint": true }, "ring": { "lower": "ring", "wire": "ring", "paint": true }, "backdropFilter": { "lower": "backdrop", "wire": ["backdropBlur", "backdropSaturation"] }, "translate": { "lower": "transform", "wire": "transform", "paint": true }, "rotate": { "lower": "transform", "wire": "transform", "paint": true }, "scale": { "lower": "transform", "wire": "transform", "paint": true }, "transformOrigin": { "lower": "transform", "wire": "transform", "paint": true }, "animation": { "lower": "animation", "wire": "animation", "internal": true }, "transition": { "lower": "transition", "wire": "transition", "internal": true }, "maskImage": { "lower": "mask", "wire": "maskImage", "internal": true }, "filter": { "lower": "filter", "wire": "filterBlur" }, "padding": { "lower": "length", "wire": ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] }, "paddingTop": { "lower": "length", "wire": "paddingTop" }, "paddingRight": { "lower": "length", "wire": "paddingRight" }, "paddingBottom": { "lower": "length", "wire": "paddingBottom" }, "paddingLeft": { "lower": "length", "wire": "paddingLeft" }, "paddingInlineStart": { "lower": "length", "wire": "paddingInlineStart" }, "paddingInlineEnd": { "lower": "length", "wire": "paddingInlineEnd" }, "display": { "lower": "option", "wire": "display" }, "touchTarget": { "lower": "option", "wire": "touchTarget" }, "flexDirection": { "lower": "option", "wire": "flexDirection" }, "alignItems": { "lower": "alignment", "wire": "align" }, "justifyContent": { "lower": "justification", "wire": "justify" }, "alignContent": { "lower": "align-content", "wire": "alignContent" }, "flexWrap": { "lower": "option", "wire": "flexWrap" }, "gap": { "lower": "length", "wire": "gap" }, "rowGap": { "lower": "length", "wire": "rowGap" }, "columnGap": { "lower": "length", "wire": "columnGap" }, "gridTemplateColumns": { "lower": "grid-template", "wire": "gridTemplateColumns" }, "gridTemplateRows": { "lower": "grid-template", "wire": "gridTemplateRows" }, "gridAutoColumns": { "lower": "grid-auto", "wire": "gridAutoColumns" }, "gridAutoRows": { "lower": "grid-auto", "wire": "gridAutoRows" }, "gridAutoFlow": { "lower": "grid-flow", "wire": "gridAutoFlow" }, "justifyItems": { "lower": "alignment", "wire": "justifyItems" }, "color": { "lower": "color", "wire": "color", "paint": true }, "fontSize": { "lower": "font-size", "wire": "fontSize" }, "textScaleMax": { "lower": "text-scale-max", "wire": "textScaleMax" }, "fontWeight": { "lower": "font-weight", "wire": "fontWeight" }, "fontFamily": { "lower": "family", "wire": "fontFamily" }, "fontStyle": { "lower": "option", "wire": "fontStyle" }, "lineHeight": { "lower": "line-height", "wire": "lineHeight" }, "letterSpacing": { "lower": "letter-spacing", "wire": "letterSpacing" }, "fontVariantNumeric": { "lower": "font-variant-numeric", "wire": "fontVariantNumeric" }, "userSelect": { "lower": "option", "wire": "userSelect" }, "textAlign": { "lower": "option", "wire": "textAlign" }, "textDecorationLine": { "lower": "option", "wire": "textDecorationLine" }, "textDecorationStyle": { "lower": "option", "wire": "textDecorationStyle" }, "textDecorationColor": { "lower": "color", "wire": "textDecorationColor" }, "textTransform": { "lower": "option", "wire": "textTransform" }, "backgroundClip": { "lower": "option", "wire": "backgroundClip" }, "whiteSpace": { "lower": "option", "wire": "whiteSpace" }, "wordBreak": { "lower": "option", "wire": "wordBreak" }, "overflowWrap": { "lower": "option", "wire": "overflowWrap" }, "lineClamp": { "lower": "line-clamp", "wire": "textLines" }, "textOverflow": { "lower": "option", "wire": "textOverflow" }, "overflowX": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overflowY": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overscrollBehavior": { "lower": "option", "wire": "overscroll" }, "scrollSnapStop": { "lower": "option", "wire": "snapStop" }, "scrollSnapType": { "lower": "snap-type", "wire": "scrollSnap" }, "scrollSnapAlign": { "lower": "option", "wire": "snapAlign" }, "placeholderColor": { "lower": "color", "wire": "placeholderColor", "paint": true }, "trackPart": { "lower": "part", "wire": "trackStyle", "paint": true, "internal": true }, "rangePart": { "lower": "part", "wire": "rangeStyle", "paint": true, "internal": true }, "secondaryPart": { "lower": "part", "wire": "secondaryStyle", "paint": true, "internal": true }, "thumbPart": { "lower": "part", "wire": "thumbStyle", "paint": true, "internal": true }, "objectFit": { "lower": "fit", "wire": "imageFit" }, "objectPosition": { "lower": "object-position", "wire": "imagePosition" } };
   var limits = { "nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 32768, "vectorPathBytes": 16384, "vectorPathSegments": 1024, "vectorPathWork": 16384, "vectorWork": 32768, "plotWork": 16384, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4 };
-  var admission = { "tags": { "column": { "children": "any", "content": true }, "reserved-1": { "children": "none" }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "reserved-4": { "children": "none" }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "none" }, "textarea": { "children": "none" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "radio": { "children": "options" }, "radio-option": { "children": "text", "parent": "radio", "keyed": true, "requires": ["checked"] }, "search": { "children": "none" }, "slider": { "children": "none" }, "link-box": { "children": "content" }, "reserved-17": { "children": "none" }, "plot": { "children": "none" }, "vector": { "children": "none", "content": true }, "page": { "children": "any", "root": true }, "span": { "children": "text", "content": true, "parent": "text" }, "link": { "children": "text", "parent": "text" }, "select": { "children": "text" }, "video": { "children": "none", "content": true }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"] } }, "fields": { "onClick": ["button", "link", "link-box"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "select", "link", "link-box"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["column"], "listAnchor": ["list"], "onReachStart": ["scroll", "list"], "onReachEnd": ["scroll", "list"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "search", "select"], "placeholder": ["input", "textarea", "search", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea", "search"], "autoFocus": ["input", "textarea", "search"], "onInput": ["input", "textarea", "search"], "onSubmit": ["input", "textarea", "search"], "checked": ["checkbox", "switch", "radio-option"], "onCheckedChange": ["checkbox", "switch", "radio-option"], "accessibilityLabel": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "textLines": ["text"], "plotValues": ["plot"], "plotKind": ["plot"], "plotColors": ["plot"], "plotSmooth": ["plot"], "plotArea": ["plot"], "onPlotSelect": ["plot"], "plotSelectedIndex": ["plot"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "plotDomainMin": ["plot"], "plotDomainMax": ["plot"], "plotPieLayout": ["plot"], "plotMarkerEmphasisScale": ["plot"], "focusStyle": ["input", "textarea", "search", "select"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["column", "page", "button", "link-box"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "pressedStyle": ["button", "checkbox", "switch", "radio", "link", "slider", "link-box"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea", "search"], "autoComplete": ["input", "textarea", "search"], "enterKeyHint": ["input", "textarea", "search"], "autoCapitalize": ["input", "textarea", "search"], "spellCheck": ["input", "textarea", "search"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["column"], "scrollSnap": ["scroll", "list"], "topLayer": ["column"], "anchorArea": ["column"], "drag": ["column", "button"], "onDragEvent": ["column", "button"], "dragScrim": ["button"], "elementId": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"], "ariaActions": ["column", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "videoRate": ["video"], "videoVolume": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"], "focusVisibleStyle": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "select", "video", "webview", "link-box"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "link-box"], "onPointerEnter": ["column", "button", "link-box"], "onPointerLeave": ["column", "button", "link-box"], "hint": ["column"], "onSliderPress": ["slider"], "closeAfter": ["column"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["column", "text", "button", "vector", "plot", "scroll"], "onPointer": ["column", "button", "vector"], "pointerAxis": ["column", "button", "vector"], "onFocus": ["button", "input", "textarea", "search", "link", "link-box"], "onBlur": ["button", "input", "textarea", "search", "link", "link-box"], "readOnly": ["input", "textarea", "search"], "keyMap": ["input", "textarea", "search"], "onKeyDown": ["input", "textarea", "search"], "ariaActiveDescendant": ["input", "textarea", "search"], "mixed": ["checkbox", "button", "column"], "onContextMenu": ["column", "button", "link", "text", "link-box"], "onPage": ["column"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "onScrollEdge": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "checkedStyle": ["checkbox", "switch", "radio-option"], "modal": ["column"], "bleed": ["column", "scroll", "list", "image", "video", "webview", "vector"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "link-box"], "keepsFocus": ["button"], "selectionRequest": ["input", "textarea", "search"], "onSelectionChange": ["input", "textarea", "search"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea", "search"], "inputFilter": ["input", "textarea", "search"] } };
+  var admission = { "tags": { "column": { "children": "any", "content": true }, "reserved-1": { "children": "none" }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "reserved-4": { "children": "none" }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "none" }, "textarea": { "children": "none" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "radio": { "children": "options" }, "radio-option": { "children": "text", "parent": "radio", "keyed": true, "requires": ["checked"] }, "search": { "children": "none" }, "slider": { "children": "none" }, "link-box": { "children": "content" }, "reserved-17": { "children": "none" }, "plot": { "children": "none" }, "vector": { "children": "none", "content": true }, "page": { "children": "any", "root": true }, "span": { "children": "text", "content": true, "parent": "text" }, "link": { "children": "text", "parent": "text" }, "select": { "children": "text" }, "video": { "children": "none", "content": true }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"] } }, "fields": { "onClick": ["button", "link", "link-box"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "select", "link", "link-box"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["column"], "listAnchor": ["list"], "onReachStart": ["scroll", "list"], "onReachEnd": ["scroll", "list"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "search", "select"], "placeholder": ["input", "textarea", "search", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea", "search"], "autoFocus": ["input", "textarea", "search"], "onInput": ["input", "textarea", "search"], "onSubmit": ["input", "textarea", "search"], "checked": ["checkbox", "switch", "radio-option"], "onCheckedChange": ["checkbox", "switch", "radio-option"], "accessibilityLabel": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "textLines": ["text"], "plotValues": ["plot"], "plotKind": ["plot"], "plotColors": ["plot"], "plotSmooth": ["plot"], "plotArea": ["plot"], "onPlotSelect": ["plot"], "plotSelectedIndex": ["plot"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "plotDomainMin": ["plot"], "plotDomainMax": ["plot"], "plotPieLayout": ["plot"], "plotMarkerEmphasisScale": ["plot"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["column", "page", "button", "link-box"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea", "search"], "autoComplete": ["input", "textarea", "search"], "enterKeyHint": ["input", "textarea", "search"], "autoCapitalize": ["input", "textarea", "search"], "spellCheck": ["input", "textarea", "search"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["column"], "scrollSnap": ["scroll", "list"], "topLayer": ["column"], "anchorArea": ["column"], "drag": ["column", "button"], "onDragEvent": ["column", "button"], "dragScrim": ["button"], "elementId": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"], "ariaActions": ["column", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "videoRate": ["video"], "videoVolume": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "link-box"], "onPointerEnter": ["column", "button", "link-box"], "onPointerLeave": ["column", "button", "link-box"], "hint": ["column"], "onSliderPress": ["slider"], "closeAfter": ["column"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["column", "text", "button", "vector", "plot", "scroll"], "onPointer": ["column", "button", "vector"], "pointerAxis": ["column", "button", "vector"], "onFocus": ["button", "input", "textarea", "search", "link", "link-box"], "onBlur": ["button", "input", "textarea", "search", "link", "link-box"], "readOnly": ["input", "textarea", "search"], "keyMap": ["input", "textarea", "search"], "onKeyDown": ["input", "textarea", "search"], "ariaActiveDescendant": ["input", "textarea", "search"], "mixed": ["checkbox", "button", "column"], "onContextMenu": ["column", "button", "link", "text", "link-box"], "onPage": ["column"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "onScrollEdge": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "modal": ["column"], "bleed": ["column", "scroll", "list", "image", "video", "webview", "vector"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "link-box"], "keepsFocus": ["button"], "selectionRequest": ["input", "textarea", "search"], "onSelectionChange": ["input", "textarea", "search"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea", "search"], "inputFilter": ["input", "textarea", "search"] }, "states": { "focus": ["input", "textarea", "search", "select"], "focusVisible": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "select", "video", "webview", "link-box"], "pressed": ["button", "checkbox", "switch", "radio", "link", "slider", "link-box"], "checked": ["checkbox", "switch", "radio-option"] } };
   var options = { "snap-stop": ["normal", "always"], "aria-current": ["page", "step", "true"], "font-family": ["sans", "mono", "serif"], "font-style": ["normal", "italic"], "flex-wrap": ["nowrap", "wrap", "wrap-reverse"], "flex-direction": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block"], "scroll-axis": ["horizontal", "vertical"], "word-break": ["normal", "break-all", "keep-all"], "overflow-wrap": ["normal", "break-word", "anywhere"], "text-decoration-line": ["none", "line-through", "underline"], "text-alignment": ["start", "end", "left", "center", "right", "justify"], "alignment": ["start", "center", "end", "stretch", "baseline"], "justification": ["start", "center", "end", "between", "around", "evenly"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "text-transform": ["none", "uppercase", "lowercase", "capitalize"], "background-clip": ["border-box", "text"], "white-space": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "text-overflow": ["clip", "ellipsis"], "sizing-keyword": ["fit-content", "max-content", "min-content"], "border-style": ["solid", "dashed", "dotted"], "slider-thumb": ["lower", "upper"], "overscroll": ["auto", "contain", "none"], "scroll-snap": ["none", "x", "y"], "snap-align": ["none", "start", "center", "end"], "grid-auto-flow": ["row", "column", "row-dense", "column-dense"], "align-content": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "anchor-area": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "live-region": ["off", "polite", "assertive"], "input-keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "input-filter": ["number"], "auto-complete-mode": ["none", "list"], "auto-complete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enter-key-hint": ["enter", "done", "go", "next", "previous", "search", "send"], "auto-capitalize": ["none", "sentences", "words", "characters"], "transition-property": ["opacity", "transform", "bg", "fg", "border", "shadow", "layout", "size", "d"], "user-select": ["none", "text", "all"], "touch-target": ["auto", "none"], "pointer-axis": ["x", "y", "both"], "bleed": ["all", "top", "bottom", "horizontal"] };
   var commonProps = ["style", "className", "key", "data-testid", "dir", "children", "id", "role", "aria-hidden", "aria-live", "aria-pressed", "aria-selected", "aria-expanded", "aria-busy", "aria-invalid", "aria-required", "aria-describedby", "tabIndex", "focusHandle"];
   var authoringRules = { "role": { "tab": [{ "tags": ["button"], "error": 'role="tab" belongs on a <button>' }], "radio": [{ "tags": ["button"], "error": 'role="radio" belongs on a <button>' }], "menuitem": [{ "tags": ["button", "link-box"], "error": 'role="menuitem" belongs on a <button> or a <link-box>' }], "menuitemcheckbox": [{ "tags": ["button"], "error": 'role="menuitemcheckbox" belongs on a <button>' }], "menuitemradio": [{ "tags": ["button"], "error": 'role="menuitemradio" belongs on a <button>' }], "treeitem": [{ "tags": ["button"], "error": 'role="treeitem" belongs on a <button>' }], "tablist": [{ "tags": ["view"], "error": 'role="tablist" belongs on a <view>' }], "tabpanel": [{ "tags": ["view"], "error": 'role="tabpanel" belongs on a <view>' }], "radiogroup": [{ "tags": ["view"], "error": 'role="radiogroup" belongs on a <view>' }], "toolbar": [{ "tags": ["view"], "error": 'role="toolbar" belongs on a <view>' }], "tree": [{ "tags": ["view", "scroll", "list"], "error": 'role="tree" belongs on a <view> or a <scroll> or a <list>' }], "row": [{ "tags": ["view"], "error": 'role="row" belongs on a <view>' }], "combobox": [{ "tags": ["input", "button"], "error": 'role="combobox" belongs on an <input> or a <button>' }], "spinbutton": [{ "tags": ["input"], "error": 'role="spinbutton" belongs on an <input>' }], "alertdialog": [{ "tags": ["dialog"], "error": 'role="alertdialog" goes on a <dialog>' }], "img": [{ "tags": ["view", "text"], "with": ["aria-label"], "error": 'role="img" goes on a <view> or <text> with an aria-label, which is spoken in place of its content' }], "dialog": [{ "tags": ["view"], "with": ["popover"], "error": 'role="dialog" goes on a popover <view>, or is the <dialog> element' }] }, "elementRole": { "page": { "roles": [], "error": "the <page> keeps its own role; put a role on an element inside it" }, "text": { "roles": ["heading", "listitem", "alert", "status", "tooltip", "gridcell", "option", "img"], "error": "a <text> takes role heading, listitem, alert, status, tooltip, gridcell, option or img; put other roles on a <view> or <button>" }, "button": { "roles": ["tab", "radio", "option", "gridcell", "treeitem", "menuitem", "menuitemcheckbox", "menuitemradio", "combobox"], "error": "a <button> takes an item role (tab, radio, option, gridcell, treeitem, menuitem, menuitemcheckbox, menuitemradio) or combobox; put container roles on a <view>" }, "scroll": { "roles": ["list", "listbox", "grid", "menu", "group", "tree"], "error": "a <scroll> takes a container role: list, listbox, grid, menu, group or tree" }, "list": { "roles": ["list", "listbox", "grid", "menu", "group", "tree"], "error": "a <List> takes a container role: list, listbox, grid, menu, group or tree" }, "input": { "roles": ["combobox", "spinbutton"], "error": "an <input> takes role combobox or spinbutton only" }, "image": { "roles": [], "error": "an <image> keeps its own role" }, "vector": { "roles": [], "error": "a <vector> keeps its own role" }, "plot": { "roles": [], "error": "a <plot> keeps its own role" }, "textarea": { "roles": [], "error": "a <textarea> keeps its own role" }, "checkbox": { "roles": [], "error": "a <checkbox> keeps its own role" }, "switch": { "roles": [], "error": "a <switch> keeps its own role" }, "radio": { "roles": [], "error": "a <radio> keeps its own role" }, "slider": { "roles": [], "error": "a <slider> keeps its own role" }, "select": { "roles": [], "error": "a <select> keeps its own role" }, "video": { "roles": [], "error": "a <video> keeps its own role" }, "webview": { "roles": [], "error": "a <webview> keeps its own role" }, "link": { "roles": [], "error": "a <link> keeps its own role" }, "link-box": { "roles": ["menuitem"], "error": 'a block <link> takes only role="menuitem", as a navigation row of a menu' }, "dialog": { "roles": ["alertdialog"], "implied": "dialog", "error": 'a <dialog> keeps its own role; only role="alertdialog" marks one that interrupts' } }, "prop": { "open": [{ "on": ["view"], "with": ["popover"], "error": "open belongs to a popover; add popover" }], "onToggle": [{ "on": ["view"], "with": ["popover"], "error": "onToggle belongs to a popover; add popover" }], "closeAfter": [{ "on": ["view"], "with": ["popover"], "error": "closeAfter belongs to a popover; add popover" }], "anchor": [{ "on": ["view"], "with": ["popover"], "error": "anchor belongs to a popover; add popover" }], "onCloseRequest": [{ "on": ["view"], "with": ["popover"], "error": "onCloseRequest belongs to a popover; add popover" }, { "on": ["view"], "not": { "popover": ["manual"] }, "error": "onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one" }], "dragSnapPoints": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'dragSnapPoints belongs to an element with drag; add drag="x" or drag="y"' }], "bind": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'bind belongs to an element with drag; add drag="x" or drag="y"' }, { "on": ["view", "button", "dialog", "scroll"], "without": ["snapIndex"], "error": "bind and snapIndex both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange" }], "snapIndex": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'snapIndex belongs to an element with drag; add drag="x" or drag="y"' }, { "on": ["view", "button", "dialog", "scroll"], "without": ["bind"], "error": "snapIndex and bind both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange" }, { "on": ["view", "button", "dialog", "scroll"], "with": ["onSnapChange"], "error": "snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use bind to let the element keep the index itself" }], "onSnapChange": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'onSnapChange belongs to an element with drag; add drag="x" or drag="y"' }, { "on": ["view", "button", "dialog", "scroll"], "with": ["snapIndex"], "error": "onSnapChange reports the snap index you pass in snapIndex; add snapIndex, or bind a useLocal cell instead" }], "onDragStart": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'onDragStart belongs to an element with drag; add drag="x" or drag="y"' }], "onDragEnd": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'onDragEnd belongs to an element with drag; add drag="x" or drag="y"' }], "aria-actions": [{ "on": ["view", "button", "dialog"], "with": ["drag"], "error": 'aria-actions belongs to an element with drag; add drag="x" or drag="y"' }], "pointerAxis": [{ "on": ["view", "button", "vector"], "with": ["onPointer"], "error": "pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis" }], "src": [{ "on": ["video"], "without": ["sources"], "error": "src and sources both name the video; give src for one file, or sources for a choice of quality" }], "sources": [{ "on": ["video"], "without": ["src"], "error": "sources and src both name the video; give src for one file, or sources for a choice of quality" }], "aria-valuenow": [{ "not": { "role": ["combobox"] }, "error": 'role="combobox" takes aria-valuetext only, a string' }, { "any": [{ "role": ["progressbar", "spinbutton"] }, { "with": ["onPointer"] }], "error": 'aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element' }], "aria-valuemin": [{ "not": { "role": ["combobox"] }, "error": 'role="combobox" takes aria-valuetext only, a string' }, { "any": [{ "role": ["progressbar", "spinbutton"] }, { "with": ["onPointer"] }], "error": 'aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element' }], "aria-valuemax": [{ "not": { "role": ["combobox"] }, "error": 'role="combobox" takes aria-valuetext only, a string' }, { "any": [{ "role": ["progressbar", "spinbutton"] }, { "with": ["onPointer"] }], "error": 'aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element' }], "aria-valuetext": [{ "any": [{ "role": ["progressbar", "spinbutton", "combobox"] }, { "with": ["onPointer"] }, { "tags": ["slider"] }], "error": 'aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element' }], "headingLevel": [{ "role": ["heading"], "error": 'headingLevel belongs on role="heading"' }], "aria-level": [{ "role": ["treeitem"], "error": 'aria-level belongs on role="treeitem"' }], "aria-controls": [{ "any": [{ "role": ["combobox"] }, { "tags": ["textarea"] }], "error": 'aria-controls belongs on role="combobox" or a <textarea> whose keys move through a list' }], "aria-autocomplete": [{ "role": ["combobox"], "error": 'aria-controls and aria-autocomplete belong on role="combobox"' }], "aria-checked": [{ "value": "mixed", "role": ["menuitemcheckbox"], "error": 'aria-checked="mixed" goes on role="menuitemcheckbox"; a <checkbox> takes indeterminate' }, { "role": ["radio", "menuitemcheckbox", "menuitemradio"], "error": 'aria-checked goes on role="radio", "menuitemcheckbox" or "menuitemradio"; a checkbox has its own checked' }], "aria-modal": [{ "role": ["dialog", "alertdialog"], "error": 'aria-modal belongs on a popover with role="dialog"' }, { "value": false, "tags": ["view"], "error": 'a <dialog> is always modal; a non-modal dialog is a popover with role="dialog"' }], "onPage": [{ "tags": ["view"], "role": ["grid"], "error": 'onPage belongs to a <view role="grid">' }], "keepOpen": [{ "role": ["menuitem", "menuitemcheckbox", "menuitemradio"], "error": 'keepOpen belongs on a menu item: role="menuitem", "menuitemcheckbox" or "menuitemradio"' }] }, "run": { "span": ["style", "className", "key", "data-testid", "dir", "aria-hidden", "children"], "link": ["style", "className", "key", "data-testid", "dir", "children", "aria-describedby"] }, "trait": { "popover": { "key": "popover", "on": ["view"], "props": ["open", "onToggle", "closeAfter", "anchor", "onCloseRequest"], "error": "{prop} belongs to a popover; add popover", "forms": [{ "values": [true, "auto", "hint"] }, { "values": ["manual"], "without": { "onCloseRequest": "onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one" } }] }, "drag": { "key": "drag", "on": ["view", "button", "dialog"], "props": ["dragSnapPoints", "bind", "snapIndex", "onSnapChange", "onDragStart", "onDragEnd", "aria-actions"], "error": '{prop} belongs to an element with drag; add drag="x" or drag="y"' }, "pointer": { "key": "onPointer", "on": ["view", "button", "vector"], "props": ["pointerAxis"], "error": "pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis" } }, "exclusive": { "snap": { "on": ["view", "button", "dialog", "scroll"], "props": ["bind", "snapIndex"], "with": { "snapIndex": ["onSnapChange"] }, "error": "{prop} and {other} both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange", "companion": "{prop} reports the snap index you pass in snapIndex; add snapIndex, or bind a useLocal cell instead", "needs": "{prop} controls the position, so it needs onSnapChange to hear where a swipe settled; use bind to let the element keep the index itself" }, "videoSource": { "on": ["video"], "props": ["src", "sources"], "orElse": "player", "error": "{prop} and {other} both name the video; give src for one file, or sources for a choice of quality", "missing": "a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo(name)} to show a player another <video> gives a source" } } };
@@ -279,10 +279,11 @@
   var takeFonts = () => JSON.stringify(declared);
 
   // src/generated/wire.js
-  var maxField = 292;
+  var maxField = 279;
   var ignorableFields = ["stateInvalid", "stateRequired", "ariaDescribedBy", "ariaActiveDescendant", "ariaCurrent"];
   var tags = { "column": 0, "reserved-1": 1, "text": 2, "button": 3, "reserved-4": 4, "scroll": 5, "list": 6, "image": 7, "input": 8, "textarea": 9, "checkbox": 10, "switch": 11, "radio": 12, "radio-option": 13, "search": 14, "slider": 15, "link-box": 16, "reserved-17": 17, "plot": 18, "vector": 19, "page": 20, "span": 21, "link": 22, "select": 23, "video": 24, "webview": 25 };
-  var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onReachStart": 17, "onReachEnd": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "accessibilityLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "gridColumns": 47, "offsetX": 48, "offsetY": 49, "textLines": 50, "plotValues": 51, "plotKind": 52, "plotColors": 53, "plotSmooth": 54, "plotArea": 55, "onPlotSelect": 56, "plotSelectedIndex": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "plotDomainMin": 85, "plotDomainMax": 86, "flexWrap": 87, "plotPieLayout": 88, "letterSpacing": 89, "radiusTopLeft": 90, "radiusTopRight": 91, "radiusBottomRight": 92, "radiusBottomLeft": 93, "plotMarkerEmphasisScale": 94, "backdropBlur": 95, "backdropSaturation": 96, "placeholderColor": 97, "focusStyle": 98, "flexBasis": 99, "scrollAxis": 100, "animation": 101, "listItemKeys": 102, "flexDirection": 103, "display": 104, "imageAlt": 105, "imageRetryKey": 106, "onImageLoad": 107, "onImageError": 108, "marginTop": 109, "marginRight": 110, "marginBottom": 111, "marginLeft": 112, "position": 113, "insetTop": 114, "insetRight": 115, "insetBottom": 116, "insetLeft": 117, "zIndex": 118, "overflow": 119, "rowGap": 120, "columnGap": 121, "textTransform": 122, "whiteSpace": 123, "textOverflow": 124, "pressedStyle": 125, "hoverStyle": 126, "widthKeyword": 127, "heightKeyword": 128, "borderStyle": 129, "transform": 130, "fontVariantNumeric": 131, "overscroll": 132, "aspectRatio": 133, "maxWidthCh": 134, "gridTemplateColumns": 135, "gridTemplateRows": 136, "gridAutoColumns": 137, "gridAutoRows": 138, "gridAutoFlow": 139, "gridColumn": 140, "gridRow": 141, "justifyItems": 142, "justifySelf": 143, "alignContent": 144, "order": 145, "direction": 146, "marginInlineStart": 147, "marginInlineEnd": 148, "paddingInlineStart": 149, "paddingInlineEnd": 150, "insetInlineStart": 151, "insetInlineEnd": 152, "borderInlineStartWidth": 153, "borderInlineEndWidth": 154, "radiusStartStart": 155, "radiusStartEnd": 156, "radiusEndStart": 157, "radiusEndEnd": 158, "role": 159, "headingLevel": 160, "accessibilityHidden": 161, "accessibilityLiveRegion": 162, "maxLength": 163, "autoComplete": 164, "enterKeyHint": 165, "autoCapitalize": 166, "spellCheck": 167, "inputMin": 168, "inputMax": 169, "inputStep": 170, "transition": 171, "userSelect": 172, "focusRequest": 173, "statePressed": 174, "stateSelected": 175, "stateExpanded": 176, "stateBusy": 177, "selectOptions": 178, "onSelect": 179, "rows": 180, "maxRows": 181, "imagePlaceholder": 182, "imagePosition": 183, "childSlot": 184, "startingStyle": 185, "exitStyle": 186, "focusWithinStyle": 187, "dataAttributes": 188, "backgroundClip": 189, "maskImage": 190, "filterBlur": 191, "groupPressedStyle": 192, "anchorTo": 193, "scrollSnap": 194, "snapAlign": 195, "topLayer": 196, "anchorArea": 197, "anchorName": 198, "drag": 199, "onDragEvent": 200, "dragScrim": 201, "elementId": 202, "ariaActions": 203, "snapStop": 204, "snapIndex": 205, "onSnapChange": 206, "videoSrc": 207, "videoPlayer": 208, "videoPoster": 209, "videoPaused": 210, "videoMuted": 211, "videoLoop": 212, "videoRate": 213, "videoVolume": 214, "onVideoEvent": 215, "videoSources": 216, "ariaValueNow": 217, "ariaValueMin": 218, "ariaValueMax": 219, "ariaValueText": 220, "stateInvalid": 221, "stateRequired": 222, "ariaDescribedBy": 223, "stateChecked": 224, "focusVisibleStyle": 225, "trackStyle": 226, "rangeStyle": 227, "secondaryStyle": 228, "thumbStyle": 229, "sliderSecondary": 230, "interestFor": 231, "onPointerEnter": 232, "onPointerLeave": 233, "ring": 234, "hint": 235, "onSliderPress": 236, "closeAfter": 237, "touchTarget": 238, "minWidthCh": 239, "widthCh": 240, "displayValue": 241, "sizeText": 242, "alignSafe": 243, "onLayout": 244, "onPointer": 245, "pointerAxis": 246, "onFocus": 247, "onBlur": 248, "readOnly": 249, "keyMap": 250, "onKeyDown": 251, "ariaActiveDescendant": 252, "mixed": 253, "onContextMenu": 254, "onPage": 255, "textDecorationStyle": 256, "textDecorationColor": 257, "sliderOther": 258, "sliderThumb": 259, "webSrc": 260, "webSession": 261, "onWebEvent": 262, "webHandlesDrags": 263, "onScrollEdge": 264, "ariaControls": 265, "ariaAutocomplete": 266, "scaleRefs": 267, "minWidthKeyword": 268, "minHeightKeyword": 269, "maxWidthKeyword": 270, "maxHeightKeyword": 271, "defaultValue": 272, "checkedStyle": 273, "hasCheckedStyle": 274, "modal": 275, "sideTopStyle": 276, "sideBottomStyle": 277, "sideStartStyle": 278, "sideEndStyle": 279, "bleed": 280, "pageTitle": 281, "pickerRequest": 282, "ariaLevel": 283, "ariaCurrent": 284, "keepsFocus": 285, "selectionRequest": 286, "onSelectionChange": 287, "onVisibleChange": 288, "onPaste": 289, "inputFilter": 290, "textScaleMax": 291, "tabIndex": 292 };
+  var field = { "width": 0, "height": 1, "gap": 2, "padding": 3, "fontSize": 4, "color": 5, "background": 6, "grow": 7, "onClick": 8, "enabled": 9, "radius": 10, "listId": 11, "listCount": 12, "listLeading": 13, "listTrailing": 14, "listRowIndex": 15, "listAnchor": 16, "onReachStart": 17, "onReachEnd": 18, "imageSrc": 19, "imageFit": 20, "inputValue": 21, "placeholder": 22, "secure": 23, "keyboard": 24, "autoFocus": 25, "onInput": 26, "onSubmit": 27, "minWidth": 28, "minHeight": 29, "maxWidth": 30, "maxHeight": 31, "shrink": 32, "align": 33, "justify": 34, "alignSelf": 35, "fontWeight": 36, "lineHeight": 37, "fontFamily": 38, "checked": 39, "onCheckedChange": 40, "accessibilityLabel": 41, "sliderValue": 42, "sliderMin": 43, "sliderMax": 44, "sliderStep": 45, "onSliderChange": 46, "gridColumns": 47, "offsetX": 48, "offsetY": 49, "textLines": 50, "plotValues": 51, "plotKind": 52, "plotColors": 53, "plotSmooth": 54, "plotArea": 55, "onPlotSelect": 56, "plotSelectedIndex": 57, "opacity": 58, "paddingTop": 59, "paddingRight": 60, "paddingBottom": 61, "paddingLeft": 62, "wordBreak": 63, "overflowWrap": 64, "borderWidth": 65, "borderColor": 66, "borderTopWidth": 67, "borderRightWidth": 68, "borderBottomWidth": 69, "borderLeftWidth": 70, "textAlign": 71, "backgroundGradient": 72, "boxShadow": 73, "widthPercent": 74, "heightPercent": 75, "minWidthPercent": 76, "minHeightPercent": 77, "maxWidthPercent": 78, "maxHeightPercent": 79, "vectorSource": 80, "textDecorationLine": 81, "heightAuto": 82, "submitOnEnter": 83, "fontStyle": 84, "plotDomainMin": 85, "plotDomainMax": 86, "flexWrap": 87, "plotPieLayout": 88, "letterSpacing": 89, "radiusTopLeft": 90, "radiusTopRight": 91, "radiusBottomRight": 92, "radiusBottomLeft": 93, "plotMarkerEmphasisScale": 94, "backdropBlur": 95, "backdropSaturation": 96, "placeholderColor": 97, "flexBasis": 98, "scrollAxis": 99, "animation": 100, "listItemKeys": 101, "flexDirection": 102, "display": 103, "imageAlt": 104, "imageRetryKey": 105, "onImageLoad": 106, "onImageError": 107, "marginTop": 108, "marginRight": 109, "marginBottom": 110, "marginLeft": 111, "position": 112, "insetTop": 113, "insetRight": 114, "insetBottom": 115, "insetLeft": 116, "zIndex": 117, "overflow": 118, "rowGap": 119, "columnGap": 120, "textTransform": 121, "whiteSpace": 122, "textOverflow": 123, "widthKeyword": 124, "heightKeyword": 125, "borderStyle": 126, "transform": 127, "fontVariantNumeric": 128, "overscroll": 129, "aspectRatio": 130, "maxWidthCh": 131, "gridTemplateColumns": 132, "gridTemplateRows": 133, "gridAutoColumns": 134, "gridAutoRows": 135, "gridAutoFlow": 136, "gridColumn": 137, "gridRow": 138, "justifyItems": 139, "justifySelf": 140, "alignContent": 141, "order": 142, "direction": 143, "marginInlineStart": 144, "marginInlineEnd": 145, "paddingInlineStart": 146, "paddingInlineEnd": 147, "insetInlineStart": 148, "insetInlineEnd": 149, "borderInlineStartWidth": 150, "borderInlineEndWidth": 151, "radiusStartStart": 152, "radiusStartEnd": 153, "radiusEndStart": 154, "radiusEndEnd": 155, "role": 156, "headingLevel": 157, "accessibilityHidden": 158, "accessibilityLiveRegion": 159, "maxLength": 160, "autoComplete": 161, "enterKeyHint": 162, "autoCapitalize": 163, "spellCheck": 164, "inputMin": 165, "inputMax": 166, "inputStep": 167, "transition": 168, "userSelect": 169, "focusRequest": 170, "statePressed": 171, "stateSelected": 172, "stateExpanded": 173, "stateBusy": 174, "selectOptions": 175, "onSelect": 176, "rows": 177, "maxRows": 178, "imagePlaceholder": 179, "imagePosition": 180, "childSlot": 181, "dataAttributes": 182, "backgroundClip": 183, "maskImage": 184, "filterBlur": 185, "anchorTo": 186, "scrollSnap": 187, "snapAlign": 188, "topLayer": 189, "anchorArea": 190, "anchorName": 191, "drag": 192, "onDragEvent": 193, "dragScrim": 194, "elementId": 195, "ariaActions": 196, "snapStop": 197, "snapIndex": 198, "onSnapChange": 199, "videoSrc": 200, "videoPlayer": 201, "videoPoster": 202, "videoPaused": 203, "videoMuted": 204, "videoLoop": 205, "videoRate": 206, "videoVolume": 207, "onVideoEvent": 208, "videoSources": 209, "ariaValueNow": 210, "ariaValueMin": 211, "ariaValueMax": 212, "ariaValueText": 213, "stateInvalid": 214, "stateRequired": 215, "ariaDescribedBy": 216, "stateChecked": 217, "trackStyle": 218, "rangeStyle": 219, "secondaryStyle": 220, "thumbStyle": 221, "sliderSecondary": 222, "interestFor": 223, "onPointerEnter": 224, "onPointerLeave": 225, "ring": 226, "hint": 227, "onSliderPress": 228, "closeAfter": 229, "touchTarget": 230, "minWidthCh": 231, "widthCh": 232, "displayValue": 233, "sizeText": 234, "alignSafe": 235, "onLayout": 236, "onPointer": 237, "pointerAxis": 238, "onFocus": 239, "onBlur": 240, "readOnly": 241, "keyMap": 242, "onKeyDown": 243, "ariaActiveDescendant": 244, "mixed": 245, "onContextMenu": 246, "onPage": 247, "textDecorationStyle": 248, "textDecorationColor": 249, "sliderOther": 250, "sliderThumb": 251, "webSrc": 252, "webSession": 253, "onWebEvent": 254, "webHandlesDrags": 255, "onScrollEdge": 256, "ariaControls": 257, "ariaAutocomplete": 258, "scaleRefs": 259, "minWidthKeyword": 260, "minHeightKeyword": 261, "maxWidthKeyword": 262, "maxHeightKeyword": 263, "defaultValue": 264, "modal": 265, "bleed": 266, "pageTitle": 267, "pickerRequest": 268, "ariaLevel": 269, "ariaCurrent": 270, "keepsFocus": 271, "selectionRequest": 272, "onSelectionChange": 273, "onVisibleChange": 274, "onPaste": 275, "inputFilter": 276, "textScaleMax": 277, "tabIndex": 278, "stateStyles": 279 };
+  var state = { "focus": 0, "focusVisible": 1, "pressed": 2, "hover": 3, "starting": 4, "exit": 5, "focusWithin": 6, "groupPressed": 7, "checked": 8, "hasChecked": 9, "sideTop": 10, "sideBottom": 11, "sideStart": 12, "sideEnd": 13 };
   var fieldOptions = { "keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "align": ["start", "center", "end", "stretch", "baseline"], "justify": ["start", "center", "end", "between", "around", "evenly"], "alignSelf": ["start", "center", "end", "stretch", "baseline"], "wordBreak": ["normal", "break-all", "keep-all"], "overflowWrap": ["normal", "break-word", "anywhere"], "textAlign": ["start", "end", "left", "center", "right", "justify"], "textDecorationLine": ["none", "line-through", "underline"], "fontStyle": ["normal", "italic"], "flexWrap": ["nowrap", "wrap", "wrap-reverse"], "scrollAxis": ["horizontal", "vertical"], "flexDirection": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "textTransform": ["none", "uppercase", "lowercase", "capitalize"], "whiteSpace": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "textOverflow": ["clip", "ellipsis"], "widthKeyword": ["fit-content", "max-content", "min-content"], "heightKeyword": ["fit-content", "max-content", "min-content"], "borderStyle": ["solid", "dashed", "dotted"], "overscroll": ["auto", "contain", "none"], "gridAutoFlow": ["row", "column", "row-dense", "column-dense"], "justifyItems": ["start", "center", "end", "stretch", "baseline"], "justifySelf": ["start", "center", "end", "stretch", "baseline"], "alignContent": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "accessibilityLiveRegion": ["off", "polite", "assertive"], "autoComplete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enterKeyHint": ["enter", "done", "go", "next", "previous", "search", "send"], "autoCapitalize": ["none", "sentences", "words", "characters"], "userSelect": ["none", "text", "all"], "backgroundClip": ["border-box", "text"], "scrollSnap": ["none", "x", "y"], "snapAlign": ["none", "start", "center", "end"], "anchorArea": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "snapStop": ["normal", "always"], "touchTarget": ["auto", "none"], "pointerAxis": ["x", "y", "both"], "textDecorationStyle": ["solid", "dashed", "dotted"], "sliderThumb": ["lower", "upper"], "ariaAutocomplete": ["none", "list"], "minWidthKeyword": ["fit-content", "max-content", "min-content"], "minHeightKeyword": ["fit-content", "max-content", "min-content"], "maxWidthKeyword": ["fit-content", "max-content", "min-content"], "maxHeightKeyword": ["fit-content", "max-content", "min-content"], "bleed": ["all", "top", "bottom", "horizontal"], "ariaCurrent": ["page", "step", "true"], "inputFilter": ["number"] };
 
   // src/style/color.js
@@ -817,7 +818,7 @@
     const fail = () => invalid("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }");
     const position = (stop) => stop.offset !== void 0 !== (stop.px !== void 0) && (stop.offset === void 0 || finite(stop.offset) && Math.abs(stop.offset) <= 16) && (stop.px === void 0 || finite(stop.px) && Math.abs(stop.px) <= limits.styleNumber);
     if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => !["to", "stops"].includes(key)) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => !stop || Object.keys(stop).some((key) => !["alpha", "offset", "px"].includes(key)) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)))) fail();
-    return JSON.stringify(value.map(({ to, stops }) => ({ to, stops: stops.map(({ alpha: alpha2, offset, px }) => offset === void 0 ? { px, alpha: alpha2 } : { offset, alpha: alpha2 }) })));
+    return value.map(({ to, stops }) => ({ to, stops: stops.map(({ alpha: alpha2, offset, px }) => offset === void 0 ? { px, alpha: alpha2 } : { offset, alpha: alpha2 }) }));
   }
   function transitionValue(value) {
     if (value === "none") return void 0;
@@ -830,7 +831,7 @@
     if (durationStep) durationMs = 1;
     if (easingStep) easing = "linear";
     if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name) => !options["transition-property"].includes(name)) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail();
-    return JSON.stringify({ properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing });
+    return { properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing };
   }
   function animation(value) {
     if (value === null) return void 0;
@@ -1049,7 +1050,7 @@
           out[key] = value;
           break;
         case "object-position":
-          out[key] = JSON.stringify(objectPosition(value));
+          out[key] = objectPosition(value);
           break;
         case "part":
           out[key] = partRecord(name, value, env);
@@ -1058,7 +1059,7 @@
           throw Error(`UI_STYLE: ${name} has no native lowering`);
       }
     }
-    if (Object.keys(transform).length) out.transform = JSON.stringify(transform);
+    if (Object.keys(transform).length) out.transform = transform;
     if (safe.bits) out.alignSafe = safe.bits;
     for (const axis of ["Column", "Row"]) {
       const line = lines[axis];
@@ -1091,13 +1092,13 @@
     for (const key of ["width", "height"]) if (value[key] !== void 0 && !(finite(value[key]) && value[key] >= 0 && value[key] <= 1024)) invalid(`${name}.${key}`, value[key], "a number from 0 to 1024");
     const pairs = [];
     for (const [key, lowered2] of Object.entries(lowerStyle("view", value, env).fields))
-      pairs.push(field[key], (key === "boxShadow" || key === "ring") && lowered2 !== "none" ? JSON.stringify(lowered2) : lowered2);
-    return JSON.stringify(pairs);
+      pairs.push(field[key], lowered2);
+    return pairs;
   }
-  function paintOnly(state, tag, style2) {
+  function paintOnly(state2, tag, style2) {
     admitStyle(tag, style2);
     for (const name of Object.keys(style2))
-      if (!style[name].paint) throw Error(`UI_STYLE: ${state}: supports paint properties only, not ${name}`);
+      if (!style[name].paint) throw Error(`UI_STYLE: ${state2}: supports paint properties only, not ${name}`);
   }
 
   // src/style/classes.js
@@ -1288,9 +1289,9 @@
     const result = cascadeFor(className, env, false);
     if (result.checkable) {
       const on = cascadeFor(className, env, true);
-      for (const state of [...states.filter((state2) => state2 !== "disabled"), "children", "every", "backdrop"])
-        if (JSON.stringify(on[state]) !== JSON.stringify(result[state]))
-          throw Error(`UI_CLASS: ${className}: checked: and ${variantNames[state] ?? state}: style the same part; a state of a checked part is not supported`);
+      for (const state2 of [...states.filter((state3) => state3 !== "disabled"), "children", "every", "backdrop"])
+        if (JSON.stringify(on[state2]) !== JSON.stringify(result[state2]))
+          throw Error(`UI_CLASS: ${className}: checked: and ${variantNames[state2] ?? state2}: style the same part; a state of a checked part is not supported`);
       result.checked = { base: changed(on.base, result.base), disabled: changed(on.disabled ?? on.base, result.disabled ?? result.base) };
     }
     delete result.checkable;
@@ -1333,11 +1334,11 @@
     const meta = {};
     const base = cascade(plain3, meta);
     const result = { base, ...meta.pairedLeading ? { pairedLeading: true } : {}, ...meta.release ? { release: meta.release } : {} };
-    for (const state of states) {
-      const extra = own2.filter((rule) => rule.when?.state === state);
+    for (const state2 of states) {
+      const extra = own2.filter((rule) => rule.when?.state === state2);
       if (!extra.length) continue;
       const full = cascade([...plain3, ...extra]);
-      result[state] = state === "disabled" ? full : changed(full, base);
+      result[state2] = state2 === "disabled" ? full : changed(full, base);
     }
     for (const part of parts) {
       const rules = matched.filter((rule) => rule.when?.part === part);
@@ -1345,12 +1346,12 @@
       const key = `${part}Part`, plainPart = rules.filter((rule) => !rule.when.state);
       const rest = cascade(plainPart);
       if (Object.keys(rest).length) base[key] = rest;
-      for (const state of ["focusVisible", "active", "hover", "disabled"]) {
-        const extra = rules.filter((rule) => rule.when.state === state);
+      for (const state2 of ["focusVisible", "active", "hover", "disabled"]) {
+        const extra = rules.filter((rule) => rule.when.state === state2);
         if (!extra.length) continue;
         const full = cascade([...plainPart, ...extra]);
-        if (state === "disabled") (result.disabled ?? (result.disabled = { ...base }))[key] = full;
-        else if (JSON.stringify(full) !== JSON.stringify(rest)) (result[state] ?? (result[state] = {}))[key] = full;
+        if (state2 === "disabled") (result.disabled ?? (result.disabled = { ...base }))[key] = full;
+        else if (JSON.stringify(full) !== JSON.stringify(rest)) (result[state2] ?? (result[state2] = {}))[key] = full;
       }
       if (result.disabled && !result.disabled[key] && base[key]) result.disabled[key] = base[key];
     }
@@ -1727,11 +1728,11 @@
         asking = false;
         tail = Promise.resolve();
       },
-      resource(state) {
-        let snapshot = state.value, answer, enabled = false, mounted = false, registeredEpoch = epoch2;
+      resource(state2) {
+        let snapshot = state2.value, answer, enabled = false, mounted = false, registeredEpoch = epoch2;
         const update = (patch) => {
           snapshot = { ...snapshot, ...patch };
-          state.set(snapshot);
+          state2.set(snapshot);
         };
         const decide = (leave2) => {
           if (typeof leave2 !== "boolean") throw Error("UI_LEAVE: expected boolean answer");
@@ -1922,8 +1923,6 @@
   }
 
   // src/runtime/encode.js
-  var structured = /* @__PURE__ */ new Set(["backgroundGradient", "boxShadow", "ring", "animation"]);
-  var encodeValue = (key, value) => structured.has(key) && value !== "none" ? JSON.stringify(value) : value;
   var ignorable = new Set(ignorableFields);
   var authored;
   function authoredName(key) {
@@ -1934,6 +1933,7 @@
     }
     if (authored.has(key)) return authored.get(key);
     if (Object.prototype.hasOwnProperty.call(style, key)) return `style ${key}`;
+    if (key === "stateStyles") return "state classes";
     return key.endsWith("Style") ? `${key.slice(0, -5)}: classes` : key;
   }
   function unknownToHost(key, host) {
@@ -2054,17 +2054,19 @@
           if (animationBytes > limits.animationBytes) throw Error("UI_ANIMATION: page payload budget exceeded");
         }
         if (older(key)) continue;
-        output.push(field[key], encodeValue(key, value));
+        output.push(field[key], value);
       }
+      const stateEntries = [];
       for (const key in states2) {
         const style2 = states2[key], pairs = [];
-        for (const name in style2) if (!older(name)) pairs.push(field[name], encodeValue(name, style2[name]));
-        if (pairs.length) put(key, JSON.stringify(pairs));
+        for (const name in style2) if (!older(name)) pairs.push(field[name], style2[name]);
+        if (pairs.length) stateEntries.push(state[key], pairs);
       }
+      if (stateEntries.length) put("stateStyles", stateEntries);
       for (let i = 0; i < wire.length; i++) {
         const key = wire[i][0], value = wire[i][1];
         if (key === "dataAttributes") {
-          dataBytes += utf8Bytes(value, limits.dataAttributeBytes);
+          dataBytes += utf8Bytes(JSON.stringify(value), limits.dataAttributeBytes);
           if (dataBytes > limits.dataAttributeBytes) throw Error("UI_PROP: data-* page budget exceeded");
         }
         put(key, value);
@@ -2109,12 +2111,12 @@
         put("listLeading", window.leading);
         put("listTrailing", window.trailing);
         if (props.itemKeys !== void 0) {
-          const { payload: payload2, bytes } = keyPayload(props.itemKeys);
+          const { bytes } = keyPayload(props.itemKeys);
           itemKeyBytes += bytes;
           if (itemKeyBytes > limits.itemKeyBytes) throw Error("UI_LIST: itemKeys page budget exceeded");
-          put("listItemKeys", payload2);
+          put("listItemKeys", props.itemKeys);
         }
-        if (props.anchor !== void 0) put("listAnchor", JSON.stringify(props.anchor));
+        if (props.anchor !== void 0) put("listAnchor", props.anchor);
         candidate.lists.set(identity2, node.list);
       }
       output[start - 1] = (output.length - start) / 2;
@@ -2164,8 +2166,8 @@
         render.collectors.pop();
       }
     }
-    for (const [i, state] of node.list.states) {
-      if (state.locals.size) retainCells(state.locals);
+    for (const [i, state2] of node.list.states) {
+      if (state2.locals.size) retainCells(state2.locals);
       else if (i < window.start || i >= window.end) node.list.states.delete(i);
     }
   }
@@ -2758,8 +2760,8 @@
     if (!entry || entry.open === next) return false;
     if (next && entry.kind !== "manual") {
       const kept2 = /* @__PURE__ */ new Set([...entry.ancestors, ...from?.scope ?? [], ...menuChain(from?.menu)]);
-      for (const [other, state] of top.popovers)
-        if (other !== id && state.open && (state.kind === "hint" || entry.kind === "auto" && state.kind === "auto") && !kept2.has(other))
+      for (const [other, state2] of top.popovers)
+        if (other !== id && state2.open && (state2.kind === "hint" || entry.kind === "auto" && state2.kind === "auto") && !kept2.has(other))
           toggle(other, false);
     }
     if (next) {
@@ -2791,8 +2793,8 @@
   function closePassing() {
     const top = page.committed?.topLayer;
     let changed2 = false;
-    for (const [id, state] of [...top?.popovers ?? []].reverse())
-      if (state.open && state.kind !== "manual") changed2 = toggle(id, false) || changed2;
+    for (const [id, state2] of [...top?.popovers ?? []].reverse())
+      if (state2.open && state2.kind !== "manual") changed2 = toggle(id, false) || changed2;
     return changed2;
   }
   function ownedPopovers() {
@@ -2817,7 +2819,7 @@
     const top = page.committed?.topLayer;
     if (!top || !Array.isArray(keep2)) return false;
     let changed2 = false;
-    for (const [id, state] of top.popovers) if (state.kind === "hint" && state.open && !keep2.includes(id)) changed2 = toggle(id, false) || changed2;
+    for (const [id, state2] of top.popovers) if (state2.kind === "hint" && state2.open && !keep2.includes(id)) changed2 = toggle(id, false) || changed2;
     return changed2;
   }
   function invokerHandler(props, identity2, scope) {
@@ -3382,11 +3384,11 @@
   }
 
   // src/runtime/resources.js
-  function streamResource(state) {
-    let definition, mounted = false, ticket = 0, stream, snapshot = state.value;
+  function streamResource(state2) {
+    let definition, mounted = false, ticket = 0, stream, snapshot = state2.value;
     const update = (patch) => {
       snapshot = { ...snapshot, ...patch };
-      state.set(snapshot);
+      state2.set(snapshot);
     };
     const cancel = () => {
       ticket++;
@@ -3453,11 +3455,11 @@
       }
     };
   }
-  function requestResource(state) {
-    let definition, mounted = false, ticket = 0, snapshot = state.value;
+  function requestResource(state2) {
+    let definition, mounted = false, ticket = 0, snapshot = state2.value;
     const update = (patch) => {
       snapshot = { ...snapshot, ...patch };
-      state.set(snapshot);
+      state2.set(snapshot);
     };
     const reload = async () => {
       if (!mounted || !definition.action) return;
@@ -3491,11 +3493,11 @@
       }
     };
   }
-  function actionResource(state) {
-    let definition, mounted = false, ticket = 0, snapshot = state.value;
+  function actionResource(state2) {
+    let definition, mounted = false, ticket = 0, snapshot = state2.value;
     const update = (patch) => {
       snapshot = { ...snapshot, ...patch };
-      state.set(snapshot);
+      state2.set(snapshot);
     };
     return {
       get state() {
@@ -3528,12 +3530,12 @@
   }
 
   // src/runtime/channel-resource.js
-  function channelResource(state, report2) {
+  function channelResource(state2, report2) {
     let definition, channel, ticket = 0, mounted = false;
-    let snapshot = state.value;
+    let snapshot = state2.value;
     const update = (patch) => {
       snapshot = { ...snapshot, ...patch };
-      state.set(snapshot);
+      state2.set(snapshot);
     };
     const close = () => {
       ticket++;
@@ -3788,7 +3790,7 @@
   function own(name, initial, kind, code, create, definition) {
     const binding = local(name, initial, kind);
     const { key, cell } = bindings.get(binding);
-    const state = { get value() {
+    const state2 = { get value() {
       return binding.value;
     }, set(value) {
       if (page.locals.get(key) === cell || render.candidate?.locals.get(key) === cell) binding.set(value);
@@ -3796,7 +3798,7 @@
     const { candidate } = render;
     if (candidate.resourceNames.has(cell)) throw Error(`${code}: duplicate resource name`);
     candidate.resourceNames.add(cell);
-    const resource = page.resources.get(cell) ?? create(state);
+    const resource = page.resources.get(cell) ?? create(state2);
     candidate.resources.set(cell, { resource, definition });
     return resource;
   }
@@ -3894,7 +3896,7 @@
       { connecting: false, connected: false, error: null },
       "channel",
       "UI_CHANNEL",
-      (state) => channelResource(state, report),
+      (state2) => channelResource(state2, report),
       { topic: target?.name, params, key: JSON.stringify(params), onData: options2.onData, channels: render.view.channels }
     );
     return Object.freeze({
@@ -4089,8 +4091,8 @@
       if (path.strokeWidth !== void 0 && (typeof path.strokeWidth !== "number" || !Number.isFinite(path.strokeWidth) || path.strokeWidth < 0 || path.strokeWidth > 1024))
         throw Error(`UI_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show3(path.strokeWidth)}`);
     }
-    const source3 = JSON.stringify({ viewBox: box, paths: props.paths, ...Object.keys(gradients).length ? { gradients } : {}, ...fit === void 0 ? {} : { fit } });
-    if (source3.length > limits.vectorSourceBytes) throw Error("UI_VECTOR: source too large");
+    const source3 = { viewBox: box, paths: props.paths, ...Object.keys(gradients).length ? { gradients } : {}, ...fit === void 0 ? {} : { fit } };
+    if (JSON.stringify(source3).length > limits.vectorSourceBytes) throw Error("UI_VECTOR: source too large");
     return source3;
   }
   function plot(props) {
@@ -5278,7 +5280,7 @@
   ];
   var common2 = new Set(commonProps);
   var semanticStates = { pressed: "statePressed", selected: "stateSelected", expanded: "stateExpanded", busy: "stateBusy", invalid: "stateInvalid", required: "stateRequired", checked: "stateChecked" };
-  var accepts = (field2, tag) => admission.fields[field2].includes(kindOf(tag).wire);
+  var acceptsState = (name, tag) => admission.states[name].includes(kindOf(tag).wire);
   var ignorable2 = new Set(ignorableFields);
   var warned = /* @__PURE__ */ new Set();
   function dropped(key) {
@@ -5531,7 +5533,7 @@
     } : void 0;
     const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn);
     const states2 = {};
-    const state = (name, wire, allowed, requirement) => {
+    const state2 = (name, wire, allowed, requirement) => {
       const delta = classes?.[name];
       if (!delta || !Object.keys(delta).length) return;
       if (!allowed) throw Error(`UI_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
@@ -5539,37 +5541,37 @@
       states2[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
     };
     const takesFocus = ["button", "checkbox", "switch", "radio", "slider", "link", "select", "input", "textarea", "search", "link-box"].includes(tag) || props.tabIndex === -1 || props.drag !== void 0 || props.onPointer !== void 0 && props["aria-valuenow"] !== void 0;
-    state("focus", "focusStyle", accepts("focusStyle", tag), "an editor or <select>");
-    state("focusVisible", "focusVisibleStyle", accepts("focusVisibleStyle", tag) && takesFocus, "an element that takes focus");
+    state2("focus", "focus", acceptsState("focus", tag), "an editor or <select>");
+    state2("focusVisible", "focusVisible", acceptsState("focusVisible", tag) && takesFocus, "an element that takes focus");
     if (!disabled) {
-      state("active", "pressedStyle", accepts("pressedStyle", tag), "a control");
-      state("hover", "hoverStyle", true);
+      state2("active", "pressed", acceptsState("pressed", tag), "a control");
+      state2("hover", "hover", true);
     }
-    state("starting", "startingStyle", true);
-    state("exit", "exitStyle", true);
+    state2("starting", "starting", true);
+    state2("exit", "exit", true);
     const presence = props[presenceStyle];
-    if (presence) for (const [name, wire] of [["starting", "startingStyle"], ["exit", "exitStyle"]]) {
+    if (presence) for (const name of ["starting", "exit"]) {
       if (!presence[name] || !Object.keys(presence[name]).length) continue;
       paintOnly(`backdrop:${name}`, tag, presence[name]);
-      states2[wire] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }).fields;
+      states2[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }).fields;
     }
-    state("focusWithin", "focusWithinStyle", true);
-    state("groupActive", "groupPressedStyle", true);
+    state2("focusWithin", "focusWithin", true);
+    state2("groupActive", "groupPressed", true);
     for (const side of ["Top", "Bottom", "Start", "End"]) {
       const delta = classes?.[`side${side}`];
       if (!delta || !Object.keys(delta).length) continue;
       paintOnly(`side-${side.toLowerCase()}`, tag, delta);
-      states2[`side${side}Style`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
+      states2[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
     }
     const checked2 = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
     if (checked2 && Object.keys(checked2).length) {
-      if (!accepts("checkedStyle", tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
+      if (!acceptsState("checked", tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
       paintOnly("checked", tag, checked2);
-      states2.checkedStyle = lowerStyle(tag, checked2, env, { fontSize: typography.fontSize }).fields;
+      states2.checked = lowerStyle(tag, checked2, env, { fontSize: typography.fontSize }).fields;
     }
     if (classes?.hasChecked && Object.keys(classes.hasChecked).length) {
       paintOnly("has-checked", tag, classes.hasChecked);
-      states2.hasCheckedStyle = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }).fields;
+      states2.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }).fields;
     }
     if (classes?.backdrop && !props[backdropOwner]) throw Error(`UI_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
     const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : void 0;
@@ -5684,14 +5686,14 @@
       if (authored2 === "aria-label" && typeof value === "string" && !value.trim()) continue;
       props[ariaNames[i][1]] = value;
     }
-    let state;
+    let state2;
     for (let i = 0; i < ariaStates.length; i++) {
       const authored2 = ariaStates[i][0];
       if (props[authored2] === void 0) continue;
-      (state ?? (state = {}))[ariaStates[i][1]] = props[authored2];
+      (state2 ?? (state2 = {}))[ariaStates[i][1]] = props[authored2];
       delete props[authored2];
     }
-    if (state) props.accessibilityState = state;
+    if (state2) props.accessibilityState = state2;
   }
   function resolveElement(tag, original, children, identity2, depth, parent) {
     if (typeof tag !== "string" || !has(elements, tag)) throw Error(`UI_TAG: ${String(tag)}${tagHint(tag)}`);
@@ -5761,7 +5763,7 @@
       }
       wire("bleed", mode);
     }
-    if (data) wire("dataAttributes", JSON.stringify(data));
+    if (data) wire("dataAttributes", data);
     if (props.dir !== void 0) wire("direction", props.dir);
     semantics(tag, props, wire);
     if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
@@ -6039,7 +6041,7 @@
         if (!unbound) wire("inputValue", chosen ? chosen.value : "");
         else if (props.defaultValue !== void 0) wire("defaultValue", props.defaultValue);
         if (props.placeholder !== void 0) wire("placeholder", props.placeholder);
-        wire("selectOptions", JSON.stringify(options2));
+        wire("selectOptions", options2);
         if ((props.onChange || unbound) && !disabled) {
           const { onChange } = props;
           on("onSelect", (value) => {
@@ -6064,7 +6066,7 @@
         const source3 = props.src ?? props.sources;
         if (source3 === void 0 && name === void 0) throw Error(`UI_PROP: ${authoringRules.exclusive.videoSource.missing}`);
         if (props.src !== void 0) wire("videoSrc", props.src);
-        if (props.sources !== void 0) wire("videoSources", JSON.stringify(props.sources.map(({ src, label: label2 }) => ({ src, label: label2 }))));
+        if (props.sources !== void 0) wire("videoSources", props.sources.map(({ src, label: label2 }) => ({ src, label: label2 })));
         wire("videoPlayer", name === void 0 ? `el:${identity2}` : `name:${name}`);
         if (name !== void 0 && parent.inDialog) shownInDialog(name);
         if (props.poster !== void 0) wire("videoPoster", props.poster);
@@ -6104,14 +6106,14 @@
       }
       case "plot": {
         plot(props);
-        wire("plotValues", JSON.stringify(props.values));
+        wire("plotValues", props.values);
         wire("plotKind", props.kind);
-        wire("plotColors", JSON.stringify(props.colors ?? defaultSeries));
+        wire("plotColors", props.colors ?? defaultSeries);
         wire("accessibilityLabel", props.accessibilityLabel);
         for (const name of ["smooth", "area"]) if (props[name] !== void 0) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);
         for (const [key, name] of [["plotDomainMin", "domainMin"], ["plotDomainMax", "domainMax"], ["plotMarkerEmphasisScale", "markerEmphasisScale"], ["plotSelectedIndex", "selectedIndex"]])
           if (props[name] !== void 0) wire(key, props[name]);
-        if (props.pieLayout !== void 0) wire("plotPieLayout", JSON.stringify(props.pieLayout));
+        if (props.pieLayout !== void 0) wire("plotPieLayout", props.pieLayout);
         if (props.onSelect) {
           const { onSelect, values } = props;
           on("onPlotSelect", (index) => {
@@ -6368,10 +6370,10 @@
       if (!fieldOptions.accessibilityLiveRegion.includes(accessibilityLiveRegion)) throw Error("UI_PROP: aria-live must be off, polite or assertive");
       wire("accessibilityLiveRegion", accessibilityLiveRegion);
     }
-    const { accessibilityState: state } = props;
-    if (state !== void 0) {
-      if (!state || typeof state !== "object" || Array.isArray(state)) throw Error("UI_PROP: accessibilityState must be an object");
-      for (const [name, value] of Object.entries(state)) {
+    const { accessibilityState: state2 } = props;
+    if (state2 !== void 0) {
+      if (!state2 || typeof state2 !== "object" || Array.isArray(state2)) throw Error("UI_PROP: accessibilityState must be an object");
+      for (const [name, value] of Object.entries(state2)) {
         if (!has(semanticStates, name)) throw Error(`UI_PROP: accessibilityState.${name}; known: ${Object.keys(semanticStates).join(", ")}`);
         if (value === void 0) continue;
         if (name === "checked" && value === "mixed") {
@@ -6407,7 +6409,7 @@
     } else if (snapIndex !== void 0) index = snapIndex;
     if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error("UI_PROP: the bound snap index is out of range");
     const sent = cell === void 0 && snapIndex !== void 0 ? controlledSnap(key, index) : index;
-    wire("drag", JSON.stringify({ axis, points, index: sent, ...release ? { release } : {} }));
+    wire("drag", { axis, points, index: sent, ...release ? { release } : {} });
     const close = props[dragClose];
     on("onDragEvent", (payload2) => {
       const event = JSON.parse(payload2);
@@ -6477,7 +6479,7 @@
     if (rowSource) noteEnv("*");
     const anchor = props.anchor === void 0 ? null : JSON.stringify(props.anchor);
     const positions2 = props.itemKeys && old?.states?.size ? keyPositions(props.itemKeys) : null;
-    const states2 = positions2 ? new Map([...old?.states ?? []].flatMap(([, state]) => positions2.has(state.key) ? [[positions2.get(state.key), state]] : [])) : new Map([...old?.states ?? []].filter(([i]) => i < props.count));
+    const states2 = positions2 ? new Map([...old?.states ?? []].flatMap(([, state2]) => positions2.has(state2.key) ? [[positions2.get(state2.key), state2]] : [])) : new Map([...old?.states ?? []].filter(([i]) => i < props.count));
     const anchorChanged = Boolean(old && old.count === props.count && anchor !== null && anchor !== old.anchor);
     if (anchorChanged && !props.anchor.duration) render.candidate?.movedAnchors?.set(identity2, anchor);
     return {
@@ -7307,12 +7309,12 @@
     resetClock();
     wireReset();
   }
-  var accepts2 = (kind, value) => kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 : kind === "text" ? validInputText(value) : kind === "paste" ? typeof value === "string" : kind === "check" || kind === "focus" ? value === void 0 || typeof value === "boolean" : value === void 0;
+  var accepts = (kind, value) => kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 : kind === "text" ? validInputText(value) : kind === "paste" ? typeof value === "string" : kind === "check" || kind === "focus" ? value === void 0 || typeof value === "boolean" : value === void 0;
   var pressEvent = (timeStamp) => Object.freeze({ timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now() });
   var focusEvent = (focusVisible, timeStamp) => Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now() });
   function pasteEvent(payload2, timeStamp) {
     const { text, html, selection, plain: plain3, omitted = [] } = JSON.parse(payload2);
-    const state = { prevented: false, open: true };
+    const state2 = { prevented: false, open: true };
     const event = Object.freeze({
       text,
       ...typeof html === "string" ? { html } : {},
@@ -7322,20 +7324,20 @@
       plain: plain3 === true,
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now(),
       get defaultPrevented() {
-        return state.prevented;
+        return state2.prevented;
       },
       preventDefault() {
-        if (state.open) state.prevented = true;
+        if (state2.open) state2.prevented = true;
       }
     });
-    return { event, state };
+    return { event, state: state2 };
   }
   var where = ({ site }) => site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler";
   var messageOf = (error) => error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error);
   function dispatch(handle2, value, timeStamp) {
     outsideRender("dispatch");
     const entry = page.callbacks.get(handle2);
-    if (!entry || !accepts2(entry.kind, value)) return false;
+    if (!entry || !accepts(entry.kind, value)) return false;
     const previous = entry.isolated ? new Map(page.updates) : void 0;
     try {
       const epoch2 = actionEpochNow();

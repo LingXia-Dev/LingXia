@@ -3,13 +3,13 @@ use serde_json::{Value, json};
 
 #[test]
 fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
-    assert_eq!(protocol::FIELDS[105], ("alt", "image-alt"));
+    assert_eq!(protocol::FIELDS[protocol::field::IMAGE_ALT], ("alt", "image-alt"));
     for alt in [
         json!(""),
         json!("A mountain lake"),
         json!("图片".repeat(170)),
     ] {
-        let values = json!([7, -1, "", "", "", 2, 19, "photo.png", 105, alt]);
+        let values = json!([7, -1, "", "", "", 2, 19, "photo.png", protocol::field::IMAGE_ALT, alt]);
         assert!(protocol::decode(values.as_array().unwrap()).is_ok());
     }
     for (tag, alt) in [
@@ -19,14 +19,14 @@ fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
         (7, json!("\0")),
         (7, json!("图片".repeat(171))),
     ] {
-        let values = json!([tag, -1, "", "", "", 1, 105, alt]);
+        let values = json!([tag, -1, "", "", "", 1, protocol::field::IMAGE_ALT, alt]);
         assert!(
             protocol::decode(values.as_array().unwrap())
                 .unwrap_err()
                 .contains("UI_IMAGE")
         );
     }
-    let values = json!([2, -1, "", "", "", 1, 105, "Wrong tag"]);
+    let values = json!([2, -1, "", "", "", 1, protocol::field::IMAGE_ALT, "Wrong tag"]);
     assert!(
         protocol::decode(values.as_array().unwrap())
             .unwrap_err()
