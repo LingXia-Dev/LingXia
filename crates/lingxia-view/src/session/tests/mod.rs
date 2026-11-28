@@ -2402,25 +2402,37 @@ fn composed_text_reaches_the_page_and_survives_blur_through_input_requests() {
     );
 }
 
-/// A render that burns `ms` of this thread's CPU time on its first render and `{data.spin}`
-/// iterations later, calibrated against the thread clock so host load does not change it.
-fn spinning_page() -> Option<(ViewSession, f64)> {
-    let clock = crate::engine::thread_clock::ThreadClock::current()?;
+const BURNING: &str = "function render({data}){__burn(data.burn);if(data.hang)for(;;){}return h('text',{},String(data.label))}";
+
+/// A page whose render burns `{data.burn}` ms of this thread's CPU time in a native call, so
+/// a target is exact whatever the engine's speed (the JIT tiering up mid-spec, a loaded host),
+/// and loops forever on `{data.hang}`, where only the interrupt stops it.
+fn burning_page() -> Option<ViewSession> {
+    crate::engine::thread_clock::ThreadClock::current()?;
     if !bounded_jobs() {
         return None;
     }
-    let module = source(
-        "function render({data}){let n=0;for(let i=0;i<data.spin;i++)n+=i;return h('text',{},String(data.label))}",
-    );
-    let mut session = ViewSession::new_with_logic(&module, true).ok()?;
-    let probe = 2_000_000u64;
+    let session = ViewSession::new_with_logic(&source(BURNING), true).ok()?;
+    let burn = crate::engine::JSFunc::new(&session.context, |ms: f64| {
+        let clock = crate::engine::thread_clock::ThreadClock::current().unwrap();
+        let until = clock.elapsed().unwrap() + std::time::Duration::from_secs_f64(ms / 1000.0);
+        while clock.elapsed().unwrap() < until {
+            std::hint::spin_loop();
+        }
+    })
+    .ok()?;
+    session.context.global().set("__burn", burn).ok()?;
+    Some(session)
+}
+
+/// A burning page past its warm-up frame, at rev 0.
+fn warm_burning_page() -> Option<ViewSession> {
+    let mut session = burning_page()?;
     session
-        .write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"spin":probe,"label":"probe"}})))
+        .write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"burn":0,"label":"warm"}})))
         .ok()?;
-    let before = clock.elapsed()?;
     session.render(300, 500, 1.0).ok()?;
-    let spent = clock.elapsed()?.saturating_sub(before).as_secs_f64() * 1000.0;
-    Some((session, probe as f64 / spent.max(0.001)))
+    Some(session)
 }
 
 thread_local! {
@@ -2438,38 +2450,22 @@ pub(crate) fn short_limit() {
     LIMIT.set(Some(super::eval_budget() * 4));
 }
 
-/// Render `budgets` of the frame budget in CPU time; each run refines the iteration rate, since
-/// a loaded host (shared cores) changes how much work a CPU millisecond does.
-fn spin_for(
+/// Render, burning `budgets` of the frame budget in CPU time.
+fn burn_for(
     session: &mut ViewSession,
-    per_ms: &mut f64,
     budgets: f64,
     rev: u64,
     label: &str,
 ) -> Result<String, String> {
-    let clock = crate::engine::thread_clock::ThreadClock::current().unwrap();
     let ms = super::eval_budget().as_secs_f64() * 1000.0 * budgets;
-    let spin = (*per_ms * ms) as u64;
     session.write_state(state_write(
         &serde_json::json!({"v":2,"kind":"state.patch","baseRev":rev-1,"rev":rev,"ops":[
-        {"op":"replace","path":"/spin","value":spin},
+        {"op":"replace","path":"/burn","value":ms},
         {"op":"replace","path":"/label","value":label}]}),
     ))?;
-    let before = clock.elapsed().unwrap();
-    let result = session
+    session
         .render(300, 500, 1.0)
-        .map(|frame| frame.nodes[0].text.clone());
-    let spent = clock
-        .elapsed()
-        .unwrap()
-        .saturating_sub(before)
-        .as_secs_f64()
-        * 1000.0;
-    // Only a run that finished measures the rate; an interrupted one stopped early.
-    if result.is_ok() && spent > 1.0 {
-        *per_ms = spin as f64 / spent;
-    }
-    result
+        .map(|frame| frame.nodes[0].text.clone())
 }
 
 #[test]
@@ -2479,8 +2475,10 @@ fn a_frame_past_its_budget_is_kept_and_warned_about_however_often() {
         true,
     )
     .unwrap();
-    page.write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"label":"first"}})))
-        .unwrap();
+    page.write_state(state_write(
+        &serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"label":"first"}}),
+    ))
+    .unwrap();
     page.render(300, 500, 1.0).unwrap();
     assert_eq!(page.take_overrun(), None);
     // Every render from here runs past its budget, as a heavy page does on a slow machine.
@@ -2505,19 +2503,21 @@ fn a_run_past_the_limit_is_interrupted_at_once_and_a_first_render_gets_the_warm_
     use crate::protocol::limits::{EVAL_LIMIT_MS, EVAL_WARMUP_MULTIPLIER};
     assert_eq!((EVAL_WARMUP_MULTIPLIER, EVAL_LIMIT_MS), (2, 3000));
     short_limit();
-    let Some((_, mut per_ms)) = spinning_page() else {
+    // First render of a fresh module: past one budget, within the warm-up budget.
+    let Some(mut fresh) = burning_page() else {
         return;
     };
-    // First render of a fresh module: past one budget, within the warm-up budget.
-    let module = source(
-        "function render({data}){let n=0;for(let i=0;i<data.spin;i++)n+=i;return h('text',{},String(data.label))}",
-    );
-    let mut fresh = ViewSession::new_with_logic(&module, true).unwrap();
     let ms = super::eval_budget().as_secs_f64() * 1000.0 * 1.3;
-    fresh.write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"spin":(per_ms*ms) as u64,"label":"warm"}}))).unwrap();
+    fresh.write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"burn":ms,"label":"warm"}}))).unwrap();
     assert_eq!(fresh.render(300, 500, 1.0).unwrap().nodes[0].text, "warm");
     // Steady state, one run past four budgets: interrupted, no second chance.
-    let error = spin_for(&mut fresh, &mut per_ms, 6.0, 1, "hang").unwrap_err();
+    fresh
+        .write_state(state_write(
+            &serde_json::json!({"v":2,"kind":"state.patch","baseRev":0,"rev":1,"ops":[
+            {"op":"replace","path":"/burn","value":0},{"op":"add","path":"/hang","value":true}]}),
+        ))
+        .unwrap();
+    let error = fresh.render(300, 500, 1.0).map(|_| ()).unwrap_err();
     assert!(
         error.starts_with("UI_TIMEOUT:") && error.contains("execution limit"),
         "{error}"
@@ -2526,68 +2526,47 @@ fn a_run_past_the_limit_is_interrupted_at_once_and_a_first_render_gets_the_warm_
 
 #[test]
 fn a_slow_render_far_past_its_budget_keeps_its_frame_and_the_page() {
-    let Some((mut page, mut per_ms)) = spinning_page() else {
+    let Some(mut page) = warm_burning_page() else {
         return;
     };
     // Five budgets: what a slow phone takes for a long render. Only a runaway reaches the limit.
-    assert_eq!(
-        spin_for(&mut page, &mut per_ms, 5.0, 1, "slow").unwrap(),
-        "slow"
-    );
+    assert_eq!(burn_for(&mut page, 5.0, 1, "slow").unwrap(), "slow");
     assert!(page.take_overrun().is_some());
-    assert_eq!(
-        spin_for(&mut page, &mut per_ms, 0.2, 2, "quick").unwrap(),
-        "quick"
-    );
+    assert_eq!(burn_for(&mut page, 0.2, 2, "quick").unwrap(), "quick");
 }
 
 #[test]
 fn a_render_an_environment_change_caused_gets_the_warm_up_budget_once() {
-    let Some((mut page, mut per_ms)) = spinning_page() else {
+    let Some(mut page) = warm_burning_page() else {
         return;
     };
-    let over = |page: &mut ViewSession, per_ms: &mut f64, rev: u64| {
-        let label = spin_for(page, per_ms, 1.4, rev, "slow").map_err(|_| false)?;
+    let over = |page: &mut ViewSession, rev: u64| {
+        let label = burn_for(page, 1.4, rev, "slow").map_err(|_| false)?;
         match page.take_overrun() {
             Some(_) => Err(true),
             None => Ok(label),
         }
     };
-    assert_eq!(over(&mut page, &mut per_ms, 1), Err(true), "steady state");
+    assert_eq!(over(&mut page, 1), Err(true), "steady state");
     // Appearance: the whole page renders again by design.
     let mut environment = page.environment.clone();
     environment["appearance"] = "dark".into();
     page.set_environment(environment.clone()).unwrap();
-    assert_eq!(over(&mut page, &mut per_ms, 2).as_deref(), Ok("slow"));
-    assert_eq!(
-        over(&mut page, &mut per_ms, 3),
-        Err(true),
-        "one render only"
-    );
+    assert_eq!(over(&mut page, 2).as_deref(), Ok("slow"));
+    assert_eq!(over(&mut page, 3), Err(true), "one render only");
     // The keyboard and the insets move every frame of an animation: no allowance.
     environment["keyboard"] = serde_json::json!({"height": 300});
     environment["insets"] = serde_json::json!({"top": 0, "right": 0, "bottom": 300, "left": 0});
     page.set_environment(environment.clone()).unwrap();
-    assert_eq!(
-        over(&mut page, &mut per_ms, 4),
-        Err(true),
-        "the keyboard rose"
-    );
-    assert_eq!(
-        spin_for(&mut page, &mut per_ms, 0.2, 5, "quick").unwrap(),
-        "quick"
-    );
+    assert_eq!(over(&mut page, 4), Err(true), "the keyboard rose");
+    assert_eq!(burn_for(&mut page, 0.2, 5, "quick").unwrap(), "quick");
     // The same snapshot again changes nothing.
     page.set_environment(environment.clone()).unwrap();
-    assert_eq!(
-        over(&mut page, &mut per_ms, 6),
-        Err(true),
-        "nothing changed"
-    );
+    assert_eq!(over(&mut page, 6), Err(true), "nothing changed");
     // Language is a whole-page change too.
     environment["language"] = "fr".into();
     page.set_environment(environment).unwrap();
-    assert_eq!(over(&mut page, &mut per_ms, 7).as_deref(), Ok("slow"));
+    assert_eq!(over(&mut page, 7).as_deref(), Ok("slow"));
 }
 
 #[test]
