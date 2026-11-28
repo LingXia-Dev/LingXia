@@ -23,17 +23,17 @@ tile drawing to `../gallery/shared/Specimens.tsx`; the generator adds it to the 
 
 - Import only public `@lingxia/view` exports (`@lingxia/view/testing` in tests only); no relative
   import leaves the package.
-- No engine or browser globals (`Intl`, `globalThis`, `window`, `document`, `navigator`, timers,
-  `Date`), no OS or form-factor branching.
+- No engine or browser globals (`globalThis`, `window`, `document`, `navigator`, timers,
+  `Date`), no OS or form-factor branching (`Intl` is standard across every View engine).
 - Classes come from the recipe and `cx`; no class literals in components, no template or `+`
   assembly. Recipes use logical sides (`ps`, `me`, `start-*`), theme roles and no `dark:`.
 - Layout uses `view` with flex classes, not the `column`/`row`/`grid`/`stack`/`spacer` tags.
 - Props: booleans are `is*`/`has*`; no `disabled`, `checked`, `open`, `onPress`, `onClose`,
   `onValueChange`, `style`, `ref`, or `left*`/`right*` names.
 
-Not checked but required: every visible or spoken string arrives as a prop; the control looks the
-same on every OS; no backdrop blur over moving content; every interactive component takes a
-`label` as its accessible name.
+Not checked but required: every user-facing string either arrives as a prop or comes from
+`i18n/liuli/` via `liuliText`; the control looks the same on every OS; no backdrop blur over
+moving content; every interactive component takes a `label` as its accessible name.
 
 - Keyboard focus follows the shape. A row takes `focus-visible:bg-text/7` with `rounded-control`
   (pull it out to the row's edges with matching negative margin and padding); a box takes

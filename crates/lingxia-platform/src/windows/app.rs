@@ -968,7 +968,42 @@ fn default_asset_dir() -> PathBuf {
 }
 
 pub fn current_locale() -> String {
-    use windows::Win32::Globalization::GetUserDefaultLocaleName;
+    use windows::Win32::Globalization::{
+        GetUserDefaultLocaleName, GetUserPreferredUILanguages, MUI_LANGUAGE_NAME,
+    };
+
+    // Prefer the user's Windows UI display language list over the regional format locale.
+    let mut num_languages: u32 = 0;
+    let mut buf_len: u32 = 0;
+    if unsafe {
+        GetUserPreferredUILanguages(
+            MUI_LANGUAGE_NAME,
+            &mut num_languages,
+            None,
+            &mut buf_len,
+        )
+    }
+    .is_ok()
+        && buf_len > 1
+    {
+        let mut buf = vec![0u16; buf_len as usize];
+        if unsafe {
+            GetUserPreferredUILanguages(
+                MUI_LANGUAGE_NAME,
+                &mut num_languages,
+                Some(windows::core::PWSTR(buf.as_mut_ptr())),
+                &mut buf_len,
+            )
+        }
+        .is_ok()
+        {
+            if let Some(first_nul) = buf.iter().position(|&c| c == 0)
+                && first_nul > 0
+            {
+                return String::from_utf16_lossy(&buf[..first_nul]);
+            }
+        }
+    }
 
     // LOCALE_NAME_MAX_LENGTH (85); windows 0.62 does not export the constant.
     let mut buffer = [0u16; 85];

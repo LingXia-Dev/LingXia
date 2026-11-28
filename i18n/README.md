@@ -26,6 +26,8 @@ Pick the directory that matches who actually reads the string at runtime.
 | `android/` *(optional)* | Android `strings.xml` only | Android-only SDK strings (e.g. `R.string.lx_update_install_*`). |
 | `apple/` *(optional)* | Apple `Localizable.strings` only | iOS / macOS-only SDK strings. |
 | `harmony/` *(optional)* | Harmony `string.json` only | Harmony-only SDK strings. |
+| `view/` | `packages/lingxia-view/src/runtime/words.js` + Rust `@view.error.*` | Built-in GPU View strings (`@view.*`). |
+| `liuli/` | `packages/liuli/core/src/i18n/words.ts` | Default labels for `@liulidesign/core` (`@liuli.*`). |
 
 A key may live in **exactly one** scope directory. Moving a key between
 scopes is the normal way to change its audience.
@@ -45,8 +47,8 @@ renames one. Pass them positionally (`getString(id, filter)`, `L10n.string(key, 
 
 ## Regenerating
 
-The bare command picks up every workspace default and writes all five
-targets in place:
+The bare command picks up every workspace default and writes all seven
+targets in place (Rust, Android, Apple, Harmony, Apple CLI permissions, View words, and Liuli words):
 
 ```bash
 cargo run -p lingxia-cli -- gen i18n

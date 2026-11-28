@@ -175,15 +175,19 @@ impl LxApp {
     }
 
     fn catalogue(&self, tag: &str) -> Result<Option<Arc<Catalogue>>, lingxia_error::Error> {
+        const MAX_CACHED_CATALOGUES: usize = 64;
         let key = (
             self.appid.clone(),
             self.get_lxapp_info().version,
             tag.to_string(),
         );
-        let mut cache = CATALOGUES.lock().unwrap_or_else(|error| error.into_inner());
-        if let Some(found) = cache.get_or_insert_with(HashMap::new).get(&key) {
-            return Ok(Some(found.clone()));
+        {
+            let cache = CATALOGUES.lock().unwrap_or_else(|error| error.into_inner());
+            if let Some(found) = cache.as_ref().and_then(|map| map.get(&key)) {
+                return Ok(Some(found.clone()));
+            }
         }
+        // Release the global lock across file I/O and parsing.
         let Ok(bytes) = self.read_bytes(&format!("i18n/{tag}.json")) else {
             return Ok(None);
         };
@@ -201,9 +205,12 @@ impl LxApp {
             ))
         })?;
         let catalogue = Arc::new(catalogue);
-        cache
-            .get_or_insert_with(HashMap::new)
-            .insert(key, catalogue.clone());
+        let mut cache = CATALOGUES.lock().unwrap_or_else(|error| error.into_inner());
+        let map = cache.get_or_insert_with(HashMap::new);
+        if map.len() >= MAX_CACHED_CATALOGUES && !map.contains_key(&key) {
+            map.clear();
+        }
+        map.insert(key, catalogue.clone());
         Ok(Some(catalogue))
     }
 }

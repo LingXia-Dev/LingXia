@@ -45,7 +45,7 @@ fn problem(key: &str, reason: impl Into<String>) -> Problem {
 }
 
 /// Dot-separated camelCase segments, optionally under a package namespace: `cart.title`,
-/// `@view.picker.done`.
+/// `@view.done`.
 pub fn valid_key(key: &str) -> bool {
     let body = key.strip_prefix('@').unwrap_or(key);
     let mut segments = body.split('.');
@@ -130,7 +130,7 @@ fn entry(key: &str, value: &serde_json::Value, is_source: bool) -> Result<Entry,
 }
 
 /// What a translation gets wrong against its source, and the source keys it has yet to translate.
-/// `@` keys absent from the source override a package's and are checked against that package.
+/// `@` keys absent from the source override a package's words and are validated separately during build.
 pub fn check(source: &Catalogue, translation: &Catalogue) -> (Vec<Problem>, Vec<String>) {
     let mut problems = Vec::new();
     for (key, entry) in &translation.entries {

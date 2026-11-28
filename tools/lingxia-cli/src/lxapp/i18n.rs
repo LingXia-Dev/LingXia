@@ -622,55 +622,136 @@ fn code_keys(dir: &Path) -> Result<Vec<(String, String)>> {
     Ok(named)
 }
 
-/// `lx.app.t('key'`, and `t('key'` where `t` is the View's: a quoted first argument that is a key.
-fn literal_keys(text: &str) -> Vec<String> {
-    let views_t = imports_views_t(text);
+/// Strips `//` and `/* ... */` comments while preserving string literals so key scanning ignores comments.
+fn strip_comments(source: &str) -> String {
+    let bytes = source.as_bytes();
+    let mut out = String::with_capacity(source.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\'' || b == b'"' || b == b'`' {
+            let quote = b;
+            out.push(b as char);
+            i += 1;
+            while i < bytes.len() {
+                let c = bytes[i];
+                out.push(c as char);
+                i += 1;
+                if c == b'\\' && i < bytes.len() {
+                    out.push(bytes[i] as char);
+                    i += 1;
+                } else if c == quote {
+                    break;
+                }
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+            i += 2;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                if bytes[i] == b'\n' {
+                    out.push('\n');
+                }
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        let ch = source[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+/// `lx.app.t('key'`, and `<binding>('key'` where `<binding>` is imported from `@lingxia/view`,
+/// `@lingxia/bridge`, or `@lingxia/react`'s `useText`.
+fn literal_keys(raw: &str) -> Vec<String> {
+    let stripped = strip_comments(raw);
+    let text = stripped.as_str();
+    let bindings = imported_t_bindings(text);
     let mut keys = Vec::new();
-    for (at, _) in text.match_indices("t(") {
-        let before = &text[..at];
-        let standalone = before
-            .chars()
-            .next_back()
-            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
-        if !(standalone && views_t || before.ends_with("lx.app.")) {
-            continue;
+    let mut scan = |needle: &str, require_standalone: bool| {
+        for (at, _) in text.match_indices(needle) {
+            let before = &text[..at];
+            if require_standalone {
+                let standalone = before
+                    .chars()
+                    .next_back()
+                    .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
+                if !standalone {
+                    continue;
+                }
+            }
+            let rest = &text[at + needle.len()..];
+            let Some(quote) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') else {
+                continue;
+            };
+            let Some(end) = rest[1..].find(quote) else {
+                continue;
+            };
+            let key = &rest[1..1 + end];
+            if lingxia_i18n::valid_key(key) {
+                keys.push(key.to_string());
+            }
         }
-        let rest = &text[at + 2..];
-        let Some(quote) = rest.chars().next().filter(|c| *c == '\'' || *c == '"') else {
-            continue;
-        };
-        let Some(end) = rest[1..].find(quote) else {
-            continue;
-        };
-        let key = &rest[1..1 + end];
-        if lingxia_i18n::valid_key(key) {
-            keys.push(key.to_string());
-        }
+    };
+    scan("lx.app.t(", false);
+    for binding in &bindings {
+        scan(&format!("{binding}("), true);
     }
     keys
 }
 
-/// Whether the file imports the lxapp's `t` (`useText` in React); another `t` is not the lxapp's.
-fn imports_views_t(text: &str) -> bool {
-    [
+/// Local identifier names bound to the lxapp's `t` (handling `import { t as tr }` and `useText`).
+fn imported_t_bindings(text: &str) -> Vec<String> {
+    let mut bindings = Vec::new();
+    for (module, exported) in [
         ("@lingxia/view", "t"),
         ("@lingxia/bridge", "t"),
         ("@lingxia/react", "useText"),
-    ]
-    .iter()
-    .any(|(module, binding)| {
-        text.match_indices(&format!("from '{module}'"))
+    ] {
+        for (at, _) in text
+            .match_indices(&format!("from '{module}'"))
             .chain(text.match_indices(&format!("from \"{module}\"")))
-            .any(|(at, _)| {
-                let head = &text[..at];
-                let open = head.rfind('{').unwrap_or(at);
-                head[open..]
-                    .trim_start_matches('{')
-                    .split([',', '}'])
-                    .map(|name| name.trim().trim_start_matches("type "))
-                    .any(|name| name == *binding)
-            })
-    })
+        {
+            let head = &text[..at];
+            let Some(open) = head.rfind('{') else {
+                continue;
+            };
+            for spec in head[open + 1..].split([',', '}']) {
+                let spec = spec.trim();
+                if spec.starts_with("type ") {
+                    continue;
+                }
+                let mut parts = spec.split_whitespace();
+                let Some(first) = parts.next() else {
+                    continue;
+                };
+                if first != exported {
+                    continue;
+                }
+                let local = match (parts.next(), parts.next()) {
+                    (Some("as"), Some(alias)) => alias,
+                    (None, None) => first,
+                    _ => continue,
+                };
+                // `useText` returns a local `t` by convention when called as `const t = useText()`.
+                let name = if exported == "useText" { "t" } else { local };
+                if !bindings.iter().any(|existing| existing == name) {
+                    bindings.push(name.to_string());
+                }
+            }
+        }
+    }
+    bindings
 }
 
 /// The catalogue keys tab labels and page titles name, with the file naming each.

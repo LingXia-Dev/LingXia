@@ -939,6 +939,13 @@ fn write_module(out: &Path, module: String) -> Result<()> {
 /// The View runtime's words (`@view.*`); they take no arguments, so no formatter.
 fn generate_view_words(dir: &Path, out: &Path) -> Result<()> {
     let languages = package_catalogues(dir, "@view.")?;
+    for (lang, catalogue) in &languages {
+        for (key, entry) in &catalogue.entries {
+            if !entry.signature.is_empty() {
+                bail!("i18n/view/{lang}.json: `{key}` must not take arguments (View words run without a formatter)");
+            }
+        }
+    }
     write_module(
         out,
         format!(
@@ -1543,10 +1550,8 @@ fn generate_android(base_res_dir: &Path, i18n_map: &I18nMap) -> Result<()> {
     for (lang, translations) in i18n_map {
         let dirname = if lang == "en-US" {
             "values".to_string()
-        } else if lang == "zh-CN" {
-            "values-zh-rCN".to_string()
         } else {
-            format!("values-{}", lang)
+            crate::product_i18n::android_values_dir(lang)
         };
 
         let dir_path = base_res_dir.join(dirname);

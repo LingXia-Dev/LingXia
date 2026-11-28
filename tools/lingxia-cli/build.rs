@@ -94,6 +94,7 @@ fn run() -> Result<(), String> {
     let es5_out = out_dir.join("bridge-runtime.es5.js");
     let polyfills_out = out_dir.join("polyfills.es5.js");
     generate_windows_design_icons(repo_root, &out_dir)?;
+    generate_sdk_languages(repo_root, &out_dir)?;
 
     println!(
         "cargo:rustc-env=LINGXIA_BRIDGE_RUNTIME_ES2020={}",
@@ -108,6 +109,32 @@ fn run() -> Result<(), String> {
         polyfills_out.display()
     );
 
+    Ok(())
+}
+
+fn generate_sdk_languages(repo_root: &Path, out_dir: &Path) -> Result<(), String> {
+    let shared_dir = repo_root.join("i18n").join("shared");
+    println!("cargo:rerun-if-changed={}", shared_dir.display());
+    let mut langs = Vec::new();
+    let entries = fs::read_dir(&shared_dir)
+        .map_err(|e| format!("failed to read {}: {e}", shared_dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("yaml")
+            && let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+        {
+            langs.push(stem.to_string());
+        }
+    }
+    langs.sort();
+    let items: Vec<String> = langs.iter().map(|l| format!("{l:?}")).collect();
+    let content = format!(
+        "/// Derived from `i18n/shared/*.yaml` at build time.\nconst SDK_LANGUAGES: &[&str] = &[{}];\n",
+        items.join(", ")
+    );
+    fs::write(out_dir.join("sdk_languages.rs"), content)
+        .map_err(|e| format!("failed to write sdk_languages.rs: {e}"))?;
     Ok(())
 }
 

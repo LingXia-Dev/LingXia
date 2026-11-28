@@ -420,8 +420,8 @@ needs only `defaultMessage`. Messages are ICU MessageFormat: `{arg}`, `{n, numbe
 translation, an argument a translation adds or drops, and a catalogue for an undeclared language;
 `lingxia dev` warns about a translation's key and shows the source message for it.
 
-- View: `t('cart.items', { count })` from `@lingxia/view`, called while rendering; module-level code
-  cannot call it. It follows a language switch.
+- View: `t('cart.items', { count })` from `@lingxia/view`, usable while rendering and in event handlers;
+  module-level code cannot call it. It follows a language switch.
 - An argument is wrapped in bidi isolates (U+2066–2069) when the language is right to left or the
   argument holds right-to-left text, so it cannot reorder the sentence around it.
 - Logic: `lx.app.t('cart.items', { count })` for toasts, dialogs and action sheets.
