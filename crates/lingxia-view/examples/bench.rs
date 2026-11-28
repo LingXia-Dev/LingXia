@@ -33,7 +33,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         height: (f32::from(height) * scale) as u32,
         scale,
         os: "unknown".into(),
-        smallest_width: f32::from(width),
         locale: "en".into(),
         animation_scale: 1.0,
         ..Default::default()

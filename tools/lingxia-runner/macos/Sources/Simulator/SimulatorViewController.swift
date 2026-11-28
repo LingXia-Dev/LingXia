@@ -419,8 +419,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
             viewport: device.size,
             safeArea: NSEdgeInsets(top: safe.top, left: safe.left, bottom: safe.bottom, right: safe.right),
             chromeTop: chromeTop,
-            chromeBottom: chromeBottom,
-            smallestWidth: min(device.width, device.height)
+            chromeBottom: chromeBottom
         )
     }
 

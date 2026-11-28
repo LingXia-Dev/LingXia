@@ -104,7 +104,6 @@ fn session(job: &Job, source: &str) -> Result<lingxia_view::ViewSession, String>
         scale: job.scale,
         os: "unknown".into(),
         dark: job.dark,
-        smallest_width: f32::from(job.width.min(job.height)),
         locale: job.locale.clone().unwrap_or_else(|| "en".into()),
         animation_scale: 1.0,
         // `__pointer: "fine"` renders the desktop look (popovers, hover).

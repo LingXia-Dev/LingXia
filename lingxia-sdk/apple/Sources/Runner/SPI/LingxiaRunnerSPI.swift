@@ -477,11 +477,11 @@ import WebKit
         /// `viewport` however small the view is shown.
         public static func simulate(
             _ view: NSView, viewport: CGSize, safeArea: NSEdgeInsets, chromeTop: CGFloat,
-            chromeBottom: CGFloat, smallestWidth: CGFloat
+            chromeBottom: CGFloat
         ) {
             (view as? GpuPageView)?.simulation = .init(
                 viewport: viewport, safeArea: safeArea, chromeTop: chromeTop,
-                chromeBottom: chromeBottom, smallestWidth: smallestWidth)
+                chromeBottom: chromeBottom)
         }
 
         /// The simulated device's pixels per point: GPU pages report it and render at it

@@ -31,7 +31,7 @@ public class GpuNativeLoadTest {
         public void requestVsync() { vsync = true; }
         public String environment() {
             return "{\"width\":200,\"height\":300,\"scale\":2,\"dark\":" + dark + ",\"system_insets\":[0,0,0,0],\"chrome_insets\":[0,0,0,0],"
-                + "\"keyboard\":0,\"smallest_width\":360,\"locale\":\"en\",\"fine_pointer\":false,\"animation_scale\":1,\"reduce_motion\":false,\"runner\":false}";
+                + "\"keyboard\":0,\"locale\":\"en\",\"fine_pointer\":false,\"animation_scale\":1,\"reduce_motion\":false,\"runner\":false}";
         }
         public boolean presentPixels(java.nio.ByteBuffer rgba, int width, int height) { assertEquals(rgba.capacity(), width * height * 4); byte[] copy = new byte[rgba.capacity()]; rgba.get(copy); pixels.add(copy); return true; }
         public void gpuAttached(boolean attached) { }

@@ -8,7 +8,6 @@ fn facts() -> DeviceFacts {
         height: 1792,
         scale: 2.0,
         os: "android".into(),
-        smallest_width: 414.0,
         locale: "en".into(),
         animation_scale: 1.0,
         text_scale: Some(vec![[0.0, 0.0], [16384.0, 16384.0]]),

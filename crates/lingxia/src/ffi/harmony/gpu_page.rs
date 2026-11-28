@@ -579,7 +579,6 @@ pub fn gpu_page_measured(token: i64, facts: String, origin_x: f64, origin_y: f64
         system_insets: edges("system_insets"),
         chrome_insets: edges("chrome_insets"),
         keyboard: number("keyboard"),
-        smallest_width: number("smallest_width"),
         locale: facts["locale"].as_str().unwrap_or_default().to_owned(),
         fine_pointer: facts["fine_pointer"].as_bool().unwrap_or(false),
         animation_scale: facts["animation_scale"].as_f64().map_or(1.0, |v| v as f32),

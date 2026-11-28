@@ -611,7 +611,6 @@ final class GpuPageView: UIView {
         let dark = LxAppAppearanceRegistry.resolvedDark(appId: appId)
             ?? (traitCollection.userInterfaceStyle == .dark)
         let insets = safeAreaInsets
-        let shorter = min(window.bounds.width, window.bounds.height)
         gpuPageMeasured(
             token,
             UInt32((bounds.width * scale).rounded()),
@@ -625,7 +624,6 @@ final class GpuPageView: UIView {
             Float(chrome.top * scale),
             Float(chrome.bottom * scale),
             Float(keyboardHeight * scale),
-            Float(shorter),
             Locale.preferredLanguages.first ?? "en",
             UIAccessibility.isReduceMotionEnabled,
             UIAccessibility.isDarkerSystemColorsEnabled,

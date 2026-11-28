@@ -18,7 +18,6 @@ export class GpuFacts {
   /** Host navigation and tab bars over the page, same order. */
   chrome_insets: number[] = [0, 0, 0, 0];
   keyboard: number = 0;
-  smallest_width: number = 0;
   locale: string = '';
   fine_pointer: boolean = false;
   animation_scale: number = 1;
@@ -64,7 +63,6 @@ export function sampleFacts(context: common.UIAbilityContext, win: window.Window
   facts.width = Math.round(rect.width);
   facts.height = Math.round(rect.height);
   facts.scale = screen.densityPixels;
-  facts.smallest_width = Math.min(screen.width, screen.height) / screen.densityPixels;
   // A configuration update's own copy is newer than the ability's until the ability catches up.
   const config: Configuration = latest ?? context.config;
   facts.dark = config.colorMode === 0;

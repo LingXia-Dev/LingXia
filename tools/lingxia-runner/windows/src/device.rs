@@ -404,7 +404,6 @@ pub(crate) fn gpu_simulation(
         safe_area,
         navigation_bar,
         tab_bar_reach,
-        smallest_width: w.min(h),
         text_scale,
         high_contrast,
         hinge,

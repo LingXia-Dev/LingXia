@@ -92,7 +92,6 @@ fn fake_environment() -> FrameEnvironment {
         height: 400,
         scale: 2.0,
         os: "unknown".into(),
-        smallest_width: 100.0,
         locale: "en".into(),
         animation_scale: 1.0,
         ..Default::default()

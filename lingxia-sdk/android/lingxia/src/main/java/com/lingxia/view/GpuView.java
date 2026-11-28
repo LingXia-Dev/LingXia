@@ -930,7 +930,6 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     .put((double)tabBarShape[0]).put((double)tabBarShape[1]).put((double)tabBarShape[2])
                     .put((double)tabBarShape[3]).put((double)tabBarShape[4]))
                 .put("keyboard", keyboard - trailingY)
-                .put("smallest_width", configuration.smallestScreenWidthDp)
                 .put("locale", locale.toLanguageTag())
                 .put("fine_pointer", false)
                 .put("animation_scale", (double)android.provider.Settings.Global.getFloat(

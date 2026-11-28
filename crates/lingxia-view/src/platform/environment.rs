@@ -24,8 +24,6 @@ pub struct DeviceFacts {
     pub tab_bar: Option<ChromeShape>,
     /// The software keyboard's overlap with the surface's bottom edge.
     pub keyboard: f32,
-    /// The window's shorter side, logical pixels.
-    pub smallest_width: f32,
     /// BCP 47 display language.
     pub locale: String,
     /// A mouse or trackpad drives the page, so hover styles apply.
@@ -204,7 +202,6 @@ mod tests {
             system_insets: [96.0, 0.0, 68.0, 0.0],
             chrome_insets: [0.0, 0.0, 166.0, 0.0],
             keyboard: 0.0,
-            smallest_width: 414.0,
             locale: "zh-Hans-CN".into(),
             animation_scale: 1.0,
             ..Default::default()

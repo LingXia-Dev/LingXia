@@ -58,12 +58,10 @@ final class GpuPageView: NSView {
         var safeArea: NSEdgeInsets
         var chromeTop: CGFloat
         var chromeBottom: CGFloat
-        var smallestWidth: CGFloat
 
         static func == (a: Self, b: Self) -> Bool {
             a.viewport == b.viewport && NSEdgeInsetsEqual(a.safeArea, b.safeArea)
                 && a.chromeTop == b.chromeTop && a.chromeBottom == b.chromeBottom
-                && a.smallestWidth == b.smallestWidth
         }
     }
     var simulation: Simulation? {
@@ -362,8 +360,6 @@ final class GpuPageView: NSView {
         let presentable = !window.isMiniaturized && !NSApp.isHidden
         let scale = pixelScale
         let insets = simulation?.safeArea ?? safeAreaInsets
-        let screen = window.screen?.frame.size ?? window.frame.size
-        let smallest = simulation?.smallestWidth ?? min(screen.width, screen.height)
         // The lxapp's chosen scheme, as its WebView pages get it; a float's own window
         // does not carry the main window's appearance.
         let appId = gpuPageInfo(token).app_id.toString()
@@ -386,7 +382,6 @@ final class GpuPageView: NSView {
             Float((simulation?.chromeTop ?? 0) * scale),
             Float((simulation?.chromeBottom ?? 0) * scale),
             0,
-            Float(smallest),
             Locale.preferredLanguages.first ?? "en",
             NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
             GpuPages.simulatedHighContrast

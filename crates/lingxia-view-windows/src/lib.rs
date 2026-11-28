@@ -10,8 +10,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Gdi::{
-    CreateRectRgn, DeleteObject, GetMonitorInfoW, HRGN, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-    MonitorFromWindow, SetWindowRgn,
+    CreateRectRgn, DeleteObject, HRGN, SetWindowRgn,
 };
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
@@ -169,7 +168,6 @@ pub struct Simulation {
     pub navigation_bar: f32,
     /// The host's tab bar, from the screen's bottom edge to its top.
     pub tab_bar_reach: f32,
-    pub smallest_width: f32,
     /// System text size as a factor of the default.
     pub text_scale: f32,
     pub high_contrast: bool,
@@ -849,9 +847,6 @@ impl Page {
                 },
             ),
             keyboard: 0.0,
-            smallest_width: simulated
-                .as_ref()
-                .map_or_else(|| self.smallest_width(shown), |s| s.smallest_width),
             locale: environment::locale(),
             fine_pointer: true,
             animation_scale: 1.0,
@@ -940,24 +935,6 @@ impl Page {
     pub(crate) fn page_pixels(&self, (x, y): (f32, f32)) -> (f32, f32) {
         let factor = self.scale() / self.shown_scale();
         (x * factor, y * factor)
-    }
-
-    /// The monitor's shorter side, logical pixels.
-    fn smallest_width(&self, scale: f32) -> f32 {
-        let mut info = MONITORINFO {
-            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        // SAFETY: the window's monitor into a sized struct.
-        let ok = unsafe {
-            let monitor = MonitorFromWindow(self.window(), MONITOR_DEFAULTTONEAREST);
-            GetMonitorInfoW(monitor, &mut info).as_bool()
-        };
-        if !ok {
-            return 0.0;
-        }
-        let rect = info.rcMonitor;
-        ((rect.right - rect.left).min(rect.bottom - rect.top)) as f32 / scale
     }
 
     fn measured(&self, facts: DeviceFacts) {
