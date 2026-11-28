@@ -1,8 +1,8 @@
 use crate::device::{
     ABOUT_COMMAND, APPEARANCE_COMMAND, CAPSULE_CLOSE_COMMAND, CLEAN_CACHE_COMMAND,
     MORE_ACTION_COMMAND_BASE, OPEN_DEVTOOLS_COMMAND, RESTART_LXAPP_COMMAND, ROTATE_COMMAND,
-    browser_frame_spec, frame_spec, gpu_simulation, initial_device_index, is_compact_screen,
-    is_handheld, is_tablet, presets, selector_target_for_command,
+    browser_frame_spec, device_index_for_command, frame_spec, gpu_simulation, initial_device_index,
+    is_compact_screen, is_handheld, is_tablet, posture_index_for_command, presets,
 };
 use lingxia_windows_sdk::WindowsShellTabBarPosition;
 use lxapp::{LxAppDelegate, LxAppUiEventType};
@@ -688,10 +688,30 @@ fn install_runner_commands(home_app_id: String) {
                 return;
             }
 
-            let Some((index, posture_index)) = selector_target_for_command(command) else {
+            if let Some(posture_index) = posture_index_for_command(command) {
+                let current_index = CURRENT_DEVICE.load(Ordering::Acquire);
+                if let Some(posture) = presets()
+                    .get(current_index)
+                    .and_then(|preset| preset.postures.get(posture_index))
+                {
+                    lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+                        posture: Some(posture.id.clone()),
+                        landscape: Some(false),
+                        ..Default::default()
+                    });
+                }
+                return;
+            }
+
+            let Some(index) = device_index_for_command(command) else {
                 return;
             };
             let preset = &presets()[index];
+            let posture_index = if index == CURRENT_DEVICE.load(Ordering::Acquire) {
+                CURRENT_POSTURE.load(Ordering::Acquire)
+            } else {
+                preset.default_posture_index()
+            };
             // Tablets default to landscape, phones/foldables/desktops to portrait.
             lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
                 id: Some(preset.id().to_string()),
@@ -720,10 +740,29 @@ fn install_browser_runner_commands(host: lingxia_windows_sdk::WindowsHost) {
                 flip_appearance();
                 return;
             }
-            let Some((index, posture_index)) = selector_target_for_command(command) else {
+            if let Some(posture_index) = posture_index_for_command(command) {
+                let current_index = CURRENT_DEVICE.load(Ordering::Acquire);
+                if let Some(posture) = presets()
+                    .get(current_index)
+                    .and_then(|preset| preset.postures.get(posture_index))
+                {
+                    lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
+                        posture: Some(posture.id.clone()),
+                        landscape: Some(false),
+                        ..Default::default()
+                    });
+                }
+                return;
+            }
+            let Some(index) = device_index_for_command(command) else {
                 return;
             };
             let preset = &presets()[index];
+            let posture_index = if index == CURRENT_DEVICE.load(Ordering::Acquire) {
+                CURRENT_POSTURE.load(Ordering::Acquire)
+            } else {
+                preset.default_posture_index()
+            };
             lingxia::dev::request_device_change(lingxia::dev::DeviceChange {
                 id: Some(preset.id().to_string()),
                 posture: preset.active_posture(posture_index).map(|p| p.id.clone()),

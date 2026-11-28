@@ -72,6 +72,13 @@ fn handle_toolbar_click(frame: HWND, x: i32, y: i32) {
             return;
         };
         show_selector_menu(frame, content, &layout, &toolbar);
+    } else if let Some((command, _)) = layout
+        .posture_rects
+        .iter()
+        .flatten()
+        .find(|(_, rect)| point_in_rect(rect, x, y))
+    {
+        dispatch_device_frame_command(*command);
     } else if point_in_rect(&layout.rotate_rect, x, y)
         && let Some(command) = spec
             .toolbar
@@ -199,6 +206,11 @@ unsafe extern "system" fn frame_proc(
             if point_in_rect(&layout.close_rect, x, y)
                 || point_in_rect(&layout.minimize_rect, x, y)
                 || point_in_rect(&layout.selector_rect, x, y)
+                || layout
+                    .posture_rects
+                    .iter()
+                    .flatten()
+                    .any(|(_, rect)| point_in_rect(rect, x, y))
                 || point_in_rect(&layout.rotate_rect, x, y)
                 || point_in_rect(&layout.appearance_rect, x, y)
                 || point_in_rect(&layout.action_rect, x, y)

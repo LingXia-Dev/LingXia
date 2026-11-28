@@ -31,37 +31,24 @@ pub(crate) const APPEARANCE_COMMAND: u32 = 0x0900;
 /// App-declared More actions occupy seven generation-scoped command slots.
 pub(crate) const MORE_ACTION_COMMAND_BASE: u32 = 0x0A00;
 
-/// Flat `(device_index, posture_index)` table backing `DEVICE_COMMAND_BASE + slot`.
-pub(crate) fn selector_targets() -> &'static [(usize, usize)] {
-    static TARGETS: OnceLock<Vec<(usize, usize)>> = OnceLock::new();
-    TARGETS.get_or_init(|| {
-        let mut targets = Vec::new();
-        for (device_index, preset) in presets().iter().enumerate() {
-            if preset.postures.is_empty() {
-                targets.push((device_index, 0));
-            } else {
-                for posture_index in 0..preset.postures.len() {
-                    targets.push((device_index, posture_index));
-                }
-            }
-        }
-        targets
-    })
-}
+/// Foldable posture segmented-control commands (`POSTURE_COMMAND_BASE + posture_index`).
+pub(crate) const POSTURE_COMMAND_BASE: u32 = 0x0B00;
 
-pub(crate) fn selector_target_for_command(command: u32) -> Option<(usize, usize)> {
+pub(crate) fn device_index_for_command(command: u32) -> Option<usize> {
     let slot = command.checked_sub(DEVICE_COMMAND_BASE)? as usize;
-    selector_targets().get(slot).copied()
+    (slot < presets().len()).then_some(slot)
 }
 
-/// The selector dropdown chooses the simulated device (and posture for foldables).
-fn device_selector_items(
-    index: usize,
-    posture_index: usize,
-) -> Vec<WindowsDeviceFrameSelectorEntry> {
+pub(crate) fn posture_index_for_command(command: u32) -> Option<usize> {
+    let slot = command.checked_sub(POSTURE_COMMAND_BASE)? as usize;
+    (slot < 16).then_some(slot)
+}
+
+/// The selector dropdown lists devices only, grouped by form factor
+/// (Phone / Foldable / Tablet / Desktop), matching the macOS runner.
+fn device_selector_items(index: usize) -> Vec<WindowsDeviceFrameSelectorEntry> {
     let mut entries = Vec::new();
     let mut previous_group = None;
-    let mut slot = 0u32;
     for (item_index, preset) in presets().iter().enumerate() {
         if previous_group != Some(preset.group()) {
             if previous_group.is_some() {
@@ -72,37 +59,38 @@ fn device_selector_items(
             )));
             previous_group = Some(preset.group());
         }
-        if preset.postures.is_empty() {
-            entries.push(WindowsDeviceFrameSelectorEntry::item(
-                WindowsAppMenuItem::new(DEVICE_COMMAND_BASE + slot, device_label(preset))
-                    .checked(item_index == index),
-            ));
-            slot += 1;
-        } else {
-            for (p_index, posture) in preset.postures.iter().enumerate() {
-                let label = format!(
-                    "{} — {}\t{} x {}",
-                    preset.name,
-                    posture.label,
-                    posture.width.round(),
-                    posture.height.round()
-                );
-                entries.push(WindowsDeviceFrameSelectorEntry::item(
-                    WindowsAppMenuItem::new(DEVICE_COMMAND_BASE + slot, label)
-                        .checked(item_index == index && p_index == posture_index),
-                ));
-                slot += 1;
-            }
-        }
+        entries.push(WindowsDeviceFrameSelectorEntry::item(
+            WindowsAppMenuItem::new(
+                DEVICE_COMMAND_BASE + item_index as u32,
+                format!("  {}", preset.name),
+            )
+            .checked(item_index == index),
+        ));
     }
     entries
 }
 
+/// Posture segments rendered beside the device selector for foldables (empty for rigid devices).
+fn posture_selector_items(index: usize, posture_index: usize) -> Vec<WindowsAppMenuItem> {
+    let Some(preset) = presets().get(index) else {
+        return Vec::new();
+    };
+    preset
+        .postures
+        .iter()
+        .enumerate()
+        .map(|(p_index, posture)| {
+            WindowsAppMenuItem::new(POSTURE_COMMAND_BASE + p_index as u32, posture.label.clone())
+                .checked(p_index == posture_index)
+        })
+        .collect()
+}
+
 fn group_title(group: &str) -> &str {
     match group {
-        "phone" => "iPhone",
+        "phone" => "Phone",
         "fold" => "Foldable",
-        "tablet" => "iPad",
+        "tablet" => "Tablet",
         "desktop" => "Desktop",
         other => other,
     }
@@ -270,13 +258,6 @@ impl DevicePreset {
             posture: h.posture.clone(),
         })
     }
-
-    pub(crate) fn toolbar_label(&self, posture_index: usize) -> String {
-        match self.active_posture(posture_index) {
-            Some(posture) => format!("{} ({})", self.name, posture.label),
-            None => self.name.clone(),
-        }
-    }
 }
 
 fn runner_devices() -> &'static RunnerDevices {
@@ -430,15 +411,6 @@ pub(crate) fn gpu_simulation(
     })
 }
 
-pub(crate) fn device_label(preset: &DevicePreset) -> String {
-    format!(
-        "{}\t{} x {}",
-        preset.name,
-        preset.width.round(),
-        preset.height.round()
-    )
-}
-
 /// Status-bar text/glyph color, contrasting the shell chrome it sits over so
 /// the time + signal stay legible in both light and dark themes.
 fn status_bar_foreground() -> u32 {
@@ -510,8 +482,9 @@ pub(crate) fn frame_spec(
         // exposing the desktop through the rounded edge.
         screen_corner_color: preset.bezel_color,
         toolbar: Some(WindowsDeviceFrameToolbar {
-            selector_label: preset.toolbar_label(posture_index),
-            selector_items: device_selector_items(index, posture_index),
+            selector_label: preset.name.clone(),
+            selector_items: device_selector_items(index),
+            posture_items: posture_selector_items(index, posture_index),
             action_command: Some(OPEN_DEVTOOLS_COMMAND),
             rotate_command: Some(ROTATE_COMMAND),
             appearance_command: Some(APPEARANCE_COMMAND),
@@ -590,7 +563,7 @@ mod tests {
 
     #[test]
     fn selector_groups_devices_by_form_factor() {
-        let entries = device_selector_items(default_device_index(), 0);
+        let entries = device_selector_items(default_device_index());
         let headings = entries
             .iter()
             .filter_map(|entry| match entry {
@@ -598,12 +571,17 @@ mod tests {
                 _ => None,
             })
             .collect::<Vec<_>>();
+        let items = entries
+            .iter()
+            .filter(|entry| matches!(entry, WindowsDeviceFrameSelectorEntry::Item(_)))
+            .count();
         let separators = entries
             .iter()
             .filter(|entry| matches!(entry, WindowsDeviceFrameSelectorEntry::Separator))
             .count();
 
-        assert_eq!(headings, ["iPhone", "Foldable", "iPad", "Desktop"]);
+        assert_eq!(headings, ["Phone", "Foldable", "Tablet", "Desktop"]);
+        assert_eq!(items, presets().len());
         assert_eq!(separators, headings.len() - 1);
     }
 

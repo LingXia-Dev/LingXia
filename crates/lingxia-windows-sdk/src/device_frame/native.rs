@@ -276,6 +276,9 @@ fn chrome_extent(spec: &WindowsDeviceFrame, chrome_scale: f64) -> (i32, i32) {
     (margin, toolbar_block)
 }
 
+/// Maximum number of foldable posture segments shown beside the device selector.
+const MAX_POSTURE_SEGMENTS: usize = 6;
+
 /// Pixel geometry of one presented frame, all in shell-window coordinates.
 #[derive(Debug, Clone, Copy, Default)]
 struct FrameLayout {
@@ -294,6 +297,7 @@ struct FrameLayout {
     close_rect: RECT,
     minimize_rect: RECT,
     selector_rect: RECT,
+    posture_rects: [Option<(u32, RECT)>; MAX_POSTURE_SEGMENTS],
     action_rect: RECT,
     rotate_rect: RECT,
     appearance_rect: RECT,
@@ -1838,6 +1842,7 @@ mod scale_tests {
             toolbar: Some(WindowsDeviceFrameToolbar {
                 selector_label: "iPhone 15 Pro Max".to_string(),
                 selector_items: Vec::new(),
+                posture_items: Vec::new(),
                 action_command: None,
                 rotate_command: None,
                 appearance_command: None,

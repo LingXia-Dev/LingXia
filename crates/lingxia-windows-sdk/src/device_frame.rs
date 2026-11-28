@@ -19,6 +19,9 @@ pub struct WindowsDeviceFrameToolbar {
     pub selector_label: String,
     /// Grouped drop-down entries offered by the selector.
     pub selector_items: Vec<WindowsDeviceFrameSelectorEntry>,
+    /// Optional foldable posture segments rendered right beside the selector
+    /// (matching macOS `SimulatorToolbar`). Empty for rigid devices.
+    pub posture_items: Vec<WindowsAppMenuItem>,
     /// Command id dispatched by the trailing action glyph, when present.
     pub action_command: Option<u32>,
     /// Command id dispatched by the rotate glyph (portrait/landscape toggle),

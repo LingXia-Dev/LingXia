@@ -3,8 +3,8 @@
 use super::*;
 
 use windows::Win32::Graphics::Gdi::{
-    CreateFontW, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
-    DT_SINGLELINE, DT_VCENTER, DrawTextW, FW_SEMIBOLD, GetTextExtentPoint32W, SetBkMode,
+    CreateFontW, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX,
+    DT_RIGHT, DT_SINGLELINE, DT_VCENTER, DrawTextW, FW_SEMIBOLD, GetTextExtentPoint32W, SetBkMode,
     SetTextColor, TRANSPARENT, TextOutW,
 };
 
@@ -156,9 +156,59 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
         }
     }
 
-    // Selector: "<label>  ⌄", centered when it fits. The device may shrink to
-    // fit the work area while the controls keep monitor DPI, so only the label
-    // gives way; the arrow is the selector's affordance and stays visible.
+    // Selector: "<label>  ⌄", plus optional foldable posture segmented control
+    // centered together as a group (matching macOS SimulatorToolbar). The
+    // device may shrink to fit the work area while the controls keep monitor
+    // DPI, so only the label gives way; the arrow and posture segments stay.
+    layout.posture_rects = [None; MAX_POSTURE_SEGMENTS];
+    let posture_font = if toolbar.posture_items.is_empty() {
+        None
+    } else {
+        Some(unsafe {
+            CreateFontW(
+                -layout.px(11),
+                0,
+                0,
+                0,
+                FW_SEMIBOLD.0 as i32,
+                0,
+                0,
+                0,
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                Default::default(),
+                w!("Segoe UI"),
+            )
+        })
+    };
+    let mut posture_widths: Vec<i32> = Vec::new();
+    let posture_total_w = if let Some(pfont) = posture_font {
+        let pad_x = layout.px(7);
+        let track_pad = layout.px(2);
+        let seg_gap = layout.px(2);
+        unsafe {
+            let old = SelectObject(dc, HGDIOBJ(pfont.0));
+            for item in toolbar.posture_items.iter().take(MAX_POSTURE_SEGMENTS) {
+                let w = text_width(dc, &item.label) + 2 * pad_x;
+                posture_widths.push(w);
+            }
+            if !old.is_invalid() {
+                let _ = SelectObject(dc, old);
+            }
+        }
+        if posture_widths.is_empty() {
+            0
+        } else {
+            posture_widths.iter().sum::<i32>()
+                + seg_gap * (posture_widths.len().saturating_sub(1) as i32)
+                + 2 * track_pad
+        }
+    } else {
+        0
+    };
+
     let font = unsafe {
         CreateFontW(
             -layout.px(15),
@@ -187,24 +237,131 @@ fn draw_toolbar_text(dc: HDC, toolbar: &WindowsDeviceFrameToolbar, layout: &mut 
             ellipsis: text_width(dc, "\u{2026}"),
         };
         reserve_trailing_icons(toolbar, layout, text.arrow);
-        layout.selector_rect =
-            selector_rect(layout, text.label + text.spacing + text.arrow, text.arrow);
-        let (label_rect, arrow_rect) =
-            selector_text_rects(layout.selector_rect, layout.px(SELECTOR_PADDING), text);
-        let line = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
-        if let Some(rect) = label_rect {
-            // Right-aligned: an ellipsized label is shorter than its slot and
-            // should stay next to the arrow. A label that fits fills the slot.
-            let format = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
-            draw_text_in(dc, &toolbar.selector_label, rect, format);
-        }
-        if let Some(rect) = arrow_rect {
-            draw_text_in(dc, SELECTOR_ARROW, rect, line);
+        let (span_left, span_right) = selector_span(layout);
+        let posture_gap = if posture_total_w > 0 { layout.px(8) } else { 0 };
+        let show_posture = posture_total_w > 0
+            && span_right - span_left
+                >= text.arrow + 2 * layout.px(SELECTOR_PADDING) + posture_gap + posture_total_w;
+        let posture_block = if show_posture {
+            posture_gap + posture_total_w
+        } else {
+            0
+        };
+        let avail_for_selector = (span_right - span_left - posture_block).max(0);
+        let selector_w = (text.label + text.spacing + text.arrow + 2 * layout.px(SELECTOR_PADDING))
+            .min(avail_for_selector);
+        let group_w = selector_w + posture_block;
+        if selector_w >= text.arrow + 2 * layout.px(SELECTOR_PADDING) {
+            let group_x = ((layout.toolbar.left + layout.toolbar.right - group_w) / 2)
+                .clamp(span_left, (span_right - group_w).max(span_left));
+            layout.selector_rect = RECT {
+                left: group_x,
+                top: layout.toolbar.top,
+                right: group_x + selector_w,
+                bottom: layout.toolbar.bottom,
+            };
+            let (label_rect, arrow_rect) =
+                selector_text_rects(layout.selector_rect, layout.px(SELECTOR_PADDING), text);
+            let line = DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+            if let Some(rect) = label_rect {
+                // Right-aligned: an ellipsized label is shorter than its slot and
+                // should stay next to the arrow. A label that fits fills the slot.
+                let format = DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_END_ELLIPSIS;
+                draw_text_in(dc, &toolbar.selector_label, rect, format);
+            }
+            if let Some(rect) = arrow_rect {
+                draw_text_in(dc, SELECTOR_ARROW, rect, line);
+            }
+            if show_posture && let Some(pfont) = posture_font {
+                let track_h = layout.px(20);
+                let track_top = layout.toolbar.top
+                    + ((layout.toolbar.bottom - layout.toolbar.top) - track_h) / 2;
+                let track_left = layout.selector_rect.right + posture_gap;
+                let track_pad = layout.px(2);
+                let seg_gap = layout.px(2);
+                let track_brush =
+                    windows::Win32::Graphics::Gdi::CreateSolidBrush(COLORREF(0x001E1E1E));
+                let active_brush =
+                    windows::Win32::Graphics::Gdi::CreateSolidBrush(COLORREF(0x004E4E4E));
+                let track_pen = windows::Win32::Graphics::Gdi::CreatePen(
+                    windows::Win32::Graphics::Gdi::PS_SOLID,
+                    1,
+                    COLORREF(0x00444444),
+                );
+                let null_pen = windows::Win32::Graphics::Gdi::GetStockObject(
+                    windows::Win32::Graphics::Gdi::NULL_PEN,
+                );
+                let old_brush = SelectObject(dc, HGDIOBJ(track_brush.0));
+                let old_pen = SelectObject(dc, HGDIOBJ(track_pen.0));
+                let _ = windows::Win32::Graphics::Gdi::RoundRect(
+                    dc,
+                    track_left,
+                    track_top,
+                    track_left + posture_total_w,
+                    track_top + track_h,
+                    layout.px(10),
+                    layout.px(10),
+                );
+                let _ = SelectObject(dc, HGDIOBJ(pfont.0));
+                let _ = SelectObject(dc, null_pen);
+                let mut seg_x = track_left + track_pad;
+                for (slot, (item, &seg_w)) in toolbar
+                    .posture_items
+                    .iter()
+                    .take(MAX_POSTURE_SEGMENTS)
+                    .zip(posture_widths.iter())
+                    .enumerate()
+                {
+                    let seg_rect = RECT {
+                        left: seg_x,
+                        top: track_top + track_pad,
+                        right: seg_x + seg_w,
+                        bottom: track_top + track_h - track_pad,
+                    };
+                    if item.checked {
+                        let _ = SelectObject(dc, HGDIOBJ(active_brush.0));
+                        let _ = windows::Win32::Graphics::Gdi::RoundRect(
+                            dc,
+                            seg_rect.left,
+                            seg_rect.top,
+                            seg_rect.right,
+                            seg_rect.bottom,
+                            layout.px(8),
+                            layout.px(8),
+                        );
+                        SetTextColor(dc, COLORREF(0x00F5F5F5));
+                    } else {
+                        SetTextColor(dc, COLORREF(0x00B4B4B4));
+                    }
+                    draw_text_in(
+                        dc,
+                        &item.label,
+                        seg_rect,
+                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+                    );
+                    layout.posture_rects[slot] = Some((item.id, seg_rect));
+                    seg_x += seg_w + seg_gap;
+                }
+                if !old_brush.is_invalid() {
+                    let _ = SelectObject(dc, old_brush);
+                }
+                if !old_pen.is_invalid() {
+                    let _ = SelectObject(dc, old_pen);
+                }
+                let _ = DeleteObject(HGDIOBJ(track_brush.0));
+                let _ = DeleteObject(HGDIOBJ(active_brush.0));
+                let _ = DeleteObject(HGDIOBJ(track_pen.0));
+            }
+        } else {
+            layout.selector_rect = RECT::default();
         }
         if !old_font.is_invalid() {
             let _ = SelectObject(dc, old_font);
         }
         let _ = DeleteObject(HGDIOBJ(font.0));
+        if let Some(pfont) = posture_font {
+            let _ = DeleteObject(HGDIOBJ(pfont.0));
+        }
     }
 
     // The rotate/appearance controls are shared design icons
@@ -307,25 +464,6 @@ fn selector_span(layout: &FrameLayout) -> (i32, i32) {
         }
     }
     (left, right)
-}
-
-/// Centered when the text fits; otherwise the selector (drawing and click
-/// target) takes the room between the controls. Empty only when not even
-/// the arrow fits.
-fn selector_rect(layout: &FrameLayout, text_width: i32, min_text_width: i32) -> RECT {
-    let padding = layout.px(SELECTOR_PADDING);
-    let (left, right) = selector_span(layout);
-    if right - left < min_text_width + 2 * padding {
-        return RECT::default();
-    }
-    let width = (text_width + 2 * padding).min(right - left);
-    let x = ((layout.toolbar.left + layout.toolbar.right - width) / 2).clamp(left, right - width);
-    RECT {
-        left: x,
-        top: layout.toolbar.top,
-        right: x + width,
-        bottom: layout.toolbar.bottom,
-    }
 }
 
 /// Label and arrow rects inside `selector`. The arrow keeps its width at the
@@ -637,6 +775,7 @@ mod tests {
             toolbar: Some(WindowsDeviceFrameToolbar {
                 selector_label: label.to_string(),
                 selector_items: Vec::new(),
+                posture_items: Vec::new(),
                 action_command: (commands & 1 != 0).then_some(1),
                 rotate_command: (commands & 2 != 0).then_some(2),
                 appearance_command: (commands & 4 != 0).then_some(3),
