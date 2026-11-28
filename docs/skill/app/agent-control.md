@@ -45,17 +45,16 @@ launcher. The product owns its agent skill and locator: a prod build may write
 `current_exe()` to `~/.<product>/path`; dev builds must not replace it (use
 `lingxia::app::{env, AppEnv}`).
 
-Register a command and its request namespace before services start:
+Register a command and its request namespace before services start using `lingxia::host!`:
 
 ```rust
-impl lingxia::HostAddon for AppHostAddon {
-    fn install_product_cli(&self, cli: &mut lingxia::product_cli::ProductCli) {
+lingxia::host! {
+    product_cli: |cli| {
         cli.command("cloud", "Manage cloud workspaces", cloud_cli);
-    }
-
-    fn install_host_apis(&self) {
-        lingxia_control_runtime::register_control_namespace("cloud", handle_cloud_control);
-    }
+    },
+    control_namespaces: {
+        "cloud" => handle_cloud_control,
+    },
 }
 ```
 

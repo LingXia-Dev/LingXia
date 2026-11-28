@@ -123,7 +123,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `@lingxia/types` | Generated API declarations; Logic globals, mocks, automation, page types | tsconfig `types`, mocks, tests | `import type { Mocks } from '@lingxia/types/mocks'` |
 | `@lingxia/test` | Test authoring SDK for `lxdev test` | lxapp tests | `import { test } from '@lingxia/test'` |
 | `@lingxia/bridge` | Bridge runtime + low-level helpers | rarely direct | types such as `LxStream`, `LxChannel` |
-| `@lingxia/native` | Virtual module for the CLI-generated native client | lxapp View (React) | `import { native } from '@lingxia/native'` |
+| `@lingxia/native` | CLI-generated typed client (`.lingxia/`) for Rust `#[lingxia::native]` routes | lxapp Logic & View (React) | `import { native } from '@lingxia/native'` |
 | `@lingxia/page-runtime` | Internal — shared impl behind react/html | **don't import directly** | — |
 
 The CLI ships `@lingxia/polyfills`; never add it.
