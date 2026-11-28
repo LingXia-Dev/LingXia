@@ -37,10 +37,13 @@ const RUNNER_WINDOWS_BIN_NAME: &str = "lingxia-runner";
 fn runner_root() -> Result<PathBuf> {
     // A test must never install into, or prune, the user's own Runners.
     #[cfg(test)]
-    if crate::state_root::lingxia_home_override().is_none() {
-        bail!("LINGXIA_HOME is unset: a test may not use the user's ~/.lingxia/runner");
+    if crate::state_root::lingxia_state_home_override()
+        .or_else(crate::state_root::lingxia_home_override)
+        .is_none()
+    {
+        bail!("LINGXIA_HOME/LINGXIA_STATE_HOME is unset: a test may not use the user's ~/.lingxia/runner");
     }
-    Ok(crate::state_root::lingxia_dir()?.join("runner"))
+    Ok(crate::state_root::lingxia_state_dir()?.join("runner"))
 }
 
 /// GitHub release tag carrying the runner (same release as the CLI binary).

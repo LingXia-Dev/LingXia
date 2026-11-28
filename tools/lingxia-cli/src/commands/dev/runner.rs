@@ -782,7 +782,7 @@ fn windows_runner_ui_json(identity: &WindowsRunnerLxAppIdentity) -> serde_json::
 }
 
 fn installed_windows_runner_exe_path() -> Result<PathBuf> {
-    let runner_dir = crate::state_root::lingxia_dir()?
+    let runner_dir = crate::state_root::lingxia_state_dir()?
         .join("runner")
         .join(REQUIRED_RUNNER_VERSION);
     let exe_path = runner_dir.join(format!("{RUNNER_WINDOWS_BIN_NAME}.exe"));
@@ -1681,7 +1681,7 @@ fn profile_note(path: &Path) -> String {
 }
 
 fn installed_runner_app_path() -> Result<PathBuf> {
-    let dir = crate::state_root::lingxia_dir()?
+    let dir = crate::state_root::lingxia_state_dir()?
         .join("runner")
         .join(REQUIRED_RUNNER_VERSION);
     let path = std::fs::read_dir(&dir)

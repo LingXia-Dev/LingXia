@@ -347,12 +347,15 @@ fn socket_file(instance: Option<&str>) -> String {
     }
 }
 
-/// The CLI's state root, so a `LINGXIA_HOME` keeps its broker with the rest of its state.
+/// The CLI's identity/state root, so a `LINGXIA_HOME` keeps its broker with the rest of its state.
 pub const HOME_ENV: &str = "LINGXIA_HOME";
+/// Optional disposable state root (`LINGXIA_STATE_HOME`), overriding `LINGXIA_HOME` for broker and caches.
+pub const STATE_HOME_ENV: &str = "LINGXIA_STATE_HOME";
 
 fn lingxia_home() -> Option<std::path::PathBuf> {
-    std::env::var_os(HOME_ENV)
+    std::env::var_os(STATE_HOME_ENV)
         .filter(|value| !value.is_empty())
+        .or_else(|| std::env::var_os(HOME_ENV).filter(|value| !value.is_empty()))
         .map(std::path::PathBuf::from)
 }
 

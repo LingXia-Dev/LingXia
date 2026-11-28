@@ -59,7 +59,7 @@ impl SdkPlatform {
 
 /// Root of the SDK cache: `<state root>/sdk` (mirrors `update.rs`'s `cli/`).
 pub fn sdk_cache_root() -> Option<PathBuf> {
-    Some(crate::state_root::lingxia_dir().ok()?.join("sdk"))
+    Some(crate::state_root::lingxia_state_dir().ok()?.join("sdk"))
 }
 
 /// GitHub release tag for an SDK version (the release workflow's tag).

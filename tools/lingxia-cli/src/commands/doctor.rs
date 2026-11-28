@@ -14,6 +14,10 @@ use std::env;
 /// - Otherwise, check all supported platforms.
 pub fn execute(platforms: Vec<String>) -> Result<()> {
     println!("{}", "🔍 LingXia Doctor".bold().cyan());
+    if let Ok((id_path, id_src, st_path, st_src)) = crate::state_root::describe_homes() {
+        println!("  identity: {} ({})", id_path.display(), id_src);
+        println!("  state:    {} ({})", st_path.display(), st_src);
+    }
     println!();
 
     let mut all_checks = Vec::new();
