@@ -97,7 +97,7 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         setAccessibilityHelp(node.description)
         setAccessibilityRequired(node.required == true)
         setAccessibilityEnabled(node.enabled)
-        setAccessibilitySelected(node.selected == true || node.checked == true)
+        setAccessibilitySelected(node.selected == true || (node.checked == true && node.mixed != true))
         focusedNode = node.focused
         // An outline row's depth counts from 0.
         if let level = node.level {
@@ -127,6 +127,7 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         if let value = node.value { return value }
         if let field = node.textField { return field.secure ? nil : field.text }
         if let range = node.range { return range.value }
+        if node.mixed == true { return NSControl.StateValue.mixed.rawValue }
         if let checked = node.checked { return checked ? 1 : 0 }
         return nil
     }

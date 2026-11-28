@@ -118,6 +118,7 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         if let value = node.value { return value }
         if let field = node.textField { return field.secure ? nil : field.text }
         if let range = node.range { return String(format: "%g", range.value) }
+        if node.mixed == true { return "2" }
         if let checked = node.checked { return checked ? "1" : "0" }
         return nil
     }
@@ -157,7 +158,7 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         }
         if node.clickable, traits.isEmpty { traits.insert(.button) }
         if !node.enabled { traits.insert(.notEnabled) }
-        if node.selected == true || node.checked == true { traits.insert(.selected) }
+        if node.selected == true || (node.checked == true && node.mixed != true) { traits.insert(.selected) }
         if node.liveRegion != nil { traits.insert(.updatesFrequently) }
         return traits
     }
