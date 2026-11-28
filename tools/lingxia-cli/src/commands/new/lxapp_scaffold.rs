@@ -67,6 +67,7 @@ pub(super) fn create_lxapp_from_template(
         remove_dir_if_exists(&target_dir.join("hosted"))?;
         remove_dir_if_exists(&target_dir.join("html"))?;
         remove_dir_if_exists(&target_dir.join("gpu"))?;
+        remove_dir_if_exists(&target_dir.join("plugin"))?;
         if framework.eq_ignore_ascii_case("html") {
             let html_template_dir = template_dir.join("html");
             if !html_template_dir.exists() {
@@ -161,17 +162,37 @@ pub(super) fn create_lxplugin_from_template(
         remove_if_exists(&target_dir.join("lxapp.ts"))?;
         remove_if_exists(&target_dir.join("lxapp.config.ts"))?;
 
-        let first_page_name = lxapp_val
-            .get("pages")
-            .and_then(|p| p.as_array())
-            .and_then(|arr| arr.first())
-            .and_then(|p| p.get("name"))
-            .and_then(|n| n.as_str())
-            .unwrap_or("home");
-        let lxplugin_ts = format!(
-            "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({first_page_name:?});\n  }},\n}});\n"
-        );
-        fs::write(target_dir.join("lxplugin.ts"), lxplugin_ts)?;
+        let vars = build_framework_vars(
+            framework,
+            project_name,
+            plugin_id,
+            product_name,
+            versions,
+            lingxia_bridge_version,
+        )?;
+        let plugin_template_dir = locate_templates_dir()?.join("lxapp-create").join("plugin");
+        if plugin_template_dir.exists() {
+            process_template_dir(&plugin_template_dir, target_dir, &vars)?;
+            remove_dir_if_exists(&target_dir.join("gpu"))?;
+            if framework.eq_ignore_ascii_case("gpu") {
+                let plugin_gpu_dir = plugin_template_dir.join("gpu");
+                if plugin_gpu_dir.exists() {
+                    process_template_dir(&plugin_gpu_dir, target_dir, &vars)?;
+                }
+            }
+        } else {
+            let first_page_name = lxapp_val
+                .get("pages")
+                .and_then(|p| p.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|p| p.get("name"))
+                .and_then(|n| n.as_str())
+                .unwrap_or("home");
+            let lxplugin_ts = format!(
+                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({first_page_name:?});\n  }},\n}});\n"
+            );
+            fs::write(target_dir.join("lxplugin.ts"), lxplugin_ts)?;
+        }
 
         let gitignore_path = target_dir.join(".gitignore");
         if let Ok(gitignore) = fs::read_to_string(&gitignore_path)

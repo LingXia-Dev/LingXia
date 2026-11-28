@@ -174,6 +174,11 @@ fn audit_release_output(project: &Project) -> Result<()> {
                 continue;
             }
             Some("ts") | Some("tsx") => {
+                if project.kind == super::project::ProjectKind::LxPlugin
+                    && (rel == "api.d.ts" || (rel.starts_with("_types/") && rel.ends_with(".d.ts")))
+                {
+                    continue;
+                }
                 let Ok(source) = fs::read_to_string(&path) else {
                     violations.push(format!("{rel}: source files are not allowed in release"));
                     continue;

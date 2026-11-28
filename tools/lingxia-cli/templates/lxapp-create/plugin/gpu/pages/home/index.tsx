@@ -1,0 +1,39 @@
+import { useAction, useLocal } from '@lingxia/view';
+import type { View } from './$types';
+
+export function render({ data, actions }: View) {
+  const note = useLocal('note', '');
+  const confirm = useAction(actions.confirm);
+  const cancel = useAction(actions.cancel);
+  const busy = confirm.pending || cancel.pending;
+
+  return (
+    <page className="p-6 gap-4">
+      <text data-testid="plugin-title" className="text-2xl font-semibold">{{APP_DISPLAY_NAME}}</text>
+      <text data-testid="plugin-prompt" className="text-sm text-muted">{data.prompt}</text>
+      <input
+        data-testid="plugin-note"
+        aria-label="Note"
+        placeholder="Optional note to return"
+        bind={note}
+        className="min-h-11 px-4 rounded-lg bg-surface-sunken"
+      />
+      <button
+        data-testid="plugin-confirm"
+        onClick={() => confirm.run({ note: note.value })}
+        disabled={busy}
+        className="min-h-11 rounded-lg bg-accent items-center justify-center"
+      >
+        <text className="text-on-accent font-medium">Confirm</text>
+      </button>
+      <button
+        data-testid="plugin-cancel"
+        onClick={() => cancel.run()}
+        disabled={busy}
+        className="min-h-11 rounded-lg bg-surface-sunken items-center justify-center"
+      >
+        <text className="text-muted">Cancel</text>
+      </button>
+    </page>
+  );
+}

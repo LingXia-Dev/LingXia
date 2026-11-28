@@ -424,18 +424,17 @@ impl<'a> LogicBundler<'a> {
             );
         }
         let program = parse_result.program;
-        if !path
-            .components()
-            .any(|part| part.as_os_str() == "node_modules")
+        let project_root =
+            normalize_path(&self.project.root).unwrap_or_else(|_| self.project.root.clone());
+        if path.starts_with(&project_root)
+            && !path
+                .components()
+                .any(|part| part.as_os_str() == "node_modules")
         {
             if let Some(line) = unimported_lx_line(&program, &source) {
                 bail!(
                     "{}:{line}: `lx` is not imported; add `import {{ lx }} from '@lingxia/logic'`",
-                    relative_to(
-                        &path,
-                        &normalize_path(&self.project.root)
-                            .unwrap_or_else(|_| self.project.root.clone())
-                    )
+                    relative_to(&path, &project_root)
                 );
             }
             if self.project.kind == ProjectKind::LxPlugin
@@ -443,11 +442,7 @@ impl<'a> LogicBundler<'a> {
             {
                 bail!(
                     "{}:{line}: `{expr_name}` is forbidden in a plugin; use `import {{ lx }} from '@lingxia/logic'` so calls run in the plugin's isolated scope",
-                    relative_to(
-                        &path,
-                        &normalize_path(&self.project.root)
-                            .unwrap_or_else(|_| self.project.root.clone())
-                    )
+                    relative_to(&path, &project_root)
                 );
             }
         }

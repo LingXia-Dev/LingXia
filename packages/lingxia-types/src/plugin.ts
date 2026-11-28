@@ -46,7 +46,7 @@ export interface PluginCanceledResult {
 /** Launch options passed to `lx.plugin.open(page, options)`. */
 export interface PluginOpenOptions<Params = Record<string, JsonValue>> {
   /** Initial parameters delivered to the plugin entry page's `onLoad`. */
-  readonly params?: Params & JsonData<Params>;
+  readonly params?: Params;
 }
 
 type PluginOpenRest<N extends ConfiguredPageName> = {} extends NavParams<N>
