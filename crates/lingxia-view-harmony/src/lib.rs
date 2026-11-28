@@ -286,8 +286,12 @@ pub fn focus_by_key(token: i64) {
 }
 
 /// The localized phrases the accessibility provider speaks; ArkTS reads them from resources.
-pub fn set_accessibility_strings(suggestions: String, level: String) {
-    accessibility::set_strings(suggestions, level);
+pub fn set_accessibility_strings(suggestions: String, level: String, mixed: String) {
+    accessibility::set_strings(accessibility::Phrases {
+        suggestions,
+        level,
+        mixed,
+    });
 }
 
 /// A drag an embedded `<webview>` yielded at its page's edge, which the page takes from where

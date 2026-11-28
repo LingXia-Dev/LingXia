@@ -13,14 +13,23 @@ const VIRTUAL_ROOT: i32 = 0;
 /// ArkUI's parent id for a provider root: it hangs under the XComponent itself.
 const HOST_PARENT: i32 = -2_100_000;
 
-/// What a field driving a suggestion list adds to its description, in the system language;
-/// ArkTS sets it from its resources.
-/// Spoken phrases in the current language: the suggestions hint and the level template.
-static STRINGS: std::sync::Mutex<(String, String)> =
-    std::sync::Mutex::new((String::new(), String::new()));
+/// Spoken phrases in the current language, which ArkTS sets from its resources: the hint of a
+/// field driving a suggestion list, the level template and the partly checked state.
+#[derive(Clone)]
+pub(crate) struct Phrases {
+    pub suggestions: String,
+    pub level: String,
+    pub mixed: String,
+}
 
-pub(crate) fn set_strings(suggestions: String, level: String) {
-    *STRINGS.lock().unwrap_or_else(|p| p.into_inner()) = (suggestions, level);
+static STRINGS: std::sync::Mutex<Phrases> = std::sync::Mutex::new(Phrases {
+    suggestions: String::new(),
+    level: String::new(),
+    mixed: String::new(),
+});
+
+pub(crate) fn set_strings(phrases: Phrases) {
+    *STRINGS.lock().unwrap_or_else(|p| p.into_inner()) = phrases;
 }
 
 /// ArkUI component types; the screen reader speaks the role from these.
@@ -153,7 +162,13 @@ unsafe fn populate(
         // relation: a field driving a suggestion list says so there too.
         let suggests = matches!(node.autocomplete.as_deref(), Some("list" | "both"))
             && !node.controls.is_empty();
-        let (suggestions, level) = STRINGS.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        let Phrases {
+            suggestions,
+            level,
+            mixed,
+        } = STRINGS.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        // Nor has it a mixed state: a partly checked control says so first.
+        let mixed = (node.mixed && !mixed.is_empty()).then_some(mixed);
         // Nor has it an item depth: a tree item speaks its level first.
         let level = node
             .level
@@ -162,7 +177,7 @@ unsafe fn populate(
         let hint = suggests
             .then_some(suggestions)
             .filter(|hint| !hint.is_empty());
-        let parts: Vec<String> = [level, node.description.clone(), hint]
+        let parts: Vec<String> = [mixed, level, node.description.clone(), hint]
             .into_iter()
             .flatten()
             .collect();
