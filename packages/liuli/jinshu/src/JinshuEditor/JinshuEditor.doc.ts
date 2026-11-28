@@ -17,11 +17,12 @@ export const doc: ComponentDoc = {
   propsType: 'JinshuEditorProps',
   recipe: { map: 'jinshuEditorRecipe', parts: 'jinshuEditorParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The editor: its header, then the document.' },
-    { part: 'header', required: true, description: 'Stays in view while scrolling: the toolbar, then whatever needs the person (activity, the change bar, the review queue).' },
-    { part: 'toolbar', required: false, description: 'The document\'s toolbar: insert, the app\'s `toolbarActions` and find; on a desktop also link and equation, which work at a bare caret; on a live `channel` also undo, redo, history and the save state. Absent when read-only.' },
-    { part: 'saved', required: false, description: 'The quiet save state at the toolbar\'s end, from `saveStatus`; Save or Retry takes its place while there is something to save.' },
-    { part: 'wordCount', required: false, description: 'How long the document is, beside the save state: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone.' },
+    { part: 'root', required: true, description: 'The editor: any open top search or review bar, the document, then the bottom bar.' },
+    { part: 'header', required: false, description: 'Stays in view at the top when open: find and replace, activity, the change bar, and the review queue. Absent at rest so switching from reading shifts nothing.' },
+    { part: 'footer', required: false, description: 'Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centred row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only.' },
+    { part: 'toolbar', required: false, description: 'The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert.' },
+    { part: 'saved', required: false, description: 'The quiet save state at the bottom bar\'s end, from `saveStatus`; Save or Retry takes its place while there is something to save.' },
+    { part: 'wordCount', required: false, description: 'How long the document is, beside the save state at the bottom bar\'s end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone.' },
     { part: 'findBar', required: false, description: 'Find and replace across all the text the reader sees, in lists, tables, containers and columns too, with the match count.' },
     { part: 'history', required: false, description: 'The edit history: who changed what, in the reader\'s language, with undo and redo of each step.' },
     { part: 'activity', required: false, description: 'An agent reading or writing here, named, with Stop; its next edit is refused once stopped.' },
@@ -37,7 +38,6 @@ export const doc: ComponentDoc = {
     { part: 'selectionBar', required: false, description: 'Under a selected block on a phone: move, replace, properties, preview, delete, more, and deselect.' },
     { part: 'suggestions', required: false, description: 'An agent\'s suggestions for a block, each with its note, accept and reject.' },
     { part: 'slashMenu', required: false, description: 'The `/` menu of block types, filtered as the person types.' },
-    { part: 'formatBar', required: false, description: 'Bold, italic, code, highlight, link and math for the text being edited; above the keyboard on a phone.' },
     { part: 'trailing', required: false, description: 'The empty line after the last block; pressing it starts a new paragraph.' },
   ],
   accessibility: {
@@ -87,9 +87,9 @@ export const doc: ComponentDoc = {
   ],
   gaps: [
     {
-      missing: 'Bold, italic and links on a selection of words in a text block.',
-      needs: 'reading and setting the selection of a text field, and buttons that leave its caret alone',
-      today: 'A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the format bar wraps the last word.',
+      missing: 'Marks shown as formatted text while typing, instead of shorthand.',
+      needs: 'attributed-text editing and inline reveal',
+      today: 'A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the bottom toolbar formats the selection or the word at the caret.',
     },
     {
       missing: 'Backspace at a block\'s start merging it into the one above, and Tab indenting a list.',

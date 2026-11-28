@@ -226,8 +226,8 @@ what the agent does and to collect the person's decisions.
   through the app's `onAskAgent`.
 - **What the agent is doing.** While an agent reads a range or streams into a place, that place shows
   the agent's name and that it is working, with a stop control for a stream.
-- **What changed.** Blocks an agent changed directly are highlighted, and a bar pinned under the
-  document bar names the agent and the number of changes, with "view", which steps through the changed
+- **What changed.** Blocks an agent changed directly are highlighted, and a bar pinned at the top of the
+  scroll names the agent and the number of changes, with "view", which steps through the changed
   blocks, and "undo this change", which undoes that batch only. A document that was not on screen shows
   the agent's changes when it next opens.
 - **In a reader.** The same bar and block marks, held at the top of the page's scroll, with View and
@@ -328,25 +328,27 @@ a nav; a list item, table row or column scrolls to itself, an inline atom to the
 
 ## Editor interaction
 
-The editor and the reader share one block renderer, so a document looks the same while it is edited.
-Editing chrome adapts to the pointer, not the platform:
+The editor and the reader share one block renderer and start at the same top edge, so switching between
+reading and editing shifts nothing. Editing chrome docks at the bottom and adapts to the pointer, not the
+platform:
 
 - **Fine pointer**: block handles appear on hover (`+` inserts below; the handle opens turn-into, move,
-  duplicate, properties, ask the agent and delete), and a compact format bar floats above selected
-  text; link and equation also sit in the toolbar, for a bare caret.
-- **Coarse pointer**: no floating bar over the text, which would collide with the system's own copy and
-  paste menu. A format bar sits on top of the keyboard with a Done button at its end, and a tap selects
-  a block that is not text, with its own bar and a "more" menu.
+  duplicate, properties, ask the agent and delete), and a compact capsule at the bottom of the scroll
+  holds quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+`
+  insert, with source mode, find, history, word count and save state at its trailing end.
+- **Coarse pointer**: at rest the bottom bar stays compact (`+` insert, utilities and save state); while
+  editing text, the formatting and insert bar rides on top of the keyboard with a Done button at its end.
+  A tap selects a block that is not text, with its own bar and a "more" menu.
 - `/` at the start of a paragraph opens the block menu, filtered by Chinese, English or pinyin initials.
 - A text block edits as shorthand (`**bold**`, `*italic*`, `==mark==`, `[text](url)`, `$x$`); the
-  format bar wraps the last word. Input rules at the start of a paragraph turn it into a block: `# ` to
-  `#### `, `- `, `1. ` or `1) `, `- [ ] ` and `- [x] `, `> `, `> [!NOTE]` (and `TIP`, `IMPORTANT`,
-  `WARNING`, `CAUTION`) for a callout, `$$`, ```` ``` ````, `---`, and a `| a | b |` row then Enter for
-  a table. JSON documents also take `!> ` for a callout.
+  bottom bar formats the selected text or wraps the word at the caret. Input rules at the start of a
+  paragraph turn it into a block: `# ` to `#### `, `- `, `1. ` or `1) `, `- [ ] ` and `- [x] `, `> `,
+  `> [!NOTE]` (and `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`) for a callout, `$$`, ```` ``` ````, `---`,
+  and a `| a | b |` row then Enter for a table. JSON documents also take `!> ` for a callout.
 - Enter starts a new paragraph below. In a list it adds an item; on an empty item it ends the list
   there, the item becoming a paragraph, in one undo step. Arrow up and down move to the text block
   above or below.
-- The toolbar counts the document's length beside the save state: Chinese, Japanese and Korean by
+- The bottom bar counts the document's length beside the save state: Chinese, Japanese and Korean by
   character, other text by word.
 - A paste from a web page or a word processor keeps headings, lists, quotes, code, tables, links and
   marks; pasted Markdown or text with paragraph breaks does the same. Blocks split the current one at

@@ -82,7 +82,6 @@ import {
   TableBlockEditor,
   type BlockEditorCallbacks,
 } from './BlockEditors';
-import { editorIcons } from './editorIcons';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
 import { stableCallbacks } from '../internal/stable';
 import {
@@ -113,9 +112,9 @@ export interface JinshuEditorProps {
   readonly onOps?: (ops: readonly AnyJinshuOp[]) => void;
   /** Read-only: hides editing chrome, keeps selection and copy. */
   readonly isReadOnly?: boolean;
-  /** Pins the single-row icon formatting ribbon at the top of the scroll container. @default true */
+  /** Pins the bottom formatting bar and any open top search or review bar while scrolling. @default true */
   readonly isToolbarSticky?: boolean;
-  /** Extra quiet action(s) docked on the trailing side of the sticky ribbon. */
+  /** Extra quiet action(s) beside the status controls at the end of the bottom bar. */
   readonly toolbarActions?: Child;
   /** Hands blocks to the app's agent as context; offered in each block's menu when set. */
   readonly onAskAgent?: (blockIds: readonly string[]) => void;
@@ -255,14 +254,10 @@ function textFields(block: JinshuBlock): readonly TextField[] {
   return out;
 }
 
-/** The blocks a wide toolbar offers in one tap; the rest stay in the insert palette. */
+/** Non-text blocks the wide bottom pill offers in one tap; text block types live in `Paragraph ▾`, and all blocks in `+`. */
 const QUICK_INSERTS: readonly { readonly id: string; readonly icon: IconButtonProps['icon'] }[] = [
-  { id: 'h2', icon: 'heading' },
-  { id: 'bullet', icon: 'list' },
-  { id: 'task', icon: 'checklist' },
-  { id: 'quote', icon: editorIcons.quote },
-  { id: 'table', icon: 'table' },
   { id: 'image', icon: 'image' },
+  { id: 'table', icon: 'table' },
 ];
 
 /** The callout tone each `> [!KIND]` line start makes. */
@@ -699,7 +694,7 @@ function marksAt(runs: readonly Inline[], offset: number): Omit<InlineRun, 'text
 
 /**
  * Publication-grade block editor & AI co-authoring workspace:
- * - Sticky single-row icon formatting ribbon (`isToolbarSticky`), zero layout shift on block focus.
+ * - Bottom formatting & insert pill with word count and save status at the end; zero layout jump from reading.
  * - Floating `<Popover>` / `<DropdownMenu>` for block handles (`+` / `⋮`), Link insertion, Formula live preview, History, and `+ Add` Table Grid Picker.
  * - Direct in-place editing with auto-growing `<textarea maxRows>`, table edge bars with a danger preview, and in-place AI suggestion diff review.
  */
@@ -731,6 +726,10 @@ export function JinshuEditor(props: JinshuEditorProps) {
   const titleDraft = useLocal<string>(`jinshu-ed-title-val-${docKey}`, '');
   const activeId = useLocal<string | null>(`jinshu-ed-active-${docKey}`, null);
   const draftText = useLocal<string>(`jinshu-ed-draft-${docKey}`, '');
+  // Which ends of the bottom toolbar's scroll are reached; a cut end fades to say there is more.
+  const barEdges = useLocal<{ start: boolean; end: boolean }>('bar-edges', { start: true, end: true });
+  // Measured, since a row that grows (the phone bar opening) runs under its end without a scroll event.
+  const barWidths = useLocal<{ frame: number; row: number }>('bar-widths', { frame: 0, row: 0 });
   // Whether text is selected, and the marks around the caret: written only when they change.
   const caretMarks = useLocal(`jinshu-ed-marks-${docKey}`, '');
   const fieldId = useId();
@@ -1578,8 +1577,10 @@ export function JinshuEditor(props: JinshuEditorProps) {
     );
   };
 
+  const sourceState = source.value;
+  const inBlockMode = sourceState === null;
   const turnIntoValue = currentTurnInto(activeBlock);
-  const canTurnInto = turnIntoValue !== null;
+  const canTurnInto = inBlockMode && doc !== null && (activeBlock === null || turnIntoValue !== null);
   const turnIntoLabel = blockTypeLabel(TURN_INTO.find(t => t.id === turnIntoValue)?.id ?? 'paragraph');
   const turnIntoKinds = TURN_INTO.filter(t => allows({ block: blockOfKind(t.id) }));
   /** The turn-into choices for `block`: one that would lose content is shown disabled, saying so. */
@@ -1599,51 +1600,33 @@ export function JinshuEditor(props: JinshuEditorProps) {
           },
         };
       });
-  const turnIntoItems: DropdownMenuEntry[] = activeBlock && canTurnInto ? turnIntoEntries(activeBlock, turnIntoValue, true) : [];
+  const turnIntoItems: DropdownMenuEntry[] = !canTurnInto
+    ? []
+    : activeBlock
+      ? turnIntoEntries(activeBlock, turnIntoValue, true)
+      : turnIntoKinds.map(t => ({
+          id: `turn-${t.id}`,
+          label: blockTypeLabel(t.id),
+          onClick: () => quickInsert(t.id),
+        }));
 
-  const [selected, marksHere, markedIn] = caretMarks.value.split('|');
+  const [, marksHere, markedIn] = caretMarks.value.split('|');
   const isHere = markedIn === (activeId.value ?? '');
   const onMarks = new Set(isHere ? marksHere?.split(' ') : []);
-  const hasSelection = isHere && selected === '1';
   const markButton = (icon: IconButtonProps['icon'], label: string, mark: string) => (
-    <Tooltip content={label} placement="bottom">
+    <Tooltip content={label} placement="top">
       <ToggleButton
         label={label}
         icon={icon}
         isLabelHidden
         variant="ghost"
         size="sm"
-        isDisabled={!canFormatInline}
-        value={canFormatInline && onMarks.has(mark)}
+        isDisabled={!inBlockMode || !canFormatInline}
+        value={inBlockMode && canFormatInline && onMarks.has(mark)}
         isFocusKept
         onChange={() => applyFormatButton(mark)}
       />
     </Tooltip>
-  );
-
-  const insertPanel = (key: string, afterId: string | null) => (
-    <InsertBlockPanel
-      nameKey={key}
-      hasMedia={hasMedia}
-      allows={kind => allows({ block: blockOfKind(kind) })}
-      onPickBlock={kind => {
-        closeOpenEditors();
-        insertBlockAt(afterId, makeBlockForSlash(kind, seed));
-        gutterAddId.set(null);
-        popEpoch.set(popEpoch.value + 1);
-      }}
-      onPickMedia={kind => {
-        pickMedia(kind, afterId);
-        gutterAddId.set(null);
-        popEpoch.set(popEpoch.value + 1);
-      }}
-      onPickTable={(rows, cols) => {
-        closeOpenEditors();
-        insertBlockAt(afterId, makeBlockForSlash('table', seed, rows, cols));
-        gutterAddId.set(null);
-        popEpoch.set(popEpoch.value + 1);
-      }}
-    />
   );
 
   // Like a line-start rule: an empty line becomes the block, else it goes below; text blocks open empty.
@@ -1662,19 +1645,23 @@ export function JinshuEditor(props: JinshuEditorProps) {
       }
     }
   };
-  const quickInsert = (kind: string) => {
+  const quickInsert = (kind: string, afterOverride?: string | null) => {
+    const targetAfter = afterOverride !== undefined ? afterOverride : insertAfter;
     closeOpenEditors();
-    if (kind === 'image') {
-      pickMedia('image', insertAfter);
+    if (kind === 'image' || kind === 'video' || kind === 'audio' || kind === 'file') {
+      pickMedia(kind, targetAfter);
       return;
     }
-    const at = activeBlock;
+    const at = afterOverride === undefined ? activeBlock : null;
     const lineEmpty = at?.type === 'paragraph' && draftText.value.trim() === '';
     if (at && isInlineTextBlock(at) && !lineEmpty) commitActiveDraft(at, draftText.value);
     const made: BlockInput =
-      kind === 'bullet' ? list('bullet', [listItem('')])
+      kind === 'paragraph' ? paragraph('')
+      : kind === 'bullet' ? list('bullet', [listItem('')])
+      : kind === 'ordered' ? list('ordered', [listItem('')])
       : kind === 'task' ? list('task', [listItem('', { checked: false })])
       : kind === 'quote' ? quote([paragraph('')])
+      : kind === 'callout' ? callout('info', [paragraph('')])
       : kind === 'code' ? codeBlock('text', '')
       : makeBlockForSlash(kind, seed);
     const id = lineEmpty && at ? at.id : newBlockId('b');
@@ -1682,34 +1669,66 @@ export function JinshuEditor(props: JinshuEditorProps) {
     dispatchOps([
       lineEmpty
         ? { op: 'replace', id, blocks: [blk], noteWord: note('@jinshu.note.turnInto', kindOf(blk)) }
-        : { op: 'insert', at: insertAfter ? { after: insertAfter } : { end: 'doc' }, blocks: [blk], noteWord: note('@jinshu.note.insert', kindOf(blk)) },
+        : { op: 'insert', at: targetAfter ? { after: targetAfter } : { end: 'doc' }, blocks: [blk], noteWord: note('@jinshu.note.insert', kindOf(blk)) },
     ]);
     revealing.set(id);
-    if (blk.type === 'heading') {
+    if (blk.type === 'paragraph' || blk.type === 'heading' || blk.type === 'math') {
       activeId.set(id);
-      draftText.set('');
-    } else if (blk.type === 'list' || blk.type === 'quote' || blk.type === 'code') {
+      draftText.set(blk.type === 'math' ? blk.latex : '');
+    } else if (blk.type === 'list' || blk.type === 'quote' || blk.type === 'callout' || blk.type === 'code') {
       openMade(id, '');
     } else {
       activeId.set(null);
     }
   };
+
+  const insertPanel = (key: string, afterOverride?: string | null) => (
+    <InsertBlockPanel
+      nameKey={key}
+      hasMedia={hasMedia}
+      allows={kind => allows({ block: blockOfKind(kind) })}
+      onPickBlock={kind => {
+        quickInsert(kind, afterOverride);
+        gutterAddId.set(null);
+        popEpoch.set(popEpoch.value + 1);
+      }}
+      onPickMedia={kind => {
+        pickMedia(kind, afterOverride !== undefined ? afterOverride : insertAfter);
+        gutterAddId.set(null);
+        popEpoch.set(popEpoch.value + 1);
+      }}
+      onPickTable={(rows, cols) => {
+        const at = afterOverride === undefined ? activeBlock : null;
+        const lineEmpty = at?.type === 'paragraph' && draftText.value.trim() === '';
+        if (at && isInlineTextBlock(at) && !lineEmpty) commitActiveDraft(at, draftText.value);
+        closeOpenEditors();
+        insertBlockAt(
+          afterOverride !== undefined ? afterOverride : (lineEmpty && at ? at.id : insertAfter),
+          makeBlockForSlash('table', seed, rows, cols),
+          lineEmpty && Boolean(at),
+        );
+        gutterAddId.set(null);
+        popEpoch.set(popEpoch.value + 1);
+      }}
+    />
+  );
+
   const quickInserts = QUICK_INSERTS.filter(item => (item.id === 'image' ? hasMedia : true) && allows({ block: blockOfKind(item.id) })).map(item => (
-    <Tooltip key={item.id} content={jinshuText('@jinshu.editor.insert.quick', { kind: item.id === 'h2' ? jinshuText('@jinshu.blockType', { type: 'heading', level: '' }).trim() : blockTypeLabel(item.id) })} placement="bottom"><IconButton
-      // The bar's heading is just "heading": its level is the person's next choice, not this button's.
-      label={jinshuText('@jinshu.editor.insert.quick', { kind: item.id === 'h2' ? jinshuText('@jinshu.blockType', { type: 'heading', level: '' }).trim() : blockTypeLabel(item.id) })}
+    <Tooltip key={item.id} content={jinshuText('@jinshu.editor.insert.quick', { kind: blockTypeLabel(item.id) })} placement="top"><IconButton
+      label={jinshuText('@jinshu.editor.insert.quick', { kind: blockTypeLabel(item.id) })}
       icon={item.icon}
       size="sm"
+      isDisabled={!inBlockMode}
       onClick={() => quickInsert(item.id)}
       data-testid={props['data-testid'] && `${props['data-testid']}-quick-${item.id}`}
     /></Tooltip>
   ));
 
-  // In the format bar, and on a desktop also in the toolbar, where they work at a bare caret.
   const linkPopover = (place: string) => (
     <Popover
       key={`link-pop-${place}-${popEpoch.value}`}
       label={jinshuText('@jinshu.editor.link.insert')}
+      placement="top"
       onOpenChange={isOpen => {
         const { start, end } = caretRange();
         if (isOpen && start < end) linkLabel.set(draftText.value.slice(start, end).trim());
@@ -1767,12 +1786,12 @@ export function JinshuEditor(props: JinshuEditorProps) {
         </view>
       }
     >
-      <Tooltip content={jinshuText('@jinshu.editor.link.title')} placement="bottom"><IconButton
+      <Tooltip content={jinshuText('@jinshu.editor.link.title')} placement="top"><IconButton
         label={jinshuText('@jinshu.editor.link.title')}
         icon="link"
         size="sm"
-        isDisabled={!canFormatInline}
-        disabledMessage={place === 'toolbar' ? jinshuText('@jinshu.editor.link.needsText') : undefined}
+        isDisabled={!inBlockMode || !canFormatInline}
+        disabledMessage={jinshuText('@jinshu.editor.link.needsText')}
       /></Tooltip>
     </Popover>
   );
@@ -1781,6 +1800,7 @@ export function JinshuEditor(props: JinshuEditorProps) {
     <Popover
       key={`math-pop-${place}-${popEpoch.value}`}
       label={jinshuText('@jinshu.editor.math.insert')}
+      placement="top"
       onOpenChange={isOpen => {
         const { start, end } = caretRange();
         if (isOpen && start < end) mathDraft.set(draftText.value.slice(start, end).trim());
@@ -1816,7 +1836,7 @@ export function JinshuEditor(props: JinshuEditorProps) {
               size="sm"
               variant="primary"
               onClick={() => {
-                insertBlockAt(activeBlock?.id ?? null, mathBlock(mathDraft.value.trim() || 'E = mc^2'));
+                insertBlockAt(activeBlock?.id ?? insertAfter, mathBlock(mathDraft.value.trim() || 'E = mc^2'));
                 popEpoch.set(popEpoch.value + 1);
               }}
             />
@@ -1824,28 +1844,27 @@ export function JinshuEditor(props: JinshuEditorProps) {
         </view>
       }
     >
-      <Tooltip content={blockTypeLabel('math')} placement="bottom"><IconButton label={blockTypeLabel('math')} icon={'formula'} size="sm" /></Tooltip>
+      <Tooltip content={blockTypeLabel('math')} placement="top"><IconButton label={blockTypeLabel('math')} icon={'formula'} size="sm" isDisabled={!inBlockMode} /></Tooltip>
     </Popover>
   );
 
-  /** Block type and inline marks for the block being edited: above it on desktop, above the keyboard on phones. */
+  /** Block type and inline marks in the bottom pill (matching `[🖼 ⊞ | Paragraph ▾ | B I <> S … | +]`). */
   const formatControls = (
     <>
-      <DropdownMenu label={jinshuText('@jinshu.editor.format.turnInto')} size="sm" items={turnIntoItems}>
+      <DropdownMenu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" items={turnIntoItems}>
         <Button label={turnIntoLabel} endIcon="chevron-down" size="sm" variant="ghost" isDisabled={!canTurnInto} data-testid={props['data-testid'] && `${props['data-testid']}-turn-into`} />
       </DropdownMenu>
       <ToolbarSep />
       {allows({ mark: 'bold' }) && markButton('bold', jinshuText('@jinshu.editor.format.bold'), '**')}
       {allows({ mark: 'italic' }) && markButton('italic', jinshuText('@jinshu.editor.format.italic'), '*')}
-      {allows({ mark: 'underline' }) && markButton('underline', jinshuText('@jinshu.editor.format.underline'), '++')}
-      {allows({ mark: 'strike' }) && markButton('strikethrough', jinshuText('@jinshu.editor.format.strike'), '~~')}
       {allows({ mark: 'code' }) && markButton('code', jinshuText('@jinshu.editor.format.code'), '`')}
+      {allows({ mark: 'strike' }) && markButton('strikethrough', jinshuText('@jinshu.editor.format.strike'), '~~')}
+      {allows({ mark: 'underline' }) && markButton('underline', jinshuText('@jinshu.editor.format.underline'), '++')}
       {allows({ mark: 'highlight' }) && markButton('highlight', jinshuText('@jinshu.editor.format.highlight'), '==')}
-      {allows({ mark: 'link' }) && linkPopover('format')}
-      <ToolbarSep />
+      {allows({ mark: 'link' }) && linkPopover('toolbar')}
       {allows({ mark: 'script' }) && markButton('superscript', jinshuText('@jinshu.editor.format.superscript'), '^')}
       {allows({ mark: 'script' }) && markButton('subscript', jinshuText('@jinshu.editor.format.subscript'), '~')}
-      {mathPopover('format')}
+      {mathPopover('toolbar')}
     </>
   );
 
@@ -1856,7 +1875,6 @@ export function JinshuEditor(props: JinshuEditorProps) {
 
   const profileProblems = doc && docFormat === 'json' ? checkMarkdownProfile(doc).filter(p => p.severity === 'error') : [];
   const canSource = doc !== null && !readOnly && profileProblems.length === 0;
-  const sourceState = source.value;
   const enterSource = () => {
     if (!doc) return;
     endEditing();
@@ -1893,269 +1911,194 @@ export function JinshuEditor(props: JinshuEditorProps) {
   };
   const previewImage = doc && previewId.value ? doc.blocks.find((b): b is Extract<JinshuBlock, { type: 'image' }> => b.id === previewId.value && b.type === 'image') : undefined;
   const isEditingText = !readOnly && activeBlock !== null && isInlineTextBlock(activeBlock) && activeBlock.type !== 'math';
+  const isKeyboardBar = !isDesktop && isEditingText;
+  const showFormatInPill = isWide || isEditingText;
   const keyboardInset = env.keyboard.height;
+  const hasTopNotices = (!readOnly && showFind.value) || Boolean(latestBatch) || topMarks.length > 0 || Boolean(queueItem);
+
+  const barOverflows = barWidths.value.row > barWidths.value.frame + 0.5;
+  const barUnder = !barOverflows ? undefined : barEdges.value.start ? 'end' : barEdges.value.end ? 'start' : 'both';
+  const toolbarPill = (
+    <view
+      role="toolbar"
+      aria-label={jinshuText('@jinshu.editor.toolbar')}
+      className={isKeyboardBar ? e.toolbar.keyboard : e.toolbar.base}
+    >
+      <scroll
+        className={e.toolbarScroll.base}
+        onScrollEdge={({ edge, at }) => barEdges.set({ ...barEdges.value, [edge]: at })}
+        onLayout={({ width }) => { if (width !== barWidths.value.frame) barWidths.set({ ...barWidths.value, frame: width }); }}
+      >
+        <view className={e.toolbarRow.base} onLayout={({ width }) => { if (width !== barWidths.value.row) barWidths.set({ ...barWidths.value, row: width }); }}>
+          {chan && (
+            <>
+              <Tooltip content={jinshuText('@jinshu.editor.undo')} placement="top"><IconButton label={jinshuText('@jinshu.editor.undo')} icon="undo" size="sm" isDisabled={!liveState.canUndo} onClick={() => sendMsg({ t: 'history', action: 'undo' })} /></Tooltip>
+              <Tooltip content={jinshuText('@jinshu.editor.redo')} placement="top"><IconButton label={jinshuText('@jinshu.editor.redo')} icon="redo" size="sm" isDisabled={!liveState.canRedo} onClick={() => sendMsg({ t: 'history', action: 'redo' })} /></Tooltip>
+              <ToolbarSep />
+            </>
+          )}
+          {showFormatInPill && quickInserts.length > 0 && (
+            <>
+              {quickInserts}
+              <ToolbarSep />
+            </>
+          )}
+          {showFormatInPill && (
+            <>
+              {formatControls}
+              <ToolbarSep />
+            </>
+          )}
+          <Popover key={`add-pop-${popEpoch.value}`} label={jinshuText('@jinshu.editor.insert')} placement="top" panelClassName={e.insertPanel.panel} content={insertPanel(`bar-${docKey}`)}>
+            <Tooltip content={jinshuText('@jinshu.editor.insert')} placement="top"><IconButton label={jinshuText('@jinshu.editor.insert')} icon="add" size="sm" isDisabled={!inBlockMode} data-testid={props['data-testid'] && `${props['data-testid']}-toolbar-add`} /></Tooltip>
+          </Popover>
+        </view>
+      </scroll>
+      {(['start', 'end'] as const).filter(edge => barUnder === edge || barUnder === 'both').flatMap(edge =>
+        e.toolbarFade[edge].map(step => <view key={step} aria-hidden className={step} />),
+      )}
+    </view>
+  );
 
   return (
-    <view data-testid={props['data-testid']} className={cx(e.root.base, props.className, !isDesktop && isEditingText && e.root.keyboardPad)}>
-      {/* Header: the document bar and everything an agent needs the person to see stay in view while scrolling. */}
-      <view className={cx(e.header.base, stickyToolbar && e.header.sticky)}>
-      {/* Document-level bar: history, insert, the app's actions, find, save. Block editing lives at the block. */}
-      {!readOnly && (
-        <view
-          role="toolbar"
-          aria-label={jinshuText('@jinshu.editor.toolbar')}
-          className={e.toolbar.base}
-        >
-          <view className={cx(e.toolbarInner.base, hasGutter && e.toolbarInner.gutter)}>
-            <view className={e.toolbarStart.base}>
-              {chan && (
-                <>
-                  <Tooltip content={jinshuText('@jinshu.editor.undo')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.undo')} icon="undo" size="sm" isDisabled={!liveState.canUndo} onClick={() => sendMsg({ t: 'history', action: 'undo' })} /></Tooltip>
-                  <Tooltip content={jinshuText('@jinshu.editor.redo')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.redo')} icon="redo" size="sm" isDisabled={!liveState.canRedo} onClick={() => sendMsg({ t: 'history', action: 'redo' })} /></Tooltip>
-                  <ToolbarSep />
-                </>
-              )}
-              {isWide && quickInserts}
-              <Popover key={`add-pop-${popEpoch.value}`} label={jinshuText('@jinshu.editor.insert')} content={insertPanel(`top-${docKey}`, insertAfter)}>
-                <Tooltip content={jinshuText('@jinshu.editor.insert')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.insert')} icon="add" size="sm" data-testid={props['data-testid'] && `${props['data-testid']}-toolbar-add`} /></Tooltip>
-              </Popover>
-              {/* The floating bar shows only over a selection, so a caret reaches link and equation here. */}
-              {isDesktop && (
-                <>
-                  <ToolbarSep />
-                  {allows({ mark: 'link' }) && linkPopover('toolbar')}
-                  {mathPopover('toolbar')}
-                </>
-              )}
+    <view data-testid={props['data-testid']} className={cx(e.root.base, props.className, isKeyboardBar && e.root.keyboardPad)}>
+      {/* Top strip: absent at rest so switching from reading shifts nothing; pins find, agent changes and the review queue. */}
+      {hasTopNotices && (
+        <view className={cx(e.header.base, stickyToolbar && e.header.sticky)}>
+          {/* Find & Replace bar */}
+          {!readOnly && showFind.value && (
+            <view className={e.findBar.base}>
+              <view className={e.findBar.fields}>
+                <input
+                  aria-label={jinshuText('@jinshu.editor.find.field')}
+                  value={findQuery.value}
+                  placeholder={jinshuText('@jinshu.editor.find.placeholder')}
+                  autoFocus
+                  onInput={v => findQuery.set(v)}
+                  className={e.findBar.field}
+                />
+                <input
+                  aria-label={jinshuText('@jinshu.editor.find.replaceWith')}
+                  value={replaceQuery.value}
+                  placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
+                  onInput={v => replaceQuery.set(v)}
+                  className={e.findBar.field}
+                />
+                {findQuery.value !== '' && <text className={e.findBar.count}>{jinshuText('@jinshu.editor.find.count', { count: matchCount })}</text>}
+                <Button label={jinshuText('@jinshu.editor.find.replaceAll')} size="sm" variant="tonal" isDisabled={!findQuery.value || matchCount === 0} onClick={runReplaceAll} />
+              </view>
+              <Tooltip content={jinshuText('@jinshu.editor.find.close')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.close')} icon="close" size="sm" onClick={() => showFind.set(false)} /></Tooltip>
             </view>
+          )}
 
-            <view className={e.toolbarEnd.base}>
-              {props.toolbarActions}
-              {doc && (
-                <Tooltip content={jinshuText(sourceState ? '@jinshu.editor.source.leave' : '@jinshu.editor.source.enter')} placement="bottom"><IconButton
-                  label={jinshuText(sourceState ? '@jinshu.editor.source.leave' : '@jinshu.editor.source.enter')}
-                  icon={'code'}
+          {/* An agent's direct change: who, how much, view and undo for that batch only */}
+          {latestBatch && (
+            <view role="status" className={e.agentBar.base}>
+              <text className={e.agentBar.text}>
+                {jinshuText(latestBatch.away ? '@jinshu.editor.agent.changedAway' : '@jinshu.editor.agent.changed', {
+                  name: latestBatch.origin.label ?? latestBatch.origin.id,
+                  count: latestCount,
+                })}
+              </text>
+              <view className={e.agentBar.actions}>
+                {latestOrder.length > 0 && (
+                  <Button
+                    label={jinshuText('@jinshu.editor.agent.view')}
+                    size="sm"
+                    variant="ghost"
+                    onClick={nextChange}
+                  />
+                )}
+                <Button
+                  label={jinshuText('@jinshu.editor.agent.undo')}
+                  startIcon="undo"
                   size="sm"
-                  variant={sourceState ? 'tonal' : 'ghost'}
-                  isDisabled={!sourceState && !canSource}
-                  disabledMessage={profileProblems.length > 0 ? jinshuText('@jinshu.editor.source.unavailable', { reason: formatLineWith(profileProblems, jinshuText) }) : undefined}
-                  isLoading={sourceState?.pending !== undefined}
-                  onClick={() => (sourceState ? leaveSource() : enterSource())}
-                  data-testid={props['data-testid'] && `${props['data-testid']}-source`}
-                /></Tooltip>
-              )}
-              <Tooltip content={jinshuText('@jinshu.editor.find.toggle')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.toggle')} icon="search" size="sm" variant={showFind.value ? 'tonal' : 'ghost'} onClick={() => showFind.set(!showFind.value)} /></Tooltip>
-              {chan && (
-                <>
-                  <Popover
-                    label={jinshuText('@jinshu.editor.history')}
-                    title={jinshuText('@jinshu.editor.history.titleCount', { count: history.length })}
-                    alignment="end"
-                    content={
-                      <view className={e.history.base}>
-                        {history.length === 0 ? (
-                          <text className={e.history.empty}>{jinshuText('@jinshu.editor.history.empty')}</text>
-                        ) : (
-                          <scroll className={e.history.scroll}>
-                            <view className={e.history.list}>
-                              {[...history].reverse().map(entry => (
-                                <view key={entry.batchId} className={e.history.entry}>
-                                  <view className={e.history.entryBody}>
-                                    <text className={cx(e.history.note, entry.undone ? e.history.noteUndone : e.history.noteDone)}>
-                                      {noteText(entry) || jinshuText('@jinshu.editor.history.entry', { count: entry.blockIds.length })}
-                                    </text>
-                                    <text className={e.history.origin}>{originName(entry.origin)}</text>
-                                  </view>
-                                  {!entry.undone && (
-                                    <Button label={jinshuText('@jinshu.editor.undo')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'history', action: 'undoBatch', batchId: entry.batchId })} />
-                                  )}
-                                </view>
-                              ))}
-                            </view>
-                          </scroll>
-                        )}
-                      </view>
-                    }
-                  >
-                    <Tooltip content={jinshuText('@jinshu.editor.history')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.history')} icon="clock" size="sm" /></Tooltip>
-                  </Popover>
-                  {wordCount}
-                  {!savesItself && (hasChanges || saveStatus === 'failed' || saveStatus === 'saving') ? (
-                    <Button
-                      label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
-                      size="sm"
-                      variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
-                      isDisabled={saveStatus === 'saving'}
-                      onClick={() => sendMsg({ t: 'save', action: 'save' })}
-                    />
-                  ) : (
-                    <view className={e.saved.base}>
-                      {!hasChanges && saveStatus !== 'saving' && <vector aria-hidden paths={SAVED_PATH} viewBox={[0, 0, 16, 16]} className={e.saved.glyph} />}
-                      <text className={e.saved.label}>{saveLabel}</text>
-                    </view>
+                  variant="tonal"
+                  onClick={() => {
+                    sendMsg({ t: 'history', action: 'undoBatch', batchId: latestBatch.batchId });
+                    dropBatch(latestBatch.batchId);
+                  }}
+                />
+                <Tooltip content={jinshuText('@jinshu.editor.agent.dismiss')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.agent.dismiss')} icon="close" size="sm" onClick={() => dropBatch(latestBatch.batchId)} /></Tooltip>
+              </view>
+            </view>
+          )}
+
+          {topMarks.map(act => renderActivity(act, true))}
+
+          {/* Everything waiting for the person, one item at a time; nothing an agent asks for opens a modal */}
+          {queueItem && (
+            <view role="status" className={e.queue.base}>
+              <view className={e.queue.head}>
+                <view className={e.queue.nav}>
+                  <text className={e.queue.count}>{jinshuText('@jinshu.editor.queue.count', { count: queue.length })}</text>
+                  {queue.length > 1 && (
+                    <>
+                      <Tooltip content={jinshuText('@jinshu.editor.queue.previous')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.queue.previous')} icon="chevron-up" size="sm" onClick={() => stepQueue(-1)} /></Tooltip>
+                      <Tooltip content={jinshuText('@jinshu.editor.queue.next')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.queue.next')} icon="chevron-down" size="sm" onClick={() => stepQueue(1)} /></Tooltip>
+                    </>
                   )}
-                </>
+                </view>
+                {suggestions.length > 1 && (
+                  <view className={e.queue.actions}>
+                    <Button label={jinshuText('@jinshu.editor.review.rejectAll')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'review', action: 'rejectAll' })} />
+                    <Button label={jinshuText('@jinshu.editor.review.acceptAll')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'review', action: 'acceptAll' })} />
+                  </view>
+                )}
+              </view>
+              {queueItem.kind === 'conflict' ? (
+                <view className={e.queue.item}>
+                  <view className={e.queue.body}>
+                    <text className={e.queue.title}>{jinshuText('@jinshu.editor.queue.conflict')}</text>
+                  </view>
+                  <view className={e.queue.actions}>
+                    <Button label={jinshuText('@jinshu.editor.conflict.theirs')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolveConflict', resolution: 'theirs' })} />
+                    <Button label={jinshuText('@jinshu.editor.conflict.copy')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolveConflict', resolution: 'copy' })} />
+                    <Button label={jinshuText('@jinshu.editor.conflict.mine')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'save', action: 'resolveConflict', resolution: 'mine' })} />
+                  </view>
+                </view>
+              ) : queueItem.kind === 'save' ? (
+                <view className={e.queue.item}>
+                  <view className={e.queue.body}>
+                    <text className={e.queue.title}>{jinshuText('@jinshu.editor.queue.save', { name: queueItem.origin.label ?? queueItem.origin.id })}</text>
+                    {queueItem.summary && <text className={e.queue.detail}>{queueItem.summary}</text>}
+                  </view>
+                  <view className={e.queue.actions}>
+                    <Button label={jinshuText('@jinshu.editor.queue.save.decline')} size="sm" variant="ghost" onClick={() => answerSave(false)} />
+                    <Button label={jinshuText('@jinshu.editor.queue.save.confirm')} size="sm" variant="tonal" onClick={() => answerSave(true)} />
+                  </view>
+                </view>
+              ) : (
+                <view className={e.queue.item}>
+                  <view className={e.queue.body}>
+                    <text className={e.queue.title}>
+                      {jinshuText('@jinshu.editor.queue.suggestion', {
+                        name: queueItem.suggestion.origin.label ?? queueItem.suggestion.origin.id,
+                        note: noteText(queueItem.suggestion) ?? jinshuText('@jinshu.editor.suggestion.untitled'),
+                      })}
+                    </text>
+                    {queueItem.suggestion.downgraded && (
+                      <text className={e.queue.detail}>
+                        {jinshuText(queueItem.suggestion.downgraded === 'focus' ? '@jinshu.editor.queue.downgraded.focus' : '@jinshu.editor.queue.downgraded.large')}
+                      </text>
+                    )}
+                  </view>
+                  <view className={e.queue.actions}>
+                    {queueItem.anchor && (
+                      <Button label={jinshuText('@jinshu.editor.review.show')} size="sm" variant="ghost" onClick={() => reveal(`jinshu-${scope}-s-${queueItem.anchor}`)} />
+                    )}
+                    <Button label={jinshuText('@jinshu.editor.suggestion.reject')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'review', action: 'reject', suggestionId: queueItem.suggestion.id })} />
+                    {!(queueItem.suggestion.kind === 'block' && queueItem.suggestion.status === 'stale') && (
+                      <Button label={jinshuText('@jinshu.editor.suggestion.accept')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'review', action: 'accept', suggestionId: queueItem.suggestion.id })} />
+                    )}
+                  </view>
+                </view>
               )}
-              {!chan && wordCount}
-            </view>
-          </view>
-        </view>
-      )}
-
-      {/* Find & Replace bar */}
-      {!readOnly && showFind.value && (
-        <view className={e.findBar.base}>
-          <input
-            aria-label={jinshuText('@jinshu.editor.find.field')}
-            value={findQuery.value}
-            placeholder={jinshuText('@jinshu.editor.find.placeholder')}
-            autoFocus
-            onInput={v => findQuery.set(v)}
-            className={e.findBar.field}
-          />
-          <input
-            aria-label={jinshuText('@jinshu.editor.find.replaceWith')}
-            value={replaceQuery.value}
-            placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
-            onInput={v => replaceQuery.set(v)}
-            className={e.findBar.field}
-          />
-          {findQuery.value !== '' && <text className={e.findBar.count}>{jinshuText('@jinshu.editor.find.count', { count: matchCount })}</text>}
-          <Button label={jinshuText('@jinshu.editor.find.replaceAll')} size="sm" variant="tonal" isDisabled={!findQuery.value || matchCount === 0} onClick={runReplaceAll} />
-          <Tooltip content={jinshuText('@jinshu.editor.find.close')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.close')} icon="close" size="sm" onClick={() => showFind.set(false)} /></Tooltip>
-        </view>
-      )}
-
-      {/* An agent's direct change: who, how much, view and undo for that batch only */}
-      {latestBatch && (
-        <view role="status" className={e.agentBar.base}>
-          <text className={e.agentBar.text}>
-            {jinshuText(latestBatch.away ? '@jinshu.editor.agent.changedAway' : '@jinshu.editor.agent.changed', {
-              name: latestBatch.origin.label ?? latestBatch.origin.id,
-              count: latestCount,
-            })}
-          </text>
-          <view className={e.agentBar.actions}>
-            {latestOrder.length > 0 && (
-              <Button
-                label={jinshuText('@jinshu.editor.agent.view')}
-                size="sm"
-                variant="ghost"
-                onClick={nextChange}
-              />
-            )}
-            <Button
-              label={jinshuText('@jinshu.editor.agent.undo')}
-              startIcon="undo"
-              size="sm"
-              variant="tonal"
-              onClick={() => {
-                sendMsg({ t: 'history', action: 'undoBatch', batchId: latestBatch.batchId });
-                dropBatch(latestBatch.batchId);
-              }}
-            />
-            <Tooltip content={jinshuText('@jinshu.editor.agent.dismiss')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.agent.dismiss')} icon="close" size="sm" onClick={() => dropBatch(latestBatch.batchId)} /></Tooltip>
-          </view>
-        </view>
-      )}
-
-      {topMarks.map(act => renderActivity(act, true))}
-
-      {/* Everything waiting for the person, one item at a time; nothing an agent asks for opens a modal */}
-      {queueItem && (
-        <view role="status" className={e.queue.base}>
-          <view className={e.queue.head}>
-            <view className={e.queue.nav}>
-              <text className={e.queue.count}>{jinshuText('@jinshu.editor.queue.count', { count: queue.length })}</text>
-              {queue.length > 1 && (
-                <>
-                  <Tooltip content={jinshuText('@jinshu.editor.queue.previous')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.queue.previous')} icon="chevron-up" size="sm" onClick={() => stepQueue(-1)} /></Tooltip>
-                  <Tooltip content={jinshuText('@jinshu.editor.queue.next')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.queue.next')} icon="chevron-down" size="sm" onClick={() => stepQueue(1)} /></Tooltip>
-                </>
-              )}
-            </view>
-            {suggestions.length > 1 && (
-              <view className={e.queue.actions}>
-                <Button label={jinshuText('@jinshu.editor.review.rejectAll')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'review', action: 'rejectAll' })} />
-                <Button label={jinshuText('@jinshu.editor.review.acceptAll')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'review', action: 'acceptAll' })} />
-              </view>
-            )}
-          </view>
-          {queueItem.kind === 'conflict' ? (
-            <view className={e.queue.item}>
-              <view className={e.queue.body}>
-                <text className={e.queue.title}>{jinshuText('@jinshu.editor.queue.conflict')}</text>
-              </view>
-              <view className={e.queue.actions}>
-                <Button label={jinshuText('@jinshu.editor.conflict.theirs')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolveConflict', resolution: 'theirs' })} />
-                <Button label={jinshuText('@jinshu.editor.conflict.copy')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'save', action: 'resolveConflict', resolution: 'copy' })} />
-                <Button label={jinshuText('@jinshu.editor.conflict.mine')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'save', action: 'resolveConflict', resolution: 'mine' })} />
-              </view>
-            </view>
-          ) : queueItem.kind === 'save' ? (
-            <view className={e.queue.item}>
-              <view className={e.queue.body}>
-                <text className={e.queue.title}>{jinshuText('@jinshu.editor.queue.save', { name: queueItem.origin.label ?? queueItem.origin.id })}</text>
-                {queueItem.summary && <text className={e.queue.detail}>{queueItem.summary}</text>}
-              </view>
-              <view className={e.queue.actions}>
-                <Button label={jinshuText('@jinshu.editor.queue.save.decline')} size="sm" variant="ghost" onClick={() => answerSave(false)} />
-                <Button label={jinshuText('@jinshu.editor.queue.save.confirm')} size="sm" variant="tonal" onClick={() => answerSave(true)} />
-              </view>
-            </view>
-          ) : (
-            <view className={e.queue.item}>
-              <view className={e.queue.body}>
-                <text className={e.queue.title}>
-                  {jinshuText('@jinshu.editor.queue.suggestion', {
-                    name: queueItem.suggestion.origin.label ?? queueItem.suggestion.origin.id,
-                    note: noteText(queueItem.suggestion) ?? jinshuText('@jinshu.editor.suggestion.untitled'),
-                  })}
-                </text>
-                {queueItem.suggestion.downgraded && (
-                  <text className={e.queue.detail}>
-                    {jinshuText(queueItem.suggestion.downgraded === 'focus' ? '@jinshu.editor.queue.downgraded.focus' : '@jinshu.editor.queue.downgraded.large')}
-                  </text>
-                )}
-              </view>
-              <view className={e.queue.actions}>
-                {queueItem.anchor && (
-                  <Button label={jinshuText('@jinshu.editor.review.show')} size="sm" variant="ghost" onClick={() => reveal(`jinshu-${scope}-s-${queueItem.anchor}`)} />
-                )}
-                <Button label={jinshuText('@jinshu.editor.suggestion.reject')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'review', action: 'reject', suggestionId: queueItem.suggestion.id })} />
-                {!(queueItem.suggestion.kind === 'block' && queueItem.suggestion.status === 'stale') && (
-                  <Button label={jinshuText('@jinshu.editor.suggestion.accept')} size="sm" variant="tonal" onClick={() => sendMsg({ t: 'review', action: 'accept', suggestionId: queueItem.suggestion.id })} />
-                )}
-              </view>
             </view>
           )}
         </view>
       )}
-      </view>
       {unanchoredSugs.length > 0 && <view className={e.unanchored.base}>{unanchoredSugs.map(sug => renderSuggestionCard(sug, undefined))}</view>}
-
-      {/* Phone: the format bar rides above the keyboard while a text block is edited. */}
-      {!isDesktop && isEditingText && (
-        <view
-          role="toolbar"
-          aria-label={jinshuText('@jinshu.editor.format.toolbar')}
-          className={e.keyboardBar.base}
-          style={keyboardInset > 0 ? { bottom: keyboardInset } : { bottom: -env.safeArea.bottom, paddingBottom: env.safeArea.bottom + 4 }}
-        >
-          <scroll className={e.keyboardBar.scroll}>
-            <view className={e.keyboardBar.controls}>
-              {quickInserts}
-              <ToolbarSep />
-              {formatControls}
-              <ToolbarSep />
-              <Popover key={`kb-add-${popEpoch.value}`} label={jinshuText('@jinshu.editor.insert')} content={insertPanel(`kb-${docKey}`, insertAfter)}>
-                <Tooltip content={jinshuText('@jinshu.editor.insert.block')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.insert.block')} icon="add" size="sm" /></Tooltip>
-              </Popover>
-            </view>
-          </scroll>
-          <Button label={jinshuText('@jinshu.editor.done')} size="sm" variant="tonal" onClick={endEditing} data-testid={props['data-testid'] && `${props['data-testid']}-done`} />
-        </view>
-      )}
 
       {/* Streaming preview */}
       {streamPreview && streamPreview.status === 'streaming' && (
@@ -2353,11 +2296,12 @@ export function JinshuEditor(props: JinshuEditorProps) {
                   {!readOnly && isDesktop && (
                     <view className={e.gutter.base}>
                       {showGutter && (
-                        <>
+                        <view className={e.gutter.handles}>
                           <Popover
                             key={`gpop-${block.id}-${popEpoch.value}`}
                             label={jinshuText('@jinshu.editor.insert.below')}
                             onOpenChange={open => gutterAddId.set(open ? block.id : null)}
+                            panelClassName={e.insertPanel.panel}
                             content={insertPanel(`g-${block.id}`, block.id)}
                           >
                             <Tooltip content={jinshuText('@jinshu.editor.insert.below')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.insert.below')} icon="add" size="sm" /></Tooltip>
@@ -2366,7 +2310,7 @@ export function JinshuEditor(props: JinshuEditorProps) {
                           <DropdownMenu label={jinshuText('@jinshu.editor.blockMenu')} size="sm" items={blockMenuEntries}>
                             <Tooltip content={jinshuText('@jinshu.editor.blockMenu')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.blockMenu')} icon="more-vertical" size="sm" /></Tooltip>
                           </DropdownMenu>
-                        </>
+                        </view>
                       )}
                     </view>
                   )}
@@ -2424,22 +2368,6 @@ export function JinshuEditor(props: JinshuEditorProps) {
                       </view>
                     ) : isActive && isInlineTextBlock(block) ? (
                       <view className={e.textEditor.base}>
-                        {/* Desktop: the format bar floats over selected text and leaves the page clear otherwise. */}
-                        {isDesktop && (
-                          <view
-                            id={`${fieldId}-format`}
-                            popover="manual"
-                            open={hasSelection}
-                            anchor={`${fieldId}:selection`}
-                            role="toolbar"
-                            aria-label={jinshuText('@jinshu.editor.format.toolbar')}
-                            style={{ positionArea: 'top' }}
-                            className={e.formatBar.base}
-                            data-testid={props['data-testid'] && `${props['data-testid']}-format-bar`}
-                          >
-                            {formatControls}
-                          </view>
-                        )}
                       {/* Its own key: when a line-start rule makes a list or quote here, focus leaves this field for the new one. */}
                       <textarea
                         key="text-field"
@@ -2667,6 +2595,92 @@ export function JinshuEditor(props: JinshuEditorProps) {
         </view>
       )}
 
+      {/* Bottom dock: floating formatting & insert pill on the start side, quiet status & utilities on the end; rides above the keyboard on phones. */}
+      {/* One tree in both modes, so the pill's buttons (and a hint or panel anchored on one) outlive the switch. */}
+      {!readOnly && (
+        <view
+          className={isKeyboardBar ? e.footer.keyboard : cx(e.footer.base, stickyToolbar && e.footer.sticky)}
+          style={!isKeyboardBar ? undefined : keyboardInset > 0 ? { bottom: keyboardInset } : { bottom: -env.safeArea.bottom, paddingBottom: env.safeArea.bottom + 4 }}
+        >
+          <view className={isKeyboardBar ? e.footerInner.keyboard : e.footerInner.base}>
+            {toolbarPill}
+            {isKeyboardBar ? (
+              <Button label={jinshuText('@jinshu.editor.done')} size="sm" variant="tonal" onClick={endEditing} data-testid={props['data-testid'] && `${props['data-testid']}-done`} />
+            ) : (
+              <view className={e.toolbarEnd.base}>
+                {props.toolbarActions}
+                {doc && (
+                  <Tooltip content={jinshuText(sourceState ? '@jinshu.editor.source.leave' : '@jinshu.editor.source.enter')} placement="top"><IconButton
+                    label={jinshuText(sourceState ? '@jinshu.editor.source.leave' : '@jinshu.editor.source.enter')}
+                    icon={'code'}
+                    size="sm"
+                    variant={sourceState ? 'tonal' : 'ghost'}
+                    isDisabled={!sourceState && !canSource}
+                    disabledMessage={profileProblems.length > 0 ? jinshuText('@jinshu.editor.source.unavailable', { reason: formatLineWith(profileProblems, jinshuText) }) : undefined}
+                    isLoading={sourceState?.pending !== undefined}
+                    onClick={() => (sourceState ? leaveSource() : enterSource())}
+                    data-testid={props['data-testid'] && `${props['data-testid']}-source`}
+                  /></Tooltip>
+                )}
+                <Tooltip content={jinshuText('@jinshu.editor.find.toggle')} placement="top"><IconButton label={jinshuText('@jinshu.editor.find.toggle')} icon="search" size="sm" variant={showFind.value ? 'tonal' : 'ghost'} onClick={() => showFind.set(!showFind.value)} /></Tooltip>
+                {chan && (
+                  <>
+                    <Popover
+                      label={jinshuText('@jinshu.editor.history')}
+                      title={jinshuText('@jinshu.editor.history.titleCount', { count: history.length })}
+                      placement="top"
+                      alignment="end"
+                      content={
+                        <view className={e.history.base}>
+                          {history.length === 0 ? (
+                            <text className={e.history.empty}>{jinshuText('@jinshu.editor.history.empty')}</text>
+                          ) : (
+                            <scroll className={e.history.scroll}>
+                              <view className={e.history.list}>
+                                {[...history].reverse().map(entry => (
+                                  <view key={entry.batchId} className={e.history.entry}>
+                                    <view className={e.history.entryBody}>
+                                      <text className={cx(e.history.note, entry.undone ? e.history.noteUndone : e.history.noteDone)}>
+                                        {noteText(entry) || jinshuText('@jinshu.editor.history.entry', { count: entry.blockIds.length })}
+                                      </text>
+                                      <text className={e.history.origin}>{originName(entry.origin)}</text>
+                                    </view>
+                                    {!entry.undone && (
+                                      <Button label={jinshuText('@jinshu.editor.undo')} size="sm" variant="ghost" onClick={() => sendMsg({ t: 'history', action: 'undoBatch', batchId: entry.batchId })} />
+                                    )}
+                                  </view>
+                                ))}
+                              </view>
+                            </scroll>
+                          )}
+                        </view>
+                      }
+                    >
+                      <Tooltip content={jinshuText('@jinshu.editor.history')} placement="top"><IconButton label={jinshuText('@jinshu.editor.history')} icon="clock" size="sm" /></Tooltip>
+                    </Popover>
+                    {wordCount}
+                    {!savesItself && (hasChanges || saveStatus === 'failed' || saveStatus === 'saving') ? (
+                      <Button
+                        label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
+                        size="sm"
+                        variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
+                        isDisabled={saveStatus === 'saving'}
+                        onClick={() => sendMsg({ t: 'save', action: 'save' })}
+                      />
+                    ) : (
+                      <view className={e.saved.base}>
+                        {!hasChanges && saveStatus !== 'saving' && <vector aria-hidden paths={SAVED_PATH} viewBox={[0, 0, 16, 16]} className={e.saved.glyph} />}
+                        <text className={e.saved.label}>{saveLabel}</text>
+                      </view>
+                    )}
+                  </>
+                )}
+                {!chan && wordCount}
+              </view>
+            )}
+          </view>
+        </view>
+      )}
 
       {previewImage && (
         <Lightbox

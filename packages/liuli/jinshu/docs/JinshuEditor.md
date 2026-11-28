@@ -104,8 +104,8 @@ export function ReadOnly() {
 | `doc` | `JinshuDocument` |  | The document, held by the page, when there is no `channel`; each edit comes back through `onOps`. |
 | `onOps` | `((ops: readonly AnyJinshuOp[]) => void)` |  | The ops of each edit to `doc`, for the page to apply with `applyOps`. |
 | `isReadOnly` | `boolean` |  | Read-only: hides editing chrome, keeps selection and copy. |
-| `isToolbarSticky` | `boolean` | `true` | Pins the single-row icon formatting ribbon at the top of the scroll container. |
-| `toolbarActions` | `Child` |  | Extra quiet action(s) docked on the trailing side of the sticky ribbon. |
+| `isToolbarSticky` | `boolean` | `true` | Pins the bottom formatting bar and any open top search or review bar while scrolling. |
+| `toolbarActions` | `Child` |  | Extra quiet action(s) beside the status controls at the end of the bottom bar. |
 | `onAskAgent` | `((blockIds: readonly string[]) => void)` |  | Hands blocks to the app's agent as context; offered in each block's menu when set. |
 | `hasLeaveGuard` | `boolean` | `true` | Enable `useLeaveGuard` when draft has unsaved changes. |
 | `isDirty` | `boolean` |  | Unsaved changes, for the leave guard and the toolbar's Save; on a live `channel` the source's, else `saveStatus === 'dirty'`. |
@@ -127,11 +127,12 @@ export function ReadOnly() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | The editor: its header, then the document. |
-| header | `<view>` | yes | Stays in view while scrolling: the toolbar, then whatever needs the person (activity, the change bar, the review queue). |
-| toolbar | `<view>` | no | The document's toolbar: insert, the app's `toolbarActions` and find; on a desktop also link and equation, which work at a bare caret; on a live `channel` also undo, redo, history and the save state. Absent when read-only. |
-| saved | `<view>` | no | The quiet save state at the toolbar's end, from `saveStatus`; Save or Retry takes its place while there is something to save. |
-| wordCount | `<text>` | no | How long the document is, beside the save state: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone. |
+| root | `<view>` | yes | The editor: any open top search or review bar, the document, then the bottom bar. |
+| header | `<view>` | no | Stays in view at the top when open: find and replace, activity, the change bar, and the review queue. Absent at rest so switching from reading shifts nothing. |
+| footer | `<view>` | no | Docked at the bottom of the scroll, which the document scrolls under (above the keyboard on a phone): one centred row of the formatting and insert pill, then quiet utilities, word count and save state; the status wraps under the pill only when both cannot fit. Absent when read-only. |
+| toolbar | `<view>` | no | The floating capsule at the start of the bottom bar: undo and redo (on a live `channel`), quick image and table inserts, block type (`Paragraph ▾`), inline marks, link, equation and `+` insert. |
+| saved | `<view>` | no | The quiet save state at the bottom bar's end, from `saveStatus`; Save or Retry takes its place while there is something to save. |
+| wordCount | `<text>` | no | How long the document is, beside the save state at the bottom bar's end: Chinese, Japanese and Korean by character, other text by word. Not shown on a phone. |
 | findBar | `<view>` | no | Find and replace across all the text the reader sees, in lists, tables, containers and columns too, with the match count. |
 | history | `<view>` | no | The edit history: who changed what, in the reader's language, with undo and redo of each step. |
 | activity | `<view>` | no | An agent reading or writing here, named, with Stop; its next edit is refused once stopped. |
@@ -147,7 +148,6 @@ export function ReadOnly() {
 | selectionBar | `<view>` | no | Under a selected block on a phone: move, replace, properties, preview, delete, more, and deselect. |
 | suggestions | `<view>` | no | An agent's suggestions for a block, each with its note, accept and reject. |
 | slashMenu | `<view>` | no | The `/` menu of block types, filtered as the person types. |
-| formatBar | `<view>` | no | Bold, italic, code, highlight, link and math for the text being edited; above the keyboard on a phone. |
 | trailing | `<button>` | no | The empty line after the last block; pressing it starts a new paragraph. |
 
 ## What an app may override
@@ -197,7 +197,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| Bold, italic and links on a selection of words in a text block. | reading and setting the selection of a text field, and buttons that leave its caret alone | A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the format bar wraps the last word. |
+| Marks shown as formatted text while typing, instead of shorthand. | attributed-text editing and inline reveal | A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the bottom toolbar formats the selection or the word at the caret. |
 | Backspace at a block's start merging it into the one above, and Tab indenting a list. | Backspace and Tab in an editor's key map | An empty block is deleted from its menu; Enter on an empty list item leaves the list. |
 
 ## Limits

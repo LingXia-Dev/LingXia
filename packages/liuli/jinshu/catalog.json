@@ -314,14 +314,14 @@
           "name": "isToolbarSticky",
           "type": "boolean",
           "required": false,
-          "description": "Pins the single-row icon formatting ribbon at the top of the scroll container.",
+          "description": "Pins the bottom formatting bar and any open top search or review bar while scrolling.",
           "default": "true"
         },
         {
           "name": "toolbarActions",
           "type": "Child",
           "required": false,
-          "description": "Extra quiet action(s) docked on the trailing side of the sticky ribbon."
+          "description": "Extra quiet action(s) beside the status controls at the end of the bottom bar."
         },
         {
           "name": "onAskAgent",
@@ -435,9 +435,12 @@
       "choices": [],
       "parts": {
         "root": "view",
+        "header": "view",
+        "footer": "view",
+        "footerInner": "view",
         "toolbar": "view",
-        "toolbarInner": "view",
-        "toolbarStart": "view",
+        "toolbarScroll": "scroll",
+        "toolbarRow": "view",
         "toolbarEnd": "view",
         "toolbarSep": "view",
         "history": "view",
@@ -447,12 +450,9 @@
         "math": "view",
         "findBar": "view",
         "agentBar": "view",
-        "header": "view",
         "activity": "view",
         "queue": "view",
         "unanchored": "view",
-        "keyboardBar": "view",
-        "formatBar": "view",
         "stream": "view",
         "loading": "text",
         "canvas": "view",
@@ -584,9 +584,9 @@
       ],
       "gaps": [
         {
-          "missing": "Bold, italic and links on a selection of words in a text block.",
-          "needs": "reading and setting the selection of a text field, and buttons that leave its caret alone",
-          "today": "A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the format bar wraps the last word."
+          "missing": "Marks shown as formatted text while typing, instead of shorthand.",
+          "needs": "attributed-text editing and inline reveal",
+          "today": "A text block edits as shorthand (`**bold**`, `==mark==`, `[text](#id)`); the bottom toolbar formats the selection or the word at the caret."
         },
         {
           "missing": "Backspace at a block's start merging it into the one above, and Tab indenting a list.",

@@ -625,13 +625,15 @@ export function render() { return <page><Doc /></page>; }
   }
 });
 
-test('toolbar inserts: a wide bar offers common blocks; an empty line becomes the block, an open block saves and closes first', async () => {
+test('toolbar inserts: the wide bottom pill offers quick inserts and `+`; an empty line becomes the block, an open block saves and closes first', async () => {
   const doc = createDocument({ blocks: [heading(2, 'Notes', 'h'), paragraph('Intro', 'p'), paragraph('', 'e')] });
   const source = createJinshuSource({ key: 'w3', initialDoc: doc });
   const { screen, settle } = await mountLive(source);
   screen.press(byLabel(screen, 'Edit block e'));
   await settle();
-  screen.press(byLabel(screen, 'Insert Quote'));
+  screen.press(screen.getByTestId('w3-toolbar-add'));
+  await settle();
+  pressText(screen, 'Quote');
   await settle();
   assert.equal(source.getState().doc.blocks[2].type, 'quote', 'the empty line became the quote');
   screen.type(byLabel(screen, 'Quote text'), 'Said');
@@ -644,7 +646,7 @@ test('toolbar inserts: a wide bar offers common blocks; an empty line becomes th
   assert.ok(!hasLabel(screen, 'Quote text'), 'and closed, so the next field takes focus');
 
   const phone = await mountLive(createJinshuSource({ key: 'w3', initialDoc: doc }), { sizeClass: 'compact', pointer: 'coarse', viewport: { width: 390, height: 844 } });
-  assert.ok(!hasLabel(phone.screen, 'Insert Quote'), 'a phone keeps the top bar short');
+  assert.ok(!hasLabel(phone.screen, 'Insert Table'), 'a phone keeps the idle bottom bar short');
   assert.ok(hasLabel(phone.screen, 'Insert'));
 });
 
@@ -674,19 +676,16 @@ test('toolbars: every button that shows only an icon names itself in a hint', as
   const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', initialDoc: doc }));
   screen.press(byLabel(screen, 'Edit block p'));
   await settle();
-  // The format bar shows over selected text.
-  screen.selectText(byLabel(screen, 'Edit paragraph'), 0, 5);
-  await settle();
   const inToolbar = node => {
     for (let at = node.parent; at; at = at.parent) if (at.props.role === 'toolbar' || at.props.accessibilityRole === 'toolbar') return true;
     return false;
   };
   const hasWords = node => (node.children ?? []).some(child => child.tag === 'text' && /\S/.test(child.props.text ?? child.text ?? ''));
   const iconOnly = screen.queryAll(node => node.tag === 'button' && inToolbar(node) && labelOf(node) && !hasWords(node));
-  assert.ok(iconOnly.length >= 15, `the document and format bars hold their icon buttons (found ${iconOnly.length})`);
+  assert.ok(iconOnly.length >= 12, `the bottom pill holds its icon buttons (found ${iconOnly.length})`);
   const bare = iconOnly.filter(node => !node.props.interestFor).map(labelOf);
   assert.deepEqual(bare, [], 'each shows its name while a pointer rests on it');
-  for (const label of ['Undo', 'Insert Quote', 'Insert', 'Bold', 'Highlight']) assert.ok(byLabel(screen, label).props.interestFor, label);
+  for (const label of ['Undo', 'Insert Table', 'Insert', 'Bold', 'Highlight', 'Link', 'Equation']) assert.ok(byLabel(screen, label).props.interestFor, label);
 });
 
 test('toolbar inserts with no block open land below the block last worked in, not at the end', async () => {
@@ -707,19 +706,23 @@ test('a block only started (a quote, list or code block closed with nothing in i
   const doc = createDocument({ blocks: [paragraph('Intro', 'p')] });
   const source = createJinshuSource({ key: 'w3', initialDoc: doc });
   const { screen, settle } = await mountLive(source);
-  for (const [button, field] of [['Insert Quote', 'Quote text'], ['Insert Bulleted list', 'Edit item 1']]) {
+  for (const [kind, field] of [['Quote', 'Quote text'], ['Bulleted list', 'Edit item 1']]) {
     screen.press(byLabel(screen, 'Edit block p'));
     await settle();
-    screen.press(byLabel(screen, button));
+    screen.press(screen.getByTestId('w3-toolbar-add'));
     await settle();
-    assert.equal(source.getState().doc.blocks.length, 2, `${button} made a block`);
+    pressText(screen, kind);
+    await settle();
+    assert.equal(source.getState().doc.blocks.length, 2, `${kind} made a block`);
     screen.blur(byLabel(screen, field));
     await settle();
-    assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['p'], `${button}: left empty, it went`);
+    assert.deepEqual(source.getState().doc.blocks.map(b => b.id), ['p'], `${kind}: left empty, it went`);
   }
   screen.press(byLabel(screen, 'Edit block p'));
   await settle();
-  screen.press(byLabel(screen, 'Insert Quote'));
+  screen.press(screen.getByTestId('w3-toolbar-add'));
+  await settle();
+  pressText(screen, 'Quote');
   await settle();
   screen.type(byLabel(screen, 'Quote text'), 'Kept');
   screen.key(byLabel(screen, 'Quote text'), 'Escape');
@@ -727,19 +730,16 @@ test('a block only started (a quote, list or code block closed with nothing in i
   assert.deepEqual(source.getState().doc.blocks.map(b => b.type), ['paragraph', 'quote']);
 });
 
-test('format buttons act on the selected words, keep them selected, show which marks are on, and come off again', async () => {
+test('format buttons in the bottom pill act on the selected words, keep them selected, show which marks are on, and come off again', async () => {
   const doc = createDocument({ blocks: [paragraph('Jinshu stores documents as JSON', 'p')] });
   const source = createJinshuSource({ key: 'w3', initialDoc: doc });
   const { screen, settle } = await mountLive(source);
+  assert.equal(byLabel(screen, 'Bold').props.enabled, 0, 'marks stay disabled until a text block is edited');
   screen.press(byLabel(screen, 'Edit block p'));
   await settle();
   const field = () => byLabel(screen, 'Edit paragraph');
-  const bar = () => screen.queryAll(n => n.testId === 'w3-format-bar')[0];
-  assert.equal(bar(), undefined, 'no bar over the page while only a caret is in the text');
   screen.selectText(field(), 14, 23);
   await settle();
-  assert.ok(bar(), 'selecting words brings the bar');
-  assert.match(bar().props.anchorTo, /:selection$/, 'and it rides on the selection');
   assert.equal(byLabel(screen, 'Bold').props.keepsFocus, 1, 'a press keeps the selection in the text');
   screen.press(byLabel(screen, 'Bold'));
   await settle();
@@ -752,9 +752,6 @@ test('format buttons act on the selected words, keep them selected, show which m
   await settle();
   assert.equal(field().props.inputValue, 'Jinshu stores documents as JSON');
   assert.equal(byLabel(screen, 'Bold').props.statePressed, 0);
-  screen.selectText(field(), 9);
-  await settle();
-  assert.equal(bar(), undefined, 'a caret again: the bar goes');
 });
 
 test('a format with only a caret marks the word it is in; Enter breaks the line at the caret', async () => {
@@ -793,7 +790,9 @@ test('a link or an inline formula takes the selected text as its own', async () 
   assert.equal(byLabel(screen, 'Link text').props.inputValue, 'docs', 'the selection fills the link text');
   screen.type(byLabel(screen, 'Link address'), 'https://x.dev');
   await settle();
-  screen.press(screen.queryAll(n => n.tag === 'button' && labelOf(n) === 'Insert' && n.props.enabled !== 0).at(-1));
+  const confirmInsert = () =>
+    screen.queryAll(n => n.tag === 'button' && labelOf(n) === 'Insert' && n.props.enabled !== 0 && (n.children ?? []).some(c => c.tag === 'text'))[0];
+  screen.press(confirmInsert());
   await settle();
   assert.equal(field().props.inputValue, 'see the [docs](https://x.dev) here');
   screen.type(field(), 'see the [docs](https://x.dev) here, area x^2');
@@ -1044,10 +1043,15 @@ test('columns: Enter starts a paragraph below, the bar switches 2 and 3 columns 
   assert.equal(cols()[1].blocks.find(b => b.id === 'm').latex, 'x^3');
 });
 
-test('desktop: the toolbar puts a link or an equation at a bare caret', async () => {
+test('desktop: the bottom pill sits after the canvas, leaves the top clear at rest, and puts a link at a bare caret', async () => {
   const doc = createDocument({ blocks: [paragraph('see here', 'p')] });
   const source = createJinshuSource({ key: 'w3', initialDoc: doc });
   const { screen, settle } = await mountLive(source);
+  const root = screen.getByTestId('w3');
+  const footer = root.children.at(-1);
+  assert.equal(footer.props.position, 'sticky', 'the bottom dock sticks to the foot of the scroll');
+  assert.equal(footer.props.insetBottom ?? footer.props.bottom, 0);
+  assert.notEqual(root.children[0].props.position, 'sticky', 'no top header bar at rest');
   const toolbarLink = () => screen.queryAll(n => labelOf(n) === 'Link' && n.tag === 'button')[0];
   assert.equal(toolbarLink().props.enabled, 0, 'nothing is being edited');
   screen.press(byLabel(screen, 'Edit block p'));
@@ -1055,15 +1059,37 @@ test('desktop: the toolbar puts a link or an equation at a bare caret', async ()
   const field = () => byLabel(screen, 'Edit paragraph');
   screen.selectText(field(), 4);
   await settle();
-  assert.equal(screen.queryAll(n => n.testId === 'w3-format-bar')[0], undefined, 'no floating bar at a caret');
   screen.press(toolbarLink());
   await settle();
   screen.type(byLabel(screen, 'Link text'), 'docs');
   screen.type(byLabel(screen, 'Link address'), 'https://x.dev');
   await settle();
-  screen.press(screen.queryAll(n => n.tag === 'button' && labelOf(n) === 'Insert' && n.props.enabled !== 0).at(-1));
+  const confirmInsert = () =>
+    screen.queryAll(n => n.tag === 'button' && labelOf(n) === 'Insert' && n.props.enabled !== 0 && (n.children ?? []).some(c => c.tag === 'text'))[0];
+  screen.press(confirmInsert());
   await settle();
   assert.equal(field().props.inputValue, 'see [docs](https://x.dev)here');
+});
+
+test('bottom bar: pill and status share one row on a transparent dock; the find bar keeps close on its first row; gutter handles take no height', async () => {
+  const doc = createDocument({ blocks: [paragraph('see here', 'p')] });
+  const { screen, settle } = await mountLive(createJinshuSource({ key: 'w3', initialDoc: doc }));
+  const footer = screen.getByTestId('w3').children.at(-1);
+  assert.equal(footer.props.backgroundColor, undefined, 'the document scrolls under the dock');
+  const row = footer.children[0];
+  const holds = (node, label) => (node.props.accessibilityLabel ?? node.props['aria-label']) === label || (node.children ?? []).some(c => typeof c === 'object' && holds(c, label));
+  assert.ok(holds(row.children[0], 'Document toolbar') && holds(row.children[1], 'Find and replace'), 'the pill, then the status, in one row');
+  screen.press(byLabel(screen, 'Edit block p'));
+  await settle();
+  const handles = screen.queryAll(n => labelOf(n) === 'Insert block below')[0];
+  assert.ok(handles, 'the open block shows its handles');
+  const gutter = screen.queryAll(n => (n.children ?? []).some(c => typeof c === 'object' && holds(c, 'Insert block below') && c.props.position === 'absolute'))[0];
+  assert.ok(gutter, 'the handles float, so the row keeps the text line height');
+  screen.press(byLabel(screen, 'Find and replace'));
+  await settle();
+  const bar = screen.queryAll(n => n.props.flexDirection === 'row' && holds(n, 'Close find') && holds(n, 'Find text') && (n.children ?? []).length === 2)[0];
+  assert.ok(bar, 'the find bar: the fields, then close');
+  assert.ok(holds(bar.children[0], 'Replace all') && !holds(bar.children[0], 'Close find'), 'close sits beside the wrapping fields, not among them');
 });
 
 test('agent change bar: the count, View and Undo all mean the latest batch; dismissing it shows the one before', async () => {

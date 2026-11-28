@@ -1,8 +1,11 @@
 export const jinshuEditorParts = {
   root: 'view',
+  header: 'view',
+  footer: 'view',
+  footerInner: 'view',
   toolbar: 'view',
-  toolbarInner: 'view',
-  toolbarStart: 'view',
+  toolbarScroll: 'scroll',
+  toolbarRow: 'view',
   toolbarEnd: 'view',
   toolbarSep: 'view',
   history: 'view',
@@ -12,12 +15,9 @@ export const jinshuEditorParts = {
   math: 'view',
   findBar: 'view',
   agentBar: 'view',
-  header: 'view',
   activity: 'view',
   queue: 'view',
   unanchored: 'view',
-  keyboardBar: 'view',
-  formatBar: 'view',
   stream: 'view',
   loading: 'text',
   canvas: 'view',
@@ -40,43 +40,61 @@ export const jinshuEditorParts = {
 } as const;
 
 /**
- * The editing chrome around the document: a document bar on top, a format bar at the block being
- * edited (above the keyboard on phones), a gutter of block handles on desktop, a selection bar under
- * a selected media or table block, and suggestions reviewed in place under their block. An agent's
- * changes, what it is doing and what waits for the person sit in quiet bars, never in a modal. The
- * blocks themselves keep the reader's typography.
+ * The editing chrome around the document: a compact formatting and insert pill docked at the bottom
+ * (riding above the keyboard on phones) with word count and save state at the trailing end, a quiet
+ * top strip that appears only for search or an agent's changes and review queue, a gutter of block
+ * handles on desktop, a selection bar under a selected media or table block, and suggestions reviewed
+ * in place under their block. Opening the editor shifts nothing at the top of the document.
  */
 export const jinshuEditorRecipe = {
   root: {
     base: 'w-full gap-4',
-    // Room for the format bar that rides above the keyboard.
+    // Room for the bottom bar when it rides fixed above a phone's soft keyboard.
     keyboardPad: 'pb-14',
   },
-  /** The document bar plus the agent bar, activity and review queue, pinned together. */
+  /** Appears only when find, an agent batch, activity or the review queue is open; pinned at the top. */
   header: {
     base: 'w-full gap-2 bg-canvas',
     sticky: 'sticky top-0 z-10 pb-2',
   },
+  /** Bottom dock: sticky at the foot of the scroll, or riding above the soft keyboard on phones. */
+  footer: {
+    // Transparent: the document scrolls under the floating pill and status, which carry their own surfaces.
+    base: 'w-full pt-2 pb-3',
+    sticky: 'sticky bottom-0 z-10',
+    keyboard: 'fixed start-0 end-0 z-20 flex-row items-center gap-1.5 border-t border-line bg-surface-raised ps-1.5 pe-2 py-1',
+  },
+  /** One row, centred under the document: the pill, then the status; the status wraps under it only when both can't fit. */
+  footerInner: {
+    base: 'w-full flex-row flex-wrap items-center justify-center gap-2 px-2',
+    keyboard: 'grow min-w-0 flex-row items-center gap-1.5',
+  },
+  /** Floating formatting & insert capsule ahead of the status; flat inside the phone keyboard bar. */
   toolbar: {
-    base: 'w-full flex-row items-center justify-center bg-canvas py-1.5 border-b border-line',
+    base: 'relative max-w-full min-w-0 flex-row items-center rounded-container border border-line bg-surface-raised px-1.5 py-1 shadow-raised',
+    keyboard: 'relative grow min-w-0 flex-row items-center',
   },
-  /** The canvas's measure, so the bar's ends line up with the text's. */
-  toolbarInner: {
-    base: 'w-full max-w-[74ch] flex-row items-center justify-between gap-2',
-    // Past the block gutter (its width and the row gap), where the text starts.
-    gutter: 'ps-17.5',
+  toolbarScroll: {
+    base: 'max-w-full min-w-0 overflow-x-auto',
   },
-  toolbarStart: {
-    base: 'flex-row items-center gap-0.5',
+  /** A quiet fade over an edge with more buttons scrolled past it: solid steps of the bar's own surface, outermost last. */
+  toolbarFade: {
+    // Plain views take no taps, so the half-covered button under them stays pressable.
+    end: ['absolute top-0 bottom-0 w-1.5 end-4.5 bg-surface-raised/25', 'absolute top-0 bottom-0 w-1.5 end-3 bg-surface-raised/50', 'absolute top-0 bottom-0 w-1.5 end-1.5 bg-surface-raised/75', 'absolute top-0 bottom-0 w-1.5 end-0 bg-surface-raised'],
+    start: ['absolute top-0 bottom-0 w-1.5 start-4.5 bg-surface-raised/25', 'absolute top-0 bottom-0 w-1.5 start-3 bg-surface-raised/50', 'absolute top-0 bottom-0 w-1.5 start-1.5 bg-surface-raised/75', 'absolute top-0 bottom-0 w-1.5 start-0 bg-surface-raised'],
   },
+  toolbarRow: {
+    base: 'flex-row items-center gap-0.5 min-w-max',
+  },
+  /** Status and utilities: a quiet capsule of their own, so the text scrolling under them stays out of their way. */
   toolbarEnd: {
-    base: 'flex-row items-center gap-1 shrink-0',
+    base: 'flex-row items-center gap-1 shrink-0 rounded-container bg-canvas/90 px-1 py-0.5',
   },
   toolbarSep: {
     base: 'w-px h-4 bg-line mx-1 shrink-0',
   },
   history: {
-    base: 'w-72 gap-2',
+    base: 'w-full gap-2',
     empty: 'text-footnote text-muted py-2',
     scroll: 'max-h-72',
     list: 'gap-0.5',
@@ -94,7 +112,7 @@ export const jinshuEditorRecipe = {
     label: 'text-caption text-muted',
   },
   link: {
-    base: 'w-64 gap-2.5',
+    base: 'w-full gap-2.5',
     text: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-footnote text-text',
     href: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 text-footnote font-mono text-text',
     sections: 'gap-1',
@@ -106,13 +124,15 @@ export const jinshuEditorRecipe = {
     actions: 'flex-row justify-end',
   },
   math: {
-    base: 'w-72 gap-2.5',
+    base: 'w-full gap-2.5',
     preview: 'rounded-control bg-surface-sunken p-3 min-h-14 items-center justify-center',
     source: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-footnote text-text',
     actions: 'flex-row justify-end gap-1.5',
   },
+  /** The fields and Replace all wrap among themselves; close stays at the end of the first row. */
   findBar: {
-    base: 'w-full max-w-[74ch] mx-auto flex-row flex-wrap items-center gap-2 rounded-control border border-line bg-surface px-2.5 py-2',
+    base: 'w-full max-w-[74ch] mx-auto flex-row items-start gap-2 rounded-control border border-line bg-surface px-2.5 py-2',
+    fields: 'grow min-w-0 flex-row flex-wrap items-center gap-2',
     field: 'grow min-w-28 basis-28 rounded-control bg-surface-sunken px-2.5 py-1 text-footnote text-text',
     count: 'text-caption tabular-nums text-muted',
   },
@@ -145,14 +165,6 @@ export const jinshuEditorRecipe = {
   unanchored: {
     base: 'w-full max-w-[74ch] mx-auto gap-1.5',
   },
-  keyboardBar: {
-    base: 'fixed start-0 end-0 z-20 flex-row items-center border-t border-line bg-surface-raised ps-1 pe-2 py-1',
-    scroll: 'grow min-w-0 overflow-x-auto',
-    controls: 'flex-row items-center gap-0.5 min-w-max',
-  },
-  formatBar: {
-    base: 'mb-1.5 flex-row items-center gap-0.5 rounded-container border border-line bg-surface-raised px-1 py-0.5 shadow-raised',
-  },
   stream: {
     base: 'rounded-container border border-info/30 bg-info-soft p-3.5 gap-2',
   },
@@ -160,11 +172,11 @@ export const jinshuEditorRecipe = {
     base: 'text-footnote text-muted py-8 text-center',
   },
   canvas: {
-    base: 'w-full max-w-[74ch] mx-auto py-4',
+    base: 'w-full max-w-[74ch] mx-auto pb-4',
   },
   /** Source mode: the document as one Markdown text, with what needs the person above it. */
   source: {
-    base: 'w-full max-w-[74ch] mx-auto py-4 gap-3',
+    base: 'w-full max-w-[74ch] mx-auto pb-4 gap-3',
     notice: 'gap-1.5 rounded-control bg-warning-soft/50 ps-3 pe-1.5 py-2',
     noticeTitle: 'text-footnote font-medium text-text',
     noticeItem: 'text-caption text-text',
@@ -189,7 +201,9 @@ export const jinshuEditorRecipe = {
     body: 'relative grow min-w-0 gap-1.5',
   },
   gutter: {
-    base: 'w-16 shrink-0 flex-row items-center justify-end gap-0.5',
+    // Takes no height: the handles float beside the first line, so showing them moves nothing.
+    base: 'relative w-16 shrink-0 self-stretch',
+    handles: 'absolute end-0 -top-1 flex-row items-center gap-0.5',
     spacer: 'w-16 shrink-0',
     // Lines suggestions and the slash menu up with the blocks past the gutter.
     indent: 'ps-16',
@@ -250,11 +264,13 @@ export const jinshuEditorRecipe = {
     label: 'text-footnote text-text',
   },
   insertPanel: {
-    base: 'w-72 gap-3',
+    base: 'w-full gap-3',
+    // Wide enough for two columns of labels inside the panel's padding.
+    panel: 'w-80',
     section: 'gap-1',
     heading: 'text-caption font-medium text-muted px-2',
     grid: 'grid grid-cols-2 gap-0.5',
-    item: 'flex-row items-center gap-2 rounded-control px-2 py-1.5 text-start hover:bg-text/6 active:bg-text/10',
+    item: 'flex-row items-center gap-2 rounded-control px-2.5 py-1.5 text-start hover:bg-text/6 active:bg-text/10',
     badge: 'w-6 shrink-0 text-center text-caption font-mono font-semibold text-muted',
     label: 'text-footnote text-text',
   },
