@@ -292,6 +292,18 @@ pub fn broadcast_settings_changed() {
     }
 }
 
+/// Tell every live Windows GPU page that the system clock or time zone changed.
+pub fn broadcast_time_changed() {
+    let pages = PAGES.lock().unwrap_or_else(|p| p.into_inner()).clone();
+    for (hwnd, dispatcher) in pages {
+        dispatcher.post(Box::new(move || {
+            if let Some(page) = view::page_for(hwnd) {
+                page.time_changed();
+            }
+        }));
+    }
+}
+
 /// Sample Windows region settings (`timeZone`, `hourCycle`, ISO `firstWeekday`).
 pub fn device_region() -> (Option<String>, String, u8) {
     (
@@ -775,6 +787,11 @@ impl Page {
     /// The system's appearance or settings changed.
     pub fn settings_changed(&self) {
         self.report();
+    }
+
+    /// The system clock or time zone changed.
+    pub fn time_changed(&self) {
+        self.host.time_changed();
     }
 
     pub(crate) fn dark(&self) -> bool {

@@ -206,6 +206,7 @@ pub fn on_host_region_changed(time_zone: String, hour_cycle: String, first_weekd
         Some(&hour_cycle),
         lxapp::weekday_from_sunday_first(first_weekday as i32),
     );
+    gpu_page::broadcast_time_changed();
 }
 
 /// Widen the compact tab strip to the declaration cap. Tablets stay mobile

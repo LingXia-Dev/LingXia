@@ -1050,7 +1050,7 @@ fn gpu_page_window_visible(token: i64, visible: bool) {
     });
 }
 
-pub(super) use live::{install, token_of};
+pub(super) use live::{broadcast_time_changed, install, token_of};
 
 mod live {
     use super::*;
@@ -1114,6 +1114,16 @@ mod live {
 
     fn on_page(token: Token, work: impl FnOnce(&Page) + Send + 'static) {
         lingxia_view_apple::post_main(Box::new(move || with_page(token, work)));
+    }
+
+    pub(crate) fn broadcast_time_changed() {
+        lingxia_view_apple::post_main(Box::new(|| {
+            PAGES.with(|pages| {
+                for page in pages.borrow().values() {
+                    page.host().time_changed();
+                }
+            });
+        }));
     }
 
     /// The live GPU page token of `page`, or 0.

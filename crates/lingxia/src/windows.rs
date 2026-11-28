@@ -49,6 +49,11 @@ pub fn broadcast_gpu_settings_changed() {
     lingxia_view_windows::broadcast_settings_changed();
 }
 
+/// Tell every live Windows GPU page that the system clock or time zone changed.
+pub fn broadcast_gpu_time_changed() {
+    lingxia_view_windows::broadcast_time_changed();
+}
+
 /// Starts the configured home lxapp's Logic worker without opening a page.
 ///
 /// Native and browser main surfaces keep the home lxapp as their control app,

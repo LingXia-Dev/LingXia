@@ -11411,6 +11411,9 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                 {
                     lingxia::windows::refresh_windows_device_region();
                     lingxia::windows::broadcast_gpu_settings_changed();
+                    if msg == WindowsAndMessaging::WM_TIMECHANGE {
+                        lingxia::windows::broadcast_gpu_time_changed();
+                    }
                 }
                 // refresh_system_theme() reports the change exactly once per
                 // process, and the broadcast may reach a hidden parked parent

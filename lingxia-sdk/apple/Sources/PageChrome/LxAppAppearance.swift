@@ -116,6 +116,17 @@ enum LxAppAppearanceRegistry {
                 pushHostRegion()
             }
         })
+        #elseif os(macOS)
+        hostRegionObservers.append(center.addObserver(
+            forName: .NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in
+                NSTimeZone.resetSystemTimeZone()
+                pushHostRegion()
+            }
+        })
         #endif
     }
 

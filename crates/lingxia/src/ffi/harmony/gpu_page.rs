@@ -37,6 +37,16 @@ fn on_page(token: Token, work: impl FnOnce(&Page) + Send + 'static) {
     }));
 }
 
+pub(crate) fn broadcast_time_changed() {
+    lingxia_view_harmony::post_main(Box::new(|| {
+        PAGES.with(|pages| {
+            for page in pages.borrow().values() {
+                page.with_host(|host| host.time_changed());
+            }
+        });
+    }));
+}
+
 /// `GpuPages.event(token, kind, payload)` on the ArkTS side.
 fn arkts(token: Token, kind: &str, payload: &str) {
     let token = token.to_string();

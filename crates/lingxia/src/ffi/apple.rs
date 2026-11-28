@@ -1199,6 +1199,7 @@ pub fn on_host_region_changed(time_zone: &str, hour_cycle: &str, first_weekday: 
         Some(hour_cycle),
         lxapp::weekday_from_sunday_first(i32::from(first_weekday)),
     );
+    gpu_page::broadcast_time_changed();
 }
 
 /// Resolve the bootstrap-sealed Settings destination against current runtime
