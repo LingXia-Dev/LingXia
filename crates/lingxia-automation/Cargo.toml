@@ -65,8 +65,8 @@ rong = { workspace = true, features = ["quickjs"] }
 rong_modules = { workspace = true, optional = true, default-features = false, features = ["quickjs", "tls-ring"] }
 
 [target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
-rong = { workspace = true, features = ["arkjs"] }
-rong_modules = { workspace = true, optional = true, default-features = false, features = ["arkjs", "tls-ring"] }
+rong = { workspace = true, features = ["jsvm"] }
+rong_modules = { workspace = true, optional = true, default-features = false, features = ["jsvm", "tls-ring"] }
 
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "android", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
 rong = { workspace = true, features = ["quickjs"] }

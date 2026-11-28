@@ -1,13 +1,13 @@
-//! `Intl` for Logic on QuickJS (Android, Windows): rong's ECMA-402 over the locale data every
-//! QuickJS host embeds, with its default locale on the lxapp's language. JavaScriptCore and ArkJS
-//! carry their own `Intl`.
+//! `Intl` for Logic on QuickJS (Android, Windows) and JSVM (HarmonyOS), which have none: rong's
+//! ECMA-402 over the embedded locale data, with its default locale on the lxapp's language.
+//! JavaScriptCore carries its own `Intl`.
 use crate::lxapp::LxApp;
 use rong::{JSContext, JSResult};
 use std::sync::Arc;
 
-#[cfg(not(any(target_os = "ios", target_os = "macos", target_env = "ohos")))]
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
 pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
-    use rong_quickjs::intl;
+    use rong::intl;
     thread_local! {
         static DATA: Result<intl::IntlData, String> =
             intl::IntlData::try_from_static_blob(lingxia_i18n::intl::INTL_DATA)
@@ -20,7 +20,10 @@ pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
         ))
     })?;
     intl::configure(ctx, data, settings(lxapp));
-    intl::init(ctx)?;
+    #[cfg(target_env = "ohos")]
+    rong::jsvm::intl::init(ctx)?;
+    #[cfg(not(target_env = "ohos"))]
+    rong::quickjs::intl::init(ctx)?;
     let app = Arc::downgrade(lxapp);
     let own = ctx.clone();
     let follow = rong::JSFunc::new(ctx, move || {
@@ -32,14 +35,14 @@ pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
         .map(|_| ())
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos", target_env = "ohos"))]
+#[cfg(any(target_os = "ios", target_os = "macos"))]
 pub(super) fn install(_ctx: &JSContext, _lxapp: &Arc<LxApp>) -> JSResult<()> {
     Ok(())
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos", target_env = "ohos")))]
-fn settings(lxapp: &LxApp) -> rong_quickjs::intl::IntlSettings {
-    rong_quickjs::intl::IntlSettings {
+#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+fn settings(lxapp: &LxApp) -> rong::intl::IntlSettings {
+    rong::intl::IntlSettings {
         locale: Some(lxapp.content_language(&crate::display_language())),
         time_zone: None,
         hour_cycle: None,

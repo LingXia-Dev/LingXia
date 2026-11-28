@@ -30,7 +30,7 @@ footprint stay predictable:
 | Platform | JS Engine | Why |
 | --- | --- | --- |
 | Apple (`ios`, `macos`) | System JavaScriptCore | Zero engine binary size, native `Intl`, platform-tuned JIT/memory |
-| HarmonyOS | ArkJS | Platform-native JS runtime |
+| HarmonyOS | JSVM | Platform-native JS runtime (V8 without ICU; rong supplies `Intl`) |
 | Android / Windows / desktop fallback | QuickJS | Portable, small footprint, deterministic embedder control |
 
 - **No-JS builds**: hosts compiled without JS app-service support still run bridge handshakes and

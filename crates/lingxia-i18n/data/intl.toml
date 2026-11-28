@@ -1,4 +1,4 @@
-# Locale data for `Intl` on QuickJS (`intl.postcard`), embedded in every host that runs QuickJS.
+# Locale data for `Intl` on QuickJS and JSVM (`intl.postcard`), embedded in every host that runs either.
 # Regenerate with icu4x-datagen at `icu4x`, from the sources below, then update `sha256`:
 #   icu4x-datagen --format blob --locales full --markers <markers> --out intl.postcard
 icu4x = "2.4.0"

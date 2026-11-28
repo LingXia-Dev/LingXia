@@ -1,6 +1,6 @@
 //! `Intl` in View isolates: rong's ECMA-402 over the locale data every QuickJS host embeds, so a
 //! page has `Intl` as it would on JavaScriptCore, with its defaults on the page's language.
-use rong_quickjs::intl::{HourCycle, IntlData, IntlSettings};
+use rong::intl::{HourCycle, IntlData, IntlSettings};
 
 /// What a page's `Intl` defaults follow: the page language and the clock setting.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -19,8 +19,8 @@ thread_local! {
 /// Gives a fresh page context `Intl` before its module runs.
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
     let data = DATA.with(Clone::clone)?;
-    rong_quickjs::intl::configure(context, data, IntlSettings::default());
-    rong_quickjs::intl::init(context).map_err(|e| e.to_string())
+    rong::intl::configure(context, data, IntlSettings::default());
+    rong::quickjs::intl::init(context).map_err(|e| e.to_string())
 }
 
 /// Points the context's defaults at the page's language and clock.
@@ -30,7 +30,7 @@ pub(crate) fn update(context: &super::JSContext, settings: &Settings) {
         Some("h23") => Some(HourCycle::H23),
         _ => None,
     };
-    rong_quickjs::intl::set_settings(
+    rong::intl::set_settings(
         context,
         IntlSettings {
             locale: settings.language.clone(),

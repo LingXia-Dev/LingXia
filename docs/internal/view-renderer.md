@@ -80,7 +80,7 @@ must preserve the banner line.
 
 View isolates run on QuickJS on every platform, with candidate transactions
 and bounded jobs (preemption), linked beside the platform's Logic
-engine (JavaScriptCore on Apple, ArkJS on HarmonyOS) through rong's per-engine
+engine (JavaScriptCore on Apple, JSVM on HarmonyOS) through rong's per-engine
 types. The Logic engine stays rong's primary:
 `lingxia` pins `primary-jscore` on Apple, so linking QuickJS cannot flip it.
 A page that needs bounded jobs (all compiled modules do) cannot load on an

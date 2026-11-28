@@ -18,6 +18,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "android_system_properties"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "arbitrary"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -82,6 +91,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "bumpalo"
+version = "3.20.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
+
+[[package]]
 name = "bytemuck"
 version = "1.25.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -114,6 +129,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "calendrical_calculations"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5abbd6eeda6885048d357edc66748eea6e0268e3dd11f326fff5bd248d779c26"
+dependencies = [
+ "core_maths",
+ "displaydoc",
+]
+
+[[package]]
 name = "cc"
 version = "1.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -141,6 +166,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "chrono"
+version = "0.4.45"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
+dependencies = [
+ "iana-time-zone",
+ "num-traits",
+ "windows-link",
+]
+
+[[package]]
 name = "clang-sys"
 version = "1.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -149,6 +185,15 @@ dependencies = [
  "glob",
  "libc",
  "libloading",
+]
+
+[[package]]
+name = "cobs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
@@ -165,6 +210,21 @@ name = "color_quant"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
+name = "core-foundation-sys"
+version = "0.8.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
+
+[[package]]
+name = "core_maths"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77745e017f5edba1a9c1d854f6f3a52dac8a12dd5af5d2f54aecf61e43d80d30"
+dependencies = [
+ "libm",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -225,6 +285,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "either"
+version = "1.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
+
+[[package]]
+name = "embedded-io"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
+
+[[package]]
+name = "embedded-io"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
+
+[[package]]
 name = "errno"
 version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -263,6 +341,17 @@ name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+
+[[package]]
+name = "fixed_decimal"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2214fb00f669ee96bee5bb29dfb1ddabe058b2bc426817efc79afa03c9bc55ae"
+dependencies = [
+ "displaydoc",
+ "smallvec",
+ "writeable",
+]
 
 [[package]]
 name = "flate2"
@@ -647,6 +736,103 @@ dependencies = [
 ]
 
 [[package]]
+name = "iana-time-zone"
+version = "0.1.65"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470"
+dependencies = [
+ "android_system_properties",
+ "core-foundation-sys",
+ "iana-time-zone-haiku",
+ "js-sys",
+ "log",
+ "wasm-bindgen",
+ "windows-core",
+]
+
+[[package]]
+name = "iana-time-zone-haiku"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f"
+dependencies = [
+ "cc",
+]
+
+[[package]]
+name = "icu"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "399a42bd0e3f8171bfaa58545d0cfa60b09af031e979e277555c6a080668a054"
+dependencies = [
+ "icu_calendar",
+ "icu_casemap",
+ "icu_collator",
+ "icu_collections",
+ "icu_datetime",
+ "icu_decimal",
+ "icu_experimental",
+ "icu_list",
+ "icu_locale",
+ "icu_normalizer",
+ "icu_pattern",
+ "icu_plurals",
+ "icu_properties",
+ "icu_provider",
+ "icu_segmenter",
+ "icu_time",
+]
+
+[[package]]
+name = "icu_calendar"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a68ffb801cc7acb8dcae62da7c692c47934698d2dd4f479ddee1eb442763dea1"
+dependencies = [
+ "calendrical_calculations",
+ "displaydoc",
+ "icu_locale_core",
+ "icu_provider",
+ "serde",
+ "tinystr",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_casemap"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1a6f143e9349267b80ae071a6ec25d4797c45756d8b2671a8b24b7b25b81ab94"
+dependencies = [
+ "icu_collections",
+ "icu_locale_core",
+ "icu_properties",
+ "icu_provider",
+ "potential_utf",
+ "serde",
+ "writeable",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_collator"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24cb0205c419b2036da3f9082964905d6849b3f2130dd4a517940c45899a544b"
+dependencies = [
+ "icu_collections",
+ "icu_locale_core",
+ "icu_normalizer",
+ "icu_properties",
+ "icu_provider",
+ "serde",
+ "smallvec",
+ "utf16_iter",
+ "utf8_iter",
+ "zerovec",
+]
+
+[[package]]
 name = "icu_collections"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -654,9 +840,113 @@ checksum = "fe090a42a0d3140fed8c63263ed1fecc02422cb2f4bfe55cd8de2de1b8e105dd"
 dependencies = [
  "displaydoc",
  "potential_utf",
+ "serde",
  "utf8_iter",
  "yoke",
  "zerofrom",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_datetime"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3c338aa7ebff734470e216a4196fa84b123a366cc786c445741b6f5647412c3c"
+dependencies = [
+ "displaydoc",
+ "fixed_decimal",
+ "icu_calendar",
+ "icu_decimal",
+ "icu_locale_core",
+ "icu_pattern",
+ "icu_plurals",
+ "icu_provider",
+ "icu_time",
+ "potential_utf",
+ "serde",
+ "smallvec",
+ "tinystr",
+ "writeable",
+ "zerotrie",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_decimal"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1150ad5e272740670464934ee76facda43ef2e11f85c27b7ba76ccb33edf2d05"
+dependencies = [
+ "displaydoc",
+ "fixed_decimal",
+ "icu_locale_core",
+ "icu_pattern",
+ "icu_plurals",
+ "icu_provider",
+ "serde",
+ "writeable",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_experimental"
+version = "0.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64423d9f65806f0a864c4d1f156a46b910cba98b6cf6a764f3297f671423b7ec"
+dependencies = [
+ "displaydoc",
+ "either",
+ "fixed_decimal",
+ "icu_casemap",
+ "icu_collections",
+ "icu_decimal",
+ "icu_list",
+ "icu_locale_core",
+ "icu_locale_fallback",
+ "icu_normalizer",
+ "icu_pattern",
+ "icu_plurals",
+ "icu_properties",
+ "icu_provider",
+ "litemap",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "potential_utf",
+ "serde",
+ "smallvec",
+ "tinystr",
+ "writeable",
+ "zerotrie",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_list"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61b7401916042e00e2ff603d4a1dd4767772ec361d341a03e549ed2879b56591"
+dependencies = [
+ "icu_provider",
+ "regex-automata",
+ "serde",
+ "writeable",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_locale"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe8fa57bcddc15cb921582ee5259c5b77da39f946f188ca5213fad24d9241236"
+dependencies = [
+ "icu_collections",
+ "icu_locale_core",
+ "icu_locale_fallback",
+ "icu_pattern",
+ "icu_provider",
+ "serde",
+ "tinystr",
  "zerovec",
 ]
 
@@ -684,6 +974,7 @@ dependencies = [
  "icu_locale_fallback_data",
  "icu_provider",
  "potential_utf",
+ "serde",
  "tinystr",
  "zerovec",
 ]
@@ -704,7 +995,11 @@ dependencies = [
  "icu_normalizer_data",
  "icu_properties",
  "icu_provider",
+ "serde",
  "smallvec",
+ "utf16_iter",
+ "utf8_iter",
+ "write16",
  "zerovec",
 ]
 
@@ -713,6 +1008,33 @@ name = "icu_normalizer_data"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc"
+
+[[package]]
+name = "icu_pattern"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bc43ce0e76ee8cb0482dc6e2dbb9b76278e8038f45daabf2a2877577e2ceb18f"
+dependencies = [
+ "displaydoc",
+ "either",
+ "serde",
+ "writeable",
+ "yoke",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_plurals"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ef046647b445acf95ce0f8083fa292467d3df649959fa9a20f3f8abfd957c5d"
+dependencies = [
+ "displaydoc",
+ "fixed_decimal",
+ "icu_provider",
+ "serde",
+ "zerovec",
+]
 
 [[package]]
 name = "icu_properties"
@@ -725,6 +1047,7 @@ dependencies = [
  "icu_locale_core",
  "icu_properties_data",
  "icu_provider",
+ "serde",
  "zerotrie",
  "zerovec",
 ]
@@ -743,11 +1066,26 @@ checksum = "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514"
 dependencies = [
  "displaydoc",
  "icu_locale_core",
+ "postcard",
  "serde",
  "stable_deref_trait",
  "writeable",
  "yoke",
  "zerofrom",
+ "zerotrie",
+ "zerovec",
+]
+
+[[package]]
+name = "icu_provider_blob"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "61ef59e2bab24a70e7b25d8025861b7c3b2de2982a6e6f64c1ca19e44e554889"
+dependencies = [
+ "icu_provider",
+ "postcard",
+ "serde",
+ "writeable",
  "zerotrie",
  "zerovec",
 ]
@@ -763,6 +1101,7 @@ dependencies = [
  "icu_provider",
  "icu_segmenter_data",
  "potential_utf",
+ "serde",
  "smallvec",
  "utf8_iter",
  "zerotrie",
@@ -774,6 +1113,23 @@ name = "icu_segmenter_data"
 version = "2.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3"
+
+[[package]]
+name = "icu_time"
+version = "2.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "17d45ee651f21433b1c6352311f2ad9b5253c26be0e25d9a0869cb8247b8cfde"
+dependencies = [
+ "calendrical_calculations",
+ "displaydoc",
+ "icu_calendar",
+ "icu_locale_core",
+ "icu_provider",
+ "serde",
+ "writeable",
+ "zerotrie",
+ "zerovec",
+]
 
 [[package]]
 name = "idna"
@@ -831,6 +1187,58 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
+name = "jiff"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "107f2e89536b6818514025f6787b0d94d819e54fe3b40365275fc753de485b3f"
+dependencies = [
+ "jiff-core",
+ "jiff-static",
+ "jiff-tzdb-platform",
+ "log",
+ "portable-atomic",
+ "portable-atomic-util",
+ "serde_core",
+ "windows-link",
+]
+
+[[package]]
+name = "jiff-core"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d44c923edf2bf456a982253f1a9ee1f6e89e421dffd0065d9b9a581da0def58f"
+dependencies = [
+ "log",
+]
+
+[[package]]
+name = "jiff-static"
+version = "1.0.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4996f71e569e3a3e32b925c28ef8f0027dc30bb1d594b33eeda409eea185f5c8"
+dependencies = [
+ "jiff-core",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
+]
+
+[[package]]
 name = "jobserver"
 version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -838,6 +1246,17 @@ checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
+]
+
+[[package]]
+name = "js-sys"
+version = "0.3.107"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+dependencies = [
+ "cfg-if",
+ "futures-util",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -891,8 +1310,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
 
 [[package]]
+name = "lingxia-i18n"
+version = "0.31.0"
+dependencies = [
+ "chrono",
+ "serde_json",
+]
+
+[[package]]
 name = "lingxia-theme"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "libm",
  "serde",
@@ -901,10 +1328,11 @@ dependencies = [
 
 [[package]]
 name = "lingxia-view"
-version = "0.30.0"
+version = "0.31.0"
 dependencies = [
  "image",
  "libc",
+ "lingxia-i18n",
  "lingxia-theme",
  "log",
  "memmap2",
@@ -937,6 +1365,9 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "log"
@@ -1020,6 +1451,36 @@ checksum = "d273983c5a657a70a3e8f2a01329822f3b8c8172b73826411a55751e404a0a4a"
 dependencies = [
  "memchr",
  "minimal-lexical",
+]
+
+[[package]]
+name = "num-bigint"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c89e69e7e0f03bea5ef08013795c25018e101932225a656383bd384495ecc367"
+dependencies = [
+ "num-integer",
+ "num-traits",
+]
+
+[[package]]
+name = "num-integer"
+version = "0.1.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7ce2d95d4b3734dc35aa2f45e1aa22cd416814592a4f9d9205e11affd5b8e10b"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "num-rational"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f83d14da390562dca69fc84082e73e548e1ad308d24accdedd2720017cb37824"
+dependencies = [
+ "num-bigint",
+ "num-integer",
+ "num-traits",
 ]
 
 [[package]]
@@ -1191,6 +1652,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
+
+[[package]]
+name = "portable-atomic-util"
+version = "0.2.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715"
+dependencies = [
+ "portable-atomic",
+]
+
+[[package]]
+name = "postcard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
+dependencies = [
+ "cobs",
+ "embedded-io 0.4.0",
+ "embedded-io 0.6.1",
+ "serde",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1304,10 +1792,12 @@ dependencies = [
 [[package]]
 name = "rong"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "futures",
  "rong_core",
+ "rong_intl",
+ "rong_jsvm",
  "rong_macro",
  "rong_quickjs",
  "rong_rt",
@@ -1317,7 +1807,7 @@ dependencies = [
 [[package]]
 name = "rong_core"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "futures",
@@ -1329,9 +1819,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "rong_intl"
+version = "0.8.0"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "fixed_decimal",
+ "icu",
+ "icu_datetime",
+ "icu_decimal",
+ "icu_experimental",
+ "icu_pattern",
+ "icu_plurals",
+ "icu_provider",
+ "icu_provider_blob",
+ "log",
+ "rong_core",
+ "rong_tz",
+ "tinystr",
+ "writeable",
+ "zerofrom",
+ "zerovec",
+]
+
+[[package]]
+name = "rong_jsvm"
+version = "0.8.0"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "rong_core",
+ "rong_intl",
+ "rong_jsvm_sys",
+]
+
+[[package]]
+name = "rong_jsvm_sys"
+version = "0.6.1"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "bindgen",
+]
+
+[[package]]
 name = "rong_macro"
 version = "0.7.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1342,10 +1873,11 @@ dependencies = [
 [[package]]
 name = "rong_quickjs"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "libc",
  "rong_core",
+ "rong_intl",
  "rong_quickjs_sys",
  "smallvec",
 ]
@@ -1353,7 +1885,7 @@ dependencies = [
 [[package]]
 name = "rong_quickjs_sys"
 version = "0.7.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bindgen",
  "cc",
@@ -1362,7 +1894,7 @@ dependencies = [
 [[package]]
 name = "rong_rt"
 version = "0.6.4"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "futures",
@@ -1386,11 +1918,20 @@ dependencies = [
 [[package]]
 name = "rong_typegen"
 version = "0.7.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "rong_tz"
+version = "0.8.0"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "jiff",
+ "log",
 ]
 
 [[package]]
@@ -1440,6 +1981,12 @@ dependencies = [
  "rustls-pki-types",
  "untrusted",
 ]
+
+[[package]]
+name = "rustversion"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "serde"
@@ -1558,6 +2105,9 @@ name = "smallvec"
 version = "1.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d0d5d4b1981b8bbbb7aed204cae5726d683d5d6ac7e74ec54122ea28f315e7c8"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "socket2"
@@ -1616,11 +2166,11 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.14.0"
+version = "0.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "639627c87f43b9181c811f40a6296409e093a17bc761214cba3c15df74f86b99"
+checksum = "cae92eb1b204bfd239b5c463e1bd2c3ce4913d2d3abfb5c64f5cfee9d65e5c68"
 dependencies = [
- "arrayvec",
+ "rustc-hash",
  "serde",
  "slotmap",
  "smallvec",
@@ -1779,10 +2329,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "utf16_iter"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1c7de35d9d8757dbc1f5125dc8b51438c68b4430546a735c3a9b91aaaaf9a18a"
+dependencies = [
+ "utf_types",
+]
+
+[[package]]
 name = "utf8_iter"
 version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b6c140620e7ffbb22c2dee59cafe6084a59b5ffc27a8859a5f0d494b5d52b6be"
+
+[[package]]
+name = "utf_types"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
 
 [[package]]
 name = "vello_common"
@@ -1833,6 +2398,50 @@ name = "wasi"
 version = "0.11.1+wasi-snapshot-preview1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
+
+[[package]]
+name = "wasm-bindgen"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
+dependencies = [
+ "cfg-if",
+ "rustversion",
+ "wasm-bindgen-macro",
+ "wasm-bindgen-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-macro"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
+dependencies = [
+ "quote",
+ "wasm-bindgen-macro-support",
+]
+
+[[package]]
+name = "wasm-bindgen-macro-support"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
+dependencies = [
+ "bumpalo",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+ "wasm-bindgen-shared",
+]
+
+[[package]]
+name = "wasm-bindgen-shared"
+version = "0.2.130"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
+dependencies = [
+ "unicode-ident",
+]
 
 [[package]]
 name = "webpki-roots"
@@ -2042,10 +2651,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
+name = "write16"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1890f4022759daae28ed4fe62859b1236caebfc61ede2f63ed4e695f3f6d936"
+
+[[package]]
 name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+dependencies = [
+ "either",
+]
 
 [[package]]
 name = "yeslogic-fontconfig-sys"
@@ -2115,6 +2733,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f"
 dependencies = [
  "displaydoc",
+ "litemap",
+ "serde_core",
  "yoke",
  "zerofrom",
  "zerovec",
@@ -2173,129 +2793,119 @@ dependencies = [
 [[patch.unused]]
 name = "rong_abort"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
-
-[[patch.unused]]
-name = "rong_arkjs"
-version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
-
-[[patch.unused]]
-name = "rong_arkjs_sys"
-version = "0.6.1"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_assert"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_buffer"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_command"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_compression"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_console"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_cron"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_crypto"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_encoding"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_event"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_exception"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_fs"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_http"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_jscore"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_jscore_sys"
 version = "0.6.1"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_modules"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_redis"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_s3"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_sqlite"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_storage"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_stream"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_timer"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_url"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 
 [[patch.unused]]
 name = "rong_worker"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"

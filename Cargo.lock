@@ -4389,7 +4389,6 @@ dependencies = [
  "rong_event",
  "rong_http",
  "rong_modules",
- "rong_quickjs",
  "rong_rt",
  "rong_timer",
  "serde",
@@ -4733,7 +4732,6 @@ dependencies = [
  "pollster",
  "rong",
  "rong_core",
- "rong_quickjs",
  "rong_quickjs_sys",
  "serde",
  "serde_json",
@@ -7990,12 +7988,13 @@ dependencies = [
 [[package]]
 name = "rong"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "futures",
- "rong_arkjs",
  "rong_core",
+ "rong_intl",
  "rong_jscore",
+ "rong_jsvm",
  "rong_macro",
  "rong_quickjs",
  "rong_rt",
@@ -8005,7 +8004,7 @@ dependencies = [
 [[package]]
 name = "rong_abort"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
  "rong_event",
@@ -8014,26 +8013,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "rong_arkjs"
-version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
-dependencies = [
- "rong_arkjs_sys",
- "rong_core",
-]
-
-[[package]]
-name = "rong_arkjs_sys"
-version = "0.6.1"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
-dependencies = [
- "bindgen",
-]
-
-[[package]]
 name = "rong_assert"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
 ]
@@ -8041,7 +8023,7 @@ dependencies = [
 [[package]]
 name = "rong_buffer"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "rong",
@@ -8050,7 +8032,7 @@ dependencies = [
 [[package]]
 name = "rong_command"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "libc",
  "rong",
@@ -8065,7 +8047,7 @@ dependencies = [
 [[package]]
 name = "rong_compression"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "flate2",
  "rong",
@@ -8076,7 +8058,7 @@ dependencies = [
 [[package]]
 name = "rong_console"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
  "tracing",
@@ -8085,7 +8067,7 @@ dependencies = [
 [[package]]
 name = "rong_core"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "futures",
@@ -8099,7 +8081,7 @@ dependencies = [
 [[package]]
 name = "rong_cron"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "chrono",
  "croner 4.0.3",
@@ -8112,7 +8094,7 @@ dependencies = [
 [[package]]
 name = "rong_crypto"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -8131,7 +8113,7 @@ dependencies = [
 [[package]]
 name = "rong_encoding"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "base64 0.23.1",
  "rong",
@@ -8140,7 +8122,7 @@ dependencies = [
 [[package]]
 name = "rong_event"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
 ]
@@ -8148,7 +8130,7 @@ dependencies = [
 [[package]]
 name = "rong_exception"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
 ]
@@ -8156,7 +8138,7 @@ dependencies = [
 [[package]]
 name = "rong_fs"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "filetime",
@@ -8172,7 +8154,7 @@ dependencies = [
 [[package]]
 name = "rong_http"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "flate2",
@@ -8196,9 +8178,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "rong_intl"
+version = "0.8.0"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "fixed_decimal",
+ "icu",
+ "icu_datetime",
+ "icu_decimal",
+ "icu_experimental",
+ "icu_pattern",
+ "icu_plurals",
+ "icu_provider",
+ "icu_provider_blob",
+ "log",
+ "rong_core",
+ "rong_tz",
+ "tinystr",
+ "writeable",
+ "zerofrom",
+ "zerovec",
+]
+
+[[package]]
 name = "rong_jscore"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong_core",
  "rong_jscore_sys",
@@ -8208,16 +8213,34 @@ dependencies = [
 [[package]]
 name = "rong_jscore_sys"
 version = "0.6.1"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bindgen",
  "cc",
 ]
 
 [[package]]
+name = "rong_jsvm"
+version = "0.8.0"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "rong_core",
+ "rong_intl",
+ "rong_jsvm_sys",
+]
+
+[[package]]
+name = "rong_jsvm_sys"
+version = "0.6.1"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "bindgen",
+]
+
+[[package]]
 name = "rong_macro"
 version = "0.7.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8228,7 +8251,7 @@ dependencies = [
 [[package]]
 name = "rong_modules"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
  "rong_abort",
@@ -8257,60 +8280,28 @@ dependencies = [
 [[package]]
 name = "rong_quickjs"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "libc",
  "rong_core",
- "rong_quickjs_intl",
+ "rong_intl",
  "rong_quickjs_sys",
  "smallvec",
 ]
 
 [[package]]
-name = "rong_quickjs_intl"
-version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
-dependencies = [
- "fixed_decimal",
- "icu",
- "icu_datetime",
- "icu_decimal",
- "icu_experimental",
- "icu_pattern",
- "icu_plurals",
- "icu_provider",
- "icu_provider_blob",
- "log",
- "rong_core",
- "rong_quickjs_tz",
- "tinystr",
- "writeable",
- "zerofrom",
- "zerovec",
-]
-
-[[package]]
 name = "rong_quickjs_sys"
 version = "0.7.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bindgen",
  "cc",
 ]
 
 [[package]]
-name = "rong_quickjs_tz"
-version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
-dependencies = [
- "jiff",
- "log",
-]
-
-[[package]]
 name = "rong_redis"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "futures",
  "redis",
@@ -8322,7 +8313,7 @@ dependencies = [
 [[package]]
 name = "rong_rt"
 version = "0.6.4"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "futures",
@@ -8346,7 +8337,7 @@ dependencies = [
 [[package]]
 name = "rong_s3"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "chrono",
@@ -8360,7 +8351,7 @@ dependencies = [
 [[package]]
 name = "rong_sqlite"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
  "rusqlite",
@@ -8369,7 +8360,7 @@ dependencies = [
 [[package]]
 name = "rong_storage"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "futures",
  "redb",
@@ -8384,7 +8375,7 @@ dependencies = [
 [[package]]
 name = "rong_stream"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "bytes",
  "flate2",
@@ -8398,7 +8389,7 @@ dependencies = [
 [[package]]
 name = "rong_timer"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "futures",
  "rong",
@@ -8409,7 +8400,7 @@ dependencies = [
 [[package]]
 name = "rong_typegen"
 version = "0.7.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -8417,9 +8408,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "rong_tz"
+version = "0.8.0"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
+dependencies = [
+ "jiff",
+ "log",
+]
+
+[[package]]
 name = "rong_url"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
  "url",
@@ -8428,7 +8428,7 @@ dependencies = [
 [[package]]
 name = "rong_worker"
 version = "0.8.0"
-source = "git+https://github.com/LingXia-Dev/Rong.git?rev=5cbf569552a229324fd3f50533ce6360c32b4d65#5cbf569552a229324fd3f50533ce6360c32b4d65"
+source = "git+https://github.com/LingXia-Dev/Rong.git?rev=a71aec6d6be95a7d3d4260ca98819a056254e165#a71aec6d6be95a7d3d4260ca98819a056254e165"
 dependencies = [
  "rong",
  "rong_console",

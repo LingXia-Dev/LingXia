@@ -31,10 +31,8 @@ glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
 # The View isolate runs on QuickJS everywhere, beside the platform's Logic engine.
-rong = { workspace = true, features = ["quickjs"] }
-# `Intl` with the system tz database; `rong::quickjs::intl` is only re-exported with the
-# bundled-tz `quickjs-intl`.
-rong_quickjs = { workspace = true, features = ["intl"] }
+# `intl`: rong's `Intl`, zones from the system tz database.
+rong = { workspace = true, features = ["quickjs", "intl"] }
 rong_core = { workspace = true }
 rong_quickjs_sys = { workspace = true }
 sha2 = "0.10"

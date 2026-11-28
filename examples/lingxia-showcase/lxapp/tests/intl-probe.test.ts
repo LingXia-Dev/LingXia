@@ -1,9 +1,9 @@
 import { expect, test } from '@lingxia/test';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 
-// Records which `Intl` features the Logic engine has (ArkJS on Harmony, JavaScriptCore on Apple,
-// QuickJS on Android and Windows), one line per feature `format` relies on, without asserting:
-// the attachment is compared across engines by hand.
+// Records which `Intl` features the Logic engine has (JSVM with rong's Intl on Harmony,
+// JavaScriptCore on Apple, QuickJS on Android and Windows), one line per feature `format` relies
+// on, without asserting: the attachment is compared across engines by hand.
 test('record the Logic engine\'s Intl features', {
   id: 'INTL-PROBE-001',
   start: { page: 'home' },

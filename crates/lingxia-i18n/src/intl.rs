@@ -1,5 +1,5 @@
-//! The locale data `Intl` reads on QuickJS, which has none of its own. JavaScriptCore and ArkJS
-//! carry theirs; on QuickJS every Logic and View context loads this one blob, whatever lxapp runs.
+//! The locale data `Intl` reads on QuickJS and HarmonyOS's JSVM, which have none of their own.
+//! JavaScriptCore carries its own; elsewhere every Logic and View context loads this one blob.
 
 /// The ICU4X data blob (`data/intl.postcard`, described by `data/intl.toml`).
 pub static INTL_DATA: &[u8] = include_bytes!("../data/intl.postcard");
