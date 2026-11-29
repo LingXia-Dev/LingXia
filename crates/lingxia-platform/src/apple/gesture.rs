@@ -1424,19 +1424,45 @@ mod ios {
             let screen: *mut AnyObject = msg_send![key, screen];
             let space: *mut AnyObject = msg_send![screen, coordinateSpace];
             let at: CGPoint = msg_send![key, convertPoint: point, toCoordinateSpace: space];
-            let app: *mut AnyObject = msg_send![objc2::class!(UIApplication), sharedApplication];
-            let windows: *mut AnyObject = msg_send![app, windows];
-            let count: usize = msg_send![windows, count];
             let mut found = None;
-            for index in 0..count {
-                walk(
-                    msg_send![windows, objectAtIndex: index],
-                    at,
-                    space,
-                    &mut found,
-                );
+            for window in app_windows() {
+                walk(window, at, space, &mut found);
             }
             found
+        }
+    }
+
+    /// Collect all windows from connected `UIWindowScene`s (falling back to `[app windows]`).
+    unsafe fn app_windows() -> Vec<*mut AnyObject> {
+        unsafe {
+            let app: *mut AnyObject = msg_send![objc2::class!(UIApplication), sharedApplication];
+            let mut out = Vec::new();
+            let scenes: *mut AnyObject = msg_send![app, connectedScenes];
+            if !scenes.is_null() {
+                let all: *mut AnyObject = msg_send![scenes, allObjects];
+                let scene_count: usize = msg_send![all, count];
+                for i in 0..scene_count {
+                    let scene: *mut AnyObject = msg_send![all, objectAtIndex: i];
+                    let is_window_scene: bool =
+                        msg_send![scene, isKindOfClass: objc2::class!(UIWindowScene)];
+                    if !is_window_scene {
+                        continue;
+                    }
+                    let windows: *mut AnyObject = msg_send![scene, windows];
+                    let count: usize = msg_send![windows, count];
+                    for index in 0..count {
+                        out.push(msg_send![windows, objectAtIndex: index]);
+                    }
+                }
+            }
+            if out.is_empty() {
+                let windows: *mut AnyObject = msg_send![app, windows];
+                let count: usize = msg_send![windows, count];
+                for index in 0..count {
+                    out.push(msg_send![windows, objectAtIndex: index]);
+                }
+            }
+            out
         }
     }
 
@@ -1459,12 +1485,8 @@ mod ios {
 
     fn key_window() -> Option<*mut AnyObject> {
         unsafe {
-            let app: *mut AnyObject = msg_send![objc2::class!(UIApplication), sharedApplication];
-            let windows: *mut AnyObject = msg_send![app, windows];
-            let count: usize = msg_send![windows, count];
             let mut fallback = None;
-            for index in 0..count {
-                let window: *mut AnyObject = msg_send![windows, objectAtIndex: index];
+            for window in app_windows() {
                 let key: bool = msg_send![window, isKeyWindow];
                 if key {
                     return Some(window);
@@ -1601,10 +1623,13 @@ mod ios {
                         return;
                     }
                     let here = if name.contains("TabBar") {
+                        let _: () = msg_send![view, layoutIfNeeded];
                         "tabBar"
                     } else if name.contains("NavigationBar") {
+                        let _: () = msg_send![view, layoutIfNeeded];
                         "navigationBar"
                     } else if name.contains("Capsule") {
+                        let _: () = msg_send![view, layoutIfNeeded];
                         "capsule"
                     } else {
                         area
@@ -1663,12 +1688,7 @@ mod ios {
                     out: Vec::new(),
                 };
                 // Every window of the app, back to front: a toast has a window of its own.
-                let app: *mut AnyObject =
-                    msg_send![objc2::class!(UIApplication), sharedApplication];
-                let windows: *mut AnyObject = msg_send![app, windows];
-                let count: usize = msg_send![windows, count];
-                for index in 0..count {
-                    let window: *mut AnyObject = msg_send![windows, objectAtIndex: index];
+                for window in app_windows() {
                     // The keyboard is the system's, not the host's.
                     let name = class_name(window);
                     if name.contains("Keyboard") || name.contains("TextEffects") {
