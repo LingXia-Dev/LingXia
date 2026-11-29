@@ -559,6 +559,23 @@ ${schema.scales.map(slot => `    (${JSON.stringify(slot.name)}, ${JSON.stringify
 pub const PART_FIELDS: &[usize] = &[${wireFields(schema.styleGroups.part).map(fieldConst).join(', ')}];
 /// Paint-only fields a state delta may carry: the wire fields of every \`paint\` style.
 pub const FOCUS_PAINT_FIELDS: &[usize] = &[${wireFields(Object.keys(schema.style).filter(name => schema.style[name].paint)).map(fieldConst).join(', ')}];
+/// Absolute dimension fields paired with their percentage forms.
+pub const DIMENSIONS: [(usize, usize); 6] = [
+    (${fieldConst('width')}, ${fieldConst('widthPercent')}),
+    (${fieldConst('height')}, ${fieldConst('heightPercent')}),
+    (${fieldConst('minWidth')}, ${fieldConst('minWidthPercent')}),
+    (${fieldConst('minHeight')}, ${fieldConst('minHeightPercent')}),
+    (${fieldConst('maxWidth')}, ${fieldConst('maxWidthPercent')}),
+    (${fieldConst('maxHeight')}, ${fieldConst('maxHeightPercent')}),
+];
+/// Top, right, bottom, left.
+pub const PADDING_EDGES: [usize; 4] = [${['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft'].map(fieldConst).join(', ')}];
+/// Top, right, bottom, left.
+pub const BORDER_EDGES: [usize; 4] = [${['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth'].map(fieldConst).join(', ')}];
+/// Top-left, top-right, bottom-right, bottom-left.
+pub const RADIUS_CORNERS: [usize; 4] = [${['radiusTopLeft', 'radiusTopRight', 'radiusBottomRight', 'radiusBottomLeft'].map(fieldConst).join(', ')}];
+/// The slider parts, in drawing order.
+pub const PARTS: [usize; 4] = [${['trackStyle', 'secondaryStyle', 'rangeStyle', 'thumbStyle'].map(fieldConst).join(', ')}];
 
 /// Fields that take a \`[slot, times, plus]\` reference, by the family of the slot.
 pub const SCALED_FIELDS: &[(&str, &[usize])] = &[

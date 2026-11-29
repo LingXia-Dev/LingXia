@@ -1224,6 +1224,23 @@ pub const SCALES: &[(&str, &str, &str)] = &[
 pub const PART_FIELDS: &[usize] = &[field::WIDTH, field::HEIGHT, field::BACKGROUND, field::RADIUS, field::BORDER_COLOR, field::BORDER_TOP_WIDTH, field::BORDER_RIGHT_WIDTH, field::BORDER_BOTTOM_WIDTH, field::BORDER_LEFT_WIDTH, field::BOX_SHADOW, field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT, field::TRANSFORM, field::RING];
 /// Paint-only fields a state delta may carry: the wire fields of every `paint` style.
 pub const FOCUS_PAINT_FIELDS: &[usize] = &[field::COLOR, field::BACKGROUND, field::OPACITY, field::BORDER_COLOR, field::BACKGROUND_GRADIENT, field::BOX_SHADOW, field::PLACEHOLDER_COLOR, field::TRANSFORM, field::TRACK_STYLE, field::RANGE_STYLE, field::SECONDARY_STYLE, field::THUMB_STYLE, field::RING];
+/// Absolute dimension fields paired with their percentage forms.
+pub const DIMENSIONS: [(usize, usize); 6] = [
+    (field::WIDTH, field::WIDTH_PERCENT),
+    (field::HEIGHT, field::HEIGHT_PERCENT),
+    (field::MIN_WIDTH, field::MIN_WIDTH_PERCENT),
+    (field::MIN_HEIGHT, field::MIN_HEIGHT_PERCENT),
+    (field::MAX_WIDTH, field::MAX_WIDTH_PERCENT),
+    (field::MAX_HEIGHT, field::MAX_HEIGHT_PERCENT),
+];
+/// Top, right, bottom, left.
+pub const PADDING_EDGES: [usize; 4] = [field::PADDING_TOP, field::PADDING_RIGHT, field::PADDING_BOTTOM, field::PADDING_LEFT];
+/// Top, right, bottom, left.
+pub const BORDER_EDGES: [usize; 4] = [field::BORDER_TOP_WIDTH, field::BORDER_RIGHT_WIDTH, field::BORDER_BOTTOM_WIDTH, field::BORDER_LEFT_WIDTH];
+/// Top-left, top-right, bottom-right, bottom-left.
+pub const RADIUS_CORNERS: [usize; 4] = [field::RADIUS_TOP_LEFT, field::RADIUS_TOP_RIGHT, field::RADIUS_BOTTOM_RIGHT, field::RADIUS_BOTTOM_LEFT];
+/// The slider parts, in drawing order.
+pub const PARTS: [usize; 4] = [field::TRACK_STYLE, field::SECONDARY_STYLE, field::RANGE_STYLE, field::THUMB_STYLE];
 
 /// Fields that take a `[slot, times, plus]` reference, by the family of the slot.
 pub const SCALED_FIELDS: &[(&str, &[usize])] = &[

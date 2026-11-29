@@ -9,52 +9,15 @@ mod values;
 #[rustfmt::skip]
 mod generated;
 pub use generated::{
-    Children, ENVIRONMENT_KEYS, FIELD_ADMISSION, FIELDS, FOCUS_PAINT_FIELDS, FieldAdmission,
-    PART_FIELDS, SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, STATE_ADMISSION, STATES, TAG_ADMISSION,
-    TAGS, TagAdmission, UI_ABI, check_environment, env, field, limits, options, state, tag,
+    BORDER_EDGES, Children, DIMENSIONS, ENVIRONMENT_KEYS, FIELD_ADMISSION, FIELDS,
+    FOCUS_PAINT_FIELDS, FieldAdmission, PADDING_EDGES, PART_FIELDS, PARTS, RADIUS_CORNERS,
+    SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, STATE_ADMISSION, STATES, TAG_ADMISSION, TAGS,
+    TagAdmission, UI_ABI, check_environment, env, field, limits, options, state, tag,
 };
 
 pub use decode::{Wire, decode, decode_wire};
 pub use values::color;
 pub(crate) use values::{flex_basis, image_position, length_or_percent, part_style};
-
-/// Absolute dimension fields paired with their percentage forms.
-pub const DIMENSIONS: [(usize, usize); 6] = [
-    (field::WIDTH, field::WIDTH_PERCENT),
-    (field::HEIGHT, field::HEIGHT_PERCENT),
-    (field::MIN_WIDTH, field::MIN_WIDTH_PERCENT),
-    (field::MIN_HEIGHT, field::MIN_HEIGHT_PERCENT),
-    (field::MAX_WIDTH, field::MAX_WIDTH_PERCENT),
-    (field::MAX_HEIGHT, field::MAX_HEIGHT_PERCENT),
-];
-/// Top, right, bottom, left.
-pub const PADDING_EDGES: [usize; 4] = [
-    field::PADDING_TOP,
-    field::PADDING_RIGHT,
-    field::PADDING_BOTTOM,
-    field::PADDING_LEFT,
-];
-/// Top, right, bottom, left.
-pub const BORDER_EDGES: [usize; 4] = [
-    field::BORDER_TOP_WIDTH,
-    field::BORDER_RIGHT_WIDTH,
-    field::BORDER_BOTTOM_WIDTH,
-    field::BORDER_LEFT_WIDTH,
-];
-/// Top-left, top-right, bottom-right, bottom-left.
-pub const RADIUS_CORNERS: [usize; 4] = [
-    field::RADIUS_TOP_LEFT,
-    field::RADIUS_TOP_RIGHT,
-    field::RADIUS_BOTTOM_RIGHT,
-    field::RADIUS_BOTTOM_LEFT,
-];
-/// The slider parts, in drawing order.
-pub const PARTS: [usize; 4] = [
-    field::TRACK_STYLE,
-    field::SECONDARY_STYLE,
-    field::RANGE_STYLE,
-    field::THUMB_STYLE,
-];
 
 #[derive(Clone, Debug)]
 pub struct Record {
