@@ -1041,7 +1041,10 @@ fn a_progressbar_reads_its_share_or_its_value_text_and_has_no_value_while_indete
     assert_eq!(found("steps")["attributes"]["aria-valuenow"], "2");
     assert_eq!(found("steps")["attributes"]["aria-valuemin"], "1");
     assert_eq!(found("steps")["attributes"]["aria-valuemax"], "5");
-    assert_eq!(found("steps")["attributes"]["aria-valuetext"], "Step 2 of 5");
+    assert_eq!(
+        found("steps")["attributes"]["aria-valuetext"],
+        "Step 2 of 5"
+    );
     let tree = i.automation_tree().unwrap();
     assert_eq!(
         tree["nodes"][0]["value"],

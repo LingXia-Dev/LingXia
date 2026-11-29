@@ -59,6 +59,7 @@ pub enum Align {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
+    #[allow(dead_code)]
     End,
     Row { index: usize, align: Align },
 }

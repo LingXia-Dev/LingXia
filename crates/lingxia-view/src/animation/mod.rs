@@ -157,6 +157,7 @@ impl Prepared {
     pub fn visuals(&self) -> &BTreeMap<crate::scene::node::Identity, Visual> {
         &self.visuals
     }
+    #[cfg(test)]
     pub fn samples(&self) -> &BTreeMap<crate::scene::node::Identity, Sample> {
         &self.samples
     }
@@ -254,6 +255,7 @@ impl Timeline {
         self.presents.iter().filter(|at| **at > since).count()
     }
 
+    #[cfg(test)]
     pub fn motion(&self) -> Motion {
         self.motion
     }
@@ -447,6 +449,7 @@ impl Timeline {
     }
 
     /// Dropping a prepared frame never installs its additions or removals.
+    #[cfg(test)]
     pub fn prepare(
         &mut self,
         now: Duration,
