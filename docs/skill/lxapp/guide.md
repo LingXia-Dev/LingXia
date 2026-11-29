@@ -422,9 +422,10 @@ translation, an argument a translation adds or drops, and a catalogue for an und
 
 - View: `t('cart.items', { count })` from `@lingxia/view`, usable while rendering and in event handlers;
   module-level code cannot call it. It follows a language switch.
-- Locale-aware formatting outside messages: `format(language)` from `@lingxia/view` or `@lingxia/logic`
-  (`number`, `date`, `relativeTime`, `list`); View is render-only. For timezone math, use `dateParts` /
-  `fromDateParts` (both throw on an unknown IANA zone — check first with `isTimeZone`).
+- Locale-aware formatting outside messages: `format` from `@lingxia/view` or `@lingxia/logic`
+  (`format.number`, `format.date`, `format.relativeTime`, `format.list`, `format.in(language)`);
+  View is render-only. For timezone math, import `dateParts` / `fromDateParts` / `isTimeZone` from
+  `@lingxia/view` (or `@lingxia/types/time`; `dateParts` and `fromDateParts` throw on an unknown IANA zone).
 - An argument is wrapped in bidi isolates (U+2066–2069) when the language is right to left or the
   argument holds right-to-left text, so it cannot reorder the sentence around it.
 - Logic: `lx.app.t('cart.items', { count })` for toasts, dialogs and action sheets.
