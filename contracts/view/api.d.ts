@@ -380,11 +380,16 @@ export interface PointerEvent {
   readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
 }
 /**
- * Keys an editor hands to the page while it keeps the caret. Only the keys listed go to the page,
- * and a listed key does nothing else (no caret move, no newline, no submit); a held key repeats.
- * An input method that is composing keeps every key. `Escape` left out closes the topmost overlay.
+ * Keys an editor hands to the page while it keeps the caret. Only the keys listed go to the page.
+ * Returning `false` lets the key pass through to the editor's default handling; returning `true`
+ * or `undefined` consumes the key. A held key repeats; an input method that is composing keeps
+ * every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere.
  */
-export type EditorKeys = Partial<Record<"ArrowUp" | "ArrowDown" | "Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown", () => void>>;
+export type EditorKeyName =
+  | "ArrowUp" | "ArrowDown" | "Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
+  | "Backspace" | "Tab" | "Shift+Tab"
+  | "Mod+B" | "Mod+I" | "Mod+K" | "Mod+1" | "Mod+2" | "Mod+3" | "Mod+4" | "Mod+0" | "Mod+/";
+export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
 /**
  * An element's laid-out content box, inside its padding and border, in points, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS

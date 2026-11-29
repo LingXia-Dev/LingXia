@@ -31,6 +31,11 @@ pub enum AutomationAct {
 
 fn key(name: &str) -> Result<(super::Key, bool), String> {
     use super::Key;
+    if let Some(mod_key) = Key::from_editor_name(name)
+        && matches!(mod_key, Key::Mod(_) | Key::Backspace)
+    {
+        return Ok((mod_key, false));
+    }
     let (shift, name) = match name.strip_prefix("Shift+") {
         Some(rest) => (true, rest),
         None => (false, name),
@@ -48,6 +53,7 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
         "Escape" => Key::Escape,
         "PageUp" => Key::PageUp,
         "PageDown" => Key::PageDown,
+        "Backspace" => Key::Backspace,
         // A printable character: a menu's or select's type-ahead.
         other if other.chars().count() == 1 && !other.starts_with(char::is_control) => {
             Key::Char(other.chars().next().unwrap())
@@ -541,7 +547,14 @@ impl ViewInteraction {
             let target = &frame.nodes[node];
             if target.input.is_some() {
                 // A key its `onKeyDown` lists goes to the page, as from a hardware keyboard.
-                if !shift && self.editor_key_dispatch(&frame, target, key) {
+                let editor_key = if shift && key == super::Key::Tab {
+                    super::Key::ShiftTab
+                } else {
+                    key
+                };
+                if (!shift || editor_key == super::Key::ShiftTab)
+                    && self.editor_key_dispatch(&frame, target, editor_key)
+                {
                     return Ok(vec![Effect::Dispatch]);
                 }
                 if key == super::Key::Escape

@@ -242,7 +242,7 @@ export function reset() {
 
 const accepts = (kind, value) => kind === 'number' ? typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= 1e9
   : kind === 'text' ? validInputText(value)
-  : kind === 'paste' ? typeof value === 'string'
+  : kind === 'paste' || kind === 'key' ? typeof value === 'string'
   : kind === 'check' || kind === 'focus' ? value === undefined || typeof value === 'boolean' : value === undefined;
 
 // A press handler hears when the host took the press, in epoch ms.
@@ -288,7 +288,8 @@ export function dispatch(handle, value, timeStamp) {
       if (entry.isolated) report(message); else failHandler(message);
     });
     // The host inserts the pasted text itself unless the handler took the paste.
-    return paste?.state.prevented ? 'prevented' : true;
+    // An editor key handler returning `false` lets the key pass through to default editing.
+    return paste?.state.prevented ? 'prevented' : entry.kind === 'key' ? result !== false : true;
   } catch (thrown) {
     const error = sited(thrown);
     reportHandlerFailure(entry.site, error);

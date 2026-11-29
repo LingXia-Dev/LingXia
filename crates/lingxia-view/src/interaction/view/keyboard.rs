@@ -18,13 +18,20 @@ pub enum Key {
     PageDown,
     /// Presses the focused control as `Activate` does, except a link, which only Enter opens.
     Space,
+    /// Backspace inside an editor with `onKeyDown.Backspace`.
+    Backspace,
+    /// Shift+Tab inside an editor with `onKeyDown['Shift+Tab']`.
+    ShiftTab,
+    /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`).
+    Mod(char),
     /// A printable character: digits into the time picker, letters to a select's type-ahead.
     Char(char),
 }
 
-/// Codes 0..=11 name the keys in declaration order, Tab to Space; a printable character
-/// travels as `CHAR_BASE + its code point`.
+/// Codes 0..=13 name the keys in declaration order, Tab to ShiftTab; a printable character
+/// travels as `CHAR_BASE + its code point`; a `Mod+<ch>` shortcut travels as `MOD_BASE + ch`.
 pub const CHAR_BASE: i64 = 0x1_0000;
+pub const MOD_BASE: i64 = 0x20_0000;
 
 impl Key {
     /// A key of an editor's `onKeyDown` map, by its DOM name.
@@ -38,6 +45,18 @@ impl Key {
             "End" => Key::End,
             "PageUp" => Key::PageUp,
             "PageDown" => Key::PageDown,
+            "Backspace" => Key::Backspace,
+            "Tab" => Key::Tab,
+            "Shift+Tab" => Key::ShiftTab,
+            "Mod+B" => Key::Mod('B'),
+            "Mod+I" => Key::Mod('I'),
+            "Mod+K" => Key::Mod('K'),
+            "Mod+1" => Key::Mod('1'),
+            "Mod+2" => Key::Mod('2'),
+            "Mod+3" => Key::Mod('3'),
+            "Mod+4" => Key::Mod('4'),
+            "Mod+0" => Key::Mod('0'),
+            "Mod+/" => Key::Mod('/'),
             _ => return None,
         })
     }
@@ -52,6 +71,18 @@ impl Key {
             Key::End => "End",
             Key::PageUp => "PageUp",
             Key::PageDown => "PageDown",
+            Key::Backspace => "Backspace",
+            Key::Tab => "Tab",
+            Key::ShiftTab => "Shift+Tab",
+            Key::Mod('B') => "Mod+B",
+            Key::Mod('I') => "Mod+I",
+            Key::Mod('K') => "Mod+K",
+            Key::Mod('1') => "Mod+1",
+            Key::Mod('2') => "Mod+2",
+            Key::Mod('3') => "Mod+3",
+            Key::Mod('4') => "Mod+4",
+            Key::Mod('0') => "Mod+0",
+            Key::Mod('/') => "Mod+/",
             _ => return None,
         })
     }
@@ -71,6 +102,12 @@ impl Key {
             9 => Key::PageUp,
             10 => Key::PageDown,
             11 => Key::Space,
+            12 => Key::Backspace,
+            13 => Key::ShiftTab,
+            _ if code >= MOD_BASE => Key::Mod(
+                char::from_u32(u32::try_from(code.checked_sub(MOD_BASE)?).ok()?)
+                    .filter(|c| !c.is_control())?,
+            ),
             _ => Key::Char(
                 char::from_u32(u32::try_from(code.checked_sub(CHAR_BASE)?).ok()?)
                     .filter(|c| !c.is_control())?,

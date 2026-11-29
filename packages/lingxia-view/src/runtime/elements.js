@@ -81,7 +81,11 @@ export const handlesIssued = () => nextHandle;
 export const skipHandle = () => { nextHandle++; };
 const pointerCrossing = ['onPointerEnter', 'onPointerLeave'];
 const boxTags = new Set(['view', 'text', 'button', 'vector', 'plot', 'scroll']);
-const editorKeys = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown']);
+const editorKeys = new Set([
+  'ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
+  'Backspace', 'Tab', 'Shift+Tab',
+  'Mod+B', 'Mod+I', 'Mod+K', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+0', 'Mod+/',
+]);
 const pointerTags = new Set(['view', 'button', 'vector']), pointerAxes = new Set(['x', 'y', 'both']);
 const callbackOf = (callback, kind = 'void', isolated = false, press = undefined, site = undefined) => ({ callback, kind, isolated, press, site });
 
@@ -798,7 +802,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
           throw Error(`UI_INPUT: onKeyDown maps ${[...editorKeys].join(', ')} to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));
-          on('onKeyDown', key => { if (Object.hasOwn(map, key)) map[key](); }, 'text');
+          on('onKeyDown', key => (Object.hasOwn(map, key) ? map[key]() !== false : false), 'key');
         }
       }
       if (props.onSelectionChange !== undefined) {

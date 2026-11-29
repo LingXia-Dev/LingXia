@@ -403,6 +403,7 @@ impl ViewSession {
     }
 
     /// A key the editor `identity` lists in `onKeyDown`, through its current callback.
+    /// When the handler returns `false`, the key passes through to default editor handling.
     pub fn editor_key(
         &mut self,
         generation: lifecycle::CommitTicket,
@@ -415,10 +416,43 @@ impl ViewSession {
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .map(|node| node.key_map.as_ref().map(|(handle, _)| *handle));
-        match current {
-            Some(Some(handle)) => self.text_event(self.generation, handle, key),
-            Some(None) => Ok(false),
-            None => self.text_event(generation, handle, key),
+        let taken = match current {
+            Some(Some(handle)) => self.text_event(self.generation, handle, key)?,
+            Some(None) => return Ok(false),
+            None => self.text_event(generation, handle, key)?,
+        };
+        if taken || self.inputs.focused() != Some(identity) {
+            return Ok(taken);
+        }
+        // Handler returned `false`: let default editing handle Backspace / Enter.
+        let token = self.inputs.reply(identity, false).token;
+        match key {
+            "Backspace" => {
+                let edits = [crate::text::input::Edit::DeleteSurrounding {
+                    before: 1,
+                    after: 0,
+                    unit: crate::text::input::OffsetUnit::CodePoint,
+                }];
+                Ok(self.edit_input(token, identity, &edits, false)?.is_some())
+            }
+            "Enter" => {
+                let multiline = self
+                    .retained
+                    .as_ref()
+                    .and_then(|r| r.nodes.iter().find(|n| n.identity == identity))
+                    .is_some_and(|n| n.tag == "textarea");
+                if multiline {
+                    let edits = [crate::text::input::Edit::Replace {
+                        text: "\n".into(),
+                        cursor: 1,
+                        composing: false,
+                    }];
+                    Ok(self.edit_input(token, identity, &edits, false)?.is_some())
+                } else {
+                    Ok(self.edit_input(token, identity, &[], true)?.is_some())
+                }
+            }
+            _ => Ok(false),
         }
     }
 
