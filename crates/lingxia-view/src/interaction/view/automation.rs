@@ -91,10 +91,22 @@ impl ViewInteraction {
         all: bool,
         max_text: Option<usize>,
     ) -> Result<serde_json::Value, String> {
+        self.automation_query_within(selector, None, index, all, max_text)
+    }
+
+    /// [`Self::automation_query`], optionally restricted to descendants of `(scope_css, scope_index)`.
+    pub fn automation_query_within(
+        &self,
+        selector: &str,
+        within: Option<(&str, usize)>,
+        index: Option<usize>,
+        all: bool,
+        max_text: Option<usize>,
+    ) -> Result<serde_json::Value, String> {
         let projection = self
             .semantics()
             .ok_or("E_PAGE_NOT_READY: no presented frame")?;
-        query::query(&projection, selector, index, all, max_text)
+        query::query_within(&projection, selector, within, index, all, max_text)
     }
 
     /// What a pointer resting on the `index`th match of `selector` hovers: the nearest element

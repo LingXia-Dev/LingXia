@@ -67,6 +67,25 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         )
     }
 
+    fn query_within(
+        &self,
+        css: &str,
+        within: Option<&lxapp::automation::gpu::QueryScope>,
+        index: Option<usize>,
+        all: bool,
+        max_text: Option<usize>,
+    ) -> GpuFuture<Value> {
+        let within = within.map(|scope| json!({"css": scope.css, "index": scope.index}));
+        self.request(json!({
+            "op": "query",
+            "css": css,
+            "within": within,
+            "index": index,
+            "all": all,
+            "maxText": max_text
+        }))
+    }
+
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()> {
         let action = match action {
             GpuAction::Click { force } => json!({"kind": "click", "force": force}),

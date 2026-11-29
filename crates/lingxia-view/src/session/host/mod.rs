@@ -1626,6 +1626,18 @@ impl<A: PlatformAdapter> ViewHost<A> {
         all: bool,
         max_text: Option<usize>,
     ) -> Result<serde_json::Value, String> {
+        self.automation_query_within(css, None, index, all, max_text)
+    }
+
+    /// [`Self::automation_query`], optionally restricted to descendants of `(scope_css, scope_index)`.
+    pub fn automation_query_within(
+        &self,
+        css: &str,
+        within: Option<(&str, usize)>,
+        index: Option<usize>,
+        all: bool,
+        max_text: Option<usize>,
+    ) -> Result<serde_json::Value, String> {
         let found = {
             let main = self.inner.main();
             // A page that left the stack reads as the blank document a parked WebView loads.
@@ -1640,11 +1652,11 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 });
             }
             main.interaction
-                .automation_query(css, index, all, max_text)?
+                .automation_query_within(css, within, index, all, max_text)?
         };
         // An off-screen List row is attached and visible outside the viewport, as in a WebView
         // DOM, so locators reveal it; its content waits until it draws.
-        let missed = found["count"] == 0 && (all || index.unwrap_or(0) == 0);
+        let missed = within.is_none() && found["count"] == 0 && (all || index.unwrap_or(0) == 0);
         if missed && self.inner.virtual_row(css).is_some() {
             let row = serde_json::json!({
                 "exists": true, "virtual": true, "renderer": "gpu", "index": 0, "count": 1,
@@ -1689,12 +1701,20 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("webCaptureReady") => self
                 .web_capture_ready(request["allowNotReady"] == true)
                 .map(|()| serde_json::Value::Null),
-            Some("query") => self.automation_query(
-                css,
-                index,
-                request["all"].as_bool().unwrap_or(false),
-                request["maxText"].as_u64().map(|n| n as usize),
-            ),
+            Some("query") => {
+                let within = request["within"].as_object().and_then(|scope| {
+                    let scope_css = scope.get("css")?.as_str()?;
+                    let scope_index = scope.get("index")?.as_u64()? as usize;
+                    Some((scope_css, scope_index))
+                });
+                self.automation_query_within(
+                    css,
+                    within,
+                    index,
+                    request["all"].as_bool().unwrap_or(false),
+                    request["maxText"].as_u64().map(|n| n as usize),
+                )
+            }
             Some("act") => {
                 let action = &request["action"];
                 let string = |key: &str| action[key].as_str().unwrap_or_default().to_owned();

@@ -75,8 +75,15 @@ struct JSEvalOptions {
 }
 
 #[derive(FromJSObject)]
+struct JSQueryScope {
+    css: String,
+    index: usize,
+}
+
+#[derive(FromJSObject)]
 struct JSQueryOptions {
     css: String,
+    within: Option<JSQueryScope>,
     index: Option<usize>,
     all: Option<bool>,
     #[js_name = "maxText"]
@@ -526,10 +533,17 @@ impl JSPageDriver {
         } else {
             Some(options.max_text.unwrap_or(DEFAULT_MAX_TEXT))
         };
-        let value = auto::page_query(
+        let within = options
+            .within
+            .map(|scope| auto::gpu::QueryScope {
+                css: scope.css,
+                index: scope.index,
+            });
+        let value = auto::page_query_within(
             &app,
             options.page.as_deref(),
             &options.css,
+            within.as_ref(),
             options.index,
             all,
             max_text,
@@ -1069,9 +1083,22 @@ impl JSFeedbackDriver {
         } else {
             Some(options.max_text.unwrap_or(DEFAULT_MAX_TEXT))
         };
-        let value = auto::feedback_query(&app, &options.css, options.index, all, max_text)
-            .await
-            .map_err(auto_err)?;
+        let within = options
+            .within
+            .map(|scope| auto::gpu::QueryScope {
+                css: scope.css,
+                index: scope.index,
+            });
+        let value = auto::feedback_query_within(
+            &app,
+            &options.css,
+            within.as_ref(),
+            options.index,
+            all,
+            max_text,
+        )
+        .await
+        .map_err(auto_err)?;
         json_to_js(&ctx, &crate::js_payload::page_query(value))
     }
 

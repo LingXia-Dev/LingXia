@@ -827,19 +827,49 @@ pub fn query(
     all: bool,
     max_text: Option<usize>,
 ) -> Result<Value, String> {
-    let matches = select(projection, selector)?;
+    query_within(projection, selector, None, index, all, max_text)
+}
+
+/// [`query`], optionally restricted to descendants of the `scope_index`th match of `scope_css`.
+/// Each returned item keeps its global match index in `selector`, so subsequent actions
+/// addressing `(selector, item.index)` hit the exact same node.
+pub fn query_within(
+    projection: &Projection,
+    selector: &str,
+    within: Option<(&str, usize)>,
+    index: Option<usize>,
+    all: bool,
+    max_text: Option<usize>,
+) -> Result<Value, String> {
+    let all_matches = select(projection, selector)?;
+    let matches: Vec<(usize, usize)> = if let Some((scope_css, scope_index)) = within {
+        let scope_matches = select(projection, scope_css)?;
+        if let Some(&scope_node) = scope_matches.get(scope_index) {
+            let prefix = format!("{}/", projection.frame.nodes[scope_node].identity);
+            all_matches
+                .into_iter()
+                .enumerate()
+                .filter(|(_, node)| projection.frame.nodes[*node].identity.starts_with(&prefix))
+                .collect()
+        } else {
+            Vec::new()
+        }
+    } else {
+        all_matches.into_iter().enumerate().collect()
+    };
     let count = matches.len();
     if all {
         let items: Vec<_> = matches
             .iter()
-            .enumerate()
-            .map(|(position, node)| describe(projection, *node, position, count, max_text))
+            .map(|(global_index, node)| {
+                describe(projection, *node, *global_index, count, max_text)
+            })
             .collect();
         return Ok(json!({ "count": count, "renderer": "gpu", "items": items }));
     }
     let position = index.unwrap_or(0);
     Ok(match matches.get(position) {
-        Some(node) => describe(projection, *node, position, count, max_text),
+        Some((global_index, node)) => describe(projection, *node, *global_index, count, max_text),
         None => json!({
             "exists": false, "renderer": "gpu", "index": position, "count": count,
             "visible": false, "inViewport": false, "enabled": false, "editable": false,

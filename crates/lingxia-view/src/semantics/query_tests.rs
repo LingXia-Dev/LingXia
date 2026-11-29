@@ -1262,3 +1262,22 @@ fn aria_current_reads_as_an_attribute_and_matches_in_selectors() {
         .unwrap();
     assert_eq!(found["attributes"]["data-testid"], "home");
 }
+
+#[test]
+fn query_within_scopes_to_a_single_parent_and_keeps_global_indices() {
+    let i = interaction(
+        "h('view',{role:'list'},h('view',{role:'listitem'},h('button',{onClick(){}},'Edit'),h('button',{onClick(){}},'Delete')),h('view',{role:'listitem'},h('button',{onClick(){}},'Edit'),h('button',{onClick(){}},'Delete')))",
+    );
+    let second = i
+        .automation_query_within("button", Some(("[role=\"listitem\"]", 1)), None, true, None)
+        .unwrap();
+    assert_eq!(second["count"], 2);
+    assert_eq!(second["items"][0]["text"], "Edit");
+    assert_eq!(second["items"][0]["index"], 2);
+    assert_eq!(second["items"][1]["text"], "Delete");
+    assert_eq!(second["items"][1]["index"], 3);
+    let missing = i
+        .automation_query_within("button", Some(("[role=\"listitem\"]", 9)), None, true, None)
+        .unwrap();
+    assert_eq!(missing["count"], 0);
+}

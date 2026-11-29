@@ -43,6 +43,13 @@ pub enum GpuAction {
     },
 }
 
+/// A parent match restricting a query to its descendants.
+#[derive(Clone, Debug, PartialEq)]
+pub struct QueryScope {
+    pub css: String,
+    pub index: usize,
+}
+
 /// What a live GPU page offers automation; implemented by the GPU page binding.
 pub trait GpuPageAutomation: Send + Sync {
     /// The DOM query payload for `css`.
@@ -53,6 +60,22 @@ pub trait GpuPageAutomation: Send + Sync {
         all: bool,
         max_text: Option<usize>,
     ) -> GpuFuture<Value>;
+    /// [`Self::query`], optionally restricted to descendants of `within`.
+    fn query_within(
+        &self,
+        css: &str,
+        within: Option<&QueryScope>,
+        index: Option<usize>,
+        all: bool,
+        max_text: Option<usize>,
+    ) -> GpuFuture<Value> {
+        if within.is_none() {
+            return self.query(css, index, all, max_text);
+        }
+        Box::pin(async {
+            Err("E_UNSUPPORTED: this GPU page binding does not support scoped queries".to_owned())
+        })
+    }
     /// Resolve `css`/`index` and run the action through the page's input paths.
     fn act(&self, css: &str, index: Option<usize>, action: GpuAction) -> GpuFuture<()>;
     /// A PNG of the presented frame. A `<webview>` whose content has not drawn yet fails it

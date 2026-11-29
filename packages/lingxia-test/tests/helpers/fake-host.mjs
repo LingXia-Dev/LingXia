@@ -272,23 +272,35 @@ export function createWorld(options = {}) {
         pins.push(pin);
       },
     } : {}),
-    async query({ css, all, index = 0, page: pageName }) {
+    async query({ css, within, all, index = 0, page: pageName }) {
       // A GPU host built before descendant chains refuses them by name.
       if (options.scopedQueries === false && /\S\s+\S/.test(css.replace(/"[^"]*"/g, '""'))) {
         throw Object.assign(new Error(`E_SELECTOR_UNSUPPORTED: \`${css}\` on a GPU page; supported: tag names, [data-testid="…"], comma lists of these`), { code: "E_SELECTOR_UNSUPPORTED" });
       }
-      const found = queryAll(css, pageEntry("query", pageName));
+      const entry = pageEntry("query", pageName);
+      const found = queryAll(css, entry);
+      let pairs = found.map((element, i) => [element, i]);
+      if (within) {
+        const scope = queryAll(within.css, entry)[within.index];
+        const isDescendant = (el, ancestor) => {
+          for (let cur = el.parent; cur; cur = cur.parent) {
+            if (cur === ancestor) return true;
+          }
+          return false;
+        };
+        pairs = scope ? pairs.filter(([el]) => isDescendant(el, scope)) : [];
+      }
       if (all) {
         return {
-          count: found.length,
-          items: found.map((element, i) => serialize(element, i, found.length)),
+          count: pairs.length,
+          items: pairs.map(([element, globalIndex]) => serialize(element, globalIndex, pairs.length)),
         };
       }
-      const element = found[index];
-      if (!element) {
-        return { exists: false, index, count: found.length, visible: false, enabled: false, editable: false };
+      const pair = pairs[index];
+      if (!pair) {
+        return { exists: false, index, count: pairs.length, visible: false, enabled: false, editable: false };
       }
-      return serialize(element, index, found.length);
+      return serialize(pair[0], pair[1], pairs.length);
     },
     async click({ css, index, force, page: pageName }) {
       if (blocked) throw new Error("fixture should not reach the app after abort");

@@ -93,6 +93,7 @@ export interface PageLike {
   eval?(options: { script: string; timeoutMs?: number; page?: string }): Promise<unknown>;
   query(options: {
     css: string;
+    within?: { css: string; index: number };
     page?: string;
     all?: boolean;
     index?: number;
@@ -170,6 +171,8 @@ export interface LocatorRefine {
   last?: boolean;
   /** Built by `Locator.getByRole`: the selector is a descendant chain. */
   scoped?: boolean;
+  /** Narrowed parent locator resolved first and passed as `within: { css, index }`. */
+  scope?: PageLocator;
 }
 
 /** Marks a locator across module copies, so `expect(locator)` retries it. */
@@ -306,20 +309,21 @@ export class PageLocator implements Locator {
 
   getByRole(role: LocatorRole, options?: { name?: string | RegExp; selected?: boolean }): Locator {
     const refine = roleRefine(options);
-    const narrowed = this.refine.last ? "last()"
-      : this.options.index !== undefined ? `nth(${this.options.index})`
-      : this.refine.hasText !== undefined ? "filter({ hasText })"
-      : this.refine.name !== undefined ? "getByRole(..., { name })"
-      : this.refine.selected !== undefined ? "getByRole(..., { selected })"
-      : undefined;
-    if (narrowed) {
-      throw new TypeError(`getByRole() cannot scope to a locator narrowed with ${narrowed}: a scope is every match ` +
-        "of its selector. Scope with view.testId(), view.css() or view.getByRole() without a name, and narrow the inner locator instead");
-    }
     const frame = callerLocation();
+    const location = { source: frame.file, line: frame.line, column: frame.column };
+    const narrowed = this.refine.last
+      || this.options.index !== undefined
+      || this.refine.hasText !== undefined
+      || this.refine.name !== undefined
+      || this.refine.selected !== undefined
+      || this.refine.scope !== undefined;
+    if (narrowed) {
+      const { index: _index, ...target } = this.options;
+      return new PageLocator(this.page, this.guard, this.record, roleSelector(role),
+        location, target, this.room, { ...refine, scoped: true, scope: this });
+    }
     return new PageLocator(this.page, this.guard, this.record, descendantSelector(this.selector, roleSelector(role)),
-      { source: frame.file, line: frame.line, column: frame.column }, this.options, this.room,
-      { ...refine, scoped: true });
+      location, this.options, this.room, { ...refine, scoped: true });
   }
 
   filter(options: LocatorFilterOptions): Locator {
@@ -537,7 +541,43 @@ export class PageLocator implements Locator {
    * against what is left of it, so a query that never returns fails `verb`.
    */
   async resolve(deadline?: ActionDeadline, verb = "resolve", attributes: readonly string[] = []): Promise<LocatorResolve> {
-    const query = () => this.page.query({ page: this.options.page, css: this.selector, all: true })
+    let within: { css: string; index: number } | undefined;
+    if (this.refine.scope) {
+      const parent = await this.refine.scope.resolve(deadline, verb);
+      if (parent.kind === "nothing") {
+        return {
+          count: 0,
+          visibleCount: 0,
+          attached: false,
+          visible: false,
+          inViewport: false,
+          text: "",
+          value: null,
+          index: 0,
+          kind: "nothing",
+        };
+      }
+      if (parent.kind === "many") {
+        return {
+          count: parent.count,
+          visibleCount: parent.visibleCount,
+          attached: true,
+          visible: parent.visible,
+          inViewport: false,
+          text: parent.text,
+          value: null,
+          index: 0,
+          kind: "many",
+        };
+      }
+      within = { css: this.refine.scope.selector, index: parent.index };
+    }
+    const query = () => this.page.query({
+      page: this.options.page,
+      css: this.selector,
+      ...(within ? { within } : {}),
+      all: true,
+    })
       .catch((error: unknown) => { throw this.scopedRefusal(error); });
     const all = await this.guard(() =>
       deadline ? deadline.call("page.query", query, () => this.callContext(verb)) : query(),

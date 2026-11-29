@@ -1140,7 +1140,7 @@ test("getByRole narrows by selected state and refuses an option it does not know
 });
 test("Locator.getByRole finds a role inside every match of its scope", async () => {
   const world = createWorld();
-  const bar = world.add({ tag: "div", testId: "bar", role: "toolbar" });
+  const bar = world.add({ tag: "div", testId: "bar", role: "toolbar", text: "Save Share", ariaLabel: "Actions" });
   world.add({ tag: "button", text: "Save", parent: bar });
   const nested = world.add({ tag: "div", parent: bar });
   const share = world.add({ tag: "div", role: "button", text: "Share", parent: nested });
@@ -1156,10 +1156,13 @@ test("Locator.getByRole finds a role inside every match of its scope", async () 
     await t.app.view.css('[data-testid="bar"]').getByRole("button", { name: "Share" }).click({ timeout: 500 });
     assert.equal(share.clicked, 1);
     await expect(t.app.view.testId("bar").getByRole("heading")).toHaveCount(0);
-    assert.throws(() => t.app.view.testId("bar").first().getByRole("button"), /narrowed with nth\(0\).*view\.testId\(\)/s);
-    assert.throws(() => t.app.view.testId("bar").last().getByRole("button"), /narrowed with last\(\)/);
-    assert.throws(() => t.app.view.testId("bar").filter({ hasText: "x" }).getByRole("button"), /narrowed with filter\(\{ hasText \}\)/);
-    assert.throws(() => t.app.view.getByRole("toolbar", { name: "x" }).getByRole("button"), /narrowed with getByRole\(\.\.\., \{ name \}\)/);
+    // Phase 2: narrowed scopes (first/nth/last/filter/getByRole with name) resolve via `within: { css, index }`.
+    await expect(t.app.view.testId("bar").first().getByRole("button")).toHaveCount(2);
+    await expect(t.app.view.testId("bar").last().getByRole("button", { name: "Share" })).toHaveCount(1);
+    await t.app.view.getByRole("toolbar").filter({ hasText: "Share" }).getByRole("button", { name: "Share" }).click({ timeout: 500 });
+    assert.equal(share.clicked, 2);
+    await expect(t.app.view.getByRole("toolbar", { name: "Actions" }).getByRole("button")).toHaveCount(2);
+    await expect(t.app.view.testId("bar").filter({ hasText: "missing" }).getByRole("button")).toHaveCount(0);
     assert.throws(() => t.app.view.testId("bar").getByRole("banner"), /unknown role "banner"/);
   });
 

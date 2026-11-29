@@ -37,6 +37,18 @@ pub async fn feedback_query(
     all: bool,
     max_text: Option<usize>,
 ) -> Result<Value, String> {
+    feedback_query_within(app, css, None, index, all, max_text).await
+}
+
+/// [`feedback_query`], optionally restricted to descendants of `within`.
+pub async fn feedback_query_within(
+    app: &Arc<LxApp>,
+    css: &str,
+    within: Option<&gpu::QueryScope>,
+    index: Option<usize>,
+    all: bool,
+    max_text: Option<usize>,
+) -> Result<Value, String> {
     let Ok(layer) = feedback(app) else {
         return Ok(if all {
             serde_json::json!({ "count": 0, "renderer": "gpu", "items": [] })
@@ -47,7 +59,7 @@ pub async fn feedback_query(
             })
         });
     };
-    layer.query(css, index, all, max_text).await
+    layer.query_within(css, within, index, all, max_text).await
 }
 
 /// Default bound for [`wait_page_runtime_ready`].
@@ -577,10 +589,25 @@ pub async fn page_query(
     all: bool,
     max_text: Option<usize>,
 ) -> Result<Value, String> {
+    page_query_within(app, page_name, selector, None, index, all, max_text).await
+}
+
+/// [`page_query`], optionally restricted to descendants of `within`.
+pub async fn page_query_within(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    selector: &str,
+    within: Option<&gpu::QueryScope>,
+    index: Option<usize>,
+    all: bool,
+    max_text: Option<usize>,
+) -> Result<Value, String> {
     if let Some(page) = gpu::backend(app, page_name)? {
-        return page.query(selector, index, all, max_text).await;
+        return page
+            .query_within(selector, within, index, all, max_text)
+            .await;
     }
-    let script = build_query_script(selector, index, all, max_text)?;
+    let script = build_query_script_within(selector, within, index, all, max_text)?;
     page_eval(app, page_name, &script).await
 }
 
@@ -1197,8 +1224,26 @@ pub fn build_query_script(
     all: bool,
     max_text_chars: Option<usize>,
 ) -> Result<String, String> {
+    build_query_script_within(selector, None, index, all, max_text_chars)
+}
+
+pub fn build_query_script_within(
+    selector: &str,
+    within: Option<&gpu::QueryScope>,
+    index: Option<usize>,
+    all: bool,
+    max_text_chars: Option<usize>,
+) -> Result<String, String> {
     let selector_json =
         serde_json::to_string(selector).map_err(|err| format!("invalid selector: {err}"))?;
+    let within_json = match within {
+        Some(scope) => serde_json::to_string(&serde_json::json!({
+            "css": scope.css,
+            "index": scope.index,
+        }))
+        .map_err(|err| format!("invalid within scope: {err}"))?,
+        None => "null".to_owned(),
+    };
     let index_json =
         serde_json::to_string(&index).map_err(|err| format!("invalid index: {err}"))?;
     let max_text_json = serde_json::to_string(&max_text_chars)
@@ -1207,6 +1252,7 @@ pub fn build_query_script(
         r#"
 (() => {{
   const selector = {selector_json};
+  const within = {within_json};
   const requestedIndex = {index_json};
   const all = {all};
   const maxText = {max_text_json};
@@ -1220,11 +1266,22 @@ pub fn build_query_script(
   if (typeof selector !== "string" || selector.trim() === "") {{
     throw new Error("selector must not be empty");
   }}
-  let nodes;
+  let allNodes;
   try {{
-    nodes = Array.from(document.querySelectorAll(selector));
+    allNodes = Array.from(document.querySelectorAll(selector));
   }} catch (err) {{
     throw new Error("invalid selector: " + String(err && err.message ? err.message : err));
+  }}
+  let pairs = allNodes.map((el, i) => [el, i]);
+  if (within) {{
+    let scopeNodes;
+    try {{
+      scopeNodes = Array.from(document.querySelectorAll(within.css));
+    }} catch (err) {{
+      throw new Error("invalid scope selector: " + String(err && err.message ? err.message : err));
+    }}
+    const scope = scopeNodes[within.index];
+    pairs = scope ? pairs.filter(([el]) => el !== scope && scope.contains(el)) : [];
   }}
   const describe = (el, index, count) => {{
     const rect = el.getBoundingClientRect();
@@ -1298,13 +1355,13 @@ pub fn build_query_script(
       }}
     }};
   }};
-  const count = nodes.length;
+  const count = pairs.length;
   if (all) {{
-    return {{ count, items: nodes.map((el, index) => describe(el, index, count)) }};
+    return {{ count, items: pairs.map(([el, globalIndex]) => describe(el, globalIndex, count)) }};
   }}
   const index = typeof requestedIndex === "number" ? requestedIndex : 0;
-  const el = nodes[index];
-  if (!el) {{
+  const pair = pairs[index];
+  if (!pair) {{
     return {{
       exists: false,
       index,
@@ -1315,7 +1372,7 @@ pub fn build_query_script(
       editable: false
     }};
   }}
-  return describe(el, index, count);
+  return describe(pair[0], pair[1], count);
 }})()
 "#
     ))
