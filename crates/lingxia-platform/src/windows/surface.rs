@@ -1544,16 +1544,18 @@ pub(super) fn present_layout(
         queue.applying = true;
     }
 
-    struct ApplyingGuard;
+    struct ApplyingGuard(bool);
     impl Drop for ApplyingGuard {
         fn drop(&mut self) {
-            let mut queue = LAYOUT_PLAN_QUEUE
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            queue.applying = false;
+            if self.0 {
+                let mut queue = LAYOUT_PLAN_QUEUE
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                queue.applying = false;
+            }
         }
     }
-    let _guard = ApplyingGuard;
+    let mut guard = ApplyingGuard(true);
 
     let mut current = plan.clone();
     loop {
@@ -1562,7 +1564,14 @@ pub(super) fn present_layout(
             let mut queue = LAYOUT_PLAN_QUEUE
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            queue.pending.take()
+            match queue.pending.take() {
+                Some(next_plan) => Some(next_plan),
+                None => {
+                    queue.applying = false;
+                    guard.0 = false;
+                    None
+                }
+            }
         };
         match next {
             Some(next_plan) => current = next_plan,

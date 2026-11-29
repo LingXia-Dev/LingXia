@@ -52,9 +52,10 @@ pub(crate) struct WindowSurfaceController {
     /// Collapsing hides that lxapp's page without any WebView detaching, so
     /// the core owes it `onHide` now and `onShow` when the slot comes back.
     collapsed_lxapp_child: std::sync::Mutex<Option<String>>,
-    /// The last plan presented to the platform skin, with `sequence` zeroed,
-    /// so unchanged commits skip redundant `present_layout` calls.
-    last_presented_plan: std::sync::Mutex<Option<lingxia_surface::LayoutPresentationPlan>>,
+    /// The last plan presented to the platform skin `(sequence, plan_with_zero_seq)`,
+    /// so unchanged commits skip redundant `present_layout` calls without out-of-order clobber.
+    last_presented_plan:
+        std::sync::Mutex<Option<(u64, lingxia_surface::LayoutPresentationPlan)>>,
 }
 
 #[derive(Clone)]
@@ -343,29 +344,37 @@ impl WindowSurfaceController {
     /// lock is scoped to the `derive` call and dropped before `present_layout`,
     /// so the lock is never held across the outbound call.
     fn commit(&self) -> bool {
-        let plan = {
+        let (plan, needs_present) = {
             let mut manager = self.manager.lock().unwrap();
             let preview = manager.presentation_plan();
-            if self
+            let unchanged = self
                 .last_presented_plan
                 .lock()
                 .unwrap()
                 .as_ref()
-                .is_some_and(|last| *last == preview)
-            {
-                return true;
+                .is_some_and(|(_, last)| *last == preview);
+            if unchanged {
+                (preview, false)
+            } else {
+                (manager.commit_plan(), true)
             }
-            manager.commit_plan()
         };
-        match self.runtime.present_layout(&self.window_id, &plan) {
-            Ok(()) => {}
-            Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {}
-            Err(_) => return false,
-        }
-        {
+        if needs_present {
+            match self.runtime.present_layout(&self.window_id, &plan) {
+                Ok(()) => {}
+                Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {}
+                Err(_) => return false,
+            }
+            let seq = plan.sequence;
             let mut presented = plan.clone();
             presented.sequence = 0;
-            *self.last_presented_plan.lock().unwrap() = Some(presented);
+            let mut last = self.last_presented_plan.lock().unwrap();
+            if last
+                .as_ref()
+                .is_none_or(|(last_seq, _)| plan.supersedes(*last_seq))
+            {
+                *last = Some((seq, presented));
+            }
         }
         self.publish_collapsed_lxapp_visibility(&plan);
         if *self.active_main_publication_blocked.lock().unwrap() {
