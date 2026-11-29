@@ -27,8 +27,9 @@ pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
     // The lxapp language and the host region both feed the defaults.
     for event in [crate::DISPLAY_LANGUAGE_CHANGE_EVENT, crate::DEVICE_REGION_CHANGE_EVENT] {
         let app = Arc::downgrade(lxapp);
-        let own = ctx.clone();
-        let follow = rong::JSFunc::new(ctx, move || {
+        // The callback's own context, not a captured clone: a clone owns the context, and an
+        // engine may free this function only when it collects it, so the context would leak.
+        let follow = rong::JSFunc::new(ctx, move |own: JSContext| {
             if let Some(app) = app.upgrade() {
                 intl::set_settings(&own, settings(&app));
             }
