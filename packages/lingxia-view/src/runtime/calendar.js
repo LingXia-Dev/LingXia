@@ -1,50 +1,55 @@
-// Calendar arithmetic and names for the View's own date and time pickers. The runtime has no
-// Intl, so names come from these tables; other languages read English names with their own
-// week start and clock from `env`. The words (Cancel, Done, …) are `@view.*`.
+// Calendar arithmetic and locale-aware names for the View's own date and time pickers,
+// backed by `Intl.DateTimeFormat`. The UI words (Cancel, Done, …) are `@view.*`.
 import { word } from './words.js';
 
-const names = {
-  en: { months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
-    days: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], longDays: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-    title: (month, year) => `${month} ${year}`, full: (day, month, year, weekday) => `${weekday}, ${month} ${day}, ${year}`,
-    am: 'AM', pm: 'PM' },
-  zh: { months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
-    days: ['日', '一', '二', '三', '四', '五', '六'], longDays: ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'],
-    title: (month, year) => `${year}年${month}`, full: (day, month, year, weekday) => `${year}年${month}${day}日${weekday}`,
-    am: '上午', pm: '下午' },
-  ja: { months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
-    days: ['日', '月', '火', '水', '木', '金', '土'], longDays: ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'],
-    title: (month, year) => `${year}年${month}`, full: (day, month, year, weekday) => `${year}年${month}${day}日 ${weekday}`,
-    am: '午前', pm: '午後' },
-  ko: { months: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
-    days: ['일', '월', '화', '수', '목', '금', '토'], longDays: ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'],
-    title: (month, year) => `${year}년 ${month}`, full: (day, month, year, weekday) => `${year}년 ${month} ${day}일 ${weekday}`,
-    am: '오전', pm: '오후' },
-  de: { months: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
-    days: ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'], longDays: ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'],
-    title: (month, year) => `${month} ${year}`, full: (day, month, year, weekday) => `${weekday}, ${day}. ${month} ${year}`,
-    am: 'AM', pm: 'PM' },
-  fr: { months: ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'],
-    days: ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'], longDays: ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'],
-    title: (month, year) => `${month} ${year}`, full: (day, month, year, weekday) => `${weekday} ${day} ${month} ${year}`,
-    am: 'AM', pm: 'PM' },
-  es: { months: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'],
-    days: ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], longDays: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'],
-    title: (month, year) => `${month} de ${year}`, full: (day, month, year, weekday) => `${weekday}, ${day} de ${month} de ${year}`,
-    am: 'a. m.', pm: 'p. m.' },
-  pt: { months: ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
-    days: ['dom.', 'seg.', 'ter.', 'qua.', 'qui.', 'sex.', 'sáb.'], longDays: ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'],
-    title: (month, year) => `${month} de ${year}`, full: (day, month, year, weekday) => `${weekday}, ${day} de ${month} de ${year}`,
-    am: 'AM', pm: 'PM' },
-  ru: { months: ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'],
-    days: ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'], longDays: ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'],
-    title: (month, year) => `${month} ${year}`, full: (day, month, year, weekday) => `${weekday}, ${day} ${month} ${year}`,
-    am: 'AM', pm: 'PM' },
-  ar: { months: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
-    days: ['أحد', 'إثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'], longDays: ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'],
-    title: (month, year) => `${month} ${year}`, full: (day, month, year, weekday) => `${weekday}، ${day} ${month} ${year}`,
-    am: 'ص', pm: 'م' },
-};
+const localeCache = new Map();
+const dateFormatCache = new Map();
+
+function normalizeLocale(language) {
+  const tag = String(language ?? '').trim().replace(/_/g, '-');
+  if (!tag) return 'en-US';
+  try {
+    return Intl.getCanonicalLocales(tag)[0] || 'en-US';
+  } catch {
+    return 'en-US';
+  }
+}
+
+function localeTable(language) {
+  const locale = normalizeLocale(language);
+  let table = localeCache.get(locale);
+  if (table) return table;
+  const titleFmt = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const fullFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const shortDayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
+  const longDayFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
+  const periodFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true, timeZone: 'UTC' });
+  const months = Array.from({ length: 12 }, (_, m) =>
+    titleFmt.formatToParts(new Date(Date.UTC(2026, m, 15))).find(p => p.type === 'month')?.value ?? '');
+  // 2026-03-01 is a Sunday.
+  const days = Array.from({ length: 7 }, (_, d) => shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
+  const longDays = Array.from({ length: 7 }, (_, d) => longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
+  const period = hour => periodFmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find(p => p.type === 'dayPeriod')?.value;
+  const am = period(9) || 'AM';
+  const pm = period(21) || 'PM';
+  table = {
+    months,
+    days,
+    longDays,
+    am,
+    pm,
+    title: (month, year) => {
+      const idx = months.indexOf(month);
+      return idx >= 0 ? titleFmt.format(new Date(Date.UTC(year, idx, 15))) : `${month} ${year}`;
+    },
+    full: (day, month, year, weekdayName) => {
+      const idx = months.indexOf(month);
+      return idx >= 0 ? fullFmt.format(new Date(Date.UTC(year, idx, day))) : `${weekdayName}, ${month} ${day}, ${year}`;
+    },
+  };
+  localeCache.set(locale, table);
+  return table;
+}
 
 /** A time as the user's clock shows it: `21:30` (h23) or `9:30 PM` (h12), seconds when given. */
 export function clockText({ hour, minute, second }, words, hourCycle) {
@@ -74,45 +79,22 @@ export function fieldText(kind, value, { seconds, language, hourCycle }) {
   return { displayValue: shown ? clockText(shown, words, hourCycle) : value, sizeText };
 }
 
-// Short month names for the date formats that spell the month.
-const shortMonths = {
-  en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-  fr: ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'],
-  es: ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'],
-  pt: ['jan.', 'fev.', 'mar.', 'abr.', 'mai.', 'jun.', 'jul.', 'ago.', 'set.', 'out.', 'nov.', 'dez.'],
-  ru: ['янв.', 'февр.', 'мар.', 'апр.', 'мая', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.'],
-};
-// English puts the month first in these regions and the day first elsewhere.
-const monthFirst = new Set(['US', 'CA', 'PH']);
-
 /**
- * A date as a field shows it in a BCP 47 language: the medium date its platforms show
- * (`Nov 14, 2026`, `14 Nov 2026`, `2026年11月14日`, `14.11.2026`); English's for others.
+ * A date as a field shows it in a BCP 47 language via `Intl.DateTimeFormat` (`dateStyle: 'medium'`).
  */
 export function dateFormat(language) {
-  const parts = String(language ?? '').split(/[-_]/);
-  const lang = parts[0].toLowerCase();
-  const region = parts.slice(1).find(part => /^[A-Za-z]{2}$|^\d{3}$/.test(part))?.toUpperCase();
-  switch (lang) {
-    case 'zh': return ({ year, month, day }) => `${year}年${month}月${day}日`;
-    case 'ja': return ({ year, month, day }) => `${year}/${pad(month)}/${pad(day)}`;
-    case 'ko': return ({ year, month, day }) => `${year}. ${month}. ${day}.`;
-    case 'de': return ({ year, month, day }) => `${pad(day)}.${pad(month)}.${year}`;
-    case 'fr': return ({ year, month, day }) => `${day} ${shortMonths.fr[month - 1]} ${year}`;
-    case 'es': return ({ year, month, day }) => `${day} ${shortMonths.es[month - 1]} ${year}`;
-    case 'pt': return ({ year, month, day }) => `${day} de ${shortMonths.pt[month - 1]} de ${year}`;
-    case 'ru': return ({ year, month, day }) => `${day} ${shortMonths.ru[month - 1]} ${year} г.`;
-    case 'ar': return ({ year, month, day }) => `${day}\u200f/${month}\u200f/${year}`;
-    default:
-      return lang === 'en' && region !== undefined && !monthFirst.has(region)
-        ? ({ year, month, day }) => `${day} ${shortMonths.en[month - 1]} ${year}`
-        : ({ year, month, day }) => `${shortMonths.en[month - 1]} ${day}, ${year}`;
-  }
+  const locale = normalizeLocale(language);
+  let fn = dateFormatCache.get(locale);
+  if (fn) return fn;
+  const fmt = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+  fn = ({ year, month, day }) => fmt.format(new Date(Date.UTC(year, month - 1, day)));
+  dateFormatCache.set(locale, fn);
+  return fn;
 }
 
-/** Picker names and words for a BCP 47 language; names in English when it has no table. */
+/** Picker names and words for a BCP 47 language. */
 export function wordsFor(language) {
-  const table = names[String(language ?? '').split(/[-_]/)[0].toLowerCase()] ?? names.en;
+  const table = localeTable(language);
   const w = key => word(`@view.${key}`, language);
   return { ...table, cancel: w('cancel'), done: w('done'), previous: w('previousMonth'), next: w('nextMonth'),
     hour: w('hour'), minute: w('minute'), second: w('second'), period: w('period'), options: w('options') };

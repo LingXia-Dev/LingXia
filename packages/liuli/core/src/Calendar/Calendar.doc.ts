@@ -82,7 +82,6 @@ export const doc: ComponentDoc = {
   gaps: [
     { missing: 'A field that opens the calendar, for a span typed into a form.', needs: 'nothing from the View', today: 'The calendar sits in the page; put it in a Popover or a BottomSheet.' },
     { missing: 'Jumping to a month or year, and two months side by side.', needs: 'nothing from the View', today: 'One month, a month at a time.' },
-    { missing: 'Month and weekday names in a language Liuli does not translate.', needs: 'date formatting in the View\'s engine', today: 'English and Chinese; an lxapp adds a language by naming `@liuli.monthName` and `@liuli.weekdayName` in its catalogue.' },
   ],
   playground: { props: { value: '2026-11-19', label: 'Due date', today: '2026-11-15' } },
   related: ['DateInput', 'TimeInput', 'Popover'],

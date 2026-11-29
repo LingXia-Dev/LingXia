@@ -46,7 +46,6 @@ const languages = {
   "@liuli.increase": (a, f) => "Increase",
   "@liuli.itemOf": (a, f) => f.j([...f.i(a["page"]), " of ", ...f.i(a["count"])]),
   "@liuli.loadingNamed": (a, f) => f.j(["Loading ", ...f.i(a["name"])]),
-  "@liuli.monthName": (a, f) => f.j([f.s(a["month"], { "jan": () => f.j(["January"]), "feb": () => f.j(["February"]), "mar": () => f.j(["March"]), "apr": () => f.j(["April"]), "may": () => f.j(["May"]), "jun": () => f.j(["June"]), "jul": () => f.j(["July"]), "aug": () => f.j(["August"]), "sep": () => f.j(["September"]), "oct": () => f.j(["October"]), "nov": () => f.j(["November"]), "dec": () => f.j(["December"]), "other": () => f.j([]) })]),
   "@liuli.next": (a, f) => "Next",
   "@liuli.nextItem": (a, f) => "Next",
   "@liuli.nextPage": (a, f) => "Next page",
@@ -110,8 +109,6 @@ const languages = {
   "@liuli.video.seek": (a, f) => "Seek",
   "@liuli.video.settings": (a, f) => "Playback settings",
   "@liuli.video.unmute": (a, f) => "Unmute",
-  "@liuli.weekdayInitial": (a, f) => f.j([f.s(a["weekday"], { "sun": () => f.j(["S"]), "mon": () => f.j(["M"]), "tue": () => f.j(["T"]), "wed": () => f.j(["W"]), "thu": () => f.j(["T"]), "fri": () => f.j(["F"]), "sat": () => f.j(["S"]), "other": () => f.j([]) })]),
-  "@liuli.weekdayName": (a, f) => f.j([f.s(a["weekday"], { "sun": () => f.j(["Sunday"]), "mon": () => f.j(["Monday"]), "tue": () => f.j(["Tuesday"]), "wed": () => f.j(["Wednesday"]), "thu": () => f.j(["Thursday"]), "fri": () => f.j(["Friday"]), "sat": () => f.j(["Saturday"]), "other": () => f.j([]) })]),
 },
 "zh": {
   "@liuli.actionFailed": (a, f) => "操作未成功，请重试。",
@@ -157,7 +154,6 @@ const languages = {
   "@liuli.increase": (a, f) => "增加",
   "@liuli.itemOf": (a, f) => f.j(["第", ...f.i(a["page"]), "项，共", ...f.i(a["count"]), "项"]),
   "@liuli.loadingNamed": (a, f) => f.j(["正在加载", ...f.i(a["name"])]),
-  "@liuli.monthName": (a, f) => f.j([f.s(a["month"], { "jan": () => f.j(["1月"]), "feb": () => f.j(["2月"]), "mar": () => f.j(["3月"]), "apr": () => f.j(["4月"]), "may": () => f.j(["5月"]), "jun": () => f.j(["6月"]), "jul": () => f.j(["7月"]), "aug": () => f.j(["8月"]), "sep": () => f.j(["9月"]), "oct": () => f.j(["10月"]), "nov": () => f.j(["11月"]), "dec": () => f.j(["12月"]), "other": () => f.j([]) })]),
   "@liuli.next": (a, f) => "下一步",
   "@liuli.nextItem": (a, f) => "下一项",
   "@liuli.nextPage": (a, f) => "下一页",
@@ -221,8 +217,6 @@ const languages = {
   "@liuli.video.seek": (a, f) => "进度",
   "@liuli.video.settings": (a, f) => "播放设置",
   "@liuli.video.unmute": (a, f) => "取消静音",
-  "@liuli.weekdayInitial": (a, f) => f.j([f.s(a["weekday"], { "sun": () => f.j(["日"]), "mon": () => f.j(["一"]), "tue": () => f.j(["二"]), "wed": () => f.j(["三"]), "thu": () => f.j(["四"]), "fri": () => f.j(["五"]), "sat": () => f.j(["六"]), "other": () => f.j([]) })]),
-  "@liuli.weekdayName": (a, f) => f.j([f.s(a["weekday"], { "sun": () => f.j(["星期日"]), "mon": () => f.j(["星期一"]), "tue": () => f.j(["星期二"]), "wed": () => f.j(["星期三"]), "thu": () => f.j(["星期四"]), "fri": () => f.j(["星期五"]), "sat": () => f.j(["星期六"]), "other": () => f.j([]) })]),
 },
 };
 const pluralRules = [o => { if (o.i === 1 && o.v === 0) return 'one'; return 'other'; },

@@ -127,21 +127,9 @@
     "defaultMessage": "{step} of {count}",
     "description": "Where a tour is; `step` from 1."
   },
-  "@liuli.monthName": {
-    "defaultMessage": "{month, select, jan {January} feb {February} mar {March} apr {April} may {May} jun {June} jul {July} aug {August} sep {September} oct {October} nov {November} dec {December} other {}}",
-    "description": "A month's name, as a date or a calendar title shows it."
-  },
-  "@liuli.weekdayName": {
-    "defaultMessage": "{weekday, select, sun {Sunday} mon {Monday} tue {Tuesday} wed {Wednesday} thu {Thursday} fri {Friday} sat {Saturday} other {}}",
-    "description": "A weekday's name, read with a calendar day."
-  },
-  "@liuli.weekdayInitial": {
-    "defaultMessage": "{weekday, select, sun {S} mon {M} tue {T} wed {W} thu {T} fri {F} sat {S} other {}}",
-    "description": "A calendar column's weekday heading, one letter or character."
-  },
   "@liuli.calendar.title": {
     "defaultMessage": "{monthName} {year}",
-    "description": "A calendar's month title; `monthName` is @liuli.monthName."
+    "description": "A calendar's month title; `monthName` comes from Intl."
   },
   "@liuli.calendar.day": {
     "defaultMessage": "{today, select, yes {Today, } other {}}{weekdayName} {day} {monthName} {year}",

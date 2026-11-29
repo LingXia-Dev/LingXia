@@ -46,14 +46,13 @@ test('values parse strictly; bounds, steps and words follow the inputs', () => {
   assert.equal(wordsFor('sv-SE').done, 'Done');
 });
 
-test('a date field reads in the user\'s language and region, English where there is no table', () => {
+test('a date field reads in the user\'s language and region via Intl', () => {
   const on = { year: 2026, month: 3, day: 5 };
-  const cases = {
-    'en-US': 'Mar 5, 2026', en: 'Mar 5, 2026', 'en-GB': '5 Mar 2026', 'en-AU': '5 Mar 2026',
-    'zh-Hans-CN': '2026年3月5日', ja: '2026/03/05', ko: '2026. 3. 5.', de: '05.03.2026',
-    fr: '5 mars 2026', es: '5 mar 2026', 'pt-BR': '5 de mar. de 2026', ru: '5 мар. 2026 г.',
-    ar: '5‏/3‏/2026', it: 'Mar 5, 2026', '': 'Mar 5, 2026',
-  };
-  for (const [language, want] of Object.entries(cases)) assert.equal(dateFormat(language)(on), want, language);
+  const sample = new Date(Date.UTC(on.year, on.month - 1, on.day));
+  for (const language of ['en-US', 'en', 'en-GB', 'en-AU', 'zh-Hans-CN', 'ja', 'ko', 'de', 'fr', 'es', 'pt-BR', 'ru', 'ar', 'it']) {
+    const want = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' }).format(sample);
+    assert.equal(dateFormat(language)(on), want, language);
+  }
+  assert.equal(dateFormat('')(on), new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(sample));
   assert.deepEqual(fieldText('date', 'not a date', { language: 'en' }).displayValue, 'not a date', 'a value that is no date shows as given');
 });

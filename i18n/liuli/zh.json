@@ -95,15 +95,6 @@
   "@liuli.stepOf": {
     "defaultMessage": "第{step}步，共{count}步"
   },
-  "@liuli.monthName": {
-    "defaultMessage": "{month, select, jan {1月} feb {2月} mar {3月} apr {4月} may {5月} jun {6月} jul {7月} aug {8月} sep {9月} oct {10月} nov {11月} dec {12月} other {}}"
-  },
-  "@liuli.weekdayName": {
-    "defaultMessage": "{weekday, select, sun {星期日} mon {星期一} tue {星期二} wed {星期三} thu {星期四} fri {星期五} sat {星期六} other {}}"
-  },
-  "@liuli.weekdayInitial": {
-    "defaultMessage": "{weekday, select, sun {日} mon {一} tue {二} wed {三} thu {四} fri {五} sat {六} other {}}"
-  },
   "@liuli.calendar.title": {
     "defaultMessage": "{year}年{monthName}"
   },
