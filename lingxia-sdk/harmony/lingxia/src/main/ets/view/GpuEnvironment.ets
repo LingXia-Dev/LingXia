@@ -28,6 +28,8 @@ export class GpuFacts {
   time_zone: string = 'UTC';
   first_weekday: number = 1;
   hinge: HingeRect | null = null;
+  /** Bottom tab bar shape `[x, y, width, height, radius]` in device pixels, or null. */
+  tab_bar: number[] | null = null;
 }
 
 /** A page rect on screen, device pixels. */
@@ -72,6 +74,9 @@ export function sampleFacts(context: common.UIAbilityContext, win: window.Window
   const indicator = win.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR);
   facts.system_insets = larger(larger(overlap(system, rect), overlap(cutout, rect)), overlap(indicator, rect));
   facts.chrome_insets = chrome;
+  facts.tab_bar = chrome[2] > 0
+    ? [0, Math.max(0, facts.height - chrome[2]), facts.width, chrome[2], 0]
+    : null;
   // The avoid area leaves out the row an input method draws above its keys; the keyboard
   // panel's own rect does not, so the page clears whichever reaches higher.
   const avoided = overlap(win.getWindowAvoidArea(window.AvoidAreaType.TYPE_KEYBOARD), rect)[2];

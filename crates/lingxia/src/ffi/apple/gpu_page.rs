@@ -543,7 +543,17 @@ fn gpu_page_measured(
             ),
         time_zone: (!time_zone.is_empty()).then(|| time_zone.to_owned()),
         hinge: current_simulated_hinge(token),
-        tab_bar: None,
+        tab_bar: (chrome_bottom > 0.0).then(|| {
+            lingxia_view_apple::lingxia_view::platform::ChromeShape {
+                rect: [
+                    0.0,
+                    (height as f32 - chrome_bottom).max(0.0),
+                    width as f32,
+                    chrome_bottom,
+                ],
+                radius: 0.0,
+            }
+        }),
     };
     live::record_measured_facts(token, chrome_top, facts.clone());
     with_page(token, |page| page.measured(facts));
