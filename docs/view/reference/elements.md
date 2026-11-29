@@ -124,7 +124,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `popoverTarget` | `string` |  | The id of a popover a press opens or closes. |
-| `interestFor` | `string` |  | The id of a `popover="hint"` shown while the pointer rests on it or it has focus. |
+| `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it or it has focus. |
 | `aria-current` | `"page" \| "step" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `true` otherwise; `false` or absent for the rest. |
 | `keepOpen` | `boolean` |  | On a menu item: run `onClick` and leave the menu open. |
 | `keepsFocus` | `boolean` |  | A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. |
@@ -396,7 +396,7 @@ Inside `<text>`, a run: children text and `<span>` runs; links do not nest. Else
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 | `popoverTarget` | `string` |  | The id of a popover a press opens or closes. |
-| `interestFor` | `string` |  | The id of a `popover="hint"` shown while the pointer rests on it or it has focus. |
+| `interestFor` | `string` |  | The id of a `<popover mode="hint">` shown while the pointer rests on it or it has focus. |
 | `aria-current` | `"page" \| "step" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `true` otherwise; `false` or absent for the rest. |
 
 ## `<select>`
