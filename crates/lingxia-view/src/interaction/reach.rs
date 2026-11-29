@@ -40,6 +40,7 @@ impl ReachTracker {
         let mut edges = Vec::new();
         let mut more = false;
         let mut alive = Vec::new();
+        let mut alive_told = Vec::new();
         for node in &frame.nodes {
             let Some(scroll) = &node.scroll else { continue };
             alive.push(scroll.id.clone());
@@ -51,6 +52,7 @@ impl ReachTracker {
             if let Some(handle) = scroll.on_scroll_edge.filter(|handle| *handle != 0)
                 && visible(node)
             {
+                alive_told.push(scroll.id.clone());
                 let told = self.told.entry(scroll.id.clone()).or_default();
                 for (edge, name) in ["start", "end"].into_iter().enumerate() {
                     if told[edge] == Some(at[edge]) {
@@ -91,7 +93,7 @@ impl ReachTracker {
             }
         }
         self.entered.retain(|id, _| alive.contains(id));
-        self.told.retain(|id, _| alive.contains(id));
+        self.told.retain(|id, _| alive_told.contains(id));
         Reached {
             handles,
             edges,

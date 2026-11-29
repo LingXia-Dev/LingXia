@@ -33,6 +33,7 @@ export function useBodyEdges() {
   const under = !reported ? undefined : !start && !end ? 'both' : !start ? 'start' : !end ? 'end' : undefined;
   return {
     onScrollEdge: ({ edge, at }: ScrollEdgeEvent) => edges.set({ ...edges.value, reported: true, [edge]: at }),
+    reset: () => edges.set({ reported: false, start: true, end: false }),
     className: under && lines[under],
   };
 }

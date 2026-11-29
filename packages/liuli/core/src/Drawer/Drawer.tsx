@@ -68,7 +68,10 @@ export function Drawer({
   }
   const bodyEdges = useBodyEdges();
   const descriptionId = `${useId()}-description`;
-  const close = () => onOpenChange(false);
+  const close = () => {
+    bodyEdges.reset();
+    onOpenChange(false);
+  };
   return (
     <dialog
       open={isOpen}

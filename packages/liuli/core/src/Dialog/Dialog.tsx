@@ -83,7 +83,10 @@ export function Dialog({
 }: DialogProps) {
   const bodyEdges = useBodyEdges();
   const descriptionId = `${useId()}-description`;
-  const close = () => onOpenChange(false);
+  const close = () => {
+    bodyEdges.reset();
+    onOpenChange(false);
+  };
   const dismissOn = ownDismissOn ?? (isAlert ? 'closeRequest' : 'any');
   if (!hasCloseButton && dismissOn !== 'any' && actions === undefined) {
     warnOnce(`Dialog "${label}" has no way out: no close button, no tap outside, no actions. Set hasCloseButton, or dismissOn="any", or give it an action that closes it.`);

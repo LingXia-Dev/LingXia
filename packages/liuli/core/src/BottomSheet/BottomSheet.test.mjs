@@ -144,7 +144,7 @@ test('Comments: a hairline at the top while content is under the header, at the 
   assert.deepEqual([at(true, true), at(true, false), at(false, true), at(false, false)], [[], ['bottom'], ['top'], ['top', 'bottom']]);
 });
 
-test('Comments: a sheet opened again starts its lines afresh, not where the last opening left them', { skip: 'waits for the View to report scroll edges after it resets an offset itself, as on mount' }, async () => {
+test('Comments: a sheet opened again starts its lines afresh, not where the last opening left them', async () => {
   const screen = await renderExample('BottomSheet/BottomSheet', 'Comments');
   const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.onScrollEdge !== undefined)[0];
   const edge = (name, at) => screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: name, at }));
