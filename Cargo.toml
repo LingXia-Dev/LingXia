@@ -305,3 +305,20 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.block2]
 opt-level = 2
+# Screenshot PNG encoding on the debug Runner: unoptimized deflate takes ~1.8s per 3x frame.
+[profile.dev.package.png]
+opt-level = 2
+[profile.dev.package.flate2]
+opt-level = 2
+[profile.dev.package.fdeflate]
+opt-level = 2
+[profile.dev.package.miniz_oxide]
+opt-level = 2
+[profile.dev.package.image]
+opt-level = 2
+[profile.dev.package.crc32fast]
+opt-level = 2
+[profile.dev.package.simd-adler32]
+opt-level = 2
+[profile.dev.package.adler2]
+opt-level = 2
