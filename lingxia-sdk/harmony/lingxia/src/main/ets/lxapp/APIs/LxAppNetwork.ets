@@ -111,6 +111,7 @@ export class LxAppNetwork {
         networkType: 'none',
         ipv4: [],
         ipv6: [],
+        wifi: null,
       };
       liblingxia.onCallback(callbackId, true, JSON.stringify(fallback));
     });

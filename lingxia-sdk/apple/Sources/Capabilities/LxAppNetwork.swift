@@ -176,12 +176,15 @@ final class LxAppNetwork {
         let ipv4 = connected ? addresses.ipv4 : [String]()
         let ipv6 = connected ? addresses.ipv6 : [String]()
         let wifi = resolveWifiInfo(status: status)
+        let wifiPayload: Any = wifi.map { ipv4 -> Any in
+            ["ipv4": ipv4.map { $0 as Any } ?? NSNull()]
+        } ?? NSNull()
         let payload: [String: Any] = [
             "isConnected": connected,
             "networkType": connected ? status.networkType : "none",
             "ipv4": ipv4,
             "ipv6": ipv6,
-            "wifi": wifi.map { ["ipv4": $0 ?? NSNull()] } ?? NSNull()
+            "wifi": wifiPayload
         ]
         let json = jsonString(payload)
             ?? "{\"isConnected\":false,\"networkType\":\"none\",\"ipv4\":[],\"ipv6\":[],\"wifi\":null}"
