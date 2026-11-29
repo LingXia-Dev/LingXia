@@ -10,6 +10,7 @@ export function setLx(value) {
   // A persisted store reaches lx.storage through the global, as in the Logic runtime.
   globalThis.lx = value;
 }
+export { format } from "./format.js";
 export { packageText } from "./package-text.js";
 
 export function setPluginMock(alias, handlers) {

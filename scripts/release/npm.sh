@@ -151,6 +151,7 @@ const dirOf = {
   bridge: "packages/lingxia-bridge",
   polyfills: "packages/lingxia-polyfills",
   types: "packages/lingxia-types",
+  view: "packages/lingxia-view",
   logic: "packages/lingxia-logic",
   test: "packages/lingxia-test",
   elements: "packages/lingxia-elements",
