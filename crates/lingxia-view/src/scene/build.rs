@@ -1181,11 +1181,21 @@ impl Renderer {
                         },
                     ]
                 };
-                let neutral = palette.role(if enabled {
-                    Role::LineStrong
-                } else {
-                    Role::Line
-                });
+                // A disabled ring keeps the outline's shape at reduced strength, as the accent does:
+                // the faint hairline colour reads as a missing control, not an unavailable one.
+                let neutral = {
+                    let [r, g, b, a] = palette.role(Role::LineStrong);
+                    [
+                        r,
+                        g,
+                        b,
+                        if enabled {
+                            a
+                        } else {
+                            (f32::from(a) * 0.6) as u8
+                        },
+                    ]
+                };
                 let cy = y
                     + layout.padding.top
                     + (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0)

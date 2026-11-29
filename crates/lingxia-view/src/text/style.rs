@@ -319,6 +319,14 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
                     ink
                 } else if link {
                     "accent".into()
+                } else if matches!(
+                    record.tag,
+                    tag::CHECKBOX | tag::SWITCH | tag::RADIO | tag::RADIO_OPTION
+                ) && record.number(field::ENABLED) == Some(0.0)
+                {
+                    // A disabled choice takes the disabled ink as a whole, label with indicator;
+                    // a disabled group's options inherit it.
+                    "text-faint".into()
                 } else {
                     parent
                         .as_ref()
