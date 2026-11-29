@@ -643,7 +643,9 @@ pub(crate) fn node_style(
     let in_row = record.parent.is_some_and(|p| lays_out_in_row(&records[p]));
     let inline = matches!(display, Some("inline-flex" | "inline-block"));
     let scroll = scrolls(record);
+    let scroll_y = scrolls_along(record, 1);
     let in_scroll = record.parent.is_some_and(|p| scrolls(&records[p]));
+    let in_scroll_y = record.parent.is_some_and(|p| scrolls_along(&records[p], 1));
     let asked = record.number(field::ALIGN_SAFE).unwrap_or(0.0) as u64;
     let safe_for = |bit: u64, scrolling: bool| scrolling || asked & bit != 0;
     // A replaced element keeps its own size unless it asks to stretch across its line
@@ -800,10 +802,11 @@ pub(crate) fn node_style(
             None => auto(),
         },
         // In a row an item shrinks as in CSS, down to its automatic minimum size. A column stands
-        // for block flow, where stacked boxes never shrink: only scrolls and growing boxes do.
+        // for block flow, where stacked boxes never shrink: only vertical scrolls (outside another
+        // vertical scroll) and growing boxes do.
         flex_shrink: record.number(field::SHRINK).unwrap_or(
             if in_row
-                || ((scrolls(record) || record.number(field::GROW).unwrap_or(0.0) > 0.0)
+                || (((scroll_y && !in_scroll_y) || record.number(field::GROW).unwrap_or(0.0) > 0.0)
                     && dimension::<Dimension>(record, field::HEIGHT).is_none())
             {
                 1.0
@@ -899,7 +902,9 @@ pub(crate) fn node_style(
                     ) || (record.tag == tag::SEARCH && !sized_control)
                     {
                         length(44.0)
-                    } else if scrolls(record) || record.number(field::GROW).unwrap_or(0.0) > 0.0 {
+                    } else if (scroll_y && !in_scroll_y)
+                        || record.number(field::GROW).unwrap_or(0.0) > 0.0
+                    {
                         length(0.0)
                     } else if let Some(height) = replaced_size(record, field::HEIGHT) {
                         height
