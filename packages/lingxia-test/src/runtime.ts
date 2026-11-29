@@ -1591,8 +1591,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           message: `${reason} The remaining tests are not run.${recover}` });
       } else if (stuck.spec && failure === undefined) {
         // Only tracked pending lx/automation work was abandoned and the app recovered cleanly:
-        // revoke this test's grant, record the failure naming the pending call, and continue the run.
-        await revokeSpecAuthority(host, grant, `${summary}; continuing with next test`);
+        // revoke only this test's grant (not the whole run's authority) and continue the run.
+        revokeGrant(grant, `${summary}; continuing with next test`);
         forceRelaunchNext = false;
         await host.emit({ type: "diagnostic", phase: "recovery",
           message: `${summary}. Relaunched the app under test on its home page; the run continues.` });
