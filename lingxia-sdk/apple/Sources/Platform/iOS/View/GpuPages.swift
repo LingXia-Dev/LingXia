@@ -610,7 +610,7 @@ final class GpuPageView: UIView {
         let appId = gpuPageInfo(token).app_id.toString()
         let dark = LxAppAppearanceRegistry.resolvedDark(appId: appId)
             ?? (traitCollection.userInterfaceStyle == .dark)
-        let insets = safeAreaInsets
+        let insets: UIEdgeInsets = fullscreen ? .zero : safeAreaInsets
         gpuPageMeasured(
             token,
             UInt32((bounds.width * scale).rounded()),
