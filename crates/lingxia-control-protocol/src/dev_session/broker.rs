@@ -359,6 +359,47 @@ fn lingxia_home() -> Option<std::path::PathBuf> {
         .map(std::path::PathBuf::from)
 }
 
+/// The effective disposable state home (`LINGXIA_STATE_HOME` -> `LINGXIA_HOME` -> `~/.lingxia`).
+pub fn state_home_display() -> Option<String> {
+    if let Some(dir) = lingxia_home() {
+        return Some(dir.display().to_string());
+    }
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(|home| {
+            std::path::PathBuf::from(home)
+                .join(".lingxia")
+                .display()
+                .to_string()
+        })
+}
+
+/// Human-readable broker endpoint (Unix socket path or Windows named pipe).
+pub fn broker_endpoint_display() -> Option<String> {
+    #[cfg(unix)]
+    {
+        let dir = match lingxia_home() {
+            Some(home) => home,
+            None => std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".lingxia"))?,
+        };
+        Some(
+            dir.join(socket_file(instance().as_deref()))
+                .display()
+                .to_string(),
+        )
+    }
+    #[cfg(windows)]
+    {
+        current_user_sid()
+            .ok()
+            .map(|sid| format!(r"\\.\pipe\{}", windows_broker_name(&sid)))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
 #[cfg(unix)]
 fn socket_path() -> std::io::Result<PathBuf> {
     let dir = match lingxia_home() {

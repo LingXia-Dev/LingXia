@@ -112,9 +112,17 @@ fn resolve(value: &str, project_root: &Path) -> Result<PathBuf> {
         .join(format!("{value}.{STATE_EXT}")))
 }
 
-/// `~/.lingxia/test-state`: outside every project, so a snapshot (which
+/// `$LINGXIA_STATE_HOME/test-state` (falling back to `$LINGXIA_HOME/test-state`,
+/// then `~/.lingxia/test-state`): outside every project, so a snapshot (which
 /// can hold sign-in tokens) is never committed by accident.
 fn state_home() -> Result<PathBuf> {
+    for var in ["LINGXIA_STATE_HOME", "LINGXIA_HOME"] {
+        if let Some(value) = std::env::var_os(var)
+            && !value.is_empty()
+        {
+            return Ok(PathBuf::from(value).join("test-state"));
+        }
+    }
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))
         .ok_or_else(|| anyhow!("cannot locate the home directory for saved test state"))?;

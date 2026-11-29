@@ -444,7 +444,9 @@ fn require_home() -> Result<PathBuf> {
 /// is ignored there to keep them hermetic.
 fn lingxia_state_root(home: &Path) -> PathBuf {
     #[cfg(not(test))]
-    if let Some(root) = crate::state_root::lingxia_home_override() {
+    if let Some(root) = crate::state_root::lingxia_state_home_override()
+        .or_else(crate::state_root::lingxia_home_override)
+    {
         return root;
     }
     home.join(".lingxia")

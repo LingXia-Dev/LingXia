@@ -20,6 +20,8 @@ pub fn execute(json_output: bool) -> Result<()> {
 }
 
 fn to_json(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) -> Value {
+    let state_home = lingxia_control_protocol::dev_session::broker::state_home_display();
+    let broker = lingxia_control_protocol::dev_session::broker::broker_endpoint_display();
     Value::Array(
         sessions
             .iter()
@@ -38,6 +40,8 @@ fn to_json(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) 
                     "ws_url": s.ws_url,
                     "log_file": s.log_file,
                     "output": s.output,
+                    "state_home": state_home,
+                    "broker": broker,
                     "cli_build": s.build,
                     "cli_current": cli_current(s),
                     "host_build": probe.runtime_build,
@@ -115,6 +119,12 @@ fn render(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) -
                 info.executable
             ));
         }
+    }
+    if let Some(state_home) = lingxia_control_protocol::dev_session::broker::state_home_display() {
+        out.push_str(&format!("\nstate home: {state_home}\n"));
+    }
+    if let Some(broker) = lingxia_control_protocol::dev_session::broker::broker_endpoint_display() {
+        out.push_str(&format!("broker:     {broker}\n"));
     }
     out.push_str(
         "\nSelect one with --session NAME|TARGET|TARGET@<dir>|#; name a session with \
