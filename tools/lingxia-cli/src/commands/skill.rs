@@ -80,19 +80,6 @@ pub fn sync_home_skill(create_if_missing: bool) -> Result<Sync> {
     sync_for_home(&home_dir()?, create_if_missing, false)
 }
 
-/// The reconcile every command runs. Only a release build takes part: a dev
-/// build carries its checkout's skill, which is not what the user installed.
-pub fn sync_home_skill_automatically() -> Result<Sync> {
-    auto_sync_for_home(&home_dir()?, !env!("LINGXIA_RELEASE_BUILD").is_empty())
-}
-
-fn auto_sync_for_home(home: &Path, release: bool) -> Result<Sync> {
-    if !release {
-        return Ok(Sync::Skipped);
-    }
-    sync_for_home(home, false, false)
-}
-
 pub(crate) fn skills_root(home: &Path) -> PathBuf {
     home.join(".agents").join("skills")
 }
@@ -1074,26 +1061,6 @@ mod tests {
             fs::read_to_string(dest.join("SKILL.md")).unwrap(),
             "claimed"
         );
-    }
-
-    #[test]
-    fn only_a_release_build_syncs_on_its_own() {
-        let home = TempDir::new().unwrap();
-        let dest = skill_dir(home.path());
-        sync(&dest, true).unwrap();
-        claim(&dest, "0.0.1");
-        assert!(matches!(
-            auto_sync_for_home(home.path(), false).unwrap(),
-            Sync::Skipped
-        ));
-        assert_eq!(
-            fs::read_to_string(dest.join("SKILL.md")).unwrap(),
-            "claimed"
-        );
-        assert!(matches!(
-            auto_sync_for_home(home.path(), true).unwrap(),
-            Sync::Rewritten { .. }
-        ));
     }
 
     #[test]
