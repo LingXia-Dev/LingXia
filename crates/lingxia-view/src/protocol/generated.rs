@@ -645,7 +645,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("tabIndex", "tab-index"),
     ("stateStyles", "state-styles"),
     ("endInset", "number"),
-    ("pointerEvents", "option"),
+    ("pointerEvents", "pointer-events"),
     ("inert", "boolean"),
     ("anchorTry", "string"),
 ];

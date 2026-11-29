@@ -357,7 +357,7 @@
     {"id": 278, "key": "tabIndex", "wire": "tabIndex", "kind": "tab-index"},
     {"id": 279, "key": "stateStyles", "wire": "stateStyles", "kind": "state-styles"},
     {"id": 280, "key": "endInset", "wire": "endInset", "kind": "number", "tags": ["select"]},
-    {"id": 281, "key": "pointerEvents", "wire": "pointerEvents", "kind": "option", "options": "pointer-events"},
+    {"id": 281, "key": "pointerEvents", "wire": "pointerEvents", "kind": "pointer-events"},
     {"id": 282, "key": "inert", "wire": "inert", "kind": "boolean"},
     {"id": 283, "key": "anchorTry", "wire": "anchorTry", "kind": "string"}
   ],
