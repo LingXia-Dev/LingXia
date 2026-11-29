@@ -241,10 +241,9 @@ export function Sizes() {
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| filled range against the surface | `surface` on `accent-solid` over `surface` | 3:1 | 5.62:1 | 3.50:1 |
+| filled range against the surface | `surface` on `accent-solid` | 3:1 | 5.62:1 | 3.50:1 |
 | thumb rim against the track | `accent` on `line` | 3:1 | 4.29:1 | 4.45:1 |
-| thumb against the range | `knob` on `accent-solid` over `surface` | 3:1 | 5.62:1 | 4.80:1 |
-| thumb against the range, straight on the page | `knob` on `accent-solid` over `canvas` | 3:1 | 5.62:1 | 4.80:1 |
+| thumb against the range | `knob` on `accent-solid` | 3:1 | 5.62:1 | 4.80:1 |
 | keyboard focus ring | `focus` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.

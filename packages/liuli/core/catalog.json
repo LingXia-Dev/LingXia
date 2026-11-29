@@ -18958,7 +18958,6 @@
               "surface",
               "accent-solid"
             ],
-            "over": "surface",
             "minimum": "3:1"
           },
           {
@@ -18975,16 +18974,6 @@
               "knob",
               "accent-solid"
             ],
-            "over": "surface",
-            "minimum": "3:1"
-          },
-          {
-            "what": "thumb against the range, straight on the page",
-            "pair": [
-              "knob",
-              "accent-solid"
-            ],
-            "over": "canvas",
             "minimum": "3:1"
           },
           {

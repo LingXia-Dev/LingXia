@@ -30,10 +30,9 @@ export const doc: ComponentDoc = {
     ],
     target: { sm: 32, md: 40 },
     contrast: [
-      { what: 'filled range against the surface', pair: ['surface', 'accent-solid'], over: 'surface', minimum: '3:1' },
+      { what: 'filled range against the surface', pair: ['surface', 'accent-solid'], minimum: '3:1' },
       { what: 'thumb rim against the track', pair: ['accent', 'line'], minimum: '3:1' },
-      { what: 'thumb against the range', pair: ['knob', 'accent-solid'], over: 'surface', minimum: '3:1' },
-      { what: 'thumb against the range, straight on the page', pair: ['knob', 'accent-solid'], over: 'canvas', minimum: '3:1' },
+      { what: 'thumb against the range', pair: ['knob', 'accent-solid'], minimum: '3:1' },
       { what: 'keyboard focus ring', pair: ['focus', 'surface'], minimum: '3:1' },
     ],
     notes: [
