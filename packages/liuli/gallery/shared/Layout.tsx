@@ -20,8 +20,6 @@ export function GalleryPage({ children, isFilled = false }: { children: Child; i
           </view>
         </scroll>
       )}
-      {/* Test probe: specs read the bottom inset from its height (inset + 1); no handlers, so taps pass through. */}
-      <view aria-hidden data-testid="safe-area-bottom" className="absolute start-0 bottom-0 w-px" style={{ height: env.insets.bottom + 1 }} />
       {/* Test probe: which form the page has taken, so a capture can refuse the wrong one. */}
       <view aria-hidden data-testid={env.sizeClass === 'regular' ? 'form-regular' : 'form-compact'} className="absolute start-0 top-0 size-px" />
       {/* Test probe: the appearance the page is drawn in, so a capture waits until a pinned one has taken. */}
