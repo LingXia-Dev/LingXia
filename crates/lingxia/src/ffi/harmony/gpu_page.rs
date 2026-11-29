@@ -664,6 +664,16 @@ pub fn gpu_page_window_visible(token: i64, visible: bool) {
     });
 }
 
+/// The wall clock was set or the time zone changed: every page reading the time hears it.
+#[napi]
+pub fn gpu_pages_time_changed() {
+    PAGES.with(|pages| {
+        for page in pages.borrow().values() {
+            page.with_host(|host| host.time_changed());
+        }
+    });
+}
+
 #[napi]
 pub fn gpu_page_window_focus(token: i64, focused: bool) {
     with_page(token, |page| {

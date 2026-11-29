@@ -2,10 +2,12 @@ import { HostOverlays } from '../lxapp/HostOverlays';
 import { componentSnapshot, NodeContent } from '@kit.ArkUI';
 import { image } from '@kit.ImageKit';
 import { util } from '@kit.ArkTS';
-import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
+import { BusinessError, commonEventManager, pasteboard } from '@kit.BasicServicesKit';
 import { LxLog } from '../app/LxLog';
 import { GpuFrameTextMenu } from './generated/GpuFrame';
-import { gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPageWebViewPicture } from 'liblingxia.so';
+import {
+  gpuPageFocusByKey, gpuPageReveal, gpuPageScreenshotReply, gpuPagesTimeChanged, gpuPageWebViewPicture
+} from 'liblingxia.so';
 import { webview } from '@kit.ArkWeb';
 import { WebViewManager } from '../lxapp/WebViewBridge';
 import { GpuRect } from './GpuEnvironment';
@@ -210,6 +212,9 @@ export class GpuPages {
       GpuPages.copy(payload);
       return true;
     }
+    if (kind === 'create' || kind === 'overlayOpen') {
+      GpuPages.watchClock();
+    }
     if (kind === 'create') {
       const page = new GpuPageModel(token, JSON.parse(payload) as GpuPageIdentity);
       GpuPages.pages.set(token, page);
@@ -351,6 +356,31 @@ export class GpuPages {
     }
     GpuPages.changed.forEach((listener: GpuPageListener) => listener(page));
     return true;
+  }
+
+  private static clockSubscriber: commonEventManager.CommonEventSubscriber | null = null;
+
+  /** A page reading the time hears a clock set or a zone change at once, not at its next tick. */
+  private static watchClock(): void {
+    if (GpuPages.clockSubscriber !== null) {
+      return;
+    }
+    try {
+      const subscriber = commonEventManager.createSubscriberSync({
+        events: [commonEventManager.Support.COMMON_EVENT_TIME_CHANGED,
+          commonEventManager.Support.COMMON_EVENT_TIMEZONE_CHANGED],
+      });
+      GpuPages.clockSubscriber = subscriber;
+      commonEventManager.subscribe(subscriber, (error: BusinessError) => {
+        if (error && error.code !== 0) {
+          LxLog.w(TAG, `clock events: ${error.message}`);
+          return;
+        }
+        gpuPagesTimeChanged();
+      });
+    } catch (error) {
+      LxLog.w(TAG, `clock events: ${error}`);
+    }
   }
 
   private static dropRecovery(page: GpuPageModel): void {
