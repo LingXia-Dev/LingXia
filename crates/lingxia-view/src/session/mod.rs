@@ -406,6 +406,7 @@ impl ViewSession {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
             crate::engine::console::install(&context, console.clone())?;
+            crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
             video::install(&context, video_scope, video_orientation)?;
             crate::engine::init_context(&context);
