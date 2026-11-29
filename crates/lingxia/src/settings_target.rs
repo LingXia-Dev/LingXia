@@ -264,13 +264,7 @@ fn validate_with_inventory(
                     format!("control page '{app_id}/{page}'"),
                     &routes,
                     &route_policy,
-                    |audience| {
-                        matches!(
-                            audience,
-                            lxapp::host::RouteAudience::ControlAppOnly
-                                | lxapp::host::RouteAudience::ControlAppOrSurface
-                        )
-                    },
+                    |audience| audience.admits_control_app(),
                 )?;
             }
             SettingsDestination::BrowserControlPage { route, query: _ } => {
@@ -291,13 +285,7 @@ fn validate_with_inventory(
                     format!("browser page '{route}'"),
                     routes,
                     &route_policy,
-                    |audience| {
-                        matches!(
-                            audience,
-                            lxapp::host::RouteAudience::ControlSurfaceOnly
-                                | lxapp::host::RouteAudience::ControlAppOrSurface
-                        )
-                    },
+                    |audience| audience.admits_control_surface_app(BROWSER_APP_ID),
                 )?;
             }
             SettingsDestination::NativeAction { action_id } => {

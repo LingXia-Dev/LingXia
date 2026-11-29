@@ -205,10 +205,14 @@ impl LogicRoute {
             | Self::TerminalPreviewShow
             | Self::TerminalPreviewClear
             | Self::TerminalPreviewClose
-            | Self::TerminalFontsList => RouteAudience::ControlSurfaceOnly,
+            | Self::TerminalFontsList => {
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            }
             Self::TerminalConptyStatus
             | Self::TerminalConptyInstall
-            | Self::TerminalConptySetEnabled => RouteAudience::ControlSurfaceOnly,
+            | Self::TerminalConptySetEnabled => {
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            }
         }
     }
 
@@ -351,7 +355,9 @@ fn authorize_caller(
 pub(crate) fn denial_error(denied: LogicAuthorizationDenied) -> rong::RongJSError {
     let route = denied.route();
     let audience = match route.audience() {
-        RouteAudience::ControlSurfaceOnly => "the host-bundled control surface",
+        RouteAudience::ControlSurfaceOnly | RouteAudience::ControlSurfaceApp(_) => {
+            "the host-bundled control surface"
+        }
         _ => "the Control app",
     };
     js_error_from_business_code_with_detail(
@@ -620,7 +626,7 @@ mod tests {
             let audience = inventory[route.name()].policy().audience();
             assert_eq!(audience, route.audience(), "{}", route.name());
             let expected = if route.name().starts_with("lx.host.terminal.") {
-                RouteAudience::ControlSurfaceOnly
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
             } else if is_shared_preference_route(*route) {
                 RouteAudience::ControlAppOrSurface
             } else if is_attention_route(*route) {
@@ -729,9 +735,17 @@ mod tests {
         let standard = app_caller("same.app", 41, AppSessionClass::StandardApp);
         let control = app_caller("same.app", 42, AppSessionClass::ControlApp);
         let surface = app_caller("same.app", 43, AppSessionClass::ControlSurface);
+        let terminal_surface = app_caller(
+            "app.lingxia.terminal-settings",
+            44,
+            AppSessionClass::ControlSurface,
+        );
 
         for route in LogicRoute::ALL {
-            let surface_route = route.audience() == RouteAudience::ControlSurfaceOnly;
+            let terminal_surface_route = matches!(
+                route.audience(),
+                RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            );
             let shared = route.audience() == RouteAudience::ControlAppOrSurface;
             let attention = is_attention_route(*route);
             assert_eq!(
@@ -742,13 +756,19 @@ mod tests {
             );
             assert_eq!(
                 authorize_caller(&control, *route).is_ok(),
-                !surface_route,
+                !terminal_surface_route,
                 "{}",
                 route.name()
             );
             assert_eq!(
                 authorize_caller(&surface, *route).is_ok(),
-                surface_route || shared || attention,
+                shared || attention,
+                "{}",
+                route.name()
+            );
+            assert_eq!(
+                authorize_caller(&terminal_surface, *route).is_ok(),
+                terminal_surface_route || shared || attention,
                 "{}",
                 route.name()
             );

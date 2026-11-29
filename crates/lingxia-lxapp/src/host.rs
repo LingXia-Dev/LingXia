@@ -167,8 +167,35 @@ pub enum RouteAudience {
     /// Any host-bundled `ControlSurface` session (Terminal Settings, the browser
     /// system pages). Disjoint from `ControlAppOnly`.
     ControlSurfaceOnly,
+    /// One specific host-bundled `ControlSurface` session identified by its app ID
+    /// (for example `"app.lingxia.browser"` or `"app.lingxia.terminal-settings"`).
+    ControlSurfaceApp(&'static str),
     /// The `ControlApp` session and every `ControlSurface` session.
     ControlAppOrSurface,
+    /// The `ControlApp` session and one specific `ControlSurface` app ID.
+    ControlAppOrSurfaceApp(&'static str),
+}
+
+impl RouteAudience {
+    /// Whether this audience admits the `ControlApp` session.
+    pub fn admits_control_app(self) -> bool {
+        matches!(
+            self,
+            Self::AppSessionOnly
+                | Self::ControlAppOnly
+                | Self::ControlAppOrSurface
+                | Self::ControlAppOrSurfaceApp(_)
+        )
+    }
+
+    /// Whether this audience admits a `ControlSurface` session with `app_id`.
+    pub fn admits_control_surface_app(self, app_id: &str) -> bool {
+        match self {
+            Self::AppSessionOnly | Self::ControlSurfaceOnly | Self::ControlAppOrSurface => true,
+            Self::ControlSurfaceApp(owner) | Self::ControlAppOrSurfaceApp(owner) => owner == app_id,
+            Self::ControlAppOnly => false,
+        }
+    }
 }
 
 /// A privileged native resource that may be assigned to one lxapp session.
@@ -765,14 +792,22 @@ impl HostInvocationContext {
 /// The sole route-audience decision point.
 pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
     let class = caller.session_class();
+    let app_id = caller.app_scope().identity().app_id();
     match audience {
         RouteAudience::AppSessionOnly => true,
         RouteAudience::ControlAppOnly => class == AppSessionClass::ControlApp,
         RouteAudience::ControlSurfaceOnly => class == AppSessionClass::ControlSurface,
+        RouteAudience::ControlSurfaceApp(owner) => {
+            class == AppSessionClass::ControlSurface && app_id == owner
+        }
         RouteAudience::ControlAppOrSurface => matches!(
             class,
             AppSessionClass::ControlApp | AppSessionClass::ControlSurface
         ),
+        RouteAudience::ControlAppOrSurfaceApp(owner) => {
+            class == AppSessionClass::ControlApp
+                || (class == AppSessionClass::ControlSurface && app_id == owner)
+        }
     }
 }
 

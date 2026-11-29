@@ -785,7 +785,7 @@ mod tests {
                 authorization::logic_route_inventory()[route.name()]
                     .policy()
                     .audience(),
-                lxapp::host::RouteAudience::ControlSurfaceOnly
+                lxapp::host::RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
             );
         }
     }
