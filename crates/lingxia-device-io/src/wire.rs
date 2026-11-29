@@ -32,6 +32,14 @@ pub struct Point {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AxHitTest {
+    pub x: i32,
+    pub y: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WaitWindow {
     pub query: WindowQuery,
     pub visible: Option<bool>,

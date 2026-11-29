@@ -263,12 +263,27 @@ pub fn tree(window_id: &str, depth: Option<u32>, max_nodes: Option<usize>) -> Re
     Ok(root)
 }
 
-pub fn hit_test(x: i32, y: i32) -> Result<AxNode> {
+pub fn hit_test(x: i32, y: i32, window_id: Option<&str>) -> Result<AxNode> {
     let id = format!("ax:@{x},{y}");
-    let hop = has_own_windows() && unsafe { libc::pthread_main_np() } == 0;
+    let target_pid = match window_id {
+        Some(wid) => {
+            let record = window_record(parse_window_id(wid)?)
+                .ok_or_else(|| Error::NotFound(format!("window {wid} not found")))?;
+            Some(record.pid as i32)
+        }
+        None => None,
+    };
+    let hop = match window_id {
+        Some(wid) => hops_to_main(wid)?,
+        None => has_own_windows() && unsafe { libc::pthread_main_np() } == 0,
+    };
     let (node, left) = on_main_if(hop, || {
         require_trusted()?;
-        let el = AxEl::system_wide()?.element_at(x as f32, y as f32)?;
+        let scope = match target_pid {
+            Some(pid) => AxEl::for_app(pid)?,
+            None => AxEl::system_wide()?,
+        };
+        let el = scope.element_at(x as f32, y as f32)?;
         if hop && !el.answers_within(MAIN_THREAD_PATIENCE_SECS) {
             return Ok((None, Some(SendEl(el))));
         }

@@ -212,14 +212,57 @@ fn collect_flat(
     }
 }
 
-/// The deepest accessible element at a screen point (global physical pixels).
-/// `ElementFromPoint` is screen-global; the returned node's id is a positional
-/// marker, not a tree path, so it is for inspection rather than path actions.
-pub fn hit_test(x: i32, y: i32) -> Result<AxNode> {
+/// Deepest accessible element at a screen point (global physical pixels).
+/// When `window_id` is given, scopes the hit test to that window's UIA subtree
+/// so another app's window covering the point cannot hijack the answer.
+pub fn hit_test(x: i32, y: i32, window_id: Option<&str>) -> Result<AxNode> {
     let uia = automation()?;
-    let el = unsafe { uia.ElementFromPoint(POINT { x, y }) }
-        .map_err(|e| Error::NotFound(format!("no accessible element at {x},{y}: {e}")))?;
-    Ok(node_data(&el, format!("ax:@{x},{y}")))
+    let id = format!("ax:@{x},{y}");
+    let Some(wid) = window_id else {
+        let el = unsafe { uia.ElementFromPoint(POINT { x, y }) }
+            .map_err(|e| Error::NotFound(format!("no accessible element at {x},{y}: {e}")))?;
+        return Ok(node_data(&el, id));
+    };
+    let root = root(&uia, wid)?;
+    let root_pid = unsafe { root.CurrentProcessId() }.ok();
+    if let Ok(el) = unsafe { uia.ElementFromPoint(POINT { x, y }) }
+        && root_pid.is_some()
+        && unsafe { el.CurrentProcessId() }.ok() == root_pid
+    {
+        return Ok(node_data(&el, id));
+    }
+    // Window is covered by another app: walk its UIA subtree by bounding rect.
+    let walker = unsafe { uia.ControlViewWalker() }
+        .map_err(|e| Error::Failed(format!("no tree walker: {e}")))?;
+    let contains = |el: &IUIAutomationElement| -> bool {
+        unsafe { el.CurrentBoundingRectangle() }
+            .map(|r| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
+            .unwrap_or(false)
+    };
+    if !contains(&root) {
+        return Err(Error::NotFound(format!(
+            "point {x},{y} is outside window {wid}"
+        )));
+    }
+    let mut best = root;
+    let mut steps = 0usize;
+    while steps < DEFAULT_MAX_NODES {
+        steps += 1;
+        let mut child = unsafe { walker.GetFirstChildElement(&best) }.ok();
+        let mut next = None;
+        while let Some(c) = child {
+            if contains(&c) {
+                next = Some(c);
+                break;
+            }
+            child = unsafe { walker.GetNextSiblingElement(&c) }.ok();
+        }
+        match next {
+            Some(c) => best = c,
+            None => break,
+        }
+    }
+    Ok(node_data(&best, id))
 }
 
 pub fn tree(window_id: &str, depth: Option<u32>, max_nodes: Option<usize>) -> Result<AxNode> {

@@ -2889,7 +2889,7 @@ export interface DesktopAx {
   collapse(options: DesktopAxSel): Promise<DesktopAck>;
   scrollIntoView(options: DesktopAxSel): Promise<DesktopAck>;
   /** The accessible element at a screen point. */
-  hitTest(options: DesktopAtOptions): Promise<DesktopAxNode>;
+  hitTest(options: DesktopAtOptions & { window?: string }): Promise<DesktopAxNode>;
 }
 
 export interface DesktopWaitWindowOptions {

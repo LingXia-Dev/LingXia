@@ -846,10 +846,27 @@ fn run_ax(backend: &Backend, action: AxAction) -> i32 {
         AxAction::SetValue { sel, value } => {
             ax_act(sel, move |w, q| backend.ax_set_value(w, q, &value))
         }
-        AxAction::HitTest { at, json, .. } => {
-            // Read-only: no gate. Window scope is advisory (ElementFromPoint is
-            // screen-global).
-            let result = parse_pair(&at).and_then(|(x, y)| backend.ax_hit_test(x, y));
+        AxAction::HitTest {
+            at,
+            window,
+            window_match,
+            json,
+        } => {
+            let resolved = match (window, window_match) {
+                (Some(_), Some(_)) => Err(device_io::Error::Usage(
+                    "pass either --window or --window-match, not both".into(),
+                )),
+                (Some(w), None) => Ok(Some(w)),
+                (None, Some(m)) => backend
+                    .window_status(&device_io::WindowTarget::Match(
+                        device_io::WindowQuery::parse(&m),
+                    ))
+                    .map(|w| Some(w.id)),
+                (None, None) => Ok(None),
+            };
+            let result = resolved.and_then(|wid| {
+                parse_pair(&at).and_then(|(x, y)| backend.ax_hit_test(x, y, wid.as_deref()))
+            });
             finish(json, result, |n| print_ax_tree(n, 0))
         }
     }

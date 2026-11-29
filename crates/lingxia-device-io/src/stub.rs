@@ -200,7 +200,7 @@ pub fn ax_tree(_window_id: &str, _depth: Option<u32>, _max: Option<usize>) -> Re
     unsupported()
 }
 #[cfg(feature = "ax")]
-pub fn ax_hit_test(_x: i32, _y: i32) -> Result<AxNode> {
+pub fn ax_hit_test(_x: i32, _y: i32, _window_id: Option<&str>) -> Result<AxNode> {
     unsupported()
 }
 #[cfg(feature = "ax")]

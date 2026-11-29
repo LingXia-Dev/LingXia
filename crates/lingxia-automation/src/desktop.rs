@@ -199,6 +199,13 @@ struct AtOpt {
 }
 
 #[derive(FromJSObject)]
+struct HitTestOpt {
+    at: Vec<f64>,
+    /// Optional window id to scope the hit test to that window's accessibility tree.
+    window: Option<String>,
+}
+
+#[derive(FromJSObject)]
 struct SnapshotOpt {
     /// Window id from `windows()`.
     window: String,
@@ -989,12 +996,13 @@ impl JSDesktopAx {
         to_js(&ctx, &ack)
     }
 
-    /// The accessible element at a screen point (read-only).
+    /// The accessible element at a screen point (read-only), optionally scoped to a window.
     #[js_method(rename = "hitTest")]
-    async fn hit_test(&self, ctx: JSContext, options: AtOpt) -> JSResult<JSValue> {
+    async fn hit_test(&self, ctx: JSContext, options: HitTestOpt) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
         let (x, y) = point(&options.at, "at")?;
-        let node = blocking(move || device_io::ax::hit_test(x, y)).await?;
+        let window = options.window;
+        let node = blocking(move || device_io::ax::hit_test(x, y, window.as_deref())).await?;
         to_js(&ctx, &node)
     }
 }
