@@ -177,6 +177,16 @@ fn ensure_register_hook() {
                 .name("lingxia-test-view-env-inherit".into())
                 .spawn(move || {
                     let _ = futures::executor::block_on(page.environment(Some(pin)));
+                    // The run may have ended while the pin was applying; its reclaim found the
+                    // lease but cleared before this landed, so undo it here.
+                    let still_pinned = run_env_pin()
+                        .lock()
+                        .unwrap_or_else(|err| err.into_inner())
+                        .as_ref()
+                        .is_some_and(|p| p.run_id == active.run_id && p.attempt == active.attempt);
+                    if !still_pinned {
+                        let _ = futures::executor::block_on(page.environment(None));
+                    }
                 });
         }));
     });
