@@ -499,7 +499,7 @@ fn render(
     let glyph_cache = &mut *draw.glyph_cache;
     let count = display.commands.len();
     draw.renderer
-        .with_resources(draw.device, size[0], size[1], |resources| {
+        .with_resources(draw.device, draw.queue, size[0], size[1], |resources| {
             let mut glyphs = super::text::Glyphs {
                 prep: glyph_cache,
                 atlas: Some(resources),
@@ -564,7 +564,7 @@ fn render(
         width: size[0],
         height: size[1],
     };
-    let depth = vello_gpu::Renderer::create_depth_texture_view(draw.device, &size);
+    let depth = super::pass::depth_texture_view(draw.device, &size);
     draw.renderer.draw(
         draw.device,
         draw.queue,

@@ -206,7 +206,7 @@ impl Compositor {
             (
                 size.width,
                 size.height,
-                vello_gpu::Renderer::create_depth_texture_view(device, size),
+                crate::renderer::gpu::pass::depth_texture_view(device, size),
             )
         };
         let view = entry.2.clone();
@@ -311,19 +311,25 @@ impl Compositor {
             device,
             queue,
             |span, origin, scene, bindings| {
-                renderer.with_resources(device, scene.width(), scene.height(), |resources| {
-                    display.sparse_span(
-                        &mut crate::renderer::gpu::text::Glyphs {
-                            prep: &mut glyph_cache,
-                            atlas: Some(resources),
-                        },
-                        scene,
-                        &image_ids,
-                        &mut glyph_images,
-                        span,
-                        origin,
-                    )
-                })??;
+                renderer.with_resources(
+                    device,
+                    queue,
+                    scene.width(),
+                    scene.height(),
+                    |resources| {
+                        display.sparse_span(
+                            &mut crate::renderer::gpu::text::Glyphs {
+                                prep: &mut glyph_cache,
+                                atlas: Some(resources),
+                            },
+                            scene,
+                            &image_ids,
+                            &mut glyph_images,
+                            span,
+                            origin,
+                        )
+                    },
+                )??;
                 *bindings = images.bind_retained(
                     device,
                     queue,
@@ -581,7 +587,7 @@ fn image_paint(
     scene.set_paint(vello_gpu::Image {
         image: vello_gpu::ImageSource::external_texture(
             id,
-            vello_gpu::RectU16::new(0, 0, size.width, size.height),
+            vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, size.width, size.height)),
             true,
         ),
         sampler,

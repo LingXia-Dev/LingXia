@@ -26,27 +26,49 @@ const ATLAS: vello_common::multi_atlas::AtlasConfig = vello_common::multi_atlas:
     allocation_strategy: vello_common::multi_atlas::AllocationStrategy::FirstFit,
 };
 
+/// Depth attachment view matching `vello_gpu`'s render passes (`Depth24Plus`).
+pub(crate) fn depth_texture_view(
+    device: &wgpu::Device,
+    size: &vello_gpu::RenderSize,
+) -> wgpu::TextureView {
+    device
+        .create_texture(&wgpu::TextureDescriptor {
+            label: Some("Vello GPU Depth Texture"),
+            size: wgpu::Extent3d {
+                width: u32::from(size.width.max(1)),
+                height: u32::from(size.height.max(1)),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Depth24Plus,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor::default())
+}
+
 fn created<'a>(
     state: &'a mut State,
     device: &wgpu::Device,
+    queue: &wgpu::Queue,
     width: u16,
     height: u16,
 ) -> &'a mut (vello_gpu::Renderer, vello_gpu::Resources) {
     state.get_or_insert_with(|| {
         vello_gpu::Renderer::new_with(
             device,
+            queue,
             &vello_gpu::RenderTargetConfig {
                 format: wgpu::TextureFormat::Rgba8Unorm,
                 width,
                 height,
             },
-            vello_gpu::RenderSettings {
-                memory_settings: vello_gpu::MemorySettings {
-                    image_atlas_config: ATLAS,
-                    ..Default::default()
-                },
+            vello_gpu::RenderSettings::default().with_memory_settings(vello_gpu::MemorySettings {
+                glyph_atlas_config: ATLAS,
                 ..Default::default()
-            },
+            }),
         )
     })
 }
@@ -63,6 +85,7 @@ impl SceneRenderer {
     pub(crate) fn with_resources<R>(
         &self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         width: u16,
         height: u16,
         record: impl FnOnce(&mut vello_gpu::Resources) -> R,
@@ -71,16 +94,18 @@ impl SceneRenderer {
             .state
             .lock()
             .map_err(|_| "UI_SURFACE: poisoned scene renderer")?;
-        Ok(record(&mut created(&mut state, device, width, height).1))
+        Ok(record(
+            &mut created(&mut state, device, queue, width, height).1,
+        ))
     }
 
     /// Builds the renderer and its pipelines ahead of the first scene.
-    pub(crate) fn warm(&self, device: &wgpu::Device) -> Result<(), String> {
+    pub(crate) fn warm(&self, device: &wgpu::Device, queue: &wgpu::Queue) -> Result<(), String> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| "UI_SURFACE: poisoned scene renderer")?;
-        created(&mut state, device, 256, 256);
+        created(&mut state, device, queue, 256, 256);
         Ok(())
     }
 
@@ -103,25 +128,31 @@ impl SceneRenderer {
             .state
             .lock()
             .map_err(|_| "UI_SURFACE: poisoned scene renderer")?;
-        let (renderer, resources) =
-            created(&mut state, device, target.size.width, target.size.height);
+        let (renderer, resources) = created(
+            &mut state,
+            device,
+            queue,
+            target.size.width,
+            target.size.height,
+        );
         self.renders.fetch_add(1, Ordering::Relaxed);
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("LingXia sparse pass"),
         });
         let span = crate::renderer::gpu::timing::begin(&mut encoder);
+        let mut options = vello_gpu::RenderOptions::default();
+        options.target_init = target.init;
         renderer
             .render(
                 scene,
                 resources,
-                device,
-                queue,
                 &mut encoder,
-                &target.size,
-                target.view,
-                target.depth,
+                vello_gpu::RenderTarget {
+                    view: target.view,
+                    depth_view: target.depth,
+                },
                 bindings,
-                target.init,
+                options,
             )
             .map_err(|error| error.to_string())?;
         crate::renderer::gpu::timing::end(&mut encoder, span);

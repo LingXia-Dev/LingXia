@@ -145,7 +145,7 @@ fn gpu_texture_capture_blurs_and_continues_existing_target() {
         wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
     );
     let target_view = target.create_view(&Default::default());
-    let depth = vello_gpu::Renderer::create_depth_texture_view(device, &size);
+    let depth = crate::renderer::gpu::pass::depth_texture_view(device, &size);
     let mut renderer = SceneRenderer::default();
     let mut outer = Scene::new(SIZE, SIZE);
     outer.set_paint(css::BLUE);
@@ -199,7 +199,7 @@ fn gpu_texture_capture_blurs_and_continues_existing_target() {
     glass.set_paint(vello_gpu::Image {
         image: vello_gpu::ImageSource::external_texture(
             TextureId(1),
-            vello_gpu::RectU16::new(0, 0, SIZE, SIZE),
+            vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, SIZE, SIZE)),
             true,
         ),
         sampler: Default::default(),
@@ -241,7 +241,7 @@ fn gpu_texture_capture_blurs_and_continues_existing_target() {
     composite.set_paint(vello_gpu::Image {
         image: vello_gpu::ImageSource::external_texture(
             TextureId(2),
-            vello_gpu::RectU16::new(0, 0, SIZE, SIZE),
+            vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, SIZE, SIZE)),
             true,
         ),
         sampler: Default::default(),
@@ -462,7 +462,7 @@ fn gpu_saturation_matches_cpu_and_keeps_batched_parameters_independent() {
         width: SIZE,
         height: SIZE,
     };
-    let depth = vello_gpu::Renderer::create_depth_texture_view(device, &size);
+    let depth = crate::renderer::gpu::pass::depth_texture_view(device, &size);
     let mut renderer = crate::renderer::gpu::pass::SceneRenderer::default();
     renderer
         .draw(

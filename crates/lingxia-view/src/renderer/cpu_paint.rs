@@ -233,7 +233,6 @@ impl DisplayList {
                                 &shape.rect,
                                 shape.radius,
                                 shape.sigma,
-                                false,
                             );
                         }
                         context.pop_layer();

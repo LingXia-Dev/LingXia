@@ -174,8 +174,9 @@ impl Context {
             return Ok(false);
         };
         let device = devices.devices[device_id].device.clone();
+        let queue = devices.devices[device_id].queue.clone();
         drop(devices);
-        let warmed = self.renderer(device_id)?.warm(&device);
+        let warmed = self.renderer(device_id)?.warm(&device, &queue);
         // Compiling passed; the first surface arms the sentinel again for its draws.
         crate::renderer::sentinel::released(&record);
         warmed.map(|()| true)
@@ -314,6 +315,7 @@ impl PrepareJob {
         let underlay = self.keep_base && rests;
         let scene_cache_hit = self.renderer.with_resources(
             &self.device,
+            &self.queue,
             width as u16,
             height as u16,
             |resources| {
@@ -344,6 +346,7 @@ impl PrepareJob {
             let (scenes, prep) = (&mut self.scenes, &mut self.glyph_cache);
             self.renderer.with_resources(
                 &self.device,
+                &self.queue,
                 width as u16,
                 height as u16,
                 |resources| {
@@ -1543,7 +1546,7 @@ impl Presenter {
         } else {
             (
                 Some(device::target_view(&device, width, height)),
-                Some(vello_gpu::Renderer::create_depth_texture_view(
+                Some(crate::renderer::gpu::pass::depth_texture_view(
                     &device,
                     &vello_gpu::RenderSize {
                         width: width as u16,
@@ -1704,7 +1707,7 @@ fn adapter_record(info: &wgpu::AdapterInfo) -> String {
 
 /// The renderer's depth buffer for `surface`'s size.
 fn depth_view(surface: &RenderSurface<'_>, device: &wgpu::Device) -> wgpu::TextureView {
-    vello_gpu::Renderer::create_depth_texture_view(
+    crate::renderer::gpu::pass::depth_texture_view(
         device,
         &vello_gpu::RenderSize {
             width: surface.config.width as u16,

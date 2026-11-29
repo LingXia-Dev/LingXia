@@ -119,7 +119,12 @@ impl DisplayList {
         context.set_paint(vello_gpu::Image {
             image: vello_gpu::ImageSource::external_texture(
                 crate::renderer::gpu::scene::UNDERLAY,
-                vello_gpu::RectU16::new(0, 0, self.width, self.height),
+                vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(
+                    0,
+                    0,
+                    self.width,
+                    self.height,
+                )),
                 // The base starts with the opaque page background.
                 false,
             ),
@@ -315,7 +320,6 @@ impl DisplayList {
                                 &shape.rect,
                                 shape.radius,
                                 shape.sigma,
-                                false,
                             );
                         }
                         context.pop_clip();
@@ -499,7 +503,9 @@ impl DisplayList {
                         context.set_paint(vello_gpu::Image {
                             image: vello_gpu::ImageSource::external_texture(
                                 crate::renderer::gpu::video::texture_id(player),
-                                vello_gpu::RectU16::new(0, 0, size[0], size[1]),
+                                vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(
+                                    0, 0, size[0], size[1],
+                                )),
                                 false,
                             ),
                             sampler: Default::default(),

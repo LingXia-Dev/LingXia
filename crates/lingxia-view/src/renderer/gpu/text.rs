@@ -12,7 +12,12 @@ pub(crate) struct GlyphSink<'a> {
 pub(crate) fn source(pixels: &Arc<Pixmap>) -> ImageSource {
     ImageSource::external_texture(
         vello_gpu::TextureId(Arc::as_ptr(pixels) as usize as u64),
-        vello_gpu::RectU16::new(0, 0, pixels.width(), pixels.height()),
+        vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(
+            0,
+            0,
+            pixels.width(),
+            pixels.height(),
+        )),
         true,
     )
 }
@@ -176,7 +181,10 @@ mod tests {
                 *id,
                 vello_gpu::TextureId(Arc::as_ptr(&pixels) as usize as u64)
             );
-            assert_eq!(*source_region, vello_gpu::RectU16::new(0, 0, 17, 19));
+            assert_eq!(
+                *source_region,
+                vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, 17, 19))
+            );
         }
         assert_eq!(images.len(), 1);
         assert!(Arc::ptr_eq(images.values().next().unwrap(), &pixels));

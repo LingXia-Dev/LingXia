@@ -937,7 +937,7 @@ mod tests {
             width: 96,
             height: 96,
         };
-        let depth = vello_gpu::Renderer::create_depth_texture_view(device, &size);
+        let depth = pass::depth_texture_view(device, &size);
         let mut draw = |scenes: Vec<&vello_gpu::Scene>,
                         images: Vec<Arc<vello_gpu::Pixmap>>,
                         underlay: Option<&wgpu::TextureView>|
@@ -1062,7 +1062,7 @@ mod tests {
             width: W as _,
             height: H as _,
         };
-        let depth = vello_gpu::Renderer::create_depth_texture_view(device, &size);
+        let depth = pass::depth_texture_view(device, &size);
         for (which, atlas) in [(0, false), (0, true), (1, false), (1, true)] {
             let display = &pages[which].1;
             let mut renderer = pass::SceneRenderer::default();
@@ -1070,7 +1070,7 @@ mod tests {
             let mut entry = Entry::new();
             if atlas {
                 renderer
-                    .with_resources(device, W as u16, H as u16, |resources| {
+                    .with_resources(device, queue, W as u16, H as u16, |resources| {
                         entry.build(
                             display,
                             &mut crate::renderer::gpu::text::Glyphs {
@@ -1321,7 +1321,7 @@ mod tests {
             width: 96,
             height: 96,
         };
-        let depth = vello_gpu::Renderer::create_depth_texture_view(device, &size);
+        let depth = pass::depth_texture_view(device, &size);
         let texture = || {
             device.create_texture(&wgpu::TextureDescriptor {
                 label: None,
