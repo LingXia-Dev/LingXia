@@ -17,7 +17,7 @@ const SDK_SOURCE: &[&str] = &[
     include_str!("../../../i18n/android/en-US.yaml"),
     include_str!("../../../i18n/apple/en-US.yaml"),
 ];
-/// The languages LingXia translates its own strings into (derived from `i18n/shared/*.yaml`).
+// The languages LingXia translates its own strings into (derived from `i18n/shared/*.yaml`).
 include!(concat!(env!("OUT_DIR"), "/sdk_languages.rs"));
 
 /// Language → SDK key (flat, `file_chooser_filter_label`) → ICU text.

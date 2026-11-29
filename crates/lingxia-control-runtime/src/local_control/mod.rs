@@ -676,6 +676,7 @@ mod tests {
             methods::lxapp::CLOSE,
             methods::lxapp::RESTART,
             methods::lxapp::UNINSTALL,
+            methods::lxapp::ASIDE,
             methods::lxapp_page::EVAL,
             methods::lxapp_nav::TO,
         ] {

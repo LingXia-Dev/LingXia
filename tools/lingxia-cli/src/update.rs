@@ -109,15 +109,6 @@ pub fn sync_installed_skill(create: bool) {
     report_skill_sync(crate::commands::skill::sync_home_skill(create));
 }
 
-/// The reconcile every command runs; a no-op outside release builds.
-pub fn sync_installed_skill_automatically() {
-    // A kept copy is said once, by the command that asked for the skill, not on every run.
-    let result = crate::commands::skill::sync_home_skill_automatically();
-    if !matches!(result, Ok(crate::commands::skill::Sync::Kept { .. })) {
-        report_skill_sync(result);
-    }
-}
-
 fn report_skill_sync(result: anyhow::Result<crate::commands::skill::Sync>) {
     use crate::commands::skill::Sync;
 
@@ -142,28 +133,6 @@ fn report_skill_sync(result: anyhow::Result<crate::commands::skill::Sync>) {
             env!("CARGO_PKG_VERSION")
         ),
         Err(err) => eprintln!("warning: could not sync the installed skill: {err}"),
-    }
-}
-
-/// Hand the skill to the binary that was just installed.
-///
-/// Self-update replaces the executable but cannot write the new skill in the
-/// same run -- this process is still executing the old code, and the skill it
-/// carries describes the release being replaced.
-///
-/// Windows stages the replacement until this process exits, so there is no new
-/// binary to run yet; the skill follows on that binary's next command.
-#[cfg(not(target_os = "windows"))]
-pub(crate) fn sync_skill_through(exe: &Path, create: bool) {
-    let mut command = std::process::Command::new(exe);
-    command.arg("__sync-skill");
-    if create {
-        command.arg("--create");
-    }
-    match command.status() {
-        Ok(status) if status.success() => {}
-        Ok(status) => eprintln!("warning: the new CLI could not write its skill ({status})"),
-        Err(err) => eprintln!("warning: could not run the new CLI to write its skill: {err}"),
     }
 }
 

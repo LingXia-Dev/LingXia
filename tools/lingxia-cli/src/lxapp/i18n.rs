@@ -630,17 +630,18 @@ fn strip_comments(source: &str) -> String {
     while i < bytes.len() {
         let b = bytes[i];
         if b == b'\'' || b == b'"' || b == b'`' {
-            let quote = b;
-            out.push(b as char);
+            let quote = b as char;
+            out.push(quote);
             i += 1;
             while i < bytes.len() {
-                let c = bytes[i];
-                out.push(c as char);
-                i += 1;
-                if c == b'\\' && i < bytes.len() {
-                    out.push(bytes[i] as char);
-                    i += 1;
-                } else if c == quote {
+                let ch = source[i..].chars().next().unwrap();
+                out.push(ch);
+                i += ch.len_utf8();
+                if ch == '\\' && i < bytes.len() {
+                    let escaped = source[i..].chars().next().unwrap();
+                    out.push(escaped);
+                    i += escaped.len_utf8();
+                } else if ch == quote {
                     break;
                 }
             }
