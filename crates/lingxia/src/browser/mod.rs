@@ -153,7 +153,8 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing production Settings route: {route}"))
                 .audience();
             assert!(
-                audience.admits_control_surface_app("app.lingxia.browser"),
+                audience != lxapp::host::RouteAudience::AppSessionOnly
+                    && audience.admits_control_surface_app("app.lingxia.browser"),
                 "incompatible production Settings route {route}: {audience:?}"
             );
         }

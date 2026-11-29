@@ -425,15 +425,24 @@ impl ViewSession {
             return Ok(taken);
         }
         // Handler returned `false`: let default editing handle Backspace / Enter.
-        let token = self.inputs.reply(identity, false).token;
+        let reply = self.inputs.reply(identity, false);
+        let token = reply.token;
         match key {
             "Backspace" => {
-                let edits = [crate::text::input::Edit::DeleteSurrounding {
-                    before: 1,
-                    after: 0,
-                    unit: crate::text::input::OffsetUnit::CodePoint,
-                }];
-                Ok(self.edit_input(token, identity, &edits, false)?.is_some())
+                let edit = if reply.state.selection[0] != reply.state.selection[1] {
+                    crate::text::input::Edit::Replace {
+                        text: String::new(),
+                        cursor: 1,
+                        composing: false,
+                    }
+                } else {
+                    crate::text::input::Edit::DeleteSurrounding {
+                        before: 1,
+                        after: 0,
+                        unit: crate::text::input::OffsetUnit::CodePoint,
+                    }
+                };
+                Ok(self.edit_input(token, identity, &[edit], false)?.is_some())
             }
             "Enter" => {
                 let multiline = self
