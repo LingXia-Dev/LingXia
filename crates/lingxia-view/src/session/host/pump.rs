@@ -397,8 +397,10 @@ impl<A: PlatformAdapter> Inner<A> {
                     && !ids.is_empty()
                 {
                     let mut main = inner.main();
-                    main.reveals
-                        .extend(ids.into_iter().map(|(id, block_start)| (flight.id, id, block_start)));
+                    main.reveals.extend(
+                        ids.into_iter()
+                            .map(|(id, block_start)| (flight.id, id, block_start)),
+                    );
                 }
                 let prepared = prepared.map(|prepared| {
                     (

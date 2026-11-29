@@ -1716,6 +1716,7 @@
         "roles": [
           "focus",
           "line",
+          "line-strong",
           "surface-overlay",
           "text",
           "text-muted"
@@ -2970,11 +2971,6 @@
           "missing": "Jumping to a month or year, and two months side by side.",
           "needs": "nothing from the View",
           "today": "One month, a month at a time."
-        },
-        {
-          "missing": "Month and weekday names in a language Liuli does not translate.",
-          "needs": "date formatting in the View's engine",
-          "today": "English and Chinese; an lxapp adds a language by naming `@liuli.monthName` and `@liuli.weekdayName` in its catalogue."
         }
       ],
       "playground": {
@@ -8030,9 +8026,9 @@
           }
         ],
         "notes": [
-          "Closed content stays in the page but is hidden and clipped to nothing: focus, a press and a screen reader reach it only once it is open.",
-          "What is typed or chosen inside a row is kept while the row is closed.",
-          "The body grows open and shut; under reduced motion it changes at once. In a group the rows below move with it; what follows a row on its own jumps unless it takes `transition-layout`.",
+          "Closed content is not mounted: focus, a press and a screen reader reach it only once it is open.",
+          "Hold form state above the row if it needs to survive closing.",
+          "In a group the rows below move as a row opens or closes; what follows a row on its own jumps unless it takes `transition-layout`.",
           "In an exclusive group, closing the open row leaves none open."
         ]
       },
@@ -9496,11 +9492,6 @@
           "missing": "Anchoring when opened from code with isOpen.",
           "needs": "a popover anchor that does not depend on which control opened it",
           "today": "Opened from code it is placed by its classes; the trigger is the normal way in."
-        },
-        {
-          "missing": "A destructive item in danger-coloured text.",
-          "needs": "a text-grade danger role (4.5:1 on surface-overlay)",
-          "today": "The icon carries the danger colour; the text stays in the text role."
         }
       ],
       "playground": {
@@ -10770,6 +10761,7 @@
       "import": "@liulidesign/core/Icon",
       "exports": [
         "iconNames",
+        "iconKeywords",
         "iconPaths",
         "useIcon",
         "Icon",
@@ -15856,6 +15848,7 @@
         "roles": [
           "accent",
           "focus",
+          "line-strong",
           "on-media",
           "text"
         ]
@@ -18335,6 +18328,19 @@
           "description": "Shown in the box while nothing is chosen."
         },
         {
+          "name": "hasClear",
+          "type": "boolean",
+          "required": false,
+          "description": "Show a clear button before the chevron when a choice is selected.",
+          "default": "false"
+        },
+        {
+          "name": "clearLabel",
+          "type": "string",
+          "required": false,
+          "description": "Accessible name for the clear button; defaults to \"Clear <label>\"."
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -18361,7 +18367,8 @@
       ],
       "parts": {
         "field": "Field",
-        "control": "select"
+        "control": "select",
+        "clear": "button"
       },
       "accessibility": {
         "pattern": "select",
@@ -18949,7 +18956,7 @@
             "what": "filled range against the surface",
             "pair": [
               "surface",
-              "accent/80"
+              "accent-solid"
             ],
             "over": "surface",
             "minimum": "3:1"
@@ -18966,7 +18973,7 @@
             "what": "thumb against the range",
             "pair": [
               "knob",
-              "accent/80"
+              "accent-solid"
             ],
             "over": "surface",
             "minimum": "3:1"
@@ -18975,7 +18982,7 @@
             "what": "thumb against the range, straight on the page",
             "pair": [
               "knob",
-              "accent/80"
+              "accent-solid"
             ],
             "over": "canvas",
             "minimum": "3:1"
@@ -18994,7 +19001,7 @@
           "A range is two sliders in a group named by `label`, each named by its `thumbLabels` entry and its own Tab stop; each reads its number, so `valueLabel` there is drawn only.",
           "The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb's drawn size.",
           "The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.",
-          "The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike. On the solid dark accent it would fall to 2.72:1, so the range is the accent at 80 %.",
+          "The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike; the range uses `accent-solid`.",
           "Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either."
         ]
       },
@@ -19078,6 +19085,7 @@
         ],
         "roles": [
           "accent",
+          "accent-solid",
           "focus",
           "knob",
           "line",
@@ -23038,8 +23046,8 @@
         {
           "name": "now",
           "type": "string",
-          "required": true,
-          "description": "The present, in the same form. The app passes it and refreshes it; Liuli has no clock."
+          "required": false,
+          "description": "The present, in the same form. Defaults to the host clock via `useNow('minute')` in `env.timeZone`."
         },
         {
           "name": "format",
@@ -23108,7 +23116,7 @@
       ],
       "gaps": [],
       "limits": [
-        "There is no clock and no time zone in the View: the app passes `now` and local date-times.",
+        "When `now` is omitted, reads the host clock via `useNow('minute')` in `env.timeZone`.",
         "Words follow the page's language; Liuli ships English and Chinese."
       ],
       "playground": {
@@ -25509,6 +25517,30 @@
           "description": "The picture full screen shows until the player has a frame; pass the `<video>`'s poster."
         },
         {
+          "name": "seekMode",
+          "type": "VideoSeekMode",
+          "required": false,
+          "description": "Controls scrubbing: `'any'` allows free seeking, `'played-only'` clamps to already-played time, `'none'` disables the scrubber.",
+          "values": [
+            "any",
+            "none",
+            "played-only"
+          ],
+          "default": "'any'"
+        },
+        {
+          "name": "maxSeekTime",
+          "type": "number",
+          "required": false,
+          "description": "Optional upper bound in seconds for scrubbing (combined with `seekMode`)."
+        },
+        {
+          "name": "maxRate",
+          "type": "number",
+          "required": false,
+          "description": "Optional maximum playback rate offered in the speed menu (e.g. `1.5`)."
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -25810,6 +25842,7 @@
       "name": "VideoPlayer",
       "import": "@liulidesign/core/VideoPlayer",
       "exports": [
+        "parseWebVTT",
         "VideoPlayer"
       ],
       "category": "media",
@@ -25884,6 +25917,42 @@
           "description": "Runs when the video fails; the controls already show the error and Retry."
         },
         {
+          "name": "seekMode",
+          "type": "VideoSeekMode",
+          "required": false,
+          "description": "Controls scrubbing: `'any'`, `'played-only'`, or `'none'`.",
+          "values": [
+            "any",
+            "none",
+            "played-only"
+          ],
+          "default": "'any'"
+        },
+        {
+          "name": "maxSeekTime",
+          "type": "number",
+          "required": false,
+          "description": "Optional upper bound in seconds for scrubbing."
+        },
+        {
+          "name": "maxRate",
+          "type": "number",
+          "required": false,
+          "description": "Optional maximum playback rate offered in the speed menu."
+        },
+        {
+          "name": "subtitles",
+          "type": "readonly VideoSubtitleTrack[]",
+          "required": false,
+          "description": "Optional WebVTT or pre-parsed subtitle tracks rendered over the video picture."
+        },
+        {
+          "name": "activeSubtitleId",
+          "type": "string | null",
+          "required": false,
+          "description": "Active subtitle track `id`; `null` hides captions; defaults to the first track when `subtitles` is given."
+        },
+        {
           "name": "className",
           "type": "string",
           "required": false,
@@ -25923,7 +25992,9 @@
         "root": "view",
         "frame": "view",
         "video": "video",
-        "controls": "view"
+        "controls": "view",
+        "captions": "view",
+        "captionText": "text"
       },
       "accessibility": {
         "pattern": null,
@@ -25967,9 +26038,13 @@
           }
         ],
         "tokens": [
+          "--text-footnote",
           "--radius-container"
         ],
-        "roles": []
+        "roles": [
+          "media",
+          "on-media"
+        ]
       },
       "related": [
         "VideoControls"

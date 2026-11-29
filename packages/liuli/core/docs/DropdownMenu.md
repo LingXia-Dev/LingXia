@@ -578,6 +578,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | A submenu inside a submenu, and the menu itself opening at the trigger's side. | nothing from the View | One level of submenu; the menu opens under or over its trigger. |
 | Anchoring when opened from code with isOpen. | a popover anchor that does not depend on which control opened it | Opened from code it is placed by its classes; the trigger is the normal way in. |
-| A destructive item in danger-coloured text. | a text-grade danger role (4.5:1 on surface-overlay) | The icon carries the danger colour; the text stays in the text role. |
 
 Related: Button, ContextMenu.

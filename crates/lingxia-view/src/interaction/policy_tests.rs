@@ -1186,7 +1186,10 @@ fn an_open_panel_keeps_pointer_queries_from_what_lies_beneath() {
         obscured: [0.0; 4],
         touch_target: 0.0,
     };
-    assert_eq!(semantics.hit(point, 0.0), None);
+    // Roleless panels are exposed as Group in semantics, so hit-testing lands
+    // on the open panel itself (index 1) rather than leaking through to `below` (index 0).
+    assert_eq!(semantics.hit(point, 0.0), ids.id(1));
+    assert_ne!(semantics.hit(point, 0.0), ids.id(0));
     let closed = frame(vec![below]);
     assert_eq!(closed.hover_hit(point), Some(0));
     assert_eq!(closed.scroll_hit(point).as_deref(), Some("s"));

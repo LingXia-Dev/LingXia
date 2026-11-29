@@ -612,7 +612,7 @@ fn vector_wire_requires_source_and_enforces_frame_geometry_budget() {
         )
         .is_err()
     );
-    let path = format!("M0 0{}", "l1 0".repeat(1000));
+    let path = format!("M0 0{}", "l1 0".repeat(4000));
     let source = serde_json::json!({"viewBox":[0,0,24,24],"paths":[{"d":path}]});
     let mut records = json!([0, -1, "", "", "", 0]).as_array().unwrap().clone();
     for _ in 0..33 {

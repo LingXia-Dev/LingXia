@@ -21,9 +21,8 @@ pub use layout::PlanAsideSlot;
 pub use layout::PlanUnifiedAsideSlot;
 pub use layout::{
     Axis, BottomOwner, COMPACT_MAX, DEFAULT_HYSTERESIS, DerivedLayout, DevicePosture,
-    LayoutPresentationPlan, LayoutTree, PlanAside, PlanFloat,
-    SIDEBAR_EXPAND_MIN_FREE_WIDTH, SIDEBAR_EXPANDED_WIDTH, SIDEBAR_RAIL_WIDTH, SizeClass,
-    SplitForm, SwitcherForm,
+    LayoutPresentationPlan, LayoutTree, PlanAside, PlanFloat, SIDEBAR_EXPAND_MIN_FREE_WIDTH,
+    SIDEBAR_EXPANDED_WIDTH, SIDEBAR_RAIL_WIDTH, SizeClass, SplitForm, SwitcherForm,
 };
 pub use manager::SurfaceManager;
 pub use model::{

@@ -4280,6 +4280,16 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "placeholder",
         "required": false,
         "kind": "text"
+      },
+      {
+        "name": "hasClear",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "clearLabel",
+        "required": false,
+        "kind": "text"
       }
     ],
     "fixed": [
@@ -5359,7 +5369,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       },
       {
         "name": "now",
-        "required": true,
+        "required": false,
         "kind": "text"
       },
       {

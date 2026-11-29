@@ -71,7 +71,9 @@ pub fn initialize_host_contrast(platform: &lingxia_platform::Platform) {
         .flatten()
         .and_then(|value| value.parse::<ContrastPreference>().ok())
         .unwrap_or_default();
-    *PREFERENCE.write().unwrap_or_else(|error| error.into_inner()) = stored;
+    *PREFERENCE
+        .write()
+        .unwrap_or_else(|error| error.into_inner()) = stored;
 }
 
 /// Persist first, then publish: a caller told the write failed must not see the product in the
@@ -87,7 +89,9 @@ pub fn set_host_contrast_preference(
     )
     .map_err(|error| lingxia_error::Error::internal(error.to_string()))?;
     let changed = {
-        let mut slot = PREFERENCE.write().unwrap_or_else(|error| error.into_inner());
+        let mut slot = PREFERENCE
+            .write()
+            .unwrap_or_else(|error| error.into_inner());
         std::mem::replace(&mut *slot, preference) != preference
     };
     if changed {

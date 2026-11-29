@@ -144,8 +144,8 @@ export function WithForm() {
 | icon | `<vector>` | no | `startIcon`, before the label; not read. |
 | description | `<text>` | no | A second line under the label, read with it. |
 | chevron | `<vector>` | yes | Turns over as the row opens. |
-| box | `<view>` | yes | The clip around the body: no height while closed, the body's height while open. |
-| body | `<view>` | no | The content; it stays in the page while closed, hidden and out of reach. |
+| box | `<view>` | no | The clip around the body; mounted only while open. |
+| body | `<view>` | no | The content; mounted only while open so large lists of closed rows do not inflate the node tree. |
 
 ## What an app may override
 
@@ -162,9 +162,9 @@ export function WithForm() {
 - States: expanded (from isOpen, isDefaultOpen, or the group's open row).
 - Enter, Space: Opens or closes the row..
 - Press target: lg 48 px.
-- Closed content stays in the page but is hidden and clipped to nothing: focus, a press and a screen reader reach it only once it is open.
-- What is typed or chosen inside a row is kept while the row is closed.
-- The body grows open and shut; under reduced motion it changes at once. In a group the rows below move with it; what follows a row on its own jumps unless it takes `transition-layout`.
+- Closed content is not mounted: focus, a press and a screen reader reach it only once it is open.
+- Hold form state above the row if it needs to survive closing.
+- In a group the rows below move as a row opens or closes; what follows a row on its own jumps unless it takes `transition-layout`.
 - In an exclusive group, closing the open row leaves none open.
 
 | Contrast | Pair | Minimum | Light | Dark |

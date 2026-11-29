@@ -90,9 +90,7 @@ pub(crate) fn check_reserve(record: &Record, growth: f32) -> f32 {
     match record.tag {
         tag::CHECKBOX | tag::RADIO_OPTION => 36.0,
         tag::SWITCH => crate::scene::slider::switch_track(record)[0] + 12.0,
-        tag::SELECT => {
-            28.0 * growth + record.number(field::END_INSET).unwrap_or(0.0).max(0.0)
-        }
+        tag::SELECT => 28.0 * growth + record.number(field::END_INSET).unwrap_or(0.0).max(0.0),
         _ => 0.0,
     }
 }

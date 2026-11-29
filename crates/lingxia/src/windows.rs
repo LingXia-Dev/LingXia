@@ -37,11 +37,7 @@ pub fn gpu_page_settling() -> bool {
 /// to Logic and every live View session.
 pub fn refresh_windows_device_region() {
     let (time_zone, hour_cycle, first_weekday) = lingxia_view_windows::device_region();
-    lxapp::update_device_region(
-        time_zone.as_deref(),
-        Some(&hour_cycle),
-        Some(first_weekday),
-    );
+    lxapp::update_device_region(time_zone.as_deref(), Some(&hour_cycle), Some(first_weekday));
 }
 
 /// Tell every live Windows GPU page to re-sample system settings.

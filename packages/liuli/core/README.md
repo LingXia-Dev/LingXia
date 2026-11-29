@@ -114,7 +114,7 @@ that directory.
 | `@liulidesign/core/Item` | Item, ItemList | One row of a list: a label, a second line, and content at either end |
 | `@liulidesign/core/Details` | Details, DetailsGroup | A summary row that shows and hides the content under it |
 | `@liulidesign/core/Avatar` | Avatar, AvatarGroup | A person or team as a circle: their picture, or their initials |
-| `@liulidesign/core/Icon` | iconNames, iconPaths, useIcon, Icon, IconSetProvider | An icon by what it means, from a set an app or theme can replace |
+| `@liulidesign/core/Icon` | iconNames, iconKeywords, iconPaths, useIcon, Icon, IconSetProvider | An icon by what it means, from a set an app or theme can replace |
 | `@liulidesign/core/Table` | Table | Records in rows and fields in columns, under headings that stay in view |
 | `@liulidesign/core/Markdown` | Markdown | Markdown text drawn as Liuli type: a message, a note, a help page |
 | `@liulidesign/core/MetadataList` | MetadataList | What is known about one thing, as labels and their values |
@@ -131,7 +131,7 @@ that directory.
 | `@liulidesign/core/OverflowList` | OverflowList | A line of items that keeps to one row, folding what does not fit into one element |
 | `@liulidesign/core/Citation` | CitationGroup, Citation | Where an answer's claims come from |
 | `@liulidesign/core/ConversationScrollButton` | useConversationScroll, ConversationScrollButton | Back to the newest message |
-| `@liulidesign/core/VideoPlayer` | VideoPlayer | A video with its controls, over the picture or under it, and full screen |
+| `@liulidesign/core/VideoPlayer` | parseWebVTT, VideoPlayer | A video with its controls, over the picture or under it, and full screen |
 | `@liulidesign/core/VideoControls` | VideoControls | Play, seek, mute, speed, quality and full screen for a useVideo player |
 | `@liulidesign/core/Carousel` | Carousel | A few pages to swipe through, one at a time |
 | `@liulidesign/core/Thumbnail` | Thumbnail | A small picture that stands for a bigger one |

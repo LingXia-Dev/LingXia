@@ -397,6 +397,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChang
 | `options` | `readonly ChoiceOption[]` | yes | The choices, each a value and a label. |
 | `defaultValue` | `string` |  | The option an unbound select starts on; it applies once. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
+| `endInset` | `number` |  | Extra inline-end room kept before the chevron, for a trailing control such as a clear button. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 

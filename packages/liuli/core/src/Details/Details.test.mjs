@@ -12,7 +12,8 @@ test('Single: the summary is a button named by the label that announces its expa
   assert.equal(screen.getByTestId('active-summary').props.stateExpanded, 1);
   const body = screen.getByTestId('active-body');
   assert.deepEqual([body.props.height, body.props.accessibilityHidden], [undefined, undefined], 'open: its own height, and read');
-  assert.ok(String(body.props.transition).includes('height') || String(body.props.transition).includes('size'), 'the box animates its height');
+  const transition = typeof body.props.transition === 'string' ? body.props.transition : JSON.stringify(body.props.transition ?? '');
+  assert.ok(transition.includes('height') || transition.includes('size'), 'the box animates its height');
 });
 
 test('Accordion: opening one row closes the open one; closing it leaves none open', async () => {

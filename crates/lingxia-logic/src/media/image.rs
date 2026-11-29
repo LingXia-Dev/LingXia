@@ -1,4 +1,7 @@
-use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_internal_error};
+use crate::i18n::{
+    js_error, js_error_from_business_code_with_detail, js_internal_error,
+    js_invalid_parameter_error,
+};
 use lingxia_platform::traits::media_runtime::{CompressImageRequest, MediaRuntime};
 use lingxia_service::storage;
 use lxapp::LxApp;

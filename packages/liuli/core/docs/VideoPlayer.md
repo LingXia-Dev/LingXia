@@ -5,7 +5,7 @@
 A video with its controls, over the picture or under it, and full screen. Status: preview.
 
 ```ts
-import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
+import { parseWebVTT, VideoPlayer } from '@liulidesign/core/VideoPlayer';
 ```
 
 VideoPlayer shows a `useVideo` player with VideoControls: play, seek, mute, speed and quality, and full screen as a dialog over the page. The page keeps the player, so Logic and the page drive the same video.
@@ -62,6 +62,11 @@ export function UnderThePicture() {
 | `isAutoPlay` | `boolean` | `false` | Starts playing once it can, muted where the platform requires it. |
 | `isLooping` | `boolean` | `false` | Starts again at the end. |
 | `onError` | `((error: VideoError) => void)` |  | Runs when the video fails; the controls already show the error and Retry. |
+| `seekMode` | `VideoSeekMode` | `'any'` | Controls scrubbing: `'any'`, `'played-only'`, or `'none'`. |
+| `maxSeekTime` | `number` |  | Optional upper bound in seconds for scrubbing. |
+| `maxRate` | `number` |  | Optional maximum playback rate offered in the speed menu. |
+| `subtitles` | `readonly VideoSubtitleTrack[]` |  | Optional WebVTT or pre-parsed subtitle tracks rendered over the video picture. |
+| `activeSubtitleId` | `string \| null` |  | Active subtitle track `id`; `null` hides captions; defaults to the first track when `subtitles` is given. |
 | `className` | `string` |  | Classes for the frame, such as its aspect ratio or width. |
 | `data-testid` | `string` |  | On the video; the controls take `<id>-controls`. |
 | `src` | `string` |  |  |
@@ -80,8 +85,8 @@ export function UnderThePicture() {
 
 - `className`: Classes for the frame, such as its aspect ratio or width.
 - The recipe, `videoPlayerRecipe` from `@liulidesign/core/VideoPlayer/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--radius-container`.
-- It paints with no colour role of its own.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--radius-container`.
+- Colour roles it paints with, set by the theme pack: `media`, `on-media`.
 
 ## Accessibility
 

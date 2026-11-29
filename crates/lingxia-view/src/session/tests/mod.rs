@@ -2165,16 +2165,16 @@ fn a_focused_link_rings_each_line_piece_in_the_scene_only_while_focus_is_visible
         } = paint
             && *color == focus
         {
-            assert_eq!((*widths, *radius), ([2.0; 4], small + 2.0));
+            assert_eq!((*widths, *radius), ([2.0; 4], small + 4.0));
             // The ring's inner edge: what it encloses.
             boxes.push([x + 2.0, y + 2.0, w - 4.0, h - 4.0]);
         }
     }
     assert_eq!(boxes.len(), 2, "one ring per line: {boxes:?}");
-    // The exact boxes with the built-in font: "terms of" then "service today".
+    // The exact boxes with the built-in font (2px focus-ring offset on both axes): "terms of" then "service today".
     let expected = [
-        [68.38281, 0.0, 42.0, 15.210_938],
-        [-1.0, 16.0, 114.05469, 15.210_938],
+        [67.38281, -2.0, 44.0, 19.210_938],
+        [-2.0, 14.0, 116.05469, 19.210_938],
     ];
     for (inner, expected) in boxes.iter().zip(expected) {
         assert!(
@@ -2188,12 +2188,12 @@ fn a_focused_link_rings_each_line_piece_in_the_scene_only_while_focus_is_visible
     for (inner, piece) in boxes.iter().zip(&pieces) {
         assert_eq!(
             inner[0],
-            piece[0] - 1.0,
-            "1 pt clear at the start: {inner:?} {piece:?}"
+            piece[0] - 2.0,
+            "2 pt clear at the start: {inner:?} {piece:?}"
         );
         assert!(
-            inner[1] >= piece[1] && inner[1] + inner[3] <= piece[1] + piece[3],
-            "inside its line on the block axis: {inner:?} {piece:?}"
+            inner[1] >= piece[1] - 2.0 && inner[1] + inner[3] <= piece[1] + piece[3] + 2.0,
+            "2 pt clear on the block axis: {inner:?} {piece:?}"
         );
     }
     // "terms of␠" ends at the break: its ring stops at the "f", a space short of the piece.
@@ -2204,8 +2204,8 @@ fn a_focused_link_rings_each_line_piece_in_the_scene_only_while_focus_is_visible
     );
     assert_eq!(
         boxes[1][0] + boxes[1][2],
-        pieces[1][0] + pieces[1][2] + 1.0,
-        "1 pt clear at the end of a line with no hanging space"
+        pieces[1][0] + pieces[1][2] + 2.0,
+        "2 pt clear at the end of a line with no hanging space"
     );
     assert!(page.set_control_focus_visible(Some(&id), false).unwrap());
     let display = page.prepare_native(120, 200, 1.0, false, None, Ok).unwrap();

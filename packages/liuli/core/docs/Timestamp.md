@@ -74,7 +74,7 @@ export function Formats() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value` (required) | `string` |  | The moment, in the user's own time. |
-| `now` (required) | `string` |  | The present, in the same form. The app passes it and refreshes it; Liuli has no clock. |
+| `now` | `string` |  | The present, in the same form. Defaults to the host clock via `useNow('minute')` in `env.timeZone`. |
 | `format` | `TimestampFormat` | `'relative'` | `relative` says how long ago for today, "yesterday" with the time for yesterday, and the date before that. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -116,7 +116,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- There is no clock and no time zone in the View: the app passes `now` and local date-times.
+- When `now` is omitted, reads the host clock via `useNow('minute')` in `env.timeZone`.
 - Words follow the page's language; Liuli ships English and Chinese.
 
 Related: Timer, Calendar, DateInput.

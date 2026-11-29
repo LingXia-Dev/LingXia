@@ -149,7 +149,9 @@ fn wifi_network_info() -> Option<WindowsWifiInfo> {
         && let Ok(count) = profiles.Size()
     {
         for i in 0..count {
-            let Ok(profile) = profiles.GetAt(i) else { continue };
+            let Ok(profile) = profiles.GetAt(i) else {
+                continue;
+            };
             let level = connectivity_level(Some(&profile));
             if !is_connected(level) {
                 continue;

@@ -41,7 +41,9 @@ fn runner_root() -> Result<PathBuf> {
         .or_else(crate::state_root::lingxia_home_override)
         .is_none()
     {
-        bail!("LINGXIA_HOME/LINGXIA_STATE_HOME is unset: a test may not use the user's ~/.lingxia/runner");
+        bail!(
+            "LINGXIA_HOME/LINGXIA_STATE_HOME is unset: a test may not use the user's ~/.lingxia/runner"
+        );
     }
     Ok(crate::state_root::lingxia_state_dir()?.join("runner"))
 }

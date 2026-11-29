@@ -54,8 +54,7 @@ pub(crate) struct WindowSurfaceController {
     collapsed_lxapp_child: std::sync::Mutex<Option<String>>,
     /// The last plan presented to the platform skin `(sequence, plan_with_zero_seq)`,
     /// so unchanged commits skip redundant `present_layout` calls without out-of-order clobber.
-    last_presented_plan:
-        std::sync::Mutex<Option<(u64, lingxia_surface::LayoutPresentationPlan)>>,
+    last_presented_plan: std::sync::Mutex<Option<(u64, lingxia_surface::LayoutPresentationPlan)>>,
 }
 
 #[derive(Clone)]

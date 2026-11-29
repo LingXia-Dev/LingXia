@@ -631,7 +631,8 @@ impl LxApp {
     pub fn user_leave(self: &Arc<Self>, reason: LeaveReason) -> Result<(), lingxia_error::Error> {
         let page = self.current_page()?;
         let stack_size = self.get_page_stack_size();
-        let back_only = matches!(reason, LeaveReason::Back) && self.is_home_lxapp && stack_size <= 1;
+        let back_only =
+            matches!(reason, LeaveReason::Back) && self.is_home_lxapp && stack_size <= 1;
         let guarded = if back_only {
             page.holds_back()
         } else {

@@ -576,10 +576,11 @@ impl ViewInteraction {
                     return Ok(effects);
                 }
                 if key == super::Key::Space {
-                    return self.automation_act(
+                    return self.automate(
                         selector,
                         index,
                         AutomationAct::Type(" ".to_string()),
+                        false,
                         page,
                     );
                 }

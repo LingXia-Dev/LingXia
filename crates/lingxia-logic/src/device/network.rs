@@ -61,12 +61,18 @@ fn network_info_to_js(ctx: &JSContext, info: &JSNetworkInfoResult) -> JSResult<J
         Some(w) => {
             let wifi_obj = JSObject::new(ctx);
             match &w.ipv4 {
-                Some(ip) => wifi_obj.set("ipv4", ip.clone())?,
-                None => wifi_obj.set("ipv4", JSValue::null(ctx))?,
+                Some(ip) => {
+                    wifi_obj.set("ipv4", ip.clone())?;
+                }
+                None => {
+                    wifi_obj.set("ipv4", JSValue::null(ctx))?;
+                }
             }
             obj.set("wifi", wifi_obj)?;
         }
-        None => obj.set("wifi", JSValue::null(ctx))?,
+        None => {
+            obj.set("wifi", JSValue::null(ctx))?;
+        }
     }
     Ok(obj)
 }

@@ -64,6 +64,9 @@ export function Bar() {
 | `labels` | `Partial<VideoControlsLabels>` |  | Words to use instead of Liuli's, which follow the page's language. |
 | `variant` | `VideoControlsVariant` | `'overlay'` | `overlay` lays them over the picture: put them after the `<video>` in a `relative` parent that holds only that video. `bar` is a row under it. |
 | `poster` | `string` |  | The picture full screen shows until the player has a frame; pass the `<video>`'s poster. |
+| `seekMode` | `VideoSeekMode` | `'any'` | Controls scrubbing: `'any'` allows free seeking, `'played-only'` clamps to already-played time, `'none'` disables the scrubber. |
+| `maxSeekTime` | `number` |  | Optional upper bound in seconds for scrubbing (combined with `seekMode`). |
+| `maxRate` | `number` |  | Optional maximum playback rate offered in the speed menu (e.g. `1.5`). |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | Prefixes each control's test id: `<id>-play`, `<id>-scrub`, `<id>-fullscreen`. |
 

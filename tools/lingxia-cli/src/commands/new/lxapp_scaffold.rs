@@ -418,7 +418,10 @@ fn configure_native_logic_shell(
                 scripts.insert("test".to_string(), device);
             }
         }
-        fs::write(&pkg_path, format!("{}\n", serde_json::to_string_pretty(&pkg)?))?;
+        fs::write(
+            &pkg_path,
+            format!("{}\n", serde_json::to_string_pretty(&pkg)?),
+        )?;
     }
 
     let templates_base = locate_templates_dir()?;
@@ -543,7 +546,10 @@ mod tests {
                 let package: serde_json::Value =
                     serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap())
                         .unwrap();
-                assert_eq!(app.join("tests/logic/home.test.mjs").is_file(), mode.enabled());
+                assert_eq!(
+                    app.join("tests/logic/home.test.mjs").is_file(),
+                    mode.enabled()
+                );
                 let test_script = package["scripts"]["test"].as_str().unwrap();
                 if mode.enabled() {
                     assert!(test_script.contains("tests/logic/"), "{test_script}");

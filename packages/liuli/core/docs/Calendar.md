@@ -179,6 +179,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | A field that opens the calendar, for a span typed into a form. | nothing from the View | The calendar sits in the page; put it in a Popover or a BottomSheet. |
 | Jumping to a month or year, and two months side by side. | nothing from the View | One month, a month at a time. |
-| Month and weekday names in a language Liuli does not translate. | date formatting in the View's engine | English and Chinese; an lxapp adds a language by naming `@liuli.monthName` and `@liuli.weekdayName` in its catalogue. |
 
 Related: DateInput, TimeInput, Popover.

@@ -976,12 +976,7 @@ pub fn current_locale() -> String {
     let mut num_languages: u32 = 0;
     let mut buf_len: u32 = 0;
     if unsafe {
-        GetUserPreferredUILanguages(
-            MUI_LANGUAGE_NAME,
-            &mut num_languages,
-            None,
-            &mut buf_len,
-        )
+        GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &mut num_languages, None, &mut buf_len)
     }
     .is_ok()
         && buf_len > 1

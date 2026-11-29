@@ -1326,7 +1326,12 @@ extern "system" fn attach<'a>(
                     {
                         adapter::log(error);
                         adapter.java(|env, platform| {
-                            env.call_method(platform, jni_str!("gpuRefused"), jni_sig!("()V"), &[])?;
+                            env.call_method(
+                                platform,
+                                jni_str!("gpuRefused"),
+                                jni_sig!("()V"),
+                                &[],
+                            )?;
                             Ok(())
                         });
                         return;

@@ -2806,12 +2806,11 @@ impl PageInstance {
         }
 
         // 6. Perform the native navigation
-        (*lxapp.runtime)
-            .navigate(
-                self.appid(),
-                target_page.webtag().key().to_string(),
-                nav_type.to_animation(),
-            )?;
+        (*lxapp.runtime).navigate(
+            self.appid(),
+            target_page.webtag().key().to_string(),
+            nav_type.to_animation(),
+        )?;
 
         lxapp.sync_host_ui();
         lxapp.publish_current_page();
@@ -2998,7 +2997,10 @@ impl PageInstance {
     }
 
     /// Send a typed video playback command to this GPU page's player and wait for its reply.
-    pub async fn send_gpu_video_command(&self, request: GpuVideoRequest) -> Result<(), lingxia_error::Error> {
+    pub async fn send_gpu_video_command(
+        &self,
+        request: GpuVideoRequest,
+    ) -> Result<(), lingxia_error::Error> {
         let pending = crate::gpu_request::call_gpu_video(self, request)?;
         crate::gpu_request::await_pending(pending, GPU_REQUEST_TIMEOUT)
             .await

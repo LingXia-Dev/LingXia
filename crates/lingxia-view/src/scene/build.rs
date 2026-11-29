@@ -1148,7 +1148,8 @@ impl Renderer {
                                         )
                                     }) || (p.runs.iter().any(|(r, _)| {
                                         styles[*r].run_dir == crate::text::style::RunDirection::Auto
-                                    }) && (styles[index].rtl || p.text.bytes().any(|b| b >= 0x80)))
+                                    }) && (styles[index].rtl
+                                        || p.text.bytes().any(|b| b >= 0x80)))
                                 })
                                 .map(|p| {
                                     p.runs

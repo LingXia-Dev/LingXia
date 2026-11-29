@@ -831,18 +831,14 @@ mod tests {
         assert_eq!(parse("button, [role=\"button\"]").unwrap().len(), 2);
         let chain = &parse("[data-testid=\"bar\"]  [role=\"tab\"], a").unwrap()[0];
         assert_eq!(chain.len(), 2);
-        assert_eq!(chain[1].attributes[0].1.as_deref(), Some("tab"));
+        assert_eq!(chain[1].attributes[0].1, AttrMatch::Exact("tab".into()));
         assert_eq!(
-            parse("[aria-label=\"Pay now\"] button").unwrap()[0][0].attributes[0]
-                .1
-                .as_deref(),
-            Some("Pay now")
+            parse("[aria-label=\"Pay now\"] button").unwrap()[0][0].attributes[0].1,
+            AttrMatch::Exact("Pay now".into())
         );
         assert_eq!(
-            parse("[data-testid=\"save \\\"now\\\"\"]").unwrap()[0][0].attributes[0]
-                .1
-                .as_deref(),
-            Some("save \"now\"")
+            parse("[data-testid=\"save \\\"now\\\"\"]").unwrap()[0][0].attributes[0].1,
+            AttrMatch::Exact("save \"now\"".into())
         );
         // `CSS.escape` forms: an escaped space, a leading digit as hex, an escaped backslash.
         for (selector, id) in [
@@ -852,8 +848,8 @@ mod tests {
             (r#"[data-testid="caf\e9"]"#, "café"),
         ] {
             assert_eq!(
-                parse(selector).unwrap()[0][0].attributes[0].1.as_deref(),
-                Some(id),
+                parse(selector).unwrap()[0][0].attributes[0].1,
+                AttrMatch::Exact(id.into()),
                 "{selector}"
             );
             assert_eq!(test_id_selector(selector).as_deref(), Some(id));
@@ -866,7 +862,10 @@ mod tests {
         );
         assert!(parse("a[href]").is_ok());
         let quoted = &parse("[data-testid=\"item[0]\"] [role='x]']").unwrap()[0];
-        assert_eq!(quoted[0].attributes[0].1, AttrMatch::Exact("item[0]".into()));
+        assert_eq!(
+            quoted[0].attributes[0].1,
+            AttrMatch::Exact("item[0]".into())
+        );
         assert_eq!(quoted[1].attributes[0].1, AttrMatch::Exact("x]".into()));
         assert_eq!(
             parse(r#"[aria-label="a\\"]"#).unwrap()[0][0].attributes[0].1,

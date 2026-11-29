@@ -28,6 +28,7 @@ Every Tailwind variant, tested against the native lowering. Supported variants m
 | `data:` | any element; matches its own `data-*` prop (`data-active:`, `data-[state=open]:`), layout included |
 | `motion-safe:` | any element |
 | `motion-reduce:` | any element |
+| `contrast-more:` | any element |
 | `max:` | any element |
 | `sm:` | any element |
 | `md:` | any element |

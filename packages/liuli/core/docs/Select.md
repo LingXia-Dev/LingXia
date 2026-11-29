@@ -106,6 +106,8 @@ export function Sizes() {
 | `onChange` | `((value: string) => void)` |  | Runs with the chosen option's value. |
 | `items` (required) | `readonly SelectOption[]` |  | The choices, in order; the platform shows them as a list or a menu. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
+| `hasClear` | `boolean` | `false` | Show a clear button before the chevron when a choice is selected. |
+| `clearLabel` | `string` |  | Accessible name for the clear button; defaults to "Clear <label>". |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the select. |
 
@@ -151,6 +153,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Write the placeholder as an instruction ("Choose a country"), not as an option.
 - Don't: Use a select for two to six options that fit; use a RadioGroup so they can be compared.
 - Don't: Use a select to run an action; use a DropdownMenu.
-- Don't: Ask a select to search or to clear its value; that is a Combobox.
+- Don't: Ask a select to search; that is a Combobox.
 
 Related: Combobox, RadioGroup, DropdownMenu, Field.

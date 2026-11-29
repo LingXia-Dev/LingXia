@@ -942,7 +942,9 @@ fn generate_view_words(dir: &Path, out: &Path) -> Result<()> {
     for (lang, catalogue) in &languages {
         for (key, entry) in &catalogue.entries {
             if !entry.signature.is_empty() {
-                bail!("i18n/view/{lang}.json: `{key}` must not take arguments (View words run without a formatter)");
+                bail!(
+                    "i18n/view/{lang}.json: `{key}` must not take arguments (View words run without a formatter)"
+                );
             }
         }
     }

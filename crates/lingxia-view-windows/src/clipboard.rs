@@ -4,11 +4,11 @@ use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
     SetClipboardData,
 };
-use windows::core::w;
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
 use windows::Win32::System::Ole::CF_UNICODETEXT;
+use windows::core::w;
 
 pub(crate) fn set_text(text: &str) -> Result<(), String> {
     let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
@@ -93,10 +93,8 @@ fn extract_cf_html_fragment(raw: &str) -> String {
         raw.lines()
             .find_map(|line| line.strip_prefix(prefix)?.trim().parse::<usize>().ok())
     };
-    if let (Some(start), Some(end)) = (
-        parse_offset("StartFragment:"),
-        parse_offset("EndFragment:"),
-    ) && start <= end
+    if let (Some(start), Some(end)) = (parse_offset("StartFragment:"), parse_offset("EndFragment:"))
+        && start <= end
         && end <= raw.len()
         && raw.is_char_boundary(start)
         && raw.is_char_boundary(end)

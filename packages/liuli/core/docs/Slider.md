@@ -221,7 +221,7 @@ export function Sizes() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `sliderRecipe` from `@liulidesign/core/Slider/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-contact`.
-- Colour roles it paints with, set by the theme pack: `accent`, `focus`, `knob`, `line`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`.
+- Colour roles it paints with, set by the theme pack: `accent`, `accent-solid`, `focus`, `knob`, `line`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
@@ -236,15 +236,15 @@ export function Sizes() {
 - A range is two sliders in a group named by `label`, each named by its `thumbLabels` entry and its own Tab stop; each reads its number, so `valueLabel` there is drawn only.
 - The press area is the whole control, 40 px tall (32 at `sm`), whatever the thumb's drawn size.
 - The empty track and the secondary range are decorative and have no contrast minimum: the value is carried by the range and the thumb.
-- The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike. On the solid dark accent it would fall to 2.72:1, so the range is the accent at 80 %.
+- The thumb is a `knob` disc, white in both appearances, with an accent rim, so it reads on the range, the track and a dark page alike; the range uses `accent-solid`.
 - Disabled, the range keeps its accent at reduced strength, so the value still shows as the filled part; the thumb takes the surface, so it does not look pressable in dark either.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| filled range against the surface | `surface` on `accent/80` over `surface` | 3:1 | 3.81:1 | 4.45:1 |
+| filled range against the surface | `surface` on `accent-solid` over `surface` | 3:1 | 5.62:1 | 3.50:1 |
 | thumb rim against the track | `accent` on `line` | 3:1 | 4.29:1 | 4.45:1 |
-| thumb against the range | `knob` on `accent/80` over `surface` | 3:1 | 3.81:1 | 3.78:1 |
-| thumb against the range, straight on the page | `knob` on `accent/80` over `canvas` | 3:1 | 3.88:1 | 3.89:1 |
+| thumb against the range | `knob` on `accent-solid` over `surface` | 3:1 | 5.62:1 | 4.80:1 |
+| thumb against the range, straight on the page | `knob` on `accent-solid` over `canvas` | 3:1 | 5.62:1 | 4.80:1 |
 | keyboard focus ring | `focus` on `surface` | 3:1 | 5.62:1 | 6.19:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.

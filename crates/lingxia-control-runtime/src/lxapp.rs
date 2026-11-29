@@ -275,10 +275,10 @@ fn handle_lxapp_command_impl(handler: &str, args: Option<Value>) -> Result<Optio
                 collapsed: bool,
             }
             let args: AsideArgs = parse_args(handler, args)?;
-            let appid = resolve_appid(&args.appid)?;
+            let appid = resolve_appid(args.appid.as_deref().unwrap_or("current"))?;
             let slot = args.slot.as_deref().unwrap_or("panel");
-            let app = lxapp::try_get(&appid)
-                .ok_or_else(|| format!("lxapp is not active: {appid}"))?;
+            let app =
+                lxapp::try_get(&appid).ok_or_else(|| format!("lxapp is not active: {appid}"))?;
             let changed = app.set_shell_slot_collapsed(slot, args.collapsed);
             Ok(Some(json!({
                 "ok": true,
