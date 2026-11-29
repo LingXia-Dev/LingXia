@@ -295,6 +295,7 @@ impl AppRuntime for Platform {
             &request.activation_token,
             request.deliver_at_ms.map(|ms| ms as i64).unwrap_or(-1),
             request.silent,
+            request.post_when_frontmost,
         ))?;
         crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
             .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))

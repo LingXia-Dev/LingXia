@@ -528,9 +528,9 @@ test('show a frontmost notification unless told to suppress it', {
     return { shown, quiet, system, bad };
   });
 
-  // Frontmost: desktops show a banner; phones, having none, post it. Only
-  // Windows and Android decide frontmost where `system` can reach them.
-  const posts = platform === 'windows' || platform === 'android';
+  // Frontmost: desktops show a banner; phones, having none, post it. Windows,
+  // Android, macOS, and iOS honor `post_when_frontmost` so `system` posts.
+  const posts = platform === 'windows' || platform === 'android' || platform === 'macos' || platform === 'ios';
   expect(result).toEqual({
     shown: DESKTOP_HOSTS.has(platform) ? 'presented' : posts ? 'posted' : 'suppressed',
     quiet: 'suppressed',

@@ -190,6 +190,7 @@ mod bridge {
             activation_token: &str,
             deliver_at_ms: i64,
             silent: bool,
+            post_when_frontmost: bool,
         ) -> String;
 
         #[swift_bridge(swift_name = "LxApp.notificationCancel")]

@@ -673,7 +673,8 @@ extension LxApp {
         body: RustStr,
         activation_token: RustStr,
         deliver_at_ms: Int64,
-        silent: Bool
+        silent: Bool,
+        post_when_frontmost: Bool
     ) -> String {
         MacLocalNotification.show(
             id: id.toString(),
@@ -681,7 +682,8 @@ extension LxApp {
             body: body.toString(),
             activationToken: activation_token.toString(),
             deliverAtMs: deliver_at_ms,
-            silent: silent
+            silent: silent,
+            postWhenFrontmost: post_when_frontmost
         )
     }
 

@@ -155,7 +155,8 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
         body: String,
         activationToken: String,
         deliverAtMs: Int64,
-        silent: Bool
+        silent: Bool,
+        postWhenFrontmost: Bool = false
     ) -> String {
         var trigger: UNNotificationTrigger?
         if deliverAtMs > 0 {
@@ -167,7 +168,7 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
                 )
             }
         }
-        if trigger == nil && isFrontmost() {
+        if trigger == nil && !postWhenFrontmost && isFrontmost() {
             // Still an upsert: whatever the id held must not outlive this call.
             _ = cancel(id: id)
             return "suppressed"
