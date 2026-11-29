@@ -10,9 +10,9 @@ use vello_cpu::kurbo::Affine;
 const BLUR: f32 = 24.0;
 /// Colour kept vivid through the blur, so the content under the bar still reads as its own.
 const SATURATION: f32 = 1.4;
-/// How much `surface` covers the blurred page: with the backdrop brightness clamp keeping dark
-/// material below `DARK_MAX_LUMA` and light material above `LIGHT_MIN_LUMA`, less tint is needed
-/// to hold 4.5:1 over mid-grey so more page content reads through.
+/// How much `surface` covers the blurred page: the backdrop's luma clamp (`DARK_LUMA_CLAMP`,
+/// `LIGHT_LUMA_CLAMP`) already pulls the page toward the appearance, so this is the least tint that
+/// still holds the bar's items at 4.5:1 over a mid-grey page, and more of the page reads through.
 const TINT_ALPHA_LIGHT: u8 = 0xB8;
 const TINT_ALPHA_DARK: u8 = 0x99;
 const LIGHT_LUMA_CLAMP: [f32; 2] = [0.65, 1.0];
@@ -171,8 +171,21 @@ mod tests {
         for (dark, alpha) in [(false, TINT_ALPHA_LIGHT), (true, TINT_ALPHA_DARK)] {
             let [r, g, b, _] = looks.role(Role::Surface, dark, false).0;
             let own = if dark { [0, 0, 0, 255] } else { [255; 4] };
+            let [lo, hi] = if dark {
+                DARK_LUMA_CLAMP
+            } else {
+                LIGHT_LUMA_CLAMP
+            };
             for page in [own, [128, 128, 128, 255]] {
-                let ground = over(Rgba([r, g, b, alpha]), Rgba(page));
+                // The page as the backdrop draws it: luma-clamped before the tint goes over.
+                let mut blurred = vello_cpu::Pixmap::new(1, 1);
+                blurred.data_as_u8_slice_mut().copy_from_slice(&page);
+                crate::scene::color_filter::Saturation::with_luma_clamp(1.0, lo, hi)
+                    .unwrap()
+                    .apply(&mut blurred);
+                let mut clamped = [0u8; 4];
+                clamped.copy_from_slice(blurred.data_as_u8_slice_mut());
+                let ground = over(Rgba([r, g, b, alpha]), Rgba(clamped));
                 for item in [Role::TextMuted, Role::Accent, Role::Text] {
                     let ratio = contrast(looks.role(item, dark, false), ground);
                     assert!(
