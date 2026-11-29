@@ -49,16 +49,17 @@ export function Demo({ title, sentence, testId, children }: { title: string; sen
 export type Needs<D, A = {}> = { view: PageView<A, D> };
 
 /** One group of the catalogue: its demos in order, then what the group does not show yet. */
-export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id, view, bodies, endRoom = 0 }: {
-  id: G; view: V; bodies: Record<keyof (typeof demos)[G], Component<{ view: V }>>; endRoom?: number;
+export function GroupPage<G extends GroupId, V extends PageView<any, any>>({ id, view, bodies, endRoom = 0, only }: {
+  id: G; view: V; bodies: Record<keyof (typeof demos)[G], Component<{ view: V }>>; endRoom?: number; only?: string;
 }) {
   const t = useSay();
   const { safeArea } = useView().env;
   const words = demos[id] as Record<string, { testId: string; title: Words; try: Words }>;
   const drawn = bodies as Record<string, Component<{ view: V }>>;
+  const keys = only && only in words ? [only] : Object.keys(words);
   return (
     <Page testId={`view-group-${id}`} data={useInsets()}>
-      {Object.keys(words).map(key => {
+      {keys.map(key => {
         const Body = drawn[key];
         return <Demo key={key} title={t(words[key].title)} sentence={t(words[key].try)} testId={words[key].testId}><Body view={view} /></Demo>;
       })}

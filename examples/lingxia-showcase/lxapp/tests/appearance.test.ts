@@ -1,11 +1,10 @@
 import { expect, test } from '@lingxia/test';
-import { openDemo } from './open-demo';
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 // A theme change repaints without running a View that never read the appearance; one that reads
 // it, even from a later render on, runs again and shows the new theme.
-test('a theme change repaints a page that never read the theme, and runs one that starts reading it', { covers: ['view:environment'], start: openDemo('theme') }, async (t) => {
+test('a theme change repaints a page that never read the theme, and runs one that starts reading it', { covers: ['view:environment'], start: { page: 'view-appearance', params: { only: 'theme' } } }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-appearance-runs');
   const runs = async () => Number(/runs=(\d+)/.exec((await state.getAttribute('data-state')) ?? '')?.[1]);
