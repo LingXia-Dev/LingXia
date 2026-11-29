@@ -338,7 +338,10 @@ export class PageLocator implements Locator {
     return this.act("press", options, (css, index) => this.page.press!({ page: this.options.page, css, index, key }), `key=${formatValue(key)}`);
   }
 
-  click(options?: ActionOptions): Promise<void> {
+  click(options?: ActionOptions & { button?: "left" | "right" }): Promise<void> {
+    if (options?.button === "right") {
+      return this.performAction("contextMenu", options);
+    }
     const force = options?.force === true;
     return this.act("click", options, (css, index) =>
       this.page.click({ page: this.options.page, css, index, ...(force ? { force } : {}) }));

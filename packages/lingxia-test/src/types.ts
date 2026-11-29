@@ -232,6 +232,12 @@ export interface ActionOptions extends InputOptions {
   force?: boolean;
 }
 
+/** Options for `locator.click()`. */
+export interface ClickOptions extends ActionOptions {
+  /** Which pointer button to click (`'right'` invokes `onContextMenu`). @default 'left' */
+  button?: "left" | "right";
+}
+
 /** `locator.filter()` options. */
 export interface LocatorFilterOptions {
   /**
@@ -284,7 +290,7 @@ export interface Locator {
    * `first()`, `last()`, `filter()` or a role `name`.
    */
   getByRole(role: LocatorRole, options?: { name?: string | RegExp; selected?: boolean }): Locator;
-  click(options?: ActionOptions): Promise<void>;
+  click(options?: ClickOptions): Promise<void>;
   /** Double-click: on text and editors, selects the word at the center (a long press on touch). */
   dblclick(options?: ActionOptions): Promise<void>;
   /**
