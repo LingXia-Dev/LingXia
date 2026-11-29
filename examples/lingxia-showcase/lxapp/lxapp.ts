@@ -118,10 +118,7 @@ export default defineApp({
       void applyHostChrome(os)
         .catch((error) => console.warn('host chrome language update failed', error));
     };
-    // A preference click always moves the preference event; the language watch alone can
-    // miss a Harmony dispatch.
     lx.app.language.watch(() => applyChrome());
-    lx.host.languagePreference.watch(() => applyChrome());
 
     lx.app.update.onReady(async () => {
       const applyNow = await lx.ui.confirm({
