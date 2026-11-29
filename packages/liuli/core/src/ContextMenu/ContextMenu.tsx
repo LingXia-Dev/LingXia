@@ -51,9 +51,8 @@ export function ContextMenu({ label, children, menu, items, isDisabled = false, 
         {/* From a finger the sheet has no room beside a row: a submenu takes its place, as on a phone's DropdownMenu. */}
         <Drill.Provider value={drill.state}>
           <IconColumn.Provider value={column.value}>
-            <view
+            <popover
               id={id}
-              popover
               role="menu"
               aria-label={drill.name}
               onLayout={column.sync}
@@ -67,7 +66,7 @@ export function ContextMenu({ label, children, menu, items, isDisabled = false, 
             >
               {isDocked && <text aria-hidden className={r.title.base}>{label}</text>}
               {rows}
-            </view>
+            </popover>
           </IconColumn.Provider>
         </Drill.Provider>
       </MenuSize.Provider>

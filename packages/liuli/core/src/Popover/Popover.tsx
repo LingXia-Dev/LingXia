@@ -73,9 +73,8 @@ export function Popover({
     <>
       {anchor === undefined && <Trigger wiring={{ popoverTarget: id }} data-testid={testId} {...dataOf(attributes)}>{children}</Trigger>}
       <LayerContext.Provider value="overlay">
-        <view
+        <popover
           id={id}
-          popover
           role="dialog"
           aria-label={title ?? label}
           open={isOpen}
@@ -89,7 +88,7 @@ export function Popover({
         >
           {title !== undefined && <text role="heading" headingLevel={2} className={r.title.base}>{title}</text>}
           {content}
-        </view>
+        </popover>
       </LayerContext.Provider>
     </>
   );

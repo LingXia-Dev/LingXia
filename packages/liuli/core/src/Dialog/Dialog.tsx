@@ -96,7 +96,7 @@ export function Dialog({
     <dialog
       open={isOpen}
       onClose={close}
-      closedby={closedBy[dismissOn]}
+      closedBy={closedBy[dismissOn]}
       role={isAlert ? 'alertdialog' : undefined}
       aria-label={label}
       aria-describedby={description !== undefined ? descriptionId : undefined}

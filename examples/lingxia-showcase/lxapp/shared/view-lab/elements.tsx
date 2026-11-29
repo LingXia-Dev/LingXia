@@ -164,7 +164,7 @@ export function WebViewDemo() {
       </view>
       <dialog
         open={sheet.value}
-        closedby="any"
+        closedBy="any"
         onClose={() => sheet.set(false)}
         aria-label="Embedded demo sheet"
         data-testid="lab-webview-sheet"
@@ -392,9 +392,9 @@ export function SharedDemo() {
       <view className="flex-row gap-2">
         <Button testId="lab-choices-size" size="sm" variant="secondary" onClick={() => size.set(size.value === 'md' ? 'sm' : 'md')}>{t(labels.changeSize)}</Button>
       </view>
-      <view popover id={menu} aria-label="Choice menu" data-testid="lab-choices-menu" className="p-3 rounded-lg bg-surface border border-line">
+      <popover id={menu} aria-label="Choice menu" data-testid="lab-choices-menu" className="p-3 rounded-lg bg-surface border border-line">
         <text id="lab-choices-menu-text">{`menu for ${picked.value}`}</text>
-      </view>
+      </popover>
       <ChoiceGroup.Provider value={{ size: size.value, picked, menu }}>
         <view dir="rtl">
           <List data-testid="lab-choices-list" className="h-36 rounded-lg border border-line" items={choices} getKey={item => item}

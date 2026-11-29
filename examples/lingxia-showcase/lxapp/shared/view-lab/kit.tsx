@@ -8,7 +8,7 @@ export function Pager({ bind, label, testId, className, children }: { bind: Loca
   const at = Math.min(Math.max(0, Math.round(bind.value)), Math.max(0, pages.length - 1));
   return (
     <view className={cx('gap-2', className)} data-testid={testId}>
-      <scroll bind={bind} data-testid={`${testId}-scroll`} className="overflow-x-auto snap-x snap-always">
+      <scroll snapBind={bind} data-testid={`${testId}-scroll`} className="overflow-x-auto snap-x snap-always">
         <view className="flex-row" role="list" aria-label={label}>
           {pages.map((content, index) => (
             <view key={String(index)} role="listitem" data-testid={`${testId}-page-${index}`} className="w-full shrink-0 snap-start">{content}</view>

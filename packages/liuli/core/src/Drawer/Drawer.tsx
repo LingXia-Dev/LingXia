@@ -76,7 +76,7 @@ export function Drawer({
     <dialog
       open={isOpen}
       onClose={close}
-      closedby={closedBy[dismissOn]}
+      closedBy={closedBy[dismissOn]}
       aria-label={label}
       aria-describedby={description !== undefined ? descriptionId : undefined}
       data-testid={testId} {...dataOf(attributes)}

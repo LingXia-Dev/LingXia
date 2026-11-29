@@ -116,7 +116,7 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
     <dialog
       open={isOpen}
       onClose={close}
-      closedby="any"
+      closedBy="any"
       aria-label={label}
       data-testid={testId} {...dataOf(attributes)}
       // On a wide screen it sits an eighth of the way down; on a phone it is docked to the top edge.

@@ -118,7 +118,7 @@ export function render() {
 
         <dialog
           open={sheetOpen.value}
-          closedby="any"
+          closedBy="any"
           onClose={() => sheetOpen.set(false)}
           aria-label="Expanded embedded sheet"
           data-testid="wv-sheet"

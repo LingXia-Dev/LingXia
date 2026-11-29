@@ -13,7 +13,7 @@ before(async () => configureClasses(await compileUtilities(new Set(
 after(() => configureClasses([]));
 
 const popover = (className, children = () => []) => () => h('page', {}, h('view', { id: 'a' }),
-  h('view', { id: 'tip', popover: 'manual', open: true, anchor: 'a', 'data-testid': 'tip', className }, ...children()));
+  h('popover', { id: 'tip', mode: 'manual', open: true, anchor: 'a', 'data-testid': 'tip', className }, ...children()));
 
 test('side-* variants lower to paint-only state styles the core lays on by the side the popover ended on', () => {
   const page = rendered(popover('rounded-lg bg-surface-raised side-bottom:shadow-md', () => [h('view', { 'data-testid': 'down', className: down }),
@@ -40,7 +40,7 @@ test('anchor(center) is an inset value; other anchor() forms are refused at comp
   assert.deepEqual(rule('start-[anchor(center)]').style, { insetInlineStart: 'anchor(center)' });
   assert.deepEqual(rule('top-[anchor(center)]').style, { top: 'anchor(center)' });
   assert.match(rule('left-[anchor(start)]').error.message, /only anchor\(center\) is supported/);
-  const caret = byTestId(rendered(() => h('page', {}, h('view', { id: 'a' }), h('view', { id: 'tip', popover: 'manual', open: true, anchor: 'a' },
+  const caret = byTestId(rendered(() => h('page', {}, h('view', { id: 'a' }), h('popover', { id: 'tip', mode: 'manual', open: true, anchor: 'a' },
     h('view', { 'data-testid': 'caret', style: { position: 'absolute', left: 'anchor(center)', top: -6 } })))), 'caret').props;
   assert.equal(caret.insetLeft, 'anchor(center)');
 });

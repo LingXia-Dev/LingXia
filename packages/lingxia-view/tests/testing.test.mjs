@@ -131,15 +131,15 @@ export function render() {
       options={[{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }]} />
     <slider data-testid="seats" bind={seats} min={1} max={10} aria-label="Seats" />
     <input data-testid="name" aria-label="Name" onInput={(text: string) => note('input ' + text)} onSubmit={(text: string) => note('submit ' + text)} />
-    <scroll data-testid="feed" className="snap-x" bind={page} onReachEnd={() => note('end')}>
+    <scroll data-testid="feed" className="snap-x" snapBind={page} onReachEnd={() => note('end')}>
       <view className="snap-start w-10 h-10" /><view className="snap-start w-10 h-10" />
     </scroll>
     <image data-testid="photo" src="images/a.png" alt="A" onLoad={() => note('loaded')} />
     <plot data-testid="chart" kind="bar" values={[1, 2]} aria-label="Sales" onSelect={(index: number) => note('point ' + index)} />
-    <view data-testid="card" drag="x" dragSnapPoints={[0, 120]} bind={at} aria-label="Card" />
+    <view data-testid="card" drag="x" dragSnapPoints={[0, 120]} snapBind={at} aria-label="Card" />
     <video data-testid="clip" src="https://example.com/a.mp4" onPlay={() => note('play')} />
     <text data-testid="state">{[on.value, size.value, seats.value, page.value, at.value].join(' ')}</text>
-    <dialog open={open.value} onClose={() => open.set(false)} closedby="any" aria-label="Hello"><text>Hi</text></dialog>
+    <dialog open={open.value} onClose={() => open.set(false)} closedBy="any" aria-label="Hello"><text>Hi</text></dialog>
   </page>;
 }
 `;

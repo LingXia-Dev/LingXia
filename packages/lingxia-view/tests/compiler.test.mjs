@@ -146,7 +146,7 @@ test('inline styles are CSS-named and checked per element', () => {
 
 test('a literal role on the wrong element fails the build with where it goes', () => {
   clean('const a = <view role="tablist"><button role="tab" onClick={f}>A</button></view>;');
-  clean('const a = <view role={open ? "dialog" : undefined} popover="manual" aria-label="Sheet"/>;');
+  clean('const a = <popover id="s" role={open ? "dialog" : undefined} mode="manual" aria-label="Sheet"/>;');
   clean('const a = <text role={label ? "img" : undefined} aria-label={label}>★</text>;');
   clean('const a = <view role={role}/>;');
   for (const [source, message] of [
@@ -162,7 +162,7 @@ test('a literal role on the wrong element fails the build with where it goes', (
     ['<view role="alertdialog"/>', 'role="alertdialog" goes on a <dialog>'],
     ['<view role="img"/>', 'role="img" goes on a <view> or <text> with an aria-label'],
     ['<view role="img" aria-label=" "/>', 'role="img" goes on a <view> or <text> with an aria-label'],
-    ['<view role="dialog" aria-label="x"/>', 'role="dialog" goes on a popover <view>'],
+    ['<view role="dialog" aria-label="x"/>', 'role="dialog" goes on a <popover>'],
     ['<dialog role="group" aria-label="x"/>', 'a <dialog> keeps its own role'],
     ['<view role={wide ? "list" : "tab"}/>', 'role="tab" belongs on a <button>'],
   ]) {
@@ -177,11 +177,11 @@ test('a prop its role or element cannot carry fails the build with what it needs
   clean('const a = <text role={level ? "heading" : undefined} headingLevel={level}>Title</text>;');
   clean('const a = <view role={role} headingLevel={2}/>;');
   clean('const a = <button role="menuitemcheckbox" aria-checked="mixed" keepOpen onClick={f}>All</button>;');
-  clean('const a = <view id="p" popover="auto" open onToggle={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
+  clean('const a = <popover id="p" mode="auto" open onToggle={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
   clean('const a = <dialog aria-label="Done" aria-modal open/>;');
   clean('const a = <view role="grid" aria-label="Days" onPage={f}/>;');
-  clean('const a = <view popover={kind} onCloseRequest={g}/>;');
-  clean('const a = <view {...rest} open/>;');
+  clean('const a = <popover id="p" mode={kind} onCloseRequest={g}/>;');
+  clean('const a = <popover {...rest} open/>;');
   clean('const a = <view role="progressbar" aria-valuenow={40} aria-valuetext="40%"/>;');
   clean('const a = <view onPointer={f} aria-valuenow={4} aria-valuemin={0} aria-valuemax={9}/>;');
   clean('const a = <slider aria-label="Volume" value={v} onChange={f} aria-valuetext="loud"/>;');
@@ -194,15 +194,14 @@ test('a prop its role or element cannot carry fails the build with what it needs
     ['<input aria-label="A" aria-controls="list"/>', 'aria-controls', 'aria-controls belongs on role="combobox" or a <textarea> whose keys move through a list'],
     ['<button role="radio" aria-checked="mixed" onClick={f}>x</button>', 'aria-checked', 'aria-checked="mixed" goes on role="menuitemcheckbox"'],
     ['<button role="tab" aria-checked={false} onClick={f}>x</button>', 'aria-checked', 'aria-checked goes on role="radio"'],
-    ['<view aria-modal/>', 'aria-modal', 'aria-modal belongs on a popover with role="dialog"'],
+    ['<popover id="p" aria-modal/>', 'aria-modal', 'aria-modal belongs on a <popover role="dialog">'],
     ['<dialog aria-label="x" aria-modal={false}/>', 'aria-modal', 'a <dialog> is always modal'],
     ['<view onPage={f}/>', 'onPage', 'onPage belongs to a <view role="grid">'],
     ['<button aria-actions="a" onClick={f}>x</button>', 'aria-actions', 'aria-actions belongs to an element with drag'],
     ['<button keepOpen onClick={f}>x</button>', 'keepOpen', 'keepOpen belongs on a menu item'],
-    ['<view open/>', 'open', 'open belongs to a popover; add popover'],
-    ['<view anchor="b"/>', 'anchor', 'anchor belongs to a popover; add popover'],
-    ['<view onCloseRequest={g}/>', 'onCloseRequest', 'onCloseRequest belongs to a popover; add popover'],
-    ['<view popover="manual" onCloseRequest={g}/>', 'onCloseRequest', 'onCloseRequest belongs on a popover that is not manual'],
+    ['<view open/>', 'open', 'open is not a property of <view>'],
+    ['<view anchor="b"/>', 'anchor', 'anchor is not a property of <view>'],
+    ['<view onCloseRequest={g}/>', 'onCloseRequest', 'onCloseRequest is not a property of <view>'],
     ['<view aria-valuenow={3}/>', 'aria-valuenow', 'aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar"'],
     ['<view aria-checked/>', 'aria-checked', 'aria-checked is not a property of <view>'],
     ['<input aria-label="City" role="combobox" aria-valuenow={3}/>', 'aria-valuenow', 'role="combobox" takes aria-valuetext only'],
@@ -214,15 +213,15 @@ test('a prop its role or element cannot carry fails the build with what it needs
   }
 });
 
-test('bind and snapIndex on one element fail the build; either alone passes', () => {
+test('snapBind and snapIndex on one element fail the build; either alone passes', () => {
   clean('const a = <scroll snapIndex={i} onSnapChange={g}/>;');
-  clean('const a = <view drag="y" bind={c} aria-label="S"/>;');
+  clean('const a = <view drag="y" snapBind={c} aria-label="S"/>;');
   clean('const a = <scroll {...rest} snapIndex={i}/>;');
-  assert.deepEqual(audit('const a = <scroll snapIndex={i}/>;', 'page.tsx'), ['page.tsx:1:19: UI_PROP: snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use bind to let the element keep the index itself']);
-  clean('const a = <scroll bind={controlled ? undefined : c} snapIndex={controlled ? i : undefined} onSnapChange={controlled ? g : undefined}/>;');
-  assert.deepEqual(audit('const a = <scroll bind={c} snapIndex={1}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
-    'UI_PROP: bind and snapIndex both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange',
-    'UI_PROP: snapIndex and bind both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange',
+  assert.deepEqual(audit('const a = <scroll snapIndex={i}/>;', 'page.tsx'), ['page.tsx:1:19: UI_PROP: snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use snapBind to let the element keep the index itself']);
+  clean('const a = <scroll snapBind={controlled ? undefined : c} snapIndex={controlled ? i : undefined} onSnapChange={controlled ? g : undefined}/>;');
+  assert.deepEqual(audit('const a = <scroll snapBind={c} snapIndex={1}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
+    'UI_PROP: snapBind and snapIndex both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
+    'UI_PROP: snapIndex and snapBind both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
   ]);
 });
 
@@ -901,7 +900,7 @@ function Player({ variant, wide }) {
   return <view>
     <Controls variant={variant} />
     <dialog open={wide} aria-label="Full"><Controls variant="overlay" /></dialog>
-    <view popover id="tip"><view className="opacity-75" /></view>
+    <popover id="tip"><view className="opacity-75" /></popover>
   </view>;
 }
 const items = ['a', 'b'];
@@ -923,8 +922,8 @@ test('UI_PERF row layers follow the branch a literal prop selects; dialog and po
   // nothing, so `opacity-0` is no layer.
   assert.deepEqual(await rowLayers(['<Controls />']), []);
   assert.deepEqual(await rowLayers(['<Controls on />']), ['opacity-25']);
-  // A view whose popover is false stays in the row.
-  assert.deepEqual(await rowLayers(['<view popover={false} id="inline"><view className="opacity-80" /></view>']), ['opacity-80']);
+  // A regular view stays in the row.
+  assert.deepEqual(await rowLayers(['<view id="inline"><view className="opacity-80" /></view>']), ['opacity-80']);
 });
 
 test('UI_PERF row layers stay on for a prop the row computes and for a spread', async () => {
@@ -959,7 +958,7 @@ export function render() {
   return <view>
     <text style={{ fontSize: 18, color: 'text-muted' }}>fixed</text>
     <text style={{ fontSize: wide ? 22 : 18, color: 'accent' }}>computed</text>
-    <view style={{ positionArea: 'bottom' }} id="tip" popover><text>tip</text></view>
+    <popover style={{ positionArea: 'bottom' }} id="tip"><text>tip</text></popover>
     <view style={{ width: \`\${env.viewport.width / 2}px\` }} />
   </view>;
 }`,
@@ -1056,7 +1055,7 @@ export function render() {
     <button disabled>Off</button>
     <button popoverTarget="tip">Open</button>
     <button {...more}>Spread</button>
-    <view id="tip" popover><text>tip</text></view>
+    <popover id="tip"><text>tip</text></popover>
   </view>;
 }`,
   }, async (root, build) => {

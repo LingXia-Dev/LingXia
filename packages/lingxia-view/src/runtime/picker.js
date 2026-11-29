@@ -352,12 +352,12 @@ export function pickerNode(env) {
       boxShadow: [{ offsetX: 0, offsetY: 8, blur: 24, spread: 0, color: 'shadow/20' }] } };
   // Touch: a bottom sheet. A mouse: a popover that native moves against its editor.
   return touch
-    ? h('dialog', { ...panel, open: true, closedby: 'any', onClose: () => settle(null),
+    ? h('dialog', { ...panel, open: true, closedBy: 'any', onClose: () => settle(null),
       // Edge to edge and flush with the bottom; the content clears the home indicator.
       style: { ...sheetStyle(panel.style), marginTop: 'auto', marginBottom: 0, marginLeft: 0, marginRight: 0, width: '100%',
         borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingBottom: 12 + (env?.safeArea?.bottom ?? 0),
         paddingLeft: 12 + (env?.safeArea?.left ?? 0), paddingRight: 12 + (env?.safeArea?.right ?? 0) } }, toolbar, body, touchFooter)
-    : h('view', { ...panel, id: 'lx-picker', popover: 'auto', open: true, onToggle: open => { if (!open) settle(null); },
+    : h('popover', { ...panel, id: 'lx-picker', mode: 'auto', open: true, onToggle: open => { if (!open) settle(null); },
       style: { ...panel.style, position: 'absolute', top: 0, left: 0 } }, body, footer);
 }
 

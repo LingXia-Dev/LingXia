@@ -90,12 +90,12 @@ export function BottomSheet({
     <dialog
       open={isOpen}
       onClose={close}
-      closedby={closedBy[dismissOn]}
+      closedBy={closedBy[dismissOn]}
       aria-label={label}
       aria-describedby={description !== undefined ? descriptionId : undefined}
       drag="y"
       dragSnapPoints={dismissOn === 'none' ? shape.stay : shape.leave}
-      bind={detent}
+      snapBind={detent}
       data-testid={testId} {...dataOf(attributes)}
       className={cx(r.panel.base, r.panel.detents[detents], className)}
     >

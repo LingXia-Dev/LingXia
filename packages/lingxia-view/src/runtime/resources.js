@@ -71,11 +71,13 @@ export function requestResource(state) {
     get state() { return snapshot; },
     reload,
     commit(next) {
-      const changed = !definition || definition.action !== next.action || definition.key !== next.key;
+      const changed = !definition || definition.action !== next.action || definition.key !== next.key || definition.paused !== next.paused;
       definition = next; mounted = true;
       if (changed) {
         ticket++;
-        if (next.action) void reload();
+        if (next.paused) {
+          if (snapshot.pending) update({ pending: false });
+        } else if (next.action) void reload();
         else update({ pending: false, stale: false, value: null, error: null });
       }
     },

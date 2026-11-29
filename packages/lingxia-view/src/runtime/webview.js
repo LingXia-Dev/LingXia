@@ -126,7 +126,7 @@ function BareWebFullscreen({ session }) {
   if (!src) return null;
   return h('dialog', {
     open: true,
-    closedby: 'closerequest',
+    closedBy: 'closerequest',
     onClose: () => { if (fullscreenSession === session) setWebFullscreen(null); },
     'aria-label': label,
     'data-testid': 'lx-fullscreen-webview',

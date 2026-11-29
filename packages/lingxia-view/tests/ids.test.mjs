@@ -18,7 +18,7 @@ test('every element takes an id; a run does not, and ids hold no spaces', () => 
 });
 
 test('an open popover carries its id as the element id', () => {
-  const page = () => h('page', {}, h('view', { id: 'menu', popover: 'manual', open: true, 'aria-label': 'Menu' }, h('text', {}, 'x')));
+  const page = () => h('page', {}, h('popover', { id: 'menu', mode: 'manual', open: true, 'aria-label': 'Menu' }, h('text', {}, 'x')));
   assert.deepEqual(ids(describe(page, {})), ['menu']);
 });
 

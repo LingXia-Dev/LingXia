@@ -47,17 +47,17 @@ test('a has-checked: container paints as it did, its style laid on while a contr
   assert.deepEqual(stateStyles.hasChecked, { background: 'accent-solid', color: 'on-accent-solid' });
 });
 
-test('defaultChecked and defaultValue start an unbound control once and are refused on a bound one', () => {
+test('defaultValue and defaultValue start an unbound control once and are refused on a bound one', () => {
   reset();
   const options = [{ value: 'm', label: 'Monthly' }, { value: 'y', label: 'Yearly' }];
   for (const tag of ['checkbox', 'switch']) {
-    const props = rendered(() => h(tag, { defaultChecked: true, 'aria-label': 'x' })).props;
+    const props = rendered(() => h(tag, { defaultValue: true, 'aria-label': 'x' })).props;
     // The value buffer carries no booleans: the flag travels as 0/1.
     assert.deepEqual([props.checked, props.defaultValue], [undefined, 1]);
-    assert.equal(rendered(() => h(tag, { defaultChecked: false, 'aria-label': 'x' })).props.defaultValue, 0);
-    assert.throws(() => describe(() => h(tag, { defaultChecked: true, value: false, onChange() {}, 'aria-label': 'x' }), {}), /UI_CHECK: defaultChecked starts a control without value or bind/);
-    assert.throws(() => describe(() => h(tag, { defaultChecked: true, bind: useLocal('on', false), 'aria-label': 'x' }), {}), /UI_CHECK: defaultChecked/);
-    assert.throws(() => describe(() => h(tag, { defaultChecked: 1, 'aria-label': 'x' }), {}), /UI_CHECK: defaultChecked must be boolean/);
+    assert.equal(rendered(() => h(tag, { defaultValue: false, 'aria-label': 'x' })).props.defaultValue, 0);
+    assert.throws(() => describe(() => h(tag, { defaultValue: true, value: false, onChange() {}, 'aria-label': 'x' }), {}), /UI_CHECK: defaultValue starts a control without value or bind/);
+    assert.throws(() => describe(() => h(tag, { defaultValue: true, bind: useLocal('on', false), 'aria-label': 'x' }), {}), /UI_CHECK: bind requires/);
+    assert.throws(() => describe(() => h(tag, { defaultValue: 1, 'aria-label': 'x' }), {}), /UI_CHECK: defaultValue must be boolean/);
   }
   // A slider's start snaps as its value would.
   const slider = rendered(() => h('slider', { defaultValue: 47, step: 10, 'aria-label': 'Volume' })).props;

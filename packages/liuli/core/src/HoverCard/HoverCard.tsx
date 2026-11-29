@@ -31,9 +31,8 @@ export function HoverCard({ children, content, label, placement = 'bottom', 'dat
     <>
       <Trigger wiring={{ interestFor: id, popoverTarget: id }} className={r.trigger.base} data-testid={testId} {...dataOf(attributes)}>{children}</Trigger>
       <LayerContext.Provider value="overlay">
-        <view
-          id={id}
-          popover="hint"
+        <popover
+          id={id} mode="hint"
           role="dialog"
           aria-label={label}
           data-testid={testId && `${testId}-card`}
@@ -41,7 +40,7 @@ export function HoverCard({ children, content, label, placement = 'bottom', 'dat
           className={cx(r.card.base, r.card.offset[placement])}
         >
           {content}
-        </view>
+        </popover>
       </LayerContext.Provider>
     </>
   );

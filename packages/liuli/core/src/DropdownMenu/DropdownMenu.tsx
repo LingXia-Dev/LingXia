@@ -231,9 +231,8 @@ export function DropdownMenu({
     <>
       <Trigger wiring={{ popoverTarget: id }} data-testid={testId} {...dataOf(attributes)}>{children}</Trigger>
       <MenuSize.Provider value={size}>
-        <view
+        <popover
           id={id}
-          popover
           role="menu"
           aria-label={drill.name}
           open={isOpen}
@@ -250,7 +249,7 @@ export function DropdownMenu({
               <view onLayout={column.sync} className={r.items.base}>{rows}</view>
             </IconColumn.Provider>
           </Drill.Provider>
-        </view>
+        </popover>
       </MenuSize.Provider>
     </>
   );
@@ -498,10 +497,9 @@ export function DropdownMenuSubmenu({ label, icon, children, isDisabled = false,
         {row}
       </button>
       <IconColumn.Provider value={column.value}>
-        <view
+        <popover
           onLayout={column.sync}
           id={id}
-          popover
           role="menu"
           aria-label={label}
           data-testid={testId && `${testId}-menu`}
@@ -510,7 +508,7 @@ export function DropdownMenuSubmenu({ label, icon, children, isDisabled = false,
           className={cx(r.menu.base, r.menu.side)}
         >
           {children}
-        </view>
+        </popover>
       </IconColumn.Provider>
     </>
   );

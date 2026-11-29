@@ -840,16 +840,19 @@ function authoring(source, api) {
     const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
     const binding = element.binding;
     if (binding) {
-      const payload = binding.type === 'string' ? 'string' : `ReadonlyData<${binding.type}>`;
+      const payload = binding.type;
       // `end` hears a change once it is finished; `pair` is the two-value form of the control.
       const { end, pair } = binding;
       const ended = end ? `; ${end}?: (value: ${payload}) => void` : '';
       const single = pair ? `; ${pair.values}?: never; ${pair.labels}?: never` : '';
       const both = `readonly [${binding.type}, ${binding.type}]`;
       lines.push(`export type ${type}Props = ${base} & (`
-        + `{ bind: Local<${binding.type}>; value?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
-        + `{ bind?: never; value?: ${binding.type}; ${binding.event}?: (value: ${payload}) => void${ended}${single} }`
-        + (pair ? ` | { bind?: never; value?: never; ${pair.values}: ${both}; ${pair.labels}: readonly [string, string]; `
+        + `{ bind: Local<${binding.type}>; value?: never; defaultValue?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
+        + `{ bind?: never; value?: ${binding.type}; defaultValue?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
+        + `{ bind?: never; value?: never; defaultValue: ${binding.type}; ${binding.event}?: (value: ${payload}) => void${ended}${single} }`
+        + (pair ? ` | { bind?: never; value?: never; defaultValue?: never; ${pair.values}: ${both}; ${pair.labels}: readonly [string, string]; `
+          + `${binding.event}?: (values: ${both}) => void${end ? `; ${end}?: (values: ${both}) => void` : ''} }`
+          + ` | { bind: Local<${both}>; value?: never; defaultValue?: never; ${pair.values}?: never; ${pair.labels}: readonly [string, string]; `
           + `${binding.event}?: (values: ${both}) => void${end ? `; ${end}?: (values: ${both}) => void` : ''} }` : '') + ');');
     } else lines.push(`export type ${type}Props = ${base};`);
     // A component's props over the element's, generic in its item type.

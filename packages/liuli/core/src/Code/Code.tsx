@@ -101,9 +101,8 @@ function CopyButton({ code, label, onCopy, testId }: { code: string; label: stri
           data-testid={testId && `${testId}-copy`}
         />
       </view>
-      <view
-        id={id}
-        popover="manual"
+      <popover
+        id={id} mode="manual"
         open={copied.value}
         closeAfter={copiedFor}
         onToggle={open => { if (!open) settleFlag(copied, false); }}
@@ -114,7 +113,7 @@ function CopyButton({ code, label, onCopy, testId }: { code: string; label: stri
         data-testid={testId && `${testId}-copied`}
       >
         <text className={r.copiedText.base}>{liuliText('@liuli.copied')}</text>
-      </view>
+      </popover>
     </>
   );
 }

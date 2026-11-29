@@ -152,7 +152,7 @@ function backdropOf(classes) {
 export function expand(tag, props, children, identity, parent) {
   if (props[panelMark]) return undefined;
   if (tag === 'dialog') return dialog(props, children, identity, parent);
-  if (popoverTags.has(tag) && props.popover !== undefined && props.popover !== false) return popover(tag, props, children, identity, parent);
+  if (tag === 'popover') return popover(props, children, identity, parent);
   return undefined;
 }
 
@@ -163,15 +163,15 @@ function common(props, parent, what) {
 
 function dialog(props, children, identity, parent) {
   common(props, parent, '<dialog>');
-  const { open, onClose, closedby = 'closerequest', ...rest } = props;
+  const { open, onClose, closedBy = 'closerequest', ...rest } = props;
   if (onClose !== undefined && typeof onClose !== 'function') throw Error('UI_PROP: onClose');
-  if (!closers.has(closedby)) throw Error('UI_PROP: closedby must be "any", "closerequest" or "none"');
+  if (!closers.has(closedBy)) throw Error('UI_PROP: closedBy must be "any", "closerequest" or "none"');
   const opening = !opened.has(identity);
   if (!open || !admitted(identity)) return null;
-  const bound = rest.drag !== undefined && rest.bind !== undefined ? cellOf(rest.bind) : undefined;
+  const bound = rest.drag !== undefined && rest.snapBind !== undefined ? cellOf(rest.snapBind) : undefined;
   if (opening && bound && typeof bound.cell.value === 'number') resting.set(identity, { ...bound, index: bound.cell.value });
   const close = () => onClose?.();
-  collected().entries.push({ identity, kind: 'dialog', sequence: opened.get(identity), close: closedby === 'none' ? null : close });
+  collected().entries.push({ identity, kind: 'dialog', sequence: opened.get(identity), close: closedBy === 'none' ? null : close });
   // Placement and docking read the bars, insets and viewport.
   noteViewportRead();
   noteEnv('*');
@@ -181,19 +181,21 @@ function dialog(props, children, identity, parent) {
   const docking = dock(rest, env, rtlOf(parent, env));
   return {
     node: layerWith(docking.layer, identity, env,
-      h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: closedby === 'any' ? close : () => {},
+      h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: closedBy === 'any' ? close : () => {},
         ...(rest.drag !== undefined ? { [scrimMark]: true } : {}), [presenceStyle]: backdrop.presence,
         style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...backdrop.style } }),
-      h('dialog', { ...rest, key: 'panel', [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...(closedby === 'none' ? {} : { [dragClose]: close }), style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)),
+      h('dialog', { ...rest, key: 'panel', [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...(closedBy === 'none' ? {} : { [dragClose]: close }), style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)),
     finish: result => { result.wire.push(['topLayer', 1]); },
   };
 }
 
-function popover(tag, props, children, identity, parent) {
-  common(props, parent, 'popover');
-  const { popover: type, id, open, onToggle, onCloseRequest, closeAfter, anchor: anchorProp, ...rest } = props;
-  const kind = type === true || type === '' || type === 'auto' ? 'auto' : type === 'manual' || type === 'hint' ? type : null;
-  if (!kind) throw Error('UI_PROP: popover is "auto", "manual" or "hint"');
+function popover(props, children, identity, parent) {
+  common(props, parent, '<popover>');
+  const { mode = 'auto', id, open, onToggle, onCloseRequest, closeAfter, anchor: anchorProp, ...rest } = props;
+  const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
+  if (!kind) throw Error('UI_PROP: popover mode is "auto", "manual" or "hint"');
+  if (kind === 'manual' && onCloseRequest !== undefined)
+    throw Error('UI_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one');
   if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('UI_ID: a popover needs an id of 1..256 characters');
   if (onToggle !== undefined && typeof onToggle !== 'function') throw Error('UI_PROP: onToggle');
   if (onCloseRequest !== undefined && typeof onCloseRequest !== 'function') throw Error('UI_PROP: onCloseRequest takes a function');
@@ -202,7 +204,7 @@ function popover(tag, props, children, identity, parent) {
   // `editor:caret` or `editor:selection`: the core places it against that part of the editor, each frame.
   const [, anchorId, anchorPart] = anchorProp === undefined ? [] : /^(.+?)(?::(caret|selection))?$/.exec(anchorProp);
   if (closeAfter !== undefined && (kind !== 'manual' || !Number.isInteger(closeAfter) || closeAfter < 1 || closeAfter > 60000))
-    throw Error('UI_PROP: closeAfter takes 1..60000 ms on a popover="manual"');
+    throw Error('UI_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
   const top = collected();
   if (top.popovers.has(id)) throw Error(`UI_ID: two popovers have the id "${id}"`);
   const controlled = open !== undefined;
@@ -231,7 +233,7 @@ function popover(tag, props, children, identity, parent) {
     lit && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: () => toggle(id, false),
       ...(backdrop ? { [presenceStyle]: backdrop.presence } : {}),
       style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...(backdrop ? { ...backdrop.style, backgroundColor: 'transparent', ...classes.backdrop.base } : { backgroundColor: 'transparent' }) } }),
-    h(tag, { ...rest, id, key: 'panel', [panelMark]: true, ...(lit ? { [backdropOwner]: true } : {}), [popoverScope]: [...scope, id], style }, ...children));
+    h('popover', { ...rest, id, key: 'panel', [panelMark]: true, ...(lit ? { [backdropOwner]: true } : {}), [popoverScope]: [...scope, id], style }, ...children));
   return {
     node,
     finish: result => {

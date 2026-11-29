@@ -15,13 +15,13 @@ test('leaving the page closes its picker, light-dismiss popovers and hints, and 
   let dialogClosed = 0;
   const view = () => h('page', {},
     h('button', { popoverTarget: 'menu', 'data-testid': 'more', 'aria-label': 'More' }),
-    h('view', { id: 'menu', popover: true, role: 'menu', onToggle: open => toggled.push(`menu ${open}`), 'data-testid': 'menu' },
+    h('popover', { id: 'menu', mode: 'auto', role: 'menu', onToggle: open => toggled.push(`menu ${open}`), 'data-testid': 'menu' },
       h('button', { role: 'menuitem', popoverTarget: 'sub', 'data-testid': 'share' }, 'Share')),
-    h('view', { id: 'sub', popover: true, role: 'menu', onToggle: open => toggled.push(`sub ${open}`), 'data-testid': 'sub' }, h('text', {}, 'Mail')),
+    h('popover', { id: 'sub', mode: 'auto', role: 'menu', onToggle: open => toggled.push(`sub ${open}`), 'data-testid': 'sub' }, h('text', {}, 'Mail')),
     // Controlled: it closes through its onToggle, as a press elsewhere closes it.
-    h('view', { id: 'tip', popover: 'hint', role: 'tooltip', open: hint.open, onToggle: open => { hint.open = open; toggled.push(`tip ${open}`); }, 'data-testid': 'tip' }, h('text', {}, 'Tip')),
-    h('view', { id: 'note', popover: 'manual', open: true, 'data-testid': 'note' }, h('text', {}, 'Saved')),
-    h('dialog', { open: true, onClose: () => dialogClosed++, closedby: 'any', 'aria-label': 'Delete?', 'data-testid': 'confirm' }, h('text', {}, 'Sure?')));
+    h('popover', { id: 'tip', mode: 'hint', role: 'tooltip', open: hint.open, onToggle: open => { hint.open = open; toggled.push(`tip ${open}`); }, 'data-testid': 'tip' }, h('text', {}, 'Tip')),
+    h('popover', { id: 'note', mode: 'manual', open: true, 'data-testid': 'note' }, h('text', {}, 'Saved')),
+    h('dialog', { open: true, onClose: () => dialogClosed++, closedBy: 'any', 'aria-label': 'Delete?', 'data-testid': 'confirm' }, h('text', {}, 'Sure?')));
   let nodes = render(view);
   dispatch(byId(nodes, 'more').props.onClick);
   nodes = render(view);

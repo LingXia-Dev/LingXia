@@ -125,14 +125,14 @@ export function TypeaheadDemo() {
             Escape: () => { open.set(false); last.set('escape'); },
           }} />
       </view>
-      <view id="lab-type-list" popover="manual" anchor="lab-type-field" open={shown} onToggle={next => open.set(next)}
+      <popover id="lab-type-list" mode="manual" anchor="lab-type-field" open={shown} onToggle={next => open.set(next)}
         role="listbox" aria-label="Fruits" data-testid="lab-type-list" className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         {matches.map((name, index) => (
           <button key={name} id={`lab-type-option-${index}`} role="option" aria-selected={index === active.value}
             data-testid={`lab-type-option-${name}`} onClick={() => take(name)}
             className={`px-3 py-2 rounded-md text-sm ${index === active.value ? 'bg-surface-sunken' : ''}`}>{name}</button>
         ))}
-      </view>
+      </popover>
       <Readout testId="lab-type-state" state={`open=${shown} active=${active.value} last=${last.value}`}>{t(readouts.suggestions(shown, active.value, last.value))}</Readout>
       <input data-testid="lab-type-readonly" value="Read only" readOnly aria-label="Reference"
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface-sunken text-sm" />
@@ -205,9 +205,9 @@ function Conditions() {
   return (
     <>
       <link data-testid="lab-notes-link" popoverTarget="lab-notes-note">{t(labels.notesLink)}</link>
-      <view id="lab-notes-note" popover data-testid="lab-notes-note" className="max-w-60 px-3 py-2 rounded-lg border border-line bg-surface-raised">
+      <popover id="lab-notes-note" data-testid="lab-notes-note" className="max-w-60 px-3 py-2 rounded-lg border border-line bg-surface-raised">
         <text className="text-xs text-text">{t(labels.notesBody)}</text>
-      </view>
+      </popover>
     </>
   );
 }
@@ -227,12 +227,12 @@ export function LinkNotesDemo() {
       <text data-testid="lab-wrap-sentence" className="w-44 text-sm leading-relaxed">
         {t(labels.wrapLead)}<link data-testid="lab-wrap-link" interestFor="lab-wrap-note" onClick={() => {}}>{t(labels.wrapLink)}</link>{t(labels.notesEnd)}
       </text>
-      <view id="lab-hint-note" popover="hint" role="tooltip" data-testid="lab-hint-note" className={hint}>
+      <popover id="lab-hint-note" mode="hint" role="tooltip" data-testid="lab-hint-note" className={hint}>
         <text className="text-xs text-text">{t(labels.hintBody)}</text>
-      </view>
-      <view id="lab-wrap-note" popover="hint" role="tooltip" data-testid="lab-wrap-note" className={hint}>
+      </popover>
+      <popover id="lab-wrap-note" mode="hint" role="tooltip" data-testid="lab-wrap-note" className={hint}>
         <text className="text-xs text-text">{t(labels.wrapBody)}</text>
-      </view>
+      </popover>
     </>
   );
 }

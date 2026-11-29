@@ -36,7 +36,7 @@ test('a block link with role="menuitem" navigates and closes its menu; elsewhere
   const toggled = [];
   const view = () => h('page', {},
     h('button', { popoverTarget: 'menu', 'data-testid': 'more', 'aria-label': 'More' }),
-    h('view', { id: 'menu', popover: true, role: 'menu', onToggle: open => toggled.push(open), 'data-testid': 'menu' },
+    h('popover', { id: 'menu', mode: 'auto', role: 'menu', onToggle: open => toggled.push(open), 'data-testid': 'menu' },
       h('link', { to: { page: 'settings' }, role: 'menuitem', 'data-testid': 'settings' }, h('text', {}, 'Settings'))));
   const render = () => { const nodes = decode(prepare(view, {})); commit(); return nodes; };
   let nodes = render();

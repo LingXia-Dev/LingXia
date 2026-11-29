@@ -194,7 +194,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
             <dialog
               open={open.value}
               onClose={() => open.set(false)}
-              closedby="any"
+              closedBy="any"
               aria-label={label}
               data-testid={testId && `${testId}-panel`}
               className={c.sheet.base}
@@ -211,9 +211,9 @@ export function DateRangeInput(props: DateRangeInputProps) {
               {calendar}
             </dialog>
           ) : (
-            <view id={panelId} popover aria-label={label} open={open.value} onToggle={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
+            <popover id={panelId} aria-label={label} open={open.value} onToggle={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
               {calendar}
-            </view>
+            </popover>
           )}
         </>
       )}

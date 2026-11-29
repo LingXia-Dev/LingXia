@@ -104,7 +104,7 @@ export function VideoControls({ player, labels: given, variant = 'overlay', post
       {player.fullscreen && (
         <dialog
           open
-          closedby="closerequest"
+          closedBy="closerequest"
           onClose={() => { void player.exitFullscreen(); }}
           aria-label={labels.fullscreen}
           data-testid={testId && `${testId}-fullscreen-view`}

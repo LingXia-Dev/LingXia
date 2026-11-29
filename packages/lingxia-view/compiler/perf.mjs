@@ -152,15 +152,11 @@ function callProps(checker, element, fn, props) {
   return fixed;
 }
 
-/** Content the runtime lifts into the top layer: every `<dialog>`, and a `<view>` with `popover`. */
+/** Content the runtime lifts into the top layer: every `<dialog>` and `<popover>`. */
 function topLayer(node) {
   if (!ts.isJsxElement(node) && !ts.isJsxSelfClosingElement(node)) return false;
   const tag = tagName(node).getText();
-  if (tag === 'dialog') return true;
-  if (tag !== 'view') return false;
-  const popover = (ts.isJsxElement(node) ? node.openingElement : node).attributes.properties
-    .find(attribute => ts.isJsxAttribute(attribute) && attribute.name.getText() === 'popover');
-  return Boolean(popover) && !(popover.initializer && ts.isJsxExpression(popover.initializer) && popover.initializer.expression?.kind === ts.SyntaxKind.FalseKeyword);
+  return tag === 'dialog' || tag === 'popover';
 }
 
 const terminates = statement => ts.isReturnStatement(statement) || ts.isThrowStatement(statement) ||

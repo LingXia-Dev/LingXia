@@ -31,9 +31,8 @@ export function Tooltip({ children, content, placement = 'top', 'data-testid': t
   return (
     <>
       <Trigger wiring={{ interestFor: id, describedBy: open.value ? textId : undefined }} passed={passed} data-testid={testId} {...dataOf(attributes)}>{children}</Trigger>
-      <view
-        id={id}
-        popover="hint"
+      <popover
+        id={id} mode="hint"
         role="tooltip"
         onToggle={open.set}
         data-testid={testId && `${testId}-content`}
@@ -41,7 +40,7 @@ export function Tooltip({ children, content, placement = 'top', 'data-testid': t
         className={cx(r.bubble.base, r.bubble.offset[placement])}
       >
         <text id={textId} className={r.text.base}>{content}</text>
-      </view>
+      </popover>
     </>
   );
 }

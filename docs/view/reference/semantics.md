@@ -12,7 +12,7 @@ the `role` prop sets one of the authored roles on any non-control element.
 | `heading` | any non-control element | `heading` |
 | `list` | any non-control element | `list` |
 | `listitem` | any non-control element | `list-item` |
-| `dialog` | `<view>` with `popover` | `dialog` |
+| `dialog` | `<popover>` | `dialog` |
 | `alert` | any non-control element | `alert` |
 | `status` | any non-control element | `status` |
 | `grid` | any non-control element | `grid` |
@@ -40,6 +40,7 @@ the `role` prop sets one of the authored roles on any non-control element.
 | `combobox` | `<input>` or `<button>` | `combo-box` |
 | `spinbutton` | `<input>` | `undefined` |
 
+A `<popover>` takes only `dialog`, `menu`, `listbox`, `tooltip`, `alert`, `status`, `group`, `grid`, `tree` (`UI_PROP`).
 A `<text>` takes only `heading`, `listitem`, `alert`, `status`, `tooltip`, `gridcell`, `option`, `img` (`UI_PROP`).
 A `<button>` takes only `tab`, `radio`, `option`, `gridcell`, `treeitem`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `combobox` (`UI_PROP`).
 A `<scroll>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`UI_PROP`).
@@ -56,19 +57,14 @@ A literal combination that breaks one of these fails the build; a computed one f
 
 | Prop | Needs |
 | --- | --- |
-| `open` | on `<view>`: `open belongs to a popover; add popover` |
-| `onToggle` | on `<view>`: `onToggle belongs to a popover; add popover` |
-| `closeAfter` | on `<view>`: `closeAfter belongs to a popover; add popover` |
-| `anchor` | on `<view>`: `anchor belongs to a popover; add popover` |
-| `onCloseRequest` | on `<view>`: `onCloseRequest belongs to a popover; add popover` · on `<view>`: `onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one` |
 | `dragSnapPoints` | on `<view>`, `<button>`, `<dialog>`: `dragSnapPoints belongs to an element with drag; add drag="x" or drag="y"` |
-| `bind` | on `<view>`, `<button>`, `<dialog>`: `bind belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `bind and snapIndex both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange` |
-| `snapIndex` | on `<view>`, `<button>`, `<dialog>`: `snapIndex belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `snapIndex and bind both set the snap index; bind a useLocal cell, or pass snapIndex and update it from onSnapChange` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use bind to let the element keep the index itself` |
-| `onSnapChange` | on `<view>`, `<button>`, `<dialog>`: `onSnapChange belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `onSnapChange reports the snap index you pass in snapIndex; add snapIndex, or bind a useLocal cell instead` |
+| `snapBind` | on `<view>`, `<button>`, `<dialog>`: `snapBind belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `snapBind and snapIndex both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange` |
+| `snapIndex` | on `<view>`, `<button>`, `<dialog>`: `snapIndex belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `snapIndex and snapBind both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use snapBind to let the element keep the index itself` |
+| `onSnapChange` | on `<view>`, `<button>`, `<dialog>`: `onSnapChange belongs to an element with drag; add drag="x" or drag="y"` · on `<view>`, `<button>`, `<dialog>`, `<scroll>`: `onSnapChange reports the snap index you pass in snapIndex; add snapIndex, or pass snapBind instead` |
 | `onDragStart` | on `<view>`, `<button>`, `<dialog>`: `onDragStart belongs to an element with drag; add drag="x" or drag="y"` |
 | `onDragEnd` | on `<view>`, `<button>`, `<dialog>`: `onDragEnd belongs to an element with drag; add drag="x" or drag="y"` |
 | `aria-actions` | on `<view>`, `<button>`, `<dialog>`: `aria-actions belongs to an element with drag; add drag="x" or drag="y"` |
-| `pointerAxis` | on `<view>`, `<button>`, `<vector>`: `pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis` |
+| `pointerAxis` | on `<view>`, `<button>`, `<vector>`, `<popover>`: `pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis` |
 | `src` | on `<video>`: `src and sources both name the video; give src for one file, or sources for a choice of quality` |
 | `sources` | on `<video>`: `sources and src both name the video; give src for one file, or sources for a choice of quality` |
 | `aria-valuenow` | `role="combobox" takes aria-valuetext only, a string` · `aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element` |
@@ -80,7 +76,7 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `aria-controls` | `aria-controls belongs on role="combobox" or a <textarea> whose keys move through a list` |
 | `aria-autocomplete` | `aria-controls and aria-autocomplete belong on role="combobox"` |
 | `aria-checked` | `aria-checked="mixed" goes on role="menuitemcheckbox"; a <checkbox> takes indeterminate` · `aria-checked goes on role="radio", "menuitemcheckbox" or "menuitemradio"; a checkbox has its own checked` |
-| `aria-modal` | `aria-modal belongs on a popover with role="dialog"` · `a <dialog> is always modal; a non-modal dialog is a popover with role="dialog"` |
+| `aria-modal` | `aria-modal belongs on a <popover role="dialog">` · `a <dialog> is always modal; a non-modal dialog is a <popover role="dialog">` |
 | `onPage` | `onPage belongs to a <view role="grid">` |
 | `keepOpen` | `keepOpen belongs on a menu item: role="menuitem", "menuitemcheckbox" or "menuitemradio"` |
 

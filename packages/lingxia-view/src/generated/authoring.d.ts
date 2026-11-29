@@ -231,10 +231,10 @@ export interface RequestResource<T> {
   readonly error: ResourceError | null;
   reload(): Promise<void>;
 }
-/** Loads a unary Logic action and tracks its state; keyed by call order in the component. */
-export declare function useRequest<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>, ...params: P): RequestResource<R>;
-/** `useRequest` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useRequest<P extends [] | [unknown?], R>(name: string, action: (...params: P) => Promise<R>, ...params: P): RequestResource<R>;
+/** Loads a unary Logic action and tracks its state; keyed by call order in the component. Pass `null` or `false` to pause loading. */
+export declare function useRequest<P extends [] | [unknown?], R>(action: ((...params: P) => Promise<R>) | null | false, ...params: P): RequestResource<R>;
+/** `useRequest` keyed by `name`, which survives reordered calls and hot edits. Pass `null` or `false` to pause loading. */
+export declare function useRequest<P extends [] | [unknown?], R>(name: string, action: ((...params: P) => Promise<R>) | null | false, ...params: P): RequestResource<R>;
 
 export interface ActionResource<P extends unknown[], R> {
   /** The latest `run` is in flight. */
@@ -272,13 +272,17 @@ export interface ChannelResource<S = unknown> {
 /** Opens a bidirectional Logic channel; keyed by call order in the component. */
 export declare function useChannel<P, T, S>(
   action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
-  options: { params: P; onData?: (message: ReadonlyData<T>) => void },
+  ...args: undefined extends P
+    ? [options?: { params?: P; onData?: (message: ReadonlyData<T>) => void }]
+    : [options: { params: P; onData?: (message: ReadonlyData<T>) => void }]
 ): ChannelResource<S>;
 /** `useChannel` keyed by `name`, which survives reordered calls and hot edits. */
 export declare function useChannel<P, T, S>(
   name: string,
   action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
-  options: { params: P; onData?: (message: ReadonlyData<T>) => void },
+  ...args: undefined extends P
+    ? [options?: { params?: P; onData?: (message: ReadonlyData<T>) => void }]
+    : [options: { params: P; onData?: (message: ReadonlyData<T>) => void }]
 ): ChannelResource<S>;
 
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
@@ -466,9 +470,9 @@ export interface LeaveGuard {
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
 /** Guards leaving the page; keyed by call order in the component. */
-export declare function useLeaveGuard(options: { enabled: boolean }): LeaveGuard;
+export declare function useLeaveGuard(options: boolean | { enabled: boolean }): LeaveGuard;
 /** `useLeaveGuard` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useLeaveGuard(name: string, options: { enabled: boolean }): LeaveGuard;
+export declare function useLeaveGuard(name: string, options: boolean | { enabled: boolean }): LeaveGuard;
 
 /** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {
@@ -1184,14 +1188,13 @@ export namespace StyleGroup {
 
 export type ViewStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<view>` takes; reference/elements.md says where the others go. */
-export type ViewRole = "heading" | "list" | "listitem" | "dialog" | "alert" | "status" | "grid" | "gridcell" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
+export type ViewRole = "heading" | "list" | "listitem" | "alert" | "status" | "grid" | "gridcell" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
 export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: ViewRole; style?: ViewStyle; children?: Child;
   /** A heading's level, 1..6, with `role="heading"`. */ headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** The value of a `progressbar`, a `spinbutton` or an `onPointer` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onPointer` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
   /** The lowest value; 0 unless set. */ "aria-valuemin"?: number;
   /** The highest value; 100 unless set. */ "aria-valuemax"?: number;
   /** Spoken in place of the number, such as "1:20 of 3:05". */ "aria-valuetext"?: string;
-  /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called for PageUp and PageDown on a `role="grid"`. */ onPage?: (direction: "previous" | "next") => void;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
@@ -1203,49 +1206,51 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** Called when a mouse, stylus or trackpad pointer enters it. */ onPointerEnter?: () => void;
   /** Called when that pointer leaves it. */ onPointerLeave?: () => void;
 } & ({ 
-  /** Makes it a popover in the top layer: `auto` light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ popover: "manual"; 
-  /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: boolean; 
-  /** Called with the new state when the popover opens or closes. */ onToggle?: (open: boolean) => void; 
-  /** On a `popover="manual"`: close it this many milliseconds (1..60000) after it opens, as a toast. */ closeAfter?: number; 
-  /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. */ anchor?: string; 
-  /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: never; } | { 
-  /** Makes it a popover in the top layer: `auto` light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ popover: true | "auto" | "hint"; 
-  /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: boolean; 
-  /** Called with the new state when the popover opens or closes. */ onToggle?: (open: boolean) => void; 
-  /** On a `popover="manual"`: close it this many milliseconds (1..60000) after it opens, as a toast. */ closeAfter?: number; 
-  /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. */ anchor?: string; 
-  /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: () => boolean | void; } | { 
-  /** Makes it a popover in the top layer: `auto` light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ popover?: false | undefined; 
-  /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: never; 
-  /** Called with the new state when the popover opens or closes. */ onToggle?: never; 
-  /** On a `popover="manual"`: close it this many milliseconds (1..60000) after it opens, as a toast. */ closeAfter?: never; 
-  /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. */ anchor?: never; 
-  /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: never; }) & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
   /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: number; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: () => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (info: { index: number; velocity: number }) => void; 
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. */ "aria-actions"?: string; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
   /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
   /** Called when a drag starts. */ onDragStart?: never; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; 
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. */ "aria-actions"?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex: number; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+export type PopoverStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
+/** The roles a `<popover>` takes; reference/elements.md says where the others go. */
+export type PopoverRole = "dialog" | "alert" | "status" | "grid" | "listbox" | "menu" | "group" | "tooltip";
+export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?: PopoverRole; style?: PopoverStyle; children?: Child;
+  /** Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ mode?: "auto" | "manual" | "hint";
+  /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: boolean;
+  /** Called with the new state when the popover opens or closes. */ onToggle?: (open: boolean) => void;
+  /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. */ closeAfter?: number;
+  /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. */ anchor?: string;
+  /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: () => boolean | void;
+  /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
+  /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
+  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
+  /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
+  /** Reports a single pointer over the element: down, move, up, enter, leave and cancel. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis `onPointer` keeps; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Called when a mouse, stylus or trackpad pointer enters it. */ onPointerEnter?: () => void;
+  /** Called when that pointer leaves it. */ onPointerLeave?: () => void;
+};
 export type PageStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<page>` takes; reference/elements.md says where the others go. */
 export type PageRole = never;
@@ -1291,28 +1296,28 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
 } & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
   /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: number; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: () => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (info: { index: number; velocity: number }) => void; 
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. */ "aria-actions"?: string; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
   /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
   /** Called when a drag starts. */ onDragStart?: never; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; 
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. */ "aria-actions"?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex: number; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
 export type ScrollStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Scroll & StyleGroup.Overscroll;
 /** The roles a `<scroll>` takes; reference/elements.md says where the others go. */
@@ -1326,14 +1331,14 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. */ onScrollEdge?: (event: ScrollEdgeEvent) => void;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
 } & ({ 
-  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `bind`. */ snapIndex: number; 
+  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ bind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ bind: Local<number>;  
-  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never; } | { 
+  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind: Local<number>;  
+  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ bind?: never; 
-  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. */ snapBind?: never; 
+  /** The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
 export type ListStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Overscroll;
 /** The roles a `<list>` takes; reference/elements.md says where the others go. */
@@ -1401,7 +1406,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role"> & { role?: I
   /** The lowest value: a number for `type="number"`, a date or time string for a picker. */ min?: number | string;
   /** The highest value: a number for `type="number"`, a date or time string for a picker. */ max?: number | string;
   /** The interval a number snaps to. */ step?: number;
-} & ({ bind: Local<string>; value?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; onInput?: (value: string) => void });
+} & ({ bind: Local<string>; value?: never; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onInput?: (value: string) => void });
 export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; reference/elements.md says where the others go. */
 export type TextareaRole = never;
@@ -1427,24 +1432,22 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role"> & { role?
   /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   /** Which letters the keyboard capitalises on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
-} & ({ bind: Local<string>; value?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; onInput?: (value: string) => void });
+} & ({ bind: Local<string>; value?: never; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onInput?: (value: string) => void });
 export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text;
 /** The roles a `<checkbox>` takes; reference/elements.md says where the others go. */
 export type CheckboxRole = never;
 export type CheckboxProps = Omit<Props, "style" | "children" | "role"> & { role?: CheckboxRole; style?: CheckboxStyle; children?: Child;
   /** Shows a mixed state, as for a parent of partly checked items; a press clears it. */ indeterminate?: boolean;
-  /** Where an unbound control starts; it applies once. */ defaultChecked?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
-} & ({ bind: Local<boolean>; value?: never; onChange?: (value: ReadonlyData<boolean>) => void } | { bind?: never; value?: boolean; onChange?: (value: ReadonlyData<boolean>) => void });
+} & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
 export type SwitchStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text;
 /** The roles a `<switch>` takes; reference/elements.md says where the others go. */
 export type SwitchRole = never;
 export type SwitchProps = Omit<Props, "style" | "children" | "role"> & { role?: SwitchRole; style?: SwitchStyle; children?: Child;
-  /** Where an unbound control starts; it applies once. */ defaultChecked?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
-} & ({ bind: Local<boolean>; value?: never; onChange?: (value: ReadonlyData<boolean>) => void } | { bind?: never; value?: boolean; onChange?: (value: ReadonlyData<boolean>) => void });
+} & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
 export type RadioStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text;
 /** The roles a `<radio>` takes; reference/elements.md says where the others go. */
 export type RadioRole = never;
@@ -1452,7 +1455,7 @@ export type RadioProps = Omit<Props, "style" | "children" | "role"> & { role?: R
   /** The choices, each a value and a label. */ options: readonly ChoiceOption[];
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
-} & ({ bind: Local<string>; value?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; onChange?: (value: string) => void });
+} & ({ bind: Local<string>; value?: never; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onChange?: (value: string) => void });
 export type SliderStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
 /** The roles a `<slider>` takes; reference/elements.md says where the others go. */
 export type SliderRole = never;
@@ -1460,13 +1463,12 @@ export type SliderProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The lowest value it accepts. */ min?: number;
   /** The highest value it accepts. */ max?: number;
   /** The interval values snap to. */ step?: number;
-  /** Where an unbound slider starts, snapped to `step`; it applies once. */ defaultValue?: number;
   /** A second range drawn behind the value, such as buffered media. */ secondaryValue?: number;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
   /** Spoken in place of the number, such as "1:20 of 3:05". */ "aria-valuetext"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
   /** Called with `true` when a finger or pointer takes the thumb and `false` when it lets go. */ onPressChange?: (pressed: boolean) => void;
-} & ({ bind: Local<number>; value?: never; onChange?: (value: ReadonlyData<number>) => void; onChangeEnd?: (value: ReadonlyData<number>) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: number; onChange?: (value: ReadonlyData<number>) => void; onChangeEnd?: (value: ReadonlyData<number>) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; values: readonly [number, number]; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void });
+} & ({ bind: Local<number>; value?: never; defaultValue?: never; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: number; defaultValue?: never; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; defaultValue: number; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void } | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void });
 export type DialogStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<dialog>` takes; reference/elements.md says where the others go. */
 export type DialogRole = "alertdialog";
@@ -1474,31 +1476,31 @@ export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Always true for a `<dialog>`; `false` is refused. */ "aria-modal"?: boolean;
   /** Whether the dialog is shown; with `onClose` to follow a close request. */ open?: boolean;
   /** Called for a request to close: Escape, back, a backdrop tap or a sheet dragged off; it closes when you set `open` to false. */ onClose?: () => void;
-  /** The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. */ closedby?: "any" | "closerequest" | "none";
+  /** The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. */ closedBy?: "any" | "closerequest" | "none";
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 } & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
   /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: Local<number>; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: number; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: () => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (info: { index: number; velocity: number }) => void; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
   /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
   /** Called when a drag starts. */ onDragStart?: never; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: never; }) & ({ 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex: number; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange: (index: number) => void; 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind: Local<number>;  
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; } | { 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind: Local<number>;  
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
-  /** A number `useLocal` cell holding the index of the snap point it rests on. */ bind?: never; 
-  /** The index of the snap point it rests on, with `onSnapChange`; not with `bind`. */ snapIndex?: never; 
+  /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
+  /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
 export type PlotStyle = StyleGroup.Box;
 /** The roles a `<plot>` takes; reference/elements.md says where the others go. */
@@ -1555,12 +1557,11 @@ export type SelectStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text 
 export type SelectRole = never;
 export type SelectProps = Omit<Props, "style" | "children" | "role"> & { role?: SelectRole; style?: SelectStyle; children?: never;
   /** The choices, each a value and a label. */ options: readonly ChoiceOption[];
-  /** The option an unbound select starts on; it applies once. */ defaultValue?: string;
   /** Shown while the value is empty. */ placeholder?: string;
   /** Extra inline-end room kept before the chevron, for a trailing control such as a clear button. */ endInset?: number;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
-} & ({ bind: Local<string>; value?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; onChange?: (value: string) => void });
+} & ({ bind: Local<string>; value?: never; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onChange?: (value: string) => void });
 export type VideoStyle = StyleGroup.Box & StyleGroup.Media & StyleGroup.ImagePlacement;
 /** The roles a `<video>` takes; reference/elements.md says where the others go. */
 export type VideoRole = never;
@@ -1620,6 +1621,7 @@ declare global {
     interface ElementChildrenAttribute { children: {} }
     interface IntrinsicElements {
       "view": ViewProps;
+      "popover": PopoverProps;
       "page": PageProps;
       "text": TextProps;
       "button": ButtonProps;

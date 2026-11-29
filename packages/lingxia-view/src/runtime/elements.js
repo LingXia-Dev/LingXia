@@ -5,7 +5,7 @@ import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, envOf, focusHandleSymbol, scopedSizeClass, noteViewportRead } from './hooks.js';
+import { cellOf, local, envOf, focusHandleSymbol, scopedSizeClass, noteViewportRead } from './hooks.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -126,7 +126,7 @@ function admit(tag, element, props) {
       if (++data > 16) throw Error('UI_PROP: more than 16 data-* props');
       continue;
     }
-    if (element.binding && (key === 'bind' || key === 'value' || key === element.binding.event || key === element.binding.end)) continue;
+    if (element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || key === element.binding.event || key === element.binding.end)) continue;
     throw Error(`UI_PROP: ${key} is not a property of <${tag}>`);
   }
   if (props.key !== undefined && typeof props.key !== 'string') throw Error('UI_PROP: key must be a string');
@@ -135,16 +135,25 @@ function admit(tag, element, props) {
   if (props.style !== undefined && (!props.style || typeof props.style !== 'object' || Array.isArray(props.style))) throw Error('UI_PROP: style');
 }
 
-function bind(tag, element, props) {
+const nativeDefaultTags = new Set(['checkbox', 'switch', 'slider', 'select']);
+
+function bind(tag, element, props, identity) {
   const { type, event } = element.binding;
   const code = bindCodes[tag];
   if (props.bind !== undefined) {
     const cell = cellOf(props.bind);
-    if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || typeof props.bind.value !== type || props.value !== undefined)
-      throw Error(`${code}: bind requires a mounted ${type} useLocal cell without value`);
+    if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || typeof props.bind.value !== type || props.value !== undefined || props.defaultValue !== undefined)
+      throw Error(`${code}: bind requires a mounted ${type} useLocal cell without value or defaultValue`);
     if (props[event] !== undefined && typeof props[event] !== 'function') throw Error(`${code}: ${event}`);
     // The cell takes each change first; a handler beside it hears the change after and may rewrite the cell.
     const binding = props.bind, heard = props[event];
+    props.value = binding.value;
+    props[event] = heard ? value => { binding.set(value); heard(value); } : value => binding.set(value);
+  } else if (props.defaultValue !== undefined && !nativeDefaultTags.has(tag)) {
+    if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);
+    if (props.value !== undefined) throw Error(`${code}: defaultValue starts a control without value or bind`);
+    const binding = local(identity, props.defaultValue, 'default');
+    const heard = props[event];
     props.value = binding.value;
     props[event] = heard ? value => { binding.set(value); heard(value); } : value => binding.set(value);
   }
@@ -435,7 +444,7 @@ export function resolveNode(node, identity, depth = 0, parent = {}) {
     // An open <dialog> or popover becomes a top-layer box; a closed one renders nothing.
     let expansion = expand(tag, original, children, identity, parent);
     if (expansion === null) return null;
-    if (tag === 'slider' && original.values !== undefined) expansion = rangeSlider(original);
+    if (tag === 'slider' && (original.values !== undefined || (original.bind !== undefined && original.thumbLabels !== undefined))) expansion = rangeSlider(original);
     if (expansion) {
       const result = resolveNode(expansion.node, identity, depth + 1, { ...parent, extra: undefined, every: undefined, sibling: undefined });
       expansion.finish(result);
@@ -506,7 +515,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // Controls nest inside a pressable control and take presses in their own bounds; scrolls and webviews do not.
   if (parent.inControl && (tag === 'scroll' || tag === 'list' || tag === 'webview'))
     throw Error(`UI_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
-  if (element.binding) bind(tag, element, props);
+  if (element.binding) bind(tag, element, props, identity);
   const editor = tag === 'input' || tag === 'textarea';
   if (props.dir !== undefined && !['ltr', 'rtl', 'auto'].includes(props.dir)) throw Error('UI_PROP: dir must be "ltr", "rtl" or "auto"');
   // `dir` overrides the direction inherited from the environment for its subtree. `auto` takes the
@@ -573,11 +582,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       snapSettled(key, index, snapIndex, index !== snapIndex ? () => onSnapChange(index) : undefined);
     }, 'text');
   }
-  // A snapping scroll's `bind`: the index of the snap point it rests on, two-way.
-  if (tag === 'scroll' && props.bind !== undefined) {
-    const cell = props.bind, bound = cellOf(cell);
+  // A snapping scroll's `snapBind`: the index of the snap point it rests on, two-way.
+  if (tag === 'scroll' && props.snapBind !== undefined) {
+    const cell = props.snapBind, bound = cellOf(cell);
     if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
-      throw Error('UI_PROP: bind on a <scroll> takes a mounted useLocal cell holding a snap index');
+      throw Error('UI_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index');
     wire('snapIndex', cell.value);
     on('onSnapChange', payload => {
       const index = Number(payload);
@@ -692,11 +701,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.accessibilityLabel !== undefined) wire('accessibilityLabel', props.accessibilityLabel);
       // Unbound (no value or bind): the core keeps the checked state and paints it.
       if (props.value !== undefined) wire('checked', +props.value);
-      if (props.defaultChecked !== undefined) {
-        if (typeof props.defaultChecked !== 'boolean') throw Error('UI_CHECK: defaultChecked must be boolean');
-        if (props.value !== undefined) throw Error('UI_CHECK: defaultChecked starts a control without value or bind');
+      if (props.defaultValue !== undefined) {
+        if (typeof props.defaultValue !== 'boolean') throw Error('UI_CHECK: defaultValue must be boolean');
+        if (props.value !== undefined) throw Error('UI_CHECK: defaultValue starts a control without value or bind');
         // The core takes it once per element; a later change does nothing.
-        wire('defaultValue', +props.defaultChecked);
+        wire('defaultValue', +props.defaultValue);
       }
       if (props.indeterminate !== undefined) {
         if (tag !== 'checkbox' || typeof props.indeterminate !== 'boolean') throw Error('UI_CHECK: indeterminate is a boolean on a <checkbox>');
@@ -1194,7 +1203,7 @@ function semantics(tag, props, wire) {
     }
   }
   // Containers and text take a label here; controls wire their own.
-  if (['view', 'page', 'text', 'dialog', 'list'].includes(tag) && props.accessibilityLabel !== undefined) {
+  if (['view', 'page', 'text', 'dialog', 'popover', 'list'].includes(tag) && props.accessibilityLabel !== undefined) {
     check.label(props.accessibilityLabel, 'UI_PROP');
     wire('accessibilityLabel', props.accessibilityLabel);
   }
@@ -1204,7 +1213,7 @@ function semantics(tag, props, wire) {
 // from where layout put it, px or % of its own size) and springs it to one on release.
 const dragPoint = /^-?\d+(\.\d+)?%$/;
 function dragElement(tag, props, wire, on, release, key) {
-  const { drag: axis, dragSnapPoints: points = [0], bind: cell, snapIndex, onSnapChange, onDragStart, onDragEnd } = props;
+  const { drag: axis, dragSnapPoints: points = [0], snapBind: cell, snapIndex, onSnapChange, onDragStart, onDragEnd } = props;
   if (axis !== 'x' && axis !== 'y') throw Error('UI_PROP: drag is "x" or "y"');
   if (!Array.isArray(points) || !points.length || points.length > limits.dragSnapPoints ||
       points.some(point => typeof point === 'number' ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber

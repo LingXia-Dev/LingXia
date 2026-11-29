@@ -31,7 +31,7 @@ Styles each element accepts are in [styles.md](styles.md).
 
 ## `<view>`
 
-Children: any elements and text. Renders as `column`. `open`, `onToggle`, `closeAfter`, `anchor`, `onCloseRequest` need `popover`; `onCloseRequest` not with `popover="manual"`: tsc and the build refuse them otherwise (`UI_PROP`). `dragSnapPoints`, `bind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `bind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
+Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -40,31 +40,46 @@ Children: any elements and text. Renders as `column`. `open`, `onToggle`, `close
 | `aria-valuemin` | `number` |  | The lowest value; 0 unless set. |
 | `aria-valuemax` | `number` |  | The highest value; 100 unless set. |
 | `aria-valuetext` | `string` |  | Spoken in place of the number, such as "1:20 of 3:05". |
-| `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `onPage` | `(direction: "previous" \| "next") => void` |  | Called for PageUp and PageDown on a `role="grid"`. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. |
 | `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
 | `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
-| `popover` | `boolean \| "auto" \| "manual" \| "hint"` |  | Makes it a popover in the top layer: `auto` light-dismisses, `manual` closes only when told, `hint` for a hover hint. |
-| `open` | `boolean` |  | Whether the popover is shown; with `onToggle` to follow its own closing. |
-| `onToggle` | `(open: boolean) => void` |  | Called with the new state when the popover opens or closes. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
-| `bind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `bind`. |
+| `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 | `onDragStart` | `() => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(info: { index: number; velocity: number }) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
 | `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions, as for a swipe row. |
 | `onPointerEnter` | `() => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
 | `onPointerLeave` | `() => void` |  | Called when that pointer leaves it. |
-| `closeAfter` | `number` |  | On a `popover="manual"`: close it this many milliseconds (1..60000) after it opens, as a toast. |
+
+## `<popover>`
+
+Children: any elements and text. Renders as `column`. `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `mode` | `"auto" \| "manual" \| "hint"` |  | Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. |
+| `open` | `boolean` |  | Whether the popover is shown; with `onToggle` to follow its own closing. |
+| `onToggle` | `(open: boolean) => void` |  | Called with the new state when the popover opens or closes. |
+| `closeAfter` | `number` |  | On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. |
+| `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. |
 | `onCloseRequest` | `() => boolean \| void` |  | Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. |
+| `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |
+| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
+| `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
+| `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onPointerEnter` | `() => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
+| `onPointerLeave` | `() => void` |  | Called when that pointer leaves it. |
 
 ## `<page>`
 
@@ -89,7 +104,7 @@ Children: text, `<span>` and `<link>` runs.
 
 ## `<button>`
 
-Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `bind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `bind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
+Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -114,8 +129,8 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `keepsFocus` | `boolean` |  | A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
-| `bind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `bind`. |
+| `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 | `onDragStart` | `() => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(info: { index: number; velocity: number }) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
@@ -125,7 +140,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 
 ## `<scroll>`
 
-Children: any elements and text. At most one of `bind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`). Not allowed inside a pressable control (`UI_BUTTON`).
+Children: any elements and text. At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`). Not allowed inside a pressable control (`UI_BUTTON`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -136,11 +151,11 @@ Children: any elements and text. At most one of `bind` or `snapIndex` (and its `
 | `onReachEnd` | `() => void` |  | Called when the scroll reaches its end, as for loading more items. |
 | `onScrollEdge` | `(event: ScrollEdgeEvent) => void` |  | Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. |
 | `onVisibleChange` | `(event: VisibleChangeEvent) => void` |  | Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. |
-| `bind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. |
-| `snapIndex` | `number` |  | The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `bind`. |
+| `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. |
+| `snapIndex` | `number` |  | The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 
-`bind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `bind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapChange(index)` to follow it from the page's or Logic's state. Not both (`UI_PROP`). After a swipe the element waits for the page's answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.
+`snapBind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `snapBind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapChange(index)` to follow it from the page's or Logic's state. Not both (`UI_PROP`). After a swipe the element waits for the page's answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.
 
 ## `<List>`
 
@@ -252,11 +267,10 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, or `value` plus `onChan
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `indeterminate` | `boolean` |  | Shows a mixed state, as for a parent of partly checked items; a press clears it. |
-| `defaultChecked` | `boolean` |  | Where an unbound control starts; it applies once. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 
-`defaultChecked`: where a checkbox without `value` or `bind` starts; it applies once, and a later change does nothing.
+`defaultValue`: where a checkbox without `value` or `bind` starts; it applies once, and a later change does nothing.
 
 ## `<switch>`
 
@@ -266,11 +280,10 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, or `value` plus `onChan
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `defaultChecked` | `boolean` |  | Where an unbound control starts; it applies once. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 
-`defaultChecked`: where a switch without `value` or `bind` starts; it applies once, and a later change does nothing.
+`defaultValue`: where a switch without `value` or `bind` starts; it applies once, and a later change does nothing.
 
 ## `<radio>`
 
@@ -299,7 +312,6 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 | `min` | `number` |  | The lowest value it accepts. |
 | `max` | `number` |  | The highest value it accepts. |
 | `step` | `number` |  | The interval values snap to. |
-| `defaultValue` | `number` |  | Where an unbound slider starts, snapped to `step`; it applies once. |
 | `secondaryValue` | `number` |  | A second range drawn behind the value, such as buffered media. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
 | `aria-valuetext` | `string` |  | Spoken in place of the number, such as "1:20 of 3:05". |
@@ -310,19 +322,19 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 
 ## `<dialog>`
 
-Children: any elements and text. Renders as `column`. `dragSnapPoints`, `bind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). At most one of `bind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
+Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `aria-modal` | `boolean` |  | Always true for a `<dialog>`; `false` is refused. |
 | `open` | `boolean` |  | Whether the dialog is shown; with `onClose` to follow a close request. |
 | `onClose` | `() => void` |  | Called for a request to close: Escape, back, a backdrop tap or a sheet dragged off; it closes when you set `open` to false. |
-| `closedby` | `"any" \| "closerequest" \| "none"` |  | The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. |
+| `closedBy` | `"any" \| "closerequest" \| "none"` |  | The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
-| `bind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `bind`. |
+| `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 | `onDragStart` | `() => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(info: { index: number; velocity: number }) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
@@ -395,7 +407,6 @@ Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChang
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `options` | `readonly ChoiceOption[]` | yes | The choices, each a value and a label. |
-| `defaultValue` | `string` |  | The option an unbound select starts on; it applies once. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
 | `endInset` | `number` |  | Extra inline-end room kept before the chevron, for a trailing control such as a clear button. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |

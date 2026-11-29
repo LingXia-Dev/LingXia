@@ -45,7 +45,7 @@ export function SnapDemo() {
   const t = useSay();
   return (
     <>
-      <scroll data-testid="motion-pager-scroll" bind={page} className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
+      <scroll data-testid="motion-pager-scroll" snapBind={page} className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
         <view className="flex-row">
           {t(labels.dayParts).split('|').map(name => (
             <view key={name} className="snap-start shrink-0 w-72 h-24 items-center justify-center">

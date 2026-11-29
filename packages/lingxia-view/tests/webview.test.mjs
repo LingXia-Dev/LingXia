@@ -123,7 +123,7 @@ test('useWebView shares one webSession across an inline card and a 70% <dialog> 
       ),
       h('dialog', {
         open: open.value,
-        closedby: 'any',
+        closedBy: 'any',
         onClose: () => open.set(false),
         'aria-label': 'Pick address',
         'data-testid': 'sheet',

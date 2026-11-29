@@ -84,7 +84,7 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const decorativeImage = <image src="texture.png" alt=""/>;
   // @ts-expect-error alternative text must be text
   const invalidAlt = <image src="photo.png" alt={3}/>;
-  const sheet = <view popover="manual" role="dialog" aria-modal aria-label="Sheet"/>;
+  const sheet = <popover id="s" mode="manual" role="dialog" aria-modal aria-label="Sheet"/>;
   // @ts-expect-error roles are a closed set.
   const banner = <view role="banner"/>;
   const composite = [<button role="tab" onClick={() => {}}>A</button>, <view role="tablist"/>, <input role="combobox" aria-label="City"/>,
@@ -103,12 +103,10 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const runId = <text><span id="x">b</span></text>;
   // @ts-expect-error a run carries no role of its own.
   const runRole = <text><span role="heading">b</span></text>;
-  const menu = <view id="m" popover open onToggle={(open: boolean) => {}} anchor="b" onCloseRequest={() => false}/>;
-  const note = <view id="n" popover="manual" open closeAfter={3000}/>;
-  // @ts-expect-error open and onToggle need popover.
+  const menu = <popover id="m" open onToggle={(open: boolean) => {}} anchor="b" onCloseRequest={() => false}/>;
+  const note = <popover id="n" mode="manual" open closeAfter={3000}/>;
+  // @ts-expect-error open and onToggle belong on <popover>, not <view>.
   const unpopped = <view open onToggle={(open: boolean) => {}}/>;
-  // @ts-expect-error nothing but your code closes a manual popover, so it hears no close request.
-  const manualClose = <view popover="manual" onCloseRequest={() => false}/>;
   const sheet2 = <view drag="y" dragSnapPoints={[0, '50%']} aria-label="Sheet" aria-actions="close" onDragEnd={({ index }) => {}}/>;
   // @ts-expect-error dragSnapPoints needs drag.
   const undragged = <view aria-label="Sheet" dragSnapPoints={[0, 100]}/>;
@@ -116,8 +114,8 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const detent = (at: number, go: (index: number) => void) => <view drag="y" dragSnapPoints={[0, 200]} snapIndex={at} onSnapChange={go} aria-label="Sheet"/>;
   // @ts-expect-error snapIndex needs onSnapChange.
   const unheard = <scroll snapIndex={0}/>;
-  // @ts-expect-error bind and snapIndex both set the snap index.
-  const both = (cell: Local<number>) => <scroll bind={cell} snapIndex={0}/>;
+  // @ts-expect-error snapBind and snapIndex both set the snap index.
+  const both = (cell: Local<number>) => <scroll snapBind={cell} snapIndex={0}/>;
   // @ts-expect-error onSnapChange comes with snapIndex.
   const deaf = <scroll onSnapChange={() => {}}/>;
   // @ts-expect-error a <text> takes no container role.
@@ -307,5 +305,5 @@ export function handlers({ actions }: View<LogicActions>) {
   const wrapped = <button onClick={() => actions.open({ path: 'a.pdf' })}/>;
   const stream = useStream('progress', actions.progress, { onData: step => { const fraction: number = step.fraction; } });
   const path: string | undefined = stream.result?.path;
-  return <view>{handed}{missing}{wrapped}<Icon name="M0 0L1 1" onPointer={() => {}} pointerAxis="x"/><Shell popover="manual" closeAfter={10}/><Press drag="x" dragSnapPoints={[0, 40]}/></view>;
+  return <view>{handed}{missing}{wrapped}<Icon name="M0 0L1 1" onPointer={() => {}} pointerAxis="x"/><Shell/><Press drag="x" dragSnapPoints={[0, 40]}/></view>;
 }

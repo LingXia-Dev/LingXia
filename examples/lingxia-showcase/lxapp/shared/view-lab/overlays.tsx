@@ -16,11 +16,11 @@ export function BesideDemo() {
         <view id="lab-beside-end"><Button testId="lab-beside-end" size="sm" variant="secondary" onClick={toggle('end')}>{t(labels.sideEnd)}</Button></view>
       </view>
       <view id="lab-beside-wide"><Button testId="lab-beside-wide" size="sm" variant="secondary" onClick={toggle('wide')}>{t(labels.sideWide)}</Button></view>
-      <view id="lab-beside-note" popover="manual" anchor={`lab-beside-${which.value === 'none' ? 'start' : which.value}`} open={which.value !== 'none'}
+      <popover id="lab-beside-note" mode="manual" anchor={`lab-beside-${which.value === 'none' ? 'start' : which.value}`} open={which.value !== 'none'}
         onToggle={next => { if (!next) which.set('none'); }} style={{ positionArea: 'inline-end span-block-end' }}
         role="tooltip" data-testid="lab-beside-note" className="w-32 rounded-lg border border-line-strong bg-surface p-2">
         <text className="text-xs">{t(labels.sideNote)}</text>
-      </view>
+      </popover>
       <Readout testId="lab-beside-state" state={`open=${which.value}`}>{t(readouts.beside(which.value))}</Readout>
     </>
   );
@@ -51,14 +51,14 @@ export function GapDemo() {
         </view>
         <view id="lab-gap-corner" data-testid="lab-gap-corner" className="self-start size-8 rounded-full border border-line-strong"/>
       </view>
-      <view id="lab-gap-note" popover="manual" anchor={edge.value ? 'lab-gap-corner' : 'lab-gap-target'} open={side.value !== 'none'} role="tooltip" data-testid="lab-gap-note"
+      <popover id="lab-gap-note" mode="manual" anchor={edge.value ? 'lab-gap-corner' : 'lab-gap-target'} open={side.value !== 'none'} role="tooltip" data-testid="lab-gap-note"
         onToggle={next => { if (!next) side.set('none'); }} style={{ positionArea: below ? 'bottom' : 'top' }}
         className={`w-48 rounded-lg bg-text p-3 ${below ? 'mt-3' : 'mb-3'} ${nudged.value ? (below ? 'translate-y-2' : '-translate-y-2') : ''}`}>
         <text className="text-xs text-surface">{t(labels.gapNote)}</text>
         {/* One caret per edge, on the target's centre line; each shows only on the side the callout ended on. */}
         <view data-testid="lab-gap-caret-up" className={`${caret} -top-1.5 side-bottom:opacity-100`}/>
         <view data-testid="lab-gap-caret-down" className={`${caret} -bottom-1.5 side-top:opacity-100`}/>
-      </view>
+      </popover>
       <Readout testId="lab-gap-state" state={`side=${side.value} nudged=${nudged.value} edge=${edge.value}`}>{t(readouts.gap(side.value, nudged.value))}</Readout>
     </>
   );
@@ -77,12 +77,12 @@ export function MenuDemo() {
         className="flex-row items-center px-3 py-3 rounded-xl bg-surface-sunken">
         <text className="text-sm">{t(labels.menuRow)}</text>
       </view>
-      <view id="lab-menu-list" popover="auto" anchor="lab-menu-row" open={open.value} onToggle={next => open.set(next)}
+      <popover id="lab-menu-list" mode="auto" anchor="lab-menu-row" open={open.value} onToggle={next => open.set(next)}
         role="menu" aria-label={t(labels.rowMenu)} data-testid="lab-menu-list" className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         <button role="menuitem" data-testid="lab-menu-copy" onClick={pick('copy')} className="px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken">{t(labels.menuCopy)}</button>
         <button role="menuitem" data-testid="lab-menu-rename" onClick={pick('rename')} className="px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken">{t(labels.menuRename)}</button>
         <button role="menuitem" data-testid="lab-menu-delete" onClick={pick('delete')} className="px-3 py-2 rounded-md text-sm text-start text-danger active:bg-surface-sunken">{t(labels.menuDelete)}</button>
-      </view>
+      </popover>
       <Readout testId="lab-menu-state" state={`open=${open.value} asked=${asked.value} last=${last.value}`}>{t(readouts.menu(asked.value, last.value))}</Readout>
     </>
   );
@@ -98,12 +98,12 @@ export function StayDemo() {
     <>
       <button popoverTarget="lab-stay-menu" data-testid="lab-stay-open"
         className="self-start px-3 py-2 rounded-lg border border-line text-sm active:bg-surface-sunken">{t(labels.stayOpen)}</button>
-      <view id="lab-stay-menu" popover="auto" role="menu" aria-label={t(labels.stayOpen)} data-testid="lab-stay-menu" onToggle={next => open.set(next)}
+      <popover id="lab-stay-menu" mode="auto" role="menu" aria-label={t(labels.stayOpen)} data-testid="lab-stay-menu" onToggle={next => open.set(next)}
         className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         <button role="menuitem" keepOpen data-testid="lab-stay-in" onClick={() => zoom.set(Math.min(200, zoom.value + 10))} className={item}>{t(labels.stayIn)}</button>
         <button role="menuitem" keepOpen data-testid="lab-stay-out" onClick={() => zoom.set(Math.max(50, zoom.value - 10))} className={item}>{t(labels.stayOut)}</button>
         <button role="menuitem" data-testid="lab-stay-reset" onClick={() => zoom.set(100)} className={item}>{t(labels.stayReset)}</button>
-      </view>
+      </popover>
       <Readout testId="lab-stay-state" state={`open=${open.value} zoom=${zoom.value}`}>{t(readouts.stay(open.value, zoom.value))}</Readout>
     </>
   );
@@ -119,12 +119,12 @@ export function RefuseDemo() {
     <>
       <button popoverTarget="lab-refuse-note" data-testid="lab-refuse-open"
         className="self-start px-3 py-2 rounded-lg border border-line text-sm active:bg-surface-sunken">{t(labels.refuseOpen)}</button>
-      <view id="lab-refuse-note" popover="auto" role="group" aria-label={t(labels.refuseTitle)} data-testid="lab-refuse-note" onToggle={next => open.set(next)}
+      <popover id="lab-refuse-note" mode="auto" role="group" aria-label={t(labels.refuseTitle)} data-testid="lab-refuse-note" onToggle={next => open.set(next)}
         onCloseRequest={() => { asked.set(asked.value + 1); return !keep.value; }}
         className="w-56 gap-2 rounded-lg border border-line-strong bg-surface p-3">
         <text className="text-sm font-semibold">{t(labels.refuseTitle)}</text>
         <switch data-testid="lab-refuse-keep" bind={keep} className="text-sm">{t(labels.refuseKeep)}</switch>
-      </view>
+      </popover>
       <Readout testId="lab-refuse-state" state={`open=${open.value} asked=${asked.value}`}>{t(readouts.refuse(open.value, asked.value))}</Readout>
     </>
   );
@@ -142,15 +142,15 @@ export function SubmenuDemo() {
         className="h-11 px-3 rounded-lg bg-surface-sunken text-sm font-semibold items-start justify-center active:opacity-70">
         {t(labels.subOpen)}
       </button>
-      <view id="lab-submenu-menu" popover="auto" role="menu" aria-label={t(labels.subOpen)} data-testid="lab-submenu-menu" className={panel}>
+      <popover id="lab-submenu-menu" mode="auto" role="menu" aria-label={t(labels.subOpen)} data-testid="lab-submenu-menu" className={panel}>
         <button role="menuitem" data-testid="lab-submenu-rename" onClick={() => last.set('rename')} className={item}>{t(labels.subRename)}</button>
         <button role="menuitem" popoverTarget="lab-submenu-folders" data-testid="lab-submenu-move" className={item}>{t(labels.subMove)}</button>
-      </view>
-      <view id="lab-submenu-folders" popover="auto" role="menu" aria-label={t(labels.subMove)} data-testid="lab-submenu-folders"
+      </popover>
+      <popover id="lab-submenu-folders" mode="auto" role="menu" aria-label={t(labels.subMove)} data-testid="lab-submenu-folders"
         style={{ positionArea: 'inline-end span-block-end' }} className={panel}>
         <button role="menuitem" data-testid="lab-submenu-inbox" onClick={() => last.set('inbox')} className={item}>{t(labels.subInbox)}</button>
         <button role="menuitem" data-testid="lab-submenu-archive" onClick={() => last.set('archive')} className={item}>{t(labels.subArchive)}</button>
-      </view>
+      </popover>
       <Readout testId="lab-submenu-state" state={`last=${last.value}`}>{t(readouts.submenu(last.value))}</Readout>
     </>
   );
@@ -191,7 +191,7 @@ export function SheetDemo() {
     <>
       <view className="flex-row"><Button testId="lab-overlay-sheet" size="sm" variant="secondary" onClick={() => open.set(true)}>{t(labels.sheet)}</Button></view>
       <Readout testId="lab-sheet-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
-      <dialog open={open.value} onClose={() => open.set(false)} closedby="any" aria-label={t(labels.filters)} data-testid="lab-sheet"
+      <dialog open={open.value} onClose={() => open.set(false)} closedBy="any" aria-label={t(labels.filters)} data-testid="lab-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-out starting:translate-y-full exit:translate-y-full">
         <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
@@ -214,13 +214,13 @@ export function MoreDemo() {
         <view className="grow"><Readout testId="lab-more-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout></view>
         <button popoverTarget="lab-more-menu" data-testid="lab-overlay-more" aria-label="More" className="rounded-full px-3 py-1.5 bg-surface-sunken text-text">⋯</button>
       </view>
-      <view id="lab-more-menu" popover role="menu" aria-label="Note actions" data-testid="lab-more-menu"
+      <popover id="lab-more-menu" role="menu" aria-label="Note actions" data-testid="lab-more-menu"
         style={{ positionArea: 'bottom span-inline-start' }} className="w-44 p-1 rounded-xl bg-surface-raised shadow-lg border border-line">
         {['Rename', 'Share', 'Delete'].map(item => (
           <button key={item} role="menuitem" data-testid={`lab-more-${item.toLowerCase()}`} onClick={() => last.set(item)}
             className="px-3 py-2 rounded-lg text-start text-text active:bg-surface-sunken">{item}</button>
         ))}
-      </view>
+      </popover>
     </>
   );
 }

@@ -45,7 +45,7 @@ export function DragDemo() {
   return (
     <>
       <view className="h-20 rounded-xl bg-surface-sunken p-2">
-        <view drag="x" dragSnapPoints={[0, 112, 224]} bind={at} aria-label="Card" data-testid="lab-drag-card"
+        <view drag="x" dragSnapPoints={[0, 112, 224]} snapBind={at} aria-label="Card" data-testid="lab-drag-card"
           onDragStart={() => last.set('dragging')} onDragEnd={({ index }) => last.set(`released at ${index}`)}
           className="w-20 h-16 rounded-lg bg-accent items-center justify-center duration-500 ease-spring-bouncy">
           <text className="text-sm text-on-accent">Drag</text>
@@ -65,7 +65,7 @@ export function DragChainDemo() {
   return (
     <>
       <view className="h-56 rounded-xl bg-surface-sunken overflow-hidden">
-        <view drag="y" dragSnapPoints={[0, 96]} bind={at} aria-label="Panel" data-testid="lab-chain-panel"
+        <view drag="y" dragSnapPoints={[0, 96]} snapBind={at} aria-label="Panel" data-testid="lab-chain-panel"
           className="h-56 rounded-t-xl bg-surface-raised">
           <text data-testid="lab-chain-title" className="p-3 text-sm font-semibold">{t(labels.pullUp)}</text>
           <scroll data-testid="lab-chain-list" className="grow basis-0">
@@ -94,8 +94,8 @@ export function DetentsDemo() {
         <Button testId="lab-detents-open" onClick={() => open.set(true)}>{t(labels.openSheet)}</Button>
         <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
-      <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedby="any" aria-label="Places"
-        drag="y" dragSnapPoints={[0, '45%', '100%']} bind={detent} data-testid="lab-detents-sheet"
+      <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label="Places"
+        drag="y" dragSnapPoints={[0, '45%', '100%']} snapBind={detent} data-testid="lab-detents-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full h-[85dvh] p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">
         <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
@@ -135,7 +135,7 @@ export function PagerDemo() {
   const t = useSay();
   return (
     <>
-      <scroll data-testid="lab-pager-scroll" bind={page} className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
+      <scroll data-testid="lab-pager-scroll" snapBind={page} className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
         <view className="flex-row">
           {pages.map(name => (
             <view key={name} className="snap-start shrink-0 w-72 h-28 items-center justify-center">
@@ -184,7 +184,7 @@ export function SwipeRow({ item, onOpen, onArchive, onDelete }: { item: string; 
         <button id={`delete-${id}`} data-testid={`lab-swipe-delete-${id}`} onClick={onDelete}
           className={`${strip} w-[72px] bg-danger-solid text-on-danger-solid`}>Delete</button>
       </view>
-      <button drag="x" dragSnapPoints={[0, -144, '-100%']} bind={open} aria-actions={`archive-${id} delete-${id}`}
+      <button drag="x" dragSnapPoints={[0, -144, '-100%']} snapBind={open} aria-actions={`archive-${id} delete-${id}`}
         data-testid={`lab-swipe-row-${id}`} onClick={onOpen} onDragEnd={({ index }) => { if (index === 2) onDelete(); }}
         className="absolute inset-0 px-4 justify-center items-start text-start bg-surface text-sm text-text">{item}</button>
     </view>

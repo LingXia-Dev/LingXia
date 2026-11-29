@@ -63,11 +63,11 @@ export function CitationGroup({ sources, children, onOpen, label = liuliText('@l
       )}
       {cited.map(({ source, cardId }) => (
         <LayerContext.Provider key={source.id} value="overlay">
-          <view id={cardId} popover="hint" role="dialog" aria-label={source.title} data-testid={testId && `${testId}-card-${source.id}`} style={{ positionArea: 'bottom span-inline-end' }} className={r.card.base}>
+          <popover id={cardId} mode="hint" role="dialog" aria-label={source.title} data-testid={testId && `${testId}-card-${source.id}`} style={{ positionArea: 'bottom span-inline-end' }} className={r.card.base}>
             <text className={r.cardTitle.base}>{source.title}</text>
             {source.site !== undefined && <text className={r.cardSite.base}>{source.site}</text>}
             {source.excerpt !== undefined && <text className={r.cardExcerpt.base}>{source.excerpt}</text>}
-          </view>
+          </popover>
         </LayerContext.Provider>
       ))}
     </view>

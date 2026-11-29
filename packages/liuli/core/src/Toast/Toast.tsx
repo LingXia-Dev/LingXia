@@ -213,9 +213,8 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
   const isTouch = useView().env.pointer !== 'fine';
   const closeAfter = entry.action !== null || entry.isBusy ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
   return (
-    <view
-      id={`${regionId}-${entry.seq}`}
-      popover="manual"
+    <popover
+      id={`${regionId}-${entry.seq}`} mode="manual"
       open
       closeAfter={closeAfter}
       onToggle={open => { if (!open) close(); }}
@@ -225,7 +224,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
       <view
         drag="x"
         dragSnapPoints={swipePoints}
-        bind={swipe}
+        snapBind={swipe}
         aria-label={entry.message}
         onDragEnd={({ index }) => { if (index !== 1) close(); }}
         className={r.toast.width}
@@ -240,7 +239,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
           data-testid="toast"
         />
       </view>
-    </view>
+    </popover>
   );
 }
 

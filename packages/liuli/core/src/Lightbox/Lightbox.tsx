@@ -59,7 +59,7 @@ export function Lightbox({ isOpen, onOpenChange, label, images, bind, index, onI
     <dialog
       open={isOpen}
       onClose={close}
-      closedby="closerequest"
+      closedBy="closerequest"
       aria-label={label}
       data-testid={testId} {...dataOf(attributes)}
       className={r.panel.base}

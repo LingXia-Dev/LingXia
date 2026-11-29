@@ -268,7 +268,7 @@ export function nextHookOrder(bucket, message = 'UI_SCOPE: hook outside render')
   return `#${order}`;
 }
 
-/** `useRequest(action, params?)` keys by call order; `useRequest(name, action, params?)` by name. */
+/** `useRequest(action, params?)` keys by call order; `useRequest(name, action, params?)` by name. Pass `null` or `false` as `action` to pause loading. */
 export function useRequest(...args) {
   let name, action, params;
   if (typeof args[0] === 'string') {
@@ -278,10 +278,11 @@ export function useRequest(...args) {
     [action, ...params] = args;
   }
   if (params.length > 1) throw Error('UI_REQUEST: expected at most one JSON payload');
-  const target = pageAction(action, 'UI_REQUEST', 'call');
+  const paused = action === null || action === false;
+  const target = paused ? undefined : pageAction(action, 'UI_REQUEST', 'call');
   const payload = params[0] === undefined ? undefined : immutable(params[0]);
   const resource = own(name, { pending: false, stale: false, value: null, error: null }, 'request', 'UI_REQUEST', requestResource,
-    { action: target?.action, params: payload, key: JSON.stringify(payload) });
+    { action: target?.action, paused, params: payload, key: JSON.stringify(payload) });
   return Object.freeze({
     get pending() { return resource.state.pending; },
     get stale() { return resource.state.stale; },
@@ -329,17 +330,17 @@ export function useStream(...args) {
   });
 }
 
-/** `useChannel(action, options)` keys by call order; `useChannel(name, action, options)` by name. */
+/** `useChannel(action, options?)` keys by call order; `useChannel(name, action, options?)` by name. */
 export function useChannel(...args) {
   let name, action, options;
   if (typeof args[0] === 'string') {
-    [name, action, options] = args;
+    [name, action, options = {}] = args;
   } else {
     name = nextHookOrder('channelOrder', 'UI_SCOPE: useChannel outside render');
-    [action, options] = args;
+    [action, options = {}] = args;
   }
-  if (!options || typeof options !== 'object' || !('params' in options) || (options.onData !== undefined && typeof options.onData !== 'function'))
-    throw Error('UI_CHANNEL: expected { params, onData? }');
+  if (!options || typeof options !== 'object' || (options.onData !== undefined && typeof options.onData !== 'function'))
+    throw Error('UI_CHANNEL: expected { params?, onData? }');
   const target = pageAction(action, 'UI_CHANNEL', 'call');
   const params = options.params === undefined ? undefined : immutable(options.params);
   const resource = own(name, { connecting: false, connected: false, error: null }, 'channel', 'UI_CHANNEL',
@@ -355,7 +356,7 @@ export function useChannel(...args) {
   });
 }
 
-/** `useLeaveGuard(options)` keys by call order; `useLeaveGuard(name, options)` by name. */
+/** `useLeaveGuard(enabled | { enabled })` keys by call order; `useLeaveGuard(name, enabled | { enabled })` by name. */
 export function useLeaveGuard(...args) {
   let name, options;
   if (typeof args[0] === 'string') {
@@ -364,8 +365,9 @@ export function useLeaveGuard(...args) {
     name = nextHookOrder('leaveOrder', 'UI_SCOPE: useLeaveGuard outside render');
     [options] = args;
   }
-  if (typeof options?.enabled !== 'boolean') throw Error('UI_LEAVE: expected { enabled: boolean }');
-  const resource = own(name, { pending: null, requests: 0, error: null }, 'leave', 'UI_LEAVE', leaveGuards.resource, { enabled: options.enabled });
+  const enabled = typeof options === 'boolean' ? options : options?.enabled;
+  if (typeof enabled !== 'boolean') throw Error('UI_LEAVE: expected boolean or { enabled: boolean }');
+  const resource = own(name, { pending: null, requests: 0, error: null }, 'leave', 'UI_LEAVE', leaveGuards.resource, { enabled });
   return Object.freeze({
     get pending() { return resource.state.pending; },
     get requests() { return resource.state.requests; },

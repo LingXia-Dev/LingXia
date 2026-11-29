@@ -23,7 +23,7 @@ export function resolveBare(resolve) {
 
 function BareFullscreen({ name }) {
   const player = useVideo(name);
-  return h('dialog', { open: true, closedby: 'closerequest', onClose: () => player.exitFullscreen(), 'aria-label': 'Full screen video',
+  return h('dialog', { open: true, closedBy: 'closerequest', onClose: () => player.exitFullscreen(), 'aria-label': 'Full screen video',
     'data-testid': 'lx-fullscreen-video',
     style: { width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0,
       paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0, borderRadius: 0, backgroundColor: '#000000' } },

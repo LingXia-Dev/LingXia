@@ -27,9 +27,8 @@ export function RowMenu({ label, at, items, onClose, 'data-testid': testId }: {
       };
   return (
     <MenuSize.Provider value={isDocked ? 'lg' : 'md'}>
-      <view
+      <popover
         id={id}
-        popover
         role="menu"
         aria-label={label}
         open={at !== null}
@@ -40,7 +39,7 @@ export function RowMenu({ label, at, items, onClose, 'data-testid': testId }: {
       >
         {isDocked ? <text aria-hidden className={r.title.base}>{label}</text> : null}
         {at ? menuRows('RowMenu', undefined, items) : null}
-      </view>
+      </popover>
     </MenuSize.Provider>
   );
 }

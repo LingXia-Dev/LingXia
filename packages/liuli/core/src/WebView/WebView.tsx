@@ -125,7 +125,7 @@ export function WebView({
       {shown && (
         <dialog
           open
-          closedby={closedBy[dismissOn]}
+          closedBy={closedBy[dismissOn]}
           onClose={() => setOpen(false)}
           aria-label={label}
           data-testid={testId && `${testId}-sheet`}

@@ -50,9 +50,8 @@ export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen
       >
         <Glyph name="info" className={r.icon.size[size]} />
       </button>
-      <view
+      <popover
         id={id}
-        popover
         role="tooltip"
         open={isOpen}
         onToggle={toggle}
@@ -61,7 +60,7 @@ export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen
         className={cx(r.bubble.base, r.bubble.offset[placement])}
       >
         <text id={textId} className={r.text.base}>{content}</text>
-      </view>
+      </popover>
     </>
   );
 }

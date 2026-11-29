@@ -66,7 +66,7 @@ test('the window turns to the full screen picture: tall turns portrait, wide lan
 });
 
 test('a page that draws its own full screen dialog with the player gets no second one', () => {
-  const draw = hero => h('dialog', { open: true, closedby: 'closerequest', onClose: () => hero.exitFullscreen(), 'data-testid': 'mine', 'aria-label': 'Hero' },
+  const draw = hero => h('dialog', { open: true, closedBy: 'closerequest', onClose: () => hero.exitFullscreen(), 'data-testid': 'mine', 'aria-label': 'Hero' },
     h('video', { player: hero }),
     h('button', { 'data-testid': 'leave', onClick: () => hero.exitFullscreen() }));
   const { nodes, read, changes, done } = setup(draw);
@@ -103,7 +103,7 @@ test('a list row that draws the full screen dialog gets no second one', () => {
     return h('view', {},
       h('video', { player: clip, src: 'a.mp4' }),
       h('button', { 'data-testid': 'enter', onClick: () => clip.requestFullscreen() }),
-      clip.fullscreen && h('dialog', { open: true, closedby: 'closerequest', onClose: () => clip.exitFullscreen(), 'aria-label': 'Clip', 'data-testid': 'row-full' },
+      clip.fullscreen && h('dialog', { open: true, closedBy: 'closerequest', onClose: () => clip.exitFullscreen(), 'aria-label': 'Clip', 'data-testid': 'row-full' },
         h('video', { player: clip })));
   };
   const page = () => h(List, { items: [{ id: 'a' }], getKey: item => item.id, renderItem: () => h(Row, {}) });

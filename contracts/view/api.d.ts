@@ -232,10 +232,10 @@ export interface RequestResource<T> {
   readonly error: ResourceError | null;
   reload(): Promise<void>;
 }
-/** Loads a unary Logic action and tracks its state; keyed by call order in the component. */
-export declare function useRequest<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>, ...params: P): RequestResource<R>;
-/** `useRequest` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useRequest<P extends [] | [unknown?], R>(name: string, action: (...params: P) => Promise<R>, ...params: P): RequestResource<R>;
+/** Loads a unary Logic action and tracks its state; keyed by call order in the component. Pass `null` or `false` to pause loading. */
+export declare function useRequest<P extends [] | [unknown?], R>(action: ((...params: P) => Promise<R>) | null | false, ...params: P): RequestResource<R>;
+/** `useRequest` keyed by `name`, which survives reordered calls and hot edits. Pass `null` or `false` to pause loading. */
+export declare function useRequest<P extends [] | [unknown?], R>(name: string, action: ((...params: P) => Promise<R>) | null | false, ...params: P): RequestResource<R>;
 
 export interface ActionResource<P extends unknown[], R> {
   /** The latest `run` is in flight. */
@@ -273,13 +273,17 @@ export interface ChannelResource<S = unknown> {
 /** Opens a bidirectional Logic channel; keyed by call order in the component. */
 export declare function useChannel<P, T, S>(
   action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
-  options: { params: P; onData?: (message: ReadonlyData<T>) => void },
+  ...args: undefined extends P
+    ? [options?: { params?: P; onData?: (message: ReadonlyData<T>) => void }]
+    : [options: { params: P; onData?: (message: ReadonlyData<T>) => void }]
 ): ChannelResource<S>;
 /** `useChannel` keyed by `name`, which survives reordered calls and hot edits. */
 export declare function useChannel<P, T, S>(
   name: string,
   action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
-  options: { params: P; onData?: (message: ReadonlyData<T>) => void },
+  ...args: undefined extends P
+    ? [options?: { params?: P; onData?: (message: ReadonlyData<T>) => void }]
+    : [options: { params: P; onData?: (message: ReadonlyData<T>) => void }]
 ): ChannelResource<S>;
 
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
@@ -467,9 +471,9 @@ export interface LeaveGuard {
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
 /** Guards leaving the page; keyed by call order in the component. */
-export declare function useLeaveGuard(options: { enabled: boolean }): LeaveGuard;
+export declare function useLeaveGuard(options: boolean | { enabled: boolean }): LeaveGuard;
 /** `useLeaveGuard` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useLeaveGuard(name: string, options: { enabled: boolean }): LeaveGuard;
+export declare function useLeaveGuard(name: string, options: boolean | { enabled: boolean }): LeaveGuard;
 
 /** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {

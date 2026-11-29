@@ -207,7 +207,7 @@ export function Composer(props: ComposerProps) {
       {isDisabled && disabledMessage !== undefined && <text className={r.reason.base}>{disabledMessage}</text>}
       {triggers !== undefined && (
         // A manual popover at the caret takes no focus, so the text keeps the keys while the list is open.
-        <view id={panelId} popover="manual" anchor={`${editorId}:caret`} open={isSuggesting} onToggle={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-suggestions`} className={r.suggestions.base}>
+        <popover id={panelId} mode="manual" anchor={`${editorId}:caret`} open={isSuggesting} onToggle={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-suggestions`} className={r.suggestions.base}>
           <LayerContext.Provider value="overlay">
             <view id={listId} role="listbox" aria-label={found?.trigger.label} className={r.suggestionList.base}>
               {suggestions.map((suggestion, index) => (
@@ -226,7 +226,7 @@ export function Composer(props: ComposerProps) {
               ))}
             </view>
           </LayerContext.Provider>
-        </view>
+        </popover>
       )}
     </view>
   );

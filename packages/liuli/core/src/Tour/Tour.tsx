@@ -66,9 +66,8 @@ export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, n
   const go = (next: number | null) => { if (next !== null) reveal(steps[next].target); onStepChange(next); };
   const isLast = at !== null && at === steps.length - 1;
   return (
-    <view
-      id={id}
-      popover="manual"
+    <popover
+      id={id} mode="manual"
       anchor={current?.target ?? steps[0]?.target}
       open={current !== undefined}
       onToggle={isOpen => { if (!isOpen) onStepChange(null); }}
@@ -99,6 +98,6 @@ export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, n
           </view>
         </>
       )}
-    </view>
+    </popover>
   );
 }

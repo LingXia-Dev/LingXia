@@ -253,7 +253,7 @@ export function Item(props: ItemProps) {
       <view
         drag="x"
         dragSnapPoints={[0, -swipeActionWidth * actions.length]}
-        bind={open}
+        snapBind={open}
         aria-label={label}
         aria-actions={actions.map(actionId).join(' ')}
         data-testid={testId === undefined ? undefined : `${testId}-swipe`}

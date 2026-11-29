@@ -288,9 +288,8 @@ function ComboboxTypeahead({
         <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, isDisabled && r.chevron.disabled)} />
       </view>
       {/* A manual popover takes no focus and has no backdrop, so the text keeps the keys while the list is open. */}
-      <view
-        id={panelId}
-        popover="manual"
+      <popover
+        id={panelId} mode="manual"
         anchor={boxId}
         open={isShowing}
         onToggle={value => { if (!value) close(); }}
@@ -306,7 +305,7 @@ function ComboboxTypeahead({
             {!isLoading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
           </scroll>
         </LayerContext.Provider>
-      </view>
+      </popover>
     </>
   );
 }
@@ -401,7 +400,7 @@ export function Combobox(props: ComboboxProps) {
           <dialog
             open={open.value}
             onClose={() => open.set(false)}
-            closedby="any"
+            closedBy="any"
             aria-label={label}
             data-testid={testId && `${testId}-panel`}
             className={r.sheet.base}

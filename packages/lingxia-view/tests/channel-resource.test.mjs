@@ -140,5 +140,5 @@ test('a send-only channel needs no onData and requires explicit params', async (
   const [open] = requests(); assert.deepEqual(open.params, { room: 'a' }); ack(open.id); await flush();
   session.send('hello');
   assert.equal(requests()[0].payload, 'hello');
-  assert.throws(() => describe(() => { useChannel('bad', useView().actions.ticker, {}); return h('text'); }, view), /UI_CHANNEL: expected \{ params, onData\? \}/);
+  assert.throws(() => describe(() => { useChannel('bad', useView().actions.ticker, { onData: 'nope' }); return h('text'); }, view), /UI_CHANNEL: expected \{ params\?, onData\? \}/);
 });

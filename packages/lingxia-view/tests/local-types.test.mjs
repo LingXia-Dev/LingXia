@@ -57,11 +57,12 @@ test('every element with a binding takes a cell of its type from useLocal', () =
   };
   const lines = [];
   for (const [name, element] of Object.entries(schema.elements)) {
-    const type = element.binding?.type ?? element.props?.bind?.type.match(/^Local<(\w+)>$/)?.[1];
+    const type = element.binding?.type ?? element.props?.snapBind?.type.match(/^Local<(\w+)>$/)?.[1];
     if (!type || element.component) continue;
-    lines.push(`  const ${name}Cell = useLocal(${initial[type]}); <${name} bind={${name}Cell}${extra[name] ?? ''}/>;`);
+    const prop = element.binding ? 'bind' : 'snapBind';
+    lines.push(`  const ${name}Cell = useLocal(${initial[type]}); <${name} ${prop}={${name}Cell}${extra[name] ?? ''}/>;`);
     // A cell typed in a part's props passes through too.
-    lines.push(`  const ${name}Held: Local<${type}> = ${name}Cell; <${name} bind={${name}Held}${extra[name] ?? ''}/>;`);
+    lines.push(`  const ${name}Held: Local<${type}> = ${name}Cell; <${name} ${prop}={${name}Held}${extra[name] ?? ''}/>;`);
   }
   assert.ok(lines.length >= 18, 'every bindable element is covered');
   assert.deepEqual(compile(`export function F() {\n${lines.join('\n')}\n  return null;\n}`).diagnostics, []);
