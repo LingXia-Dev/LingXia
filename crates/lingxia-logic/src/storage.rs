@@ -75,10 +75,13 @@ fn scoped_key(plugin_id: Option<&str>, key: &str) -> JSResult<String> {
         ));
     }
     if key.len() > STORAGE_MAX_KEY_BYTES as usize {
-        return Err(js_invalid_parameter_error(format!(
-            "storage key exceeds {} bytes",
-            STORAGE_MAX_KEY_BYTES
-        )));
+        // Same code the storage module gives; its own limit is raised to fit the plugin prefix.
+        return Err(rong::HostError::new(
+            rong::error::E_OUT_OF_RANGE,
+            format!("storage key exceeds {STORAGE_MAX_KEY_BYTES} bytes"),
+        )
+        .with_name("RangeError")
+        .into());
     }
     match plugin_id {
         Some(pid) => Ok(format!("{}{key}", plugin_prefix(pid))),
