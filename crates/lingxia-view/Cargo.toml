@@ -26,7 +26,7 @@ skrifa = { workspace = true }
 memmap2 = { workspace = true }
 vello_cpu = { workspace = true }
 vello_common = { workspace = true }
-vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text"] }
+vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text", "all_shader_features"] }
 glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
