@@ -527,8 +527,13 @@ fn attributes(node: &NodeSnapshot) -> Value {
     if let Some(value) = &node.autocomplete {
         out.insert("aria-autocomplete".into(), json!(value));
     }
-    if let Some(text) = node.range.as_ref().and_then(|range| range.text.as_ref()) {
-        out.insert("aria-valuetext".into(), json!(text));
+    if let Some(range) = &node.range {
+        out.insert("aria-valuemin".into(), json!(range.min.to_string()));
+        out.insert("aria-valuemax".into(), json!(range.max.to_string()));
+        out.insert("aria-valuenow".into(), json!(range.value.to_string()));
+        if let Some(text) = &range.text {
+            out.insert("aria-valuetext".into(), json!(text));
+        }
     }
     if let Some(mode) = input_mode(node) {
         out.insert("inputmode".into(), json!(mode));
