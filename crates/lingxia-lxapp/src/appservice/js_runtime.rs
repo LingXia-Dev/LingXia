@@ -51,8 +51,8 @@ pub(crate) async fn shutdown_js_context(ctx: &JSContext) {
     // leftover engine callback firing after the last owner drops panics in
     // `from_borrowed_raw_ptr` and aborts across the FFI boundary.
     let _ = ctx.runtime().run_pending_jobs();
-    // Services (the storage database) close here, not when the last owner drops: JSVM can keep
-    // an owner until its collector finalizes it, and the next context reopens the same files.
+    // Services (the storage database) close here, not when the last owner drops: an engine can
+    // keep an owner until its collector finalizes it, and the next context reopens the same files.
     ctx.shutdown_services();
 }
 
@@ -1775,8 +1775,7 @@ mod worker_assignment_tests {
     /// A JS function native calls (a setData ack resolving `page.flush()`)
     /// only queues its promise continuations, and Rong's own fallback drains
     /// them every 50 ms. The pump must run them before taking the next message.
-    /// JavaScriptCore drains on its own when the outermost call returns.
-    #[cfg(not(any(target_os = "macos", target_os = "ios")))]
+    /// An engine that drains on its own when the outermost call returns passes as well.
     #[tokio::test(flavor = "current_thread")]
     async fn the_pump_runs_continuations_queued_by_native_js_calls() {
         use rong::{JSEngine, JSFunc, RongJS, Source};
@@ -1992,7 +1991,7 @@ mod worker_assignment_tests {
     /// Every Logic context an app replaces (a relaunch, a dev reload, a
     /// profile rollback per spec) must be released with it: no page service,
     /// registry or task may keep a Rust handle to it. A page service used to
-    /// hold its own JS object natively — a GC root on JavaScriptCore — so the
+    /// hold its own JS object natively — a GC root on some engines — so the
     /// context stayed alive forever. Whether and when the engine then frees
     /// the context's heap is the engine's business; this checks our part.
     #[tokio::test(flavor = "current_thread")]

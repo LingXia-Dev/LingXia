@@ -122,51 +122,45 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 }
 
 /// Report each promise rejection nothing handled to `App.onError`, as module-level: the engine's
-/// event names no page or action. An engine that cannot track them (system JavaScriptCore) is left as is.
+/// event names no page or action. An engine that cannot track them is left as is.
 #[cfg(feature = "rejection-tracking")]
-macro_rules! rejection_tracking {
-    ($name:ident, $($engine:ident)::+) => {
-        fn $name(ctx: &$($engine)::+::JSContext) -> rong::JSResult<()> {
-            use $($engine)::+::{JSFunc, JSObject, JSValue, RejectionEvent};
-            if !ctx.supports_rejection_tracking().unhandled {
-                return Ok(());
-            }
-            ctx.set_rejection_tracker(rong::RejectionEvents::UNHANDLED, |ctx, event| {
-                let RejectionEvent::Unhandled { reason, .. } = event else {
-                    return Ok(());
-                };
-                let report: JSFunc = ctx.global().get("__LX_REPORT_FAILURE__")?;
-                let source = JSObject::new(ctx);
-                source.set("kind", "app")?;
-                source.set("hook", JSValue::null(ctx))?;
-                let failure = JSObject::new(ctx);
-                failure.set("error", reason)?;
-                failure.set("source", source)?;
-                report.call::<_, ()>(None, (failure, JSValue::null(ctx)))
-            })
-        }
-    };
+fn track_unhandled_rejections(ctx: &rong::JSContext) -> rong::JSResult<()> {
+    use rong::{JSFunc, JSObject, JSValue, RejectionEvent};
+    if !ctx.supports_rejection_tracking().unhandled {
+        return Ok(());
+    }
+    ctx.set_rejection_tracker(rong::RejectionEvents::UNHANDLED, |ctx, event| {
+        let RejectionEvent::Unhandled { reason, .. } = event else {
+            return Ok(());
+        };
+        let report: JSFunc = ctx.global().get("__LX_REPORT_FAILURE__")?;
+        let source = JSObject::new(ctx);
+        source.set("kind", "app")?;
+        source.set("hook", JSValue::null(ctx))?;
+        let failure = JSObject::new(ctx);
+        failure.set("error", reason)?;
+        failure.set("source", source)?;
+        report.call::<_, ()>(None, (failure, JSValue::null(ctx)))
+    })
 }
-#[cfg(feature = "rejection-tracking")]
-rejection_tracking!(track_unhandled_rejections, rong);
 
 #[cfg(all(test, feature = "rejection-tracking"))]
 mod rejection_tests {
-    use rong::{JSEngine, Source};
-
-    // QuickJS reports rejections on every host; the primary engine on macOS does not.
-    rejection_tracking!(track_on_quickjs, rong::quickjs);
+    use rong::{JSEngine, RongJS, Source};
 
     #[test]
     fn a_rejection_nothing_handles_reaches_app_on_error_as_module_level() {
-        let runtime = <rong::quickjs::RongJS as JSEngine>::runtime();
+        let runtime = RongJS::runtime();
         let ctx = runtime.context();
+        if !ctx.supports_rejection_tracking().unhandled {
+            return;
+        }
         ctx.eval::<()>(Source::from_bytes(
             "globalThis.seen = []; globalThis.__LX_REPORT_FAILURE__ = (raw, page) => \
              seen.push([raw.error.message, raw.source.kind, raw.source.hook, page]);",
         ))
         .unwrap();
-        track_on_quickjs(&ctx).unwrap();
+        super::track_unhandled_rejections(&ctx).unwrap();
         ctx.eval::<()>(Source::from_bytes(
             "Promise.reject(new Error('lost')); \
              Promise.reject(new Error('caught')).catch(() => {}); undefined",

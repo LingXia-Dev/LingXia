@@ -48,7 +48,7 @@ fn next_lifecycle_event(
 
 /// A page service's own JS object, shared by every clone of the service.
 ///
-/// On JavaScriptCore a JS value held by native code is a GC root, and the
+/// On some engines a JS value held by native code is a GC root, and the
 /// service's JS object holds itself here. Until [`PageSvc::release_js`]
 /// empties it, the page — and, through its object, the whole Logic context —
 /// can never be collected.
@@ -1150,7 +1150,7 @@ impl PageSvc {
                 cb.callback.call_async::<_, ()>(None, (STATE_ACKED,)).await
             })
             .await;
-            // The ack resolves `flush()`. QuickJS runs promise reactions only when asked, and
+            // The ack resolves `flush()`. An engine may run promise reactions only when asked, and
             // the worker otherwise asks every 50 ms, so a Logic loop awaiting each write would
             // resume that late. Run them from a task of their own, as the worker's periodic
             // drain does: inside this message's handler, a reaction that waits on the worker's
@@ -1414,7 +1414,7 @@ impl PageSvc {
         }
         // `this` is one shared native root, also owned by the service registry
         // and lifecycle tasks. Marking it as an edge owned by this JS object
-        // makes QuickJS subtract its only reference as a self-cycle and free
+        // makes a cycle-collecting engine subtract its only reference as a self-cycle and free
         // a page the registry still holds. Keep it external until release_js
         // explicitly clears the shared root.
 
