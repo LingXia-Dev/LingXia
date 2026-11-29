@@ -29,14 +29,14 @@ function calendarNames(language: string | undefined): CalendarLocaleNames {
   const weekdayFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
   const narrowFmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
   const months = Array.from({ length: 12 }, (_, m) => {
-    const parts = monthFmt.formatToParts(new Date(Date.UTC(2026, m, 15)));
+    const parts = monthFmt.formatToParts(Date.UTC(2026, m, 15));
     const index = parts.findIndex(p => p.type === 'month');
     const suffix = index >= 0 && parts[index + 1]?.type === 'literal' ? parts[index + 1].value.trim() : '';
     return (parts[index]?.value ?? '') + (suffix && !/^[,.\-/]$/.test(suffix) ? suffix : '');
   });
   // 2026-03-01 is a Sunday.
-  const weekdays = Array.from({ length: 7 }, (_, d) => weekdayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
-  const weekdayInitials = Array.from({ length: 7 }, (_, d) => narrowFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
+  const weekdays = Array.from({ length: 7 }, (_, d) => weekdayFmt.format(Date.UTC(2026, 2, 1 + d)));
+  const weekdayInitials = Array.from({ length: 7 }, (_, d) => narrowFmt.format(Date.UTC(2026, 2, 1 + d)));
   cached = { months, weekdays, weekdayInitials };
   calendarNamesCache.set(locale, cached);
   return cached;
