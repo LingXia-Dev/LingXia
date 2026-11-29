@@ -5,6 +5,15 @@
   "@view.done": {
     "defaultMessage": "완료"
   },
+  "@view.clear": {
+    "defaultMessage": "지우기"
+  },
+  "@view.today": {
+    "defaultMessage": "오늘"
+  },
+  "@view.now": {
+    "defaultMessage": "지금"
+  },
   "@view.previousMonth": {
     "defaultMessage": "이전 달"
   },

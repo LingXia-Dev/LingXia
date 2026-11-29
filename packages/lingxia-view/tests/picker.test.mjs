@@ -314,3 +314,30 @@ test('showPicker() asks a date editor for its picker and warns on an editor that
     assert.deepEqual(warnings, ['UI_INPUT: showPicker() does nothing on <input>; only a date or time editor opens a picker']);
   } finally { delete globalThis.__lingxiaWarn; }
 });
+
+test('date and time pickers expose Clear and Today/Now actions', () => {
+  reset();
+  const view = () => h('view', {});
+  open({ kind: 'date', value: '2026-10-29', today: '2026-11-13' });
+  let nodes = render(view, { pointer: 'fine', language: 'en' });
+  dispatch(nodes.find(n => n.testId === 'lx-picker-clear').props.onClick);
+  assert.deepEqual(JSON.parse(takePickerResults()), [{ identity: '/i:0:0/i:0:0', value: '' }]);
+
+  reset();
+  open({ kind: 'date', value: '2026-10-29', today: '2026-11-13' });
+  nodes = render(view, { pointer: 'fine', language: 'en' });
+  dispatch(nodes.find(n => n.testId === 'lx-picker-today').props.onClick);
+  assert.deepEqual(JSON.parse(takePickerResults()), [{ identity: '/i:0:0/i:0:0', value: '2026-11-13' }]);
+
+  reset();
+  open({ kind: 'date', value: '2026-10-29', min: '2026-11-20', today: '2026-11-13' });
+  nodes = render(view, { pointer: 'coarse', language: 'en' });
+  assert.equal(nodes.find(n => n.testId === 'lx-picker-today').props.enabled, 0, 'Today is disabled outside [min, max]');
+
+  reset();
+  open({ kind: 'time', value: '09:00' });
+  nodes = render(view, { pointer: 'coarse', language: 'en' });
+  assert.ok(nodes.find(n => n.testId === 'lx-picker-now'), 'time picker shows Now');
+  dispatch(nodes.find(n => n.testId === 'lx-picker-clear').props.onClick);
+  assert.deepEqual(JSON.parse(takePickerResults()), [{ identity: '/i:0:0/i:0:0', value: '' }]);
+});

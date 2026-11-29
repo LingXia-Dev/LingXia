@@ -7,6 +7,18 @@
     "defaultMessage": "Done",
     "description": "Button that confirms a picker's choice."
   },
+  "@view.clear": {
+    "defaultMessage": "Clear",
+    "description": "Button that clears a date or time picker value."
+  },
+  "@view.today": {
+    "defaultMessage": "Today",
+    "description": "Button that jumps the date picker to today."
+  },
+  "@view.now": {
+    "defaultMessage": "Now",
+    "description": "Button that sets the time picker to the current time."
+  },
   "@view.previousMonth": {
     "defaultMessage": "Previous month",
     "description": "Date picker button that shows the month before."

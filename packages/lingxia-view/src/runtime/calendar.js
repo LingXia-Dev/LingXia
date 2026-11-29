@@ -96,7 +96,8 @@ export function dateFormat(language) {
 export function wordsFor(language) {
   const table = localeTable(language);
   const w = key => word(`@view.${key}`, language);
-  return { ...table, cancel: w('cancel'), done: w('done'), previous: w('previousMonth'), next: w('nextMonth'),
+  return { ...table, cancel: w('cancel'), done: w('done'), clear: w('clear'), today: w('today'), now: w('now'),
+    previous: w('previousMonth'), next: w('nextMonth'),
     hour: w('hour'), minute: w('minute'), second: w('second'), period: w('period'), options: w('options') };
 }
 

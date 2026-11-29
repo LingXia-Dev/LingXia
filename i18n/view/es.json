@@ -5,6 +5,15 @@
   "@view.done": {
     "defaultMessage": "Listo"
   },
+  "@view.clear": {
+    "defaultMessage": "Borrar"
+  },
+  "@view.today": {
+    "defaultMessage": "Hoy"
+  },
+  "@view.now": {
+    "defaultMessage": "Ahora"
+  },
   "@view.previousMonth": {
     "defaultMessage": "Mes anterior"
   },

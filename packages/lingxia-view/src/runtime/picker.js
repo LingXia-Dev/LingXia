@@ -16,6 +16,16 @@ const today = () => {
   return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
 };
 
+const nearest = (values, target) => values.reduce((best, value) =>
+  Math.abs(value - target) < Math.abs(best - target) ? value : best, values[0]);
+
+const snappedNow = () => {
+  const now = new Date();
+  const hour = now.getHours();
+  const minute = nearest(picker.minutes, now.getMinutes());
+  return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now.getSeconds()) } : { hour, minute };
+};
+
 /**
  * A date or time editor asked for its picker: `{identity, kind, value, min, max, step}` from native,
  * `identity` being the editor's native key, returned with the result. False for any other kind.
@@ -314,8 +324,28 @@ export function pickerNode(env) {
     done({ ...text, color: 'accent', fontWeight: 600 }));
   // A mouse: the time popover confirms with a button pair below its columns.
   const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: 15 };
-  const footer = !touch && picker.kind === 'time' && h('view', { style: { flexDirection: 'row', gap: 8, justifyContent: 'end' } },
-    cancel({ ...button, color: 'text' }), done({ ...button, backgroundColor: 'accent-solid', color: 'on-accent-solid', fontWeight: 600 }));
+  const clearButton = style => h('button', { 'data-testid': 'lx-picker-clear', onClick: () => settle(''), style }, words.clear);
+  const currentDay = picker.kind === 'date' ? today() : null;
+  const todayAllowed = currentDay !== null && within(currentDay, picker.min, picker.max);
+  const todayButton = style => h('button', { 'data-testid': 'lx-picker-today', disabled: !todayAllowed,
+    onClick: () => { if (!todayAllowed) return; if (touch) picker.pick = picker.focus = currentDay; else settle(iso(currentDay)); },
+    style: todayAllowed ? style : { ...style, color: 'text-faint' } }, words.today);
+  const currentTime = picker.kind === 'time' ? snappedNow() : null;
+  const nowAllowed = currentTime !== null && timeAllowed(currentTime);
+  const nowButton = style => h('button', { 'data-testid': 'lx-picker-now', disabled: !nowAllowed,
+    onClick: () => { if (!nowAllowed) return; picker.value = currentTime; picker.typed = ''; },
+    style: nowAllowed ? style : { ...style, color: 'text-faint' } }, words.now);
+  const touchFooter = touch && picker.kind !== 'select' && h('view', { style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+    clearButton({ ...text, color: 'text-muted' }),
+    picker.kind === 'date' ? todayButton({ ...text, color: 'accent', fontWeight: 600 }) : nowButton({ ...text, color: 'accent', fontWeight: 600 }));
+  const footer = !touch && (picker.kind === 'time'
+    ? h('view', { style: { flexDirection: 'row', alignItems: 'center', gap: 8 } },
+      clearButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'text-muted' }),
+      nowButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'accent', fontWeight: 600, marginRight: 'auto' }),
+      cancel({ ...button, color: 'text' }), done({ ...button, backgroundColor: 'accent-solid', color: 'on-accent-solid', fontWeight: 600 }))
+    : picker.kind === 'date' && h('view', { style: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 } },
+      clearButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'text-muted' }),
+      todayButton({ ...button, paddingLeft: 8, paddingRight: 8, color: 'accent', fontWeight: 600 })));
   const name = picker.kind === 'date' ? monthTitle : picker.kind === 'time' ? words.hour : picker.label || words.options;
   const panel = { 'data-testid': 'lx-picker', key: `picker-${picker.key}`, 'aria-label': name,
     style: { padding: 12, gap: 12, borderRadius: 14, backgroundColor: 'surface-overlay', borderWidth: touch ? 0 : 1, borderColor: 'line',
@@ -326,7 +356,7 @@ export function pickerNode(env) {
       // Edge to edge and flush with the bottom; the content clears the home indicator.
       style: { ...sheetStyle(panel.style), marginTop: 'auto', marginBottom: 0, marginLeft: 0, marginRight: 0, width: '100%',
         borderTopLeftRadius: 14, borderTopRightRadius: 14, paddingBottom: 12 + (env?.safeArea?.bottom ?? 0),
-        paddingLeft: 12 + (env?.safeArea?.left ?? 0), paddingRight: 12 + (env?.safeArea?.right ?? 0) } }, toolbar, body)
+        paddingLeft: 12 + (env?.safeArea?.left ?? 0), paddingRight: 12 + (env?.safeArea?.right ?? 0) } }, toolbar, body, touchFooter)
     : h('view', { ...panel, id: 'lx-picker', popover: 'auto', open: true, onToggle: open => { if (!open) settle(null); },
       style: { ...panel.style, position: 'absolute', top: 0, left: 0 } }, body, footer);
 }

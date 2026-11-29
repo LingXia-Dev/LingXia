@@ -5,6 +5,15 @@
   "@view.done": {
     "defaultMessage": "تم"
   },
+  "@view.clear": {
+    "defaultMessage": "مسح"
+  },
+  "@view.today": {
+    "defaultMessage": "اليوم"
+  },
+  "@view.now": {
+    "defaultMessage": "الآن"
+  },
   "@view.previousMonth": {
     "defaultMessage": "الشهر السابق"
   },

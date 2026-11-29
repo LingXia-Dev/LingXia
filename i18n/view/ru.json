@@ -5,6 +5,15 @@
   "@view.done": {
     "defaultMessage": "Готово"
   },
+  "@view.clear": {
+    "defaultMessage": "Очистить"
+  },
+  "@view.today": {
+    "defaultMessage": "Сегодня"
+  },
+  "@view.now": {
+    "defaultMessage": "Сейчас"
+  },
   "@view.previousMonth": {
     "defaultMessage": "Предыдущий месяц"
   },

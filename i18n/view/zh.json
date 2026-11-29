@@ -5,6 +5,15 @@
   "@view.done": {
     "defaultMessage": "完成"
   },
+  "@view.clear": {
+    "defaultMessage": "清除"
+  },
+  "@view.today": {
+    "defaultMessage": "今天"
+  },
+  "@view.now": {
+    "defaultMessage": "此刻"
+  },
   "@view.previousMonth": {
     "defaultMessage": "上个月"
   },
