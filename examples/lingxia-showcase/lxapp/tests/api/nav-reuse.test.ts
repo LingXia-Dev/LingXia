@@ -168,7 +168,11 @@ test('reuse returns to the open instance and reports one landing', {
       await Promise.all(waiting);
       return { admitted: waiting.length, refused };
     });
-    expect(counts).toEqual({ admitted: 8, refused: 12 });
+    // Eight may wait at once; a move that starts during the loop frees its place, so a slow
+    // device admits more. The exact bound is the queue's unit test.
+    expect(counts.admitted + counts.refused).toBe(20);
+    expect(counts.admitted).toBeGreaterThanOrEqual(8);
+    expect(counts.refused).toBeGreaterThan(0);
     await waitForCurrent(app, 'media');
     expect(await stackNames(app)).toEqual(['home', 'nav-lab', 'media']);
   });
