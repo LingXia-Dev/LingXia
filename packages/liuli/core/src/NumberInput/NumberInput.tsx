@@ -125,6 +125,7 @@ export function NumberInput(props: NumberInputProps) {
         <view className={cx(t.box.base, t.box.size[size], status && t.box.status[status.type], isDisabled && t.box.disabled, hasSteppers && r.box.base)}>
           {prefix !== undefined && <text id={prefixId} className={cx(t.adornment.base, t.input.size[size])}>{prefix}</text>}
           <input
+            dir="ltr"
             value={shown}
             onInput={input}
             onBlur={settle}
