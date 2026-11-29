@@ -3,6 +3,7 @@ import { ButtonGroupContext } from '../Button/Button';
 import { useControlSize } from '../density';
 import type { FieldSize } from '../Field/Field';
 import { dataOf } from '../internal/data';
+import { dataDirection } from '../internal/direction';
 import { JoinedContext, joinedCorners, joinedPlace, useJoined, type JoinedEdge } from '../internal/joined';
 import { inputGroupRecipe as r } from './InputGroup.recipe';
 
@@ -53,7 +54,7 @@ export function InputGroupText({ children, size: ownSize, className, 'data-testi
   const edge = group?.edge ?? 'only';
   return (
     <view data-testid={testId} className={cx(r.text.base, r.text.size[size], edge === 'only' ? r.text.alone : joinedCorners[edge], joinedPlace[edge], className)}>
-      <text className={cx(r.textLabel.base, r.textLabel.size[size])}>{children}</text>
+      <text dir={dataDirection(children)} className={cx(r.textLabel.base, r.textLabel.size[size])}>{children}</text>
     </view>
   );
 }

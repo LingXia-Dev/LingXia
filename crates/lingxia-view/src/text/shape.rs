@@ -22,7 +22,7 @@ fn runs_hash(runs: &[(std::ops::Range<usize>, &TextStyle)]) -> u64 {
             run.size.to_bits(),
             run.weight.to_bits(),
             run.italic,
-            run.dir_auto,
+            run.run_dir,
         )
             .hash(&mut hasher);
         run.max_text_scale.map(f32::to_bits).hash(&mut hasher);
@@ -251,10 +251,11 @@ impl Renderer {
                 )
                 .map(|key| {
                     let hash = runs_hash(runs)
-                        ^ if style.dir_auto {
-                            0x9e37_79b9_7f4a_7c15
-                        } else {
-                            0
+                        ^ match style.run_dir {
+                            crate::text::style::RunDirection::Inherit => 0,
+                            crate::text::style::RunDirection::Auto => 0x9e37_79b9_7f4a_7c15,
+                            crate::text::style::RunDirection::Ltr => 0x517c_c1b7_2722_0a95,
+                            crate::text::style::RunDirection::Rtl => 0x94d0_49bb_1331_11eb,
                         };
                     key.with_runs(hash)
                 })
@@ -265,9 +266,16 @@ impl Renderer {
             return Some(cached);
         }
         let shaped = {
-            // Isolate `dir="auto"` inline runs with FSI/PDI only when the paragraph can be mixed-direction.
-            let isolate_runs = runs.iter().any(|(_, run)| run.dir_auto)
-                && (style.rtl || text.bytes().any(|b| b >= 0x80));
+            // Isolate inline runs with authored `dir="auto"|"ltr"|"rtl"` using FSI/LRI/RLI…PDI.
+            let isolate_runs = runs.iter().any(|(_, run)| {
+                matches!(
+                    run.run_dir,
+                    crate::text::style::RunDirection::Ltr | crate::text::style::RunDirection::Rtl
+                )
+            }) || (runs
+                .iter()
+                .any(|(_, run)| run.run_dir == crate::text::style::RunDirection::Auto)
+                && (style.rtl || text.bytes().any(|b| b >= 0x80)));
             let (isolated_text, isolated_runs);
             let (shaped_text, shaped_runs): (&str, &[(std::ops::Range<usize>, &TextStyle)]) =
                 if isolate_runs {
@@ -278,8 +286,8 @@ impl Renderer {
                         if range.start > cursor {
                             out.push_str(&text[cursor..range.start]);
                         }
-                        if run.dir_auto {
-                            out.push('\u{2068}');
+                        if let Some(open) = run.run_dir.isolate_open() {
+                            out.push(open);
                             let start = out.len();
                             out.push_str(&text[range.clone()]);
                             let end = out.len();

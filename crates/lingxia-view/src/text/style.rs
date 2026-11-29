@@ -57,12 +57,33 @@ pub(crate) struct TextStyle {
     pub(crate) collapse: Collapse,
     /// The paragraph base direction; `start`/`end` alignment follows it.
     pub(crate) rtl: bool,
-    /// `dir="auto"` authored on this node (isolates inline runs and picks first-strong direction).
-    pub(crate) dir_auto: bool,
+    /// Explicit `dir` authored on this node (`auto`, `ltr`, `rtl`), isolated during shaping.
+    pub(crate) run_dir: RunDirection,
     /// `user-select`: 0 none, 1 text, 2 all; inherited.
     pub(crate) select: u8,
     /// OpenType feature settings in CSS source form; empty for `normal`.
     pub(crate) features: String,
+}
+
+/// Authored `dir` on a text or inline run, isolating it from surrounding bidi order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum RunDirection {
+    #[default]
+    Inherit,
+    Auto,
+    Ltr,
+    Rtl,
+}
+
+impl RunDirection {
+    pub(crate) fn isolate_open(self) -> Option<char> {
+        match self {
+            Self::Inherit => None,
+            Self::Auto => Some('\u{2068}'), // FSI
+            Self::Ltr => Some('\u{2066}'),  // LRI
+            Self::Rtl => Some('\u{2067}'),  // RLI
+        }
+    }
 }
 
 /// How CSS `white-space` folds authored whitespace before shaping.
@@ -353,7 +374,12 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             collapse,
             features,
             rtl: directions[index],
-            dir_auto: record.string(field::DIRECTION) == Some("auto"),
+            run_dir: match record.string(field::DIRECTION) {
+                Some("auto") => RunDirection::Auto,
+                Some("ltr") => RunDirection::Ltr,
+                Some("rtl") => RunDirection::Rtl,
+                _ => RunDirection::Inherit,
+            },
             select,
         });
     }

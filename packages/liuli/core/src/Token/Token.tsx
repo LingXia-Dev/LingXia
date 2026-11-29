@@ -5,6 +5,7 @@ import type { IconRef } from '../Icon/Icon';
 import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { tokenRecipe as r } from './Token.recipe';
 import { dataOf } from '../internal/data';
+import { dataDirection } from '../internal/direction';
 
 export type TokenSize = 'sm' | 'md';
 
@@ -51,7 +52,7 @@ export function Token({ label, startIcon, hue, onClick, isSelected = false, size
     <>
       {startIcon !== undefined && <Glyph name={startIcon} side={iconSides[size]} className={cx(r.icon.size[size], hue !== undefined && !isDisabled && r.icon.hue[hue])} />}
       {startIcon === undefined && hue !== undefined && <view aria-hidden className={cx(r.dot.base, isDisabled ? r.dot.disabled : r.dot.hue[hue])} />}
-      <text className={cx(r.label.base, r.label.size[size])}>{label}</text>
+      <text dir={dataDirection(label)} className={cx(r.label.base, r.label.size[size])}>{label}</text>
     </>
   );
   const remove = onRemove !== undefined && (

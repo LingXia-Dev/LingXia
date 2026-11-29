@@ -1141,12 +1141,18 @@ impl Renderer {
                                 .as_ref()
                                 .filter(|p| {
                                     (styles[index].rtl || p.text.bytes().any(|b| b >= 0x80))
-                                        && p.runs.iter().any(|(r, _)| styles[*r].dir_auto)
+                                        && p.runs.iter().any(|(r, _)| {
+                                            styles[*r].run_dir
+                                                != crate::text::style::RunDirection::Inherit
+                                        })
                                 })
                                 .map(|p| {
                                     p.runs
                                         .iter()
-                                        .filter(|(r, _)| styles[*r].dir_auto)
+                                        .filter(|(r, _)| {
+                                            styles[*r].run_dir
+                                                != crate::text::style::RunDirection::Inherit
+                                        })
                                         .map(|(_, range)| range.clone())
                                         .collect()
                                 })
