@@ -154,15 +154,18 @@ impl ViewInteraction {
         activate: bool,
         page: PageTicket,
     ) -> Vec<Effect> {
-        self.navigate_to(index, activate, false, page)
+        self.navigate_to(index, activate, false, true, page)
     }
 
-    /// Like `navigate`; `edit` starts editing a text editor it lands on (Tab, not arrows).
+    /// Like `navigate`; `edit` starts editing a text editor it lands on (Tab, not arrows),
+    /// and `reveal` scrolls the target into view (skipped on initial dialog mount so a sheet
+    /// with a bottom control opens at its top instead of scrolled to its end).
     fn navigate_to(
         &mut self,
         index: usize,
         activate: bool,
         edit: bool,
+        reveal: bool,
         page: PageTicket,
     ) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
@@ -182,7 +185,7 @@ impl ViewInteraction {
             edit,
         });
         let mut effects = vec![Effect::StopFling];
-        if visible && self.scroll.reveal(&frame, &frame.nodes[index]) {
+        if reveal && visible && self.scroll.reveal(&frame, &frame.nodes[index]) {
             effects.push(Effect::Redraw);
             return effects;
         }
@@ -270,7 +273,7 @@ impl ViewInteraction {
                     self.remembered(&frame),
                 )
             }) {
-                effects.extend(self.navigate(first, false, page));
+                effects.extend(self.navigate_to(first, false, false, false, page));
             }
         }
         effects
@@ -687,7 +690,7 @@ impl ViewInteraction {
                 self.revealable(&frame),
                 self.remembered(&frame),
             ) {
-                return (true, self.navigate_to(next, false, key == Key::Tab, page));
+                return (true, self.navigate_to(next, false, key == Key::Tab, true, page));
             }
         }
         if key == Key::Activate {
@@ -773,7 +776,7 @@ impl ViewInteraction {
             self.revealable(&frame),
             self.remembered(&frame),
         ) {
-            Some(next) => self.navigate_to(next, false, true, page),
+            Some(next) => self.navigate_to(next, false, true, true, page),
             None => Vec::new(),
         }
     }
