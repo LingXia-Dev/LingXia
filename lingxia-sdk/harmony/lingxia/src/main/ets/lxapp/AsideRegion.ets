@@ -1,5 +1,6 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { i18n } from '@kit.LocalizationKit';
 import { asideCommand, getCurrentLxapp, getLxAppInfo, getTabBar, LxAppInfo, TabBarState } from 'liblingxia.so';
 
 const DOMAIN = 0x0000;
@@ -433,13 +434,22 @@ export class AsideRegionModel {
     return AsideRegionModel.clampWidth(AsideRegionModel.width * AsideRegionModel.ratio);
   }
 
+  private static isRtl(): boolean {
+    try {
+      return i18n.isRTL(i18n.System.getSystemLanguage());
+    } catch {
+      return false;
+    }
+  }
+
   /** A drag puts the divider at [x] vp from the window's left; it snaps to the middle near it. */
   static dragDividerTo(x: number): void {
     const window = AsideRegionModel.width;
     if (window <= 0) {
       return;
     }
-    let width = AsideRegionModel.clampWidth(window - x);
+    const raw = AsideRegionModel.isRtl() ? x : (window - x);
+    let width = AsideRegionModel.clampWidth(raw);
     if (Math.abs(width - window / 2) < SNAP_VP) {
       width = Math.round(window / 2);
     }
@@ -535,13 +545,16 @@ export class AsideRegionModel {
     state.maximized = slot?.maximized === true;
     state.maximizeVisible = (AsideRegionModel.canDock() && slot?.overlay !== true) || state.maximized;
     state.canResize = AsideRegionModel.canResize();
+    const rtl = AsideRegionModel.isRtl();
     if (shown) {
       state.panelWidth = over ? width : AsideRegionModel.dockedWidth();
-      state.panelX = width - state.panelWidth;
+      state.panelX = rtl ? 0 : width - state.panelWidth;
       state.dockWidth = over ? 0 : state.panelWidth;
-      const leading = over ? AsideRegionModel.insetLeft : 0;
-      state.innerX = state.panelX + leading;
-      state.innerWidth = Math.max(0, state.panelWidth - leading - AsideRegionModel.insetRight);
+      const startInset = rtl ? AsideRegionModel.insetRight : AsideRegionModel.insetLeft;
+      const endInset = rtl ? AsideRegionModel.insetLeft : AsideRegionModel.insetRight;
+      const leading = over ? startInset : 0;
+      state.innerX = rtl ? state.panelX + endInset : state.panelX + leading;
+      state.innerWidth = Math.max(0, state.panelWidth - leading - endInset);
     }
     const ids = (slot?.children ?? []).filter((id: string) => AsideRegionModel.children.has(id));
     state.tabs = ids.map((id: string): AsideTab => {
@@ -553,7 +566,9 @@ export class AsideRegionModel {
     const tongueWidth = state.tongueCount > 1 ? TONGUE_HIT_W_COUNT_VP : TONGUE_HIT_W_VP;
     const offset = placeTongue(height, AsideRegionModel.rightBlocks, AsideRegionModel.statusTop + BAR_RESERVE_VP,
       AsideRegionModel.insetBottom + BAR_RESERVE_VP, TONGUE_HIT_H_VP, TONGUE_MARGIN_VP);
-    state.tongueX = width - tongueWidth - (offset === null ? AsideRegionModel.insetRight : 0);
+    state.tongueX = rtl
+      ? (offset === null ? AsideRegionModel.insetLeft : 0)
+      : (width - tongueWidth - (offset === null ? AsideRegionModel.insetRight : 0));
     state.tongueY = offset ?? (height - TONGUE_HIT_H_VP) / 2;
     if (state.tongueShown) {
       const title = AsideRegionModel.titleOf(slot?.activeChild ?? '');
