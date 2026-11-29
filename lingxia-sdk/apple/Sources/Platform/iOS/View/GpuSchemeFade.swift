@@ -60,6 +60,13 @@ extension GpuPageView {
         }
     }
 
+    /// The picture sits on the page column, not on this view: a page that leaves the window
+    /// before it shows the new scheme must take it along, or it covers the next page for good.
+    func dropSchemeFade() {
+        schemeFade?.removeFromSuperview()
+        schemeFade = nil
+    }
+
     /// The page column: the view of the controller showing this page, with its bars.
     private var schemeHost: UIView? {
         var view = superview

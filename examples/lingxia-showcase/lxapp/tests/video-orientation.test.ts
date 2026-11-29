@@ -135,3 +135,80 @@ test('a full-screen video takes the whole window and gives it back on leaving', 
   await t.waitFor(nav, { until: items => items.length > 0 });
   await t.waitFor(top, { until: ([i, s]) => i === inset && s === safe });
 });
+
+/** Cells of the page's content area that look different in the window than in the page's own
+ * frame, as a fraction. A picture left over the page (a stale cover) differs nearly everywhere;
+ * the clip moving between the two shots differs in a few cells. */
+const windowMismatch = async (t: Fixture) => {
+  const host = await decodePng((await t.automation.lxapps.screenshot()).base64);
+  const own = await decodePng((await t.app.view.screenshot()).base64);
+  const { content } = await t.app.metrics();
+  const scale = own.width / (await t.app.view.viewport()).width;
+  // The page sits at the window's bottom right, below any bar the host keeps out of its frame.
+  const [dx, dy] = [host.width - own.width, host.height - own.height];
+  if (dx < 0 || dy < 0 || !content) throw new Error(`the window (${host.width}x${host.height}) cannot hold the page (${own.width}x${own.height})`);
+  const area = { x: content.area.left * scale, y: content.area.top * scale, w: content.area.width * scale, h: content.area.height * scale };
+  const [columns, rows] = [12, 24];
+  let differ = 0;
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const mean = (shot: typeof own, ox: number, oy: number) => {
+        const sum = [0, 0, 0];
+        for (let i = 0; i < 4; i++) {
+          for (let j = 0; j < 4; j++) {
+            const x = Math.floor(area.x + (column + (i + 0.5) / 4) * area.w / columns);
+            const y = Math.floor(area.y + (row + (j + 0.5) / 4) * area.h / rows);
+            shot.at(x + ox, y + oy).slice(0, 3).forEach((v, k) => { sum[k] += v / 16; });
+          }
+        }
+        return sum;
+      };
+      const [a, b] = [mean(host, dx, dy), mean(own, 0, 0)];
+      if (Math.max(...a.map((v, k) => Math.abs(v - b[k]))) > 48) differ++;
+    }
+  }
+  return differ / (columns * rows);
+};
+
+/** What the window shows is the page's own frame: nothing the host lays over it stays behind. */
+const expectWindowShowsPage = async (t: Fixture, where: string) => {
+  // A few reads, not a deadline: one page screenshot takes a slow phone's debug build 20 s.
+  let mismatch = 1;
+  for (let read = 0; read < 3 && mismatch > 0.15; read++) mismatch = await windowMismatch(t);
+  if (mismatch > 0.15) {
+    await t.attach(`window-${where}.png`, { mimeType: 'image/png', base64: (await t.automation.lxapps.screenshot()).base64 });
+    await t.attach(`page-${where}.png`, { mimeType: 'image/png', base64: (await t.app.view.screenshot()).base64 });
+  }
+  expect(mismatch, `${where}: cells where the window differs from the page's frame`).toBeLessThanOrEqual(0.15);
+};
+
+// An appearance change lays a picture of the old scheme over the page column until the page
+// draws the new one; a page that leaves first must not leave that picture behind.
+test('the window shows the page through full screen and back, light and dark', { start: { page: 'video' }, requires: { input: ['touch'] }, timeout: 900_000 }, async (t) => {
+  // Ten window-against-page reads; a slow phone's debug build takes a minute for each.
+  try {
+    await t.automation.lxapps.screenshot();
+  } catch (error) {
+    return t.skip(`the host has no window screenshot: ${String(error)}`);
+  }
+  const preference = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference));
+  const view = t.app.view;
+  for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
+    // The page goes while the scheme is still changing over it.
+    if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look as 'light' | 'dark'), look);
+    await t.app.nav.reset({ page: 'video' });
+    await expectWindowShowsPage(t, `${look}-page`);
+    for (const clip of ['video-portrait', 'video-hero']) {
+      await view.testId(`${clip}-controls-fullscreen`).click();
+      const layer = view.testId(`${clip}-controls-fullscreen-view`);
+      await expect(layer).toBeVisible();
+      if (clip === 'video-hero') await t.waitFor(() => upright(view), { until: tall => !tall });
+      await expectWindowShowsPage(t, `${look}-${clip}-full`);
+      await view.testId(`${clip}-controls-full-fullscreen`).click();
+      await expect(layer).not.toBeAttached();
+      await t.waitFor(() => upright(view), { until: tall => tall });
+      await expectWindowShowsPage(t, `${look}-${clip}-back`);
+    }
+  }
+});

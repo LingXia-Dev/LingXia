@@ -225,6 +225,7 @@ final class GpuPageView: NSView {
         if pending, !requestVsync() { gpuPageVsync(token) }
         // Left the window: keep the surface, trimmed, under a snapshot of the last frame. The
         // retention policy releases it if the page is not kept.
+        if window == nil { dropSchemeFade() }
         if window == nil, attached {
             coverWithLastFrame()
             coverArmed = false

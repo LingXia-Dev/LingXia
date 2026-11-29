@@ -332,6 +332,7 @@ final class GpuPageView: UIView {
             }
             cancelLongPress()
             stopFlingNow()
+            dropSchemeFade()
             pulling = false
             pullToRefresh?.detach()
             // A requested frame still comes, without the display.
