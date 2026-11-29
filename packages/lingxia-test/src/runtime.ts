@@ -752,7 +752,12 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       return;
     }
     if (!read || (read.events.length === 0 && read.dropped === 0)) return;
-    const graded = gradePageHealth(read, undefined, undefined).record;
+    // Ignore frame_gap events buffered during a dev rebuild before the first test runs.
+    const events = after === undefined
+      ? read.events.filter((event) => event.kind !== "frame_gap")
+      : read.events;
+    if (events.length === 0 && read.dropped === 0) return;
+    const graded = gradePageHealth({ ...read, events }, undefined, undefined).record;
     for (const event of graded.events) pageOutside.push({ ...(after !== undefined ? { after } : {}), event });
     const where = after !== undefined ? `after "${after}" finished, ${before}` : before;
     const lines = graded.events.slice(0, 5).map((event) => `  ${describeEvent(event)}`);
