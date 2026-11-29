@@ -35,7 +35,11 @@ creation and sealed before that session's Logic starts.
    `ControlAppOrSurface` (appearance, display language, sidebar Pins): the
    `ControlApp` and every `ControlSurface`. Every `ControlSurface` (Terminal
    Settings, the browser system pages `app.lingxia.browser`) reaches every
-   `ControlSurfaceOnly` route; no route is scoped to one surface app.
+   `ControlSurfaceOnly` route. `ControlSurfaceApp(id)` and
+   `ControlAppOrSurfaceApp(id)` narrow the surface half to the one
+   host-bundled app `id` (`lx.host.terminal.*` is
+   `ControlSurfaceApp("app.lingxia.terminal-settings")`); the id is trusted
+   because only the host creates `ControlSurface` sessions.
 
 3. **One authorization seam.** A single authorize check is the only place a
    caller class is compared to a route's audience. Route
@@ -86,7 +90,9 @@ reach no route at all.
 | `AppSessionOnly` | yes | yes | yes |
 | `ControlAppOnly` | yes | no | no |
 | `ControlSurfaceOnly` | no | yes | no |
+| `ControlSurfaceApp(id)` | no | only app `id` | no |
 | `ControlAppOrSurface` | yes | yes | no |
+| `ControlAppOrSurfaceApp(id)` | yes | only app `id` | no |
 
 A `StandardApp` (any guest, and a host-bundled lxapp the native host did not
 open as a surface) reaches only `AppSessionOnly` routes, so giving a route that audience opens it
