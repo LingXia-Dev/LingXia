@@ -1656,6 +1656,16 @@ export class LiveFixture implements Fixture {
         await page().environment({ ...options, ...target });
         this.viewPin = pin;
       }),
+      advanceMotion: (ms: number | null) => this.act("page.advanceMotion", ms === null ? "clear" : `${ms}ms`, async () => {
+        if (ms !== null && (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)) {
+          throw new TypeError("view.advanceMotion() takes a non-negative finite number of milliseconds, or null");
+        }
+        const driver = page();
+        if (!driver.advanceMotion) {
+          throw new Error("This page driver does not support advanceMotion");
+        }
+        await driver.advanceMotion(ms === null ? { clear: true, ...target } : { ms, ...target });
+      }),
       scroll: (options) => {
         if (options && "page" in options) {
           throw new TypeError("view.scroll() takes no page option: bind another page with t.app.page({ name }) and use its view");

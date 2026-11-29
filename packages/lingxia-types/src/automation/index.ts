@@ -802,6 +802,8 @@ export interface PageDriver {
    * The attempt's end and the run's end lift it. Only inside a host automation run.
    */
   pinState(options: PageTarget & { css: string; index?: number; hover: boolean }): Promise<void>;
+  /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
+  advanceMotion?(options: PageTarget & ({ ms: number } | { clear: true })): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev lxapp page pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev lxapp page key`). */

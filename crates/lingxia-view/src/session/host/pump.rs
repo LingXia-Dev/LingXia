@@ -320,9 +320,10 @@ impl<A: PlatformAdapter> Inner<A> {
             main.in_flight = Some(flight);
             (request, background, flight)
         };
-        let now = self.adapter.now();
+        let now = self.motion_now();
+        let frozen = self.motion_frozen();
         let mut request = request;
-        if request.visible {
+        if request.visible && !frozen {
             request.sample = self.main().expected_vsync(now, u32::from(flight.ahead));
         } else {
             request.sample = now;
@@ -359,7 +360,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 // A background frame waits behind shown pages' work, which may have parked this
                 // page's timeline at a later time meanwhile: it samples when it runs.
                 let now = if background {
-                    let now = inner.adapter.now().max(now);
+                    let now = inner.motion_now().max(now);
                     request.sample = request.sample.max(now);
                     now
                 } else {
@@ -929,7 +930,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let hidden = self.presents_held();
         let paced = self.paced_hidden();
         let vsync = Instant::now();
-        let at = self.adapter.now();
+        let at = self.motion_now();
         let Some(prepared) = ({
             let mut main = self.main();
             // One deferred frame at a time: the next waits until the adapter shows this one,
@@ -1351,7 +1352,7 @@ impl<A: PlatformAdapter> Inner<A> {
         generation: CommitTicket,
         flight: u64,
     ) {
-        let at = self.adapter.now();
+        let at = self.motion_now();
         self.work(
             Guard::Page(self.lifecycle.page()),
             move |_, session| {
@@ -1406,6 +1407,9 @@ impl<A: PlatformAdapter> Inner<A> {
                     main.animation_timer += 1;
                     main.animation_timer
                 };
+                if inner.motion_frozen() {
+                    return;
+                }
                 let spent = inner.adapter.now().saturating_sub(at);
                 let host = inner.clone();
                 inner.adapter.post_after(
@@ -1437,7 +1441,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.moving = false;
             main.drop_ahead();
         }
-        let at = self.adapter.now();
+        let at = self.motion_now();
         self.work(
             Guard::Page(self.lifecycle.page()),
             move |_, session| session.set_animation_surface(None, at),

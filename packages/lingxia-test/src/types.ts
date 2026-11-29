@@ -596,6 +596,11 @@ export interface TestView {
    * Device and app settings are untouched; the spec's end clears it.
    */
   environment(pin: ViewEnvironment | null): Promise<void>;
+  /**
+   * Freeze the GPU page's animation clock and advance it by `ms` milliseconds, so a spec
+   * can capture a transition mid-move; pass `null` to restore real time. Cleared on spec end.
+   */
+  advanceMotion(ms: number | null): Promise<void>;
   /** Scroll the page DOM by a pixel delta (nearest scrollable container). */
   scroll(options?: Omit<PageScrollOptions, "page">): Promise<void>;
   /** A real swipe at page CSS pixels; see [Gestures]. */

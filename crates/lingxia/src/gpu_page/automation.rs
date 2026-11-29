@@ -173,6 +173,13 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         self.request(json!({"op": "environment", "read": true}))
     }
 
+    fn advance_motion(&self, ms: Option<f64>) -> GpuFuture<Value> {
+        self.request(match ms {
+            Some(ms) => json!({"op": "advanceMotion", "ms": ms}),
+            None => json!({"op": "advanceMotion", "clear": true}),
+        })
+    }
+
     fn pin_state(&self, css: &str, index: Option<usize>, hover: bool) -> GpuFuture<Value> {
         self.request(json!({"op": "pinState", "css": css, "index": index, "hover": hover}))
     }

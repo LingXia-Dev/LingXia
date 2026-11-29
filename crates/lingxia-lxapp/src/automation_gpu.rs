@@ -102,6 +102,12 @@ pub trait GpuPageAutomation: Send + Sync {
     fn pin_state(&self, _css: &str, _index: Option<usize>, _hover: bool) -> GpuFuture<Value> {
         Box::pin(async { Err("E_UNSUPPORTED: this GPU page binding has no hover pin".to_owned()) })
     }
+    /// Freeze and step the animation clock by `ms` milliseconds, or restore real time (`None`).
+    fn advance_motion(&self, _ms: Option<f64>) -> GpuFuture<Value> {
+        Box::pin(async {
+            Err("E_UNSUPPORTED: this GPU page binding has no motion clock control".to_owned())
+        })
+    }
 }
 
 /// A test run's override of a GPU page's environment.

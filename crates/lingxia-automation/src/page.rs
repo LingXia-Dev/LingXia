@@ -342,6 +342,52 @@ async fn pin_state(
 }
 
 #[derive(FromJSObject)]
+struct JSAdvanceMotionOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    ms: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    clear: Option<bool>,
+}
+
+#[cfg(feature = "runtime")]
+async fn advance_motion(
+    ctx: &JSContext,
+    app: &std::sync::Arc<lxapp::LxApp>,
+    options: &JSAdvanceMotionOptions,
+) -> Result<serde_json::Value, String> {
+    let (instance, page) = auto::page_gpu(app, options.page.as_deref())
+        .map_err(|_| "E_UNSUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned())?;
+    let ms = if options.clear == Some(true) {
+        None
+    } else {
+        Some(
+            options
+                .ms
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .ok_or_else(|| {
+                    "E_INVALID_ARG: advanceMotion takes non-negative finite `ms` or `clear: true`"
+                        .to_owned()
+                })?,
+        )
+    };
+    crate::view_env::advance_motion_in_run(ctx, &instance, page, ms).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn advance_motion(
+    _: &JSContext,
+    _: &std::sync::Arc<lxapp::LxApp>,
+    _: &JSAdvanceMotionOptions,
+) -> Result<serde_json::Value, String> {
+    Err(
+        "E_UNSUPPORTED: a page's motion clock is controlled only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
 struct JSHudOptions {
     page: Option<String>,
     on: bool,
@@ -917,6 +963,20 @@ impl JSPageDriver {
     async fn pin_state(&self, ctx: JSContext, options: JSPinStateOptions) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         pin_state(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
+    }
+
+    /// Freeze and advance a GPU page's animation clock by `ms` milliseconds, or clear (`clear: true`).
+    #[js_method(rename = "advanceMotion")]
+    async fn advance_motion(
+        &self,
+        ctx: JSContext,
+        options: JSAdvanceMotionOptions,
+    ) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        advance_motion(&ctx, &app, &options)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
         Ok(())

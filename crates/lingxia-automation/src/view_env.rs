@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 enum Pin {
     Environment,
     Hover,
+    MotionClock,
 }
 
 impl Pin {
@@ -22,6 +23,7 @@ impl Pin {
         let _ = match self {
             Pin::Environment => page.environment(None).await,
             Pin::Hover => page.pin_state("", None, false).await,
+            Pin::MotionClock => page.advance_motion(None).await,
         };
     }
 }
@@ -214,6 +216,30 @@ pub(crate) async fn pin_hover_in_run(
     )?;
     let attempt = (scope.admit)()?;
     pin_hover(&scope.run_id, attempt, instance, page, css, index, hover).await
+}
+
+/// Freeze and advance the page's motion clock for the run `ctx` belongs to, or restore real time (`None`).
+pub(crate) async fn advance_motion_in_run(
+    ctx: &rong::JSContext,
+    instance: &str,
+    page: Arc<dyn GpuPageAutomation>,
+    ms: Option<f64>,
+) -> Result<Value, String> {
+    let scope = ctx.get_state::<ViewEnvRunScope>().cloned().ok_or(
+        "E_UNSUPPORTED: a page's motion clock is controlled only inside a host automation run (lxdev test)",
+    )?;
+    let attempt = (scope.admit)()?;
+    let apply = page.advance_motion(ms);
+    lease(
+        &scope.run_id,
+        attempt,
+        instance,
+        page,
+        Pin::MotionClock,
+        ms.is_some(),
+        apply,
+    )
+    .await
 }
 
 /// The page's pin and the facts a visual baseline records. A read changes

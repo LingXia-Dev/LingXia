@@ -397,6 +397,13 @@ struct Inner<A: PlatformAdapter> {
     main: Mutex<Main<A::Frame>>,
 }
 
+/// Test-only frozen/stepped animation clock; monotonic even across unfreeze.
+#[derive(Default)]
+struct MotionClock {
+    frozen: Option<Duration>,
+    high_water: Duration,
+}
+
 /// Main-thread state. Never held while calling the adapter.
 struct Main<F> {
     source: String,
@@ -416,6 +423,8 @@ struct Main<F> {
     presented_environment: Option<FrameEnvironment>,
     /// When a frame in a new appearance was asked for, until one presents.
     appearance_asked: Option<Duration>,
+    /// Test-controlled monotonic clock for stepping animations deterministically.
+    motion_clock: MotionClock,
     host_environment: environment::HostEnvironment,
     snapshot: Option<Arc<FrameSnapshot>>,
     /// State acknowledgements held until a frame built from their revision is queued to present.
@@ -691,6 +700,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     video_flushed: None,
                     video_time_flushed: None,
                     video_scroll_revision: 0,
+                    motion_clock: MotionClock::default(),
                     webviews: Default::default(),
                     environment: None,
                     presented_environment: None,
@@ -1744,6 +1754,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 Ok(serde_json::json!({ "hud": on }))
             }
             Some("environment") => self.set_test_environment(request),
+            Some("advanceMotion") => self.advance_motion(request),
             Some("pinState") => {
                 let hover = request["hover"]
                     .as_bool()
@@ -1753,6 +1764,40 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
             other => Err(format!("E_UNSUPPORTED: automation op {other:?}")),
         }
+    }
+
+    /// `{op: "advanceMotion", ms}` freezes the motion clock and advances it by `ms` milliseconds;
+    /// `{op: "advanceMotion", clear: true}` restores real adapter time.
+    fn advance_motion(
+        &self,
+        request: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let now = self.inner.adapter.now();
+        let frozen_ms = {
+            let mut main = self.inner.main();
+            if request["clear"] == true {
+                main.motion_clock.frozen = None;
+                main.animation_timer += 1;
+                None
+            } else {
+                let ms = request["ms"]
+                    .as_f64()
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .ok_or("E_INVALID_ARG: advanceMotion takes non-negative finite `ms` or `clear: true`")?;
+                let base = main
+                    .motion_clock
+                    .frozen
+                    .unwrap_or_else(|| now.max(main.motion_clock.high_water));
+                let next = base.saturating_add(Duration::from_secs_f64(ms / 1000.0));
+                main.motion_clock.frozen = Some(next);
+                main.motion_clock.high_water = main.motion_clock.high_water.max(next);
+                main.animation_timer += 1;
+                main.dirty = true;
+                Some(next.as_secs_f64() * 1000.0)
+            }
+        };
+        self.inner.schedule();
+        Ok(serde_json::json!({ "frozenMs": frozen_ms }))
     }
 
     /// `{op: "pinState", css, index, hover}`: hold the match hovered as a resting pointer
@@ -2204,6 +2249,18 @@ impl<A: PlatformAdapter> Inner<A> {
         self.main
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub(super) fn motion_now(&self) -> Duration {
+        let now = self.adapter.now();
+        let main = self.main();
+        main.motion_clock
+            .frozen
+            .unwrap_or_else(|| now.max(main.motion_clock.high_water))
+    }
+
+    pub(super) fn motion_frozen(&self) -> bool {
+        self.main().motion_clock.frozen.is_some()
     }
 
     fn frame_is_current(&self) -> bool {
