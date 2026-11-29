@@ -69,7 +69,7 @@ export function VideoPlayer({
     : activeSubtitleId !== undefined
       ? subtitles?.find(item => item.id === activeSubtitleId)
       : subtitles?.[0];
-  const caption = activeCuesAt(cuesForTrack(track), player.time);
+  const caption = activeCuesAt(cuesForTrack(track), player.currentTime);
   const captions = caption !== '' && (
     <view className={cx(r.captions.base, variant === 'overlay' ? r.captions.overlay : r.captions.bar)}>
       <text role="status" data-testid={testId && `${testId}-captions`} className={r.captionText.base}>{caption}</text>
