@@ -299,6 +299,7 @@ fn sync_harmony_webviews_ui(
                 "radius": m.radius,
                 "radii": m.radii,
                 "clips": m.clips,
+                "occluders": m.occluders,
                 "degraded": m.degraded,
                 "accessibilityHidden": m.accessibility_hidden,
                 "handlesDrags": m.handles_drags,
@@ -606,7 +607,14 @@ pub fn gpu_page_measured(token: i64, facts: String, origin_x: f64, origin_y: f64
             .and_then(DeviceFacts::weekday_from_sunday_first),
         time_zone: facts["time_zone"].as_str().map(str::to_owned),
         hinge: facts.get("hinge").filter(|h| !h.is_null()).cloned(),
-        tab_bar: None,
+        // `[x, y, width, height, radius]` in device pixels, or absent.
+        tab_bar: facts["tab_bar"].as_array().and_then(|shape| {
+            let n = |i: usize| shape.get(i)?.as_f64().map(|v| v as f32);
+            Some(lingxia_view_harmony::lingxia_view::platform::ChromeShape {
+                rect: [n(0)?, n(1)?, n(2)?, n(3)?],
+                radius: n(4)?,
+            })
+        }),
     };
     with_page(token, |page| {
         page.measured(facts, [origin_x as f32, origin_y as f32])

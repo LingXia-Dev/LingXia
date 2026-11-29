@@ -85,6 +85,7 @@ export class GpuWebViewMount {
   radius: number = 0;
   radii: number[][] | null = null;
   clips: GpuClipMount[] = [];
+  occluders: GpuClipMount[] = [];
   degraded: boolean = false;
   accessibilityHidden: boolean = false;
   /** The web page handles its own drags: none passes to the View page. */
