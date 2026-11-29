@@ -583,6 +583,30 @@ impl ViewInteraction {
                 return Ok(vec![Effect::Dispatch]);
             }
             self.keyboard_focus = Some(node);
+        } else if let Some(editor) = frame
+            .nodes
+            .iter()
+            .find(|node| node.input.as_ref().is_some_and(|i| i.edit_token.is_some()))
+        {
+            // Selectorless key presses (such as `lxdev host key press return`) reach the focused
+            // editor's `onKeyDown` map and submit path, matching hardware keyboard input.
+            let editor_key = if shift && key == super::Key::Tab {
+                super::Key::ShiftTab
+            } else {
+                key
+            };
+            if (!shift || editor_key == super::Key::ShiftTab)
+                && self.editor_key_dispatch(&frame, editor, editor_key)
+            {
+                return Ok(vec![Effect::Dispatch]);
+            }
+            if key == super::Key::Activate {
+                self.dispatches.push(super::Dispatch::SubmitEditor {
+                    commit: frame.commit,
+                    identity: editor.identity.to_string(),
+                });
+                return Ok(vec![Effect::Dispatch]);
+            }
         }
         let (handled, effects) = self.key(key, shift, false, page);
         if !handled {
