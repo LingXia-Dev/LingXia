@@ -127,7 +127,7 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         if let value = node.value { return value }
         if let field = node.textField { return field.secure ? nil : field.text }
         if let range = node.range { return range.value }
-        if node.mixed == true { return NSControl.StateValue.mixed.rawValue }
+        if node.mixed == true { return 2 }
         if let checked = node.checked { return checked ? 1 : 0 }
         return nil
     }
