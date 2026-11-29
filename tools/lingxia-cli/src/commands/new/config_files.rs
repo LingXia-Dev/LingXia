@@ -522,7 +522,13 @@ mod tests {
             Some("lingxia.lxapp.browser-control")
         );
         assert!(lingxia.capabilities.as_ref().unwrap().browser);
-        assert!(lingxia.browser.as_ref().and_then(|b| b.webui.as_ref()).is_none());
+        assert!(
+            lingxia
+                .browser
+                .as_ref()
+                .and_then(|b| b.webui.as_ref())
+                .is_none()
+        );
         assert!(!lingxia.browser_system_pages_enabled());
         assert!(lingxia.validate().is_ok());
         assert_eq!(

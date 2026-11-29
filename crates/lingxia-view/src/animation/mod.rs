@@ -255,7 +255,7 @@ impl Timeline {
         self.presents.iter().filter(|at| **at > since).count()
     }
 
-    #[cfg(test)]
+    #[allow(dead_code)]
     pub fn motion(&self) -> Motion {
         self.motion
     }

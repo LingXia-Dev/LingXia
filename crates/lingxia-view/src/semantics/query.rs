@@ -534,6 +534,15 @@ fn attributes(node: &NodeSnapshot) -> Value {
         if let Some(text) = &range.text {
             out.insert("aria-valuetext".into(), json!(text));
         }
+    } else if let Some(progress) = &node.progress {
+        out.insert("aria-valuemin".into(), json!(progress.min.to_string()));
+        out.insert("aria-valuemax".into(), json!(progress.max.to_string()));
+        if let Some(now) = progress.now {
+            out.insert("aria-valuenow".into(), json!(now.to_string()));
+        }
+        if let Some(text) = &progress.text {
+            out.insert("aria-valuetext".into(), json!(text));
+        }
     }
     if let Some(mode) = input_mode(node) {
         out.insert("inputmode".into(), json!(mode));

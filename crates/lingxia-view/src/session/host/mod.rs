@@ -1768,10 +1768,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     /// `{op: "advanceMotion", ms}` freezes the motion clock and advances it by `ms` milliseconds;
     /// `{op: "advanceMotion", clear: true}` restores real adapter time.
-    fn advance_motion(
-        &self,
-        request: &serde_json::Value,
-    ) -> Result<serde_json::Value, String> {
+    fn advance_motion(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
         let now = self.inner.adapter.now();
         let frozen_ms = {
             let mut main = self.inner.main();

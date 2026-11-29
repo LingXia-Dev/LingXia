@@ -356,8 +356,9 @@ async fn advance_motion(
     app: &std::sync::Arc<lxapp::LxApp>,
     options: &JSAdvanceMotionOptions,
 ) -> Result<serde_json::Value, String> {
-    let (instance, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned())?;
+    let (instance, page) = auto::page_gpu(app, options.page.as_deref()).map_err(|_| {
+        "E_UNSUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned()
+    })?;
     let ms = if options.clear == Some(true) {
         None
     } else {
@@ -400,7 +401,9 @@ async fn set_environment(
     options: &JSEnvironmentOptions,
 ) -> Result<serde_json::Value, String> {
     if options.theme.is_some() {
-        return Err("E_INVALID_ARG: environment takes `appearance` ('light' | 'dark'), not `theme`".into());
+        return Err(
+            "E_INVALID_ARG: environment takes `appearance` ('light' | 'dark'), not `theme`".into(),
+        );
     }
     let pin = if options.clear == Some(true) {
         None

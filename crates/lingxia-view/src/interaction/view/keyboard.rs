@@ -498,20 +498,27 @@ impl ViewInteraction {
             })
         });
         if key == Key::ContextMenu {
-            let mut cursor = origin;
-            while let Some(index) = cursor {
-                let Some(node) = frame.node(index) else {
-                    break;
-                };
-                if node.on_context_menu.is_some() {
-                    let b = node.bounds;
-                    let point = [b[0] + b[2] * 0.5, b[1] + b[3] * 0.5];
-                    if self.context_menu_dispatch(&frame, index, point, "keyboard") {
+            if let Some(origin_index) = origin
+                && let Some(origin_node) = frame.node(origin_index)
+            {
+                let identity = origin_node.identity.to_string();
+                let target = (0..frame.nodes.len()).rev().find(|&index| {
+                    let other = &frame.nodes[index];
+                    other.on_context_menu.is_some()
+                        && (index == origin_index
+                            || identity.starts_with(&format!("{}/", other.identity)))
+                });
+                if let Some(index) = target {
+                    let [x, y, w, h] = origin_node.bounds;
+                    if self.context_menu_dispatch(
+                        &frame,
+                        index,
+                        [x + w * 0.5, y + h * 0.5],
+                        "keyboard",
+                    ) {
                         return (true, vec![Effect::Dispatch]);
                     }
-                    break;
                 }
-                cursor = node.parent;
             }
             return (false, Vec::new());
         }
@@ -690,7 +697,10 @@ impl ViewInteraction {
                 self.revealable(&frame),
                 self.remembered(&frame),
             ) {
-                return (true, self.navigate_to(next, false, key == Key::Tab, true, page));
+                return (
+                    true,
+                    self.navigate_to(next, false, key == Key::Tab, true, page),
+                );
             }
         }
         if key == Key::Activate {

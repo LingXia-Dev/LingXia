@@ -2266,7 +2266,7 @@ impl LingXiaConfig {
         .map(Some)
     }
 
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         if let Some(browser) = &self.browser {
             for platform in &browser.platforms {
                 if !matches!(

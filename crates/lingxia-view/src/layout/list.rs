@@ -61,7 +61,10 @@ pub enum Align {
 pub enum Anchor {
     #[allow(dead_code)]
     End,
-    Row { index: usize, align: Align },
+    Row {
+        index: usize,
+        align: Align,
+    },
 }
 
 impl ListMetrics {

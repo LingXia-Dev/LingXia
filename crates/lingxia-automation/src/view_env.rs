@@ -109,6 +109,9 @@ async fn lease(
                 "E_BUSY: this page's environment is pinned by another automation run"
             }
             Pin::Hover => "E_BUSY: this page's hover is pinned by another automation run",
+            Pin::MotionClock => {
+                "E_BUSY: this page's motion clock is pinned by another automation run"
+            }
         }
         .to_owned()),
         _ => {

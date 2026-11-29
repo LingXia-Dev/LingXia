@@ -3,7 +3,6 @@ use std::future::Future;
 use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
 
-
 #[repr(i32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SurfaceKind {

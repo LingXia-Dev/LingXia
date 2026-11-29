@@ -357,16 +357,13 @@ impl LxApp {
             None
         };
         let top_inset = self.full_chrome_drag_strip_inset(page);
-        let has_immersive_tabbar = self
-            .get_tabbar()
-            .is_some_and(|tabbar| {
-                tabbar.presentation == TabBarPresentation::Immersive
-                    && tabbar.is_visible_on(&page.path())
-            });
+        let has_immersive_tabbar = self.get_tabbar().is_some_and(|tabbar| {
+            tabbar.presentation == TabBarPresentation::Immersive
+                && tabbar.is_visible_on(&page.path())
+        });
         let bottom_inset = if has_immersive_tabbar {
             match self
                 .runtime
-                .ui()
                 .measure_page_chrome_tabbar_inset(self.appid.clone())
                 .await
             {

@@ -260,6 +260,7 @@ const LXAPP_MANAGER_API = [
 ] as const;
 const PAGE_DRIVER_API = [
   'action',
+  'advanceMotion',
   'blur',
   'click',
   'dblclick',
