@@ -41,12 +41,12 @@ pub(crate) fn flex_basis(value: &Value) -> Result<Option<(f32, bool)>, String> {
 }
 
 /// Decode and validate a node's `stateStyles` wire array `[stateId, [fieldId, val, ...], ...]`.
+/// One state's style delta: the state bit and its `(field, value)` pairs.
+pub(crate) type StateStyle = (usize, Vec<(usize, Value)>);
+
 /// Validates every pair directly against `FOCUS_PAINT_FIELDS` and `check()` without re-parsing
 /// JSON or fabricating a wire record.
-pub(crate) fn state_styles(
-    node_tag: usize,
-    value: &Value,
-) -> Result<Vec<(usize, Vec<(usize, Value)>)>, String> {
+pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateStyle>, String> {
     let entries = value
         .as_array()
         .filter(|arr| {

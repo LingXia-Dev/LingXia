@@ -72,7 +72,7 @@ pub struct Record {
 pub struct Fields {
     entries: Arc<Vec<(usize, Value)>>,
     steps: Option<Arc<[(usize, scales::Step)]>>,
-    states: Option<Arc<[(usize, Vec<(usize, Value)>)]>>,
+    states: Option<Arc<[values::StateStyle]>>,
     state_mask: u32,
 }
 

@@ -41,7 +41,7 @@ impl SelectableText {
     }
 
     /// Convert a byte offset from `layout`'s shaped text back to an authored byte offset.
-    pub(crate) fn from_shaped_byte(&self, byte: usize) -> usize {
+    pub(crate) fn authored_byte(&self, byte: usize) -> usize {
         if self.isolated_runs.is_empty() {
             return byte;
         }

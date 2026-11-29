@@ -228,7 +228,7 @@ fn part(tag: usize, encoded: &Value, scales: &Scales) -> Result<Option<Value>, S
         pair[1] = number(tag, id, &Step::Number { slot, times, plus }, scales)?;
         changed = true;
     }
-    Ok(changed.then(|| Value::Array(pairs)))
+    Ok(changed.then_some(Value::Array(pairs)))
 }
 
 /// A transition with its motion steps replaced by their values; `None` when it has none.
