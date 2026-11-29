@@ -17,7 +17,7 @@ const forms = {
 
 const turned = transform => {
   if (!transform) return false;
-  const { scale, rotate } = JSON.parse(transform);
+  const { scale, rotate } = transform;
   return (scale && (scale[0] !== 1 || scale[1] !== 1)) || (rotate !== undefined && rotate % 360 !== 0);
 };
 const held = new Set(['input', 'textarea', 'scroll', 'slider']);
