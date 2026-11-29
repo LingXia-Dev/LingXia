@@ -6,7 +6,7 @@ import { lucide } from './set';
 import { dataOf } from '../internal/data';
 
 export type { IconDefinition, IconSet } from './definition';
-export { iconNames, type IconName } from './names';
+export { iconNames, iconKeywords, type IconName } from './names';
 
 /** An icon prop's value: a name from the set in use, or a definition drawn as given, as `Icon` takes in `name` or `icon`. */
 export type IconRef = IconName | IconDefinition;

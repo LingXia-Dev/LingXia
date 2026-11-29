@@ -98,6 +98,10 @@ if (!existsSync(join(core, 'icons', source.set, 'LICENSE'))) problems.push(`icon
 for (const file of readdirSync(join(core, 'icons', source.set)).filter(each => each.endsWith('.svg')))
   if (!Object.values(source.icons).some(entry => `${entry.lucide}.svg` === file)) problems.push(`icons/${source.set}/${file}: no name in icons.json uses it`);
 
+const keywordEntries = Object.entries(source.icons)
+  .filter(([, entry]) => Array.isArray(entry.keywords) && entry.keywords.length > 0)
+  .map(([name, entry]) => `  '${name}': [${entry.keywords.map(k => `'${k}'`).join(', ')}],`);
+
 outputs.set(join(out, 'names.ts'), [
   `// ${generated}`,
   '',
@@ -105,6 +109,9 @@ outputs.set(join(out, 'names.ts'), [
   `export const iconNames = [\n${names.map(name => `  '${name}',`).join('\n')}\n] as const;`,
   '',
   'export type IconName = (typeof iconNames)[number];',
+  '',
+  '/** Common search synonyms per semantic icon name. */',
+  `export const iconKeywords: Partial<Record<IconName, readonly string[]>> = {\n${keywordEntries.join('\n')}\n};`,
   '',
 ].join('\n'));
 outputs.set(join(out, 'set.ts'), [
