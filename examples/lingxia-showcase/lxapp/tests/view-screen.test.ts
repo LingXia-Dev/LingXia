@@ -63,13 +63,12 @@ test('a pinned environment reaches the readout: still motion reads as reduced, t
   covers: ['view:environment'], start: openDemo('screen'),
 }, async (t) => {
   await t.app.view.environment({ appearance: 'dark', still: true, contrast: 'high' });
-  // The run may already be still, so wait on the theme, which the pin does change.
   await expect.poll(() => state(t, 'lab-env-appearance')).toBe('dark');
-  expect(await state(t, 'lab-env-reduced-motion')).toBe('reduce');
-  expect(await state(t, 'lab-env-contrast')).toBe('high');
+  await expect.poll(() => state(t, 'lab-env-reduced-motion')).toBe('reduce');
+  await expect.poll(() => state(t, 'lab-env-contrast')).toBe('high');
   await t.app.view.environment({ appearance: 'light', still: false, contrast: 'standard' });
   await expect.poll(() => state(t, 'lab-env-appearance')).toBe('light');
-  expect(await state(t, 'lab-env-contrast')).toBe('standard');
+  await expect.poll(() => state(t, 'lab-env-contrast')).toBe('standard');
 });
 
 // The system text size reaches the page as `env.textScale` and a change re-renders it at once.
