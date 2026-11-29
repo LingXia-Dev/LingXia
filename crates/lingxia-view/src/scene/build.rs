@@ -1140,11 +1140,15 @@ impl Renderer {
                             isolated_runs: paragraphs[index]
                                 .as_ref()
                                 .filter(|p| {
-                                    (styles[index].rtl || p.text.bytes().any(|b| b >= 0x80))
-                                        && p.runs.iter().any(|(r, _)| {
-                                            styles[*r].run_dir
-                                                != crate::text::style::RunDirection::Inherit
-                                        })
+                                    p.runs.iter().any(|(r, _)| {
+                                        matches!(
+                                            styles[*r].run_dir,
+                                            crate::text::style::RunDirection::Ltr
+                                                | crate::text::style::RunDirection::Rtl
+                                        )
+                                    }) || (p.runs.iter().any(|(r, _)| {
+                                        styles[*r].run_dir == crate::text::style::RunDirection::Auto
+                                    }) && (styles[index].rtl || p.text.bytes().any(|b| b >= 0x80)))
                                 })
                                 .map(|p| {
                                     p.runs

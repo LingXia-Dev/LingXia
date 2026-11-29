@@ -64,10 +64,9 @@ export function formatTimestamp(value: LocalDateTime, now: LocalDateTime, format
 /** When something happened, in the words people use for it. Read in full: the date and the time. */
 export function Timestamp({ value, now, format = 'relative', className, 'data-testid': testId, ...attributes }: TimestampProps) {
   const { env } = useView();
-  const clockMs = useNow('minute');
   const isTwelveHour = env.hourCycle === 'h12';
   const effectiveNow = now ?? (() => {
-    const p = dateParts(clockMs, { timeZone: env.timeZone || 'UTC' });
+    const p = dateParts(useNow('minute'), { timeZone: env.timeZone || 'UTC' });
     return `${String(p.year).padStart(4, '0')}-${two(p.month)}-${two(p.day)}T${two(p.hour)}:${two(p.minute)}`;
   })();
   const shown = formatTimestamp(value, effectiveNow, format, isTwelveHour);

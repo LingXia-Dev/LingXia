@@ -48,7 +48,7 @@ export const doc: ComponentDoc = {
     dont: [
       'Use a select for two to six options that fit; use a RadioGroup so they can be compared.',
       'Use a select to run an action; use a DropdownMenu.',
-      'Ask a select to search or to clear its value; that is a Combobox.',
+      'Ask a select to search; that is a Combobox.',
     ],
   },
   examples: [
