@@ -2,17 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
 
-test('Single: the summary is a button named by the label that announces its expanded state; the closed body is clipped to nothing and hidden', async () => {
+test('Single: the summary is a button named by the label that announces its expanded state; the closed body is not mounted', async () => {
   const screen = await renderExample('Details/Details', 'Single');
   const summary = screen.getByTestId('active-summary');
   assert.equal(summary.tag, 'button');
   assert.equal(summary.props.stateExpanded, 0);
-  const body = () => screen.getByTestId('active-body');
-  assert.deepEqual([body().props.height, body().props.overflow, body().props.accessibilityHidden], [0, 'hidden', 1]);
+  assert.equal(screen.queryByTestId('active-body'), null);
   screen.press(summary);
   assert.equal(screen.getByTestId('active-summary').props.stateExpanded, 1);
-  assert.deepEqual([body().props.height, body().props.accessibilityHidden], [undefined, undefined], 'open: its own height, and read');
-  assert.ok(String(body().props.transition).includes('height') || String(body().props.transition).includes('size'), 'the box animates its height');
+  const body = screen.getByTestId('active-body');
+  assert.deepEqual([body.props.height, body.props.accessibilityHidden], [undefined, undefined], 'open: its own height, and read');
+  assert.ok(String(body.props.transition).includes('height') || String(body.props.transition).includes('size'), 'the box animates its height');
 });
 
 test('Accordion: opening one row closes the open one; closing it leaves none open', async () => {
@@ -70,11 +70,12 @@ test('bind: a row opens from the cell it is bound to and writes back to it when 
   screen.getByText('closed');
 });
 
-test('WithForm: what is typed inside a row is kept while the row is closed', async () => {
+test('WithForm: closing a row unmounts its body while state held above survives reopening', async () => {
   const screen = await renderExample('Details/Details', 'WithForm');
   screen.press(screen.getByTestId('form-summary'));
   screen.type(screen.getByTestId('form-name'), 'Kai');
   screen.press(screen.getByTestId('form-summary'));
-  assert.equal(screen.getByTestId('form-body').props.accessibilityHidden, 1);
+  assert.equal(screen.queryByTestId('form-body'), null);
+  screen.press(screen.getByTestId('form-summary'));
   assert.equal(screen.getByTestId('form-name').props.inputValue, 'Kai');
 });

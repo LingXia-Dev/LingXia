@@ -46,10 +46,9 @@ export const detailsRecipe = {
     base: 'size-5 shrink-0 text-muted transition-transform duration-base ease-standard',
     open: '-rotate-180',
   },
-  /** The body's clip: it grows from nothing to the body's height and back; under reduced motion it changes at once. */
+  /** The body's clip: mounted only while open. */
   box: {
     base: 'overflow-hidden transition-[height] duration-base ease-standard motion-reduce:transition-none',
-    closed: 'h-0',
   },
   body: {
     base: 'pb-4 gap-2',
