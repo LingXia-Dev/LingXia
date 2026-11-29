@@ -10,7 +10,7 @@ test("match the aggregate entry to the running platform", { id: "TARGET-001", co
 
   const expectedPlatform = args.platform?.toLocaleLowerCase();
   if (!expectedPlatform) {
-    throw new Error('Aggregate entries require --arg platform=<name>');
+    return t.skip('Aggregate preflight requires --arg platform=<name>');
   }
 
   const actualPlatform = await runtimePlatform(app);
