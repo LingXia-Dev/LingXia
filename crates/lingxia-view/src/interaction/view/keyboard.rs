@@ -22,6 +22,8 @@ pub enum Key {
     Backspace,
     /// Shift+Tab inside an editor with `onKeyDown['Shift+Tab']`.
     ShiftTab,
+    /// Menu key or Shift+F10: opens the focused element's `onContextMenu`.
+    ContextMenu,
     /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`).
     Mod(char),
     /// A printable character: digits into the time picker, letters to a select's type-ahead.
@@ -104,6 +106,7 @@ impl Key {
             11 => Key::Space,
             12 => Key::Backspace,
             13 => Key::ShiftTab,
+            14 => Key::ContextMenu,
             _ if code >= MOD_BASE => Key::Mod(
                 char::from_u32(u32::try_from(code.checked_sub(MOD_BASE)?).ok()?)
                     .filter(|c| !c.is_control())?,
@@ -491,6 +494,24 @@ impl ViewInteraction {
                     .is_some_and(|input| input.edit_token.is_some())
             })
         });
+        if key == Key::ContextMenu {
+            let mut cursor = origin;
+            while let Some(index) = cursor {
+                let Some(node) = frame.node(index) else {
+                    break;
+                };
+                if node.on_context_menu.is_some() {
+                    let b = node.bounds;
+                    let point = [b[0] + b[2] * 0.5, b[1] + b[3] * 0.5];
+                    if self.context_menu_dispatch(&frame, index, point, "keyboard") {
+                        return (true, vec![Effect::Dispatch]);
+                    }
+                    break;
+                }
+                cursor = node.parent;
+            }
+            return (false, Vec::new());
+        }
         if let Some(index) = origin
             && let Some(node) = frame.node(index).filter(|node| frame::slider_enabled(node))
         {

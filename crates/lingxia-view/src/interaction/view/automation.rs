@@ -54,6 +54,8 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
         "PageUp" => Key::PageUp,
         "PageDown" => Key::PageDown,
         "Backspace" => Key::Backspace,
+        "ContextMenu" => Key::ContextMenu,
+        "F10" if shift => Key::ContextMenu,
         // A printable character: a menu's or select's type-ahead.
         other if other.chars().count() == 1 && !other.starts_with(char::is_control) => {
             Key::Char(other.chars().next().unwrap())
