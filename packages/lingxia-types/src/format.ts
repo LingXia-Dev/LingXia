@@ -44,8 +44,12 @@ export interface DateShapes {
   readonly numericDate: true;
   /** Month and year: "November 2026". For calendar headers. */
   readonly monthYear: true;
+  /** The month name: "November". For calendar month pickers. */
+  readonly month: true;
   /** The weekday: "Tuesday". */
   readonly weekday: true;
+  /** The narrow weekday initial: "T". For calendar weekday column headers. */
+  readonly weekdayNarrow: true;
   /** Date and time: weekday and the time on the user's clock: "Tue 9:05 PM". For times within the week. */
   readonly weekdayTime: true;
   /** Date and time: month, day and the time on the user's clock: "Nov 24, 9:05 PM". */
@@ -190,7 +194,9 @@ const SHAPES: Record<DateShape, Options> = {
   monthDayYear: { year: 'numeric', month: 'short', day: 'numeric' },
   numericDate: { year: 'numeric', month: 'numeric', day: 'numeric' },
   monthYear: { year: 'numeric', month: 'long' },
+  month: { month: 'long' },
   weekday: { weekday: 'long' },
+  weekdayNarrow: { weekday: 'narrow' },
   weekdayTime: { weekday: 'short', hour: 'numeric', minute: '2-digit' },
   monthDayTime: { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' },
   dateTime: { dateStyle: 'medium', timeStyle: 'short' },
