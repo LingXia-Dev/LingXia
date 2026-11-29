@@ -212,6 +212,17 @@ final class GpuPageView: NSView {
         }
     }
 
+    // A panel mounts its page hidden and shows it later; AppKit reports that only here.
+    override func viewDidHide() {
+        super.viewDidHide()
+        gpuPageSetVisible(token, false)
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        gpuPageSetVisible(token, window != nil && !isHiddenOrHasHiddenAncestor)
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         NotificationCenter.default.removeObserver(self)
