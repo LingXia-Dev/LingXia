@@ -464,6 +464,8 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         activeGpuView = nil
         setTopLayer(false)
         RunnerSupport.WebView.attachLxApp(webView, to: webViewContainer)
+        // Scale WebView pages with the phone skin so CSS pixels match the device's viewport.
+        webView.pageZoom = displayScale
         if let tabBar = tabBarView {
             view.addSubview(tabBar, positioned: .above, relativeTo: nil)
         }
