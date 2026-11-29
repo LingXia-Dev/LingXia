@@ -10,10 +10,10 @@ files:
   # SDK strings: YAML, ICU arguments ({filter}); every scope directory.
   - source: /i18n/**/en-US.yaml
     translation: /%original_path%/%locale%.yaml
-  # View and Liuli words: FormatJS JSON, ICU messages, keyed by language.
+  # View and Liuli words: FormatJS JSON, ICU messages, keyed by BCP 47 locale.
   - source: /i18n/view/en.json
-    translation: /i18n/view/%two_letters_code%.json
+    translation: /i18n/view/%locale%.json
     type: json
   - source: /i18n/liuli/en.json
-    translation: /i18n/liuli/%two_letters_code%.json
+    translation: /i18n/liuli/%locale%.json
     type: json

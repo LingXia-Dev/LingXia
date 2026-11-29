@@ -111,8 +111,8 @@ Do not touch `LxAppRuntime.shared`; both entry points wrap it.
 ## Semantics
 
 - `runProductCommandIfInvoked()` must be the first call in a macOS product
-  entrypoint: it runs `HostAddon::install_product_cli` before CLI parsing and
-  returns without starting the runtime on a GUI launch.
+  entrypoint: it runs the `product_cli` hook registered via `lingxia::host!`
+  before CLI parsing and returns without starting the runtime on a GUI launch.
 - Controller events `didOpen` / `didClose` carry the `LxAppSession`; an
   interceptor returning `.mountInHost(id:)` mounts it into that `LxAppHostView`.
 - Host-view events (`didChangeTitle`, `didUpdateCanGoBack`, `didStartLoading`,
