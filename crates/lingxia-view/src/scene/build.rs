@@ -1678,6 +1678,37 @@ impl Renderer {
                     .iter()
                     .find(|(id, _)| *id == field::FOCUS_REQUEST)
                     .and_then(|(_, v)| v.as_u64()),
+                resolved_style: {
+                    let hex = |rgba: [u8; 4]| {
+                        if rgba[3] == 255 {
+                            format!("#{:02x}{:02x}{:02x}", rgba[0], rgba[1], rgba[2])
+                        } else {
+                            format!(
+                                "#{:02x}{:02x}{:02x}{:02x}",
+                                rgba[0], rgba[1], rgba[2], rgba[3]
+                            )
+                        }
+                    };
+                    let style = crate::scene::node::ResolvedStyle {
+                        background_color: record
+                            .string(field::BACKGROUND)
+                            .and_then(|v| palette.resolve(v).ok())
+                            .map(hex),
+                        color: record
+                            .string(field::COLOR)
+                            .and_then(|v| palette.resolve(v).ok())
+                            .map(hex),
+                        border_color: record
+                            .string(field::BORDER_COLOR)
+                            .and_then(|v| palette.resolve(v).ok())
+                            .map(hex),
+                        opacity: record.number(field::OPACITY).map(|n| n as f32),
+                        font_size: record.number(field::FONT_SIZE).map(|n| n as f32),
+                        font_weight: record.number(field::FONT_WEIGHT).map(|n| n as f32),
+                        font_family: record.string(field::FONT_FAMILY).map(str::to_owned),
+                    };
+                    (style != Default::default()).then_some(style)
+                },
                 close_request: record.number(field::TOP_LAYER) == Some(1.0),
                 modal: record.number(field::MODAL) == Some(1.0),
                 drag_scrim: record.number(field::DRAG_SCRIM) == Some(1.0),

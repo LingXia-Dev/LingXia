@@ -315,6 +315,29 @@ pub struct NodeSnapshot {
     /// Monotonic focus request counter from `focus()` / `useFocus()`; in-process only.
     #[serde(skip)]
     pub focus_request: Option<u64>,
+    /// Renderer-resolved style snapshot for automation/DevTools inspection (`resolvedStyle`).
+    #[serde(skip)]
+    pub resolved_style: Option<ResolvedStyle>,
+}
+
+/// Renderer-resolved style values for automation and `lxdev lxapp page` inspection.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResolvedStyle {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border_color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_size: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_weight: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
 }
 
 /// Snap points of a `drag` element, in logical pixels from where layout put it along `axis`

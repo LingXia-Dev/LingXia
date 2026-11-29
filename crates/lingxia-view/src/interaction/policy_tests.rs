@@ -81,6 +81,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         button_content: None,
         radii: None,
         radius: 0.0,
+        resolved_style: None,
         content_clip: None,
         control_bounds: None,
         input: None,

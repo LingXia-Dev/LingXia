@@ -661,6 +661,17 @@ pub fn describe(
         "value": value.as_ref().map(|(v, _)| v.clone()),
         "valueTruncated": value.is_some_and(|(_, t)| t),
         "attributes": attributes(node),
+        "resolvedStyle": {
+            "radius": node.radius,
+            "radii": node.radii,
+            "backgroundColor": node.resolved_style.as_ref().and_then(|s| s.background_color.as_deref()),
+            "color": node.resolved_style.as_ref().and_then(|s| s.color.as_deref()),
+            "borderColor": node.resolved_style.as_ref().and_then(|s| s.border_color.as_deref()),
+            "opacity": node.resolved_style.as_ref().and_then(|s| s.opacity),
+            "fontSize": node.resolved_style.as_ref().and_then(|s| s.font_size),
+            "fontWeight": node.resolved_style.as_ref().and_then(|s| s.font_weight),
+            "fontFamily": node.resolved_style.as_ref().and_then(|s| s.font_family.as_deref()),
+        },
         "rect": {
             "left": left, "top": top, "width": width, "height": height,
             "right": left + width, "bottom": top + height,
