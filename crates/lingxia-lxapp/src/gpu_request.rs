@@ -130,7 +130,9 @@ pub(crate) async fn await_pending(
             }
             error
         }),
-        Ok(Err(_)) => Err(lingxia_error::Error::internal("GPU View request channel closed")),
+        Ok(Err(_)) => Err(lingxia_error::Error::internal(
+            "GPU View request channel closed",
+        )),
         Err(_) => {
             cancel(
                 &pending.id,

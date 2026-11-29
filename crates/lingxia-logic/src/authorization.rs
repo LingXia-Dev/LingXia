@@ -49,6 +49,11 @@ pub(crate) enum LogicRoute {
     SurfaceOpenDeclaredPlacement,
     SurfaceApp,
     SurfaceDeclared,
+    WorkspaceList,
+    WorkspaceCollapse,
+    WorkspaceRestore,
+    WorkspaceMove,
+    TerminalOpen,
     ShellSetAppDisplay,
     ShellAppDisplayGet,
     ShellOpenHostTerminalSettings,
@@ -113,6 +118,11 @@ impl LogicRoute {
         Self::SurfaceOpenDeclaredPlacement,
         Self::SurfaceApp,
         Self::SurfaceDeclared,
+        Self::WorkspaceList,
+        Self::WorkspaceCollapse,
+        Self::WorkspaceRestore,
+        Self::WorkspaceMove,
+        Self::TerminalOpen,
         Self::ShellSetAppDisplay,
         Self::ShellAppDisplayGet,
         Self::ShellOpenHostTerminalSettings,
@@ -172,6 +182,11 @@ impl LogicRoute {
             | Self::SurfaceOpenDeclaredPlacement
             | Self::SurfaceApp
             | Self::SurfaceDeclared
+            | Self::WorkspaceList
+            | Self::WorkspaceCollapse
+            | Self::WorkspaceRestore
+            | Self::WorkspaceMove
+            | Self::TerminalOpen
             | Self::ShellSetAppDisplay
             | Self::ShellAppDisplayGet
             | Self::ShellActivate
@@ -254,14 +269,19 @@ impl LogicRoute {
             Self::ShellSidebarReplace => "lx.shell.sidebarActions.replace",
             Self::ShellSidebarUpdate => "lx.shell.sidebarActions.update",
             Self::ShellSidebarRemove => "lx.shell.sidebarActions.remove",
-            Self::SurfaceOpenApp => "lx.surface.open.app",
-            Self::SurfaceOpenDeclaredPlacement => "lx.surface.open.declared.placement",
-            Self::SurfaceApp => "lx.surface.get.app",
-            Self::SurfaceDeclared => "lx.surface.get.declared",
+            Self::SurfaceOpenApp => "lx.nav.go.app",
+            Self::SurfaceOpenDeclaredPlacement => "lx.host.workspace.openDeclared",
+            Self::SurfaceApp => "lx.host.workspace.get.app",
+            Self::SurfaceDeclared => "lx.host.workspace.get.declared",
+            Self::WorkspaceList => "lx.host.workspace.list",
+            Self::WorkspaceCollapse => "lx.host.workspace.collapse",
+            Self::WorkspaceRestore => "lx.host.workspace.restore",
+            Self::WorkspaceMove => "lx.host.workspace.move",
+            Self::TerminalOpen => "lx.host.terminal.open",
             Self::ShellSetAppDisplay => "lx.shell.appDisplay.update",
             Self::ShellAppDisplayGet => "lx.shell.appDisplay.get",
-            Self::ShellOpenHostTerminalSettings => "lx.surface.open.app.hostTerminalSettings",
-            Self::ShellOpenHostBrowserSurface => "lx.surface.open.app.hostBrowserSurface",
+            Self::ShellOpenHostTerminalSettings => "lx.nav.go.app.hostTerminalSettings",
+            Self::ShellOpenHostBrowserSurface => "lx.nav.go.app.hostBrowserSurface",
             Self::ShellActivate => "lx.shell.activate",
             Self::TerminalSettingsGet => "lx.host.terminal.settings.get",
             Self::TerminalSettingsUpdate => "lx.host.terminal.settings.update",
@@ -625,7 +645,9 @@ mod tests {
         for route in LogicRoute::ALL {
             let audience = inventory[route.name()].policy().audience();
             assert_eq!(audience, route.audience(), "{}", route.name());
-            let expected = if route.name().starts_with("lx.host.terminal.") {
+            let expected = if route.name().starts_with("lx.host.terminal.")
+                && route.name() != "lx.host.terminal.open"
+            {
                 RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
             } else if is_shared_preference_route(*route) {
                 RouteAudience::ControlAppOrSurface

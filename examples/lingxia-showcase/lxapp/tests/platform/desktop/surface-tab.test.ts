@@ -42,10 +42,10 @@ function fileUrl(nativeDir: string, relative: string): string {
 test('open a browser tab from Logic and control it through TabSurface', {
   id: 'DESKTOP-SURFACE-TAB-001',
   covers: [
-    'lx.surface.open',
-    'lx.surface.get',
+    'lx.nav.go',
+    'lx.host.workspace.get',
     'TabSurface.kind',
-    'TabSurface.realized',
+    'TabSurface.placement',
     'TabSurface.scope',
     'TabSurface.key',
     'TabSurface.alive',
@@ -80,7 +80,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
       alive: !!state?.tab.alive,
       visible: !!state?.tab.visible,
       closed: state?.closed ?? 0,
-      registered: lx.surface.get({ key }) != null,
+      registered: lx.nav.surface(key) != null,
     };
   }, stateKey, key);
 
@@ -106,17 +106,17 @@ test('open a browser tab from Logic and control it through TabSurface', {
   }, namespace, relative, title, key);
 
   const opened: OpenedTab = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, url, key, stateKey) => {
-    const tab = await lx.surface.open({ url }, { as: 'main', key });
+    const tab = await lx.nav.go({ url }, { placement: 'main', key });
     const state: HeldTab = { tab, closed: 0, off: null };
     // A group-scoped tab's type omits `onClose`, but a close by the browser
     // chrome still reaches it; this spec checks that it does.
     state.off = (tab as unknown as { onClose(handler: () => void): () => void })
       .onClose(() => { state.closed += 1; });
     (globalThis as unknown as Record<string, HeldTab>)[stateKey] = state;
-    const registered = lx.surface.get({ key });
+    const registered = lx.nav.surface(key);
     return {
       kind: tab.kind,
-      realized: tab.realized,
+      realized: tab.placement,
       scope: tab.scope,
       key: tab.key ?? null,
       alive: tab.alive,
@@ -125,7 +125,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
     };
   }, url, key, stateKey);
   expect(opened.kind).toBe('tab');
-  expect(['main', 'aside']).toContain(opened.realized);
+  expect(['main', 'aside']).toContain(opened.placement);
   expect(['tab', 'group']).toContain(opened.scope);
   expect(opened.key).toBe(key);
   expect(opened.alive).toBeTruthy();

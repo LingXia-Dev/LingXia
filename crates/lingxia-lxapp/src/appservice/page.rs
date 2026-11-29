@@ -612,14 +612,21 @@ impl PageSvc {
                 target.set("params", page_params)?;
                 options.delete("params")?;
             }
-            let open = ctx
+            // Translate legacy `as` option from View elements to `placement`.
+            if let Some(options) = options.clone().into_object()
+                && let Ok(as_val) = options.get::<_, JSValue>("as")
+                && !as_val.is_undefined()
+                && !as_val.is_null()
+            {
+                options.set("placement", as_val)?;
+                options.delete("as")?;
+            }
+            let go = ctx
                 .global()
                 .get::<_, JSObject>("lx")?
-                .get::<_, JSObject>("surface")?
-                .get::<_, JSFunc>("open")?;
-            let opened = open
-                .call_async::<_, JSValue>(None, (target, options))
-                .await?;
+                .get::<_, JSObject>("nav")?
+                .get::<_, JSFunc>("go")?;
+            let opened = go.call_async::<_, JSValue>(None, (target, options)).await?;
             // `openPage` returns its handle at once; the View waits for the page.
             match opened.into_object() {
                 Some(handle) if name == "openPage" => {

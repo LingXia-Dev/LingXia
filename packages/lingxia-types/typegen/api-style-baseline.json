@@ -1,16 +1,29 @@
 {
   "no-get-read": [],
   "subscription-shape": [],
-  "field-name": [],
+  "field-name": [
+    "OpenFileOptions.mimeType"
+  ],
   "status-values": [],
   "readonly-array-param": [],
   "required-member": [],
-  "summary": [],
+  "summary": [
+    "NetworkInfo.wifi.ipv4"
+  ],
   "error-code": [],
-  "tags": [],
-  "doc-length": [],
+  "tags": [
+    "lx.device.timeZone",
+    "lx.host.terminal.open",
+    "lx.host.workspace.collapse",
+    "lx.host.workspace.restore"
+  ],
+  "doc-length": [
+    "lx.nav.go"
+  ],
   "jargon": [],
-  "argument-shape": [],
+  "argument-shape": [
+    "lx.host.workspace.move"
+  ],
   "literal-case": [],
   "readonly-array-field": [],
   "url-type": [],

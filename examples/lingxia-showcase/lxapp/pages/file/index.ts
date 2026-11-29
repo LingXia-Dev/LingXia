@@ -100,7 +100,7 @@ export default definePage({
         pdfTask = task;
         try {
           const { path } = yield* task;
-          await lx.openFile(path, { mode: "auto" });
+          await lx.openFile(path, { placement: "auto" });
           return { path };
         } finally {
           if (pdfTask === task) pdfTask = null;
@@ -146,7 +146,7 @@ export default definePage({
         }
 
         try {
-          await lx.openFile(filePath, { mode: "auto" });
+          await lx.openFile(filePath, { placement: "auto" });
         } catch (error) {
           lx.ui.toast(failureText(error, lx.app.t('common.requestFailed')));
         }
@@ -180,7 +180,7 @@ export default definePage({
           const filePath = userDataFilePath(fileName);
           await lx.fs.write(filePath, { data: buffer, overwrite: true });
           page.update(d => { d.officeStatusText = lx.app.t('file.fetchedOpening', { size: formatBytes(buffer.byteLength) }); });
-          await lx.openFile(filePath, { mode: "auto" });
+          await lx.openFile(filePath, { placement: "auto" });
           page.update(d => { d.officeStatusText = lx.app.t('file.opened', { path: filePath }); });
         } catch (error) {
           page.update(d => { d.officeStatusText = failureText(error, lx.app.t('file.fetchFailed')); });

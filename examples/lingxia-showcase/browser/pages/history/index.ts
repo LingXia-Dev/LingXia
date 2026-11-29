@@ -149,7 +149,7 @@ export default definePage({
           return lx.app.t('privacy.cleared', { count: result.historyRemoved });
         },
         async openUrl({ url }: { url: string }) {
-          await lx.surface.open({ url });
+          await lx.nav.go({ url });
         },
       },
     };

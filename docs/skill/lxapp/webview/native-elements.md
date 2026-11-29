@@ -84,7 +84,7 @@ Wraps content that goes somewhere when tapped. `to` takes the targets of
 
 `replace` swaps the current page; `reset` unloads every page, cached tabs
 included, and opens the target fresh. On the raw tag `to`, `size` and
-`interaction` are JSON strings. No handle comes back; use `lx.surface.*` from
+`interaction` are JSON strings. No handle comes back; use `lx.nav.go(..., { placement })` from
 Logic to message or close a surface. Events `onSuccess` / `onFail` /
 `onComplete` carry `{ success?, errMsg? }`.
 

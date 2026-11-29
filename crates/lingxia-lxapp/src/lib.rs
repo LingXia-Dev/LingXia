@@ -83,22 +83,17 @@ pub use lingxia_update::{
 };
 pub use lingxia_webview::url_callback;
 pub use lxapp::app_display;
-pub use lxapp::theme;
-pub use page::show_dev_problems;
 /// Host-owned data-root override for isolated test runs. Not an lxapp API.
 #[doc(hidden)]
 pub use lxapp::data_profile;
-#[cfg(feature = "dev-bundles")]
-pub use lxapp::set_dev_bundle_preparer;
-pub use lxapp::set_num_workers;
 pub use lxapp::device_region::{
     DeviceRegion, device_region, device_region_snapshot, update_device_region,
     weekday_from_sunday_first,
 };
-pub use lxapp::{
-    ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
-    set_host_contrast_preference,
-};
+#[cfg(feature = "dev-bundles")]
+pub use lxapp::set_dev_bundle_preparer;
+pub use lxapp::set_num_workers;
+pub use lxapp::theme;
 pub use lxapp::{
     AppSessionClass, CloseReason, CreatePageInstanceRequest, CreatedPageInstance,
     DisplayLanguageEffectiveSource, DisplayLanguageEffectiveUpdate, DisplayLanguagePreference,
@@ -119,11 +114,11 @@ pub use lxapp::{
     config::LxAppInfo,
     create_page_instance, display_language, display_language_state, display_language_state_update,
     dispose_page_instance, dispose_page_instance_by_id, drain_lxapps,
-    end_display_language_test_run, ensure_builtin_lxapp,
-    ensure_control_lxapp, ensure_control_surface_lxapp, ensure_host_surface_owner, ensure_lxapp,
-    ensure_lxapp_ready, find_page_by_instance_id, find_page_by_webtag, get_current_lxapp,
-    get_platform, host_appearance_dark, host_appearance_state, host_appearance_update, host_class,
-    init, initialize_display_language, initialize_host_appearance,
+    end_display_language_test_run, ensure_builtin_lxapp, ensure_control_lxapp,
+    ensure_control_surface_lxapp, ensure_host_surface_owner, ensure_lxapp, ensure_lxapp_ready,
+    find_page_by_instance_id, find_page_by_webtag, get_current_lxapp, get_platform,
+    host_appearance_dark, host_appearance_state, host_appearance_update, host_class, init,
+    initialize_display_language, initialize_host_appearance,
     install_display_language_session_override, installed_lxapp_path, is_declared_icon_reference,
     is_dev_bundle_appid, is_dev_session, is_host_bundled_lxapp, is_public_network_address,
     is_pull_down_refresh_enabled, keep_responsive_for_development, list_lxapps, mark_lxapp_active,
@@ -151,6 +146,10 @@ pub use lxapp::{
     subscribe_display_language_effective, subscribe_display_language_state, tabbar,
     terminate_lxapp, theme_for, try_get, uninstall_lxapp,
 };
+pub use lxapp::{
+    ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
+    set_host_contrast_preference,
+};
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;
 pub use native_component::{NativeComponentHost, register_native_component_host};
@@ -159,6 +158,7 @@ pub use page::embedded_document::{
     BlockedLoad, BlockedLoadHandler, BlockedReason, EmbedDocumentMessage, EmbeddedDocument,
     EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError,
 };
+pub use page::show_dev_problems;
 pub use page::{
     GpuBridgeError, GpuChunkReader, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp,
     GpuStateSignal, GpuStateWrite, GpuVideoCommand, GpuVideoRequest, GpuViewCreation, GpuViewEvent,

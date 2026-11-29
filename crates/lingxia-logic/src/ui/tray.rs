@@ -79,26 +79,31 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
 fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayOnClick)?.lxapp();
     let scope = ctx.clone();
-    lxapp::lx::subscribe_gated(&scope, options.0, || require_tray(&scope), move || {
-        let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
-        if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0 {
-            let _ = lxapp.runtime.set_tray_click_intercept(true);
-        }
-        let off = app_handler_unsub(&ctx, "lx.host.tray.click", token);
-        let runtime = lxapp.runtime.clone();
-        // Guard against a double `off()`: a second call must not decrement the count
-        // again (which would underflow and break future interception).
-        let unsubscribed = std::sync::atomic::AtomicBool::new(false);
-        JSFunc::new(&ctx, move || {
-            if unsubscribed.swap(true, Ordering::SeqCst) {
-                return;
+    lxapp::lx::subscribe_gated(
+        &scope,
+        options.0,
+        || require_tray(&scope),
+        move || {
+            let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
+            if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0 {
+                let _ = lxapp.runtime.set_tray_click_intercept(true);
             }
-            off.unsubscribe();
-            if CLICK_HANDLERS.fetch_sub(1, Ordering::SeqCst) == 1 {
-                let _ = runtime.set_tray_click_intercept(false);
-            }
-        })
-    })
+            let off = app_handler_unsub(&ctx, "lx.host.tray.click", token);
+            let runtime = lxapp.runtime.clone();
+            // Guard against a double `off()`: a second call must not decrement the count
+            // again (which would underflow and break future interception).
+            let unsubscribed = std::sync::atomic::AtomicBool::new(false);
+            JSFunc::new(&ctx, move || {
+                if unsubscribed.swap(true, Ordering::SeqCst) {
+                    return;
+                }
+                off.unsubscribe();
+                if CLICK_HANDLERS.fetch_sub(1, Ordering::SeqCst) == 1 {
+                    let _ = runtime.set_tray_click_intercept(false);
+                }
+            })
+        },
+    )
 }
 
 /// Replace the tray's dropdown menu. A picked item runs its `onSelect`.

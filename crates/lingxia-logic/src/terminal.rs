@@ -727,6 +727,10 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     });
 
     let terminal = terminal_namespace(ctx)?;
+    terminal.set(
+        "open",
+        JSFunc::new(ctx, crate::surface::open_terminal)?.name("open")?,
+    )?;
     let settings = child_namespace(&terminal, ctx, "settings")?;
     let schemes = child_namespace(&terminal, ctx, "colorSchemes")?;
     let fonts = child_namespace(&terminal, ctx, "fonts")?;
@@ -781,11 +785,16 @@ mod tests {
             .iter()
             .filter(|route| route.name().starts_with("lx.host.terminal."))
         {
+            let expected = if route.name() == "lx.host.terminal.open" {
+                lxapp::host::RouteAudience::ControlAppOnly
+            } else {
+                lxapp::host::RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+            };
             assert_eq!(
                 authorization::logic_route_inventory()[route.name()]
                     .policy()
                     .audience(),
-                lxapp::host::RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
+                expected
             );
         }
     }

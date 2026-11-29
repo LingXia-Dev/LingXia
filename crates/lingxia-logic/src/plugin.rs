@@ -104,7 +104,7 @@ fn resolve_plugin_open(
         params_obj = has_params.or(has_query);
 
         let asked_one_placement = opts
-            .get::<_, JSValue>("as")
+            .get::<_, JSValue>("placement")
             .ok()
             .filter(|v| !v.is_undefined() && !v.is_null())
             .and_then(|v| v.into_object().filter(|obj| obj.is_array()))
@@ -124,7 +124,7 @@ fn resolve_plugin_open(
                     for surface_only in ["position", "size", "interaction", "chrome"] {
                         if has_defined_prop(opts, surface_only) {
                             return Err(js_invalid_parameter_error(format!(
-                                "lx.plugin.open '{surface_only}' applies to as: 'float' or 'window' only"
+                                "lx.plugin.open '{surface_only}' applies to placement: 'float' or 'window' only"
                             )));
                         }
                     }
@@ -136,7 +136,7 @@ fn resolve_plugin_open(
                     let _ = surface::parse_window_chrome(opts)?;
                     if asked_one_placement {
                         return Err(js_invalid_parameter_error(
-                            "lx.plugin.open 'chrome' applies to as: 'window' only",
+                            "lx.plugin.open 'chrome' applies to placement: 'window' only",
                         ));
                     }
                 }
@@ -159,13 +159,12 @@ fn resolve_plugin_open(
             "window" => {
                 if has_defined_prop(opts, "position") && asked_one_placement {
                     return Err(js_invalid_parameter_error(
-                        "lx.plugin.open 'position' applies to as: 'float' only",
+                        "lx.plugin.open 'position' applies to placement: 'float' only",
                     ));
                 }
                 let chrome = surface::parse_window_chrome(opts)?;
-                // When `as` is an ordered preference (e.g. `['window', 'float']`),
-                // percentage sizes meant for a float are ignored on a window, matching
-                // `lx.surface.open`.
+                // When `placement` is an ordered preference (e.g. `['window', 'float']`),
+                // percentage sizes meant for a float are ignored on a window.
                 let (width, height, width_ratio, height_ratio) = if asked_one_placement {
                     surface::parse_size(opts, SurfaceKind::Window)?
                 } else {

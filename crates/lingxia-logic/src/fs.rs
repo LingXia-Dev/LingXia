@@ -30,25 +30,31 @@ const READ_FILE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 #[derive(FromJSObject, Default)]
 #[ts_skip]
 struct JSOpenFileOptions {
-    mode: Option<String>,
+    placement: Option<String>,
+    edge: Option<String>,
+    key: Option<String>,
+    #[js_name = "mimeType"]
+    mime_type: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OpenFileMode {
+enum OpenFilePlacement {
     Auto,
-    Review,
-    External,
+    Aside,
+    Window,
+    System,
 }
 
-impl OpenFileMode {
+impl OpenFilePlacement {
     fn parse(raw: Option<&str>, api_name: &'static str) -> JSResult<Self> {
         match raw.map(str::trim).filter(|value| !value.is_empty()) {
             None | Some("auto") => Ok(Self::Auto),
-            Some("review") => Ok(Self::Review),
-            Some("external") => Ok(Self::External),
+            Some("aside") => Ok(Self::Aside),
+            Some("window") => Ok(Self::Window),
+            Some("system") => Ok(Self::System),
             Some(_) => Err(js_error_from_business_code_with_detail(
                 1002,
-                format!("{api_name} requires mode to be auto, review, or external"),
+                format!("{api_name} requires placement to be auto, aside, window, or system"),
             )),
         }
     }
@@ -108,44 +114,62 @@ fn resolve_open_file_request(
     })
 }
 
-async fn open_file_with_mode(
+async fn open_file_with_placement(
+    ctx: &JSContext,
     lxapp: &LxApp,
     request: OpenFileRequest,
-    mode: OpenFileMode,
-) -> JSResult<()> {
-    match mode {
-        OpenFileMode::Auto => {
+    placement: OpenFilePlacement,
+    key: Option<String>,
+) -> JSResult<JSValue> {
+    match placement {
+        OpenFilePlacement::Auto => {
             if let Err(review_error) =
                 lingxia_service::file::review_file(&*lxapp.runtime, request.clone()).await
             {
                 match lingxia_service::file::open_external(&*lxapp.runtime, request).await {
-                    Ok(()) => Ok(()),
+                    Ok(()) => Ok(JSValue::null(ctx)),
                     Err(open_external_error) => {
                         let _ = review_error;
                         Err(js_error(open_external_error))
                     }
                 }
             } else {
-                Ok(())
+                Ok(crate::surface::document_surface_handle(ctx, "aside", key)?.into_js_value())
             }
         }
-        OpenFileMode::Review => lingxia_service::file::review_file(&*lxapp.runtime, request)
-            .await
-            .map_err(js_error),
-        OpenFileMode::External => lingxia_service::file::open_external(&*lxapp.runtime, request)
-            .await
-            .map_err(js_error),
+        OpenFilePlacement::Aside | OpenFilePlacement::Window => {
+            // `'window'` degrades gracefully to `'aside'` where independent
+            // document windows are not available.
+            let realized = if placement == OpenFilePlacement::Window
+                && crate::surface::window_placement_available()
+            {
+                "window"
+            } else {
+                "aside"
+            };
+            lingxia_service::file::review_file(&*lxapp.runtime, request)
+                .await
+                .map_err(js_error)?;
+            Ok(crate::surface::document_surface_handle(ctx, realized, key)?.into_js_value())
+        }
+        OpenFilePlacement::System => {
+            lingxia_service::file::open_external(&*lxapp.runtime, request)
+                .await
+                .map_err(js_error)?;
+            Ok(JSValue::null(ctx))
+        }
     }
 }
 
-/// Open a local file; its type comes from the path's extension.
+/// Open a local file; its type comes from the path's extension or `mimeType`.
 ///
-/// Use `mode: "review"` when the UX requires in-app preview; otherwise prefer
-/// `mode: "auto"`.
+/// Defaults to `placement: "auto"`: previewable documents open in-app
+/// (`'aside'`) and return a `SurfaceHandle`; unsupported formats fall back to
+/// the OS external app (`'system'`) and return `null`.
 ///
 /// @example
 /// ```ts
-/// await lx.openFile('lx://userdata/report.pdf');
+/// const doc = await lx.openFile('lx://userdata/report.pdf');
 /// ```
 ///
 /// @throws {E_INVALID_ARG} An empty path, or one the lxapp may not read.
@@ -154,7 +178,7 @@ async fn open_file(
     ctx: JSContext,
     path: String,
     options: Optional<JSOpenFileOptions>,
-) -> JSResult<()> {
+) -> JSResult<JSValue> {
     open_file_scoped(ctx, None, path, options).await
 }
 
@@ -163,12 +187,28 @@ async fn open_file_scoped(
     plugin_id: Option<String>,
     path: String,
     options: Optional<JSOpenFileOptions>,
-) -> JSResult<()> {
+) -> JSResult<JSValue> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let options = options.0.unwrap_or_default();
-    let mode = OpenFileMode::parse(options.mode.as_deref(), "openFile")?;
-    let request = resolve_open_file_request(&lxapp, plugin_id.as_deref(), &path, "openFile")?;
-    open_file_with_mode(&lxapp, request, mode).await
+    let placement = OpenFilePlacement::parse(options.placement.as_deref(), "openFile")?;
+    if let Some(edge) = options.edge.as_deref()
+        && !matches!(edge.trim(), "left" | "right" | "top" | "bottom")
+    {
+        return Err(js_error_from_business_code_with_detail(
+            1002,
+            format!("openFile edge must be left, right, top, or bottom; got {edge}"),
+        ));
+    }
+    let mut request = resolve_open_file_request(&lxapp, plugin_id.as_deref(), &path, "openFile")?;
+    if let Some(mime) = options
+        .mime_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        request.mime_type = Some(mime.to_string());
+    }
+    open_file_with_placement(&ctx, &lxapp, request, placement, options.key).await
 }
 
 #[derive(FromJSObject, Clone, Default)]
@@ -1974,7 +2014,7 @@ rong::js_api! {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
         fn openFile(
             ts_params = "path: ManagedPath, options?: OpenFileOptions",
-            ts_return = "void"
+            ts_return = "DocumentSurface | null"
         ) = open_file;
     }
 }

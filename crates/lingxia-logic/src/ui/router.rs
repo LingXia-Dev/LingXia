@@ -622,22 +622,78 @@ async fn switch_tab(ctx: &JSContext, name: String, params: Option<JSObject>) -> 
         .map_err(js_error)
 }
 
-/// `lx.nav.go`: pushing a `{ page }` returns its handle at once; every other
-/// move returns a promise.
-fn go(ctx: JSContext, target: JSValue, options: Optional<GoOptions>) -> JSResult<JSObject> {
-    let target = nav_target(&target).map_err(js_error)?;
-    let (replace_current, reuse) = options.0.map_or((false, false), |options| {
-        (options.replace == Some(true), options.reuse == Some(true))
+/// `lx.nav.go`: pushing or floating/windowing a `{ page }` returns its handle at once;
+/// `{ app }`, `{ url }`, `{ tab }` and `replace`/`reuse` return a promise.
+fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
+    let target = nav_target(&target_val).map_err(js_error)?;
+    let raw_options = options
+        .0
+        .filter(|value| !value.is_undefined() && !value.is_null());
+    let options_obj = match raw_options.as_ref() {
+        Some(value) => Some(
+            value
+                .clone()
+                .into_object()
+                .filter(|obj| !obj.is_array())
+                .ok_or_else(|| js_invalid("lx.nav.go options must be a plain object"))?,
+        ),
+        None => None,
+    };
+    let has_defined = |obj: &JSObject, key: &str| {
+        obj.get::<_, JSValue>(key)
+            .ok()
+            .is_some_and(|v| !v.is_undefined() && !v.is_null())
+    };
+    let replace_current = options_obj
+        .as_ref()
+        .and_then(|o| o.get::<_, Option<bool>>("replace").ok().flatten())
+        == Some(true);
+    let reuse = options_obj
+        .as_ref()
+        .and_then(|o| o.get::<_, Option<bool>>("reuse").ok().flatten())
+        == Some(true);
+    let has_placement_opts = options_obj.as_ref().is_some_and(|o| {
+        [
+            "placement",
+            "edge",
+            "key",
+            "position",
+            "size",
+            "interaction",
+            "chrome",
+        ]
+        .iter()
+        .any(|k| has_defined(o, k))
     });
-    if replace_current && !matches!(target, NavTarget::Page { .. }) {
-        return Err(js_invalid("replace applies to a { page } target"));
+    let page_surface_placement = options_obj.as_ref().is_some_and(|o| {
+        if let Ok(val) = o.get::<_, JSValue>("placement")
+            && !val.is_undefined()
+            && !val.is_null()
+        {
+            return val.to_rust::<String>().ok().as_deref() != Some("main");
+        }
+        ["edge", "key", "position", "size", "interaction", "chrome"]
+            .iter()
+            .any(|k| has_defined(o, k))
+    });
+    if replace_current && (!matches!(target, NavTarget::Page { .. }) || page_surface_placement) {
+        return Err(js_invalid("replace applies to a main { page } target"));
     }
-    if reuse && !matches!(target, NavTarget::Page { .. }) {
-        return Err(js_invalid("reuse applies to a { page } target"));
+    if reuse && (!matches!(target, NavTarget::Page { .. }) || page_surface_placement) {
+        return Err(js_invalid("reuse applies to a main { page } target"));
+    }
+    if has_placement_opts && matches!(target, NavTarget::Tab { .. }) {
+        return Err(js_invalid(
+            "placement options do not apply to a { tab } target",
+        ));
     }
     let task_ctx = ctx.clone();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let promise = match target {
+        NavTarget::Page { name, params } if page_surface_placement => {
+            let params_val = params.map(|obj| obj.into_js_value());
+            return crate::surface::open_page(ctx, name, params_val, options_obj);
+        }
         NavTarget::Page { name, params } if reuse => {
             let url = configured_page_url(&lxapp, &name, params.as_ref())?;
             let key = format!("reuse:{replace_current}:{url}");
@@ -663,17 +719,32 @@ fn go(ctx: JSContext, target: JSValue, options: Optional<GoOptions>) -> JSResult
                 switch_tab(&task_ctx, name, params).await
             });
         }
-        // Another app or a URL leaves this stack alone, so it does not wait for it.
+        // Another app with placement options opens as a shell surface and returns its AppSurface handle.
+        NavTarget::App(_) if has_placement_opts => {
+            let target_obj = target_val
+                .into_object()
+                .ok_or_else(|| js_invalid("target must be an object"))?;
+            Promise::from_future(&ctx, None, async move {
+                crate::surface::open_app(task_ctx, target_obj, raw_options).await
+            })?
+        }
+        // Another app without placement options uses standard app navigation.
         NavTarget::App(options) => Promise::from_future(&ctx, None, async move {
             navigator::navigate_to_app(task_ctx, options).await
         })?,
         NavTarget::Url(url) => Promise::from_future(&ctx, None, async move {
-            crate::surface::open_url_text(task_ctx, url, Optional(None))
-                .await
-                .map(|_| ())
+            crate::surface::open_url_text(task_ctx, url, Optional(options_obj)).await
         })?,
     };
     Ok(promise.into_object())
+}
+
+fn nav_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
+    let trimmed = key.trim().to_string();
+    if trimmed.is_empty() || trimmed.len() > 128 {
+        return Err(js_invalid("key must be 1 to 128 UTF-8 bytes"));
+    }
+    crate::surface::get_surface(ctx, trimmed)
 }
 
 /// `go(target, { reuse: true })`: back to the topmost open instance of the page, or open it as
@@ -825,6 +896,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 fn nav_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     let namespace = JSObject::new(ctx);
     namespace.set("go", JSFunc::new(ctx, go)?.name("go")?)?;
+    namespace.set("surface", JSFunc::new(ctx, nav_surface)?.name("surface")?)?;
     namespace.set("back", JSFunc::new(ctx, back)?.name("back")?)?;
     namespace.set("reset", JSFunc::new(ctx, reset)?.name("reset")?)?;
     let current = JSObject::new(ctx);

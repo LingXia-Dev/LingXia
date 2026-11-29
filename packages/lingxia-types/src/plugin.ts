@@ -62,11 +62,11 @@ export function isPluginCanceled(value: unknown): value is PluginCanceledResult 
 /** How a plugin entry page can be presented by `lx.plugin.open`. */
 export type PluginPlacement = 'push' | 'float' | 'window';
 
-/** Presentation options for `lx.plugin.open`, mirroring `lx.surface.open` for pages plus `'push'`. */
+/** Presentation options for `lx.plugin.open` (`push`, `float`, or `window`). */
 export type PluginOpenPresentation =
   | {
       /** Push onto the host lxapp's navigation stack (default). */
-      readonly as?: 'push';
+      readonly placement?: 'push';
       readonly position?: never;
       readonly size?: never;
       readonly interaction?: never;
@@ -74,7 +74,7 @@ export type PluginOpenPresentation =
     }
   | {
       /** Present as a floating overlay over the host lxapp. */
-      readonly as: 'float';
+      readonly placement: 'float';
       /** Where the float anchors (`'center' | 'bottom' | 'left' | 'right' | 'top'`). */
       readonly position?: SurfaceFloatPosition;
       /** Float size hint (logical px or percentage). */
@@ -84,8 +84,8 @@ export type PluginOpenPresentation =
       readonly chrome?: never;
     }
   | {
-      /** Present in a separate desktop window. Rejects when the host cannot make one. */
-      readonly as: 'window';
+      /** Present in a separate desktop window (degrades to `'float'` on mobile hosts). */
+      readonly placement: 'window';
       /** Window decoration (`'system'` or `'full'`). */
       readonly chrome?: WindowChrome;
       /** Window size in logical pixels. */
@@ -99,7 +99,7 @@ export type PluginOpenPresentation =
        * An ordered preference: the first placement the host can realize wins.
        * Placement-specific options that do not apply to the chosen placement are ignored.
        */
-      readonly as: readonly PluginPlacement[];
+      readonly placement: readonly PluginPlacement[];
       readonly position?: SurfaceFloatPosition;
       readonly size?: OverlaySurfaceSize;
       readonly interaction?: SurfaceInteraction;

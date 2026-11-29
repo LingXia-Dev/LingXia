@@ -179,7 +179,7 @@ export type TabParams<N> = {} extends NavParams<N> ? NavParams<N>
     : { 'LingXia type error': `tab '${N & string}' declares a required param; a tab's params must all be optional` };
 
 /**
- * A page's handle, returned at once by `lx.nav.go` and `lx.surface.open`.
+ * A page's handle, returned at once by `lx.nav.go`.
  * It is not a promise: await `.opened` to wait for the page.
  */
 export type PageHandle<R = JsonValue, M = never> = {
@@ -214,44 +214,19 @@ export type PageSurface<R = JsonValue, M = never> = PageHandle<R, M> & Omit<Surf
     /** One of this lxapp's pages. */
     readonly kind: 'page';
     /** Where it is shown. */
-    readonly realized: 'float' | 'window';
+    readonly placement: 'float' | 'window';
 };
 
-/** A surface `lingxia.yaml` declares, as `lx.surface.open` and `lx.surface.get` name it. */
-export type DeclaredTarget = {
-    /** The declaration's id. */
-    declared: string;
-    page?: never;
-    tab?: never;
-    app?: never;
-    url?: never;
-    params?: never;
+/** Unified surface placement option across domain APIs. */
+export type Placement = 'main' | 'aside' | 'float' | 'window';
+
+/** Shared surface handle interface returned by domain APIs opening into shell slots. */
+export type SurfaceHandle = SurfaceBase & {
+    /** Bring this surface to the front and expand it if collapsed. */
+    focus?(): Promise<void>;
 };
 
-/** What `lx.surface.open` shows: `lx.nav.go`'s page, app and URL targets, or a declared surface. */
-export type SurfaceTarget = PageTarget | AppTarget | UrlTarget | DeclaredTarget;
-
-/** The options `lx.surface.open` takes for target `T`: where and how it shows. */
-export type SurfaceOpenOptions<T> = T extends { declared: string } ? OpenDeclaredOptions
-    : T extends { url: string | URL } ? OpenUrlOptions
-    : T extends { app: string } ? OpenAppOptions
-    : OpenPageOptions;
-
-/** What `lx.surface.open` returns for target `T`: a page's handle at once, any other once it is open. */
-export type SurfaceOpened<T> = T extends { declared: string } ? Promise<DeclaredSurface | AppSurface>
-    : T extends { url: string | URL } ? Promise<TabSurface>
-    : T extends { app: string } ? Promise<AppSurface>
-    : T extends { page: infer N } ? PageSurface<NavResult<N>, NavMessages<N>>
-    : never;
-
-/** `T` exactly as its target shape: a key that shape lacks is an error, and a page's required params are required. */
-export type CheckedSurfaceTarget<T> = T extends { declared: string } ? ExactTarget<T, DeclaredTarget>
-    : T extends { url: string | URL } ? ExactTarget<T, UrlTarget>
-    : T extends { app: string } ? ExactTarget<T, AppTarget>
-    : T extends { page: infer N } ? ExactTarget<T, PageTarget<N>>
-    : SurfaceTarget;
-
-/** How `lx.surface.get` finds a live surface: by the `key` it opened with, an lxapp's id, or a declaration. */
+/** How `lx.host.workspace.get` finds a live surface: by `key`, an lxapp's id, or a declaration. */
 export type SurfaceQuery = {
     /** The caller-owned key a page or URL opened with. */
     key: string;
@@ -265,18 +240,15 @@ export type SurfaceQuery = {
 } | {
     /** A declaration's id. Control app only. */
     declared: string;
-    /** Which instance, as `open({ declared }, { key })` named it. */
+    /** Which instance, as `openDeclared(id, { key })` named it. */
     key?: string;
     app?: never;
 };
 
-/** What `lx.surface.get` finds for query `Q`, or `undefined` when it is not live. */
+/** What `lx.host.workspace.get` finds for query `Q`, or `undefined` when it is not live. */
 export type SurfaceFound<Q> = (Q extends { declared: string } ? DeclaredSurface | AppSurface
     : Q extends { app: string } ? AppSurface
     : PageSurface | TabSurface) | undefined;
-
-/** `T` with every key `Shape` lacks typed `never`, so the stray key is the one reported. */
-type ExactTarget<T, Shape> = Shape & { [K in Exclude<keyof T, keyof Shape>]: never };
 
 /** Arguments `lx.app.t` takes for a message: its tags keep their text, so they take nothing. */
 type LogicMessageArgs<A> = { [P in keyof A as A[P] extends (...args: any) => any ? never : P]: A[P] };
@@ -325,38 +297,7 @@ declare global {
   /** Each page's `definePage` type, generated for Logic; `lx.nav` reads params and result from it. */
   interface LxAppPageTypes {}
 
-  /** `lx.surface`: open pages, other lxapps, URLs and declared surfaces beside or over the main area. */
-  interface SurfaceApi {
-    /**
-     * Show `target` (in `lx.nav.go`'s shapes) beside or over the main area; `options` say where.
-     * A page returns its handle at once (await `.opened`); a URL, another lxapp (Control app only)
-     * or a `lingxia.yaml` declaration resolves once shown.
-     * @throws {E_INVALID_ARG} A target that is not exactly one of the shapes, or an option that target does not take.
-     * @supports surface.window
-     * @throws {E_NOT_SUPPORTED} `as: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`.
-     * @throws {E_NOT_FOUND} A page the app does not declare, an lxapp that cannot be installed, or no such declaration.
-     * @throws {E_PERMISSION_DENIED} An `app` target, or a declaration's `key`, `as` or `edge`, from an lxapp other than the Control app; or the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
-     * @throws {E_SURFACE_ROLE_LOCKED} The root main surface asked to change role.
-     * @throws {E_SURFACE_CONFLICT} The lxapp is already open in the other role; `reason` is `'appOpenInOtherRole'`.
-     * @throws {E_CAPABILITY_MISSING} A `key` on a declaration whose native provider cannot make instances.
-     */
-    open<T extends SurfaceTarget>(target: T & CheckedSurfaceTarget<T>, options?: SurfaceOpenOptions<T>): SurfaceOpened<T>;
-    /**
-     * A live surface: one of this lxapp's pages or tabs by the `key` it opened with, an lxapp
-     * live as a surface of its own, or a declaration (or its keyed instance). The same handle
-     * every call; `undefined` when it is not live. `app` and `declared` are the Control app's.
-     * @example
-     * ```ts
-     * lx.surface.open({ page: 'player' }, { as: 'float', key: 'player' });
-     * const live = lx.surface.get({ key: 'player' })?.visible ?? false;
-     * ```
-     * @throws {E_PERMISSION_DENIED} `app` or `declared` from an lxapp other than the Control app.
-     * @throws {E_INVALID_ARG} A query that is not exactly one of the shapes, or a `key` outside 1 to 128 UTF-8 bytes.
-     */
-    get<Q extends SurfaceQuery>(query: Q): SurfaceFound<Q>;
-  }
-
-  /** `lx.nav`: move this lxapp's page stack, or leave it for a tab, another app or a URL. */
+  /** `lx.nav`: move this lxapp's page stack, or open pages, apps and URLs in shell placements. */
   /**
    * Stack moves (`go` to a page or tab, `back`, `reset`, a handle's `close`) run one at a time in
    * the order issued, each on the stack the earlier ones left. A move identical to the one waiting
@@ -365,8 +306,8 @@ declare global {
    */
   interface NavApi {
     /**
-     * Push a page. The handle is returned at once: `opened` settles when the page is on screen,
-     * `result` when it leaves.
+     * Push a page onto the main stack. The handle is returned at once: `opened` settles when the
+     * page is on screen, `result` when it leaves.
      * @example
      * ```ts
      * const picker = lx.nav.go({ page: 'pick-contact' });
@@ -377,6 +318,11 @@ declare global {
      * @throws {E_INVALID_STATE} 8 moves already waiting.
      */
     go<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
+    /**
+     * Open one of this lxapp's pages as a float or separate window (`'window'` degrades to `'float'`
+     * on mobile hosts). Returns its `PageSurface` handle at once.
+     */
+    go<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
     /** Back to the page's topmost open instance, or open it; settles once it is on screen. */
     go<N extends ConfiguredPageName>(target: PageTarget<N>, options: {
       /**
@@ -399,8 +345,14 @@ declare global {
      * @throws {E_NOT_FOUND} An undeclared tab.
      */
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
-    /** Open another lxapp, or open a URL in the in-app browser. */
-    go(target: AppTarget | UrlTarget): Promise<void>;
+    /** Open another lxapp in the main area. */
+    go(target: AppTarget): Promise<void>;
+    /** Open or move another lxapp into a shell placement (`main` / `aside` / `window`). Control app only. */
+    go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
+    /** Open a URL in the in-app browser (`main` / `aside` / `window`). */
+    go(target: UrlTarget, options?: OpenUrlOptions): Promise<TabSurface>;
+    /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
+    surface(key: string): PageSurface | TabSurface | undefined;
     /**
      * Pop `n` pages, stopping at the root. Resolves once the revealed page is ready.
      * @param [n=1] How many pages to pop.
@@ -498,11 +450,23 @@ declare global {
     readonly cache: AppCacheApi;
 
     /**
-     * Terminal settings, for the host-bundled Terminal Settings lxapp.
+     * Terminal controls (`open` for the Control app; settings/colorSchemes/fonts for the Terminal Settings lxapp).
      * @supports host.terminal
-     * @throws {E_NOT_SUPPORTED} Without `capabilities.terminal`.
      */
-    readonly terminal: TerminalApi;
+    readonly terminal: TerminalApi & {
+      /**
+       * Open the host terminal surface (`placement` defaults to the declaration's). Control app only.
+       * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+       * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
+       */
+      open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
+    };
+
+    /**
+     * Host workspace & shell container controls: open declared surfaces, query live panels,
+     * collapse/restore aside slots, and move surfaces between main and aside. Control app only.
+     */
+    readonly workspace: WorkspaceApi;
 
     /**
      * Newer host app versions: `check()` finds one, `claim()` takes over the
@@ -676,9 +640,7 @@ declare global {
     readonly media: MediaApi;
     /** Ask the person for files, a directory, photos or videos, or a scanned code. */
     readonly pick: PickApi;
-    /** Open pages, apps and URLs as floats, windows, asides and tabs. */
-    readonly surface: SurfaceApi;
-    /** Move between pages, tabs and lxapps. */
+    /** Move between pages, tabs, apps and URLs across main, aside, float and window placements. */
     readonly nav: NavApi;
     /** The desktop shell: running apps, declared surfaces and sidebar actions. */
     readonly shell: ShellApi;

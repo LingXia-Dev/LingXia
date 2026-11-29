@@ -23,8 +23,8 @@ export default definePage({
         try {
           const url = 'https://www.deepseek.com/';
           if (choice.id === 'external') await lx.openExternal(url);
-          else if (choice.id === 'aside') await lx.surface.open({ url }, { as: 'aside' });
-          else await lx.surface.open({ url });
+          else if (choice.id === 'aside') await lx.nav.go({ url }, { placement: 'aside' });
+          else await lx.nav.go({ url });
         } catch (error) {
           await lx.ui.toast(failureText(error, lx.app.t('api.openPageFailed')));
         }

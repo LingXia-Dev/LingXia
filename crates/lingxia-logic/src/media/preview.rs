@@ -74,6 +74,7 @@ struct ParsedPreviewMediaRequest {
     advance: PreviewMediaAdvance,
     show_index_indicator: bool,
     signal: Option<JSObject>,
+    placement: &'static str,
 }
 
 enum PreviewCompletion {
@@ -132,6 +133,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         advance,
         show_index_indicator,
         signal,
+        placement,
     } = parsed;
 
     let metas: Rc<[SourceMeta]> = metas.into();
@@ -141,7 +143,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     if let Some(signal_obj) = signal.as_ref()
         && signal_obj.get::<_, bool>("aborted").unwrap_or(false)
     {
-        return build_pre_aborted_handle(&ctx, initial_index, &metas);
+        return build_pre_aborted_handle(&ctx, initial_index, &metas, placement);
     }
 
     let (abort_listener, abort_rx) = match signal {
@@ -297,6 +299,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         result
     })?;
 
+    handle.set("placement", placement)?;
     handle.set("presented", presented)?;
     handle.set("completed", completed)?;
     Ok(handle)
@@ -306,12 +309,14 @@ fn build_pre_aborted_handle(
     ctx: &JSContext,
     initial_index: u32,
     metas: &Rc<[SourceMeta]>,
+    placement: &'static str,
 ) -> JSResult<JSObject> {
     let presented = Promise::from_future(ctx, None, async { Ok::<bool, RongJSError>(false) })?;
     let completed = Promise::from_future(ctx, None, async {
         Err::<JSObject, RongJSError>(js_abort_error("media.preview aborted"))
     })?;
     let handle = JSObject::new(ctx);
+    handle.set("placement", placement)?;
     handle.set("current", build_change_obj(ctx, initial_index, metas)?)?;
     install_on_change(ctx, &handle, &Rc::new(RefCell::new(Vec::new())))?;
     handle.set("presented", presented)?;
@@ -401,6 +406,7 @@ fn parse_preview_request(lxapp: &LxApp, options: JSValue) -> JSResult<ParsedPrev
             advance: PreviewMediaAdvance::Manual,
             show_index_indicator: false,
             signal: None,
+            placement: "modal",
         });
     }
 
@@ -411,6 +417,25 @@ fn parse_preview_request(lxapp: &LxApp, options: JSValue) -> JSResult<ParsedPrev
     };
 
     let signal = parse_optional_signal(&obj)?;
+    let placement = match read_optional_string_field(&obj, "placement", None)?
+        .as_deref()
+        .map(str::trim)
+    {
+        None | Some("modal") => "modal",
+        Some("aside") => "aside",
+        Some("window") => {
+            if crate::surface::window_placement_available() {
+                "window"
+            } else {
+                "aside"
+            }
+        }
+        Some(other) => {
+            return Err(js_invalid_parameter_error(format!(
+                "media.preview placement must be 'modal' | 'aside' | 'window'; got {other}"
+            )));
+        }
+    };
 
     let (sources, start_index, advance, show_index_indicator) =
         if let Some(sources_value) = get_present_property(&obj, "sources") {
@@ -449,6 +474,7 @@ fn parse_preview_request(lxapp: &LxApp, options: JSValue) -> JSResult<ParsedPrev
         advance,
         show_index_indicator: resolved_show_index_indicator,
         signal,
+        placement,
     })
 }
 

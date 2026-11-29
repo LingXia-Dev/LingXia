@@ -402,7 +402,7 @@ export class LxNavigatorElement extends HTMLElement {
     await this.bridge().invoke(route, params);
   }
 
-  // Placements run through Logic's lx.surface, which owns surface handles.
+  // Placements run through Logic's lx.nav.go, which owns surface handles.
   private async callSurface(method: 'openPage' | 'openUrl', params: unknown): Promise<void> {
     await this.bridge().raw.call(`surface.${method}`, params);
   }

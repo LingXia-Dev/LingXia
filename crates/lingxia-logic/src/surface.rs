@@ -229,6 +229,7 @@ impl Emitter for JSSurface {
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<JSSurface>()?;
     register_surface_api(ctx)?;
+    init_workspace(ctx)?;
     Ok(())
 }
 
@@ -236,24 +237,176 @@ rong::js_api! {
     fn register_surface_api(ctx) {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
         fn openExternal(ts_params = "url: string | URL") = open_external;
-        const surface: "SurfaceApi" = surface_namespace(ctx)?;
     }
 }
 
-/// `lx.surface`, created on demand so registration order does not matter.
-fn surface_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    let lx = ctx.global().get::<_, JSObject>("lx")?;
-    match lx.get::<_, JSObject>("surface") {
-        Ok(obj) => Ok(obj),
+/// `lx.host.workspace`: Control App container & declared-surface management.
+fn init_workspace(ctx: &JSContext) -> JSResult<()> {
+    let host = crate::app::app_namespace(ctx)?;
+    let workspace = match host.get::<_, JSObject>("workspace") {
+        Ok(obj) => obj,
         Err(_) => {
             let obj = JSObject::new(ctx);
-            // Generic over the target, which `js_api` cannot declare; typed in the prelude.
-            obj.set("open", JSFunc::new(ctx, surface_open)?.name("open")?)?;
+            obj.set(
+                "openDeclared",
+                JSFunc::new(ctx, workspace_open_declared)?.name("openDeclared")?,
+            )?;
             obj.set("get", JSFunc::new(ctx, surface_get)?.name("get")?)?;
-            lx.set("surface", obj.clone())?;
-            Ok(obj)
+            obj.set("list", JSFunc::new(ctx, workspace_list)?.name("list")?)?;
+            obj.set(
+                "collapse",
+                JSFunc::new(ctx, workspace_collapse)?.name("collapse")?,
+            )?;
+            obj.set(
+                "restore",
+                JSFunc::new(ctx, workspace_restore)?.name("restore")?,
+            )?;
+            obj.set("move", JSFunc::new(ctx, workspace_move)?.name("move")?)?;
+            host.set("workspace", obj.clone())?;
+            obj
+        }
+    };
+    let _ = workspace;
+    Ok(())
+}
+
+fn workspace_open_declared(
+    ctx: JSContext,
+    id: JSValue,
+    options: Optional<JSValue>,
+) -> JSResult<Promise> {
+    let task_ctx = ctx.clone();
+    Promise::from_future(&ctx, None, async move {
+        open_declared(task_ctx, id, options).await
+    })
+}
+
+/// Open the host's declared terminal surface (`lx.host.terminal.open`). Control app only.
+pub(crate) fn open_terminal(ctx: JSContext, options: Optional<JSValue>) -> JSResult<Promise> {
+    let (_invocation, options) =
+        authorization::require_before_decode(&ctx, LogicRoute::TerminalOpen, || Ok(options))?;
+    let task_ctx = ctx.clone();
+    Promise::from_future(&ctx, None, async move {
+        open_declared_by_id(task_ctx, "terminal", options).await
+    })
+}
+
+fn workspace_list(ctx: JSContext) -> JSResult<rong::JSArray> {
+    let (invocation, ()) =
+        authorization::require_before_decode(&ctx, LogicRoute::WorkspaceList, || Ok(()))?;
+    let lxapp = invocation.lxapp();
+    let arr = rong::JSArray::new(&ctx)?;
+    let switcher = lxapp.surface_switcher_snapshot();
+    for item in switcher.items {
+        let entry = JSObject::new(&ctx);
+        entry.set("id", item.surface_id.as_str())?;
+        let kind = match &item.content {
+            lingxia_surface::SwitcherContentKind::Lxapp { .. } => "app",
+            lingxia_surface::SwitcherContentKind::Page { .. } => "page",
+            lingxia_surface::SwitcherContentKind::Browser => "tab",
+            lingxia_surface::SwitcherContentKind::Native { .. } => "declared",
+            lingxia_surface::SwitcherContentKind::Document { .. } => "document",
+        };
+        entry.set("kind", kind)?;
+        entry.set("placement", "main")?;
+        entry.set("visible", item.active)?;
+        arr.push(entry)?;
+    }
+    if let Some(plan) = lxapp.surface_derived_layout() {
+        for slot in plan.aside_slots {
+            for child_id in slot.children {
+                let entry = JSObject::new(&ctx);
+                entry.set("id", child_id.as_str())?;
+                let kind = if lxapp.is_declared_shell_surface(&child_id) {
+                    "declared"
+                } else {
+                    "app"
+                };
+                entry.set("kind", kind)?;
+                entry.set("placement", "aside")?;
+                entry.set(
+                    "visible",
+                    slot.visible && slot.active_child.as_deref() == Some(child_id.as_str()),
+                )?;
+                arr.push(entry)?;
+            }
         }
     }
+    Ok(arr)
+}
+
+fn workspace_collapse(ctx: JSContext, slot: Optional<String>) -> JSResult<Promise> {
+    let (invocation, slot) =
+        authorization::require_before_decode(&ctx, LogicRoute::WorkspaceCollapse, || Ok(slot.0))?;
+    let kind: &'static str = match slot.as_deref().map(str::trim) {
+        None | Some("aside") | Some("panel") => "panel",
+        Some("native") => "native",
+        Some(other) => {
+            return Err(surface_error(
+                SurfaceErrorCode::InvalidArg,
+                format!("slot must be 'aside' | 'panel' | 'native'; got {other}"),
+            ));
+        }
+    };
+    let lxapp = invocation.lxapp().clone();
+    Promise::from_future(&ctx, None, async move {
+        let _ = lxapp.set_shell_slot_collapsed(kind, true);
+        Ok(())
+    })
+}
+
+fn workspace_restore(ctx: JSContext, slot: Optional<String>) -> JSResult<Promise> {
+    let (invocation, slot) =
+        authorization::require_before_decode(&ctx, LogicRoute::WorkspaceRestore, || Ok(slot.0))?;
+    let kind: &'static str = match slot.as_deref().map(str::trim) {
+        None | Some("aside") | Some("panel") => "panel",
+        Some("native") => "native",
+        Some(other) => {
+            return Err(surface_error(
+                SurfaceErrorCode::InvalidArg,
+                format!("slot must be 'aside' | 'panel' | 'native'; got {other}"),
+            ));
+        }
+    };
+    let lxapp = invocation.lxapp().clone();
+    Promise::from_future(&ctx, None, async move {
+        let _ = lxapp.set_shell_slot_collapsed(kind, false);
+        Ok(())
+    })
+}
+
+fn workspace_move(ctx: JSContext, id: String, to: String) -> JSResult<Promise> {
+    let (invocation, (id, to)) =
+        authorization::require_before_decode(&ctx, LogicRoute::WorkspaceMove, || {
+            let id = id.trim().to_string();
+            if id.is_empty() {
+                return Err(surface_error(
+                    SurfaceErrorCode::InvalidArg,
+                    "lx.host.workspace.move requires a non-empty surface id",
+                ));
+            }
+            let to = to.trim().to_string();
+            if !matches!(to.as_str(), "main" | "aside") {
+                return Err(surface_error(
+                    SurfaceErrorCode::InvalidArg,
+                    format!("lx.host.workspace.move target must be 'main' | 'aside'; got {to}"),
+                ));
+            }
+            Ok((id, to))
+        })?;
+    let lxapp = invocation.lxapp().clone();
+    Promise::from_future(&ctx, None, async move {
+        let role = if to == "main" {
+            lingxia_surface::Role::Main
+        } else {
+            lingxia_surface::Role::Aside
+        };
+        lxapp
+            .set_shell_surface_visible(&id, true, Some(role), None)
+            .await
+            .map_err(|err| surface_lifecycle_error("move", err))?;
+        Ok(())
+    })
 }
 
 /// Event name on the per-app bus carrying `{ sizeClass, width, height, canDock }`.
@@ -362,131 +515,64 @@ struct WebSurfaceOptions {
 
 /// Open one of this lxapp's pages as a float or a window. A page is never an
 /// aside: asides carry external content only.
-/// How errors name each target of `lx.surface.open`.
-const PAGE_API: &str = "lx.surface.open({ page })";
-const URL_API: &str = "lx.surface.open({ url })";
-const APP_API: &str = "lx.surface.open({ app })";
-const DECLARED_API: &str = "lx.surface.open({ declared })";
+/// How errors name each surface open entry point.
+const PAGE_API: &str = "lx.nav.go({ page })";
+const URL_API: &str = "lx.nav.go({ url })";
+const APP_API: &str = "lx.nav.go({ app })";
+const DECLARED_API: &str = "lx.host.workspace.openDeclared";
 
-/// What `lx.surface.open` was asked to show.
-enum SurfaceTargetKind {
-    Page,
-    Url,
-    App,
-    Declared,
-}
-
-/// The one key that names `target`'s kind, with the keys that kind takes.
-fn surface_target_kind(target: &JSObject) -> JSResult<SurfaceTargetKind> {
-    const KINDS: [(&str, SurfaceTargetKind, &[&str]); 4] = [
-        (
-            "app",
-            SurfaceTargetKind::App,
-            &["app", "page", "params", "channel", "version"],
-        ),
-        ("url", SurfaceTargetKind::Url, &["url"]),
-        ("declared", SurfaceTargetKind::Declared, &["declared"]),
-        ("page", SurfaceTargetKind::Page, &["page", "params"]),
-    ];
-    if get_property(target, "tab").is_some() {
-        return Err(surface_error(
-            SurfaceErrorCode::InvalidArg,
-            "a tab is switched to with lx.nav.go({ tab }), not shown as a surface",
-        ));
-    }
-    let named: Vec<&str> = ["app", "url", "declared"]
-        .into_iter()
-        .filter(|key| get_property(target, key).is_some())
-        .collect();
-    let name = match named.as_slice() {
-        [] if get_property(target, "page").is_some() => "page",
-        [one] => one,
-        [] => {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                "target must be { page }, { url }, { app } or { declared }",
-            ));
-        }
-        _ => {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                format!(
-                    "target names more than one of {}; pass one",
-                    named.join(", ")
-                ),
-            ));
-        }
+/// Create a lightweight `SurfaceHandle` for an in-app document preview opened
+/// by `lx.openFile(path, { placement })`.
+pub(crate) fn document_surface_handle(
+    ctx: &JSContext,
+    placement: &str,
+    key: Option<String>,
+) -> JSResult<JSObject> {
+    let surface_id = format!("document:{}", Uuid::new_v4());
+    let surface = JSSurface {
+        id: RefCell::new(surface_id.clone()),
+        alive: Cell::new(true),
+        visible: Cell::new(true),
+        event_emitter: EventEmitter::new(),
+        message_port: JSObject::new(ctx),
+        peer: RefCell::new(None),
     };
-    let (_, kind, allowed) = KINDS
-        .into_iter()
-        .find(|(key, ..)| *key == name)
-        .expect("every target name has a kind");
-    for key in target.keys_as::<String>()? {
-        if key == "path" && allowed.contains(&"page") {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                "path is not supported; pass the configured page name in page",
-            ));
-        }
-        if !allowed.contains(&key.as_str()) {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                format!(
-                    "a {{ {name} }} target has no '{key}'; it takes {}",
-                    allowed
-                        .iter()
-                        .map(|value| format!("'{value}'"))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            ));
-        }
-    }
-    Ok(kind)
+    let handle = Class::lookup::<JSSurface>(ctx)?.instance(surface);
+    handle.set("id", surface_id.as_str())?;
+    handle.set("kind", "document")?;
+    handle.set("placement", placement)?;
+    handle.set(
+        "show",
+        JSFunc::new(ctx, |ctx: JSContext| {
+            Promise::from_future(&ctx, None, async { Ok(()) })
+        })?,
+    )?;
+    let close_handle = handle.clone();
+    handle.set(
+        "close",
+        JSFunc::new(ctx, move |ctx: JSContext| {
+            let close_handle = close_handle.clone();
+            Promise::from_future(&ctx, None, async move {
+                if close_handle
+                    .borrow::<JSSurface>()
+                    .ok()
+                    .is_some_and(|s| s.alive.get())
+                {
+                    let _ = emit_close(
+                        &close_handle,
+                        &JSSurfaceClosed {
+                            reason: "programmatic".to_string(),
+                        },
+                    );
+                }
+                Ok(())
+            })
+        })?,
+    )?;
+    finish_handle(ctx, &handle, "document", Some(placement), key, None)
 }
 
-/// `lx.surface.open(target, options?)`: a page's handle at once, a promise for
-/// anything else.
-fn surface_open(ctx: JSContext, target: JSValue, options: Optional<JSValue>) -> JSResult<JSValue> {
-    let target = target
-        .into_object()
-        .filter(|object| !object.is_array())
-        .ok_or_else(|| surface_error(SurfaceErrorCode::InvalidArg, "target must be an object"))?;
-    let options = options
-        .0
-        .filter(|value| !value.is_undefined() && !value.is_null());
-    let kind = surface_target_kind(&target)?;
-    if let SurfaceTargetKind::Page = kind {
-        let page = read_required_string(&target, "page")?;
-        let options = options
-            .map(|value| shell_object_argument(value, "lx.surface.open options"))
-            .transpose()?;
-        return Ok(open_page(ctx, page, get_property(&target, "params"), options)?.into_js_value());
-    }
-    let task_ctx = ctx.clone();
-    let opened = Promise::from_future(&ctx, None, async move {
-        match kind {
-            SurfaceTargetKind::Url => {
-                let url =
-                    get_property(&target, "url").unwrap_or_else(|| JSValue::undefined(&task_ctx));
-                let options = options
-                    .map(|value| shell_object_argument(value, "lx.surface.open options"))
-                    .transpose()?;
-                open_url(task_ctx, url, Optional(options)).await
-            }
-            SurfaceTargetKind::App => open_app(task_ctx, target, options).await,
-            SurfaceTargetKind::Declared => {
-                let id = get_property(&target, "declared")
-                    .unwrap_or_else(|| JSValue::undefined(&task_ctx));
-                open_declared(task_ctx, id, Optional(options)).await
-            }
-            SurfaceTargetKind::Page => unreachable!("a page target returns its handle at once"),
-        }
-    })?;
-    Ok(rong::IntoJSValue::into_js_value(opened, &ctx))
-}
-
-/// `lx.surface.get(query)`: a live surface by key, lxapp id or declaration.
+/// `lx.host.workspace.get(query)`: a live surface by key, lxapp id or declaration.
 fn surface_get(ctx: JSContext, query: JSValue) -> JSResult<JSValue> {
     let query = query
         .into_object()
@@ -524,7 +610,7 @@ fn surface_get(ctx: JSContext, query: JSValue) -> JSResult<JSValue> {
     }
 }
 
-fn open_page(
+pub(crate) fn open_page(
     ctx: JSContext,
     page: String,
     params: Option<JSValue>,
@@ -533,14 +619,21 @@ fn open_page(
     let options = options.unwrap_or_else(|| JSObject::new(&ctx));
     reject_unknown_options(
         &options,
-        &["as", "chrome", "position", "size", "interaction", "key"],
+        &[
+            "placement",
+            "chrome",
+            "position",
+            "size",
+            "interaction",
+            "key",
+        ],
         PAGE_API,
     )?;
     let realized = resolve_placement(&ctx, &options, &["float", "window"], "float", |placement| {
         placement != "window" || window_placement_available()
     })?;
 
-    let asked_one_placement = get_property(&options, "as")
+    let asked_one_placement = get_property(&options, "placement")
         .and_then(|value| value.into_object().filter(|obj| obj.is_array()))
         .is_none();
     let chrome = read_optional_string(&options, "chrome")?;
@@ -566,7 +659,7 @@ fn open_page(
 
     let spec = JSObject::new(&ctx);
     spec.set("page", page.as_str())?;
-    spec.set("as", realized.as_str())?;
+    spec.set("placement", realized.as_str())?;
     if let Some(params) = params.filter(|value| !value.is_undefined()) {
         spec.set("query", params)?;
     }
@@ -684,7 +777,7 @@ fn prepared_page_handle(
     let appid = LxApp::from_ctx(ctx)?.appid.clone();
     let name = page.to_string();
     crate::ui::router::report_failed_open(ctx, &surface, move |reason| {
-        lxapp::error!("lx.surface.open({{ page: '{name}' }}) did not open: {reason}")
+        lxapp::error!("lx.nav.go({{ page: '{name}' }}) did not open: {reason}")
             .with_appid(appid.clone());
     })?;
     finish_handle(ctx, &surface, "page", Some(realized), key, None)
@@ -748,29 +841,25 @@ async fn call_control(surface: &JSObject, name: &str) -> JSResult<()> {
 ///
 /// @throws {E_INVALID_ARG} A URL that is not a string or `URL`, an unknown option, or an `edge` without `as: 'aside'`.
 /// @throws {E_INTERNAL} The browser could not open it.
-async fn open_url(ctx: JSContext, url: JSValue, options: Optional<JSObject>) -> JSResult<JSObject> {
-    let url = crate::url::text_of(&url).ok_or_else(|| {
-        surface_error(
-            SurfaceErrorCode::InvalidArg,
-            "url must be a string or a URL",
-        )
-    })?;
-    open_url_text(ctx, url, options).await
-}
-
 pub(crate) async fn open_url_text(
     ctx: JSContext,
     url: String,
     options: Optional<JSObject>,
 ) -> JSResult<JSObject> {
     let options = options.0.unwrap_or_else(|| JSObject::new(&ctx));
-    reject_unknown_options(&options, &["as", "edge", "size", "key"], URL_API)?;
+    reject_unknown_options(&options, &["placement", "edge", "size", "key"], URL_API)?;
     let _lxapp = LxApp::from_ctx(&ctx)?;
     // Every placement the browser offers is realizable: a compact layout has no
     // dock, but it still projects an aside through the in-app browser's own
-    // chrome. Refusing it here would take URL asides away from every phone —
-    // `scope` is how that platform difference is reported, not a rejection.
-    let realized = resolve_placement(&ctx, &options, &["main", "aside"], "main", |_| true)?;
+    // chrome. `'window'` degrades to `'aside'` where independent browser
+    // windows are not supported.
+    let realized = resolve_placement(
+        &ctx,
+        &options,
+        &["main", "aside", "window"],
+        "main",
+        |placement| placement != "window",
+    )?;
     if realized != "aside" && get_property(&options, "edge").is_some() {
         return Err(surface_error(
             SurfaceErrorCode::InvalidArg,
@@ -781,7 +870,7 @@ pub(crate) async fn open_url_text(
     let spec = JSObject::new(&ctx);
     spec.set("url", url)?;
     if realized == "aside" {
-        spec.set("as", "aside")?;
+        spec.set("placement", "aside")?;
     }
     copy_options(&options, &spec, &["edge", "size"])?;
 
@@ -791,14 +880,9 @@ pub(crate) async fn open_url_text(
 }
 
 /// Open a surface `lingxia.yaml` declares. Without options it opens with the declaration's own
-/// placement; `key`, `as` and `edge` change shared shell composition and are
+/// placement; `key`, `placement` and `edge` change shared shell composition and are
 /// the Control app's.
-///
-/// @throws {E_NOT_FOUND} `lingxia.yaml` declares no such surface.
-/// @throws {E_PERMISSION_DENIED} `key`, `as` or `edge` from an lxapp other than the Control app, or a declared app is taken down; `reason` is `'appUnderMaintenance'` or `'appSuspended'`.
-/// @throws {E_SURFACE_ROLE_LOCKED} It is the root main surface and cannot change role.
-/// @throws {E_CAPABILITY_MISSING} A `key` on a surface that is not a declared native one.
-async fn open_declared(
+pub(crate) async fn open_declared(
     ctx: JSContext,
     id: JSValue,
     options: Optional<JSValue>,
@@ -816,15 +900,25 @@ async fn open_declared(
     if has_options {
         return open_declared_with_placement(ctx, id, options).await;
     }
-    let id = shell_string_argument(id, "lx.surface.open declared")?;
+    let id = shell_string_argument(id, "lx.host.workspace.openDeclared id")?;
     let spec = JSObject::new(&ctx);
     spec.set("surface", id)?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, None).await?;
     finish_handle(&ctx, &handle, kind, None, None, None)
 }
 
+/// Open a declared surface by its known Rust string id (used by `lx.host.terminal.open`).
+pub(crate) async fn open_declared_by_id(
+    ctx: JSContext,
+    id: &str,
+    options: Optional<JSValue>,
+) -> JSResult<JSObject> {
+    let id_val = JSValue::from_rust(&ctx, id);
+    open_declared(ctx, id_val, options).await
+}
+
 /// Find a live surface by its explicit caller-owned key. Runtime ids are not keys.
-fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
+pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
     let registry = surface_registry(&ctx)?;
     // Release closed handles even when the caller looks up a different key.
     for entry_key in registry.keys_as::<String>()? {
@@ -850,7 +944,7 @@ fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
 /// @throws {E_NOT_FOUND} The app is not installed and no update provider can install it.
 /// @throws {E_SURFACE_ROLE_LOCKED} The app is the root main surface and cannot change role.
 /// @throws {E_SURFACE_CONFLICT} The app is already open in the other role; `reason` is `'appOpenInOtherRole'`.
-async fn open_app(
+pub(crate) async fn open_app(
     ctx: JSContext,
     target: JSObject,
     options: Option<JSValue>,
@@ -858,17 +952,17 @@ async fn open_app(
     let (invocation, (app_id, options)) =
         authorization::require_before_decode(&ctx, LogicRoute::SurfaceOpenApp, || {
             let app_id = get_property(&target, "app").unwrap_or_else(|| JSValue::undefined(&ctx));
-            let app_id = shell_string_argument(app_id, "lx.surface.open app")?;
+            let app_id = shell_string_argument(app_id, "lx.nav.go app")?;
             let options = options
-                .map(|value| shell_object_argument(value, "lx.surface.open options"))
+                .map(|value| shell_object_argument(value, "lx.nav.go options"))
                 .transpose()?
                 .unwrap_or_else(|| JSObject::new(&ctx));
             Ok((app_id, options))
         })?;
-    reject_unknown_options(&options, &["as", "edge"], APP_API)?;
+    reject_unknown_options(&options, &["placement", "edge"], APP_API)?;
     let spec = JSObject::new(&ctx);
     spec.set("appId", app_id)?;
-    copy_options(&options, &spec, &["as", "edge"])?;
+    copy_options(&options, &spec, &["placement", "edge"])?;
     copy_options(&target, &spec, &["page", "channel", "version"])?;
     if let Some(params) = get_property(&target, "params") {
         spec.set("query", params)?;
@@ -883,7 +977,7 @@ async fn open_app(
 fn surface_app(ctx: JSContext, app_id: JSValue) -> JSResult<JSValue> {
     let (invocation, app_id) =
         authorization::require_before_decode(&ctx, LogicRoute::SurfaceApp, || {
-            shell_string_argument(app_id, "lx.surface.get app")
+            shell_string_argument(app_id, "lx.host.workspace.get app")
         })?;
     let app_id = app_id.trim().to_string();
     if app_id.is_empty() || !app_owns_surface(&app_id) {
@@ -899,10 +993,10 @@ fn surface_app(ctx: JSContext, app_id: JSValue) -> JSResult<JSValue> {
 fn surface_declared(ctx: JSContext, id: JSValue, key: Option<JSValue>) -> JSResult<JSValue> {
     let (invocation, (id, key)) =
         authorization::require_before_decode(&ctx, LogicRoute::SurfaceDeclared, || {
-            let id = shell_string_argument(id, "lx.surface.get declared")?;
+            let id = shell_string_argument(id, "lx.host.workspace.get declared")?;
             let key = key
                 .filter(|value| !value.is_undefined() && !value.is_null())
-                .map(|value| shell_string_argument(value, "lx.surface.get key"))
+                .map(|value| shell_string_argument(value, "lx.host.workspace.get key"))
                 .transpose()?
                 .map(|key| key.trim().to_string());
             if key
@@ -964,15 +1058,15 @@ async fn open_declared_with_placement(
         &ctx,
         LogicRoute::SurfaceOpenDeclaredPlacement,
         || {
-            let id = shell_string_argument(id, "lx.surface.open declared")?;
+            let id = shell_string_argument(id, "lx.host.workspace.openDeclared id")?;
             let options = options
-                .map(|value| shell_object_argument(value, "lx.surface.open options"))
+                .map(|value| shell_object_argument(value, "lx.host.workspace.openDeclared options"))
                 .transpose()?
                 .unwrap_or_else(|| JSObject::new(&ctx));
             Ok((id, options))
         },
     )?;
-    reject_unknown_options(&options, &["key", "as", "edge"], DECLARED_API)?;
+    reject_unknown_options(&options, &["key", "placement", "edge"], DECLARED_API)?;
     let key = read_surface_key(&options)?;
     let spec = JSObject::new(&ctx);
     spec.set("surface", id)?;
@@ -981,13 +1075,15 @@ async fn open_declared_with_placement(
     }
     // Overriding the declared placement is the privilege; opening first and
     // reconfiguring after would present the wrong role for a frame.
-    copy_options(&options, &spec, &["as", "edge"])?;
+    copy_options(&options, &spec, &["placement", "edge"])?;
     let (handle, kind) = open_declared_surface_spec(&ctx, &spec, Some(&invocation)).await?;
     finish_handle(&ctx, &handle, kind, None, key, None)
 }
 
-/// Resolves an `as` option against what the host can realize. A single value
-/// is a strict requirement; an ordered array is a preference list.
+/// Resolves a `placement` option against what the host can realize.
+/// When `'window'` is requested on a host without multi-window support, it
+/// degrades gracefully to `'aside'` (or `'float'` where aside is not allowed)
+/// rather than throwing `E_NOT_SUPPORTED`.
 pub(crate) fn resolve_placement(
     ctx: &JSContext,
     options: &JSObject,
@@ -995,7 +1091,7 @@ pub(crate) fn resolve_placement(
     default: &str,
     available: impl Fn(&str) -> bool,
 ) -> JSResult<String> {
-    let requested: Vec<String> = match get_property(options, "as") {
+    let requested: Vec<String> = match get_property(options, "placement") {
         None => vec![default.to_string()],
         Some(value) => {
             if let Some(list) = value.clone().into_object().filter(|obj| obj.is_array()) {
@@ -1006,7 +1102,7 @@ pub(crate) fn resolve_placement(
                             .map_err(|_| {
                                 surface_error(
                                     SurfaceErrorCode::InvalidArg,
-                                    "every entry of as must be a placement name",
+                                    "every entry of placement must be a placement name",
                                 )
                             })
                     })
@@ -1015,7 +1111,7 @@ pub(crate) fn resolve_placement(
                 vec![value.to_rust::<String>().map_err(|_| {
                     surface_error(
                         SurfaceErrorCode::InvalidArg,
-                        "as must be a placement or an ordered array of placements",
+                        "placement must be a placement or an ordered array of placements",
                     )
                 })?]
             }
@@ -1025,7 +1121,7 @@ pub(crate) fn resolve_placement(
     if requested.is_empty() {
         return Err(surface_error(
             SurfaceErrorCode::InvalidArg,
-            "as must name at least one placement",
+            "placement must name at least one placement",
         ));
     }
     for placement in &requested {
@@ -1034,7 +1130,7 @@ pub(crate) fn resolve_placement(
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
                 format!(
-                    "as must be one of {}; got {placement}",
+                    "placement must be one of {}; got {placement}",
                     allowed
                         .iter()
                         .map(|value| format!("'{value}'"))
@@ -1045,6 +1141,16 @@ pub(crate) fn resolve_placement(
         }
         if available(placement) {
             return Ok(placement.to_string());
+        }
+    }
+    // Graceful mobile fallback: 'window' degrades to 'aside' (or 'float' when
+    // aside is not part of the target's allowed placements).
+    if requested.iter().any(|p| p.trim() == "window") {
+        if allowed.contains(&"aside") && available("aside") {
+            return Ok("aside".to_string());
+        }
+        if allowed.contains(&"float") && available("float") {
+            return Ok("float".to_string());
         }
     }
     Err(surface_error(
@@ -1083,7 +1189,7 @@ fn reject_unknown_options(options: &JSObject, allowed: &[&str], api: &str) -> JS
                 "edge is not supported for page surfaces; use position with as: 'float'".to_string()
             }
             (PAGE_API | URL_API, "appId") => {
-                "another lxapp opens with lx.surface.open({ app })".to_string()
+                "another lxapp opens with lx.nav.go({ app }, { placement })".to_string()
             }
             (PAGE_API | APP_API, "params" | "page" | "channel" | "version") => {
                 format!("{key} belongs in the target, beside what it opens")
@@ -1116,15 +1222,15 @@ fn read_surface_key(options: &JSObject) -> JSResult<Option<String>> {
     Ok(Some(key))
 }
 
-/// `key -> handle`, kept on a non-enumerable slot of `lx.surface` so the JS
+/// `key -> handle`, kept on a non-enumerable slot of `lx` so the JS
 /// engine keeps the handles alive for us.
 fn surface_registry(ctx: &JSContext) -> JSResult<JSObject> {
-    let namespace = surface_namespace(ctx)?;
-    if let Ok(existing) = namespace.get::<_, JSObject>(SURFACE_REGISTRY_SLOT) {
+    let lx = ctx.global().get::<_, JSObject>("lx")?;
+    if let Ok(existing) = lx.get::<_, JSObject>(SURFACE_REGISTRY_SLOT) {
         return Ok(existing);
     }
     let registry = JSObject::new(ctx);
-    namespace.define_property(
+    lx.define_property(
         SURFACE_REGISTRY_SLOT,
         rong::PropertyDescriptor::from_value(registry.clone().into_js_value()),
     )?;
@@ -1139,16 +1245,21 @@ fn finish_handle(
     ctx: &JSContext,
     handle: &JSObject,
     kind: &str,
-    realized: Option<&str>,
+    placement: Option<&str>,
     key: Option<String>,
     scope: Option<&str>,
 ) -> JSResult<JSObject> {
     handle.set("kind", kind)?;
-    if let Some(realized) = realized {
-        handle.set("realized", realized)?;
+    if let Some(placement) = placement {
+        handle.set("placement", placement)?;
     }
     if let Some(scope) = scope {
         handle.set("scope", scope)?;
+    }
+    if get_property(handle, "focus").is_none()
+        && let Some(show_fn) = get_property(handle, "show")
+    {
+        handle.set("focus", show_fn)?;
     }
     // The page-side twin is the same surface seen from inside, and page code
     // narrows it on `kind`. Stamp it here or `this.surface.kind` reads
@@ -1160,15 +1271,15 @@ fn finish_handle(
         .and_then(|inner| inner.peer.borrow().clone());
     if let Some(peer) = peer {
         peer.set("kind", kind)?;
-        if let Some(realized) = realized {
-            peer.set("realized", realized)?;
+        if let Some(placement) = placement {
+            peer.set("placement", placement)?;
         }
         if let Some(key) = key.as_deref() {
             peer.set("key", key)?;
         }
     }
-    // `get` finds the caller's own pages and URLs; declared surfaces
-    // have `lx.surface.get({ declared })`. Only keyed handles are kept alive here.
+    // `lx.nav.surface(key)` finds the caller's own pages and URLs; declared surfaces
+    // use `lx.host.workspace.get({ declared })`. Only keyed handles are kept alive here.
     if let Some(key) = key {
         handle.set("key", key.as_str())?;
         if matches!(kind, "page" | "tab") {
@@ -1418,14 +1529,19 @@ async fn open_app_spec(
     }
     let edge = read_validated_edge(spec)?;
     let live_region = lxapp::open_region(&app_id);
-    let requested_role = match read_optional_string(spec, "as")?.as_deref().map(str::trim) {
+    let requested_role = match read_optional_string(spec, "placement")?
+        .as_deref()
+        .map(str::trim)
+    {
         None => None,
         Some("main") => Some(lxapp::LxAppOpenRegion::Main),
-        Some("aside") => Some(lxapp::LxAppOpenRegion::Aside),
+        Some("aside") | Some("window") => Some(lxapp::LxAppOpenRegion::Aside),
         Some(other) => {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
-                format!("an app surface supports as: 'main' | 'aside'; got {other}"),
+                format!(
+                    "an app surface supports placement: 'main' | 'aside' | 'window'; got {other}"
+                ),
             ));
         }
     };
@@ -1713,14 +1829,17 @@ fn declared_lxapp_app_id(lxapp: &LxApp, surface_id: &str) -> Option<String> {
 }
 
 fn read_optional_managed_role(spec: &JSObject) -> JSResult<Option<lingxia_surface::Role>> {
-    match read_optional_string(spec, "as")?.as_deref().map(str::trim) {
+    match read_optional_string(spec, "placement")?
+        .as_deref()
+        .map(str::trim)
+    {
         None => Ok(None),
         Some("main") => Ok(Some(lingxia_surface::Role::Main)),
-        Some("aside") => Ok(Some(lingxia_surface::Role::Aside)),
+        Some("aside") | Some("window") => Ok(Some(lingxia_surface::Role::Aside)),
         Some("float") => Ok(Some(lingxia_surface::Role::Float)),
         Some(other) => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
-            format!("as must be main, aside, or float; got {other}"),
+            format!("placement must be main, aside, float, or window; got {other}"),
         )),
     }
 }
@@ -1752,7 +1871,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
     })?;
     let path_value = JSValue::from_rust(&ctx, path);
 
-    let as_role = read_required_string(spec, "as")?;
+    let as_role = read_required_string(spec, "placement")?;
     let size = get_property(spec, "size");
     let query = get_property(spec, "query");
     let interaction = get_property(spec, "interaction");
@@ -1761,7 +1880,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
     if edge.is_some() {
         return Err(surface_error(
             SurfaceErrorCode::InvalidArg,
-            "edge is not supported for page surfaces; use position with as: 'float'",
+            "edge is not supported for page surfaces; use position with placement: 'float'",
         ));
     }
 
@@ -1834,7 +1953,10 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let trimmed_url = raw_url.trim_matches(|character: char| character.is_ascii_whitespace());
 
-    match read_optional_string(spec, "as")?.as_deref().map(str::trim) {
+    match read_optional_string(spec, "placement")?
+        .as_deref()
+        .map(str::trim)
+    {
         Some("aside") => {
             let position = read_validated_edge(spec)?.unwrap_or_else(|| "right".to_string());
             let _ = parse_size(spec, SurfaceKind::Overlay)?;
@@ -2317,7 +2439,7 @@ fn managed_surface_handle(
     Ok(handle)
 }
 
-/// `realized` reads the live placement, so a handle held across a move reports
+/// `placement` reads the live placement, so a handle held across a move reports
 /// where the surface is now.
 fn define_realized(
     ctx: &JSContext,
@@ -2326,13 +2448,13 @@ fn define_realized(
 ) -> JSResult<()> {
     rong::PropertyDescriptor::from_getter(JSFunc::new(ctx, placement)?)
         .enumerable()
-        .define_on(handle, "realized")
+        .define_on(handle, "placement")
 }
 
-/// Reads `realized` while the surface is live, so a handle closed later keeps
+/// Reads `placement` while the surface is live, so a handle closed later keeps
 /// the placement of its last open rather than of its last read.
 fn refresh_realized(handle: &JSObject) {
-    let _ = handle.get::<_, String>("realized");
+    let _ = handle.get::<_, String>("placement");
 }
 
 /// Mirror authoritative host close/visibility publications into a retained JS
@@ -2784,7 +2906,7 @@ async fn open_surface(
             *page_inner.peer.borrow_mut() = Some(surface.clone());
         }
         // `openPage` stamped its handle before this page existed.
-        for field in ["kind", "realized", "key"] {
+        for field in ["kind", "placement", "key"] {
             if let Some(value) = read_optional_string(&surface, field)? {
                 page_surface.set(field, value)?;
             }

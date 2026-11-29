@@ -41,12 +41,19 @@ pub enum SurfaceContent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instance_key: Option<String>,
     },
+    /// A local document (PDF, Office, Markdown, image, etc.) opened in a panel
+    /// slot via `lx.openFile(path, { placement })`.
+    Document {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime_type: Option<String>,
+    },
 }
 
-/// How asides group into slots. `Panel` is the side panel: lxapp pages and
-/// browser tabs share one docked region with one tab strip, in open order,
-/// whatever renders them. `Native` is a host-provided native view (the
-/// terminal), which cannot share that container and docks on its own.
+/// How asides group into slots. `Panel` is the side panel: lxapp pages,
+/// browser tabs and documents share one docked region with one tab strip,
+/// in open order, whatever renders them. `Native` is a host-provided native
+/// view (the terminal), which cannot share that container and docks on its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SlotKind {
@@ -57,7 +64,10 @@ pub enum SlotKind {
 impl SurfaceContent {
     pub fn slot_kind(&self) -> SlotKind {
         match self {
-            Self::Lxapp { .. } | Self::Page { .. } | Self::Browser { .. } => SlotKind::Panel,
+            Self::Lxapp { .. }
+            | Self::Page { .. }
+            | Self::Browser { .. }
+            | Self::Document { .. } => SlotKind::Panel,
             Self::Native { .. } => SlotKind::Native,
         }
     }

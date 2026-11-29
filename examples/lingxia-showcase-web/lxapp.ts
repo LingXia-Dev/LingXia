@@ -17,8 +17,8 @@ function applyMoreActions(tag = lx.app.language.get()) {
       label: moreFeedbackLabel(tag),
       onSelect: async () => {
         try {
-          await lx.surface.open({ page: 'feedback' }, {
-            as: 'float',
+          await lx.nav.go({ page: 'feedback' }, {
+            placement: 'float',
             position: 'bottom',
             size: { width: '100%', height: '80%' },
             interaction: {

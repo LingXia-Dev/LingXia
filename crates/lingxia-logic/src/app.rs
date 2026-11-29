@@ -1,16 +1,16 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_service_unavailable_error};
-use lingxia_host_config::{app_config, env};
 use lingxia_error::Error;
+use lingxia_host_config::{app_config, env};
 use lingxia_platform::traits::app_runtime::AppRuntime;
 use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 
 mod appearance;
-mod contrast;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 mod autostart;
 mod banner;
 mod cache;
+mod contrast;
 mod display_language;
 mod notification;
 pub(crate) use notification::{notification_permission, request_notification_permission};
@@ -313,6 +313,10 @@ fn unsupported_autostart(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
 /// fails `E_NOT_SUPPORTED`.
 pub(crate) fn unsupported_terminal(ctx: &JSContext) -> JSResult<()> {
     let terminal = JSObject::new(ctx);
+    terminal.set(
+        "open",
+        JSFunc::new(ctx, crate::surface::open_terminal)?.name("open")?,
+    )?;
     for path in [
         "lx.host.terminal.settings",
         "lx.host.terminal.colorSchemes",

@@ -13,7 +13,7 @@ export default definePage({
     // Messages the opener pushed down through its PageSurface / PageMessagePort.
     inboundCount: 0,
     lastInbound: "",
-    /** How this page is shown: as a window or float it was opened with `lx.surface.open`. */
+    /** How this page is shown: as a window or float opened with `lx.nav.go`. */
     placement: "page" as "page" | "window" | "float",
     hasOpener: false,
   },
@@ -86,7 +86,7 @@ export default definePage({
 
         page.update(d => {
           d.queryString = queryString;
-          d.placement = page.surface?.realized ?? "page";
+          d.placement = page.surface?.placement ?? "page";
           d.hasOpener = page.opener !== undefined;
         });
         helpers.listenInbound();

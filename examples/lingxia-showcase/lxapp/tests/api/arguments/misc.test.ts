@@ -10,6 +10,7 @@ argumentContracts({
       ['empty path', [''], 'E_INVALID_ARG'],
       ['native absolute', ['/etc/hosts'], 'E_INVALID_ARG'],
       ['options not object', ['lx://userdata/missing.pdf', 'x'], 'E_INVALID_ARG'],
+      ['unknown placement', ['lx://userdata/missing.pdf', { placement: 'moon' }], 'E_INVALID_ARG'],
       ['missing file', ['lx://userdata/missing.pdf'], 'E_NOT_FOUND'],
     ],
   },

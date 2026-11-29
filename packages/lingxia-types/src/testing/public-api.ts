@@ -64,7 +64,7 @@ import type {
   PageSurface,
   ShellApi,
   Storage,
-  SurfaceApi,
+  WorkspaceApi,
   TabBarApi,
   TerminalApi,
   TerminalColorSchemesApi,
@@ -98,7 +98,6 @@ export const LX_API_NAMES = [
   'storage',
   'shell',
   'supports',
-  'surface',
   'ui',
 ] as const;
 
@@ -119,6 +118,7 @@ const HOST_APP_API = [
   'terminal',
   'tray',
   'update',
+  'workspace',
 ] as const;
 // `autostart`, `banner`, `cache`, `notification`, and `terminal` are injected
 // only where they apply, so a runtime walk of `lx.host` must not require them.
@@ -161,14 +161,14 @@ const ORIENTATION_API = LIVE_API;
 const NETWORK_API = ['download', 'status', 'upload', 'wifi'] as const;
 const WIFI_API = ['connect', 'current', 'list', 'onConnected'] as const;
 const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
-const NAV_API = ['back', 'current', 'go', 'leaveApp', 'reset'] as const;
-const TERMINAL_API = ['colorSchemes', 'conpty', 'fonts', 'settings'] as const;
+const NAV_API = ['back', 'current', 'go', 'leaveApp', 'reset', 'surface'] as const;
+const TERMINAL_API = ['colorSchemes', 'conpty', 'fonts', 'open', 'settings'] as const;
 const TERMINAL_SETTINGS_API = ['get', 'onChange', 'reset', 'update'] as const;
 const TERMINAL_COLOR_SCHEMES_API = ['createPreview', 'import', 'importFile', 'list'] as const;
 const TERMINAL_FONTS_API = ['list'] as const;
 const TERMINAL_PREVIEW_API = ['clear', 'close', 'show'] as const;
 const CONPTY_API = ['install', 'setEnabled', 'status'] as const;
-const SURFACE_NAMESPACE_API = ['get', 'open'] as const;
+const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'openDeclared', 'restore'] as const;
 const SHELL_API = ['activate', 'appDisplay', 'sidebarActions'] as const;
 const APP_DISPLAY_API = ['get', 'update'] as const;
 const HOST_SERVICE_ENV_API = ['get', 'set'] as const;
@@ -412,7 +412,6 @@ export const LX_RUNTIME_SURFACES = [
       'pick',
       'shell',
       'storage',
-      'surface',
       'ui',
     ],
   },
@@ -421,7 +420,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.host',
     members: HOST_APP_RUNTIME_API,
-    properties: ['appearancePreference', 'badge', 'contrastPreference', 'env', 'info', 'languagePreference', 'serviceEnv', 'tray', 'update'],
+    properties: ['appearancePreference', 'badge', 'contrastPreference', 'env', 'info', 'languagePreference', 'serviceEnv', 'tray', 'update', 'workspace'],
   },
   {
     name: 'lx.host.serviceEnv',
@@ -578,7 +577,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.host.terminal',
     members: TERMINAL_API,
-    properties: TERMINAL_API,
+    properties: ['colorSchemes', 'conpty', 'fonts', 'settings'],
     optionalMembers: ['windows'],
   },
   {
@@ -607,10 +606,10 @@ export const LX_RUNTIME_SURFACES = [
   },
 
   {
-    name: 'lx.surface',
+    name: 'lx.host.workspace',
     layer: 'logic',
-    expression: 'lx.surface',
-    members: SURFACE_NAMESPACE_API,
+    expression: 'lx.host.workspace',
+    members: WORKSPACE_API,
   },
   {
     name: 'lx.shell',
@@ -766,6 +765,7 @@ const PREVIEW_MEDIA_API = ['completed', 'current', 'onChange', 'presented'] as c
 const PAGE_SURFACE_API = [
   'alive',
   'close',
+  'focus',
   'hide',
   'key',
   'kind',
@@ -774,7 +774,7 @@ const PAGE_SURFACE_API = [
   'onMessage',
   'onShow',
   'opened',
-  'realized',
+  'placement',
   'result',
   'send',
   'show',
@@ -787,7 +787,7 @@ const TAB_SURFACE_API = [
   'key',
   'kind',
   'onClose',
-  'realized',
+  'placement',
   'scope',
   'visible',
 ] as const;
@@ -861,18 +861,18 @@ export const LX_RETURNED_OBJECT_SURFACES = [
   {
     name: 'PageSurface',
     members: PAGE_SURFACE_API,
-    properties: ['alive', 'key', 'kind', 'opened', 'realized', 'result', 'visible'],
+    properties: ['alive', 'key', 'kind', 'opened', 'placement', 'result', 'visible'],
     optionalProperties: ['key'],
     fixture: 'surface',
-    factory: 'lx.surface.open',
+    factory: 'lx.nav.go',
   },
   {
     name: 'TabSurface',
     members: TAB_SURFACE_API,
-    properties: ['alive', 'key', 'kind', 'realized', 'scope', 'visible'],
+    properties: ['alive', 'key', 'kind', 'placement', 'scope', 'visible'],
     optionalProperties: ['key'],
     fixture: 'surface',
-    factory: 'lx.surface.open',
+    factory: 'lx.nav.go',
   },
   {
     name: 'PageHandle',
@@ -945,7 +945,7 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<OrientationApi, typeof ORIENTATION_API>>,
   AssertTrue<Exact<WifiApi, typeof WIFI_API>>,
   AssertTrue<Exact<NavApi, typeof NAV_API>>,
-  AssertTrue<Exact<TerminalApi, typeof TERMINAL_API>>,
+  AssertTrue<Exact<HostAppApi['terminal'], typeof TERMINAL_API>>,
   AssertTrue<Exact<TerminalSettingsApi, typeof TERMINAL_SETTINGS_API>>,
   AssertTrue<Exact<TerminalColorSchemesApi, typeof TERMINAL_COLOR_SCHEMES_API>>,
   AssertTrue<Exact<TerminalFontsApi, typeof TERMINAL_FONTS_API>>,
@@ -1005,7 +1005,7 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<HostAppUpdateInfo, typeof HOST_UPDATE_INFO_API>>,
   AssertTrue<Exact<HostAppUpdateTask, typeof HOST_UPDATE_TASK_API>>,
   AssertTrue<Exact<PreviewMediaHandle, typeof PREVIEW_MEDIA_API>>,
-  AssertTrue<Exact<SurfaceApi, typeof SURFACE_NAMESPACE_API>>,
+  AssertTrue<Exact<WorkspaceApi, typeof WORKSPACE_API>>,
   AssertTrue<Exact<PageSurface, typeof PAGE_SURFACE_API>>,
   AssertTrue<Exact<Extract<TabSurface, { scope: 'tab' }>, typeof TAB_SURFACE_API>>,
   AssertTrue<Exact<PageHandle, typeof PAGE_HANDLE_API>>,
@@ -1040,12 +1040,12 @@ type RuntimeSurfaceTypes = {
   'lx.network.wifi': WifiApi;
   'lx.media': MediaApi;
   'lx.nav': NavApi;
-  'lx.host.terminal': TerminalApi;
+  'lx.host.terminal': HostAppApi['terminal'];
   'lx.host.terminal.settings': TerminalSettingsApi;
   'lx.host.terminal.colorSchemes': TerminalColorSchemesApi;
   'lx.host.terminal.fonts': TerminalFontsApi;
   'lx.host.terminal.conpty': NonNullable<TerminalApi['conpty']>;
-  'lx.surface': SurfaceApi;
+  'lx.host.workspace': WorkspaceApi;
   'lx.shell': ShellApi;
   'lx.shell.sidebarActions': ShellApi['sidebarActions'];
   'lx.shell.appDisplay': ShellApi['appDisplay'];

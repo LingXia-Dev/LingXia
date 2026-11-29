@@ -1,7 +1,7 @@
 import { lx } from '@lingxia/logic';
 export async function openFeedback() {
-  await lx.surface.open({ page: 'feedback' }, {
-    as: 'float',
+  await lx.nav.go({ page: 'feedback' }, {
+    placement: 'float',
     position: 'bottom',
     size: { width: '100%', height: '80%' },
     interaction: { closeButton: true, dismiss: 'manual', modal: true },

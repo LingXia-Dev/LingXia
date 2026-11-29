@@ -4,7 +4,7 @@ The surface model of the host shell and how each kind of host projects it.
 Read before changing `lingxia-surface` (the surface graph, arbitration
 and the presentation plan), `lingxia-shell` (pins, sidebar actions,
 surface menus), the lxapp surface presentation code in `lingxia-lxapp`,
-the `lx.surface` / `lx.shell` bindings in `lingxia-logic`, or a platform shell. What a
+the `lx.nav` / `lx.host.workspace` / `lx.shell` bindings in `lingxia-logic`, or a platform shell. What a
 page reads about its own canvas (size class, viewport, insets, hinge) is in
 [view-environment-spec.md](view-environment-spec.md); the launch screen is in
 [launch-screen.md](launch-screen.md).
@@ -78,15 +78,20 @@ details; JS does not pick a provider by kind.
 | `url` | Normalised first URL | Mains may repeat; asides opened by the API reuse by first URL | A browser tab in the main area or the side panel |
 | `native` | Capability name | Set by the declaration; the terminal admits keyed instances | A host provider, such as the terminal or the browser |
 
-JS opens by subject with `lx.surface.open(target, options?)`: a declaration
-(`{ declared }`), another lxapp (`{ app }`), its own page (`{ page }`), or a URL
-(`{ url }`), the targets `lx.nav.go` takes. The browser's
+JS opens by business domain with `placement` options: pages, other lxapps and URLs
+through `lx.nav.go(target, { placement, ... })`, the terminal through
+`lx.host.terminal.open(options?)`, host-declared surfaces through
+`lx.host.workspace.openDeclared(id, options?)`, plugins through
+`lx.plugin.open(page, { placement, ... })`, and local files through
+`lx.openFile(path, { placement })`. The browser's
 system pages (bookmarks, history, downloads, settings) are the host-bundled
 `app.lingxia.browser` lxapp on a control surface: host chrome opens a page
-natively, and only the Control app may open it as `{ app }`. There
+natively, and only the Control app may open it with `lx.nav.go({ app }, { placement })`. There
 is no `native` selector: a native provider is reached only through its
-declaration. Every handle carries a `kind` (`page`, `declared`, `app`, `tab`) and the
-`realized` placement (`main`, `aside`, `float`, `window`).
+declaration. Every handle carries a `kind` (`page`, `declared`, `app`, `tab`, `document`) and the
+effective `placement` (`main`, `aside`, `float`, `window`). On hosts without
+multi-window support, requesting `placement: 'window'` degrades gracefully to
+`'aside'` (or `'float'` for pages/plugins) rather than throwing `E_NOT_SUPPORTED`.
 
 ### 1.4 Roles and presentations
 

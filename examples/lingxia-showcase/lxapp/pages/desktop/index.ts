@@ -26,22 +26,22 @@ export default definePage({
       }
     };
     // A hidden page comes back as it was; a closed one opens anew under the same key.
-    const openPage = async (key: string, as: 'window' | 'float') => {
-      const existing = lx.surface.get({ key });
+    const openPage = async (key: string, placement: 'window' | 'float') => {
+      const existing = lx.nav.surface(key);
       if (existing?.kind === 'page' && existing.alive) return existing.show();
       const params = { from: 'desktop' };
-      const surface: PageSurface = as === 'window'
-        ? lx.surface.open({ page: 'surface', params }, {
-            as: 'window',
+      const surface: PageSurface = placement === 'window'
+        ? lx.nav.go({ page: 'surface', params }, {
+            placement: 'window',
             chrome: lx.supports('surface.window.fullChrome') ? 'full' : 'system',
             key,
             size: { width: 480, height: 640 },
           })
-        : lx.surface.open({ page: 'surface', params }, { as: 'float', key, size: { width: '60%', height: '75%' } });
+        : lx.nav.go({ page: 'surface', params }, { placement: 'float', key, size: { width: '60%', height: '75%' } });
       offs.push(surface.onMessage((payload) => {
         const message = (payload as { message?: unknown } | null)?.message;
         page.update(d => {
-          if (as === 'window') d.windowMessage = String(message ?? '');
+          if (placement === 'window') d.windowMessage = String(message ?? '');
           else d.floatMessage = String(message ?? '');
         });
       }));
@@ -50,11 +50,11 @@ export default definePage({
     const actions = {
       openWindow: () => run(() => openPage(WINDOW_KEY, 'window')),
       openFloat: () => run(() => openPage(FLOAT_KEY, 'float')),
-      openAside: () => run(() => lx.surface.open({ url: WEB_URL }, { as: 'aside', edge: 'right' })),
-      openShowcaseWeb: () => run(() => lx.surface.open({ app: 'lingxia-showcase-web' }, { as: 'aside', edge: 'right' })),
-      openTab: () => run(() => lx.surface.open({ url: WEB_URL }, { as: 'main' })),
+      openAside: () => run(() => lx.nav.go({ url: WEB_URL }, { placement: 'aside', edge: 'right' })),
+      openShowcaseWeb: () => run(() => lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' })),
+      openTab: () => run(() => lx.nav.go({ url: WEB_URL }, { placement: 'main' })),
       // The host declares the terminal for macOS and Windows, where this tab shows.
-      openTerminal: () => run(() => lx.surface.open({ declared: 'terminal' })),
+      openTerminal: () => run(() => lx.host.terminal.open()),
       // The product's scheme: every window, panel and aside follows it.
       switchAppearance: () => run(() => lx.host.appearancePreference.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark')),
     };

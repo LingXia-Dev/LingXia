@@ -144,7 +144,7 @@ export default definePage({
       // reusing a key without closing first leaves the old one on screen with
       // nothing pointing at it.
       async releaseDemoSurfaceKey(key: string) {
-        const existing = lx.surface.get({ key });
+        const existing = lx.nav.surface(key);
         if (!existing || !("close" in existing)) return;
         try {
           await existing.close();
@@ -159,8 +159,8 @@ export default definePage({
       ) {
         if (verb === "lxapp") {
           // Another lxapp docked beside the main page; a live app is reused.
-          return lx.surface.open({ app: "lingxia-showcase-web" }, {
-            as: "aside",
+          return lx.nav.go({ app: "lingxia-showcase-web" }, {
+            placement: "aside",
             edge: cfg.edge ?? "right",
           });
         }
@@ -174,8 +174,8 @@ export default definePage({
           ];
           const idx = (asideTabIndex || 0) % demoUrls.length;
           asideTabIndex = (asideTabIndex || 0) + 1;
-          return lx.surface.open({ url: cfg.url ?? demoUrls[idx] }, {
-            as: "aside",
+          return lx.nav.go({ url: cfg.url ?? demoUrls[idx] }, {
+            placement: "aside",
             edge: cfg.edge ?? "right",
             size,
           });
@@ -183,14 +183,11 @@ export default definePage({
         helpers.stopSurfaceObservers();
         await helpers.releaseDemoSurfaceKey(DEMO_PAGE_SURFACE_KEY);
         if (verb === "window") {
-          // `full` runs the page to the window edge and keeps system min/max/close
-          // plus a runtime drag strip. `system` is the standard title bar. The
-          // demo lets the caller pick; default to full when the host offers it.
           const wantsFull = cfg.chrome !== "system"
             && lx.supports('surface.window.fullChrome');
           const chrome = wantsFull ? ("full" as const) : ("system" as const);
-          const window = lx.surface.open({ page: "surface" }, {
-            as: "window",
+          const window = lx.nav.go({ page: "surface" }, {
+            placement: "window",
             chrome,
             key: DEMO_PAGE_SURFACE_KEY,
             size,
@@ -198,8 +195,8 @@ export default definePage({
           await window.opened;
           return window;
         }
-        const float = lx.surface.open({ page: "surface" }, {
-          as: "float",
+        const float = lx.nav.go({ page: "surface" }, {
+          placement: "float",
           position: cfg.position ?? "center",
           key: DEMO_PAGE_SURFACE_KEY,
           size,
@@ -385,7 +382,7 @@ export default definePage({
           thisPage.update(d => {
             d.surfaceDemo = {
               ...thisPage.data.surfaceDemo,
-              message: `Opened ${surface.kind} as ${surface.realized}`,
+              message: `Opened ${surface.kind} as ${surface.placement}`,
               active: single,
               visible: single,
             };
@@ -395,7 +392,7 @@ export default definePage({
           }
         } catch (error) {
           const message = surfaceErrorMessage(error);
-          console.error("lx.surface open failed:", error);
+          console.error("surface open failed:", error);
           thisPage.update(d => {
             d.surfaceDemo = {
               ...thisPage.data.surfaceDemo,
@@ -408,8 +405,8 @@ export default definePage({
         }
       },
       async showActiveSurface() {
-        // `lx.surface.get({ key })` finds the live surface, so no handle is cached.
-        const surface = lx.surface.get({ key: DEMO_PAGE_SURFACE_KEY });
+        // `lx.nav.surface(key)` finds the live surface, so no handle is cached.
+        const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
         // The demo only ever opens its own page as a surface.
         if (surface?.kind !== "page") {
           return;
@@ -429,7 +426,7 @@ export default definePage({
         }
       },
       async hideActiveSurface() {
-        const surface = lx.surface.get({ key: DEMO_PAGE_SURFACE_KEY });
+        const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
         if (surface?.kind !== "page") {
           return;
         }
@@ -448,7 +445,7 @@ export default definePage({
         }
       },
       async closeActiveSurface() {
-        const surface = lx.surface.get({ key: DEMO_PAGE_SURFACE_KEY });
+        const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
         if (!surface || !("close" in surface)) {
           return;
         }
@@ -459,7 +456,7 @@ export default definePage({
         }
       },
       sendToSurface({ message }: { message: string }) {
-        const surface = lx.surface.get({ key: DEMO_PAGE_SURFACE_KEY });
+        const surface = lx.nav.surface(DEMO_PAGE_SURFACE_KEY);
         if (surface?.kind === "page") surface.send({ message });
       },
       // Show modal with custom parameters
