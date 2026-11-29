@@ -40,7 +40,9 @@ public final class GpuPage extends FrameLayout {
                 public void onFrame() {
                     if (frameReported) return;
                     frameReported = presented(token, content.getConnectionGeneration());
-                    if (!frameReported && !frameWaitLogged) {
+                    if (frameReported) {
+                        GpuOverlays.prewarm();
+                    } else if (!frameWaitLogged) {
                         frameWaitLogged = true;
                         android.util.Log.d("LingXia.Nav", "first frame of " + webTag + " not its current view's; reporting the next");
                     }

@@ -35,17 +35,75 @@ public final class GpuOverlays {
     /** The app went to the background or memory runs low: kept overlays close. */
     private static native void release();
     private static boolean watchingMemory;
+    private static boolean prewarmScheduled;
+    /** Pre-created empty panel window (no GpuView/Surface) to absorb cold WindowManager.addView cost. */
+    private static Root prewarmedRoot;
+    private static Activity prewarmedHost;
 
     private GpuOverlays() {}
+
+    /** Pre-create the empty overlay panel window once the first page presents and main thread is idle. */
+    public static void prewarm() {
+        if (prewarmScheduled) return;
+        prewarmScheduled = true;
+        MAIN.post(() -> android.os.Looper.myQueue().addIdleHandler(() -> {
+            if (!OVERLAYS.isEmpty() || prewarmedRoot != null) return false;
+            Activity activity = LxApp.getCurrentActivity();
+            Context context = Lingxia.applicationContext();
+            if (activity == null || activity.isFinishing() || context == null) return false;
+            IBinder token = activity.getWindow().getDecorView().getWindowToken();
+            if (token == null) return false;
+            try {
+                Root root = new Root(context);
+                WindowManager.LayoutParams layout = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                    android.graphics.PixelFormat.TRANSLUCENT);
+                layout.token = token;
+                layout.alpha = 0f;
+                activity.getWindowManager().addView(root, layout);
+                prewarmedRoot = root;
+                prewarmedHost = activity;
+                watchMemory(activity);
+            } catch (Throwable ignored) {
+                // Best-effort prewarm; open() falls back to creating the window on demand.
+            }
+            return false;
+        }));
+    }
+
+    private static void dropPrewarmed() {
+        if (prewarmedRoot == null) return;
+        Root root = prewarmedRoot;
+        Activity host = prewarmedHost;
+        prewarmedRoot = null;
+        prewarmedHost = null;
+        if (host != null) {
+            try { host.getWindowManager().removeViewImmediate(root); } catch (Throwable ignored) { }
+        }
+    }
 
     /** Show overlay page {@code token} over {@code window}; Rust loads its module. */
     public static void open(long token, long window) {
         MAIN.post(() -> {
             Activity activity = LxApp.getCurrentActivity();
             if (window != WINDOW || activity == null || activity.isFinishing()) { closed(window); return; }
+            Root reused = null;
+            if (prewarmedRoot != null && prewarmedHost == activity) {
+                reused = prewarmedRoot;
+                prewarmedRoot = null;
+                prewarmedHost = null;
+            } else {
+                dropPrewarmed();
+            }
             Overlay overlay;
-            try { overlay = new Overlay(token); }
+            try { overlay = new Overlay(token, reused, reused != null ? activity : null); }
             catch (Throwable error) {
+                if (reused != null) {
+                    try { activity.getWindowManager().removeViewImmediate(reused); } catch (Throwable ignored) { }
+                }
                 android.util.Log.w("LingXia.UI", "window overlay: " + error);
                 closed(window);
                 return;
@@ -71,8 +129,8 @@ public final class GpuOverlays {
         if (watchingMemory) return;
         watchingMemory = true;
         activity.getApplicationContext().registerComponentCallbacks(new android.content.ComponentCallbacks2() {
-            @Override public void onTrimMemory(int level) { release(); }
-            @Override public void onLowMemory() { release(); }
+            @Override public void onTrimMemory(int level) { dropPrewarmed(); release(); }
+            @Override public void onLowMemory() { dropPrewarmed(); release(); }
             @Override public void onConfigurationChanged(android.content.res.Configuration configuration) { }
         });
     }
@@ -113,11 +171,13 @@ public final class GpuOverlays {
     public static void restack() {
         Activity activity = LxApp.getCurrentActivity();
         if (activity == null) return;
+        if (prewarmedHost != null && prewarmedHost != activity) dropPrewarmed();
         for (Overlay overlay : OVERLAYS.values()) overlay.attach(activity);
     }
 
     /** Main thread: {@code activity} is going; its overlays leave its window until the next one. */
     public static void activityDestroyed(Activity activity) {
+        if (prewarmedHost == activity) dropPrewarmed();
         for (Overlay overlay : new ArrayList<>(OVERLAYS.values()))
             if (overlay.host == activity) overlay.detach();
     }
@@ -138,7 +198,7 @@ public final class GpuOverlays {
         int silencedImportance;
         Object backCallback;
 
-        Overlay(long token) {
+        Overlay(long token, Root reused, Activity reusedHost) {
             Context context = Lingxia.applicationContext();
             if (context == null) throw new IllegalStateException("SDK context unavailable");
             page = new GpuView(context, null, WORKER, token, new GpuView.Listener() {
@@ -150,12 +210,22 @@ public final class GpuOverlays {
                 }
             }, true);
             page.setSeeThrough();
-            root = new Root(context);
+            root = reused != null ? reused : new Root(context);
+            root.owner = this;
             root.addView(page, new FrameLayout.LayoutParams(-1, -1));
+            if (reused != null && reusedHost != null) {
+                host = reusedHost;
+                added = true;
+            }
         }
 
         void attach(Activity activity) {
-            if (host == activity && added) return;
+            if (host == activity && added) {
+                relayout();
+                if (blocking) silence(activity);
+                if (!hidden) page.resume();
+                return;
+            }
             IBinder token = activity.getWindow().getDecorView().getWindowToken();
             if (token == null) {
                 // Its window is not up yet: attach once it is.
@@ -276,23 +346,27 @@ public final class GpuOverlays {
 
         void close() {
             detach();
+            root.owner = null;
             page.dispose();
         }
+    }
 
-        /** The panel's root: Back reaches the page as Escape. */
-        private final class Root extends FrameLayout {
-            Root(Context context) { super(context); }
-            @Override public boolean dispatchKeyEvent(KeyEvent event) {
-                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && focused) {
-                    if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) page.escape();
-                    return true;
-                }
-                return super.dispatchKeyEvent(event);
+    /** The panel's root: Back reaches the page as Escape; may exist prewarmed before an Overlay owns it. */
+    private static final class Root extends FrameLayout {
+        Overlay owner;
+        Root(Context context) { super(context); }
+        @Override public boolean dispatchKeyEvent(KeyEvent event) {
+            Overlay o = owner;
+            if (o != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK && o.focused) {
+                if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) o.page.escape();
+                return true;
             }
-            @Override protected void onDetachedFromWindow() {
-                unregisterBack();
-                super.onDetachedFromWindow();
-            }
+            return super.dispatchKeyEvent(event);
+        }
+        @Override protected void onDetachedFromWindow() {
+            Overlay o = owner;
+            if (o != null) o.unregisterBack();
+            super.onDetachedFromWindow();
         }
     }
 }
