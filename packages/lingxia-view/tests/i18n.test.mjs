@@ -28,6 +28,7 @@ test('t speaks the page language, narrowed to a catalogue, else the source', () 
   assert.equal(say({ language: 'en-GB' }, 'cart.items', { n: 1 }), '1 item');
   assert.equal(say({ language: 'en-US' }, 'cart.items', { n: 0 }), 'none');
   assert.equal(say({ language: 'zh-Hans-CN' }, 'cart.items', { n: 2 }), '2 项');
+  assert.equal(say({ language: 'zh-Hant-TW' }, 'cart.items', { n: 2 }), '2 items', 'zh-Hant never falls back across scripts to zh-CN');
   assert.equal(say({ language: 'ja-JP' }, 'cart.items', { n: 2 }), '2 items');
   assert.equal(say({ language: 'zh-CN' }, 'cart.only'), 'English only');
   assert.throws(() => say({ language: 'en-US' }, 'cart.gone'), /UI_I18N: no message 'cart.gone'/);
@@ -70,6 +71,7 @@ test("the View's words follow the language; an lxapp's @view key overrides one",
   assert.equal(word('@view.done', 'zh-CN'), '好了');
   assert.equal(word('@view.done', 'de-AT'), 'Fertig');
   assert.equal(word('@view.done', 'sw'), 'Done', 'a language LingXia does not translate reads English');
+  assert.match(word('@view.done', 'en-XA'), /^\[.*\]$/, 'en-XA pseudo-localises @view.* words');
 });
 
 test('errorText says a failure by its code, in the page language; a cancel says nothing', () => {
