@@ -878,6 +878,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
     public let targetRect: GpuFrameAutomationArea?
     public let selection: [UInt32]?
     public let attributes: GpuJSON?
+    public let resolvedStyle: GpuFrameAutomationResolvedStyle?
 
     enum CodingKeys: String, CodingKey {
         case exists = "exists"
@@ -910,6 +911,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
         case targetRect = "targetRect"
         case selection = "selection"
         case attributes = "attributes"
+        case resolvedStyle = "resolvedStyle"
     }
 }
 
@@ -1268,6 +1270,31 @@ public struct GpuFrameAutomationArea: Decodable, Sendable {
         case top = "top"
         case width = "width"
         case height = "height"
+    }
+}
+
+/// `AutomationResolvedStyle` in the frame contract.
+public struct GpuFrameAutomationResolvedStyle: Decodable, Sendable {
+    public let radius: Float
+    public let radii: [[Float]]?
+    public let backgroundColor: String?
+    public let color: String?
+    public let borderColor: String?
+    public let opacity: Float?
+    public let fontSize: Float?
+    public let fontWeight: Float?
+    public let fontFamily: String?
+
+    enum CodingKeys: String, CodingKey {
+        case radius = "radius"
+        case radii = "radii"
+        case backgroundColor = "backgroundColor"
+        case color = "color"
+        case borderColor = "borderColor"
+        case opacity = "opacity"
+        case fontSize = "fontSize"
+        case fontWeight = "fontWeight"
+        case fontFamily = "fontFamily"
     }
 }
 

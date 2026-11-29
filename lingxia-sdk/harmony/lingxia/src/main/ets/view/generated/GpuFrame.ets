@@ -559,6 +559,7 @@ export interface GpuFrameAutomationElement {
   targetRect?: GpuFrameAutomationArea | null;
   selection?: number[] | null;
   attributes?: Object | null;
+  resolvedStyle?: GpuFrameAutomationResolvedStyle | null;
 }
 
 /** `AutomationQueryAll` in the frame contract. */
@@ -747,6 +748,19 @@ export interface GpuFrameAutomationArea {
   top: number;
   width: number;
   height: number;
+}
+
+/** `AutomationResolvedStyle` in the frame contract. */
+export interface GpuFrameAutomationResolvedStyle {
+  radius: number;
+  radii?: number[][] | null;
+  backgroundColor?: string | null;
+  color?: string | null;
+  borderColor?: string | null;
+  opacity?: number | null;
+  fontSize?: number | null;
+  fontWeight?: number | null;
+  fontFamily?: string | null;
 }
 
 /** `AutomationRect` in the frame contract. */

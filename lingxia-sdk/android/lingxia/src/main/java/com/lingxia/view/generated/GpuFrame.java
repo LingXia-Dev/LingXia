@@ -890,6 +890,8 @@ public final class GpuFrame {
         public long[] selection() { return (long[]) GpuFrame.array(json.optJSONArray("selection"), 1, "long"); }
         /** `attributes`: any? */
         public Object attributes() { return json.isNull("attributes") ? null : json.opt("attributes"); }
+        /** `resolvedStyle`: AutomationResolvedStyle? */
+        public AutomationResolvedStyle resolvedStyle() { JSONObject o = json.optJSONObject("resolvedStyle"); return o == null ? null : new AutomationResolvedStyle(o); }
     }
 
     public static final class AutomationQueryAll {
@@ -1217,6 +1219,29 @@ public final class GpuFrame {
         public float height() { return (float) json.optDouble("height"); }
     }
 
+    public static final class AutomationResolvedStyle {
+        public final JSONObject json;
+        public AutomationResolvedStyle(JSONObject json) { this.json = json; }
+        /** `radius`: f32 */
+        public float radius() { return (float) json.optDouble("radius"); }
+        /** `radii`: f32[2][4]? */
+        public float[][] radii() { return (float[][]) GpuFrame.array(json.optJSONArray("radii"), 2, "float"); }
+        /** `backgroundColor`: string? */
+        public String backgroundColor() { return json.isNull("backgroundColor") ? null : json.optString("backgroundColor", null); }
+        /** `color`: string? */
+        public String color() { return json.isNull("color") ? null : json.optString("color", null); }
+        /** `borderColor`: string? */
+        public String borderColor() { return json.isNull("borderColor") ? null : json.optString("borderColor", null); }
+        /** `opacity`: f32? */
+        public Float opacity() { if (json.isNull("opacity")) return null; return (float) json.optDouble("opacity"); }
+        /** `fontSize`: f32? */
+        public Float fontSize() { if (json.isNull("fontSize")) return null; return (float) json.optDouble("fontSize"); }
+        /** `fontWeight`: f32? */
+        public Float fontWeight() { if (json.isNull("fontWeight")) return null; return (float) json.optDouble("fontWeight"); }
+        /** `fontFamily`: string? */
+        public String fontFamily() { return json.isNull("fontFamily") ? null : json.optString("fontFamily", null); }
+    }
+
     public static final class AutomationRect {
         public final JSONObject json;
         public AutomationRect(JSONObject json) { this.json = json; }
@@ -1478,6 +1503,7 @@ public final class GpuFrame {
             case "Percentiles": return Percentiles.class;
             case "InputLatency": return InputLatency.class;
             case "AutomationArea": return AutomationArea.class;
+            case "AutomationResolvedStyle": return AutomationResolvedStyle.class;
             case "AutomationRect": return AutomationRect.class;
             case "AutomationTree": return AutomationTree.class;
             case "AutomationTreeNode": return AutomationTreeNode.class;
@@ -1539,6 +1565,7 @@ public final class GpuFrame {
             case "Percentiles": return new Percentiles(json);
             case "InputLatency": return new InputLatency(json);
             case "AutomationArea": return new AutomationArea(json);
+            case "AutomationResolvedStyle": return new AutomationResolvedStyle(json);
             case "AutomationRect": return new AutomationRect(json);
             case "AutomationTree": return new AutomationTree(json);
             case "AutomationTreeNode": return new AutomationTreeNode(json);
