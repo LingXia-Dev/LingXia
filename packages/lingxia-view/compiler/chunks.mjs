@@ -236,7 +236,7 @@ export async function buildSharedChunk(root, output, {
   const chunkEntry = [
     `export * from ${JSON.stringify(publicEntry)};`,
     `export * from ${JSON.stringify(host)};`,
-    `export { configureClasses, configureFonts, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
+    `export { configureClasses, configureFonts, configureI18n, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
     `export { h, __lxFn } from ${JSON.stringify(jsx)};`,
     pkgExports,
   ].join('\n');

@@ -17,6 +17,7 @@
     configureActions: () => configureActions,
     configureClasses: () => configureClasses,
     configureFonts: () => configureFonts,
+    configureI18n: () => configureI18n,
     configureSourceMap: () => configureSourceMap,
     createView: () => createView,
     describe: () => describe,
@@ -4879,10 +4880,16 @@
   // src/runtime/i18n.js
   var catalogues = null;
   var resolvedCatalogues = /* @__PURE__ */ new Map();
+  var strictMissing = true;
+  var warnedMissing = /* @__PURE__ */ new Set();
+  function configureI18n(strict) {
+    strictMissing = strict !== false;
+  }
   function registerCatalogues(compiled) {
     catalogues = compiled;
     formatters.clear();
     resolvedCatalogues.clear();
+    warnedMissing.clear();
   }
   function registerLanguageCatalogue(tag, messages, formatter2, source3, declared2) {
     catalogues ?? (catalogues = { source: source3, declared: declared2, languages: {}, formatter: formatter2 });

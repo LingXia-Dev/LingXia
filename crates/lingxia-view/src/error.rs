@@ -56,9 +56,9 @@ impl ViewError {
             Self::Overrun(msg)
         } else if msg.starts_with("UI_LIMIT:") {
             Self::Protocol(ProtocolError::Limit(msg))
-        } else if msg.starts_with("UI_WIRE:") {
+        } else if msg.starts_with("UI_TAG:") || msg.starts_with("UI_PARENT:") {
             Self::Protocol(ProtocolError::Wire(msg))
-        } else if msg.starts_with("UI_PANIC:") {
+        } else if msg.starts_with("UI_WORKER:") {
             Self::Panic(msg)
         } else {
             Self::Other(msg)
@@ -159,8 +159,8 @@ mod tests {
             crate::session::AHEAD_REFUSED
         );
         assert_eq!(
-            ViewError::from_message("UI_WIRE: bad tag"),
-            ViewError::Protocol(ProtocolError::Wire("UI_WIRE: bad tag".into()))
+            ViewError::from_message("UI_TAG: bad tag"),
+            ViewError::Protocol(ProtocolError::Wire("UI_TAG: bad tag".into()))
         );
         assert_eq!(
             ViewError::from_message("UI_LIMIT: too many nodes"),

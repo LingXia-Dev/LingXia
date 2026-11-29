@@ -651,7 +651,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     let bundled;
     const pageEntry = chunk
       ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
-      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`;
+      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`;
     // The floor is known only after analysis; the banner keeps its lines when it is filled in.
     const unknownFloor = 2 ** 31 - 1;
     const pageBanner = chunk
@@ -846,6 +846,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       });
       module += `${view}configureSourceMap(${JSON.stringify({ sources: named, mappings })});\n`;
       module += `${view}enableHotSwap();\n`;
+    } else if (!dev) {
+      module += `${view}configureI18n(false);\n`;
     }
     await writeAtomic(dest, module);
     // Dev builds record each page's inputs so `lingxia dev` can rebuild only the pages an edit touches:

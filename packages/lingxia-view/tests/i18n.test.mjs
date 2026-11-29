@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, reset, createView, registerCatalogues, dispatch, takeHandlerFailure } from '../src/internal.js';
+import { h, prepare, commit, reset, createView, configureI18n, registerCatalogues, dispatch, takeHandlerFailure } from '../src/internal.js';
 import { t, errorText } from '../src/index.js';
 
 beforeEach(() => reset());
@@ -31,6 +31,23 @@ test('t speaks the page language, narrowed to a catalogue, else the source', () 
   assert.equal(say({ language: 'ja-JP' }, 'cart.items', { n: 2 }), '2 items');
   assert.equal(say({ language: 'zh-CN' }, 'cart.only'), 'English only');
   assert.throws(() => say({ language: 'en-US' }, 'cart.gone'), /UI_I18N: no message 'cart.gone'/);
+  // Release builds never throw on a missing key: they log once and return the key.
+  configureI18n(false);
+  try {
+    const warnings = [];
+    const origWarn = console.warn;
+    console.warn = (msg) => warnings.push(String(msg));
+    try {
+      assert.equal(say({ language: 'en-US' }, 'cart.gone'), 'cart.gone');
+      assert.equal(say({ language: 'en-US' }, 'cart.gone'), 'cart.gone');
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /UI_I18N: missing message 'cart\.gone'/);
+    } finally {
+      console.warn = origWarn;
+    }
+  } finally {
+    configureI18n(true);
+  }
 });
 
 test('a handler calls t after an await, in the shown language', async () => {

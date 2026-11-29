@@ -5,22 +5,16 @@ declare global {
   interface LxAppMessages {}
 }
 
-declare const messageKey: unique symbol;
+/** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
+export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
 
-/** A key built at run time. Cast to it only where a literal key cannot be written. */
-export type MessageKey = (keyof LxAppMessages extends never ? string : keyof LxAppMessages & string) & {
-  readonly [messageKey]: true;
-};
-
-export type MessageCall = keyof LxAppMessages extends never
-  ? [key: string, args?: Readonly<Record<string, unknown>>]
-  :
-      | {
-          [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K]
-            ? [key: K, args?: LxAppMessages[K]]
-            : [key: K, args: LxAppMessages[K]];
-        }[keyof LxAppMessages & string]
-      | [key: MessageKey, args?: Readonly<Record<string, unknown>>];
+type MessageArgs<K extends MessageKey> = keyof LxAppMessages extends never
+  ? [args?: Readonly<Record<string, unknown>>]
+  : K extends keyof LxAppMessages
+    ? {} extends LxAppMessages[K]
+      ? [args?: LxAppMessages[K]]
+      : [args: LxAppMessages[K]]
+    : [args?: Readonly<Record<string, unknown>>];
 
 type Message = (args: Record<string, unknown>, formatter: unknown) => unknown;
 
@@ -92,7 +86,8 @@ function catalogueFor(compiled: CompiledCatalogues, language: string): string {
  * The lxapp's message `key` in the page's language (`getLanguage()`). Reads the language at the call,
  * so re-render on `subscribeLanguage`; React's `useText()` does.
  */
-export function t(...[key, args]: MessageCall): string {
+export function t<K extends MessageKey>(key: K, ...rest: MessageArgs<K>): string {
+  const args = rest[0];
   if (!catalogues) throw Error(`UI_I18N: t('${key}') but the lxapp has no i18n/ catalogues`);
   const tag = catalogueFor(catalogues, getLanguage());
   const message = catalogues.languages[tag]?.[key] ?? catalogues.languages[catalogues.source]?.[key];

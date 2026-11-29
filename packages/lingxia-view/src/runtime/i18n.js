@@ -6,9 +6,14 @@ import { noteEnv } from './memo.js';
 
 let catalogues = null;
 const resolvedCatalogues = new Map();
+let strictMissing = true;
+const warnedMissing = new Set();
+
+/** Dev builds throw on a missing key; release builds log once and return the key. */
+export function configureI18n(strict) { strictMissing = strict !== false; }
 
 /** `{ source, languages: { [tag]: { [key]: (args, f) => text } }, formatter(tag) }`, from the page compiler. */
-export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); resolvedCatalogues.clear(); }
+export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); resolvedCatalogues.clear(); warnedMissing.clear(); }
 
 /** Registers one per-language catalogue module (`lx:view/<id>/<tag>`), evaluated by the host
  *  before a frame needs it; `declared` is every tag the lxapp has, loaded or not. */
@@ -96,7 +101,14 @@ export function t(key, args) {
   if (render.active) noteEnv('language');
   const { tag, messages } = catalogueFor(envOf(view)?.language);
   const message = messages?.[key] ?? catalogues.languages[catalogues.source]?.[key];
-  if (!message) throw Error(`UI_I18N: no message '${key}'`);
+  if (!message) {
+    if (strictMissing) throw Error(`UI_I18N: no message '${key}'`);
+    if (!warnedMissing.has(key)) {
+      warnedMissing.add(key);
+      console.warn(`UI_I18N: missing message '${key}'`);
+    }
+    return String(key);
+  }
   return message(args ?? {}, formatter(tag));
 }
 

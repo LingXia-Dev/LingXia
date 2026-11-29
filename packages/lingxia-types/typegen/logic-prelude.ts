@@ -281,9 +281,10 @@ type ExactTarget<T, Shape> = Shape & { [K in Exclude<keyof T, keyof Shape>]: nev
 /** Arguments `lx.app.t` takes for a message: its tags keep their text, so they take nothing. */
 type LogicMessageArgs<A> = { [P in keyof A as A[P] extends (...args: any) => any ? never : P]: A[P] };
 
-declare const messageKey: unique symbol;
-/** A key built at run time, named `as LxAppMessageKey`: still one of the lxapp's keys, its arguments unchecked. */
-export type LxAppMessageKey = (keyof LxAppMessages extends never ? string : keyof LxAppMessages & string) & { readonly [messageKey]: true };
+/** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
+export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
+/** Alias for {@link MessageKey}. */
+export type LxAppMessageKey = MessageKey;
 
 /** `lx.app.t`'s key and arguments, checked against `LxAppMessages` once the build generates it. */
 export type LxAppMessageCall = keyof LxAppMessages extends never
