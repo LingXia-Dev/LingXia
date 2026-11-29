@@ -683,6 +683,7 @@ impl RetainedLayout {
             if let Some(crate::scene::anchor::Anchoring {
                 target: anchor,
                 area,
+                fallbacks,
                 margin,
                 part,
             }) = &self.anchors[index]
@@ -719,12 +720,13 @@ impl RetainedLayout {
                     shift: [dx, dy],
                     side,
                     cap,
-                } = crate::scene::anchor::place(
+                } = crate::scene::anchor::place_with_fallbacks(
                     natural,
                     wanted,
                     target_box,
                     self.unobscured,
                     *area,
+                    fallbacks,
                     *margin,
                 );
                 if let Some(cap) = cap.map(|room| self.peeking_cap(index, room)) {

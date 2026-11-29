@@ -77,7 +77,7 @@ impl Renderer {
         // drifts a point, so a box sits at its rounded page position, transforms on top.
         let mut exact: Vec<(f32, f32)> = Vec::with_capacity(records.len());
         let mut shifts: Vec<(f32, f32)> = Vec::with_capacity(records.len());
-        let mut nodes = Vec::with_capacity(records.len());
+        let mut nodes: Vec<NodeSnapshot> = Vec::with_capacity(records.len());
         let viewport = [0.0, 0.0, width as f32 / scale, height as f32 / scale];
         let mut ranges = Vec::new();
         let mut paint_styles = Vec::with_capacity(records.len());
@@ -394,6 +394,18 @@ impl Renderer {
             anchors.push(record.string(field::ANCHOR_TO).map(|target| {
                 let (target, part) = crate::scene::anchor::AnchorPart::split(target);
                 let area = record.string(field::ANCHOR_AREA);
+                let fallbacks = record
+                    .string(field::ANCHOR_TRY)
+                    .map(|list| {
+                        list.split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(|item| {
+                                crate::scene::anchor::Area::parse(Some(item), directions[index])
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let named = target.starts_with("--").then(|| {
                     records
                         .iter()
@@ -404,6 +416,7 @@ impl Renderer {
                 crate::scene::anchor::Anchoring {
                     target: named.flatten().unwrap_or_else(|| target.to_owned()),
                     area: crate::scene::anchor::Area::parse(area, directions[index]),
+                    fallbacks,
                     margin: [m.top, m.right, m.bottom, m.left],
                     part,
                 }
@@ -1668,7 +1681,23 @@ impl Renderer {
             let indicator_control =
                 matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION)
                     && !(record.tag == tag::CHECKBOX && button_hashes.contains_key(&index));
+            let parent_pe_none = record
+                .parent
+                .and_then(|p| nodes.get(p))
+                .is_some_and(|n| n.pointer_events_none);
+            let pointer_events_none = match record.string(field::POINTER_EVENTS) {
+                Some("none") => true,
+                Some("auto") => false,
+                _ => parent_pe_none,
+            };
+            let parent_inert = record
+                .parent
+                .and_then(|p| nodes.get(p))
+                .is_some_and(|n| n.inert);
+            let node_inert = parent_inert || record.number(field::INERT) == Some(1.0);
             nodes.push(NodeSnapshot {
+                pointer_events_none,
+                inert: node_inert,
                 drag: record.get(field::DRAG).and_then(|source| {
                     drag_snapshot(source, record, [bounds[2], bounds[3]], directions[index])
                 }),

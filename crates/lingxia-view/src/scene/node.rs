@@ -192,6 +192,12 @@ pub struct NodeSnapshot {
     /// The ids of the controls behind a swipe row, offered as its own actions.
     #[serde(skip)]
     pub aria_actions: Vec<String>,
+    /// `pointer-events: none` inherited from self or ancestor (overridden by `pointer-events: auto`).
+    #[serde(skip)]
+    pub pointer_events_none: bool,
+    /// `inert` subtree: non-interactive, non-focusable, excluded from hit-testing and semantics.
+    #[serde(skip)]
+    pub inert: bool,
     /// The ids of the elements whose text describes this one (`aria-describedby`).
     #[serde(skip)]
     pub described_by: Vec<String>,

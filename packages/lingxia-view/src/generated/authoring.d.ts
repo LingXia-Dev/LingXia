@@ -670,6 +670,10 @@ export interface Style {
   zIndex?: number;
   /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
   positionArea?: "bottom span-inline-end" | "bottom span-inline-start" | "bottom" | "top span-inline-end" | "top span-inline-start" | "top" | "inline-end span-block-end" | "inline-end span-block-start" | "inline-end" | "inline-start span-block-end" | "inline-start span-block-start" | "inline-start";
+  /** Comma-separated fallback position-area list tried in order when `positionArea` lacks room. */
+  positionTry?: string;
+  /** Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`). */
+  pointerEvents?: "auto" | "none";
   /** Share of the free space along the main axis it takes. */
   flexGrow?: number;
   /** Share of the overflow along the main axis it gives up; 0 keeps its size. */
@@ -914,6 +918,10 @@ export namespace StyleGroup {
     zIndex?: number;
     /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
     positionArea?: "bottom span-inline-end" | "bottom span-inline-start" | "bottom" | "top span-inline-end" | "top span-inline-start" | "top" | "inline-end span-block-end" | "inline-end span-block-start" | "inline-end" | "inline-start span-block-end" | "inline-start span-block-start" | "inline-start";
+    /** Comma-separated fallback position-area list tried in order when `positionArea` lacks room. */
+    positionTry?: string;
+    /** Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`). */
+    pointerEvents?: "auto" | "none";
     /** Share of the free space along the main axis it takes. */
     flexGrow?: number;
     /** Share of the overflow along the main axis it gives up; 0 keeps its size. */

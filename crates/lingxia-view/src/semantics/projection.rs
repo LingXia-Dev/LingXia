@@ -577,7 +577,8 @@ impl Projection<'_> {
             node.text.clone()
         };
         // Enabled is what the author wrote: a control without a handler is enabled but does nothing.
-        let mut enabled = !node.disabled && input.is_none_or(|input| input.enabled);
+        let mut enabled =
+            !node.disabled && !node.inert && input.is_none_or(|input| input.enabled);
         let mut actions = Vec::new();
         let mut focusable = button
             || check

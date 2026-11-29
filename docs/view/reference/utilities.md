@@ -278,6 +278,7 @@ Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring
 | Family | Supported | Refused |
 | --- | --- | --- |
 | `blur` | `blur-2xl`, `blur-3xl`, `blur-lg`, `blur-md`, `blur-none`, … (8) |  |
+| `pointer` | `pointer-events-auto`, `pointer-events-none` |  |
 | `snap` | `snap-align-none`, `snap-always`, `snap-center`, `snap-end`, `snap-none`, … (9) | proximity snapping (1); scroll-snap-type (1) |
 | `touch` | `touch-target-auto`, `touch-target-none` | touch-action (10) |
 
@@ -359,7 +360,6 @@ These compile but set nothing the renderer draws:
 | `overline` | 1 | text-decoration-line (1) |
 | `perspective` | 6 | perspective (6) |
 | `perspective-origin` | 9 | perspective-origin (9) |
-| `pointer` | 2 | pointer-events (2) |
 | `resize` | 4 | resize (4) |
 | `rotate-x` | 18 | transform (18) |
 | `rotate-y` | 18 | transform (18) |

@@ -59,6 +59,7 @@
     "grid-auto-flow": ["row", "column", "row-dense", "column-dense"],
     "align-content": ["start", "center", "end", "between", "around", "evenly", "stretch"],
     "direction": ["ltr", "rtl", "auto"],
+    "pointer-events": ["auto", "none"],
     "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"],
     "anchor-area": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"],
     "live-region": ["off", "polite", "assertive"],
@@ -355,7 +356,10 @@
     {"id": 277, "key": "textScaleMax", "wire": "textScaleMax", "kind": "number"},
     {"id": 278, "key": "tabIndex", "wire": "tabIndex", "kind": "tab-index"},
     {"id": 279, "key": "stateStyles", "wire": "stateStyles", "kind": "state-styles"},
-    {"id": 280, "key": "endInset", "wire": "endInset", "kind": "number", "tags": ["select"]}
+    {"id": 280, "key": "endInset", "wire": "endInset", "kind": "number", "tags": ["select"]},
+    {"id": 281, "key": "pointerEvents", "wire": "pointerEvents", "kind": "option", "options": "pointer-events"},
+    {"id": 282, "key": "inert", "wire": "inert", "kind": "boolean"},
+    {"id": 283, "key": "anchorTry", "wire": "anchorTry", "kind": "string"}
   ],
   "states": [
     {"id": 0, "key": "focus", "tags": ["input", "textarea", "search", "select"]},
@@ -625,6 +629,8 @@
     "insetInlineEnd": {"type": "number | `${number}%` | \"anchor(center)\"", "group": "box", "lower": "inset", "wire": "insetInlineEnd", "css": "inset-inline-end", "doc": "Offset of the end edge, following the text direction."},
     "zIndex": {"type": "number", "group": "box", "lower": "z-index", "wire": "zIndex", "css": "z-index", "doc": "Paint order among siblings; higher paints over lower."},
     "positionArea": {"type": "\"bottom span-inline-end\" | \"bottom span-inline-start\" | \"bottom\" | \"top span-inline-end\" | \"top span-inline-start\" | \"top\" | \"inline-end span-block-end\" | \"inline-end span-block-start\" | \"inline-end\" | \"inline-start span-block-end\" | \"inline-start span-block-start\" | \"inline-start\"", "group": "box", "lower": "option", "wire": "anchorArea", "css": "position-area", "doc": "Where an anchored popover sits against its anchor; it flips when that side lacks room."},
+    "positionTry": {"type": "string", "group": "box", "lower": "string", "wire": "anchorTry", "css": "position-try", "doc": "Comma-separated fallback position-area list tried in order when `positionArea` lacks room."},
+    "pointerEvents": {"type": "\"auto\" | \"none\"", "group": "box", "lower": "option", "wire": "pointerEvents", "css": "pointer-events", "doc": "Whether pointer hit-testing reaches this box and its subtree (`none` passes taps through unless a descendant sets `auto`)."},
     "flexGrow": {"type": "number", "group": "box", "lower": "number", "wire": "grow", "css": "flex-grow", "doc": "Share of the free space along the main axis it takes."},
     "flexShrink": {"type": "number", "group": "box", "lower": "number", "wire": "shrink", "css": "flex-shrink", "doc": "Share of the overflow along the main axis it gives up; 0 keeps its size."},
     "flexBasis": {"type": "number | `${number}%` | \"auto\"", "group": "box", "lower": "basis", "wire": "flexBasis", "css": "flex-basis", "doc": "Main-axis size before free space is shared out."},

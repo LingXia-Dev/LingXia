@@ -221,14 +221,24 @@ impl PresentedFrame {
     /// The topmost selectable static text under a logical point.
     pub fn selectable_hit(&self, point: [f32; 2]) -> Option<usize> {
         self.reachable(point)
-            .find(|(_, node)| node.selectable.is_some() && contains(node, point, false))
+            .find(|(_, node)| {
+                !node.pointer_events_none
+                    && !node.inert
+                    && node.selectable.is_some()
+                    && contains(node, point, false)
+            })
             .map(|(index, _)| index)
     }
 
     /// The innermost element with `onContextMenu` under a logical point.
     pub fn context_menu_hit(&self, point: [f32; 2]) -> Option<usize> {
         self.reachable(point)
-            .find(|(_, node)| node.on_context_menu.is_some() && contains(node, point, false))
+            .find(|(_, node)| {
+                !node.pointer_events_none
+                    && !node.inert
+                    && node.on_context_menu.is_some()
+                    && contains(node, point, false)
+            })
             .map(|(index, _)| index)
     }
 
@@ -240,7 +250,9 @@ impl PresentedFrame {
     pub fn scroll_hit(&self, point: [f32; 2]) -> Option<String> {
         self.reachable(point)
             .find(|(_, node)| {
-                node.scroll.as_ref().is_some_and(|s| s.max_offset > 0.0)
+                !node.pointer_events_none
+                    && !node.inert
+                    && node.scroll.as_ref().is_some_and(|s| s.max_offset > 0.0)
                     && contains(node, point, true)
             })
             .and_then(|(_, node)| node.scroll.as_ref().map(|s| s.id.clone()))
@@ -373,6 +385,9 @@ const CONTROLS: &[&str] = &[
 ];
 
 pub fn acts(node: &NodeSnapshot) -> Acts {
+    if node.inert {
+        return Acts::default();
+    }
     let mut acts = Acts::default();
     let mut add = |on: bool, act: Acts| {
         if on {
@@ -429,7 +444,7 @@ pub fn steppable(node: &NodeSnapshot) -> bool {
 
 /// Targets of pointer presses and hover.
 pub fn hit_target(node: &NodeSnapshot) -> bool {
-    acts(node).any(Acts::HIT)
+    !node.pointer_events_none && !node.inert && acts(node).any(Acts::HIT)
 }
 
 /// Keyboard focus may rest here.

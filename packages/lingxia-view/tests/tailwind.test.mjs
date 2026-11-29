@@ -740,13 +740,13 @@ test('every Tailwind breakpoint matches, including the escaped 2xl', async () =>
 
 test('relative variants, undrawn properties and no-op utilities fail with what to write instead', async () => {
   const rules = new Map((await compileUtilities(new Set(['*:p-2', '**:p-2', 'in-focus:p-2', 'group-hover:p-2', 'peer-checked:p-2',
-    'cursor-pointer', 'pointer-events-none', 'outline-2', 'sepia', 'translate-z-4', 'scale-z-50', 'transform', 'transform-cpu',
+    'cursor-pointer', 'outline-2', 'sepia', 'translate-z-4', 'scale-z-50', 'transform', 'transform-cpu',
     'drop-shadow-red-500', 'text-shadow-red-500', 'mask-radial-at-center', 'space-x-reverse', 'divide-y-reverse', 'select-auto'])))
     .map(rule => [rule.name, rule.error?.message]));
   const expect = {
     '*:p-2': /places grid children only .*each child/, '**:p-2': /descendant variants/, 'in-focus:p-2': /ancestor-state variants .*focus-within:/,
     'group-hover:p-2': /group-\*\/peer-\*/, 'peer-checked:p-2': /group-\*\/peer-\*/, 'cursor-pointer': /no pointer cursor/,
-    'pointer-events-none': /hit testing follows handlers/, 'outline-2': /ring-\*/, sepia: /sets nothing/,
+    'outline-2': /ring-\*/, sepia: /sets nothing/,
     'translate-z-4': /3D transforms/, 'scale-z-50': /3D transforms/, transform: /apply without it/, 'transform-cpu': /apply without it/,
     'drop-shadow-red-500': /shadow-<color>/, 'text-shadow-red-500': /text shadows/, 'mask-radial-at-center': /radial and conic masks/,
     'space-x-reverse': /gap-\*/, 'divide-y-reverse': /gap-\*/, 'select-auto': /select-text or select-none/,

@@ -724,7 +724,6 @@ function lowered(prop, key, value) {
 const undrawn = [
   [/^animation-[a-z-]+$/, 'animation longhands (use an animate-* utility)'],
   [/^cursor$/, 'cursor (touch input has no pointer cursor; remove it)'],
-  [/^pointer-events$/, 'pointer-events (hit testing follows handlers; omit onClick, or set disabled)'],
   [/^outline/, 'outline (use ring-* for a focus ring)'],
 ];
 

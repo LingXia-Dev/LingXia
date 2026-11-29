@@ -316,6 +316,9 @@ pub mod field {
     pub const TAB_INDEX: usize = 278;
     pub const STATE_STYLES: usize = 279;
     pub const END_INSET: usize = 280;
+    pub const POINTER_EVENTS: usize = 281;
+    pub const INERT: usize = 282;
+    pub const ANCHOR_TRY: usize = 283;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -642,6 +645,9 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("tabIndex", "tab-index"),
     ("stateStyles", "state-styles"),
     ("endInset", "number"),
+    ("pointerEvents", "option"),
+    ("inert", "boolean"),
+    ("anchorTry", "string"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -676,6 +682,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
         "grid-auto-flow" => Some(&["row", "column", "row-dense", "column-dense"]),
         "align-content" => Some(&["start", "center", "end", "between", "around", "evenly", "stretch"]),
         "direction" => Some(&["ltr", "rtl", "auto"]),
+        "pointer-events" => Some(&["auto", "none"]),
         "role" => Some(&["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"]),
         "anchor-area" => Some(&["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"]),
         "live-region" => Some(&["off", "polite", "assertive"]),
@@ -1537,4 +1544,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::SELECT]), parent: None },
+    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: None, parent: None },
 ];
