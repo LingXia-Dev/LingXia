@@ -22,7 +22,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(() => inView('doc-split-sheet')).toBe(true);
     await tc.attach(`split-sheet-${theme}.png`, await view.screenshot());
     expect(await inView('doc-reply')).toBe(true);
-    const inset = (await view.environment()).insets.bottom;
+    const inset = (await view.testId('safe-area-bottom').boundingBox()).height - 1;
     const [sheet, field] = [await view.testId('doc-split-sheet').boundingBox(), await view.testId('doc-reply-row').boundingBox()];
     const gap = sheet.y + sheet.height - inset - (field.y + field.height);
     expect(gap).toBeGreaterThanOrEqual(0);
