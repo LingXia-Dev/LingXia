@@ -149,6 +149,7 @@ fn display_plan_preserves_gpu_text_images_clipping_opacity_and_retained_scroll()
                     .render(&plan, device, queue, |_, _, scene, bindings| {
                         renderer.with_resources(
                             device,
+                            queue,
                             scene.width(),
                             scene.height(),
                             |resources| {
