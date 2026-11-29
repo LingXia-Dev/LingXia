@@ -109,6 +109,8 @@ const languages = {
   "@liuli.video.seek": (a, f) => "Seek",
   "@liuli.video.settings": (a, f) => "Playback settings",
   "@liuli.video.unmute": (a, f) => "Unmute",
+  "@liuli.zoomIn": (a, f) => "Zoom in",
+  "@liuli.zoomOut": (a, f) => "Zoom out",
 },
 "zh": {
   "@liuli.actionFailed": (a, f) => "操作未成功，请重试。",
@@ -217,6 +219,8 @@ const languages = {
   "@liuli.video.seek": (a, f) => "进度",
   "@liuli.video.settings": (a, f) => "播放设置",
   "@liuli.video.unmute": (a, f) => "取消静音",
+  "@liuli.zoomIn": (a, f) => "放大",
+  "@liuli.zoomOut": (a, f) => "缩小",
 },
 };
 const pluralRules = [o => { if (o.i === 1 && o.v === 0) return 'one'; return 'other'; },

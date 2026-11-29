@@ -56,6 +56,12 @@
   "@liuli.pictureOf": {
     "defaultMessage": "第{page}张，共{count}张"
   },
+  "@liuli.zoomIn": {
+    "defaultMessage": "放大"
+  },
+  "@liuli.zoomOut": {
+    "defaultMessage": "缩小"
+  },
   "@liuli.itemOf": {
     "defaultMessage": "第{page}项，共{count}项"
   },

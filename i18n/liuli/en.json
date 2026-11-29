@@ -75,6 +75,14 @@
     "defaultMessage": "{page} of {count}",
     "description": "Which picture a viewer shows; `page` from 1."
   },
+  "@liuli.zoomIn": {
+    "defaultMessage": "Zoom in",
+    "description": "A viewer's button that enlarges the picture in view."
+  },
+  "@liuli.zoomOut": {
+    "defaultMessage": "Zoom out",
+    "description": "A viewer's button that shows the picture in view whole again."
+  },
   "@liuli.itemOf": {
     "defaultMessage": "{page} of {count}",
     "description": "Which item a carousel shows; `page` from 1."
