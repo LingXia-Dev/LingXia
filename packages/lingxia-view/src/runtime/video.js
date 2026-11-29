@@ -1,5 +1,5 @@
 // `useVideo(name)`: the page's player, read during render and driven from handlers.
-import { local, cellOf } from './hooks.js';
+import { local, cellOf, useId } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 
@@ -59,7 +59,8 @@ function setFullscreen(name) {
 export const playerName = handle => players.get(handle);
 
 export function useVideo(name) {
-  if (typeof name !== 'string' || !NAME.test(name)) throw Error('UI_VIDEO: useVideo takes a name of 1..64 letters, digits, "_", "." or "-"');
+  if (name === undefined) name = useId();
+  else if (typeof name !== 'string' || !NAME.test(name)) throw Error('UI_VIDEO: useVideo takes a name of 1..64 letters, digits, "_", "." or "-"');
   // A view mounted later (the full screen one) starts from the player's last state, not blank.
   const binding = local(name, latest.get(name) ?? empty, 'video');
   const { cell } = cellOf(binding);

@@ -1,7 +1,7 @@
 // `useWebView(name)` and `<webview>` runtime state: shared page-scoped web sessions across
 // inline boxes and `<dialog>` / sheet overlays, plus bare `<dialog>` fallback for HTML5 fullscreen.
 import { h } from './nodes.js';
-import { local, cellOf } from './hooks.js';
+import { local, cellOf, useId } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 import { sited } from './errors.js';
@@ -75,7 +75,8 @@ function setWebFullscreen(session) {
 }
 
 export function useWebView(name) {
-  if (typeof name !== 'string' || !NAME.test(name))
+  if (name === undefined) name = useId();
+  else if (typeof name !== 'string' || !NAME.test(name))
     throw Error('UI_WEBVIEW: useWebView takes a name of 1..64 letters, digits, "_", "." or "-"');
   const session = `name:${name}`;
   const binding = local(name, latest.get(name) ?? empty, 'webview');

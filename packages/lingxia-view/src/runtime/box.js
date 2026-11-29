@@ -1,5 +1,5 @@
 // `useBox(name)`: the laid-out size of the element that takes the handle as `box`.
-import { local, cellOf } from './hooks.js';
+import { local, cellOf, nextHookOrder } from './hooks.js';
 
 const handles = new WeakMap(), written = new WeakMap();
 
@@ -7,7 +7,8 @@ const handles = new WeakMap(), written = new WeakMap();
 export const boxBinding = handle => written.get(handle);
 
 export function useBox(name) {
-  if (typeof name !== 'string' || !name.length || name.length > 64) throw Error('UI_PROP: useBox takes a name of 1..64 characters');
+  if (name === undefined) name = nextHookOrder('boxOrder', 'UI_SCOPE: useBox outside render');
+  else if (typeof name !== 'string' || !name.length || name.length > 64) throw Error('UI_PROP: useBox takes a name of 1..64 characters');
   const binding = local(name, null, 'box');
   const { cell } = cellOf(binding);
   let handle = handles.get(cell);

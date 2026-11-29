@@ -3832,7 +3832,22 @@
     outsideRender(what);
     return fn(...args);
   };
-  function useRequest(name, action, ...params) {
+  function nextHookOrder(bucket, message = "UI_SCOPE: hook outside render") {
+    var _a;
+    if (!render.active || render.scope === null) throw Error(message);
+    const counts = (_a = render.candidate)[bucket] ?? (_a[bucket] = /* @__PURE__ */ new Map());
+    const order = counts.get(render.scope) ?? 0;
+    counts.set(render.scope, order + 1);
+    return `#${order}`;
+  }
+  function useRequest(...args) {
+    let name, action, params;
+    if (typeof args[0] === "string") {
+      [name, action, ...params] = args;
+    } else {
+      name = nextHookOrder("requestOrder", "UI_SCOPE: useRequest outside render");
+      [action, ...params] = args;
+    }
     if (params.length > 1) throw Error("UI_REQUEST: expected at most one JSON payload");
     const target = pageAction(action, "UI_REQUEST", "call");
     const payload2 = params[0] === void 0 ? void 0 : immutable(params[0]);
@@ -3861,16 +3876,8 @@
     });
   }
   function useAction(...args) {
-    var _a;
     if (args.length < 1 || args.length > 2) throw Error("UI_ACTION: useAction takes (action) or (name, action)");
-    if (!render.active || render.scope === null) throw Error("UI_SCOPE: useAction outside render");
-    let name = args[0];
-    if (args.length === 1) {
-      const counts = (_a = render.candidate).actionOrder ?? (_a.actionOrder = /* @__PURE__ */ new Map());
-      const order = counts.get(render.scope) ?? 0;
-      counts.set(render.scope, order + 1);
-      name = `#${order}`;
-    }
+    const name = args.length === 1 ? nextHookOrder("actionOrder", "UI_SCOPE: useAction outside render") : args[0];
     const target = pageAction(args[args.length - 1], "UI_ACTION", "call");
     const resource = own(name, { pending: false, error: null }, "action", "UI_ACTION", actionResource, { action: target?.action });
     return Object.freeze({
@@ -3883,7 +3890,14 @@
       run: guard("action run", resource.run)
     });
   }
-  function useStream(name, action, options2 = {}) {
+  function useStream(...args) {
+    let name, action, options2;
+    if (typeof args[0] === "string") {
+      [name, action, options2 = {}] = args;
+    } else {
+      name = nextHookOrder("streamOrder", "UI_SCOPE: useStream outside render");
+      [action, options2 = {}] = args;
+    }
     if (!options2 || typeof options2 !== "object" || options2.onData !== void 0 && typeof options2.onData !== "function")
       throw Error("UI_STREAM: onData must be a function");
     const target = pageAction(action, "UI_STREAM", "stream");
@@ -3912,7 +3926,14 @@
       cancel: guard("stream mutation", resource.cancel)
     });
   }
-  function useChannel(name, action, options2) {
+  function useChannel(...args) {
+    let name, action, options2;
+    if (typeof args[0] === "string") {
+      [name, action, options2] = args;
+    } else {
+      name = nextHookOrder("channelOrder", "UI_SCOPE: useChannel outside render");
+      [action, options2] = args;
+    }
     if (!options2 || typeof options2 !== "object" || !("params" in options2) || options2.onData !== void 0 && typeof options2.onData !== "function")
       throw Error("UI_CHANNEL: expected { params, onData? }");
     const target = pageAction(action, "UI_CHANNEL", "call");
@@ -3940,7 +3961,14 @@
       send: guard("channel resource mutation", resource.send)
     });
   }
-  function useLeaveGuard(name, options2) {
+  function useLeaveGuard(...args) {
+    let name, options2;
+    if (typeof args[0] === "string") {
+      [name, options2] = args;
+    } else {
+      name = nextHookOrder("leaveOrder", "UI_SCOPE: useLeaveGuard outside render");
+      [options2] = args;
+    }
     if (typeof options2?.enabled !== "boolean") throw Error("UI_LEAVE: expected { enabled: boolean }");
     const resource = own(name, { pending: null, requests: 0, error: null }, "leave", "UI_LEAVE", leaveGuards.resource, { enabled: options2.enabled });
     return Object.freeze({
@@ -4467,7 +4495,8 @@
   }
   var playerName = (handle2) => players.get(handle2);
   function useVideo(name) {
-    if (typeof name !== "string" || !NAME.test(name)) throw Error('UI_VIDEO: useVideo takes a name of 1..64 letters, digits, "_", "." or "-"');
+    if (name === void 0) name = useId();
+    else if (typeof name !== "string" || !NAME.test(name)) throw Error('UI_VIDEO: useVideo takes a name of 1..64 letters, digits, "_", "." or "-"');
     const binding = local(name, latest2.get(name) ?? empty, "video");
     const { cell } = cellOf(binding);
     let reader = cell.videoReader;
@@ -4546,7 +4575,8 @@
   var written = /* @__PURE__ */ new WeakMap();
   var boxBinding = (handle2) => written.get(handle2);
   function useBox(name) {
-    if (typeof name !== "string" || !name.length || name.length > 64) throw Error("UI_PROP: useBox takes a name of 1..64 characters");
+    if (name === void 0) name = nextHookOrder("boxOrder", "UI_SCOPE: useBox outside render");
+    else if (typeof name !== "string" || !name.length || name.length > 64) throw Error("UI_PROP: useBox takes a name of 1..64 characters");
     const binding = local(name, null, "box");
     const { cell } = cellOf(binding);
     let handle2 = handles.get(cell);
@@ -5226,7 +5256,8 @@
     }
   }
   function useWebView(name) {
-    if (typeof name !== "string" || !NAME2.test(name))
+    if (name === void 0) name = useId();
+    else if (typeof name !== "string" || !NAME2.test(name))
       throw Error('UI_WEBVIEW: useWebView takes a name of 1..64 letters, digits, "_", "." or "-"');
     const session = `name:${name}`;
     const binding = local(name, latest3.get(name) ?? empty2, "webview");

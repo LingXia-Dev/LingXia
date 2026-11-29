@@ -231,6 +231,9 @@ export interface RequestResource<T> {
   readonly error: ResourceError | null;
   reload(): Promise<void>;
 }
+/** Loads a unary Logic action and tracks its state; keyed by call order in the component. */
+export declare function useRequest<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>, ...params: P): RequestResource<R>;
+/** `useRequest` keyed by `name`, which survives reordered calls and hot edits. */
 export declare function useRequest<P extends [] | [unknown?], R>(name: string, action: (...params: P) => Promise<R>, ...params: P): RequestResource<R>;
 
 export interface ActionResource<P extends unknown[], R> {
@@ -257,12 +260,21 @@ export interface StreamResource<P extends unknown[], R, T = unknown> {
   start(...params: P): void;
   cancel(): void;
 }
+/** Runs a streaming Logic action; keyed by call order in the component. */
+export declare function useStream<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>, options?: { onData?: (value: ReadonlyData<T>) => void }): StreamResource<P, R, T>;
+/** `useStream` keyed by `name`, which survives reordered calls and hot edits. */
 export declare function useStream<P extends [] | [unknown?], T, R>(name: string, action: (...params: P) => Stream<T, R>, options?: { onData?: (value: ReadonlyData<T>) => void }): StreamResource<P, R, T>;
 
 export interface ChannelResource<S = unknown> {
   readonly connecting: boolean; readonly connected: boolean; readonly error: ResourceError | null;
   connect(): Promise<void>; close(): void; send(payload: S): void;
 }
+/** Opens a bidirectional Logic channel; keyed by call order in the component. */
+export declare function useChannel<P, T, S>(
+  action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
+  options: { params: P; onData?: (message: ReadonlyData<T>) => void },
+): ChannelResource<S>;
+/** `useChannel` keyed by `name`, which survives reordered calls and hot edits. */
 export declare function useChannel<P, T, S>(
   name: string,
   action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
@@ -297,7 +309,7 @@ export interface WebView {
   requestFullscreen(): Promise<void>;
   exitFullscreen(): Promise<void>;
 }
-export declare function useWebView(name: string): WebView;
+export declare function useWebView(name?: string): WebView;
 export interface VideoMetadata { readonly duration: number | null; readonly videoWidth: number; readonly videoHeight: number; readonly live: boolean }
 /** One quality of a `sources` video: `label` is what `setQuality` and `quality` name. */
 export interface VideoSource { readonly src: string; readonly label: string }
@@ -327,7 +339,7 @@ export interface Video {
   /** One player at a time; back or `exitFullscreen()` leaves. */
   requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>;
 }
-export declare function useVideo(name: string): Video;
+export declare function useVideo(name?: string): Video;
 
 /**
  * Where a pointer is over an `onPointer` element: points from the top-left of its content box
@@ -438,7 +450,7 @@ export interface VisibleItem { readonly id: string; readonly index?: number; rea
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }
 /** The size of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
 export interface Box { readonly value: BoxSize | null }
-export declare function useBox(name: string): Box;
+export declare function useBox(name?: string): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
@@ -453,6 +465,9 @@ export interface LeaveGuard {
   readonly pending: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
+/** Guards leaving the page; keyed by call order in the component. */
+export declare function useLeaveGuard(options: { enabled: boolean }): LeaveGuard;
+/** `useLeaveGuard` keyed by `name`, which survives reordered calls and hot edits. */
 export declare function useLeaveGuard(name: string, options: { enabled: boolean }): LeaveGuard;
 
 /** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */

@@ -260,7 +260,23 @@ function own(name, initial, kind, code, create, definition) {
 
 const guard = (what, fn) => (...args) => { outsideRender(what); return fn(...args); };
 
-export function useRequest(name, action, ...params) {
+export function nextHookOrder(bucket, message = 'UI_SCOPE: hook outside render') {
+  if (!render.active || render.scope === null) throw Error(message);
+  const counts = render.candidate[bucket] ??= new Map();
+  const order = counts.get(render.scope) ?? 0;
+  counts.set(render.scope, order + 1);
+  return `#${order}`;
+}
+
+/** `useRequest(action, params?)` keys by call order; `useRequest(name, action, params?)` by name. */
+export function useRequest(...args) {
+  let name, action, params;
+  if (typeof args[0] === 'string') {
+    [name, action, ...params] = args;
+  } else {
+    name = nextHookOrder('requestOrder', 'UI_SCOPE: useRequest outside render');
+    [action, ...params] = args;
+  }
   if (params.length > 1) throw Error('UI_REQUEST: expected at most one JSON payload');
   const target = pageAction(action, 'UI_REQUEST', 'call');
   const payload = params[0] === undefined ? undefined : immutable(params[0]);
@@ -278,14 +294,9 @@ export function useRequest(name, action, ...params) {
 /** `useAction(action)` keys by call order in the component; `useAction(name, action)` by name. */
 export function useAction(...args) {
   if (args.length < 1 || args.length > 2) throw Error('UI_ACTION: useAction takes (action) or (name, action)');
-  if (!render.active || render.scope === null) throw Error('UI_SCOPE: useAction outside render');
-  let name = args[0];
-  if (args.length === 1) {
-    const counts = render.candidate.actionOrder ??= new Map();
-    const order = counts.get(render.scope) ?? 0;
-    counts.set(render.scope, order + 1);
-    name = `#${order}`;
-  }
+  const name = args.length === 1
+    ? nextHookOrder('actionOrder', 'UI_SCOPE: useAction outside render')
+    : args[0];
   const target = pageAction(args[args.length - 1], 'UI_ACTION', 'call');
   const resource = own(name, { pending: false, error: null }, 'action', 'UI_ACTION', actionResource, { action: target?.action });
   return Object.freeze({
@@ -295,7 +306,15 @@ export function useAction(...args) {
   });
 }
 
-export function useStream(name, action, options = {}) {
+/** `useStream(action, options?)` keys by call order; `useStream(name, action, options?)` by name. */
+export function useStream(...args) {
+  let name, action, options;
+  if (typeof args[0] === 'string') {
+    [name, action, options = {}] = args;
+  } else {
+    name = nextHookOrder('streamOrder', 'UI_SCOPE: useStream outside render');
+    [action, options = {}] = args;
+  }
   if (!options || typeof options !== 'object' || (options.onData !== undefined && typeof options.onData !== 'function'))
     throw Error('UI_STREAM: onData must be a function');
   const target = pageAction(action, 'UI_STREAM', 'stream');
@@ -310,7 +329,15 @@ export function useStream(name, action, options = {}) {
   });
 }
 
-export function useChannel(name, action, options) {
+/** `useChannel(action, options)` keys by call order; `useChannel(name, action, options)` by name. */
+export function useChannel(...args) {
+  let name, action, options;
+  if (typeof args[0] === 'string') {
+    [name, action, options] = args;
+  } else {
+    name = nextHookOrder('channelOrder', 'UI_SCOPE: useChannel outside render');
+    [action, options] = args;
+  }
   if (!options || typeof options !== 'object' || !('params' in options) || (options.onData !== undefined && typeof options.onData !== 'function'))
     throw Error('UI_CHANNEL: expected { params, onData? }');
   const target = pageAction(action, 'UI_CHANNEL', 'call');
@@ -328,7 +355,15 @@ export function useChannel(name, action, options) {
   });
 }
 
-export function useLeaveGuard(name, options) {
+/** `useLeaveGuard(options)` keys by call order; `useLeaveGuard(name, options)` by name. */
+export function useLeaveGuard(...args) {
+  let name, options;
+  if (typeof args[0] === 'string') {
+    [name, options] = args;
+  } else {
+    name = nextHookOrder('leaveOrder', 'UI_SCOPE: useLeaveGuard outside render');
+    [options] = args;
+  }
   if (typeof options?.enabled !== 'boolean') throw Error('UI_LEAVE: expected { enabled: boolean }');
   const resource = own(name, { pending: null, requests: 0, error: null }, 'leave', 'UI_LEAVE', leaveGuards.resource, { enabled: options.enabled });
   return Object.freeze({
