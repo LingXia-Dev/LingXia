@@ -125,7 +125,7 @@ test('hooks, JSX and commits outside their phase fail by code', () => {
   assert.throws(() => useLeaveGuard('draft', { enabled: true }), /^Error: UI_SCOPE:/);
   assert.throws(() => h('text', {}, 'x'), /^Error: UI_SCOPE: JSX outside render/);
   assert.throws(() => commit(), /^Error: UI_COMMIT: no candidate/);
-  assert.throws(() => describe(() => { useLeaveGuard('draft', {}); return h('text', {}, 'x'); }, {}), /UI_LEAVE: expected \{ enabled: boolean \}/);
+  assert.throws(() => describe(() => { useLeaveGuard('draft', {}); return h('text', {}, 'x'); }, {}), /UI_LEAVE: expected boolean or \{ enabled: boolean \}/);
 });
 
 test('sync tells the host a back handler is mounted, and clears it with the last one', async () => {

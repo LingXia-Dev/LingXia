@@ -174,7 +174,7 @@ export function render() {
   const heading = useLocal('heading', -1);
   return (
     <page className="p-4 gap-3">
-      <view drag="x" dragSnapPoints={[0, 120, 240]} bind={at} aria-label="Card"
+      <view drag="x" dragSnapPoints={[0, 120, 240]} snapBind={at} aria-label="Card"
         onDragStart={() => heading.set(-1)} onDragEnd={({ index }) => heading.set(index)}
         className="w-20 h-16 rounded-lg bg-accent transition-transform duration-300 ease-spring" />
       <text className="text-sm text-muted">{`at ${at.value}, heading for ${heading.value}`}</text>
@@ -184,7 +184,7 @@ export function render() {
 }
 ```
 
-- `bind` takes a `useLocal` number: the index of the point the element rests on. It changes when the
+- `snapBind` takes a `useLocal` number: the index of the point the element rests on. It changes when the
   element lands, not while it moves; setting it springs the element there. While a finger holds the
   element, a value set from code waits for the release, and the finger's point wins.
 - `onDragStart()` runs once the finger has moved past slop on the element's axis (a press inside it is
