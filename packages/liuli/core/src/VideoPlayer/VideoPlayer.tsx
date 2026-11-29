@@ -1,5 +1,5 @@
 import { cx, type Video, type VideoError, type VideoSourceProps } from '@lingxia/view';
-import { VideoControls, type VideoControlsLabels } from '../VideoControls/VideoControls';
+import { VideoControls, type VideoControlsLabels, type VideoSeekMode } from '../VideoControls/VideoControls';
 import { videoPlayerRecipe as r } from './VideoPlayer.recipe';
 import { dataOf } from '../internal/data';
 
@@ -25,6 +25,12 @@ interface VideoPlayerOwnProps {
   isLooping?: boolean;
   /** Runs when the video fails; the controls already show the error and Retry. */
   onError?: (error: VideoError) => void;
+  /** Controls scrubbing: `'any'`, `'played-only'`, or `'none'`. @default 'any' */
+  seekMode?: VideoSeekMode;
+  /** Optional upper bound in seconds for scrubbing. */
+  maxSeekTime?: number;
+  /** Optional maximum playback rate offered in the speed menu. */
+  maxRate?: number;
   /** Classes for the frame, such as its aspect ratio or width. */
   className?: string;
   /** On the video; the controls take `<id>-controls`. */
@@ -36,7 +42,7 @@ interface VideoPlayerOwnProps {
  * dialog over the page. The page keeps the player, so Logic can drive it too.
  */
 export function VideoPlayer({
-  player, label, labels, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, onError, className,
+  player, label, labels, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, onError, seekMode, maxSeekTime, maxRate, className,
   'data-testid': testId, ...source
 }: VideoPlayerProps) {
   const video = (
@@ -52,7 +58,7 @@ export function VideoPlayer({
       className={r.video.base}
     />
   );
-  const controls = <VideoControls player={player} labels={labels} variant={variant} poster={poster} data-testid={testId && `${testId}-controls`} />;
+  const controls = <VideoControls player={player} labels={labels} variant={variant} poster={poster} seekMode={seekMode} maxSeekTime={maxSeekTime} maxRate={maxRate} data-testid={testId && `${testId}-controls`} />;
   return variant === 'overlay'
     ? <view className={cx(r.root.variant.overlay, className)}>{video}{controls}</view>
     : <view className={r.root.variant.bar}><view className={cx(r.frame.base, className)}>{video}</view>{controls}</view>;

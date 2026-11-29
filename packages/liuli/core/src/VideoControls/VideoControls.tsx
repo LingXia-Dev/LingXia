@@ -6,6 +6,7 @@ import { useLargeText } from '../internal/largeText';
 import { videoControlsRecipe as r } from './VideoControls.recipe';
 
 export type VideoControlsVariant = 'overlay' | 'bar';
+export type VideoSeekMode = 'any' | 'played-only' | 'none';
 
 /** The words the controls show and speak, in the page's language. */
 export interface VideoControlsLabels {
@@ -26,6 +27,12 @@ export interface VideoControlsProps {
   variant?: VideoControlsVariant;
   /** The picture full screen shows until the player has a frame; pass the `<video>`'s poster. */
   poster?: string;
+  /** Controls scrubbing: `'any'` allows free seeking, `'played-only'` clamps to already-played time, `'none'` disables the scrubber. @default 'any' */
+  seekMode?: VideoSeekMode;
+  /** Optional upper bound in seconds for scrubbing (combined with `seekMode`). */
+  maxSeekTime?: number;
+  /** Optional maximum playback rate offered in the speed menu (e.g. `1.5`). */
+  maxRate?: number;
   className?: string;
   /** Prefixes each control's test id: `<id>-play`, `<id>-scrub`, `<id>-fullscreen`. */
   'data-testid'?: string;
@@ -88,12 +95,12 @@ function clock(seconds: number) {
  * and quality, full screen, and a recoverable error's Retry. Full screen is a dialog over the page
  * that shows the same player again with these controls.
  */
-export function VideoControls({ player, labels: given, variant = 'overlay', poster, className, 'data-testid': testId, ...attributes }: VideoControlsProps) {
+export function VideoControls({ player, labels: given, variant = 'overlay', poster, seekMode = 'any', maxSeekTime, maxRate, className, 'data-testid': testId, ...attributes }: VideoControlsProps) {
   const labels = videoLabels(given);
   // The dialog follows the inline controls, so entering full screen keeps their state.
   return (
     <Fragment>
-      <Controls player={player} labels={labels} variant={variant} className={className} testId={testId} data={dataOf(attributes)} />
+      <Controls player={player} labels={labels} variant={variant} seekMode={seekMode} maxSeekTime={maxSeekTime} maxRate={maxRate} className={className} testId={testId} data={dataOf(attributes)} />
       {player.fullscreen && (
         <dialog
           open
@@ -105,7 +112,7 @@ export function VideoControls({ player, labels: given, variant = 'overlay', post
         >
           <view className={r.fullscreen.stage}>
             <video player={player} poster={poster} className={r.fullscreen.video} />
-            <Controls player={player} labels={labels} variant="overlay" isFull testId={testId && `${testId}-full`} />
+            <Controls player={player} labels={labels} variant="overlay" seekMode={seekMode} maxSeekTime={maxSeekTime} maxRate={maxRate} isFull testId={testId && `${testId}-full`} />
           </view>
         </dialog>
       )}
@@ -117,6 +124,9 @@ interface ControlsProps {
   player: Video;
   labels: VideoControlsLabels;
   variant: VideoControlsVariant;
+  seekMode: VideoSeekMode;
+  maxSeekTime?: number;
+  maxRate?: number;
   isFull?: boolean;
   className?: string;
   testId?: string;
@@ -127,9 +137,10 @@ interface ControlsProps {
 const glyphSides = { inline: 20, full: 22 };
 const buttonSides = { inline: 44, full: 48 };
 
-function Controls({ player, labels: say, variant, isFull = false, className, testId, data }: ControlsProps) {
+function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate, isFull = false, className, testId, data }: ControlsProps) {
   const id = (part: string) => testId && `${testId}-${part}`;
   const held = useLocal<{ value: number } | null>('held', null);
+  const played = useLocal('played', 0);
   // A finger on the scrubber, from the slider itself; a host without the signal leaves it false.
   const down = useLocal('down', false);
   // The last play asked, and the error showing then; the ring shows until the player answers.
@@ -163,11 +174,20 @@ function Controls({ player, labels: say, variant, isFull = false, className, tes
     if (overlay) shown.set({ since: player.currentTime, hidden: false });
     return fn(...args);
   };
+  const playedCeiling = Math.max(played.value, now);
+  const seekCeiling = seekMode === 'none'
+    ? now
+    : seekMode === 'played-only'
+      ? Math.min(maxSeekTime ?? Infinity, playedCeiling)
+      : (maxSeekTime ?? Infinity);
   // The stretch counts from where the seek lands, or the jump itself would hide the bar.
   const scrub = (value: number) => {
-    if (overlay) shown.set({ since: value, hidden: false });
-    held.set({ value });
-    player.seek(value).catch(() => held.set(null));
+    if (seekMode === 'none') return;
+    if (now > played.value) played.set(now);
+    const clamped = Math.max(0, Math.min(value, seekCeiling));
+    if (overlay) shown.set({ since: clamped, hidden: false });
+    held.set({ value: clamped });
+    player.seek(clamped).catch(() => held.set(null));
   };
   const toggle = wake(() => {
     // A second tap while the play is unanswered takes it back.
@@ -195,10 +215,12 @@ function Controls({ player, labels: say, variant, isFull = false, className, tes
       <text className={cx(r.chip.text, isFull ? r.chip.textFull : r.chip.textInline, chosen ? chipTone.textOn : chipTone.textOff)}>{label}</text>
     </button>
   );
+  const allowedRates = maxRate !== undefined ? RATES.filter(rate => rate <= maxRate) : RATES;
+  const rates = allowedRates.length > 0 ? allowedRates : [RATES[0]];
   const groups = (
     <>
       <view role="group" aria-label={say.rate} className={r.menu.group}>
-        {RATES.map(rate => chip(`rate-${rate}`, `${rate}×`, player.playbackRate === rate, () => player.setPlaybackRate(rate)))}
+        {rates.map(rate => chip(`rate-${rate}`, `${rate}×`, player.playbackRate === rate, () => player.setPlaybackRate(rate)))}
       </view>
       {qualities.length > 0 && (
         <view role="group" aria-label={say.quality} className={r.menu.group}>
@@ -210,7 +232,7 @@ function Controls({ player, labels: say, variant, isFull = false, className, tes
   const valueText = `${clock(at)} / ${known ? clock(duration) : '--:--'}`;
   const seek = {
     'data-testid': id('scrub'), 'aria-label': say.seek, 'aria-valuetext': valueText,
-    min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known, onChange: scrub,
+    min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known || seekMode === 'none', onChange: scrub,
     // A new press starts from where the player is, not from an earlier drag's value.
     onPressChange: wake((pressed: boolean) => { if (pressed) held.set(null); down.set(pressed); }),
     secondaryValue: known ? Math.min(duration, now + (player.buffered ?? 0)) : 0,
