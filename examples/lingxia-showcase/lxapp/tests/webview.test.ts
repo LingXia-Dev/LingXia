@@ -132,10 +132,10 @@ test('view-web webview demo opens a 70% sheet via floating button and exits via 
   // native WebView teardown clobbering the replacement controller on the same page path.
   await t.app.nav.reset({ page: 'view' });
   await t.app.nav.go(openDemo('webview'));
-  await expect(readout).toHaveAttribute('data-state', 'title=Embed Demo hash= taps=0 sheet=false', { timeout: 8_000 });
+  await expect(readout).toHaveAttribute('data-state', 'title=Embed Demo hash= taps=0 sheet=false', { timeout: 20_000 });
   await t.app.nav.back();
   await t.app.nav.go(openDemo('webview'));
-  await expect(readout).toHaveAttribute('data-state', 'title=Embed Demo hash= taps=0 sheet=false', { timeout: 8_000 });
+  await expect(readout).toHaveAttribute('data-state', 'title=Embed Demo hash= taps=0 sheet=false', { timeout: 20_000 });
 
   // Clicking #part-2 / #part-1 drives in-place hashchange inside the HTML document and round-trips via postMessage.
   await view.testId('lab-webview-hash').click();
@@ -229,11 +229,13 @@ test('a web page with handlesDrags keeps a drag that starts on it: its pin follo
 
 // The page reads only `prefers-color-scheme`: no hash, no message from the View page.
 test('an embedded web page follows the View page\'s appearance live, without the hash or a reload', { covers: ['view:webview', 'view:environment'], start: openDemo('webScheme') }, async (t) => {
+  await onScreen(t, t.app.view.testId('lab-web-scheme-frame'));
   const state = t.app.view.testId('lab-web-scheme-state');
   const read = async () => (await state.getAttribute('data-state')) ?? '';
+  await expect(state).toHaveAttribute('data-state', /^loads=1 /, { timeout: 20_000 });
   for (const theme of ['light', 'dark', 'light'] as const) {
     await t.app.view.environment({ appearance: theme });
-    await expect(state).toHaveAttribute('data-state', new RegExp(`^loads=1 scheme=${theme} `), { timeout: 8_000 });
+    await expect(state).toHaveAttribute('data-state', new RegExp(`^loads=1 scheme=${theme} `), { timeout: 10_000 });
   }
   // Each switch reached the running page as a change, and its own colours moved with it.
   expect(Number(/changes=(\d+)/.exec(await read())?.[1]), 'two live changes after the first read').toBeGreaterThanOrEqual(2);

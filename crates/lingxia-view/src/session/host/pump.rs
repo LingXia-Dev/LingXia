@@ -20,8 +20,9 @@ pub(super) struct Prepared<F> {
     offsets: HashMap<String, f32>,
     timing: FrameTiming,
     prepared_at: Instant,
-    /// Its View run read a host-context key.
+    /// Its View run read `(host_context, capsule)`.
     reads_host_context: bool,
+    reads_capsule: bool,
     pacing: Pacing,
     flight: u64,
 }
@@ -226,20 +227,21 @@ impl<A: PlatformAdapter> Inner<A> {
                     .environment
                     .as_ref()
                     .is_some_and(|held| main.host_environment.same(held, &environment));
+            let without_view = main
+                .environment
+                .as_ref()
+                .is_some_and(|held| main.host_environment.without_view(held, &environment));
             if same {
                 if !exact_same {
                     // Host context only this page's View ignores: keep it for the next run, rebuild nothing.
                     main.environment = Some(environment.clone());
                 }
             } else {
-                let repaints_only = main
-                    .environment
-                    .as_ref()
-                    .is_some_and(|held| main.host_environment.repaints_only(held, &environment));
                 main.environment = Some(environment.clone());
                 // A frame already being built is judged at its vsync by what its View read. An
-                // appearance its View never read repaints the committed records instead.
-                main.dirty |= !repaints_only;
+                // appearance or viewport change its View never read repaints or relays out
+                // the committed records instead.
+                main.dirty |= !without_view;
                 // A kept hidden frame no longer matches; catch up so a return can show at once.
                 // A parked page left: it renders nothing until the next connection.
                 if !main.visible
@@ -365,11 +367,15 @@ impl<A: PlatformAdapter> Inner<A> {
                 };
                 let prepared = inner.prepare(session, request, now);
                 let reads = session.reads_host_context();
+                let reads_capsule = session.reads_capsule();
                 {
                     let mut main = inner.main();
                     main.host_environment.set_reads_host_context(reads);
                     main.host_environment
                         .set_reads_appearance(session.reads_appearance());
+                    main.host_environment
+                        .set_reads_viewport(session.reads_viewport());
+                    main.host_environment.set_reads_capsule(reads_capsule);
                 }
                 // Only a View step can ask for a measurement, and every one rebuilds.
                 if rebuild
@@ -401,7 +407,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         micros(started.elapsed()),
                     )
                 });
-                Ok((input, rebuild, prepared, reads))
+                Ok((input, rebuild, prepared, (reads, reads_capsule)))
             },
             move |inner, result| {
                 let _landed = Landed(inner.clone());
@@ -433,12 +439,12 @@ impl<A: PlatformAdapter> Inner<A> {
                     let missed = main.prepared.is_some() && flight.input < main.input_seq;
                     (current, missed)
                 };
-                let (input, rebuild, prepared, reads_host_context) = match result {
+                let (input, rebuild, prepared, (reads_host_context, reads_capsule)) = match result {
                     Some(Ok((input, rebuild, prepared, reads))) => {
                         (Some(input), rebuild, Some(prepared), reads)
                     }
-                    Some(Err(error)) => (None, false, Some(Err(error)), true),
-                    None => (None, false, None, true),
+                    Some(Err(error)) => (None, false, Some(Err(error)), (true, true)),
+                    None => (None, false, None, (true, true)),
                 };
                 // A frame that failed rendering the input reports that failure itself.
                 let rendered =
@@ -462,15 +468,22 @@ impl<A: PlatformAdapter> Inner<A> {
                             inner.adapter.warn(overrun);
                         }
                         inner.main().retarget = false;
-                        if !current || missed {
-                            // Built on a frame that will not present, or both it and the frame
-                            // under it miss newer input: a fresh frame replaces them.
+                        let stale_surface = !inner.lifecycle.is_current_surface(surface);
+                        if !current || missed || stale_surface {
+                            // Built on a frame that will not present, for a surface ticket
+                            // already invalidated by resize, or missing newer input: a fresh
+                            // frame replaces it immediately without waiting for vsync.
                             let mut main = inner.main();
                             main.release_input(pacing.input);
                             if missed && current {
                                 main.drop_prepared();
                             }
-                            main.dirty = true;
+                            let keep_native = !rebuild
+                                && !missed
+                                && main.environment.as_ref().is_some_and(|now| {
+                                    main.host_environment.without_view(&environment, now)
+                                });
+                            main.dirty |= !keep_native;
                             drop(main);
                             return inner.schedule_more();
                         }
@@ -488,6 +501,7 @@ impl<A: PlatformAdapter> Inner<A> {
                             timing,
                             prepared_at: Instant::now(),
                             reads_host_context,
+                            reads_capsule,
                             pacing,
                             flight: flight.id,
                         };
@@ -965,6 +979,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     &prepared.environment,
                     now,
                     prepared.reads_host_context,
+                    prepared.reads_capsule,
                 )
             });
         if !current {
@@ -973,13 +988,14 @@ impl<A: PlatformAdapter> Inner<A> {
             main.release_input(prepared.input());
             main.drop_prepared();
             main.drop_ahead();
-            // Built for another appearance only: the next frame repaints, the View need not run.
-            let repaints_only = self.lifecycle.is_current_surface(prepared.surface)
+            // Built for another appearance or viewport only: the next frame repaints or relays
+            // out natively without running the View.
+            let without_view = self.lifecycle.is_current_surface(prepared.surface)
                 && main.environment.as_ref().is_some_and(|now| {
                     main.host_environment
-                        .repaints_only(&prepared.environment, now)
+                        .without_view(&prepared.environment, now)
                 });
-            main.dirty |= !repaints_only;
+            main.dirty |= !without_view;
             main.pending = true;
         }
         let mut retry = false;

@@ -142,7 +142,7 @@ pub(crate) fn sync_webviews(
     ui_sync(token, mounts);
 
     if !removed.is_empty() {
-        std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {
+        std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
             if let Some(page) = page_of(token) {
                 for doc_id in removed {
                     page.close_embedded_document(&doc_id);
@@ -188,7 +188,11 @@ async fn reconcile_one(
     }
 
     if was_opened && let Some(doc) = page.embedded_document(&doc_id) {
-        if let Err(err) = doc.set_source(&src) {
+        let src_owned = src.clone();
+        let outcome = rong_rt::RongExecutor::global()
+            .spawn_blocking(move || doc.set_source(&src_owned))
+            .await;
+        if let Ok(Err(err)) = outcome {
             let mounts = {
                 let mut reg = web_registry();
                 if let Some(entry) = reg
@@ -337,22 +341,27 @@ async fn reconcile_one(
             };
             match post_open {
                 None => {
-                    page.close_embedded_document(&doc_id);
+                    std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
+                        page.close_embedded_document(&doc_id);
+                    }));
                 }
                 Some((mounts, newer_src)) => {
                     ui_sync(token, &mounts);
-                    if let Some(newer_src) = newer_src
-                        && let Err(err) = doc.set_source(&newer_src)
-                    {
-                        deliver(token, web_id.clone(), WebViewInbound::Ready(false));
-                        deliver(
-                            token,
-                            web_id,
-                            WebViewInbound::Error {
-                                code: err.code.as_str().to_owned(),
-                                message: err.message,
-                            },
-                        );
+                    if let Some(newer_src) = newer_src {
+                        let outcome = rong_rt::RongExecutor::global()
+                            .spawn_blocking(move || doc.set_source(&newer_src))
+                            .await;
+                        if let Ok(Err(err)) = outcome {
+                            deliver(token, web_id.clone(), WebViewInbound::Ready(false));
+                            deliver(
+                                token,
+                                web_id,
+                                WebViewInbound::Error {
+                                    code: err.code.as_str().to_owned(),
+                                    message: err.message,
+                                },
+                            );
+                        }
                     }
                 }
             }
@@ -394,7 +403,7 @@ pub(crate) fn clear_webviews(token: Token, ui_clear: Option<fn(Token)>) {
         clear(token);
     }
     if let Some(page) = removed.and_then(|views| views.page.or_else(|| page_of(token))) {
-        std::mem::drop(rong_rt::RongExecutor::global().spawn(async move {
+        std::mem::drop(rong_rt::RongExecutor::global().spawn_blocking(move || {
             page.close_all_embedded_documents();
         }));
     }

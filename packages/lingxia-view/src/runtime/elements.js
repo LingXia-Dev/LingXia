@@ -5,7 +5,7 @@ import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, envOf, focusHandleSymbol, scopedSizeClass } from './hooks.js';
+import { cellOf, envOf, focusHandleSymbol, scopedSizeClass, noteViewportRead } from './hooks.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -227,7 +227,10 @@ export function resetStyleWarnings() { warnedClamp.clear(); }
 
 function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity) {
   if (typeof props.className === 'string') noteEnv(classEnvFields(props.className));
-  if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) noteEnv(VIEWPORT_FIELDS);
+  if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
+    noteViewportRead();
+    noteEnv(VIEWPORT_FIELDS);
+  }
   // A flat inline style of plain values caches with the classes, keyed by its content: a table's
   // per-column widths would otherwise lower every cell on every render.
   const inline = props.style === undefined ? '' : flatStyleKey(props.style);
@@ -1284,7 +1287,10 @@ function listState(props, identity, direction, contexts) {
   const old = page.committed?.lists.get(identity);
   const rowSource = props.row?.__lxRows, rowEnv = rowSource ? JSON.stringify(envOf(render.view) ?? null) : undefined;
   // Rows render later, against the whole environment.
-  if (rowSource) noteEnv('*');
+  if (rowSource) {
+    noteViewportRead();
+    noteEnv('*');
+  }
   const anchor = props.anchor === undefined ? null : JSON.stringify(props.anchor);
   // Row state is remapped by key only when there is some; a fresh list needs no positions.
   const positions = props.itemKeys && old?.states?.size ? keyPositions(props.itemKeys) : null;

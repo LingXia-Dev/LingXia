@@ -2,7 +2,7 @@
 // it in open order, wherever it sits in the tree. Native routes `topLayer` boxes to the root.
 import { h } from './nodes.js';
 import { render, page } from './state.js';
-import { envOf, cellOf } from './hooks.js';
+import { envOf, cellOf, noteViewportRead } from './hooks.js';
 import { noteEnv } from './memo.js';
 import { resolveClasses } from '../style/classes.js';
 import { limits } from '../generated/contract.js';
@@ -173,6 +173,7 @@ function dialog(props, children, identity, parent) {
   const close = () => onClose?.();
   collected().entries.push({ identity, kind: 'dialog', sequence: opened.get(identity), close: closedby === 'none' ? null : close });
   // Placement and docking read the bars, insets and viewport.
+  noteViewportRead();
   noteEnv('*');
   const env = envOf(render.view);
   const backdrop = backdropOf(resolveClasses(props.className, env));
@@ -216,6 +217,7 @@ function popover(tag, props, children, identity, parent) {
   if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
   const anchor = anchorId ?? anchors.get(id);
   top.entries.push({ identity, kind, sequence: opened.get(identity), close: kind === 'manual' ? null : () => { if (onCloseRequest?.() !== false) toggle(id, false); } });
+  noteViewportRead();
   noteEnv('*');
   const env = envOf(render.view);
   const docking = anchor ? { layer: {}, panel: {} } : dock(rest, env, rtlOf(parent, env));

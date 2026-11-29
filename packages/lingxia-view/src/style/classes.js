@@ -25,6 +25,9 @@ export const classesReadTheme = () => themed;
 // A class with a `regular:` condition depends on the host/scoped sizeClass.
 let sized = false;
 export const classesReadSizeClass = () => sized;
+// A class with `minWidth`/`maxWidth` (`sm:`, `md:`, …) or `vw`/`vh` depends on the viewport.
+let viewportSized = false;
+export const classesReadViewport = () => viewportSized;
 
 const NO_FIELDS = Object.freeze([]);
 export const VIEWPORT_FIELDS = Object.freeze(['viewport', 'insets', 'keyboard']);
@@ -68,6 +71,7 @@ export function configureClasses(compiled) {
   fieldsByClass.clear();
   themed = compiled.some(rule => rule.when?.appearance !== undefined);
   sized = compiled.some(rule => rule.when?.sizeClass !== undefined);
+  viewportSized = compiled.some(rule => rule.when?.minWidth !== undefined || rule.when?.maxWidth !== undefined || usesViewportUnits(rule.style));
   compiled.forEach((rule, order) => {
     if (!byName.has(rule.name)) byName.set(rule.name, []);
     byName.get(rule.name).push({ ...copy(rule), order });

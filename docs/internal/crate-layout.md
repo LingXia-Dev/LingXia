@@ -100,7 +100,7 @@ Names omit the `lingxia-` prefix.
 - `service`: service APIs shared by JS bindings, shell and facade.
 - `media`: media playback and streaming contracts.
 - `browser`: the browser runtime capability.
-- `terminal`, `terminal-config`: terminal backend, and its configuration.
+- `terminal`, `terminal-config`: terminal engine + shared `wgpu` GPU renderer core, and its configuration.
 
 **Products and dev features**
 

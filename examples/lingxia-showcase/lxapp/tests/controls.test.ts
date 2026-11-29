@@ -27,6 +27,7 @@ test('kit progress reads as a progressbar with its value, and without one while 
   // Indeterminate: the role without a value.
   await expect(view.getByRole('progressbar', { name: 'Syncing' })).not.toHaveValue(/./);
   await expect(view.getByRole('progressbar', { name: 'Connecting' })).not.toHaveValue(/./);
+  await reveal(t, view.testId('lab-progress-more'));
   await view.testId('lab-progress-more').click();
   await expect(upload).toHaveValue('60');
   const width = async (id: string) => (await view.testId(id).boundingBox()).width;
@@ -43,8 +44,11 @@ test('a slider styled by parts reads its valuetext and grows its line and thumb 
   const at: [number, number] = [box.x + box.width / 2, box.y + box.height / 2];
   const rest = await lineRows(t, scrub);
   const finger = await view.touch(at, { press: true });
-  await new Promise<void>(resolve => setTimeout(resolve, 400));
-  const held = await lineRows(t, scrub);
+  let held = rest;
+  for (let i = 0; i < 6 && held <= rest; i++) {
+    await new Promise<void>(resolve => setTimeout(resolve, 200));
+    held = await lineRows(t, scrub);
+  }
   await finger.moveTo([at[0] + box.width / 6, at[1]], { durationMs: 300 });
   await new Promise<void>(resolve => setTimeout(resolve, 400));
   const dragged = await lineRows(t, scrub);

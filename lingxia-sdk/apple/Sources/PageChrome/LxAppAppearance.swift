@@ -45,11 +45,12 @@ enum LxAppAppearanceRegistry {
         // Read once so the effectiveAppearance observer is installed before the
         // assignment that will fire it.
         _ = hostIsDark()
-        guard let dark else {
+        if let dark {
+            NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        } else {
             NSApp.appearance = nil
-            return
         }
-        NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        onHostAppearanceChanged()
         #else
         applyHostPinToWindows()
         #endif

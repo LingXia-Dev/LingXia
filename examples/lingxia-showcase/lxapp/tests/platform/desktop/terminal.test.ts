@@ -153,6 +153,21 @@ test('applies a chosen color scheme to native chrome at once', {
   covers: ['lx.surface.open'],
 }, async (t) => {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
+  const desktop = t.automation.desktop;
+  const host = (await desktop.windows().catch(() => []))
+    .filter((w) => w.visible && w.bounds.w >= 320 && (/lingxia/i.test(w.title) || /lingxiademo/i.test(w.process)))
+    .sort((a, b) => b.bounds.w * b.bounds.h - a.bounds.w * a.bounds.h)[0];
+  const originalBounds = host ? { ...host.bounds } : undefined;
+  if (host && host.bounds.w < Math.round(1_320 * host.scale)) {
+    const displays = await desktop.displays().catch(() => []);
+    const workArea = displays.find((d) => d.id === host.display_id)?.work_area;
+    const width = Math.min(Math.round(1_360 * host.scale), workArea?.w ?? Math.round(1_360 * host.scale));
+    const height = Math.min(Math.max(host.bounds.h, Math.round(768 * host.scale)), workArea?.h ?? Math.max(host.bounds.h, Math.round(768 * host.scale)));
+    if (workArea) {
+      await desktop.window.moveTo({ window: host.id, to: [workArea.x, workArea.y] }).catch(() => undefined);
+    }
+    await desktop.window.resize({ window: host.id, width, height }).catch(() => undefined);
+  }
   const token = `automation-terminal-theme-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   // One surface per open. Opening both at once reports only that it timed
   // out, which says nothing about which surface never settled — and a native
@@ -185,16 +200,19 @@ test('applies a chosen color scheme to native chrome at once', {
     expect(runtime.fileSystem).toBe('undefined');
 
     // The page lists only the schemes for the product's light or dark; light ships one built-in,
-    // so pin dark when the current slot cannot offer a second card.
-    const installed = await settingsApp.logic.eval(async ({ lx }) => (await lx.host.terminal.colorSchemes.list())
-      .map((entry) => ({
-        name: entry.name,
-        background: entry.scheme.background.toLowerCase(),
-        cursor: (entry.scheme.cursorColor ?? entry.scheme.foreground).toLowerCase(),
-      })));
+    // so pin dark when the current slot cannot offer a second card. Packaged dark schemes live
+    // in the settings app's page state and are imported into the host on first selection.
+    const settingsPage = await settingsApp.page({ name: 'settings' });
+    const available = ((await settingsPage.data()) as {
+      schemes: { name: string; scheme: { background: string; foreground: string; cursorColor?: string } }[];
+    }).schemes.map((entry) => ({
+      name: entry.name,
+      background: entry.scheme.background.toLowerCase(),
+      cursor: (entry.scheme.cursorColor ?? entry.scheme.foreground).toLowerCase(),
+    }));
     const shown = async () => {
       const cards = [];
-      for (const entry of installed) {
+      for (const entry of available) {
         if (await settingsApp.view.testId(`scheme-${entry.name}`).count() > 0) cards.push(entry);
       }
       return cards;
@@ -244,5 +262,9 @@ test('applies a chosen color scheme to native chrome at once', {
       }, initial.config as unknown as JsonValue);
     }
     await closeHandles(app, '__terminalThemeAutomationHandles');
+    if (host && originalBounds) {
+      await desktop.window.moveTo({ window: host.id, to: [originalBounds.x, originalBounds.y] }).catch(() => undefined);
+      await desktop.window.resize({ window: host.id, width: originalBounds.w, height: originalBounds.h }).catch(() => undefined);
+    }
   }
 });

@@ -6,10 +6,14 @@
 
 ## 1. Mental Model
 
-LingXia's terminal is split cleanly into a headless Rust engine (`lingxia-terminal`), a
-non-bricking configuration layer (`lingxia-terminal-config`), and platform-native GPU renderers
-(Metal on macOS, wgpu/Direct3D on Windows). The engine owns PTY I/O, VT emulation, Kitty graphics,
-and damage tracking; renderers poll flat binary frames over a locked 20-byte cell ABI.
+LingXia's terminal is split cleanly into a unified Rust engine + shared GPU renderer core
+(`lingxia-terminal`), a non-bricking configuration layer (`lingxia-terminal-config`), and thin
+platform hosts (Windows DirectComposition + DirectWrite, macOS `CAMetalLayer` + CoreText).
+`lingxia-terminal` owns PTY I/O, VT emulation, Kitty graphics, damage tracking, and the shared
+`gpu` module (`sprites`, `atlas`, `scene`, `host`, and the `wgpu` + WGSL instanced quad
+`pipeline`). Both Windows (`GpuSurface::from_composition_visual`) and macOS
+(`GpuSurface::from_metal_layer` via `lingxia_terminal::gpu::host`) render through this single
+shared GPU layer.
 
 ```mermaid
 flowchart LR

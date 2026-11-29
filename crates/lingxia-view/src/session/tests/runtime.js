@@ -1118,6 +1118,8 @@
   var classesReadTheme = () => themed;
   var sized = false;
   var classesReadSizeClass = () => sized;
+  var viewportSized = false;
+  var classesReadViewport = () => viewportSized;
   var NO_FIELDS = Object.freeze([]);
   var VIEWPORT_FIELDS = Object.freeze(["viewport", "insets", "keyboard"]);
   var viewportUnit = /\d(?:vw|vh)\b/;
@@ -1155,6 +1157,7 @@
     fieldsByClass.clear();
     themed = compiled.some((rule) => rule.when?.appearance !== void 0);
     sized = compiled.some((rule) => rule.when?.sizeClass !== void 0);
+    viewportSized = compiled.some((rule) => rule.when?.minWidth !== void 0 || rule.when?.maxWidth !== void 0 || usesViewportUnits(rule.style));
     compiled.forEach((rule, order) => {
       if (!byName.has(rule.name)) byName.set(rule.name, []);
       byName.get(rule.name).push({ ...copy(rule), order });
@@ -2662,6 +2665,7 @@
     if (opening && bound && typeof bound.cell.value === "number") resting.set(identity2, { ...bound, index: bound.cell.value });
     const close = () => onClose?.();
     collected().entries.push({ identity: identity2, kind: "dialog", sequence: opened.get(identity2), close: closedby === "none" ? null : close });
+    noteViewportRead();
     noteEnv("*");
     const env = envOf(render.view);
     const backdrop2 = backdropOf(resolveClasses(props.className, env));
@@ -2720,6 +2724,7 @@
     top.entries.push({ identity: identity2, kind, sequence: opened.get(identity2), close: kind === "manual" ? null : () => {
       if (onCloseRequest?.() !== false) toggle(id, false);
     } });
+    noteViewportRead();
     noteEnv("*");
     const env = envOf(render.view);
     const docking = anchor ? { layer: {}, panel: {} } : dock(rest, env, rtlOf(parent, env));
@@ -3775,7 +3780,23 @@
       get(target, key, receiver) {
         if (key !== "sizeClass" && hostContextKeys.has(key)) hostContextRead = true;
         if (appearanceKeys.has(key)) appearanceRead = true;
+        if (key === "viewport") viewportRead = true;
+        if (key === "capsule") capsuleRead = true;
         return Reflect.get(target, key, receiver);
+      },
+      has(target, key) {
+        if (key !== "sizeClass" && hostContextKeys.has(key)) hostContextRead = true;
+        if (appearanceKeys.has(key)) appearanceRead = true;
+        if (key === "viewport") viewportRead = true;
+        if (key === "capsule") capsuleRead = true;
+        return Reflect.has(target, key);
+      },
+      ownKeys(target) {
+        hostContextRead = true;
+        appearanceRead = true;
+        viewportRead = true;
+        capsuleRead = true;
+        return Reflect.ownKeys(target);
       }
     }) : base;
     return { env, base };
@@ -3945,6 +3966,11 @@
   var hostContextRead = false;
   var appearanceKeys = /* @__PURE__ */ new Set(["appearance", "highContrast"]);
   var appearanceRead = false;
+  var viewportRead = false;
+  var capsuleRead = false;
+  function noteViewportRead() {
+    viewportRead = true;
+  }
   var rawEnvs = /* @__PURE__ */ new WeakMap();
   var lastData;
   var lastRevision = null;
@@ -3997,7 +4023,23 @@
       get(target, key, receiver) {
         if (hostContextKeys.has(key)) hostContextRead = true;
         if (appearanceKeys.has(key)) appearanceRead = true;
+        if (key === "viewport") viewportRead = true;
+        if (key === "capsule") capsuleRead = true;
         return Reflect.get(target, key, receiver);
+      },
+      has(target, key) {
+        if (hostContextKeys.has(key)) hostContextRead = true;
+        if (appearanceKeys.has(key)) appearanceRead = true;
+        if (key === "viewport") viewportRead = true;
+        if (key === "capsule") capsuleRead = true;
+        return Reflect.has(target, key);
+      },
+      ownKeys(target) {
+        hostContextRead = true;
+        appearanceRead = true;
+        viewportRead = true;
+        capsuleRead = true;
+        return Reflect.ownKeys(target);
       }
     }) : frozen2;
     const view = Object.freeze({ data: data === void 0 ? lastData : shared(data, lastData), env: watched, actions: actions2, channels: channels2 });
@@ -4008,9 +4050,11 @@
   }
   var envOf = (view) => (view && rawEnvs.get(view)) ?? view?.env;
   var readsHostContext = () => hostContextRead;
-  var envReads = () => (hostContextRead || classesReadSizeClass() ? 1 : 0) | (appearanceRead || classesReadTheme() ? 2 : 0) | (clockStep() === 1e3 ? 4 : clockStep() ? 8 : 0);
+  var envReads = () => 32 | (hostContextRead || classesReadSizeClass() ? 1 : 0) | (appearanceRead || classesReadTheme() ? 2 : 0) | (clockStep() === 1e3 ? 4 : clockStep() ? 8 : 0) | (viewportRead || classesReadViewport() ? 16 : 0) | (capsuleRead ? 64 : 0);
   function resetEnvReads() {
     appearanceRead = false;
+    viewportRead = false;
+    capsuleRead = false;
   }
 
   // src/runtime/vector-path.js
@@ -5455,7 +5499,10 @@
   }
   function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2) {
     if (typeof props.className === "string") noteEnv(classEnvFields(props.className));
-    if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) noteEnv(VIEWPORT_FIELDS);
+    if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
+      noteViewportRead();
+      noteEnv(VIEWPORT_FIELDS);
+    }
     const inline = props.style === void 0 ? "" : flatStyleKey(props.style);
     if (inline === null || extra !== void 0 || every !== void 0 || props.className === void 0) return lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2);
     const environment = envKey(envOf(render.view));
@@ -6476,7 +6523,10 @@
   function listState(props, identity2, direction, contexts) {
     const old = page.committed?.lists.get(identity2);
     const rowSource = props.row?.__lxRows, rowEnv = rowSource ? JSON.stringify(envOf(render.view) ?? null) : void 0;
-    if (rowSource) noteEnv("*");
+    if (rowSource) {
+      noteViewportRead();
+      noteEnv("*");
+    }
     const anchor = props.anchor === void 0 ? null : JSON.stringify(props.anchor);
     const positions2 = props.itemKeys && old?.states?.size ? keyPositions(props.itemKeys) : null;
     const states2 = positions2 ? new Map([...old?.states ?? []].flatMap(([, state2]) => positions2.has(state2.key) ? [[positions2.get(state2.key), state2]] : [])) : new Map([...old?.states ?? []].filter(([i]) => i < props.count));

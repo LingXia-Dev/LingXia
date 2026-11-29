@@ -12,6 +12,10 @@ type Shared = Arc<(Mutex<Queue>, Condvar)>;
 /// Contexts per isolate; matches the page stack bound.
 const PAGES: usize = 16;
 
+/// View worker OS stack: Windows defaults to 1 MiB, which starves deep JSX component trees
+/// in QuickJS (especially in unoptimized builds).
+const STACK_BYTES: usize = 8 * 1024 * 1024;
+
 /// How long a navigation keeps hidden pages' work back when the incoming page never presents.
 pub(crate) const NAVIGATION_HOLD: Duration = Duration::from_millis(500);
 
@@ -120,6 +124,7 @@ impl ViewWorker {
         let shared = queue.clone();
         std::thread::Builder::new()
             .name(name.into())
+            .stack_size(STACK_BYTES)
             .spawn(move || {
                 let mut app = match ViewApp::new(PAGES) {
                     Ok(mut app) => {

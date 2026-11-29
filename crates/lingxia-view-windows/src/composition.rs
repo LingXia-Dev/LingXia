@@ -6,19 +6,28 @@ use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::Graphics::Direct2D::Common::D2D_RECT_F;
 use windows::Win32::Graphics::DirectComposition::{
-    DCompositionCreateDevice2, IDCompositionClip, IDCompositionDesktopDevice, IDCompositionTarget,
-    IDCompositionVisual, IDCompositionVisual2,
+    DCOMPOSITION_BITMAP_INTERPOLATION_MODE_INHERIT, DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR,
+    DCompositionCreateDevice2, IDCompositionClip, IDCompositionDesktopDevice,
+    IDCompositionScaleTransform, IDCompositionTarget, IDCompositionTransform, IDCompositionVisual,
+    IDCompositionVisual2,
 };
 use windows::core::Interface;
+
+struct ScaleState {
+    window: (u32, u32),
+    presented: Option<(u32, u32)>,
+    scaled: bool,
+}
 
 pub(crate) struct Tree {
     device: IDCompositionDesktopDevice,
     _target: IDCompositionTarget,
-    _root: IDCompositionVisual2,
+    root: IDCompositionVisual2,
     frames: IDCompositionVisual2,
-    /// Held across each change and commit: the render thread commits a new swapchain while the
-    /// page's thread clips the frames.
-    busy: Mutex<()>,
+    scale: IDCompositionScaleTransform,
+    /// Held across each change and commit: the render thread commits a new swapchain or
+    /// presented size while the page's thread resizes or clips the visual.
+    busy: Mutex<ScaleState>,
 }
 
 // SAFETY: DirectComposition objects are not bound to a thread; `busy` serializes their use.
@@ -57,8 +66,32 @@ pub(crate) fn forget(page: isize) {
     trees().remove(&page);
 }
 
+pub(crate) fn commit(page: isize) {
+    let Some(tree) = existing(page) else {
+        return;
+    };
+    let _busy = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
+    tree.commit_now();
+}
+
+/// Fits the currently presented swapchain buffer across `width`×`height` immediately during a
+/// live resize until the render thread presents a buffer drawn at the new geometry.
+pub(crate) fn set_window_size(page: isize, width: u32, height: u32) {
+    let Some(tree) = existing(page) else {
+        return;
+    };
+    let mut state = tree.busy.lock().unwrap_or_else(|p| p.into_inner());
+    if state.window == (width, height) {
+        return;
+    }
+    state.window = (width, height);
+    if tree.sync_transform(&mut state) {
+        tree.commit_now();
+    }
+}
+
 /// Frames stop above `top` (window pixels), where a child window's panel shows; `None` shows
-/// them whole.
+/// them whole. Applied on `root` so window-pixel clipping stays exact while `frames` scales.
 pub(crate) fn clip_above(page: isize, top: Option<f32>) {
     let Some(tree) = existing(page) else {
         return;
@@ -67,13 +100,13 @@ pub(crate) fn clip_above(page: isize, top: Option<f32>) {
     // SAFETY: plain DirectComposition calls on live objects.
     let _ = unsafe {
         match top {
-            Some(top) => tree.frames.SetClip2(&D2D_RECT_F {
+            Some(top) => tree.root.SetClip2(&D2D_RECT_F {
                 left: 0.0,
                 top: 0.0,
                 right: f32::MAX,
                 bottom: top,
             }),
-            None => tree.frames.SetClip(None::<&IDCompositionClip>),
+            None => tree.root.SetClip(None::<&IDCompositionClip>),
         }
     };
     tree.commit_now();
@@ -81,6 +114,7 @@ pub(crate) fn clip_above(page: isize, top: Option<f32>) {
 
 impl Tree {
     fn new(page: isize) -> windows::core::Result<Self> {
+        let window = crate::view::client_size(page);
         // SAFETY: plain DirectComposition calls; the target lives no longer than the window
         // it is made for, which drops the tree when it goes.
         unsafe {
@@ -89,16 +123,54 @@ impl Tree {
             let target = device.CreateTargetForHwnd(HWND(page as *mut _), true)?;
             let root = device.CreateVisual()?;
             let frames = device.CreateVisual()?;
+            let scale = device.CreateScaleTransform()?;
             root.AddVisual(&frames, false, None::<&IDCompositionVisual>)?;
             target.SetRoot(&root)?;
             device.Commit()?;
             Ok(Self {
                 device,
                 _target: target,
-                _root: root,
+                root,
                 frames,
-                busy: Mutex::new(()),
+                scale,
+                busy: Mutex::new(ScaleState {
+                    window,
+                    presented: None,
+                    scaled: false,
+                }),
             })
+        }
+    }
+
+    fn sync_transform(&self, state: &mut ScaleState) -> bool {
+        match state.desired_scale() {
+            Some((sx, sy)) => {
+                // SAFETY: updates this tree's live scale transform and visual.
+                unsafe {
+                    let _ = self.scale.SetScaleX2(sx);
+                    let _ = self.scale.SetScaleY2(sy);
+                    if !state.scaled {
+                        let _ = self.frames.SetBitmapInterpolationMode(
+                            DCOMPOSITION_BITMAP_INTERPOLATION_MODE_LINEAR,
+                        );
+                        let _ = self.frames.SetTransform(&self.scale);
+                        state.scaled = true;
+                    }
+                }
+                true
+            }
+            None if state.scaled => {
+                // SAFETY: restores 1:1 presentation on this tree's live visual.
+                unsafe {
+                    let _ = self.frames.SetTransform(None::<&IDCompositionTransform>);
+                    let _ = self
+                        .frames
+                        .SetBitmapInterpolationMode(DCOMPOSITION_BITMAP_INTERPOLATION_MODE_INHERIT);
+                }
+                state.scaled = false;
+                true
+            }
+            None => false,
         }
     }
 
@@ -107,6 +179,56 @@ impl Tree {
         if let Err(error) = unsafe { self.device.Commit() } {
             log::warn!(target: "lingxia_view", "page composition commit: {error}");
         }
+    }
+}
+
+impl ScaleState {
+    fn desired_scale(&self) -> Option<(f32, f32)> {
+        let (ww, wh) = self.window;
+        let (pw, ph) = self.presented?;
+        if ww == 0 || wh == 0 || pw == 0 || ph == 0 || (ww, wh) == (pw, ph) {
+            return None;
+        }
+        Some((ww as f32 / pw as f32, wh as f32 / ph as f32))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ScaleState;
+
+    #[test]
+    fn scale_state_tracks_resize_grow_shrink_and_catchup_to_rest() {
+        let mut state = ScaleState {
+            window: (900, 600),
+            presented: None,
+            scaled: false,
+        };
+        assert_eq!(state.desired_scale(), None, "unpresented surface stays 1:1");
+
+        state.presented = Some((900, 600));
+        assert_eq!(state.desired_scale(), None, "matching geometry stays 1:1");
+
+        state.window = (1080, 720);
+        assert_eq!(state.desired_scale(), Some((1.2, 1.2)), "drag larger");
+
+        state.window = (1170, 780);
+        state.presented = Some((1080, 720));
+        assert_eq!(
+            state.desired_scale(),
+            Some((1170.0 / 1080.0, 780.0 / 720.0)),
+            "in-flight intermediate frame scales to latest window size"
+        );
+
+        state.presented = Some((1170, 780));
+        assert_eq!(state.desired_scale(), None, "caught up to rest");
+
+        state.window = (780, 520);
+        assert_eq!(
+            state.desired_scale(),
+            Some((780.0 / 1170.0, 520.0 / 780.0)),
+            "drag smaller scales smoothly instead of top-left clipping"
+        );
     }
 }
 
@@ -119,5 +241,22 @@ unsafe impl lingxia_view::renderer::gpu::CompositionVisual for Tree {
     fn commit(&self) {
         let _busy = self.busy.lock().unwrap_or_else(|p| p.into_inner());
         self.commit_now();
+    }
+
+    fn presented(&self, width: u32, height: u32) {
+        let mut state = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        let first = state.presented.is_none();
+        state.presented = Some((width, height));
+        if self.sync_transform(&mut state) || first {
+            self.commit_now();
+        }
+    }
+
+    fn reset(&self) {
+        let mut state = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        state.presented = None;
+        if self.sync_transform(&mut state) {
+            self.commit_now();
+        }
     }
 }

@@ -18,6 +18,10 @@ pub(super) struct HostEnvironment {
     ignores_host_context: bool,
     /// The View's last run did not depend on the appearance, so a theme change only repaints.
     ignores_appearance: bool,
+    /// The View's last run did not depend on the viewport, so a resize lays out natively without JS.
+    ignores_viewport: bool,
+    /// The View's last run did not read `env.capsule`, so a capsule move needs no rebuild.
+    ignores_capsule: bool,
     /// A test run's override (`view.environment`); only automation sets it.
     test: Option<TestOverride>,
     /// The largest factor the system text size may scale text by, as the lxapp and page allow.
@@ -76,6 +80,14 @@ fn without_host_context(env: &Environment) -> Environment {
     Environment {
         size_class: None,
         can_dock: false,
+        ..env.clone()
+    }
+}
+
+/// The environment without the floating capsule box, which only author JS reads.
+fn without_capsule(env: &Environment) -> Environment {
+    Environment {
+        capsule: None,
         ..env.clone()
     }
 }
@@ -219,8 +231,7 @@ impl HostEnvironment {
                 if newer {
                     self.chrome = Some((revision, capsule));
                 }
-                // Not host context: the View's read tracking does not count `capsule`.
-                changed
+                changed && !self.ignores_capsule
             }
             Update::TextScaleLimit { max } => {
                 if !(1.0..=3.0).contains(&max) {
@@ -273,6 +284,29 @@ impl HostEnvironment {
         self.ignores_appearance = !reads;
     }
 
+    pub(super) fn set_reads_viewport(&mut self, reads: bool) {
+        self.ignores_viewport = !reads;
+    }
+
+    pub(super) fn set_reads_capsule(&mut self, reads: bool) {
+        self.ignores_capsule = !reads;
+    }
+
+    fn strip_ignored(&self, env: &Environment, strip_appearance: bool) -> Environment {
+        let mut env = if strip_appearance {
+            without_appearance(env)
+        } else {
+            env.clone()
+        };
+        if self.ignores_host_context {
+            env = without_host_context(&env);
+        }
+        if self.ignores_capsule {
+            env = without_capsule(&env);
+        }
+        env
+    }
+
     /// `a` and `b` differ only in the appearance and this page's View does not depend on it:
     /// the page repaints in the new colours without running its View.
     pub(super) fn repaints_only(
@@ -284,32 +318,58 @@ impl HostEnvironment {
         {
             return false;
         }
-        let strip = |env: &Environment| {
-            let env = without_appearance(env);
-            if self.ignores_host_context {
-                without_host_context(&env)
-            } else {
-                env
-            }
-        };
-        strip(&a.value) == strip(&b.value)
+        self.strip_ignored(&a.value, true) == self.strip_ignored(&b.value, true)
     }
 
-    /// `a` and `b` are the same for this page: host-context keys count only once its View
-    /// read one, so a surface push leaves other pages (hidden ones included) as they are.
+    /// `a` and `b` differ only in `(width, height)` (and ignored fields) while this page's View
+    /// does not depend on the viewport: native layout places the committed records without JS.
+    pub(super) fn relayouts_only(
+        &self,
+        a: &crate::platform::FrameEnvironment,
+        b: &crate::platform::FrameEnvironment,
+    ) -> bool {
+        if !self.ignores_viewport
+            || a.scale != b.scale
+            || (a.width, a.height) == (b.width, b.height)
+        {
+            return false;
+        }
+        if !self.ignores_host_context
+            && a.value.size_class.is_none()
+            && b.value.size_class.is_none()
+            && ((f32::from(a.width) / a.scale) < 600.0) != ((f32::from(b.width) / b.scale) < 600.0)
+        {
+            return false;
+        }
+        self.strip_ignored(&a.value, self.ignores_appearance)
+            == self.strip_ignored(&b.value, self.ignores_appearance)
+    }
+
+    /// Whether transitioning from `a` to `b` can reuse the committed View records without JS.
+    pub(super) fn without_view(
+        &self,
+        a: &crate::platform::FrameEnvironment,
+        b: &crate::platform::FrameEnvironment,
+    ) -> bool {
+        self.repaints_only(a, b) || self.relayouts_only(a, b)
+    }
+
+    /// `a` and `b` are the same for this page: host-context and capsule keys count only once its
+    /// View read one, so a surface or chrome push leaves other pages as they are.
     pub(super) fn same(
         &self,
         a: &crate::platform::FrameEnvironment,
         b: &crate::platform::FrameEnvironment,
     ) -> bool {
-        Self::same_as_read(a, b, !self.ignores_host_context)
+        Self::same_as_read(a, b, !self.ignores_host_context, !self.ignores_capsule)
     }
 
-    /// `a` and `b` are the same for a View run that read the host context or did not.
+    /// `a` and `b` are the same for a View run with the given read flags.
     pub(super) fn same_as_read(
         a: &crate::platform::FrameEnvironment,
         b: &crate::platform::FrameEnvironment,
         reads_host_context: bool,
+        reads_capsule: bool,
     ) -> bool {
         if a == b {
             return true;
@@ -318,10 +378,22 @@ impl HostEnvironment {
         if a.tab_bar != b.tab_bar {
             return false;
         }
-        if reads_host_context || (a.width, a.height, a.scale) != (b.width, b.height, b.scale) {
+        if (a.width, a.height, a.scale) != (b.width, b.height, b.scale) {
             return false;
         }
-        without_host_context(&a.value) == without_host_context(&b.value)
+        let strip = |env: &Environment| {
+            let env = if reads_host_context {
+                env.clone()
+            } else {
+                without_host_context(env)
+            };
+            if reads_capsule {
+                env
+            } else {
+                without_capsule(&env)
+            }
+        };
+        strip(&a.value) == strip(&b.value)
     }
 
     /// A frame built for `built` still fits a target measuring `now`: same size and scale,
@@ -855,5 +927,47 @@ mod tests {
         ] {
             assert!(host.update(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn resize_and_capsule_moves_relayout_without_view_when_unread() {
+        let mut host = HostEnvironment::default();
+        host.set_reads_viewport(false);
+        host.set_reads_capsule(false);
+        host.set_reads_host_context(false);
+
+        let chrome = |revision: u64, x: f64| {
+            json!({"kind": "chrome", "revision": revision, "capsule": {"x": x, "y": 8.0, "width": 87.0, "height": 32.0}})
+                .to_string()
+        };
+        assert!(
+            !host.update(&chrome(1, 800.0)).unwrap(),
+            "moving an unread capsule does not schedule a JS rebuild"
+        );
+
+        let mut before = crate::platform::FrameEnvironment {
+            width: 900,
+            height: 600,
+            scale: 1.0,
+            tab_bar: None,
+            value: env_with(json!({"appearance": "dark"})),
+        };
+        host.apply(&mut before.value);
+
+        let _ = host.update(&chrome(2, 920.0)).unwrap();
+        let mut resized = crate::platform::FrameEnvironment {
+            width: 1020,
+            height: 680,
+            scale: 1.0,
+            tab_bar: None,
+            value: env_with(json!({"appearance": "dark"})),
+        };
+        host.apply(&mut resized.value);
+
+        assert!(host.relayouts_only(&before, &resized));
+        assert!(host.without_view(&before, &resized));
+
+        host.set_reads_viewport(true);
+        assert!(!host.relayouts_only(&before, &resized));
     }
 }

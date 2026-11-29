@@ -4,7 +4,7 @@ import { actionInfo, currentActions, leaveGuards, report } from './actions.js';
 import { actionResource, streamResource, requestResource } from './resources.js';
 import { channelResource } from './channel-resource.js';
 import { noteRead, noteView, noteContext, noteEnv } from './memo.js';
-import { classesReadTheme, classesReadSizeClass } from '../style/classes.js';
+import { classesReadTheme, classesReadSizeClass, classesReadViewport } from '../style/classes.js';
 import { createContext, lookup } from './context.js';
 import { clockStep } from './clock.js';
 import { h } from './nodes.js';
@@ -212,7 +212,23 @@ function scopedEnv() {
     get(target, key, receiver) {
       if (key !== 'sizeClass' && hostContextKeys.has(key)) hostContextRead = true;
       if (appearanceKeys.has(key)) appearanceRead = true;
+      if (key === 'viewport') viewportRead = true;
+      if (key === 'capsule') capsuleRead = true;
       return Reflect.get(target, key, receiver);
+    },
+    has(target, key) {
+      if (key !== 'sizeClass' && hostContextKeys.has(key)) hostContextRead = true;
+      if (appearanceKeys.has(key)) appearanceRead = true;
+      if (key === 'viewport') viewportRead = true;
+      if (key === 'capsule') capsuleRead = true;
+      return Reflect.has(target, key);
+    },
+    ownKeys(target) {
+      hostContextRead = true;
+      appearanceRead = true;
+      viewportRead = true;
+      capsuleRead = true;
+      return Reflect.ownKeys(target);
     },
   }) : base;
   return { env, base };
@@ -340,6 +356,9 @@ let hostContextRead = false;
 // Whether page code ever read the appearance; kept across renders, since a recalled component does not read again.
 const appearanceKeys = new Set(['appearance', 'highContrast']);
 let appearanceRead = false;
+let viewportRead = false;
+let capsuleRead = false;
+export function noteViewportRead() { viewportRead = true; }
 const rawEnvs = new WeakMap();
 // The data the last view froze: a new one shares its unchanged parts.
 let lastData;
@@ -406,7 +425,23 @@ export function createView(data, env, revision) {
     get(target, key, receiver) {
       if (hostContextKeys.has(key)) hostContextRead = true;
       if (appearanceKeys.has(key)) appearanceRead = true;
+      if (key === 'viewport') viewportRead = true;
+      if (key === 'capsule') capsuleRead = true;
       return Reflect.get(target, key, receiver);
+    },
+    has(target, key) {
+      if (hostContextKeys.has(key)) hostContextRead = true;
+      if (appearanceKeys.has(key)) appearanceRead = true;
+      if (key === 'viewport') viewportRead = true;
+      if (key === 'capsule') capsuleRead = true;
+      return Reflect.has(target, key);
+    },
+    ownKeys(target) {
+      hostContextRead = true;
+      appearanceRead = true;
+      viewportRead = true;
+      capsuleRead = true;
+      return Reflect.ownKeys(target);
     },
   }) : frozen;
   const view = Object.freeze({ data: data === undefined ? lastData : shared(data, lastData), env: watched, actions, channels });
@@ -420,7 +455,11 @@ export function createView(data, env, revision) {
 export const envOf = view => (view && rawEnvs.get(view)) ?? view?.env;
 /** Whether the View read a host-context key since its view was created. */
 export const readsHostContext = () => hostContextRead;
-/** What of the environment the page depends on, for the host: 1 host context, 2 the appearance (page code read `appearance` or `highContrast`, or a class has a theme condition), 4 the clock by the second, 8 by the minute. */
-export const envReads = () => ((hostContextRead || classesReadSizeClass()) ? 1 : 0) | (appearanceRead || classesReadTheme() ? 2 : 0)
-  | (clockStep() === 1000 ? 4 : clockStep() ? 8 : 0);
-export function resetEnvReads() { appearanceRead = false; }
+/** What of the environment the page depends on, for the host: 1 host context, 2 the appearance, 4/8 the clock (second/minute), 16 viewport, 32 geometry-tracking capability, 64 capsule. */
+export const envReads = () => 32
+  | ((hostContextRead || classesReadSizeClass()) ? 1 : 0)
+  | (appearanceRead || classesReadTheme() ? 2 : 0)
+  | (clockStep() === 1000 ? 4 : clockStep() ? 8 : 0)
+  | ((viewportRead || classesReadViewport()) ? 16 : 0)
+  | (capsuleRead ? 64 : 0);
+export function resetEnvReads() { appearanceRead = false; viewportRead = false; capsuleRead = false; }

@@ -194,6 +194,30 @@ mod bridge {
     }
 
     #[swift_bridge(swift_repr = "struct")]
+    pub struct TerminalGpuSpriteInfo {
+        /// 0 = miss, 1 = hit (UV & metrics valid), 2 = cached empty glyph.
+        pub status: u8,
+        pub colored: bool,
+        pub u0: f32,
+        pub v0: f32,
+        pub u1: f32,
+        pub v1: f32,
+        pub left: f32,
+        pub top: f32,
+        pub width: f32,
+        pub height: f32,
+    }
+
+    #[swift_bridge(swift_repr = "struct")]
+    pub struct TerminalGpuCaptureView {
+        pub ok: bool,
+        pub ptr: usize,
+        pub len: usize,
+        pub width: u32,
+        pub height: u32,
+    }
+
+    #[swift_bridge(swift_repr = "struct")]
     pub struct LingxiaInitResult {
         pub ok: bool,
         pub home_app_id: String,
@@ -861,6 +885,94 @@ mod bridge {
 
         #[swift_bridge(swift_name = "terminalSessionClose")]
         fn terminal_session_close(id: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuCreateHeadless")]
+        fn terminal_gpu_create_headless() -> u64;
+
+        #[swift_bridge(swift_name = "terminalGpuCreateMetal")]
+        fn terminal_gpu_create_metal(layer_ptr: usize, width: u32, height: u32) -> u64;
+
+        #[swift_bridge(swift_name = "terminalGpuDestroy")]
+        fn terminal_gpu_destroy(handle: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuResize")]
+        fn terminal_gpu_resize(handle: u64, width: u32, height: u32) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuPrepareFrame")]
+        fn terminal_gpu_prepare_frame(handle: u64) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuResetAtlas")]
+        fn terminal_gpu_reset_atlas(handle: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuSolidUV")]
+        fn terminal_gpu_solid_uv(handle: u64) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuLookupGlyph")]
+        fn terminal_gpu_lookup_glyph(
+            handle: u64,
+            font_hash: u64,
+            glyph: u16,
+        ) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuInsertGlyph")]
+        fn terminal_gpu_insert_glyph(
+            handle: u64,
+            font_hash: u64,
+            glyph: u16,
+            width: u32,
+            height: u32,
+            left: i32,
+            top: i32,
+            colored: bool,
+            pixels: &[u8],
+        ) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuSpriteHandles")]
+        fn terminal_gpu_sprite_handles(scalar: u32) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuSprite")]
+        fn terminal_gpu_sprite(
+            handle: u64,
+            scalar: u32,
+            columns: u8,
+            cell_width: f32,
+            line_height: f32,
+            baseline: f32,
+        ) -> TerminalGpuSpriteInfo;
+
+        #[swift_bridge(swift_name = "terminalGpuUploadTexture")]
+        fn terminal_gpu_upload_texture(
+            handle: u64,
+            width: u32,
+            height: u32,
+            pixels: &[u8],
+            srgb: bool,
+        ) -> u64;
+
+        #[swift_bridge(swift_name = "terminalGpuRemoveTexture")]
+        fn terminal_gpu_remove_texture(handle: u64, texture_id: u64);
+
+        #[swift_bridge(swift_name = "terminalGpuPresent")]
+        fn terminal_gpu_present(
+            handle: u64,
+            clear_rgb: u32,
+            quads_ptr: usize,
+            quads_len: usize,
+            batches_ptr: usize,
+            batches_len: usize,
+        ) -> bool;
+
+        #[swift_bridge(swift_name = "terminalGpuCaptureBGRA")]
+        fn terminal_gpu_capture_bgra(
+            handle: u64,
+            width: u32,
+            height: u32,
+            clear_rgb: u32,
+            quads_ptr: usize,
+            quads_len: usize,
+            batches_ptr: usize,
+            batches_len: usize,
+        ) -> TerminalGpuCaptureView;
     }
 
     extern "Swift" {
@@ -1259,6 +1371,8 @@ pub fn on_device_orientation_changed(appid: &str, session_id: u64, value: &str) 
 
 pub fn on_host_appearance_changed() {
     lxapp::refresh_auto_appearances();
+    #[cfg(feature = "terminal-runtime")]
+    crate::terminal::refresh_appearance_for_app(lxapp::host_appearance_dark());
 }
 
 /// Handle lxapp-scoped UI events from Swift. `appid` must be a real lxapp id.
@@ -3198,6 +3312,323 @@ pub fn terminal_session_close(id: u64) {
     #[cfg(not(feature = "terminal-runtime"))]
     {
         let _ = id;
+    }
+}
+
+#[cfg(feature = "terminal-runtime")]
+fn to_swift_sprite(
+    info: lingxia_terminal::gpu::host::FfiSpriteInfo,
+) -> bridge::TerminalGpuSpriteInfo {
+    bridge::TerminalGpuSpriteInfo {
+        status: info.status,
+        colored: info.colored,
+        u0: info.u0,
+        v0: info.v0,
+        u1: info.u1,
+        v1: info.v1,
+        left: info.left,
+        top: info.top,
+        width: info.width,
+        height: info.height,
+    }
+}
+
+#[cfg(not(feature = "terminal-runtime"))]
+fn empty_swift_sprite() -> bridge::TerminalGpuSpriteInfo {
+    bridge::TerminalGpuSpriteInfo {
+        status: 0,
+        colored: false,
+        u0: 0.0,
+        v0: 0.0,
+        u1: 0.0,
+        v1: 0.0,
+        left: 0.0,
+        top: 0.0,
+        width: 0.0,
+        height: 0.0,
+    }
+}
+
+pub fn terminal_gpu_create_headless() -> u64 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::create_headless()
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        0
+    }
+}
+
+pub fn terminal_gpu_create_metal(layer_ptr: usize, width: u32, height: u32) -> u64 {
+    #[cfg(all(feature = "terminal-runtime", target_vendor = "apple"))]
+    {
+        unsafe { lingxia_terminal::gpu::host::create_metal(layer_ptr, width, height) }
+    }
+    #[cfg(not(all(feature = "terminal-runtime", target_vendor = "apple")))]
+    {
+        let _ = (layer_ptr, width, height);
+        0
+    }
+}
+
+pub fn terminal_gpu_destroy(handle: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::destroy(handle);
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+    }
+}
+
+pub fn terminal_gpu_resize(handle: u64, width: u32, height: u32) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::resize(handle, width, height)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, width, height);
+        false
+    }
+}
+
+pub fn terminal_gpu_prepare_frame(handle: u64) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::prepare_frame(handle)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+        false
+    }
+}
+
+pub fn terminal_gpu_reset_atlas(handle: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::reset_atlas(handle);
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+    }
+}
+
+pub fn terminal_gpu_solid_uv(handle: u64) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::solid_uv(handle))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = handle;
+        empty_swift_sprite()
+    }
+}
+
+pub fn terminal_gpu_lookup_glyph(
+    handle: u64,
+    font_hash: u64,
+    glyph: u16,
+) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::lookup_glyph(
+            handle, font_hash, glyph,
+        ))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, font_hash, glyph);
+        empty_swift_sprite()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_gpu_insert_glyph(
+    handle: u64,
+    font_hash: u64,
+    glyph: u16,
+    width: u32,
+    height: u32,
+    left: i32,
+    top: i32,
+    colored: bool,
+    pixels: &[u8],
+) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::insert_glyph(
+            handle, font_hash, glyph, width, height, left, top, colored, pixels,
+        ))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (
+            handle, font_hash, glyph, width, height, left, top, colored, pixels,
+        );
+        empty_swift_sprite()
+    }
+}
+
+pub fn terminal_gpu_sprite_handles(scalar: u32) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::sprite_handles(scalar)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = scalar;
+        false
+    }
+}
+
+pub fn terminal_gpu_sprite(
+    handle: u64,
+    scalar: u32,
+    columns: u8,
+    cell_width: f32,
+    line_height: f32,
+    baseline: f32,
+) -> bridge::TerminalGpuSpriteInfo {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        to_swift_sprite(lingxia_terminal::gpu::host::get_or_draw_sprite(
+            handle,
+            scalar,
+            columns,
+            cell_width,
+            line_height,
+            baseline,
+        ))
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, scalar, columns, cell_width, line_height, baseline);
+        empty_swift_sprite()
+    }
+}
+
+pub fn terminal_gpu_upload_texture(
+    handle: u64,
+    width: u32,
+    height: u32,
+    pixels: &[u8],
+    srgb: bool,
+) -> u64 {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::upload_texture(handle, width, height, pixels, srgb)
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, width, height, pixels, srgb);
+        0
+    }
+}
+
+pub fn terminal_gpu_remove_texture(handle: u64, texture_id: u64) {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        lingxia_terminal::gpu::host::remove_texture(handle, texture_id);
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (handle, texture_id);
+    }
+}
+
+pub fn terminal_gpu_present(
+    handle: u64,
+    clear_rgb: u32,
+    quads_ptr: usize,
+    quads_len: usize,
+    batches_ptr: usize,
+    batches_len: usize,
+) -> bool {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        unsafe {
+            lingxia_terminal::gpu::host::present(
+                handle,
+                clear_rgb,
+                quads_ptr,
+                quads_len,
+                batches_ptr,
+                batches_len,
+            )
+        }
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (
+            handle,
+            clear_rgb,
+            quads_ptr,
+            quads_len,
+            batches_ptr,
+            batches_len,
+        );
+        false
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn terminal_gpu_capture_bgra(
+    handle: u64,
+    width: u32,
+    height: u32,
+    clear_rgb: u32,
+    quads_ptr: usize,
+    quads_len: usize,
+    batches_ptr: usize,
+    batches_len: usize,
+) -> bridge::TerminalGpuCaptureView {
+    #[cfg(feature = "terminal-runtime")]
+    {
+        let view = unsafe {
+            lingxia_terminal::gpu::host::capture_bgra(
+                handle,
+                width,
+                height,
+                clear_rgb,
+                quads_ptr,
+                quads_len,
+                batches_ptr,
+                batches_len,
+            )
+        };
+        bridge::TerminalGpuCaptureView {
+            ok: view.ok,
+            ptr: view.ptr,
+            len: view.len,
+            width: view.width,
+            height: view.height,
+        }
+    }
+    #[cfg(not(feature = "terminal-runtime"))]
+    {
+        let _ = (
+            handle,
+            width,
+            height,
+            clear_rgb,
+            quads_ptr,
+            quads_len,
+            batches_ptr,
+            batches_len,
+        );
+        bridge::TerminalGpuCaptureView {
+            ok: false,
+            ptr: 0,
+            len: 0,
+            width: 0,
+            height: 0,
+        }
     }
 }
 

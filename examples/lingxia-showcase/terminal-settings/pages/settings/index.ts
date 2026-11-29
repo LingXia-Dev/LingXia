@@ -55,10 +55,19 @@ function isRevisionOutdated(error: unknown): boolean {
   return isLxError(error) && error.code === 'E_INVALID_STATE' && error.reason === 'revisionOutdated';
 }
 
+const MAX_FONT_OPTIONS = 64;
+
 function fontFamilies(fonts: readonly { family: string; monospace: boolean }[], current: string): string[] {
   const families = new Set(fonts.filter((font) => font.monospace).map((font) => font.family));
   if (current) families.add(current);
-  return [...families].sort((a, b) => a.localeCompare(b));
+  const sorted = [...families].sort((a, b) => a.localeCompare(b));
+  if (sorted.length <= MAX_FONT_OPTIONS) return sorted;
+  const capped = sorted.slice(0, MAX_FONT_OPTIONS);
+  if (current && !capped.includes(current)) {
+    capped[MAX_FONT_OPTIONS - 1] = current;
+    capped.sort((a, b) => a.localeCompare(b));
+  }
+  return capped;
 }
 
 export default definePage({

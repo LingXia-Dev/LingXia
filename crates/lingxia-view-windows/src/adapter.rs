@@ -78,6 +78,8 @@ pub struct WindowsAdapter {
     pub(crate) see_through: AtomicBool,
     /// A scheme-change picture waits for this page's next frame in the new scheme.
     pub(crate) scheme_cover: AtomicBool,
+    /// Last DWM refresh period that dispatched an immediate resize present.
+    resize_vblank: AtomicU64,
 }
 
 impl WindowsAdapter {
@@ -107,6 +109,7 @@ impl WindowsAdapter {
             feedback: Mutex::new(None),
             see_through: AtomicBool::new(false),
             scheme_cover: AtomicBool::new(false),
+            resize_vblank: AtomicU64::new(0),
         }
     }
 
@@ -404,6 +407,24 @@ impl FrameScheduler for WindowsAdapter {
         let Some(host) = self.weak() else {
             return;
         };
+        // After a resize (`!frame_is_current`), present the first prepared frame of each DWM
+        // refresh period immediately so it lands in the same composition pass as the resized
+        // outer window chrome; further resizes within the same period coalesce on `DwmFlush`.
+        if host
+            .upgrade()
+            .is_some_and(|strong| !strong.frame_is_current())
+        {
+            let (present_in, interval, vblank) = crate::vsync::timing_with_vblank();
+            if self.resize_vblank.swap(vblank, Ordering::AcqRel) != vblank {
+                crate::vsync::cancel(self.token);
+                self.dispatcher.post(Box::new(move || {
+                    if let Some(host) = host.upgrade() {
+                        host.vsync_at(present_in, interval);
+                    }
+                }));
+                return;
+            }
+        }
         crate::vsync::request(
             self.token,
             self.dispatcher,

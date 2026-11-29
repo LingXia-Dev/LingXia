@@ -8,6 +8,85 @@ const GC_BACKSTOP: usize = 16 << 20;
 
 pub(crate) struct QuickJs;
 
+/// Refreshes QuickJS's stack top and sets its stack budget to half the OS thread stack remaining
+/// below this frame (matching `rong_quickjs`), so `ViewWorker`'s 8 MiB stack yields ~4 MiB for
+/// deep JSX trees in debug builds while smaller test threads stay safely bounded.
+#[inline(never)]
+pub(crate) fn refresh_stack(context: &super::JSContext) {
+    use rong_core::engine::JSContextImpl;
+    use rong_quickjs_sys as qjs;
+    unsafe {
+        let runtime = qjs::JS_GetRuntime(*context.as_ref().as_raw());
+        refresh_runtime_stack(runtime);
+    }
+}
+
+#[inline(never)]
+unsafe fn refresh_runtime_stack(runtime: *mut rong_quickjs_sys::JSRuntime) {
+    use rong_quickjs_sys as qjs;
+    let here = 0u8;
+    let sp = std::hint::black_box(&here) as *const u8 as usize;
+    let limit = stack_low()
+        .and_then(|low| sp.checked_sub(low))
+        .map(|remaining| (remaining / 2).min(256 * 1024 * 1024))
+        .filter(|limit| *limit > 0)
+        .unwrap_or(qjs::JS_DEFAULT_STACK_SIZE as usize);
+    unsafe {
+        qjs::JS_UpdateStackTop(runtime);
+        qjs::JS_SetMaxStackSize(runtime, limit);
+    }
+}
+
+#[cfg(windows)]
+fn stack_low() -> Option<usize> {
+    unsafe extern "system" {
+        fn GetCurrentThreadStackLimits(low: *mut usize, high: *mut usize);
+    }
+    let (mut low, mut high) = (0usize, 0usize);
+    unsafe { GetCurrentThreadStackLimits(&mut low, &mut high) };
+    (low != 0).then_some(low)
+}
+
+#[cfg(target_vendor = "apple")]
+fn stack_low() -> Option<usize> {
+    unsafe {
+        let this = libc::pthread_self();
+        let top = libc::pthread_get_stackaddr_np(this) as usize;
+        let size = libc::pthread_get_stacksize_np(this);
+        top.checked_sub(size)
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+fn stack_low() -> Option<usize> {
+    unsafe {
+        if cfg!(any(target_env = "musl", target_env = "ohos"))
+            && libc::syscall(libc::SYS_gettid) == libc::getpid() as libc::c_long
+        {
+            return None;
+        }
+        let mut attr: libc::pthread_attr_t = std::mem::zeroed();
+        if libc::pthread_getattr_np(libc::pthread_self(), &mut attr) != 0 {
+            return None;
+        }
+        let mut addr: *mut libc::c_void = std::ptr::null_mut();
+        let mut size: libc::size_t = 0;
+        let ok = libc::pthread_attr_getstack(&attr, &mut addr, &mut size) == 0;
+        libc::pthread_attr_destroy(&mut attr);
+        (ok && !addr.is_null()).then_some(addr as usize)
+    }
+}
+
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_os = "android"
+)))]
+fn stack_low() -> Option<usize> {
+    None
+}
+
 impl Engine for QuickJs {
     const FEATURES: &'static [Feature] = &[
         Feature::CandidateTransactions,
@@ -122,7 +201,7 @@ fn discard_jobs(context: &super::JSContext) {
                 qjs::JS_FreeValue(owner, qjs::JS_GetException(owner));
             }
         }
-        qjs::JS_SetMaxStackSize(runtime, qjs::JS_DEFAULT_STACK_SIZE as usize);
+        refresh_runtime_stack(runtime);
     }
 }
 
@@ -142,7 +221,7 @@ fn evaluate(
     // The caller confines this context to its View worker and scopes the interrupt budget.
     // This isolate is renderer-owned; cleanup restores this same stack limit.
     unsafe {
-        qjs::JS_SetMaxStackSize(runtime, qjs::JS_DEFAULT_STACK_SIZE as usize);
+        refresh_runtime_stack(runtime);
         qjs::JS_SetModuleLoaderFunc(
             runtime,
             Some(normalize_module),
@@ -545,6 +624,33 @@ mod tests {
         assert_eq!(
             app.page(id).unwrap().layout(320, 640, 1.0).unwrap().nodes[0].text,
             "healthy"
+        );
+    }
+
+    #[test]
+    fn deep_component_tree_with_select_renders_within_stack_budget() {
+        let worker = crate::session::host::ViewWorker::spawn("stack-budget-test").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        worker.run(move |app| {
+            let module = source(
+                "function Layer({depth,children}){return depth<=0?children:h('view',{style:{padding:1}},h(Layer,{depth:depth-1},children));}\
+                 function Field({children}){return h('view',{style:{gap:4}},children({'aria-label':'Font'}));}\
+                 function Select({items,value}){return h(Field,{},c=>h('select',{value,options:items,'aria-label':c['aria-label'],style:{minHeight:32,paddingLeft:12,paddingRight:12,borderWidth:1,borderColor:'line-strong',backgroundColor:'surface',color:'text'}}));}\
+                 const ITEMS=Array.from({length:64},(_,i)=>({value:`Font-${i}`,label:`Font Family ${i}`}));\
+                 function render(){return h('page',{},h('scroll',{},h(Layer,{depth:24},h(Select,{items:ITEMS,value:'Font-0'}))));}",
+            ) + "\nexport { render };";
+            let result = app
+                .create(&module, false)
+                .and_then(|page| app.page(page)?.layout(480, 640, 1.0));
+            let _ = tx.send(result);
+        });
+        let display = rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap()
+            .unwrap();
+        assert!(
+            display.nodes.iter().any(|n| n.text == "Font Family 0"),
+            "deeply nested <select> on ViewWorker must render without exhausting QuickJS stack"
         );
     }
 }

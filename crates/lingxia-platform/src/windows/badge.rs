@@ -27,14 +27,18 @@ use windows::core::{BOOL, PCWSTR};
 const MAX_GLYPHS: usize = 3;
 const ICON_SIZE: i32 = 32;
 
-/// `Ok(false)` when this process has no taskbar button to overlay yet.
+/// `Ok(false)` when this process has no taskbar button to overlay yet, or
+/// when the current Windows shell does not implement taskbar overlay icons.
 pub(super) fn set_app_badge(text: &str) -> Result<bool, Error> {
     let label = badge_label(text);
     let windows = top_level_windows();
+    let mut painted = false;
     for hwnd in &windows {
-        apply_overlay(*hwnd, label.as_deref())?;
+        if apply_overlay(*hwnd, label.as_deref())? {
+            painted = true;
+        }
     }
-    Ok(!windows.is_empty())
+    Ok(painted)
 }
 
 /// `None` clears. A count over two digits becomes `99+`, and a non-count was
@@ -55,22 +59,38 @@ fn badge_label(text: &str) -> Option<String> {
     }
 }
 
-fn apply_overlay(hwnd: HWND, label: Option<&str>) -> Result<(), Error> {
+fn is_not_implemented(error: &windows::core::Error) -> bool {
+    error.code() == windows::Win32::Foundation::E_NOTIMPL
+}
+
+fn apply_overlay(hwnd: HWND, label: Option<&str>) -> Result<bool, Error> {
     // Tokio's blocking workers do not inherit the UI thread's COM apartment.
     unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }
         .ok()
         .map_err(|error| Error::internal(format!("badge COM initialization: {error}")))?;
     let _com = ComApartment;
     let taskbar: ITaskbarList3 =
-        unsafe { CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER) }
-            .map_err(|error| Error::internal(format!("taskbar overlay unavailable: {error}")))?;
-    unsafe { taskbar.HrInit() }
-        .map_err(|error| Error::internal(format!("taskbar init failed: {error}")))?;
+        match unsafe { CoCreateInstance(&TaskbarList, None, CLSCTX_INPROC_SERVER) } {
+            Ok(taskbar) => taskbar,
+            Err(error) if is_not_implemented(&error) => return Ok(false),
+            Err(error) => {
+                return Err(Error::internal(format!(
+                    "taskbar overlay unavailable: {error}"
+                )));
+            }
+        };
+    match unsafe { taskbar.HrInit() } {
+        Ok(()) => {}
+        Err(error) if is_not_implemented(&error) => return Ok(false),
+        Err(error) => return Err(Error::internal(format!("taskbar init failed: {error}"))),
+    }
 
     let Some(label) = label else {
-        unsafe { taskbar.SetOverlayIcon(hwnd, HICON::default(), PCWSTR::null()) }
-            .map_err(|error| Error::internal(format!("clearing the badge: {error}")))?;
-        return Ok(());
+        return match unsafe { taskbar.SetOverlayIcon(hwnd, HICON::default(), PCWSTR::null()) } {
+            Ok(()) => Ok(true),
+            Err(error) if is_not_implemented(&error) => Ok(false),
+            Err(error) => Err(Error::internal(format!("clearing the badge: {error}"))),
+        };
     };
 
     let icon = draw_badge_icon(label)?;
@@ -78,7 +98,11 @@ fn apply_overlay(hwnd: HWND, label: Option<&str>) -> Result<(), Error> {
     let outcome = unsafe { taskbar.SetOverlayIcon(hwnd, icon, PCWSTR(description.as_ptr())) };
     // The shell copies the icon, so it is ours to release either way.
     let _ = unsafe { DestroyIcon(icon) };
-    outcome.map_err(|error| Error::internal(format!("painting the badge: {error}")))
+    match outcome {
+        Ok(()) => Ok(true),
+        Err(error) if is_not_implemented(&error) => Ok(false),
+        Err(error) => Err(Error::internal(format!("painting the badge: {error}"))),
+    }
 }
 
 struct ComApartment;

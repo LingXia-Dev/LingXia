@@ -45,6 +45,8 @@ const CHAR_BASE: i64 = 0x1_0000;
 pub(crate) struct InputState {
     /// The left button went down in the page and is held.
     pub(crate) pressed: bool,
+    /// Automation posted the held press; physical capture changes must not cancel it.
+    synthetic_press: bool,
     /// The press was the second of a double click.
     double: bool,
     /// `WM_MOUSELEAVE` is armed.
@@ -317,6 +319,10 @@ fn handle(
         WM_SIZE | WM_DPICHANGED_AFTERPARENT => {
             page.report();
             crate::recovery::layout(hwnd.0 as isize);
+            // Synchronously fill any newly exposed resize strip in the HWND's GDI
+            // bitmap so DWM never composites an unpainted 0x00000000 hole showing
+            // underlying desktop/apps while the async GPU render thread catches up.
+            let _ = unsafe { UpdateWindow(hwnd) };
             None
         }
         // A host that destroys the window holding the page destroys the page's window too.
@@ -337,14 +343,18 @@ fn handle(
             if host.input_blocked() {
                 return None;
             }
+            let synthetic = wparam.0 & 0xffff_0000 == SYNTHETIC_MOUSE;
             // SAFETY: windows of this thread.
             unsafe {
                 let _ = SetFocus(Some(hwnd));
-                SetCapture(hwnd);
+                if !synthetic {
+                    SetCapture(hwnd);
+                }
             }
             {
                 let mut input = page.input.borrow_mut();
                 input.pressed = true;
+                input.synthetic_press = synthetic;
                 input.double = msg == WM_LBUTTONDBLCLK;
             }
             pointer(page, PointerPhase::Down, lparam);
@@ -374,10 +384,11 @@ fn handle(
             Some(LRESULT(0))
         }
         WM_LBUTTONUP => {
-            let (pressed, double) = {
+            let (pressed, synthetic, double) = {
                 let mut input = page.input.borrow_mut();
                 (
                     std::mem::take(&mut input.pressed),
+                    std::mem::take(&mut input.synthetic_press),
                     std::mem::take(&mut input.double),
                 )
             };
@@ -388,13 +399,23 @@ fn handle(
                     host.select_word_at([x, y]);
                 }
             }
-            // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees `pressed` false.
-            let _ = unsafe { ReleaseCapture() };
+            if !synthetic {
+                // SAFETY: releases this thread's capture; WM_CAPTURECHANGED sees `pressed` false.
+                let _ = unsafe { ReleaseCapture() };
+            }
             Some(LRESULT(0))
         }
         WM_CAPTURECHANGED => {
             crate::web_input::release(page);
-            if std::mem::take(&mut page.input.borrow_mut().pressed) {
+            let cancelled = {
+                let mut input = page.input.borrow_mut();
+                if input.synthetic_press {
+                    false
+                } else {
+                    std::mem::take(&mut input.pressed)
+                }
+            };
+            if cancelled {
                 pointer(page, PointerPhase::Cancel, LPARAM(0));
             }
             None
@@ -630,7 +651,7 @@ fn paint(page: &Page, hwnd: HWND) {
         let dc = BeginPaint(hwnd, &mut paint);
         let gpu = page.host().adapter().gpu.load(Ordering::Acquire) != 0;
         let drawn = if gpu {
-            page.host().snapshot().is_some()
+            false
         } else {
             page.host()
                 .adapter()
@@ -640,7 +661,11 @@ fn paint(page: &Page, hwnd: HWND) {
                 .is_some()
         };
         if !drawn {
-            // Nothing presented yet: an unpainted window shows whatever lies behind it.
+            // Keep the HWND's GDI surface painted in the page backdrop even after the
+            // first GPU frame: the DirectComposition visual sits above this HWND and
+            // WS_CLIPCHILDREN excludes child `<webview>`s, so filling `rcPaint` never
+            // covers live content while sealing newly exposed strips during live resize
+            // against transparent desktop bleed-through.
             let color = if page.dark() {
                 0x0020_2020
             } else {

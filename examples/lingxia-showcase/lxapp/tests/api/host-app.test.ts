@@ -491,8 +491,13 @@ test('show a frontmost notification unless told to suppress it', {
         && (/lingxia/i.test(window.title) || /lingxiademo/i.test(window.process)))
       .sort((left, right) => right.bounds.w * right.bounds.h - left.bounds.w * left.bounds.h)[0];
     if (host) {
+      await desktop.window.activate({ window: host.id }).catch(() => undefined);
       await desktop.window.raise({ window: host.id }).catch(() => undefined);
-      await desktop.pointer.click({ at: [host.bounds.x + Math.round(host.bounds.w / 2), host.bounds.y + 12] });
+      await desktop.pointer.click({ at: [host.bounds.x + Math.round(host.bounds.w / 2), host.bounds.y + 12] }).catch(() => undefined);
+      const focused = (await desktop.windows().catch(() => [])).find((w) => w.id === host.id)?.focused ?? false;
+      if (!focused) {
+        t.skip(`${platform} session refused foreground window activation (headless/minimized RDP or OS foreground lock)`);
+      }
     }
   }
 

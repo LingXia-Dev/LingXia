@@ -2,17 +2,27 @@
 //!
 //! Fonts disagree about where these sit and how thick they are, so borders
 //! built from them meet with gaps or overlaps at some sizes and in some faces.
-//! Drawing them from the cell's own geometry makes them meet exactly, always —
-//! the same reason the Apple host has `TerminalSprites.swift`.
+//! Drawing them from the cell's own geometry makes them meet exactly, always.
 //!
-//! Output is coverage, so a sprite is placed in the atlas and tinted by the
-//! run's color exactly like a glyph.
+//! Output is coverage in premultiplied BGRA8, so a sprite is placed in the
+//! atlas and tinted by the run's color exactly like a glyph.
 
-use super::text::Rasterized;
+use super::RasterizedGlyph;
 
-/// Whether this codepoint is drawn rather than looked up in the font.
-pub(super) fn handles(scalar: u32) -> bool {
+/// Whether this codepoint is drawn procedurally rather than looked up in the font.
+pub fn handles(scalar: u32) -> bool {
     matches!(scalar, 0x2500..=0x259F | 0xE0B0..=0xE0B3)
+}
+
+/// The codepoint of a run that is exactly one drawn sprite character.
+pub fn sole_sprite(run: &str) -> Option<u32> {
+    let mut chars = run.chars();
+    let first = chars.next()?;
+    if chars.next().is_some() {
+        return None;
+    }
+    let scalar = u32::from(first);
+    handles(scalar).then_some(scalar)
 }
 
 /// Line weight of one arm of a box-drawing character.
@@ -112,12 +122,12 @@ impl Canvas {
     }
 
     /// As a premultiplied-BGRA sprite: coverage in alpha, color at draw time.
-    fn finish(self, left: i32, top: i32) -> Rasterized {
+    fn finish(self, left: i32, top: i32) -> RasterizedGlyph {
         let mut pixels = vec![0u8; (self.width * self.height * 4) as usize];
         for (texel, alpha) in pixels.chunks_exact_mut(4).zip(self.pixels) {
             texel[3] = alpha;
         }
-        Rasterized {
+        RasterizedGlyph {
             width: self.width,
             height: self.height,
             left,
@@ -128,17 +138,18 @@ impl Canvas {
     }
 }
 
-/// Draw one codepoint at the cell size, or `None` when it is not ours.
+/// Draw one codepoint across `columns` cells, or `None` when it is not ours.
 ///
 /// `baseline` is the pen's distance from the cell top, because sprites are
 /// placed against the baseline like every other glyph.
-pub(super) fn draw(
+pub fn draw(
     scalar: u32,
+    columns: u8,
     cell_width: f32,
     line_height: f32,
     baseline: f32,
-) -> Option<Rasterized> {
-    let width = cell_width.round().max(1.0) as u32;
+) -> Option<RasterizedGlyph> {
+    let width = (cell_width * f32::from(columns.max(1))).round().max(1.0) as u32;
     let height = line_height.round().max(1.0) as u32;
     let mut canvas = Canvas::new(width, height);
     let (w, h) = (width as f32, height as f32);
@@ -196,7 +207,6 @@ fn draw_box(canvas: &mut Canvas, arms: Arms, w: f32, h: f32, light: f32) {
 
 fn draw_block(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) -> Option<()> {
     match scalar {
-        // Upper/lower eighths and halves.
         0x2580 => canvas.fill(0.0, 0.0, w, h / 2.0),
         0x2581..=0x2588 => {
             let eighths = (scalar - 0x2580) as f32;
@@ -207,7 +217,6 @@ fn draw_block(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) -> Option<()> {
             canvas.fill(0.0, 0.0, w * eighths / 8.0, h);
         }
         0x2590 => canvas.fill(w / 2.0, 0.0, w, h),
-        // Shades, as a coverage the caller tints.
         0x2591..=0x2593 => {
             let level = match scalar {
                 0x2591 => 0.25,
@@ -221,7 +230,6 @@ fn draw_block(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) -> Option<()> {
         }
         0x2594 => canvas.fill(0.0, 0.0, w, h / 8.0),
         0x2595 => canvas.fill(w * 7.0 / 8.0, 0.0, w, h),
-        // Quadrants.
         0x2596..=0x259F => {
             let quadrant = |canvas: &mut Canvas, index: u32| match index {
                 0 => canvas.fill(0.0, 0.0, w / 2.0, h / 2.0),
@@ -229,7 +237,6 @@ fn draw_block(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) -> Option<()> {
                 2 => canvas.fill(0.0, h / 2.0, w / 2.0, h),
                 _ => canvas.fill(w / 2.0, h / 2.0, w, h),
             };
-            // Bit per quadrant, in reading order.
             let mask = match scalar {
                 0x2596 => 0b0100,
                 0x2597 => 0b1000,
@@ -256,31 +263,23 @@ fn draw_block(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) -> Option<()> {
 
 fn draw_powerline(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) {
     match scalar {
-        // Filled right-pointing triangle, and its left-pointing mirror.
         0xE0B0 => canvas.fill_triangle([(0.0, 0.0), (w, h / 2.0), (0.0, h)]),
         0xE0B2 => canvas.fill_triangle([(w, 0.0), (0.0, h / 2.0), (w, h)]),
-        // The outlined forms: the same wedge with its interior removed.
         0xE0B1 | 0xE0B3 => {
-            let thickness = (w / 8.0).max(1.0);
-            let (tip, back) = if scalar == 0xE0B1 {
-                ((w, h / 2.0), 0.0)
+            // The outline minus itself shifted toward its back: two arms, no back edge.
+            let shift = (w / 8.0).max(1.0) * 1.8;
+            let (tip, back, toward) = if scalar == 0xE0B1 {
+                ((w, h / 2.0), 0.0, -shift)
             } else {
-                ((0.0, h / 2.0), w)
+                ((0.0, h / 2.0), w, shift)
             };
             canvas.fill_triangle([(back, 0.0), tip, (back, h)]);
-            let inset = thickness * 1.8;
-            let inner_tip = if scalar == 0xE0B1 {
-                (tip.0 - inset, tip.1)
-            } else {
-                (tip.0 + inset, tip.1)
-            };
-            let inner_back = if scalar == 0xE0B1 {
-                back + inset
-            } else {
-                back - inset
-            };
             let mut hole = Canvas::new(canvas.width, canvas.height);
-            hole.fill_triangle([(inner_back, inset), inner_tip, (inner_back, h - inset)]);
+            hole.fill_triangle([
+                (back + toward, 0.0),
+                (tip.0 + toward, tip.1),
+                (back + toward, h),
+            ]);
             for (value, cut) in canvas.pixels.iter_mut().zip(hole.pixels) {
                 *value = value.saturating_sub(cut);
             }
@@ -289,7 +288,6 @@ fn draw_powerline(canvas: &mut Canvas, scalar: u32, w: f32, h: f32) {
     }
 }
 
-/// The arms of a box-drawing character, or `None` for one not covered.
 fn arms(scalar: u32) -> Option<Arms> {
     use Weight::{Double, Heavy, Light};
 
@@ -308,7 +306,6 @@ fn arms(scalar: u32) -> Option<Arms> {
             }
         }
     };
-    // The four weights a corner or tee cycles through, in Unicode's order.
     let pair = |index: u32| -> (Weight, Weight) {
         match index {
             0 => (Light, Light),
@@ -360,12 +357,9 @@ fn arms(scalar: u32) -> Option<Arms> {
         0x252C..=0x2533 => tee(scalar - 0x252C, Side::Down),
         0x2534..=0x253B => tee(scalar - 0x2534, Side::Up),
         0x253C..=0x254B => cross(scalar - 0x253C),
-        // Doubles: one weight, drawn as two lines.
         0x2550 => both(Double, true),
         0x2551 => both(Double, false),
         0x2552..=0x256C => double_joint(scalar)?,
-        // Dashes fall back to their solid form rather than to the font, so a
-        // dashed border still meets a solid one.
         0x2504..=0x250B => both(
             if scalar.is_multiple_of(2) {
                 Light
@@ -382,7 +376,6 @@ fn arms(scalar: u32) -> Option<Arms> {
             },
             scalar < 0x254E,
         ),
-        // Half lines.
         0x2574 => Arms {
             left: Some(Light),
             ..Default::default()
@@ -426,8 +419,6 @@ enum Side {
     Right,
 }
 
-/// A tee: a stem plus the two arms across from it, weights cycling in
-/// Unicode's order (stem light/heavy × arms light/heavy).
 fn tee(index: u32, stem: Side) -> Arms {
     use Weight::{Heavy, Light};
     let stem_weight = if index >= 4 { Heavy } else { Light };
@@ -475,7 +466,6 @@ fn cross(index: u32) -> Arms {
     }
 }
 
-/// The double-line joints, where one axis is doubled and the other single.
 fn double_joint(scalar: u32) -> Option<Arms> {
     use Weight::{Double, Light};
     let (h, v) = match (scalar - 0x2552) % 3 {
@@ -536,17 +526,15 @@ fn double_joint(scalar: u32) -> Option<Arms> {
 mod tests {
     use super::*;
 
-    /// The whole point: a horizontal line and a vertical one must meet, so
-    /// each has to reach the cell edge it is drawn toward.
     #[test]
     fn lines_reach_the_cell_edges_they_point_at() {
-        let horizontal = draw(0x2500, 8.0, 16.0, 12.0).expect("horizontal");
+        let horizontal = draw(0x2500, 1, 8.0, 16.0, 12.0).expect("horizontal");
         let row = (horizontal.height / 2) as usize * horizontal.width as usize;
         assert!(horizontal.pixels[row * 4 + 3] > 0, "left edge is covered");
         let last = row + horizontal.width as usize - 1;
         assert!(horizontal.pixels[last * 4 + 3] > 0, "right edge is covered");
 
-        let vertical = draw(0x2502, 8.0, 16.0, 12.0).expect("vertical");
+        let vertical = draw(0x2502, 1, 8.0, 16.0, 12.0).expect("vertical");
         let column = (vertical.width / 2) as usize;
         assert!(vertical.pixels[column * 4 + 3] > 0, "top edge is covered");
         let bottom = ((vertical.height - 1) * vertical.width) as usize + column;
@@ -556,15 +544,14 @@ mod tests {
         );
     }
 
-    /// A full block covers its cell completely; a half block covers half.
     #[test]
     fn blocks_cover_what_they_name() {
-        let full = draw(0x2588, 8.0, 16.0, 12.0).expect("full block");
+        let full = draw(0x2588, 1, 8.0, 16.0, 12.0).expect("full block");
         assert!(
             full.pixels.chunks_exact(4).all(|texel| texel[3] == 0xff),
             "the full block leaves no gap"
         );
-        let lower = draw(0x2584, 8.0, 16.0, 12.0).expect("lower half");
+        let lower = draw(0x2584, 1, 8.0, 16.0, 12.0).expect("lower half");
         let covered = lower
             .pixels
             .chunks_exact(4)
@@ -572,12 +559,30 @@ mod tests {
             .count();
         let total = (lower.width * lower.height) as usize;
         assert_eq!(covered, total / 2, "the lower half is exactly half");
+
+        let wide = draw(0x2588, 2, 8.0, 16.0, 12.0).expect("2-column full block");
+        assert_eq!(wide.width, 16);
+    }
+
+    #[test]
+    fn thin_powerline_separators_have_no_back_edge() {
+        for (scalar, back, tip) in [(0xE0B1, 0, 15), (0xE0B3, 15, 0)] {
+            let glyph = draw(scalar, 1, 16.0, 32.0, 24.0).expect("separator");
+            let alpha = |x: u32, y: u32| glyph.pixels[((y * glyph.width + x) * 4 + 3) as usize];
+            let middle = glyph.height / 2;
+            assert_eq!(
+                alpha(back, middle),
+                0,
+                "{scalar:X}: the back edge stays open"
+            );
+            assert!(alpha(tip, middle) > 0, "{scalar:X}: the tip is drawn");
+        }
     }
 
     #[test]
     fn only_the_drawn_ranges_are_claimed() {
         assert!(handles(0x2500) && handles(0x259F) && handles(0xE0B0));
         assert!(!handles('A' as u32) && !handles(0x2600));
-        assert!(draw('A' as u32, 8.0, 16.0, 12.0).is_none());
+        assert!(draw('A' as u32, 1, 8.0, 16.0, 12.0).is_none());
     }
 }

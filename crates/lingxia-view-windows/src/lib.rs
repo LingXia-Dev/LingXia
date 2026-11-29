@@ -97,6 +97,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         [false, false]
     }
+    /// Logical height of a `chrome: 'full'` window's top drag strip above this page on desktop.
+    fn window_top_inset(&self, token: i64) -> f32 {
+        let _ = token;
+        0.0
+    }
     /// Load authorized image bytes for the page; `done` runs once unless the
     /// returned handle is dropped first, which cancels the load.
     fn load_image(
@@ -363,6 +368,9 @@ pub struct Page {
     settle_presents: Cell<u8>,
     presented_once: Cell<bool>,
     /// The parent a host moved this page to while it stayed on screen for its replacement.
+    /// Last observed visibility of the root host window, so showing a deferred host refreshes
+    /// frames that were presented while the root was hidden.
+    root_visible: Cell<bool>,
     parked: Cell<Option<isize>>,
     /// The window is gone (its host destroyed it).
     destroyed: Cell<bool>,
@@ -430,6 +438,7 @@ impl Page {
             settle_epoch: Cell::new(0),
             settle_presents: Cell::new(0),
             presented_once: Cell::new(false),
+            root_visible: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
             presenter: Arc::new(Presenter {
@@ -478,8 +487,11 @@ impl Page {
     /// Position in the parent's client area, device pixels, clipped to corner radii
     /// `[top-left, top-right, bottom-right, bottom-left]`.
     pub fn set_bounds(&self, left: i32, top: i32, width: i32, height: i32, radii: [i32; 4]) {
+        let clamped_w = width.max(0);
+        let clamped_h = height.max(0);
         self.shape.set((width, height, radii));
         self.origin.set((left, top));
+        composition::set_window_size(self.hwnd, clamped_w as u32, clamped_h as u32);
         // SAFETY: this thread's window.
         unsafe {
             let _ = SetWindowPos(
@@ -487,8 +499,8 @@ impl Page {
                 None,
                 left,
                 top,
-                width.max(0),
-                height.max(0),
+                clamped_w,
+                clamped_h,
                 SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
@@ -552,7 +564,10 @@ impl Page {
     fn arrive(&self) {
         // Nothing shows in a hidden window, which never presents either.
         // SAFETY: this thread's window and its top-level ancestor.
-        if !unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool() {
+        let root_visible =
+            unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
+        self.root_visible.set(root_visible);
+        if !root_visible {
             self.show_window(true);
             return;
         }
@@ -696,6 +711,24 @@ impl Page {
         self.set_parent(parent);
     }
 
+    /// The host window moved or changed visibility: when a deferred root window becomes
+    /// visible, flush the child backdrop, commit DirectComposition, and present onto the live
+    /// DWM target.
+    pub fn parent_position_changed(&self) {
+        if self.destroyed.get() || !self.visible.get() {
+            return;
+        }
+        // SAFETY: this thread's window and its top-level ancestor.
+        let root_visible =
+            unsafe { IsWindowVisible(GetAncestor(self.window(), GA_ROOT)) }.as_bool();
+        let was_visible = self.root_visible.replace(root_visible);
+        if root_visible && !was_visible {
+            let _ = view::repaint(self.hwnd);
+            composition::commit(self.hwnd);
+            self.host.redraw();
+        }
+    }
+
     pub fn bring_to_front(&self) {
         // SAFETY: this thread's window.
         let _ = unsafe {
@@ -755,11 +788,12 @@ impl Page {
     }
 
     /// Measure the window and tell the host; binds a presenter once it can.
-    pub(crate) fn report(&self) {
+    pub fn report(&self) {
         let (window_width, window_height) = view::client_size(self.hwnd);
         if window_width == 0 || window_height == 0 {
             return;
         }
+        composition::set_window_size(self.hwnd, window_width, window_height);
         let simulated = simulation();
         let placement = simulated.as_ref().and_then(|s| self.screen_placement(s));
         let shown = self.shown_scale();
@@ -789,20 +823,31 @@ impl Page {
             system_insets: simulated
                 .as_ref()
                 .map_or([0.0; 4], |s| on_edge(s.safe_area).map(|v| v * scale)),
-            chrome_insets: simulated.as_ref().map_or([0.0; 4], |s| {
-                let [navigation, tabs] = self.host.adapter().shell.bars(self.host.adapter().token);
-                on_edge([
-                    if navigation {
-                        s.safe_area[0] + s.navigation_bar
-                    } else {
-                        0.0
-                    },
-                    0.0,
-                    if tabs { s.tab_bar_reach } else { 0.0 },
-                    0.0,
-                ])
-                .map(|v| v * scale)
-            }),
+            chrome_insets: simulated.as_ref().map_or_else(
+                || {
+                    let top = self
+                        .host
+                        .adapter()
+                        .shell
+                        .window_top_inset(self.host.adapter().token);
+                    on_edge([top, 0.0, 0.0, 0.0]).map(|v| v * scale)
+                },
+                |s| {
+                    let [navigation, tabs] =
+                        self.host.adapter().shell.bars(self.host.adapter().token);
+                    on_edge([
+                        if navigation {
+                            s.safe_area[0] + s.navigation_bar
+                        } else {
+                            0.0
+                        },
+                        0.0,
+                        if tabs { s.tab_bar_reach } else { 0.0 },
+                        0.0,
+                    ])
+                    .map(|v| v * scale)
+                },
+            ),
             keyboard: 0.0,
             smallest_width: simulated
                 .as_ref()
@@ -841,6 +886,8 @@ impl Page {
                 .unwrap_or_else(|p| p.into_inner());
             std::mem::replace(&mut *current, raster) != raster
         };
+        self.host
+            .window_covered_watched(!vsync::display_composing());
         self.measured(facts);
         if changed {
             self.host.redraw();

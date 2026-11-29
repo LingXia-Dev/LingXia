@@ -1228,13 +1228,24 @@ define_class!(
         #[unsafe(method(webView:didFinishNavigation:))]
         fn did_finish_navigation(&self, webview: *mut AnyObject, navigation: *mut AnyObject) {
             let webtag = &self.ivars().webtag;
+            let native_view_id = self.ivars().native_view_id;
+            let title: *mut AnyObject = unsafe { msg_send![webview, title] };
+            if let Some(title) = LingXiaNavigationDelegate::nsstring_ptr_to_string(title)
+                .filter(|title| !title.is_empty())
+            {
+                normalizer::submit(
+                    webtag,
+                    native_view_id,
+                    NativeSignal::TitleChanged { title: Some(title) },
+                );
+            }
             // Final URL captured inside the callback; nil navigation maps to
             // the active attempt via a keyless finish.
             let final_url =
                 source_page_url_from_webview(webview).unwrap_or_else(|| "about:blank".to_string());
             normalizer::submit(
                 webtag,
-                self.ivars().native_view_id,
+                native_view_id,
                 NativeSignal::NavigationFinished {
                     key: unsafe { navigation.as_ref() }.map(apple_navigation_object_key),
                     result: NativeNavigationResult::Succeeded { final_url },

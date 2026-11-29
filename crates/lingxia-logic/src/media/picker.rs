@@ -170,6 +170,12 @@ fn route_label(route: Route, split: bool) -> I18nKey {
 /// @throws {E_INTERNAL} The camera failed or returned an invalid payload.
 async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSObject> {
     let mode = parse_capture_kind(&options.kind)?;
+    if let Some(signal) = options.signal.as_ref() {
+        crate::task_object::validate_abort_signal(Some(signal))?;
+        if signal.get::<_, bool>("aborted")? {
+            return Err(crate::task_object::abort_error());
+        }
+    }
     if !camera_available(&ctx) {
         return Err(camera_unavailable("pick.capture"));
     }

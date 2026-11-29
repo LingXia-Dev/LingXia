@@ -4828,11 +4828,14 @@ dependencies = [
  "flate2",
  "image",
  "libc",
+ "log",
  "parking_lot",
+ "pollster",
  "portable-pty",
  "regex",
  "serde",
  "serde_json",
+ "wgpu",
 ]
 
 [[package]]

@@ -260,6 +260,18 @@ struct Turn {
 impl Turn {
     /// Waits for this operation's turn; from then on nothing joins it.
     async fn wait(&mut self) {
+        // Yield once so a synchronous JS burst queues against `MAX_WAITING` before the first
+        // operation's eager initial poll pops itself from the waiting list.
+        let mut yielded = false;
+        std::future::poll_fn(|cx| {
+            if std::mem::replace(&mut yielded, true) {
+                std::task::Poll::Ready(())
+            } else {
+                cx.waker().wake_by_ref();
+                std::task::Poll::Pending
+            }
+        })
+        .await;
         self.ticket.turn().await;
         self.started.set(true);
         self.joins.waiting.borrow_mut().remove(&self.ticket.id());

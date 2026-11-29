@@ -1024,6 +1024,8 @@ final class LingXiaTerminalPaneView: NSView, NSDraggingSource {
 
 @MainActor
 private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputClient {
+    /// Padding on every side of the grid, in points.
+    static let gridInset: CGFloat = 10
     var onInput: ((String) -> Void)?
     var onActivated: (() -> Void)?
     var onSplitRequested: ((LingXiaTerminalSplitDirection) -> Void)?
@@ -1246,6 +1248,7 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
             scale: scale,
             viewSize: bounds.size
         )
+        context.inset = Self.gridInset
         context.selection = selectionSpans()
         context.selectionColor = NSColor.lxTerminalSelectionBackground
         context.selectionForegroundColor = NSColor.lxTerminalSelectionForeground
@@ -1477,7 +1480,7 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
     }()
 
     private func imageID(at point: NSPoint) -> UInt32? {
-        let renderPoint = CGPoint(x: point.x, y: bounds.height - point.y)
+        let renderPoint = CGPoint(x: point.x - Self.gridInset, y: bounds.height - point.y - Self.gridInset)
         return visibleImagePlacements().reversed().first { $0.rect.contains(renderPoint) }?.imageID
     }
 
@@ -1521,6 +1524,23 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
         lxTerminalLog("canvas.viewDidMoveToWindow hasWindow=\(window != nil) bounds=\(String(format: "%.0fx%.0f", bounds.width, bounds.height))")
         layer?.contentsScale = backingScale
         recalculateGridSize()
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didChangeOcclusionStateNotification, object: nil)
+        if let window {
+            NotificationCenter.default.addObserver(
+                self, selector: #selector(occlusionChanged),
+                name: NSWindow.didChangeOcclusionStateNotification, object: window
+            )
+        }
+    }
+
+    // A hidden or occluded layer gives no drawable, so its frames are skipped: draw again once shown.
+    @objc private func occlusionChanged() {
+        setNeedsRender()
+    }
+
+    override func viewDidUnhide() {
+        super.viewDidUnhide()
+        setNeedsRender()
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -1755,8 +1775,8 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
         actualRange: NSRangePointer?
     ) -> NSRect {
         actualRange?.pointee = hasMarkedText() ? markedRange() : selectedRange()
-        let x = pixelFloor(CGFloat(cursorCol) * charSize.width + markedTextCaretOffset())
-        let y = pixelFloor(bounds.height - CGFloat(cursorRow + 1) * charSize.height)
+        let x = pixelFloor(Self.gridInset + CGFloat(cursorCol) * charSize.width + markedTextCaretOffset())
+        let y = pixelFloor(bounds.height - Self.gridInset - CGFloat(cursorRow + 1) * charSize.height)
         let localRect = NSRect(x: x, y: y, width: 0, height: charSize.height)
         let windowRect = convert(localRect, to: nil)
         return window?.convertToScreen(windowRect) ?? windowRect
@@ -1907,8 +1927,8 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
     }
 
     private func gridPoint(for point: NSPoint) -> LingXiaTerminalGridPoint {
-        let row = Int((bounds.height - point.y) / max(1, charSize.height))
-        let col = Int(point.x / max(1, charSize.width))
+        let row = Int(floor((bounds.height - Self.gridInset - point.y) / max(1, charSize.height)))
+        let col = Int(floor((point.x - Self.gridInset) / max(1, charSize.width)))
         return LingXiaTerminalGridPoint(
             row: min(max(row, 0), max(0, rows - 1)),
             col: min(max(col, 0), max(0, cols))
@@ -1983,10 +2003,8 @@ private final class LingXiaTerminalCanvasView: NSView, @MainActor NSTextInputCli
             width: max(1, measured.width),
             height: max(1, pixelCeil((font.ascender - font.descender + max(2, font.leading)) * lineHeightScale))
         )
-        let horizontalInset: CGFloat = 0
-        let verticalInset: CGFloat = 4
-        let nextCols = max(20, Int((bounds.width - horizontalInset) / charSize.width))
-        let nextRows = max(4, Int((bounds.height - verticalInset) / charSize.height))
+        let nextCols = max(20, Int((bounds.width - 2 * Self.gridInset) / charSize.width))
+        let nextRows = max(4, Int((bounds.height - 2 * Self.gridInset) / charSize.height))
         let safeCols = UInt16(max(1, min(nextCols, Int(UInt16.max))))
         let safeRows = UInt16(max(1, min(nextRows, Int(UInt16.max))))
         if lastSentSize?.cols != safeCols || lastSentSize?.rows != safeRows {

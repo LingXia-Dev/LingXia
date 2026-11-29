@@ -121,12 +121,19 @@ impl Devices {
         ]
         .into_iter()
         .find(|mode| caps.alpha_modes.contains(mode));
+        let present_mode = if source.low_latency_present()
+            && caps.present_modes.contains(&wgpu::PresentMode::Mailbox)
+        {
+            wgpu::PresentMode::Mailbox
+        } else {
+            wgpu::PresentMode::Fifo
+        };
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
             width,
             height,
-            present_mode: wgpu::PresentMode::Fifo,
+            present_mode,
             color_space: wgpu::SurfaceColorSpace::Auto,
             desired_maximum_frame_latency: 2,
             alpha_mode: match transparent_alpha_mode {
@@ -138,7 +145,7 @@ impl Devices {
         configure(&surface, &handle.device, &config)?;
         source.configured();
         Ok(RenderSurface {
-            targets: Some(new_targets(&handle.device, width, height)),
+            targets: None,
             parked: None,
             blitter: TextureBlitter::new(&handle.device, format),
             surface,
@@ -179,7 +186,9 @@ impl Devices {
         let device = &self.devices[surface.dev_id].device;
         surface.config.width = width;
         surface.config.height = height;
-        surface.targets = Some(new_targets(device, width, height));
+        // Direct targets are allocated lazily only when a frame draws without `Compositor`,
+        // avoiding two unused full-window texture allocations per resize step on composited pages.
+        surface.targets = None;
         surface.parked = None;
         configure(&surface.surface, device, &surface.config)
     }

@@ -99,6 +99,8 @@ impl ViewSession {
         // Until the new module has run, it is taken to read everything.
         self.reads_host_context = true;
         self.reads_appearance = true;
+        self.reads_viewport = true;
+        self.reads_capsule = true;
         self.overrun.swap(&other.overrun);
         let poisoned = self.poisoned.get();
         self.poisoned.set(other.poisoned.get());

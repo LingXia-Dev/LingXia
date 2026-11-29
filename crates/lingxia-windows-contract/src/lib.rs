@@ -735,6 +735,9 @@ pub struct WindowsChromePanelLayoutInput {
     /// Cover the host workspace without consuming main layout space.
     pub overlay: bool,
     pub maximized: bool,
+    /// Occupies the active main workspace (after docked asides carve their slots)
+    /// rather than covering the entire window workspace as a maximized aside.
+    pub main_surface: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

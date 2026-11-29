@@ -2230,7 +2230,11 @@ fn covering_panel_layout(
     let attached = state.attached.as_ref()?;
     if attached.panels.iter().any(panel_is_maximized) {
         Some(layout_for_maximized_native_panel(layout))
-    } else if attached.panels.iter().any(|panel| panel.overlay) {
+    } else if attached
+        .panels
+        .iter()
+        .any(|panel| panel.overlay || panel_is_main_surface(panel))
+    {
         Some(layout_without_covered_main_chrome(layout))
     } else {
         None
@@ -2251,7 +2255,10 @@ fn compute_attached_layout(
         .any(|panel| !panel.overlay && panel.docked && panel.maximized)
     {
         Some(layout_for_maximized_native_panel(layout))
-    } else if panels.iter().any(|panel| panel.overlay && !panel.maximized) {
+    } else if panels
+        .iter()
+        .any(|panel| panel.main_surface || (panel.overlay && !panel.maximized))
+    {
         Some(layout_without_covered_main_chrome(layout))
     } else {
         None
@@ -2284,7 +2291,10 @@ fn compute_attached_layout(
         };
     }
 
-    for panel in ordered {
+    for &panel in &ordered {
+        if panel.main_surface {
+            continue;
+        }
         if panel.overlay && !panel.maximized {
             let rect = shell_maximized_panel_rect(workspace);
             let header_rect = (matches!(
@@ -2430,6 +2440,17 @@ fn compute_attached_layout(
             WindowsPanelPosition::Left => main_region.left += collapsed_aside_handle_width(),
             WindowsPanelPosition::Top | WindowsPanelPosition::Bottom => {}
         }
+    }
+    if let Some(&main_panel) = ordered.iter().find(|panel| panel.main_surface) {
+        out.push(WindowsChromePanelLayout {
+            panel_id: main_panel.panel_id.clone(),
+            webtag_key: main_panel.webtag_key.clone(),
+            rect: shell_maximized_panel_rect(main_region),
+            header_rect: None,
+            resize_handle: None,
+            overlay: false,
+        });
+        main_region.bottom = main_region.top;
     }
     let main_region = normalize_rect(main_region);
     let (_, main) = split_main_navigation_bar(main_region, layout);
@@ -4989,6 +5010,7 @@ mod scroll_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         };
 
         let attached = compute_attached_layout(client, &layout, &[panel]);
@@ -5044,6 +5066,7 @@ mod scroll_tests {
             docked: false,
             overlay: true,
             maximized: false,
+            main_surface: false,
         };
 
         let attached = compute_attached_layout(client, &layout, &[panel]);
@@ -5120,6 +5143,7 @@ mod scroll_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         };
         let before = compute_attached_layout(client, &layout, std::slice::from_ref(&docked));
 
@@ -5276,6 +5300,7 @@ mod scroll_tests {
             docked: true,
             overlay: false,
             maximized: true,
+            main_surface: false,
         };
         let attached = compute_attached_layout(client, &layout, &[input]);
 
@@ -5464,6 +5489,73 @@ mod scroll_tests {
     }
 
     #[test]
+    fn main_surface_terminal_docks_beside_right_aside() {
+        let client = RECT {
+            left: 0,
+            top: 0,
+            right: 1200,
+            bottom: 768,
+        };
+        let mut sidebar = bottom_tabbar(true, false);
+        sidebar.position = WindowsShellTabBarPosition::Left;
+        sidebar.dimension = 220;
+        let layout = WindowsShellWindowLayout {
+            navigation_bar: Some(WindowsShellNavigationBarLayout {
+                visible: true,
+                title: "Home".to_string(),
+                background_color: 0,
+                text_color: 0,
+                show_back_button: false,
+                show_home_button: false,
+                show_refresh_button: false,
+                height: 38,
+            }),
+            tab_bar: Some(sidebar),
+            ..Default::default()
+        };
+        let aside = WindowsChromePanelLayoutInput {
+            panel_id: "lxapp-aside".to_string(),
+            webtag_key: "app.lingxia.terminal-settings:pages/terminal-settings/index".to_string(),
+            position: WindowsPanelPosition::Right,
+            requested_size: Some(360),
+            docked: true,
+            overlay: false,
+            maximized: false,
+            main_surface: false,
+        };
+        let terminal = WindowsChromePanelLayoutInput {
+            panel_id: "native:terminal:1".to_string(),
+            webtag_key: String::new(),
+            position: WindowsPanelPosition::Bottom,
+            requested_size: None,
+            docked: true,
+            overlay: false,
+            maximized: false,
+            main_surface: true,
+        };
+        let attached = compute_attached_layout(client, &layout, &[aside, terminal]);
+
+        assert_eq!(attached.panels.len(), 2);
+        let aside_layout = attached
+            .panels
+            .iter()
+            .find(|panel| panel.panel_id == "lxapp-aside")
+            .unwrap();
+        let terminal_layout = attached
+            .panels
+            .iter()
+            .find(|panel| panel.panel_id == "native:terminal:1")
+            .unwrap();
+        assert!(aside_layout.rect.right > aside_layout.rect.left);
+        assert!(terminal_layout.rect.right > terminal_layout.rect.left);
+        assert_eq!(
+            aside_layout.rect.left - terminal_layout.rect.right,
+            attached_panel_handle_size()
+        );
+        assert_eq!(attached.main_region.top, attached.main_region.bottom);
+    }
+
+    #[test]
     fn collapsed_tabbar_click_keeps_its_group_owner() {
         let command = collapsed_sidebar_tabbar_click_command("home", 2);
 
@@ -5501,6 +5593,7 @@ mod corner_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         }
     }
 
@@ -5614,6 +5707,7 @@ mod corner_tests {
             docked: true,
             overlay: false,
             maximized: false,
+            main_surface: false,
         };
         let attached = compute_attached_layout(client(), &layout, &[browser]);
         let silhouette = compute_chrome_rects(client(), &layout).workspace;

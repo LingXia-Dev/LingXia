@@ -118,17 +118,34 @@ pub(super) fn sync_full_chrome_caption_overlay(hwnd: HWND) {
     };
     unsafe {
         let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut origin);
+        let overlay_hwnd = hwnd_from_handle(overlay);
+        // Size and upload the layered bitmap before SWP_SHOWWINDOW so DWM never composites
+        // an empty popup frame ahead of its controls.
         let _ = WindowsAndMessaging::SetWindowPos(
-            hwnd_from_handle(overlay),
+            overlay_hwnd,
             Some(WindowsAndMessaging::HWND_TOP),
             origin.x,
             origin.y,
             rect.right - rect.left,
             rect.bottom - rect.top,
-            WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_SHOWWINDOW,
+            WindowsAndMessaging::SWP_NOACTIVATE,
         );
+        upload_overlay(overlay_hwnd);
+        if !is_window_visible(overlay_hwnd) {
+            let _ = WindowsAndMessaging::SetWindowPos(
+                overlay_hwnd,
+                Some(WindowsAndMessaging::HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                WindowsAndMessaging::SWP_NOMOVE
+                    | WindowsAndMessaging::SWP_NOSIZE
+                    | WindowsAndMessaging::SWP_NOACTIVATE
+                    | WindowsAndMessaging::SWP_SHOWWINDOW,
+            );
+        }
     }
-    upload_overlay(hwnd_from_handle(overlay));
 }
 
 pub(super) fn destroy_full_chrome_caption_overlay(hwnd: HWND) {

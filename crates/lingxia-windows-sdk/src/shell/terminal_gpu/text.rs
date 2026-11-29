@@ -27,56 +27,11 @@ use windows::Win32::Graphics::DirectWrite::{
 };
 use windows::core::{BOOL, HSTRING, IUnknown, Interface, PCWSTR, Ref, Result, implement, w};
 
-/// Style variants a cell can ask for, as an index into the face table.
-pub(super) const REGULAR: usize = 0;
-pub(super) const BOLD: usize = 1;
-pub(super) const ITALIC: usize = 2;
-pub(super) const BOLD_ITALIC: usize = 3;
+use lingxia_terminal::gpu::{
+    FontMetrics as Metrics, FontRasterizer, REGULAR, RasterizedGlyph as Rasterized, ShapedGlyph,
+};
 /// Slots `0..STYLES` are the terminal font's own weights.
 const STYLES: usize = 4;
-
-/// One glyph and the cell it belongs to, counted from the run's first.
-///
-/// The cell, not the shaper's advance: a terminal's columns are fixed, and a
-/// font whose advance for some character disagrees with the cell — an em dash,
-/// anything CJK — would otherwise shift every glyph after it. A ligature maps
-/// several characters to one glyph, which lands on the first of their cells.
-#[derive(Clone, Copy)]
-pub(super) struct ShapedGlyph {
-    pub(super) index: u16,
-    pub(super) cell: u16,
-    /// Which face this glyph's index belongs to: `0..STYLES` are the terminal
-    /// font's own weights, anything above is a fallback face DirectWrite
-    /// chose. A glyph id only means something in the face it came from, so
-    /// rasterizing it against the terminal font would draw whatever happens to
-    /// live at that index — a box, for every CJK character in a Latin font.
-    pub(super) slot: usize,
-}
-
-/// A glyph bitmap waiting to be uploaded: premultiplied BGRA, tightly packed.
-///
-/// A plain glyph fills only the alpha channel and takes the run's color at
-/// draw time; a color glyph — an emoji — carries its own and is drawn as it is.
-pub(super) struct Rasterized {
-    pub(super) width: u32,
-    pub(super) height: u32,
-    /// Offset from the pen position to the sprite's top-left, in pixels.
-    pub(super) left: i32,
-    pub(super) top: i32,
-    pub(super) colored: bool,
-    pub(super) pixels: Vec<u8>,
-}
-
-/// Cell metrics the grid is laid out on.
-#[derive(Clone, Copy)]
-pub(super) struct Metrics {
-    pub(super) cell_width: f32,
-    pub(super) line_height: f32,
-    pub(super) baseline: f32,
-    pub(super) underline_offset: f32,
-    pub(super) underline_thickness: f32,
-    pub(super) strike_offset: f32,
-}
 
 pub(super) struct Fonts {
     factory: IDWriteFactory,
@@ -778,6 +733,20 @@ impl IDWriteTextRenderer_Impl for GlyphCollector_Impl {
         _effect: Ref<'_, IUnknown>,
     ) -> Result<()> {
         Ok(())
+    }
+}
+
+impl FontRasterizer for Fonts {
+    fn metrics(&self) -> Metrics {
+        self.metrics
+    }
+
+    fn shape(&mut self, run: &str, cell_of: &[u16], columns: u16, style: usize) -> &[ShapedGlyph] {
+        Fonts::shape(self, run, cell_of, columns, style)
+    }
+
+    fn rasterize(&mut self, glyph_index: u16, slot: usize) -> Option<Rasterized> {
+        Fonts::rasterize(self, glyph_index, slot).ok().flatten()
     }
 }
 

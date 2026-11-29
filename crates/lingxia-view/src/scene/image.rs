@@ -121,18 +121,29 @@ impl Bitmap {
                 ::image::imageops::FilterType::Triangle,
             );
         }
+        let has_alpha = decoded.color().has_alpha();
         let rgba = decoded.into_rgba8();
         let mut pixels = Pixmap::new(rgba.width() as u16, rgba.height() as u16);
-        for (source, target) in rgba
-            .as_raw()
-            .chunks_exact(4)
-            .zip(pixels.data_as_u8_slice_mut().chunks_exact_mut(4))
-        {
-            for channel in 0..3 {
-                target[channel] =
-                    ((u16::from(source[channel]) * u16::from(source[3]) + 127) / 255) as u8;
+        if !has_alpha {
+            pixels.data_as_u8_slice_mut().copy_from_slice(rgba.as_raw());
+        } else {
+            for (source, target) in rgba
+                .as_raw()
+                .chunks_exact(4)
+                .zip(pixels.data_as_u8_slice_mut().chunks_exact_mut(4))
+            {
+                match source[3] {
+                    255 => target.copy_from_slice(source),
+                    0 => target.copy_from_slice(&[0; 4]),
+                    alpha => {
+                        let alpha16 = u16::from(alpha);
+                        target[0] = ((u16::from(source[0]) * alpha16 + 127) / 255) as u8;
+                        target[1] = ((u16::from(source[1]) * alpha16 + 127) / 255) as u8;
+                        target[2] = ((u16::from(source[2]) * alpha16 + 127) / 255) as u8;
+                        target[3] = alpha;
+                    }
+                }
             }
-            target[3] = source[3];
         }
         Ok(Self {
             pixels: Arc::new(pixels),

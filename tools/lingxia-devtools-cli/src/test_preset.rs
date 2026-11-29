@@ -418,7 +418,7 @@ pub fn test_subcommand_index(argv: &[OsString]) -> Option<usize> {
     let mut index = 1;
     while let Some(token) = argv.get(index) {
         let token = token.to_str()?;
-        if token == "--session" {
+        if matches!(token, "--session" | "--instance") {
             index += 2;
             continue;
         }
@@ -615,8 +615,8 @@ pub fn expand(argv: Vec<OsString>, cwd: &Path) -> Result<Vec<OsString>> {
 /// `Some(false)` a value only when the next token is not a flag, `None`
 /// nothing (or not a flag of `lxdev test`).
 fn takes_value(flag: &str) -> Option<bool> {
-    // The global session selector is accepted after `test` but is not in TestOptions.
-    if flag == "--session" {
+    // Global selectors are accepted after `test` too, though they live on `Cli` rather than `TestOptions`.
+    if matches!(flag, "--session" | "--instance") {
         return Some(true);
     }
     let command =
@@ -991,7 +991,12 @@ mod tests {
     #[test]
     fn session_after_test_keeps_the_preset_entry() {
         let dir = project(r#"{"test":{"presets":{"android":["tests/android.test.ts"]}}}"#);
-        for selector in [vec!["--session", "android"], vec!["--session=android"]] {
+        for selector in [
+            vec!["--session", "android"],
+            vec!["--session=android"],
+            vec!["--instance", "auto"],
+            vec!["--instance=auto"],
+        ] {
             let mut argv = os(&["lxdev", "test", "--preset", "android"]);
             argv.extend(os(&selector));
             let expanded = expand(argv, dir.path()).unwrap();
@@ -1138,7 +1143,15 @@ mod tests {
             } }"#,
         );
         let root = dir.path();
-        let at = |relative: &str| root.join(relative).to_string_lossy().into_owned();
+        let at = |relative: &str| {
+            let mut path = root.to_path_buf();
+            for part in relative.split('/') {
+                if !part.is_empty() {
+                    path.push(part);
+                }
+            }
+            path.to_string_lossy().into_owned()
+        };
         let strings = |argv: Vec<OsString>| {
             argv.into_iter()
                 .map(|token| token.to_string_lossy().into_owned())
@@ -1597,6 +1610,23 @@ mod tests {
         );
         assert_eq!(
             test_subcommand_index(&os(&["lxdev", "--session=ios", "test"])),
+            Some(2)
+        );
+        assert_eq!(
+            test_subcommand_index(&os(&[
+                "lxdev",
+                "--instance",
+                "auto",
+                "--session",
+                "win",
+                "test",
+                "--preset",
+                "windows"
+            ])),
+            Some(5)
+        );
+        assert_eq!(
+            test_subcommand_index(&os(&["lxdev", "--instance=auto", "test"])),
             Some(2)
         );
         assert_eq!(test_subcommand_index(&os(&["lxdev", "logs", "test"])), None);
