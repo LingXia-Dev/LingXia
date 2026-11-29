@@ -236,23 +236,6 @@ function getModeCopy(mediaType: string) {
   };
 }
 
-function getModeTitle(mediaType: string) {
-  switch (mediaType) {
-    case "video":
-      return "Record / Pick Video";
-    case "scanCode":
-      return "Scan";
-    case "imageInfo":
-      return "media.state.imageInfo";
-    case "videoTools":
-      return "media.state.videoTools";
-    case "saveToAlbum":
-      return "media.state.saveToAlbum";
-    default:
-      return "Photos";
-  }
-}
-
 function resolveModeKey(input: unknown): string {
   if (typeof input === "string" && input.trim()) {
     const normalized = input.trim().toLowerCase();
@@ -1159,10 +1142,6 @@ export default definePage({
       },
       onLoad(options) {
         helpers.switchMode(options?.type);
-      },
-      // A tab page loads in the background; `navigationBar.update` patches whichever page is current.
-      onShow() {
-        void page.navigationBar.update({ title: getModeTitle(page.data.mediaType) });
       },
       onHide() {
         helpers.stopCompression();
