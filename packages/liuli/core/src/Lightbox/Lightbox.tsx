@@ -51,7 +51,7 @@ export function Lightbox({ isOpen, onOpenChange, label, images, bind, index, onI
   const local = useLocal('page', defaultIndex);
   const cell = bind ?? local;
   const page = onIndexChange !== undefined ? { value: index ?? 0 } : cell;
-  const follow = onIndexChange !== undefined ? { snapIndex: index ?? 0, onSnapChange: onIndexChange } : { bind: cell };
+  const follow = onIndexChange !== undefined ? { snapIndex: index ?? 0, onSnapChange: onIndexChange } : { snapBind: cell };
   const dotsFollow = onIndexChange !== undefined ? { value: index ?? 0, onChange: onIndexChange } : { bind: cell };
   const at = Math.min(Math.max(0, Math.round(page.value)), Math.max(0, images.length - 1));
   const close = () => onOpenChange(false);
