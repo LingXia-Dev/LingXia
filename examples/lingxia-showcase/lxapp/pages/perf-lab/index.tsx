@@ -11,9 +11,16 @@ type PerfRow = View['data']['rows'][number];
 // judges the frames the renderer measured; specs drive the same scenes with real gestures.
 const RUN_MS = 5000;
 
+type Knob = 'rows' | 'records' | 'nodes' | 'layers' | 'paragraphs' | 'box px' | 'image px';
+/** What each scene's count counts. */
+const KNOB_LABEL = {
+  rows: 'perfLab.knob.rows', records: 'perfLab.knob.records', nodes: 'perfLab.knob.nodes', layers: 'perfLab.knob.layers',
+  paragraphs: 'perfLab.knob.paragraphs', 'box px': 'perfLab.knob.boxPx', 'image px': 'perfLab.knob.imagePx',
+} as const satisfies Record<Knob, MessageKey>;
+
 interface SceneSpec {
   label: string;
-  knob: string;
+  knob: Knob;
   counts: number[];
   /** What the budget judges. */
   judge: 'frames' | 'input' | 'reveal';
@@ -85,7 +92,7 @@ export function render({ data, actions }: View) {
           </Button>
         ))}
       </view>
-      <Section title={t(`perfLab.scene.${scene.value}` as MessageKey)} description={`${t(`perfLab.knob.${spec.knob.replace(' px', 'Px')}` as MessageKey)}: ${count}`} testId={`perf-scene-${scene.value}`}
+      <Section title={t(`perfLab.scene.${scene.value}`)} description={`${t(KNOB_LABEL[spec.knob])}: ${count}`} testId={`perf-scene-${scene.value}`}
         action={<Button testId="perf-run" size="sm" disabled={running.value} onClick={run}>{running.value ? t('perfLab.running') : t('perfLab.runBudget')}</Button>}>
         <view className="flex-row gap-2">
           {spec.counts.map(value => (

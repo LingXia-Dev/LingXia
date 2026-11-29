@@ -29,7 +29,7 @@ const PROXY_MODES = [
 ] as const;
 
 // The route reports its state as a code; the pill names it in the page's language.
-const PROXY_STATE: Record<string, [string, BadgeStatusTone | null]> = {
+const PROXY_STATE: Record<string, [MessageKey, BadgeStatusTone | null]> = {
   active: ['settings.proxy.state.active', 'success'],
   saved: ['settings.proxy.state.saved', null],
   pending: ['settings.proxy.state.pending', 'info'],
@@ -37,7 +37,7 @@ const PROXY_STATE: Record<string, [string, BadgeStatusTone | null]> = {
   error: ['settings.proxy.state.error', 'danger'],
   unsupported: ['settings.proxy.state.unsupported', 'warning'],
 };
-const LIST_STATE: Record<string, [string, BadgeStatusTone | null]> = {
+const LIST_STATE: Record<string, [MessageKey, BadgeStatusTone | null]> = {
   ready: ['settings.proxy.list.ready', 'success'],
   empty: ['settings.proxy.list.empty', null],
   error: ['settings.proxy.list.error', 'danger'],
@@ -53,9 +53,9 @@ export function render(view: View) {
   );
 }
 
-function Pill({ state, table, testId }: { state: string; table: Record<string, [string, BadgeStatusTone | null]>; testId: string }) {
+function Pill({ state, table, testId }: { state: string; table: Record<string, [MessageKey, BadgeStatusTone | null]>; testId: string }) {
   const [key, tone] = table[state] ?? table.error;
-  const label = t(key as MessageKey);
+  const label = t(key);
   return tone ? <Badge label={label} tone={tone} size="sm" data-testid={testId} /> : <Badge label={label} size="sm" data-testid={testId} />;
 }
 
@@ -308,7 +308,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
           value={proxy.mode}
           isDisabled={isBusy}
           onChange={(mode) => { void setMode.run({ mode: mode as Proxy['mode'] }); }}
-          items={PROXY_MODES.map(([value, hint, label]) => ({ value, label: t(label), description: t(`settings.proxy.mode.${hint}` as MessageKey) }))}
+          items={PROXY_MODES.map(([value, hint, label]) => ({ value, label: t(label), description: t(`settings.proxy.mode.${hint}`) }))}
           data-testid="settings-proxy-mode"
         />
         {setMode.error ? <Banner title={t('settings.proxy.state.error')} message={t('settings.proxy.failedHint')} tone="danger" /> : null}

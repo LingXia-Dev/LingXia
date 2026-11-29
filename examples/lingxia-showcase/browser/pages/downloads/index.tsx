@@ -1,4 +1,4 @@
-import { t, useAction, useLocal, useView, type MessageKey } from '@lingxia/view';
+import { t, useAction, useLocal, useView } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
@@ -22,7 +22,7 @@ const isActive = (item: Download) => item.status === 'downloading' || item.statu
 
 /** Downloading and Paused first, then finished downloads by the day they finished. */
 function groupOf(item: Download, data: Data, isTwelveHour: boolean): string {
-  if (isActive(item)) return t(`downloads.status.${item.status}` as MessageKey);
+  if (isActive(item)) return t(`downloads.status.${item.status}`);
   const day = `${item.at.slice(0, 10)}T00:00`;
   if (day === data.today) return t('history.today');
   if (day === data.yesterday) return t('history.yesterday');
@@ -75,7 +75,7 @@ export function render({ data, actions }: View) {
         ? [sizeText(item), item.speed > 0 ? `${formatBytes(item.speed)}/s` : '', hostOf(item.url)]
         : item.status === 'paused'
           ? [sizeText(item), t('downloads.status.paused')]
-          : [t(`downloads.status.${item.status}` as MessageKey)];
+          : [t(`downloads.status.${item.status}`)];
     const line = <text className="text-footnote text-muted truncate">{parts.filter(Boolean).join(' · ')}</text>;
     if (!isActive(item)) return line;
     return (

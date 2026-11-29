@@ -1,4 +1,4 @@
-import { t, useAction, useLocal, type MessageKey } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { said } from '../../shared/lib/said';
 import { Button, Page, Section } from '../../shared/ui';

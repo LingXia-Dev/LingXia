@@ -1,4 +1,4 @@
-import { t, useLocal, type Child, type LinkTarget, type Local, type MessageKey } from '@lingxia/view';
+import { t, useLocal, type Child, type LinkTarget, type Local } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Card, Field, InfoList, InfoRow, Page, Section, Segmented } from '../../shared/ui';
 import type { View } from './$types';
@@ -76,12 +76,12 @@ function Dialogs({ data, actions }: Pane) {
       {type === 'toast' && (
         <Section title={t('ui.toastParameters')}>
           <Field testId="toast-title" label={t('ui.message')} bind={toastTitle} placeholder={t('ui.enterToastMessage')} />
-          <Choice testId="toast-style" label={t('ui.style')} value={t(String(data.toastStyleLabel || 'ui.toast.success') as MessageKey)} onClick={() => actions.chooseToastStyle()} />
+          <Choice testId="toast-style" label={t('ui.style')} value={t(TOAST_WORD[data.toastStyle as ToastWord] ?? 'ui.toast.success')} onClick={() => actions.chooseToastStyle()} />
           <Field testId="toast-duration" label={t('ui.durationMs')} bind={toastDuration} type="number" />
           <Choice
             testId="toast-position"
             label={t('ui.position')}
-            value={t(String(data.toastPositionLabel || 'ui.toast.center') as MessageKey)}
+            value={t(TOAST_WORD[data.toastPosition as ToastWord] ?? 'ui.toast.center')}
             onClick={() => actions.chooseToastPosition()}
           />
           <view className="grid gap-3 grid-cols-2">
@@ -398,12 +398,19 @@ function Navigation({ data, actions }: Pane) {
 const contents = { page: ['float', 'window'], web: ['aside'], app: ['aside'] } as const;
 type Content = keyof typeof contents;
 const contentOptions = () =>
-  (Object.keys(contents) as Content[]).map(value => ({ value, label: t(`ui.content.${value}` as MessageKey), hint: t(`ui.contentHint.${value}` as MessageKey) }));
+  (Object.keys(contents) as Content[]).map(value => ({ value, label: t(`ui.content.${value}`), hint: t(`ui.contentHint.${value}`) }));
 const placementOptions = (content: Content) =>
-  contents[content].map(value => ({ value, label: t(`ui.kind.${value}` as MessageKey), hint: t(`ui.kindHint.${value}` as MessageKey) }));
+  contents[content].map(value => ({ value, label: t(`ui.kind.${value}`), hint: t(`ui.kindHint.${value}`) }));
 /** The Logic action's verb for a content and placement. */
 const verbOf = (content: Content, placement: string) => (content === 'app' ? 'lxapp' : placement);
-const titled = (values: string[]) => values.map(value => ({ value, label: t(`ui.option.${value}` as MessageKey) }));
+/** The toast style or position the Logic holds, by its word. */
+const TOAST_WORD = {
+  default: 'ui.toast.default', success: 'ui.toast.success', danger: 'ui.toast.danger', loading: 'ui.toast.loading',
+  top: 'ui.toast.top', center: 'ui.toast.center', bottom: 'ui.toast.bottom',
+} as const;
+type ToastWord = keyof typeof TOAST_WORD;
+type Titled = 'left' | 'right' | 'top' | 'bottom' | 'center' | 'system' | 'full';
+const titled = (values: readonly Titled[]) => values.map(value => ({ value, label: t(`ui.option.${value}`) }));
 
 function parseSize(raw: string, label: string): number | string | undefined {
   const value = raw.trim();

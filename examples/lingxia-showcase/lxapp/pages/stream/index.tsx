@@ -1,11 +1,11 @@
-import { t, List, useLocal, useRequest, useStream, type ReadonlyData, type Stream, type MessageKey } from '@lingxia/view';
+import { t, List, useLocal, useRequest, useStream, type ReadonlyData, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
 import { Chart } from '../../shared/chart';
 import type { ChartData } from '../../shared/stream-types';
 import { EmptyState, ErrorState, Icon } from '../../shared/ui';
 import type { View } from './$types';
 
-const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.bridge'];
+const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.bridge'] as const;
 
 function Bubble({ id, content, user, chart }: { id: string; content: string; user: boolean; chart?: ReadonlyData<ChartData> | null }) {
   return (
@@ -95,7 +95,7 @@ export function render({ data, actions }: View) {
             <view className="w-full gap-2">
               {hints.map(hint => (
                 <text key={hint} data-testid={`stream-hint-${hint}`} className="px-4 py-2.5 rounded-xl bg-accent-soft text-sm text-accent">
-                  {t(hint as MessageKey)}
+                  {t(hint)}
                 </text>
               ))}
             </view>

@@ -5,12 +5,12 @@ import type { View } from './$types';
 
 // An entry either opens a page (`LinkTarget`) or runs an action that decides for itself.
 type Go = LinkTarget | ((actions: View['actions']) => Promise<unknown>);
-type Entry = { id: string; label: string; go: Go; description?: string; desktopOnly?: boolean };
-type Group = { id: IconName; label: string; entries: Entry[] };
-const entry = (id: string, label: string, go: Go, description?: string): Entry => ({ id, label, go, description });
-const ui = (type: string, label: string) => entry(`api-ui-${type}`, label, { page: 'ui', params: { type } });
-const device = (id: string, type: string, label: string) => entry(`api-device-${id}`, label, { page: 'device', params: { type } });
-const media = (id: string, type: string, label: string) => entry(`api-media-${id}`, label, { page: 'media', params: { type } });
+type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean };
+type Group = { id: IconName; label: MessageKey; entries: Entry[] };
+const entry = (id: string, label: MessageKey, go: Go, description?: MessageKey): Entry => ({ id, label, go, description });
+const ui = (type: string, label: MessageKey) => entry(`api-ui-${type}`, label, { page: 'ui', params: { type } });
+const device = (id: string, type: string, label: MessageKey) => entry(`api-device-${id}`, label, { page: 'device', params: { type } });
+const media = (id: string, type: string, label: MessageKey) => entry(`api-media-${id}`, label, { page: 'media', params: { type } });
 
 export const groups: Group[] = [
   {
@@ -144,12 +144,12 @@ export function render({ data, actions, env }: View) {
           <Card key={group.id} className="">
             <button
               data-testid={`api-${group.id}-section`}
-              aria-label={t('api.sectionState', { name: t(group.label as MessageKey), state: expanded.value[group.id] ? 'expanded' : 'collapsed' })}
+              aria-label={t('api.sectionState', { name: t(group.label), state: expanded.value[group.id] ? 'expanded' : 'collapsed' })}
               onClick={() => toggle(group.id)}
               className="px-4 py-4 rounded-2xl bg-transparent text-text text-left active:bg-surface-sunken"
             >
               <view className="flex-row items-center justify-between gap-3">
-                <text className="text-base">{t(group.label as MessageKey)}</text>
+                <text className="text-base">{t(group.label)}</text>
                 <Icon name={group.id} />
               </view>
             </button>
@@ -161,8 +161,8 @@ export function render({ data, actions, env }: View) {
                     <EntryRow key={item.id} item={item} actions={actions}>
                       <view className="flex-row items-center gap-3">
                         <view className="grow basis-0 min-w-0 gap-1">
-                          <text className="text-sm">{t(item.label as MessageKey)}</text>
-                          {item.description && <text className="text-xs text-muted line-clamp-3">{t(item.description as MessageKey)}</text>}
+                          <text className="text-sm">{t(item.label)}</text>
+                          {item.description && <text className="text-xs text-muted line-clamp-3">{t(item.description)}</text>}
                         </view>
                         <Icon name={item.id === 'api-exit' ? 'exit' : 'chevron'} className="w-4 h-4 text-muted" />
                       </view>

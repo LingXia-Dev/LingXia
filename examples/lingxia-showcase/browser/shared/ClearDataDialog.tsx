@@ -1,4 +1,4 @@
-import { t, useLocal, type MessageKey } from '@lingxia/view';
+import { t, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
 import { Dialog } from '@liulidesign/core/Dialog';
