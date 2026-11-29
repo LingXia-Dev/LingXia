@@ -333,9 +333,13 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
             androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout())
         val origin = IntArray(2).also { host.getLocationInWindow(it) }
         val root = host.rootView
-        if (origin[0] <= 0) edges.left = bars.left
-        if (origin[0] + host.width >= root.width) edges.right = bars.right
-        if (origin[1] + host.height >= root.height) edges.bottom = bars.bottom
+        if (overlay && origin[0] <= 0) edges.left = (bars.left - host.paddingLeft).coerceAtLeast(0)
+        if (host.width == 0 || origin[0] + host.width >= root.width) {
+            edges.right = (bars.right - host.paddingRight).coerceAtLeast(0)
+        }
+        if (host.height == 0 || origin[1] + host.height >= root.height) {
+            edges.bottom = (bars.bottom - host.paddingBottom).coerceAtLeast(0)
+        }
         return edges
     }
 

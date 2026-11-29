@@ -693,6 +693,7 @@ internal class LxAppPane(
                 // Add top margin to avoid status bar for vertical TabBars
                 topMargin = statusInset()
                 bottomMargin = 0
+                tabBar.setPadding(0, 0, 0, 0)
             } else {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = tabBarSizePx
@@ -713,6 +714,7 @@ internal class LxAppPane(
                     // Add top margin to avoid status bar for vertical TabBars
                     topMargin = statusInset()
                     bottomMargin = 0
+                    tabBar.setPadding(0, 0, 0, 0)
                 }
             } else {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabBarSizePx).apply {
@@ -750,9 +752,25 @@ internal class LxAppPane(
         )
         // The bar's plate, translucent ones included, reaches the screen's bottom edge under the
         // navigation bar or gesture zone; the tabs keep their height above it.
+        // When transparent, rootContainer has zero side padding so the horizontal bar clears
+        // landscape side navigation bars and display cutouts itself.
+        val sideInsets = if (transparent) {
+            val root = activity.contentRoot()
+            root.rootWindowInsets?.let { raw ->
+                androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(raw, root)
+                    .getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                            androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                    )
+            }
+        } else {
+            null
+        }
+        val padLeft = sideInsets?.left ?: 0
+        val padRight = sideInsets?.right ?: 0
         params.height = tabBarSizePx + extra
         params.bottomMargin = 0
-        tabBar.setPadding(tabBar.paddingLeft, tabBar.paddingTop, tabBar.paddingRight, extra)
+        tabBar.setPadding(padLeft, 0, padRight, extra)
     }
 
     internal fun updateLayoutMargins() {

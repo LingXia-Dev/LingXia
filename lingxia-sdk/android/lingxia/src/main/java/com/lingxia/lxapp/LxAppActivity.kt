@@ -586,6 +586,7 @@ class LxAppActivity : AppCompatActivity() {
             mainPane.updateLayoutMargins()
             mainPane.layoutCapsuleButton()
             mainPane.reportSurfaceWidthIfNeeded()
+            if (::aside.isInitialized) aside.layout()
             insets
         }
 
@@ -1501,7 +1502,11 @@ class LxAppActivity : AppCompatActivity() {
         }
         rootContainer.post { mainPane.reportSurfaceWidthIfNeeded() }
         // A display-size change keeps the window's pixels but not its dp width.
-        rootContainer.post { mainPane.refitTabBarShape() }
+        rootContainer.post {
+            mainPane.refitTabBarShape()
+            mainPane.updateLayoutMargins()
+            if (::aside.isInitialized) aside.layout()
+        }
         dispatchUiOrientationChangeIfNeeded()
     }
 
