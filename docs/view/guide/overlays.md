@@ -64,21 +64,21 @@ takes the same steps.
 
 - **A dialog is controlled by `open`.** A user's request to close it (Escape, Android back, a backdrop
   tap, a sheet dragged off screen) calls `onClose`; it stays open until you set `open` to false there.
-  `closedby` picks the requests it takes: `closerequest` (default) Escape and back, `any` also a
+  `closedBy` picks the requests it takes: `closerequest` (default) Escape and back, `any` also a
   backdrop tap, `none` none, so only your code closes it.
-- **A popover** needs an `id`, and `<button popoverTarget="id">` toggles it (a `<link>` inside text takes it
-  too). `popover` (auto) closes on a tap outside (that tap reaches nothing else), on Escape or back, and when another auto popover opens;
-  `popover="manual"` closes only from its button or code. Pass `open` and `onToggle(open)` to drive it
+- **A popover** is a `<popover id>`, and `<button popoverTarget="id">` toggles it (a `<link>` inside text takes it
+  too). The default `mode="auto"` closes on a tap outside (that tap reaches nothing else), on Escape or back, and when another auto popover opens;
+  `mode="manual"` closes only from its button or code. Pass `open` and `onToggle(open)` to drive it
   from state instead.
 - A component inside `<text>` may return its `<link>` trigger and its popover or `<dialog>` together, so
   the trigger sits mid-sentence: the panel takes no space in the line. A `<text>` holding one cannot be the page root.
-- `anchor="<element id>"` places a popover against that element, as against the button that opens one, even when it opens from `open`. With `popover="manual"` it has no backdrop, so a field under it keeps its taps and its focus: a list of suggestions under an editor. It closes if its anchor unmounts.
+- `anchor="<element id>"` places a popover against that element, as against the button that opens one, even when it opens from `open`. With `mode="manual"` it has no backdrop, so a field under it keeps its taps and its focus: a list of suggestions under an editor. It closes if its anchor unmounts.
 - A popover closes, with `onToggle(false)`, when the button that opened it unmounts; one opened from
   state stays. A date, time or select picker closes with its field the same way.
 - Escape and back close only the topmost dialog or popover.
 - `onCloseRequest` on a popover is called when Escape, back or the screen reader's dismiss asks it
   to close, before it does. Return `false` to keep it open, for a draft the reader has not saved. A
-  tap outside still closes it, and `popover="manual"` takes no close request, so it cannot have one.
+  tap outside still closes it, and `mode="manual"` takes no close request, so it cannot have one.
 - **A closed one renders nothing**, so `useLocal` state inside it starts over at the next open. Keep what
   must survive (a draft, a scroll position) in state declared outside it.
 - `starting:` and `exit:` styles animate the open and close, as in [Motion](motion.md#enter-and-exit).
@@ -91,7 +91,7 @@ takes the same steps.
 
 ## Hints
 
-- `popover="hint"` makes a popover a hint, and `interestFor="id"` on a `<button>`, or a `<link>` inside
+- `<popover mode="hint">` is a hint, and `interestFor="id"` on a `<button>`, or a `<link>` inside
   text, is its trigger. Give the hint `role="tooltip"`.
 - It shows half a second after a mouse rests on the trigger or a key moves focus onto it, against the
   trigger. Leaving hides it after a short grace, so the mouse can cross into
@@ -112,8 +112,8 @@ above the page and its top layer, so a page's dialog never covers it.
 ## Sheets
 
 A dialog is centred by auto margins; `mt-auto mb-0 w-full` sits it on the bottom edge as a sheet. Add
-`drag="y"`, `dragSnapPoints` and `bind` for detents ([Dragging an element](interaction.md#dragging-an-element)): a sheet that
-comes to rest wholly off screen calls `onClose` (unless `closedby="none"`), and its backdrop fades with
+`drag="y"`, `dragSnapPoints` and `snapBind` for detents ([Dragging an element](interaction.md#dragging-an-element)): a sheet that
+comes to rest wholly off screen calls `onClose` (unless `closedBy="none"`), and its backdrop fades with
 how much of it shows. Its `exit:` styles have nothing left to show by then.
 
 ## Focus and assistive tech

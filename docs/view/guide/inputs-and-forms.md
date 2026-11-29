@@ -75,10 +75,10 @@ or pass `value` and the change callback, and store the value yourself:
 | `<slider>` | `number` | `onChange(value)` |
 
 A `<checkbox>`, `<switch>`, `<slider>` or `<select>` with neither keeps its own state and still reports each change
-to its callbacks. It starts at `defaultChecked` or `defaultValue`, applied once, else unchecked, at `min` or with
+to its callbacks. It starts at `defaultValue` (a boolean on a checkbox or switch), applied once, else unchecked, at `min` or with
 nothing chosen. `checked:` and `has-checked:` styles follow its state either way.
 
-`<scroll>` snapping takes `bind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`; `drag` takes `bind`. `bind` with `value` or the callback is refused. A `bind` cell must be mounted in the current render and
+`<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
 hold the control's type (`UI_INPUT`, `UI_CHECK`, `UI_RADIO`, `UI_SLIDER`).
 
 `onInput` receives every value change, as DOM `input` events do, including while an input method
@@ -283,7 +283,7 @@ export function render() {
   and Tab stops on each. The arrow keys move the focused thumb.
 - Classes that place and size the control (`w-*`, margins, `h-*`, a background) apply to the pair as one box;
   parts, states, padding and the accent color apply to both thumbs.
-- It takes `values` and `onChange`, not `bind`, `value`, `secondaryValue` or `aria-valuetext`.
+- It takes `values` and `onChange`, or `bind` with a `useLocal` `[lo, hi]` cell; not `value`, `secondaryValue` or `aria-valuetext`.
 - It needs a host that knows it; on an older one the page fails with `UI_COMPAT`.
 
 ## Forms

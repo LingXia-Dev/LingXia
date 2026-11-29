@@ -152,7 +152,7 @@ The host recognizes the gestures; the View receives their outcome:
 
 There are no multi-touch, swipe or pinch handlers on elements, and no drag-and-drop (use `onPointer` for single-pointer scrubbing and `onContextMenu` for long-press menus).
 Build carousels from a horizontal `<scroll>`. A pager is one with `snap-x snap-always` and `snap-start`
-pages: a flick stops on the next page however fast, and `bind={page}` (a `useLocal` number) is the
+pages: a flick stops on the next page however fast, and `snapBind={page}` (a `useLocal` number) is the
 page it rests on, two-way: setting it springs there. Assistive scrolling steps one page. Give the
 row of pages `role="list"` with an `aria-label` and each page `role="listitem"`, and a screen reader
 reads "2 of 3".
