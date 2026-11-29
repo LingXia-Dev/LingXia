@@ -12679,7 +12679,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "Pictures one at a time, over the whole screen",
-      "description": "Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape or back.",
+      "description": "Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape or back. With `hasZoom`, a button in the bar shows the picture at twice its size, and a drag moves it around.",
       "keywords": [
         "lightbox",
         "image viewer",
@@ -12752,6 +12752,25 @@
           "description": "Where the viewer is, written by the app: `(page, count) => \\`${page + 1} of ${count}\\``. Shown at the top, and each dot's name. Defaults to \"2 of 5\" in the page's language."
         },
         {
+          "name": "hasZoom",
+          "type": "boolean",
+          "required": false,
+          "description": "A button in the bar shows the picture in view at twice its size, and a drag moves it around. Swiping between pictures waits until it is shown whole again.",
+          "default": "false"
+        },
+        {
+          "name": "zoomInLabel",
+          "type": "string",
+          "required": false,
+          "description": "The zoom button's name while the picture is whole: \"Zoom in\". Defaults to \"Zoom in\" in the page's language."
+        },
+        {
+          "name": "zoomOutLabel",
+          "type": "string",
+          "required": false,
+          "description": "The zoom button's name while it is enlarged: \"Zoom out\". Defaults to \"Zoom out\" in the page's language."
+        },
+        {
           "name": "data-testid",
           "type": "string",
           "required": false,
@@ -12774,9 +12793,11 @@
         "panel": "dialog",
         "bar": "view",
         "count": "text",
+        "actions": "view",
         "close": "button",
         "closeIcon": "vector",
         "scroll": "scroll",
+        "stage": "view",
         "track": "view",
         "page": "view",
         "image": "image",
@@ -12794,7 +12815,7 @@
           },
           {
             "keys": "Tab",
-            "effect": "Between the close button and the dots"
+            "effect": "Between the zoom and close buttons and the dots"
           },
           {
             "keys": "Enter or Space on a dot",
@@ -12817,14 +12838,15 @@
         "notes": [
           "A dialog named by `label`; assistive tech reads only the lightbox while it is open, and focus returns to what opened it.",
           "The pictures are a list read by their `alt`; the place (\"2 of 4\") is a status, said when it changes.",
-          "A tap on the dark surface does not close it: a missed swipe would."
+          "A tap on the dark surface does not close it: a missed swipe would.",
+          "The zoom button is named for what it does next (\"Zoom in\", \"Zoom out\"); while it is enlarged the dots step aside, so the place stays the one picture."
         ]
       },
       "examples": [
         {
           "name": "FromGrid",
           "title": "Opened from a grid of thumbnails",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photos = [\n  { src: photo(1), alt: 'The bay at sunrise', caption: 'The bay at sunrise, from the terrace' },\n  { src: photo(2), alt: 'Fields behind the house', caption: 'Fields behind the house' },\n  { src: photo(3), alt: 'Dusk over the ridge', caption: 'Dusk over the ridge' },\n  { src: photo(4), alt: 'Morning fog in the valley' },\n] as const;\n\n/** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view. */\nexport function FromGrid() {\n  const open = useLocal('open', false);\n  const page = useLocal('page', 0);\n  return (\n    <view className=\"gap-2\">\n      <view className=\"grid grid-cols-4 gap-2\">\n        {photos.map((each, index) => (\n          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size=\"fill\" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />\n        ))}\n      </view>\n      <Lightbox\n        isOpen={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Photos of the house\"\n        images={photos}\n        index={page.value}\n        onIndexChange={next => page.set(next)}\n        data-testid=\"viewer\"\n      />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photos = [\n  { src: photo(1), alt: 'The bay at sunrise', caption: 'The bay at sunrise, from the terrace' },\n  { src: photo(2), alt: 'Fields behind the house', caption: 'Fields behind the house' },\n  { src: photo(3), alt: 'Dusk over the ridge', caption: 'Dusk over the ridge' },\n  { src: photo(4), alt: 'Morning fog in the valley' },\n] as const;\n\n/** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view, and the bar can enlarge it. */\nexport function FromGrid() {\n  const open = useLocal('open', false);\n  const page = useLocal('page', 0);\n  return (\n    <view className=\"gap-2\">\n      <view className=\"grid grid-cols-4 gap-2\">\n        {photos.map((each, index) => (\n          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size=\"fill\" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />\n        ))}\n      </view>\n      <Lightbox\n        isOpen={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Photos of the house\"\n        images={photos}\n        index={page.value}\n        onIndexChange={next => page.set(next)}\n        hasZoom\n        data-testid=\"viewer\"\n      />\n    </view>\n  );\n}"
         },
         {
           "name": "Single",
@@ -12834,7 +12856,7 @@
       ],
       "gaps": [],
       "limits": [
-        "No pinch to zoom and no pan: the View has no pinch gesture.",
+        "Zoom is one step, from a button: the View has no pinch gesture, and the enlarged picture moves by drag, not by keyboard.",
         "No previous and next arrows; on a desktop the dots move between pictures."
       ],
       "playground": {

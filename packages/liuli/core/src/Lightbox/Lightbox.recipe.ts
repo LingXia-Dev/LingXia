@@ -2,9 +2,11 @@ export const lightboxParts = {
   panel: 'dialog',
   bar: 'view',
   count: 'text',
+  actions: 'view',
   close: 'button',
   closeIcon: 'vector',
   scroll: 'scroll',
+  stage: 'view',
   track: 'view',
   page: 'view',
   image: 'image',
@@ -22,6 +24,9 @@ export const lightboxRecipe = {
   count: {
     base: 'text-footnote font-medium text-on-media tabular-nums',
   },
+  actions: {
+    base: 'flex-row items-center',
+  },
   close: {
     base: 'size-11 items-center justify-center rounded-full text-on-media hover:bg-on-media/10 active:bg-on-media/20 focus-visible:ring-2 focus-visible:ring-on-media',
   },
@@ -30,6 +35,10 @@ export const lightboxRecipe = {
   },
   scroll: {
     base: 'grow basis-0 min-h-0 self-stretch overflow-x-auto snap-x snap-always',
+  },
+  /** The enlarged picture's frame: it clips the picture to the space the pictures take. */
+  stage: {
+    base: 'grow basis-0 min-h-0 self-stretch overflow-hidden items-center justify-center',
   },
   track: {
     base: 'flex-row h-full',

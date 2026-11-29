@@ -3287,6 +3287,21 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "name": "closeLabel",
         "required": false,
         "kind": "text"
+      },
+      {
+        "name": "hasZoom",
+        "required": false,
+        "kind": "boolean"
+      },
+      {
+        "name": "zoomInLabel",
+        "required": false,
+        "kind": "text"
+      },
+      {
+        "name": "zoomOutLabel",
+        "required": false,
+        "kind": "text"
       }
     ],
     "fixed": [

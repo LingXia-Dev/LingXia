@@ -10,7 +10,7 @@ const photos = [
   { src: photo(4), alt: 'Morning fog in the valley' },
 ] as const;
 
-/** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view. */
+/** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view, and the bar can enlarge it. */
 export function FromGrid() {
   const open = useLocal('open', false);
   const page = useLocal('page', 0);
@@ -28,6 +28,7 @@ export function FromGrid() {
         images={photos}
         index={page.value}
         onIndexChange={next => page.set(next)}
+        hasZoom
         data-testid="viewer"
       />
     </view>
