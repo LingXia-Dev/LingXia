@@ -863,9 +863,7 @@ pub fn query_within(
     if all {
         let items: Vec<_> = matches
             .iter()
-            .map(|(global_index, node)| {
-                describe(projection, *node, *global_index, count, max_text)
-            })
+            .map(|(global_index, node)| describe(projection, *node, *global_index, count, max_text))
             .collect();
         return Ok(json!({ "count": count, "renderer": "gpu", "items": items }));
     }

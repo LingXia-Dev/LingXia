@@ -150,7 +150,12 @@ impl<A: PlatformAdapter> Inner<A> {
                 Some((edit, frames)) => {
                     *frames += 1;
                     let shown = snapshot.is_some_and(|s| {
-                        match s.frame.nodes.iter().find(|node| node.identity == edit.identity) {
+                        match s
+                            .frame
+                            .nodes
+                            .iter()
+                            .find(|node| node.identity == edit.identity)
+                        {
                             Some(node) => edit.shown_in(node),
                             // The page's input handler replaced or removed the editor (e.g. a
                             // line-start rule swapping a paragraph field for a list/quote field).

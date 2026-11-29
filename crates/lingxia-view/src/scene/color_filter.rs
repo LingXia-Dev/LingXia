@@ -24,7 +24,9 @@ impl Saturation {
             || !(0.0..=1.0).contains(&max_luma)
             || min_luma > max_luma
         {
-            return Err("UI_FILTER: brightness clamp must be finite and 0 <= min <= max <= 1".into());
+            return Err(
+                "UI_FILTER: brightness clamp must be finite and 0 <= min <= max <= 1".into(),
+            );
         }
         Ok(Self {
             amount,

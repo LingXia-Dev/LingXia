@@ -68,7 +68,11 @@ pub(crate) fn paints(
             blur: BLUR,
             saturation: SATURATION,
             opacity: 1.0,
-            brightness_clamp: Some(if dark { DARK_LUMA_CLAMP } else { LIGHT_LUMA_CLAMP }),
+            brightness_clamp: Some(if dark {
+                DARK_LUMA_CLAMP
+            } else {
+                LIGHT_LUMA_CLAMP
+            }),
         },
         Paint::Rect {
             color: [r, g, b, alpha],

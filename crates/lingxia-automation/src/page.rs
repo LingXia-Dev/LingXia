@@ -533,12 +533,10 @@ impl JSPageDriver {
         } else {
             Some(options.max_text.unwrap_or(DEFAULT_MAX_TEXT))
         };
-        let within = options
-            .within
-            .map(|scope| auto::gpu::QueryScope {
-                css: scope.css,
-                index: scope.index,
-            });
+        let within = options.within.map(|scope| auto::gpu::QueryScope {
+            css: scope.css,
+            index: scope.index,
+        });
         let value = auto::page_query_within(
             &app,
             options.page.as_deref(),
@@ -1083,12 +1081,10 @@ impl JSFeedbackDriver {
         } else {
             Some(options.max_text.unwrap_or(DEFAULT_MAX_TEXT))
         };
-        let within = options
-            .within
-            .map(|scope| auto::gpu::QueryScope {
-                css: scope.css,
-                index: scope.index,
-            });
+        let within = options.within.map(|scope| auto::gpu::QueryScope {
+            css: scope.css,
+            index: scope.index,
+        });
         let value = auto::feedback_query_within(
             &app,
             &options.css,
