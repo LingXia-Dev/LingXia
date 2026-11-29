@@ -720,11 +720,11 @@ pub mod limits {
     pub const IDENTIFIER_BYTES: usize = 256;
     pub const LIST_ROWS: usize = 100000;
     pub const GRID_TRACKS: usize = 64;
-    pub const VECTOR_SOURCE_BYTES: usize = 32768;
-    pub const VECTOR_PATH_BYTES: usize = 16384;
-    pub const VECTOR_PATH_SEGMENTS: usize = 1024;
-    pub const VECTOR_PATH_WORK: usize = 16384;
-    pub const VECTOR_WORK: usize = 32768;
+    pub const VECTOR_SOURCE_BYTES: usize = 262144;
+    pub const VECTOR_PATH_BYTES: usize = 131072;
+    pub const VECTOR_PATH_SEGMENTS: usize = 8192;
+    pub const VECTOR_PATH_WORK: usize = 65536;
+    pub const VECTOR_WORK: usize = 131072;
     pub const PLOT_WORK: usize = 16384;
     pub const SHADOW_MASK_BYTES: usize = 16777216;
     pub const COMPOSITE_FRAMES: usize = 6;

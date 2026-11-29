@@ -377,6 +377,13 @@ export interface PointerEvent {
   readonly phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
+  /** Stylus or force-touch pressure in `[0, 1]`, when reported by the device. */
+  readonly pressure?: number;
+  /** Keyboard modifiers held when the pointer event arrived. */
+  readonly shift?: boolean;
+  readonly alt?: boolean;
+  readonly meta?: boolean;
+  readonly ctrl?: boolean;
 }
 /**
  * Keys an editor hands to the page while it keeps the caret. Only the keys listed go to the page.

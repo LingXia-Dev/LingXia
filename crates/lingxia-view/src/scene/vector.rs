@@ -984,13 +984,13 @@ mod tests {
     #[test]
     fn rejects_invalid_or_unbounded_geometry_before_drawing() {
         let long = |segments: usize| format!("M0 0{}", "h1".repeat(segments - 1));
-        assert!(Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1024)}]})).is_ok());
-        let error = Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(1025)}]}))
+        assert!(Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(8192)}]})).is_ok());
+        let error = Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[{"d":long(8193)}]}))
             .err()
             .unwrap();
         assert_eq!(
             error,
-            "UI_VECTOR: a path has 1025 segments; the limit is 1024 per path: split it into several paths"
+            "UI_VECTOR: a path has 8193 segments; the limit is 8192 per path: split it into several paths"
         );
         for d in [
             "",
