@@ -1195,6 +1195,7 @@ export type ViewStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & 
 /** The roles a `<view>` takes; reference/elements.md says where the others go. */
 export type ViewRole = "heading" | "list" | "listitem" | "alert" | "status" | "grid" | "gridcell" | "columnheader" | "rowheader" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
 export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: ViewRole; style?: ViewStyle; children?: Child;
+  /** The box and everything inside it take no taps, focus or keys and are hidden from assistive tech, as a dimmed panel behind a sheet. */ inert?: boolean;
   /** A heading's level, 1..6, with `role="heading"`. */ headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** The value of a `progressbar`, a `spinbutton` or an `onPointer` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onPointer` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
   /** The lowest value; 0 unless set. */ "aria-valuemin"?: number;

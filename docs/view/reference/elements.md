@@ -35,6 +35,7 @@ Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBin
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
+| `inert` | `boolean` |  | The box and everything inside it take no taps, focus or keys and are hidden from assistive tech, as a dimmed panel behind a sheet. |
 | `headingLevel` | `1 \| 2 \| 3 \| 4 \| 5 \| 6` |  | A heading's level, 1..6, with `role="heading"`. |
 | `aria-valuenow` | `number` |  | The value of a `progressbar`, a `spinbutton` or an `onPointer` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onPointer` element it is the value arrows and a screen reader step. |
 | `aria-valuemin` | `number` |  | The lowest value; 0 unless set. |

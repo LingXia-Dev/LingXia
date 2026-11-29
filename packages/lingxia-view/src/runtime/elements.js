@@ -638,6 +638,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       onLayout?.(size);
     }, 'text');
   }
+  if (props.inert !== undefined) {
+    if (tag !== 'view') throw Error('UI_PROP: inert belongs to a <view>');
+    if (typeof props.inert !== 'boolean') throw Error('UI_PROP: inert is a boolean');
+    if (props.inert) wire('inert', 1);
+  }
   if (props['aria-actions'] !== undefined) {
     // The ids of the controls behind a swipe row: assistive tech offers them as the row's own actions.
     const ids = typeof props['aria-actions'] === 'string' ? props['aria-actions'].trim().split(/\s+/) : [];

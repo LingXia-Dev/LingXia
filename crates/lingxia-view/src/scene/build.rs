@@ -1986,6 +1986,7 @@ impl Renderer {
                     },
                 },
                 accessibility_hidden: (hidden[index]
+                    || node_inert
                     || unspoken[index]
                     || record.tag == tag::SPAN
                     || piece

@@ -646,7 +646,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("stateStyles", "state-styles"),
     ("endInset", "number"),
     ("pointerEvents", "pointer-events"),
-    ("inert", "boolean"),
+    ("inert", "flag"),
     ("anchorTry", "string"),
 ];
 
@@ -1545,6 +1545,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::SELECT]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
     FieldAdmission { tags: None, parent: None },
 ];

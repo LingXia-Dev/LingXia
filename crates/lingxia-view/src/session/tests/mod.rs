@@ -6,6 +6,7 @@ mod drag;
 mod flex_direction;
 mod host;
 mod images;
+mod inert;
 mod invisible;
 mod large_page;
 mod list_append;
