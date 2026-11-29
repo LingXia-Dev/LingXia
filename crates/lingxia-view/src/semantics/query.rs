@@ -6,12 +6,19 @@ use crate::scene::node::NodeSnapshot;
 use serde_json::{Value, json};
 
 /// Selector forms GPU pages answer; anything else is rejected by name.
-pub const SUPPORTED: &str = "tag names (button, a, input, textarea, img, h1-h6, ul, li, dialog, div, span), [data-testid=\"…\"], [data-*] and [data-*=\"…\"] (authored data-* props), [role=\"…\"], [aria-label=\"…\"], authored ARIA states ([aria-pressed=\"true\"], -selected, -expanded, -busy, -invalid, -required, -checked), [aria-activedescendant], [aria-current], [placeholder=\"…\"], [type=\"…\"], [href], descendant chains of these (`A B`), comma lists of those";
+pub const SUPPORTED: &str = "tag names (button, a, input, textarea, img, h1-h6, ul, li, dialog, div, span), [data-testid=\"…\"], [data-*], [data-*=\"…\"] and [data-*^=\"…\"] (authored data-* props), [role=\"…\"], [aria-label=\"…\"], authored ARIA states ([aria-pressed=\"true\"], -selected, -expanded, -busy, -invalid, -required, -checked), [aria-activedescendant], [aria-current], [placeholder=\"…\"], [type=\"…\"], [href], descendant chains of these (`A B`), comma lists of those";
+
+#[derive(Debug, PartialEq)]
+enum AttrMatch {
+    Present,
+    Exact(String),
+    Prefix(String),
+}
 
 #[derive(Debug, PartialEq)]
 struct Simple {
     tag: Option<String>,
-    attributes: Vec<(String, Option<String>)>,
+    attributes: Vec<(String, AttrMatch)>,
 }
 
 fn unsupported(selector: &str) -> String {
@@ -33,17 +40,21 @@ fn simple(source: &str) -> Result<Simple, String> {
         let inner = rest.strip_prefix('[').ok_or_else(|| unsupported(source))?;
         let close = closing_bracket(inner).ok_or_else(|| unsupported(source))?;
         let body = inner[..close].trim();
-        let (name, value) = match body.split_once('=') {
-            Some((name, value)) => {
-                let value = value.trim();
-                let unquoted = value
-                    .strip_prefix('"')
-                    .and_then(|v| v.strip_suffix('"'))
-                    .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
-                    .unwrap_or(value);
-                (name.trim(), Some(unescape(unquoted)))
-            }
-            None => (body, None),
+        let unquote = |raw: &str| {
+            let value = raw.trim();
+            let unquoted = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+                .unwrap_or(value);
+            unescape(unquoted)
+        };
+        let (name, matcher) = if let Some((name, value)) = body.split_once("^=") {
+            (name.trim(), AttrMatch::Prefix(unquote(value)))
+        } else if let Some((name, value)) = body.split_once('=') {
+            (name.trim(), AttrMatch::Exact(unquote(value)))
+        } else {
+            (body, AttrMatch::Present)
         };
         if !matches!(
             name,
@@ -55,7 +66,7 @@ fn simple(source: &str) -> Result<Simple, String> {
         {
             return Err(unsupported(source));
         }
-        attributes.push((name.to_owned(), value));
+        attributes.push((name.to_owned(), matcher));
         rest = &inner[close + 1..];
     }
     Ok(Simple {
@@ -128,7 +139,7 @@ pub(crate) fn test_id_selector(css: &str) -> Option<String> {
         return None;
     }
     match simple.attributes.pop()? {
-        (name, Some(value)) if name == "data-testid" => Some(value),
+        (name, AttrMatch::Exact(value)) if name == "data-testid" => Some(value),
         _ => None,
     }
 }
@@ -331,8 +342,11 @@ fn matches(simple: &Simple, element: &Virtual, node: &NodeSnapshot, name: &str) 
                     .map(String::as_str),
             };
             match (actual, value) {
-                (Some(actual), Some(value)) => actual == value,
-                (Some(_), None) => true,
+                (Some(actual), AttrMatch::Exact(value)) => actual == value,
+                (Some(actual), AttrMatch::Prefix(prefix)) => {
+                    !prefix.is_empty() && actual.starts_with(prefix)
+                }
+                (Some(_), AttrMatch::Present) => true,
                 (None, _) => false,
             }
         })
@@ -852,20 +866,21 @@ mod tests {
         );
         assert!(parse("a[href]").is_ok());
         let quoted = &parse("[data-testid=\"item[0]\"] [role='x]']").unwrap()[0];
-        assert_eq!(quoted[0].attributes[0].1.as_deref(), Some("item[0]"));
-        assert_eq!(quoted[1].attributes[0].1.as_deref(), Some("x]"));
+        assert_eq!(quoted[0].attributes[0].1, AttrMatch::Exact("item[0]".into()));
+        assert_eq!(quoted[1].attributes[0].1, AttrMatch::Exact("x]".into()));
         assert_eq!(
-            parse(r#"[aria-label="a\\"]"#).unwrap()[0][0].attributes[0]
-                .1
-                .as_deref(),
-            Some("a\\")
+            parse(r#"[aria-label="a\\"]"#).unwrap()[0][0].attributes[0].1,
+            AttrMatch::Exact("a\\".into())
         );
         assert_eq!(
-            parse("[aria-label=\"Pay, now\"], button").unwrap()[0][0].attributes[0]
-                .1
-                .as_deref(),
-            Some("Pay, now")
+            parse("[aria-label=\"Pay, now\"], button").unwrap()[0][0].attributes[0].1,
+            AttrMatch::Exact("Pay, now".into())
         );
+        assert_eq!(
+            parse("[data-testid^=\"row-\"]").unwrap()[0][0].attributes[0].1,
+            AttrMatch::Prefix("row-".into())
+        );
+        assert_eq!(test_id_selector("[data-testid^=\"row-\"]"), None);
         for selector in [
             "div > span",
             "div ~ span",
