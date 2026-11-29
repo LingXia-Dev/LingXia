@@ -528,11 +528,24 @@ impl ViewInteraction {
         name: &str,
         page: PageTicket,
     ) -> Result<Vec<Effect>, String> {
-        let (key, shift) = key(name)?;
         let frame = self
             .frame
             .clone()
             .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+        if matches!(name, "Shift" | "Control" | "Alt" | "Meta") {
+            if !selector.is_empty() {
+                let projection = self
+                    .semantics()
+                    .ok_or("E_PAGE_NOT_READY: no presented frame")?;
+                let matches = query::select(&projection, selector)?;
+                let position = index.unwrap_or(0);
+                matches
+                    .get(position)
+                    .ok_or_else(|| format!("Element not found: {selector} (index {position})"))?;
+            }
+            return Ok(Vec::new());
+        }
+        let (key, shift) = key(name)?;
         if !selector.is_empty() {
             let node = {
                 let projection = self
