@@ -23,6 +23,9 @@ const ATTEMPTS: u32 = 4;
 struct Edit {
     identity: String,
     text: Option<String>,
+    /// The editor's text when the edit was queued: if a presented frame shows a different value,
+    /// the page's input handler transformed the edit and it must not be re-sent.
+    before_text: Option<String>,
     start: i32,
     end: i32,
     sends: u32,
@@ -57,7 +60,13 @@ impl Edit {
             None => (input.value.as_str(), None),
         };
         match &self.text {
-            Some(expected) => text == expected,
+            Some(expected) => {
+                text == expected
+                    || self
+                        .before_text
+                        .as_deref()
+                        .is_some_and(|before| text != before)
+            }
             None if self.start < 0 => true,
             None => selection == Some([self.start as u32, self.end as u32]),
         }
@@ -91,9 +100,17 @@ impl<A: PlatformAdapter> Inner<A> {
                     return true;
                 };
                 if let Some(node) = snapshot.frame.nodes.get(*node) {
+                    let before_text = node.input.as_ref().map(|input| {
+                        input
+                            .edit
+                            .as_ref()
+                            .map(|edit| edit.text.clone())
+                            .unwrap_or_else(|| input.value.clone())
+                    });
                     main.edits.waiting.push_back(Edit {
                         identity: node.identity.to_string(),
                         text: text.clone(),
+                        before_text,
                         start: *start,
                         end: *end,
                         sends: 0,
@@ -133,10 +150,12 @@ impl<A: PlatformAdapter> Inner<A> {
                 Some((edit, frames)) => {
                     *frames += 1;
                     let shown = snapshot.is_some_and(|s| {
-                        s.frame
-                            .nodes
-                            .iter()
-                            .any(|node| node.identity == edit.identity && edit.shown_in(node))
+                        match s.frame.nodes.iter().find(|node| node.identity == edit.identity) {
+                            Some(node) => edit.shown_in(node),
+                            // The page's input handler replaced or removed the editor (e.g. a
+                            // line-start rule swapping a paragraph field for a list/quote field).
+                            None => edit.text.is_some(),
+                        }
                     });
                     if shown {
                         let call = edit.call;

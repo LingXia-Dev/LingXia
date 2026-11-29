@@ -367,6 +367,11 @@ final class GpuIme {
     /// The connected editor's presented node, for its geometry.
     private(set) var node: GpuFrameNode?
     private var pendingFocus = false
+    /// True for one frame after an editor's edit reply reports a token swap (e.g. a line-start rule
+    /// replacing a paragraph with a list/quote editor), until the next presented frame connects the
+    /// replacement editor or confirms focus left editing.
+    private var handoffPending = false
+    private var pendingHandoffKeys: [() -> Void] = []
     /// The token this side last blurred: a frame drawn before the core saw the blur still
     /// shows it focused.
     private var blurred: UInt64?
@@ -377,7 +382,15 @@ final class GpuIme {
     init(host: GpuImeHost) { self.host = host }
 
     var hasFocus: Bool { editor != nil }
-    var isActive: Bool { editor != nil || pendingFocus }
+    var isActive: Bool { editor != nil || pendingFocus || handoffPending }
+
+    /// Buffer a key event arriving during an editor focus hand-off so it replays once the
+    /// replacement editor connects.
+    func deferDuringHandoff(_ action: @escaping () -> Void) -> Bool {
+        guard editor == nil, pendingFocus || handoffPending, pendingHandoffKeys.count < 32 else { return false }
+        pendingHandoffKeys.append(action)
+        return true
+    }
     var ime: GpuFrameIme? { input?.ime }
     func capture() -> Ticket { Ticket(epoch: epoch, editor: editor, revision: editor?.revision ?? 0) }
 
@@ -491,6 +504,8 @@ final class GpuIme {
     func presented(_ node: GpuFrameNode?, ticket: Ticket) {
         guard ticket.epoch == epoch, !pendingFocus else { return }
         guard let node, Self.editable(node), let input = node.input, let token = input.editToken, token > 0 else {
+            handoffPending = false
+            pendingHandoffKeys.removeAll()
             if let editor {
                 _ = LXLog.info("editor \(editor.identity) dropped: the presented frame has no focused editor", category: "GpuEditor")
                 drop(hide: true)
@@ -502,7 +517,7 @@ final class GpuIme {
             self.input = input
             self.node = node
             configure(editor)
-        } else if editor != nil || (input.raiseKeyboard && token != blurred) {
+        } else if editor != nil || handoffPending || (input.raiseKeyboard && token != blurred) {
             activate(node, token: token, state: Self.state(input.edit))
         }
     }
@@ -543,7 +558,8 @@ final class GpuIme {
                     return
                 }
                 guard let reply, reply.token == current.token else {
-                    self.drop(hide: true)
+                    self.drop(hide: false)
+                    self.handoffPending = true
                     self.host?.imeRender(rebuild: false)
                     return
                 }
@@ -559,13 +575,23 @@ final class GpuIme {
         configure(editor)
         // Publish external text or selection before the platform reads the initial state.
         initialize?(editor)
+        handoffPending = false
         host?.imeConnected(editor)
         updateCaret()
+        if !pendingHandoffKeys.isEmpty {
+            let queued = pendingHandoffKeys
+            pendingHandoffKeys.removeAll()
+            for action in queued { action() }
+        }
     }
 
     private func drop(hide: Bool) {
         epoch += 1
         pendingFocus = false
+        if hide {
+            handoffPending = false
+            pendingHandoffKeys.removeAll()
+        }
         let editing = editor != nil
         editor?.close()
         editor = nil

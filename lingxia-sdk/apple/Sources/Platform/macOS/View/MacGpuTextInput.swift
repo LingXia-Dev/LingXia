@@ -57,7 +57,11 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
 
     /// True when the focused editor took the key.
     func editorKeyDown(_ event: NSEvent) -> Bool {
-        guard let editor = ime.editor else { return false }
+        guard let editor = ime.editor else {
+            return ime.deferDuringHandoff { [weak self] in
+                _ = self?.editorKeyDown(event)
+            }
+        }
         // Tab leaves the editor for focus traversal.
         if event.keyCode == 48 {
             ime.clear(blur: true)
