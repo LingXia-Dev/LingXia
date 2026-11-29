@@ -80,13 +80,13 @@ export const handlesIssued = () => nextHandle;
 /** Marks callbacks as issued without issuing one: a recalled subtree carries its own. */
 export const skipHandle = () => { nextHandle++; };
 const pointerCrossing = ['onPointerEnter', 'onPointerLeave'];
-const boxTags = new Set(['view', 'text', 'button', 'vector', 'plot', 'scroll']);
+const boxTags = new Set(['view', 'popover', 'text', 'button', 'vector', 'plot', 'scroll']);
 const editorKeys = new Set([
   'ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
   'Backspace', 'Tab', 'Shift+Tab',
   'Mod+B', 'Mod+I', 'Mod+K', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+0', 'Mod+/',
 ]);
-const pointerTags = new Set(['view', 'button', 'vector']), pointerAxes = new Set(['x', 'y', 'both']);
+const pointerTags = new Set(['view', 'popover', 'button', 'vector']), pointerAxes = new Set(['x', 'y', 'both']);
 const callbackOf = (callback, kind = 'void', isolated = false, press = undefined, site = undefined) => ({ callback, kind, isolated, press, site });
 
 const dataProp = /^data-[a-z][a-z0-9-]*$/;
@@ -603,7 +603,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   // Where a pointer is over the element; it observes, so a button inside still gets its click.
   if (props.onPointer !== undefined || props.pointerAxis !== undefined) {
-    if (!pointerTags.has(tag)) throw Error('UI_PROP: onPointer belongs to a <view>, <button> or <vector>');
+    if (!pointerTags.has(tag)) throw Error('UI_PROP: onPointer belongs to a <view>, <popover>, <button> or <vector>');
     const { onPointer, pointerAxis = 'both' } = props;
     if (onPointer === undefined) throw Error('UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis');
     if (typeof onPointer !== 'function') throw Error('UI_PROP: onPointer takes a function');
@@ -626,7 +626,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   // The element's content box once laid out, and after each change.
   if (props.onLayout !== undefined || props.box !== undefined) {
-    if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <text>, <button>, <vector>, <plot> or <scroll>');
+    if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot> or <scroll>');
     const { onLayout } = props;
     if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('UI_PROP: onLayout takes a function');
     const binding = props.box === undefined ? undefined : boxBinding(props.box);

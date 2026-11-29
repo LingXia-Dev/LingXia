@@ -5492,7 +5492,7 @@
     nextHandle++;
   };
   var pointerCrossing = ["onPointerEnter", "onPointerLeave"];
-  var boxTags = /* @__PURE__ */ new Set(["view", "text", "button", "vector", "plot", "scroll"]);
+  var boxTags = /* @__PURE__ */ new Set(["view", "popover", "text", "button", "vector", "plot", "scroll"]);
   var editorKeys = /* @__PURE__ */ new Set([
     "ArrowUp",
     "ArrowDown",
@@ -5515,7 +5515,7 @@
     "Mod+0",
     "Mod+/"
   ]);
-  var pointerTags = /* @__PURE__ */ new Set(["view", "button", "vector"]);
+  var pointerTags = /* @__PURE__ */ new Set(["view", "popover", "button", "vector"]);
   var pointerAxes = /* @__PURE__ */ new Set(["x", "y", "both"]);
   var callbackOf = (callback, kind = "void", isolated = false, press = void 0, site = void 0) => ({ callback, kind, isolated, press, site });
   var dataProp = /^data-[a-z][a-z0-9-]*$/;
@@ -6003,7 +6003,7 @@
       on(key, props[key]);
     }
     if (props.onPointer !== void 0 || props.pointerAxis !== void 0) {
-      if (!pointerTags.has(tag)) throw Error("UI_PROP: onPointer belongs to a <view>, <button> or <vector>");
+      if (!pointerTags.has(tag)) throw Error("UI_PROP: onPointer belongs to a <view>, <popover>, <button> or <vector>");
       const { onPointer, pointerAxis = "both" } = props;
       if (onPointer === void 0) throw Error("UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis");
       if (typeof onPointer !== "function") throw Error("UI_PROP: onPointer takes a function");
@@ -6023,7 +6023,7 @@
       on("onContextMenu", (payload2) => onContextMenu(Object.freeze(JSON.parse(payload2))), "text");
     }
     if (props.onLayout !== void 0 || props.box !== void 0) {
-      if (!boxTags.has(tag)) throw Error("UI_PROP: onLayout and box belong to a <view>, <text>, <button>, <vector>, <plot> or <scroll>");
+      if (!boxTags.has(tag)) throw Error("UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot> or <scroll>");
       const { onLayout } = props;
       if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("UI_PROP: onLayout takes a function");
       const binding = props.box === void 0 ? void 0 : boxBinding(props.box);
