@@ -958,6 +958,7 @@ impl RetainedLayout {
                     blur,
                     saturation,
                     opacity: alpha as f32,
+                    brightness_clamp: None,
                 });
             } else if alpha < 1.0 {
                 desired.push(Paint::Opacity {

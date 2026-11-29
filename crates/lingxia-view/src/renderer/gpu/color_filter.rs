@@ -97,7 +97,10 @@ impl SaturationPass {
             return Err("UI_FILTER: expected distinct, same-sized RGBA8 filter textures".into());
         }
         let mut bytes = [0; 16];
-        bytes[..4].copy_from_slice(&saturation.amount().to_ne_bytes());
+        let [min_luma, max_luma] = saturation.luma_clamp();
+        bytes[0..4].copy_from_slice(&saturation.amount().to_ne_bytes());
+        bytes[4..8].copy_from_slice(&min_luma.to_ne_bytes());
+        bytes[8..12].copy_from_slice(&max_luma.to_ne_bytes());
         // Each encoded pass owns its parameters, so batching does not overwrite
         // an earlier filter's uniform before queue submission.
         let parameters = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {

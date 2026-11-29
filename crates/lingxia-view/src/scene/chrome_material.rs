@@ -10,10 +10,13 @@ use vello_cpu::kurbo::Affine;
 const BLUR: f32 = 24.0;
 /// Colour kept vivid through the blur, so the content under the bar still reads as its own.
 const SATURATION: f32 = 1.4;
-/// How much `surface` covers the blurred page: the least that keeps the bar's items at 4.5:1
-/// over a mid-grey page and over the appearance's own white or black, so content reads through.
-const TINT_ALPHA_LIGHT: u8 = 0xCC;
-const TINT_ALPHA_DARK: u8 = 0xC0;
+/// How much `surface` covers the blurred page: with the backdrop brightness clamp keeping dark
+/// material below `DARK_MAX_LUMA` and light material above `LIGHT_MIN_LUMA`, less tint is needed
+/// to hold 4.5:1 over mid-grey so more page content reads through.
+const TINT_ALPHA_LIGHT: u8 = 0xB8;
+const TINT_ALPHA_DARK: u8 = 0x99;
+const LIGHT_LUMA_CLAMP: [f32; 2] = [0.65, 1.0];
+const DARK_LUMA_CLAMP: [f32; 2] = [0.0, 0.28];
 
 /// Paints for the tab bar over a `width` x `height` page (logical pixels), or none. A host that
 /// reports the bar's `shape` gets the material in it (a floating pill gets a pill); otherwise
@@ -65,6 +68,7 @@ pub(crate) fn paints(
             blur: BLUR,
             saturation: SATURATION,
             opacity: 1.0,
+            brightness_clamp: Some(if dark { DARK_LUMA_CLAMP } else { LIGHT_LUMA_CLAMP }),
         },
         Paint::Rect {
             color: [r, g, b, alpha],

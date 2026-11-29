@@ -11,6 +11,16 @@ fn vertex(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
 fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
     let pixel = textureLoad(source, vec2<i32>(position.xy), 0);
     let luminance = dot(pixel.rgb, vec3<f32>(0.213, 0.715, 0.072));
-    let rgb = vec3<f32>(luminance) + parameters.x * (pixel.rgb - vec3<f32>(luminance));
+    var rgb = vec3<f32>(luminance) + parameters.x * (pixel.rgb - vec3<f32>(luminance));
+    let lo = parameters.y * pixel.a;
+    let hi = parameters.z * pixel.a;
+    if (parameters.y > 0.0 || parameters.z < 1.0) {
+        let l = dot(rgb, vec3<f32>(0.213, 0.715, 0.072));
+        if (l > hi && l > 0.0) {
+            rgb = rgb * (hi / l);
+        } else if (l < lo) {
+            rgb = rgb + vec3<f32>(lo - l);
+        }
+    }
     return vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(pixel.a)), pixel.a);
 }

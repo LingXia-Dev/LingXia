@@ -239,6 +239,7 @@ fn backdrop_clip_and_blur_follow_uniform_scale_and_reject_nonuniform_scale() {
             blur: 4.0,
             saturation: 1.0,
             opacity: 1.0,
+            brightness_clamp: None,
         },
         Paint::PopBackdrop,
     ];
@@ -304,6 +305,7 @@ fn groups_with_no_surface_inside_draw_in_their_span_and_a_frame_clip_is_dropped(
             blur: 4.0,
             saturation: 1.0,
             opacity: 1.0,
+            brightness_clamp: None,
         },
         rect,
         Paint::PopBackdrop,
@@ -352,6 +354,7 @@ fn group_surfaces_cover_what_they_paint_and_the_backdrop_they_read() {
             blur: 4.0,
             saturation: 1.0,
             opacity: 1.0,
+            brightness_clamp: None,
         },
         rect([42.0, 42.0, 4.0, 4.0]),
         Paint::PopBackdrop,

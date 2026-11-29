@@ -923,7 +923,7 @@ impl<F> Gpu<'_, F> {
         let (width, height) = (region.filtered_width, region.filtered_height);
         let filtered = self.overwritten(width, height)?;
         let scratch = self.overwritten(width, height)?;
-        let colored = if saturation.amount() != 1.0 {
+        let colored = if !saturation.is_identity() {
             Some(self.overwritten(width, height)?)
         } else {
             None

@@ -22,6 +22,7 @@ pub(crate) struct BackdropKey {
     pub clip: ClipSnapshot,
     pub blur: f32,
     pub saturation: f32,
+    pub luma_clamp: [f32; 2],
     pub filter_scale: f32,
 }
 
@@ -52,6 +53,7 @@ pub(crate) fn keys(plan: &Plan, display: &crate::DisplayList) -> VecDeque<Backdr
                 clip: *clip,
                 blur: *blur,
                 saturation: saturation.amount(),
+                luma_clamp: saturation.luma_clamp(),
                 filter_scale: crate::scene::backdrop_region::filter_scale(*blur),
             }),
             _ => {}
@@ -142,6 +144,7 @@ pub(crate) fn test_key(index: u16) -> BackdropKey {
         },
         blur: 0.0,
         saturation: 1.0,
+        luma_clamp: [0.0, 1.0],
         filter_scale: 1.0,
     }
 }
@@ -164,6 +167,7 @@ mod tests {
             },
             blur: 72.0,
             saturation: 1.0,
+            luma_clamp: [0.0, 1.0],
             filter_scale: 4.0,
         }
     }

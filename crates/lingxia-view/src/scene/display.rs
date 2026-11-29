@@ -769,6 +769,7 @@ impl DisplayList {
                     blur,
                     saturation,
                     opacity,
+                    brightness_clamp,
                     ..
                 } => {
                     let [sx, _, _, sy, _, _] = transform.as_coeffs();
@@ -778,11 +779,16 @@ impl DisplayList {
                         );
                     }
                     let clip = transformed_clip(*clip, transform)?.scaled(self.scale);
+                    let [min_luma, max_luma] = brightness_clamp.unwrap_or([0.0, 1.0]);
                     groups.push(2);
                     Some(Some(Step::Push(Layer::Backdrop {
                         clip,
                         blur: blur * self.scale * sx as f32,
-                        saturation: crate::scene::color_filter::Saturation::new(*saturation)?,
+                        saturation: crate::scene::color_filter::Saturation::with_luma_clamp(
+                            *saturation,
+                            min_luma,
+                            max_luma,
+                        )?,
                         opacity: *opacity,
                     })))
                 }

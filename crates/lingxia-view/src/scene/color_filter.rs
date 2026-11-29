@@ -1,35 +1,81 @@
 //! Color transforms on premultiplied sRGB pixels; no image loading or style parsing.
 
-/// Saturation multiplier: 0 is grayscale, 1 is unchanged, 1.8 is 180%.
+/// Saturation multiplier and optional premultiplied luminance clamp `[min_luma, max_luma]`:
+/// 0 saturation is grayscale, 1 is unchanged, 1.8 is 180%; `[0.0, 1.0]` is unclamped.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Saturation(f32);
+pub struct Saturation {
+    amount: f32,
+    min_luma: f32,
+    max_luma: f32,
+}
 
 impl Saturation {
     pub fn new(amount: f32) -> Result<Self, String> {
+        Self::with_luma_clamp(amount, 0.0, 1.0)
+    }
+
+    pub fn with_luma_clamp(amount: f32, min_luma: f32, max_luma: f32) -> Result<Self, String> {
         if !amount.is_finite() || !(0.0..=16.0).contains(&amount) {
             return Err("UI_FILTER: saturation must be finite and within 0..16".into());
         }
-        Ok(Self(amount))
+        if !min_luma.is_finite()
+            || !max_luma.is_finite()
+            || !(0.0..=1.0).contains(&min_luma)
+            || !(0.0..=1.0).contains(&max_luma)
+            || min_luma > max_luma
+        {
+            return Err("UI_FILTER: brightness clamp must be finite and 0 <= min <= max <= 1".into());
+        }
+        Ok(Self {
+            amount,
+            min_luma,
+            max_luma,
+        })
     }
 
     pub fn amount(self) -> f32 {
-        self.0
+        self.amount
+    }
+
+    pub fn luma_clamp(self) -> [f32; 2] {
+        [self.min_luma, self.max_luma]
+    }
+
+    pub fn is_identity(self) -> bool {
+        (self.amount - 1.0).abs() < 1e-6 && self.min_luma <= 0.0 && self.max_luma >= 1.0
     }
 
     /// Mutates a caller-owned intermediate; never mutate a shared image cache entry.
     pub fn apply(self, pixels: &mut vello_cpu::Pixmap) {
+        let clamp_luma = self.min_luma > 0.0 || self.max_luma < 1.0;
         for pixel in pixels.data_as_u8_slice_mut().chunks_exact_mut(4) {
             let luminance = 0.213 * f32::from(pixel[0])
                 + 0.715 * f32::from(pixel[1])
                 + 0.072 * f32::from(pixel[2]);
             let alpha = f32::from(pixel[3]);
-            for channel in &mut pixel[..3] {
-                // The saturation matrix has no offset or alpha change. Applying
-                // it to premultiplied RGB then clamping to alpha is equivalent
-                // to unpremultiply -> matrix -> clamp -> premultiply.
-                *channel = (luminance + self.0 * (f32::from(*channel) - luminance))
-                    .clamp(0.0, alpha)
-                    .round() as u8;
+            let mut rgb = [
+                luminance + self.amount * (f32::from(pixel[0]) - luminance),
+                luminance + self.amount * (f32::from(pixel[1]) - luminance),
+                luminance + self.amount * (f32::from(pixel[2]) - luminance),
+            ];
+            if clamp_luma {
+                let lo = self.min_luma * alpha;
+                let hi = self.max_luma * alpha;
+                let l = 0.213 * rgb[0] + 0.715 * rgb[1] + 0.072 * rgb[2];
+                if l > hi && l > 0.0 {
+                    let scale = hi / l;
+                    for c in &mut rgb {
+                        *c *= scale;
+                    }
+                } else if l < lo {
+                    let lift = lo - l;
+                    for c in &mut rgb {
+                        *c += lift;
+                    }
+                }
+            }
+            for (channel, value) in pixel[..3].iter_mut().zip(rgb) {
+                *channel = value.clamp(0.0, alpha).round() as u8;
             }
         }
     }
@@ -88,6 +134,17 @@ mod tests {
                 "amount={amount}"
             );
         }
+        // Brightness clamp limits bright pixels under a dark chrome material without dropping alpha.
+        let mut bright = vello_cpu::Pixmap::new(1, 1);
+        bright
+            .data_as_u8_slice_mut()
+            .copy_from_slice(&[240, 240, 240, 255]);
+        Saturation::with_luma_clamp(1.0, 0.0, 0.28)
+            .unwrap()
+            .apply(&mut bright);
+        let px = bright.data_as_u8_slice();
+        assert_eq!(px[3], 255);
+        assert!(px[0] <= 72 && px[1] <= 72 && px[2] <= 72, "clamped={px:?}");
     }
 
     #[test]

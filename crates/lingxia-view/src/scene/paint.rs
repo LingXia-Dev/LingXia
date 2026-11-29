@@ -231,6 +231,9 @@ pub(crate) enum Paint {
         blur: f32,
         saturation: f32,
         opacity: f32,
+        /// Optional `[min_luma, max_luma]` clamp on the blurred backdrop so chrome materials
+        /// (like the dark tab bar) hold 4.5:1 contrast with less opaque tint.
+        brightness_clamp: Option<[f32; 2]>,
     },
     PopBackdrop,
     /// `mask-image`: the subtree draws into its own layer, faded on the way out.
