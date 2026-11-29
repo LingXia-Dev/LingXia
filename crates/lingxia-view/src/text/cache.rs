@@ -5,8 +5,8 @@ use std::sync::Arc;
 type TextLayout = Layout<crate::text::RunBrush>;
 
 const MAX_ENTRIES: usize = 256;
-const MAX_TEXT_BYTES: usize = 64 * 1024;
-const MAX_ENTRY_BYTES: usize = 2048;
+const MAX_TEXT_BYTES: usize = 256 * 1024;
+const MAX_ENTRY_BYTES: usize = 16 * 1024;
 /// Broken layouts kept across frames; a page's widths and alignments per text are few.
 const MAX_BROKEN: usize = 1024;
 
