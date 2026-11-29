@@ -248,6 +248,8 @@ fn aria(role: Role) -> Option<&'static str> {
         Role::Status => "status",
         Role::Grid => "grid",
         Role::GridCell => "gridcell",
+        Role::ColumnHeader => "columnheader",
+        Role::RowHeader => "rowheader",
         Role::ListBox => "listbox",
         Role::Option => "option",
         Role::Menu => "menu",

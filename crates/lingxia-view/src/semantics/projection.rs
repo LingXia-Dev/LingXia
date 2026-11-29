@@ -34,6 +34,10 @@ pub enum Role {
     Grid,
     /// One cell of a grid; actionable when it is a button.
     GridCell,
+    /// A column header cell of a grid.
+    ColumnHeader,
+    /// A row header cell of a grid.
+    RowHeader,
     /// A set of options to choose one from (a picker column).
     ListBox,
     /// One choice of a list box.
@@ -463,6 +467,8 @@ impl Projection<'_> {
                 || matches!(
                     *role,
                     "gridcell"
+                        | "columnheader"
+                        | "rowheader"
                         | "option"
                         | "menuitem"
                         | "tab"
@@ -481,6 +487,8 @@ impl Projection<'_> {
                 "alert" => Role::Alert,
                 "grid" => Role::Grid,
                 "gridcell" => Role::GridCell,
+                "columnheader" => Role::ColumnHeader,
+                "rowheader" => Role::RowHeader,
                 "listbox" => Role::ListBox,
                 "option" => Role::Option,
                 "menu" => Role::Menu,
@@ -553,6 +561,8 @@ impl Projection<'_> {
                 | Role::Status
                 | Role::Tooltip
                 | Role::GridCell
+                | Role::ColumnHeader
+                | Role::RowHeader
                 | Role::Option
                 | Role::MenuItem
                 | Role::Tab

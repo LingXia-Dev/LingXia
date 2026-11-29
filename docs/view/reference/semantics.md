@@ -17,6 +17,8 @@ the `role` prop sets one of the authored roles on any non-control element.
 | `status` | any non-control element | `status` |
 | `grid` | any non-control element | `grid` |
 | `gridcell` | any non-control element | `grid-cell` |
+| `columnheader` | any non-control element | `undefined` |
+| `rowheader` | any non-control element | `undefined` |
 | `listbox` | any non-control element | `list-box` |
 | `option` | any non-control element | `option` |
 | `menu` | any non-control element | `menu` |
@@ -41,8 +43,8 @@ the `role` prop sets one of the authored roles on any non-control element.
 | `spinbutton` | `<input>` | `undefined` |
 
 A `<popover>` takes only `dialog`, `menu`, `listbox`, `tooltip`, `alert`, `status`, `group`, `grid`, `tree` (`UI_PROP`).
-A `<text>` takes only `heading`, `listitem`, `alert`, `status`, `tooltip`, `gridcell`, `option`, `img` (`UI_PROP`).
-A `<button>` takes only `tab`, `radio`, `option`, `gridcell`, `treeitem`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `combobox` (`UI_PROP`).
+A `<text>` takes only `heading`, `listitem`, `alert`, `status`, `tooltip`, `gridcell`, `columnheader`, `rowheader`, `option`, `img` (`UI_PROP`).
+A `<button>` takes only `tab`, `radio`, `option`, `gridcell`, `columnheader`, `rowheader`, `treeitem`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `combobox` (`UI_PROP`).
 A `<scroll>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`UI_PROP`).
 A `<List>` takes only `list`, `listbox`, `grid`, `menu`, `group`, `tree` (`UI_PROP`).
 A `<input>` takes only `combobox`, `spinbutton` (`UI_PROP`).

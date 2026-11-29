@@ -154,7 +154,7 @@ test('a literal role on the wrong element fails the build with where it goes', (
     ['<button role="toolbar" onClick={f}>x</button>', 'role="toolbar" belongs on a <view>'],
     ['<button role="spinbutton" onClick={f}>x</button>', 'role="spinbutton" belongs on an <input>'],
     ['<view role="combobox"/>', 'role="combobox" belongs on an <input> or a <button>'],
-    ['<text role="list">x</text>', 'a <text> takes role heading, listitem, alert, status, tooltip, gridcell, option or img'],
+    ['<text role="list">x</text>', 'a <text> takes role heading, listitem, alert, status, tooltip, gridcell, columnheader, rowheader, option or img'],
     ['<button role="list" onClick={f}>x</button>', 'a <button> takes an item role'],
     ['<scroll role="option"/>', 'a <scroll> takes a container role'],
     ['<input aria-label="Find" role="listbox"/>', 'an <input> takes role combobox or spinbutton only'],

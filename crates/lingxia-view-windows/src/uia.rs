@@ -269,7 +269,7 @@ fn control_type(role: Role) -> UIA_CONTROLTYPE_ID {
         Role::Tab => UIA_TabItemControlTypeId,
         Role::Status => UIA_StatusBarControlTypeId,
         Role::Grid => UIA_DataGridControlTypeId,
-        Role::GridCell => UIA_DataItemControlTypeId,
+        Role::GridCell | Role::ColumnHeader | Role::RowHeader => UIA_DataItemControlTypeId,
         Role::Menu => UIA_MenuControlTypeId,
         Role::MenuItem | Role::MenuItemCheckBox | Role::MenuItemRadio => UIA_MenuItemControlTypeId,
         Role::Toolbar => UIA_ToolBarControlTypeId,

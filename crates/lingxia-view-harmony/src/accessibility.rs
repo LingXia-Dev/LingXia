@@ -59,7 +59,14 @@ fn component_type(role: Role) -> &'static CStr {
         Role::ListItem | Role::Option | Role::TreeItem => c"ListItem",
         Role::Grid => c"Grid",
         Role::Dialog | Role::AlertDialog => c"Dialog",
-        Role::Text | Role::Link | Role::Heading | Role::Alert | Role::Status | Role::Tooltip => {
+        Role::Text
+        | Role::Link
+        | Role::Heading
+        | Role::Alert
+        | Role::Status
+        | Role::Tooltip
+        | Role::ColumnHeader
+        | Role::RowHeader => {
             c"Text"
         }
     }

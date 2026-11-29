@@ -32,7 +32,7 @@ export interface Props {
    * `toolbar` › any control, `listbox` › `option`, `menu` › `menuitem`/`menuitemcheckbox`/`menuitemradio`, `tree` › `treeitem`.
    * Item roles go on a `<button>`. `img` on a `<view>` or `<text>` with an `aria-label` speaks that label in place of its content.
    * `dialog` goes on a popover `<view>` (with `aria-modal` for a modal one); a `<dialog>` has it already. */
-  role?: "heading" | "list" | "listitem" | "dialog" | "alert" | "status" | "grid" | "gridcell" | "listbox" | "option" | "menu" | "menuitem" | "progressbar" | "alertdialog" | "group" | "tooltip"
+  role?: "heading" | "list" | "listitem" | "dialog" | "alert" | "status" | "grid" | "gridcell" | "columnheader" | "rowheader" | "listbox" | "option" | "menu" | "menuitem" | "progressbar" | "alertdialog" | "group" | "tooltip"
     | "tablist" | "tab" | "tabpanel" | "radiogroup" | "radio" | "toolbar" | "tree" | "treeitem" | "row" | "menuitemcheckbox" | "menuitemradio" | "img" | "combobox" | "spinbutton";
   /** Removes the node and its subtree from accessibility. */
   "aria-hidden"?: boolean;
@@ -1185,7 +1185,7 @@ export namespace StyleGroup {
 
 export type ViewStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<view>` takes; reference/elements.md says where the others go. */
-export type ViewRole = "heading" | "list" | "listitem" | "alert" | "status" | "grid" | "gridcell" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
+export type ViewRole = "heading" | "list" | "listitem" | "alert" | "status" | "grid" | "gridcell" | "columnheader" | "rowheader" | "listbox" | "option" | "menu" | "progressbar" | "group" | "tooltip" | "tablist" | "tabpanel" | "radiogroup" | "toolbar" | "tree" | "row" | "img";
 export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: ViewRole; style?: ViewStyle; children?: Child;
   /** A heading's level, 1..6, with `role="heading"`. */ headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** The value of a `progressbar`, a `spinbutton` or an `onPointer` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onPointer` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
@@ -1257,7 +1257,7 @@ export type PageProps = Omit<Props, "style" | "children" | "role"> & { role?: Pa
 };
 export type TextStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.TextBlock;
 /** The roles a `<text>` takes; reference/elements.md says where the others go. */
-export type TextRole = "heading" | "listitem" | "alert" | "status" | "gridcell" | "option" | "tooltip" | "img";
+export type TextRole = "heading" | "listitem" | "alert" | "status" | "gridcell" | "columnheader" | "rowheader" | "option" | "tooltip" | "img";
 export type TextProps = Omit<Props, "style" | "children" | "role"> & { role?: TextRole; style?: TextStyle; children?: RunChild;
   /** A heading's level, 1..6, with `role="heading"`. */ headingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
@@ -1267,7 +1267,7 @@ export type TextProps = Omit<Props, "style" | "children" | "role"> & { role?: Te
 };
 export type ButtonStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<button>` takes; reference/elements.md says where the others go. */
-export type ButtonRole = "gridcell" | "option" | "menuitem" | "tab" | "radio" | "treeitem" | "menuitemcheckbox" | "menuitemradio" | "combobox";
+export type ButtonRole = "gridcell" | "columnheader" | "rowheader" | "option" | "menuitem" | "tab" | "radio" | "treeitem" | "menuitemcheckbox" | "menuitemradio" | "combobox";
 export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: ButtonRole; style?: ButtonStyle; children?: Child;
   /** A `treeitem`'s depth, 1..32; Left and Right walk between levels. */ "aria-level"?: number;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;

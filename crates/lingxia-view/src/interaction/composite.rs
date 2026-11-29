@@ -60,7 +60,7 @@ impl Composite {
             Self::RadioGroup => role == Some("radio"),
             Self::ListBox => role == Some("option"),
             Self::Tree => role == Some("treeitem"),
-            Self::Grid => role == Some("gridcell"),
+            Self::Grid => matches!(role, Some("gridcell" | "columnheader" | "rowheader")),
             // Any control, except one whose arrows already mean something of its own.
             Self::Toolbar => {
                 hit_target(node)
@@ -313,6 +313,11 @@ impl Composites {
                 .find(|cell| takes(cell))
                 .copied()
         };
+        let page_rows = {
+            let row_h = frame.nodes[index].bounds[3].max(1.0);
+            let view_h = frame.nodes[container].bounds[3].max(row_h);
+            ((view_h / row_h).floor() as usize).max(1)
+        };
         match movement {
             Move::Next => rows[row][column + 1..]
                 .iter()
@@ -327,8 +332,16 @@ impl Composites {
             Move::Last => rows[row].iter().rev().find(|cell| takes(cell)).copied(),
             Move::Down => in_column(&mut rows[row + 1..].iter()),
             Move::Up => in_column(&mut rows[..row].iter().rev()),
-            Move::Top => in_column(&mut rows[..row].iter()),
-            Move::Bottom => in_column(&mut rows[row + 1..].iter().rev()),
+            Move::Top => {
+                let target = row.saturating_sub(page_rows);
+                in_column(&mut rows[..=target].iter().rev())
+                    .or_else(|| in_column(&mut rows[target + 1..row].iter()))
+            }
+            Move::Bottom => {
+                let target = (row + page_rows).min(rows.len().saturating_sub(1));
+                in_column(&mut rows[target..].iter())
+                    .or_else(|| in_column(&mut rows[row + 1..target].iter().rev()))
+            }
             Move::Child | Move::Parent => None,
         }
     }

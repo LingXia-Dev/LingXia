@@ -235,7 +235,7 @@ fn owner_kind(frame: &PresentedFrame, node: &SemanticNode) -> Option<Composite> 
         "option" => Composite::ListBox,
         "radio" => Composite::RadioGroup,
         "treeitem" => Composite::Tree,
-        "gridcell" => Composite::Grid,
+        "gridcell" | "columnheader" | "rowheader" => Composite::Grid,
         _ => return None,
     })
 }
