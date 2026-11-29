@@ -1,8 +1,9 @@
-import { cx, type Local } from '@lingxia/view';
+import { cx, type Child, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { selectRecipe as r } from './Select.recipe';
 import { joinedCorners, joinedPlace, useJoined } from '../internal/joined';
+import { ClearButton, useClearDock } from '../internal/ClearButton';
 import { dataOf } from '../internal/data';
 
 export interface SelectOption {
@@ -34,6 +35,10 @@ export type SelectProps = FieldOwnProps & SelectBinding & {
   items: readonly SelectOption[];
   /** Shown in the box while nothing is chosen. */
   placeholder?: string;
+  /** Show a clear button before the chevron when a choice is selected. @default false */
+  hasClear?: boolean;
+  /** Accessible name for the clear button; defaults to "Clear <label>". */
+  clearLabel?: string;
   className?: string;
   /** On the select. */
   'data-testid'?: string;
@@ -43,12 +48,29 @@ export type SelectProps = FieldOwnProps & SelectBinding & {
 export function Select(props: SelectProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    items, placeholder, className, 'data-testid': testId,
+    items, placeholder, hasClear = false, clearLabel, className, 'data-testid': testId,
   } = props;
   const group = useJoined();
   const joined = group?.edge ?? null;
   const size = useControlSize(ownSize ?? group?.size);
   const choices = items.map(option => ({ value: option.value, label: option.label, disabled: option.isDisabled }));
+  const current = props.bind ? props.bind.value : props.value;
+  const showClear = hasClear && current !== '' && !isDisabled;
+  const dock = useClearDock(20);
+  const clear = () => {
+    if (props.bind) props.bind.set('');
+    else props.onChange('');
+  };
+  const withClear = (selectEl: Child) => !hasClear ? selectEl : (
+    <view className={r.clear.wrap}>
+      {selectEl}
+      {showClear && (
+        <view className={cx(r.clear.dock, !dock && r.clear.dockEnd.chevron)} style={dock}>
+          <ClearButton label={label} clearLabel={clearLabel} onClear={clear} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+        </view>
+      )}
+    </view>
+  );
   const controlClass = cx(r.control.base, r.control.size[size], joined && joinedCorners[joined], status && r.control.status[status.type]);
   return (
     <Field
@@ -66,11 +88,12 @@ export function Select(props: SelectProps) {
       className={cx(joined && joinedPlace[joined], className)}
     >
       {control =>
-        props.bind ? (
+        withClear(props.bind ? (
           <select
             bind={props.bind}
             options={choices}
             placeholder={placeholder}
+            endInset={showClear ? 36 : undefined}
             aria-label={control['aria-label']}
             aria-describedby={control['aria-describedby']}
             aria-invalid={control['aria-invalid']}
@@ -85,6 +108,7 @@ export function Select(props: SelectProps) {
             onChange={props.onChange}
             options={choices}
             placeholder={placeholder}
+            endInset={showClear ? 36 : undefined}
             aria-label={control['aria-label']}
             aria-describedby={control['aria-describedby']}
             aria-invalid={control['aria-invalid']}
@@ -93,7 +117,7 @@ export function Select(props: SelectProps) {
             data-testid={testId} {...dataOf(props)}
             className={controlClass}
           />
-        )
+        ))
       }
     </Field>
   );

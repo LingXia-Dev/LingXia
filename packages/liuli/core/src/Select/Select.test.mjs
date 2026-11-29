@@ -21,3 +21,23 @@ test('Required: invalid with the error as its description until a role is chosen
   screen.select(select, 'editor');
   assert.equal(screen.getByTestId('role').props.stateInvalid, undefined);
 });
+
+test('hasClear: shows a clear button when a value is chosen, reserves endInset, and clears to empty', async () => {
+  const { renderPage } = await import('../testing/harness.mjs');
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Select } from '@liulidesign/core/Select';
+    export function render() {
+      const value = useLocal('v', 'us');
+      return <page>
+        <Select label="Country" bind={value} hasClear data-testid="c" items={[{ value: 'us', label: 'United States' }, { value: 'fr', label: 'France' }]} />
+      </page>;
+    }
+  `);
+  assert.equal(screen.getByTestId('c').props.endInset, 36);
+  const clear = screen.getByTestId('c-clear');
+  screen.press(clear);
+  assert.equal(screen.getByTestId('c').props.inputValue, '');
+  assert.equal(screen.getByTestId('c').props.endInset, undefined);
+  assert.deepEqual(screen.queryAll(node => node.testId === 'c-clear'), []);
+});
