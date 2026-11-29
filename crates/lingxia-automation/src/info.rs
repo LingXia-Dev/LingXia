@@ -259,6 +259,18 @@ impl JSLxAppDriver {
         json_to_js(&ctx, &layout)
     }
 
+    /// Collapse or restore a shell aside slot (`"panel"` or `"native"`).
+    #[js_method(rename = "setAsideCollapsed")]
+    async fn set_aside_collapsed(
+        &self,
+        ctx: JSContext,
+        slot: String,
+        collapsed: bool,
+    ) -> JSResult<bool> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        Ok(app.set_shell_slot_collapsed(&slot, collapsed))
+    }
+
     /// Evaluate in the selected lxapp's Logic runtime. A driver created by a
     /// session test is safe; evaluating the calling Logic context rejects to
     /// avoid a re-entrant deadlock.

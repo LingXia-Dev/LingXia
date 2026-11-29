@@ -1728,6 +1728,8 @@ export interface LogicLxAppDriver {
   pages(): Promise<LxAppPageConfig[]>;
   /** Authoritative host surface render plan, for end-to-end assertions. */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
+  /** Collapse or restore a shell aside slot (`"panel"` or `"native"`). */
+  setAsideCollapsed(slot: string, collapsed: boolean): Promise<boolean>;
   /**
    * Logic-runtime eval of another lxapp; evaluating the calling Logic runtime
    * itself rejects. `T` describes the expected JSON result; it is not

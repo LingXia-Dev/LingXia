@@ -1281,6 +1281,16 @@ export class LiveFixture implements Fixture {
       info: () => this.act("app.info", "", () => this.readRetrying(() => driver().info())),
       pages: () => this.act("app.pages", "", () => this.readRetrying(() => driver().pages())),
       surfaceLayout: () => this.act("app.surfaceLayout", "", () => this.readRetrying(() => driver().surfaceLayout())),
+      aside: {
+        collapse: (options?: { slot?: string }) => {
+          const slot = options?.slot ?? "panel";
+          return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, true));
+        },
+        restore: (options?: { slot?: string }) => {
+          const slot = options?.slot ?? "panel";
+          return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, false));
+        },
+      },
       metrics: (options?: { page?: string; windowMs?: number }) => this.act("app.metrics", summarise(options), async () => {
         if (options?.windowMs !== undefined && !(Number.isFinite(options.windowMs) && options.windowMs > 0)) {
           throw new TypeError("t.app.metrics({ windowMs }) takes a positive number of ms");

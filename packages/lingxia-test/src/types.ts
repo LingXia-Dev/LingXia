@@ -1123,6 +1123,11 @@ export interface TestApp {
   readonly dialogs: TestDialogs;
   /** Checkpoint and roll back the app's isolated data. */
   readonly profile: ProfileFixture;
+  /** Collapse or restore a shell aside slot (`"panel"` by default). */
+  readonly aside: {
+    collapse(options?: { slot?: string }): Promise<boolean>;
+    restore(options?: { slot?: string }): Promise<boolean>;
+  };
   info: LxAppDriver["info"];
   pages: LxAppDriver["pages"];
   surfaceLayout: LxAppDriver["surfaceLayout"];
