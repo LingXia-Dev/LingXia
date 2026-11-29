@@ -320,12 +320,12 @@ impl Inputs {
             }
         }
         // An editor scrolled out of view keeps focus and its keyboard, as on iOS and Android;
-        // only leaving the display ends it.
+        // leaving the display or ceasing to be an editor ends it.
         if self.focused.as_ref().is_some_and(|id| {
             !display
                 .nodes
                 .iter()
-                .any(|node| &*node.identity == id.as_str())
+                .any(|node| &*node.identity == id.as_str() && node.input.is_some())
         }) {
             self.blur(renderer)?;
         }
