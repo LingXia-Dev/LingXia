@@ -628,7 +628,7 @@ fn a_scroll_edge_payload_reaches_the_callback_as_edge_and_at() {
 #[test]
 fn a_styled_link_is_one_interest_trigger() {
     let source = source(
-        "function render(){return h('page',{},h('text',{},'See ',h('link',{interestFor:'tip',onClick(){}},'the ',h('span',{style:{fontWeight:700}},'terms')),' here'),h('view',{id:'tip',popover:'hint'},h('text',{},'Tip')))}",
+        "function render(){return h('page',{},h('text',{},'See ',h('link',{interestFor:'tip',onClick(){}},'the ',h('span',{style:{fontWeight:700}},'terms')),' here'),h('popover',{id:'tip',mode:'hint'},h('text',{},'Tip')))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let display = page.layout(300, 200, 1.0).unwrap();

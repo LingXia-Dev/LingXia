@@ -2,7 +2,7 @@
 use super::*;
 use crate::interaction::view::Key;
 
-const PAGE: &str = "function render(){const q=useLocal('q',''),open=useLocal('open',true),log=useLocal('log','');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),onKeyDown:{ArrowDown:say('down'),Enter:say('enter'),PageDown:say('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('view',{id:'list',popover:'auto',open:open.value,onToggle(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const q=useLocal('q',''),open=useLocal('open',true),log=useLocal('log','');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),onKeyDown:{ArrowDown:say('down'),Enter:say('enter'),PageDown:say('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('popover',{id:'list',mode:'auto',open:open.value,onToggle(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 struct Bench {
     platform: Platform,
@@ -174,7 +174,7 @@ fn a_listed_key_pressed_straight_after_typing_reaches_the_page() {
 }
 
 /// A typeahead as pages write it: a controlled value, a list that follows the text.
-const TYPEAHEAD: &str = "function render(){const q=useLocal('q',''),open=useLocal('open',false),active=useLocal('active',0),log=useLocal('log','');const all=['Apple','Banana'];const matches=all.filter(n=>n.toLowerCase().startsWith(q.value.toLowerCase()));const shown=open.value&&matches.length>0;return h('page',{},h('view',{id:'field'},h('input',{'data-testid':'q',value:q.value,'aria-label':'Fruit',role:'combobox','aria-expanded':shown,'aria-activedescendant':shown?'opt-'+active.value:undefined,onInput(text){q.set(text);open.set(true);active.set(0)},onFocus(){open.set(true)},onBlur(){open.set(false)},onKeyDown:{ArrowDown(){active.set(active.value+1)},Enter(){log.set(log.value+'took '+matches[active.value]+' ');open.set(false)}}})),h('view',{id:'list',popover:'manual',anchor:'field',open:shown,'data-testid':'list'},matches.map((n,i)=>h('button',{key:n,id:'opt-'+i,role:'option',onClick(){}},n))),h('text',{'data-testid':'log'},log.value||'-'))}";
+const TYPEAHEAD: &str = "function render(){const q=useLocal('q',''),open=useLocal('open',false),active=useLocal('active',0),log=useLocal('log','');const all=['Apple','Banana'];const matches=all.filter(n=>n.toLowerCase().startsWith(q.value.toLowerCase()));const shown=open.value&&matches.length>0;return h('page',{},h('view',{id:'field'},h('input',{'data-testid':'q',value:q.value,'aria-label':'Fruit',role:'combobox','aria-expanded':shown,'aria-activedescendant':shown?'opt-'+active.value:undefined,onInput(text){q.set(text);open.set(true);active.set(0)},onFocus(){open.set(true)},onBlur(){open.set(false)},onKeyDown:{ArrowDown(){active.set(active.value+1)},Enter(){log.set(log.value+'took '+matches[active.value]+' ');open.set(false)}}})),h('popover',{id:'list',mode:'manual',anchor:'field',open:shown,'data-testid':'list'},matches.map((n,i)=>h('button',{key:n,id:'opt-'+i,role:'option',onClick(){}},n))),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn a_typeahead_takes_enter_once_the_typed_text_is_on_screen() {

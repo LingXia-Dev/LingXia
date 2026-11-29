@@ -265,7 +265,7 @@ fn an_open_dialog_is_modal_and_escapes_its_clipped_scrolled_parent() {
 #[test]
 fn a_menu_and_its_items_project_their_roles() {
     let frame = frame(
-        "h('page',{},h('button',{popoverTarget:'m'},'More'),h('view',{id:'m',popover:true,open:true,role:'menu','aria-label':'Actions','data-testid':'menu'},h('button',{role:'menuitem','data-testid':'rename',onClick(){}},'Rename')))",
+        "h('page',{},h('button',{popoverTarget:'m'},'More'),h('popover',{id:'m',mode:'auto',open:true,role:'menu','aria-label':'Actions','data-testid':'menu'},h('button',{role:'menuitem','data-testid':'rename',onClick(){}},'Rename')))",
     );
     let menu = semantic(&frame, "menu").unwrap();
     assert_eq!((menu.role, menu.name.as_str()), (Role::Menu, "Actions"));
@@ -368,7 +368,7 @@ fn an_alertdialog_is_modal_like_a_dialog() {
 fn a_popover_dialog_is_non_modal_unless_aria_modal_says_so() {
     let page = |modal: &str| {
         frame(&format!(
-            "h('page',{{}},h('button',{{'data-testid':'behind',onClick(){{}}}},'Behind'),h('view',{{id:'p',popover:true,open:true,role:'dialog','aria-label':'Filters','data-testid':'p'{modal}}},h('button',{{'data-testid':'apply',onClick(){{}}}},'Apply')))"
+            "h('page',{{}},h('button',{{'data-testid':'behind',onClick(){{}}}},'Behind'),h('popover',{{id:'p',mode:'auto',open:true,role:'dialog','aria-label':'Filters','data-testid':'p'{modal}}},h('button',{{'data-testid':'apply',onClick(){{}}}},'Apply')))"
         ))
     };
     let plain = page("");
@@ -469,7 +469,7 @@ fn an_img_role_speaks_its_label_in_place_of_what_it_draws() {
 #[test]
 fn a_block_link_in_a_menu_is_a_menu_item_and_elsewhere_a_link() {
     let frame = frame(
-        "h('page',{},h('link',{'data-testid':'plain',to:{page:'a'}},h('text',{},'Plain')),h('view',{id:'m',popover:'manual',open:true,role:'menu','aria-label':'More'},h('link',{'data-testid':'nav',role:'menuitem',to:{page:'settings'}},h('text',{},'Settings'))))",
+        "h('page',{},h('link',{'data-testid':'plain',to:{page:'a'}},h('text',{},'Plain')),h('popover',{id:'m',mode:'manual',open:true,role:'menu','aria-label':'More'},h('link',{'data-testid':'nav',role:'menuitem',to:{page:'settings'}},h('text',{},'Settings'))))",
     );
     assert_eq!(semantic(&frame, "nav").unwrap().role, Role::MenuItem);
     assert_eq!(semantic(&frame, "plain").unwrap().role, Role::Link);

@@ -9,7 +9,7 @@ const RADIUS: f32 = 8.0;
 /// 200 down), a popover `area` and `wide`, and a caret placed by `caret` (style entries).
 fn boxes(dir: &str, left: u32, width: u32, area: &str, wide: u32, caret: &str) -> [[f32; 4]; 3] {
     let module = super::source(&format!(
-        "function render(){{return h('page',{{dir:'{dir}'}},h('view',{{style:{{height:200}}}}),h('view',{{id:'a','data-testid':'a',style:{{marginInlineStart:{left},width:{width},height:20}}}}),h('view',{{id:'tip',popover:'manual',open:true,anchor:'a','data-testid':'tip',style:{{positionArea:'{area}',width:{wide},height:60,borderRadius:{RADIUS}}}}},h('view',{{'data-testid':'caret',style:{{position:'absolute',width:{CARET},height:{CARET},{caret}}}}})))}}"
+        "function render(){{return h('page',{{dir:'{dir}'}},h('view',{{style:{{height:200}}}}),h('view',{{id:'a','data-testid':'a',style:{{marginInlineStart:{left},width:{width},height:20}}}}),h('popover',{{id:'tip',mode:'manual',open:true,anchor:'a','data-testid':'tip',style:{{positionArea:'{area}',width:{wide},height:60,borderRadius:{RADIUS}}}}},h('view',{{'data-testid':'caret',style:{{position:'absolute',width:{CARET},height:{CARET},{caret}}}}})))}}"
     ));
     let mut page = ViewSession::new(&module).unwrap();
     let display = page.layout(300, 400, 1.0).unwrap();

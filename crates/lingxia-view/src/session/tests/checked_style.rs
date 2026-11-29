@@ -123,7 +123,7 @@ fn disabled_and_checked_combine_as_before() {
 #[test]
 fn a_default_seeds_an_unbound_control_once() {
     let mut page = session(
-        "const d=useLocal('d',true);return h('view',{},h('switch',{'aria-label':'Wifi',defaultChecked:d.value}),h('slider',{'aria-label':'Level',min:0,max:10,defaultValue:7}),h('select',{'aria-label':'Fruit',defaultValue:'b',options:[{value:'a',label:'Apple'},{value:'b',label:'Banana'}]}),h('button',{onClick:()=>d.set(false)},'Flip'))",
+        "const d=useLocal('d',true);return h('view',{},h('switch',{'aria-label':'Wifi',defaultValue:d.value}),h('slider',{'aria-label':'Level',min:0,max:10,defaultValue:7}),h('select',{'aria-label':'Fruit',defaultValue:'b',options:[{value:'a',label:'Apple'},{value:'b',label:'Banana'}]}),h('button',{onClick:()=>d.set(false)},'Flip'))",
     );
     let frame = page.layout(300, 400, 1.0).unwrap();
     assert_eq!(frame.nodes[1].checked, Some(true));

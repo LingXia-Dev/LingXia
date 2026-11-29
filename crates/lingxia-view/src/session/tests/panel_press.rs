@@ -70,7 +70,7 @@ fn a_tap_on_a_dialog_panel_text_or_padding_keeps_it_open_and_outside_closes_it()
     let host = page(
         &platform,
         &worker,
-        "function render(){const open=useLocal('open',true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'shut'),h('dialog',{open:open.value,closedby:'any',onClose:()=>open.set(false),'aria-label':'D','data-testid':'d',style:{width:80,height:80,padding:8}},h('text',{'data-testid':'body'},'Body')))}",
+        "function render(){const open=useLocal('open',true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'shut'),h('dialog',{open:open.value,closedBy:'any',onClose:()=>open.set(false),'aria-label':'D','data-testid':'d',style:{width:80,height:80,padding:8}},h('text',{'data-testid':'body'},'Body')))}",
     );
     let (on_text, on_padding) = on_text_and_padding(&host, "body", "d");
     tap(&platform, &host, on_text);
@@ -88,7 +88,7 @@ fn a_tap_on_a_popover_panel_text_or_padding_keeps_it_open_and_outside_closes_it(
     let host = page(
         &platform,
         &worker,
-        "function render(){return h('page',{},h('button',{'data-testid':'open',popoverTarget:'pop'},'Open'),h('view',{id:'pop',popover:'auto','data-testid':'pop',style:{width:80,height:60,padding:8}},h('text',{'data-testid':'body'},'Body')))}",
+        "function render(){return h('page',{},h('button',{'data-testid':'open',popoverTarget:'pop'},'Open'),h('popover',{id:'pop',mode:'auto','data-testid':'pop',style:{width:80,height:60,padding:8}},h('text',{'data-testid':'body'},'Body')))}",
     );
     click(&platform, &host, "open");
     assert!(exists(&host, "pop"));
@@ -108,7 +108,7 @@ fn a_toast_takes_presses_only_over_its_own_box() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const log=useLocal('log','');return h('page',{},h('button',{'data-testid':'b',onClick:()=>log.set(log.value+'b'),style:{height:40}},'Tap'),h('text',{'data-testid':'log'},log.value||'-'),h('view',{id:'toast',popover:'manual',open:true,'data-testid':'toast',style:{width:60,height:30}},h('text',{},'Saved')))}",
+        "function render(){const log=useLocal('log','');return h('page',{},h('button',{'data-testid':'b',onClick:()=>log.set(log.value+'b'),style:{height:40}},'Tap'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'toast',mode:'manual',open:true,'data-testid':'toast',style:{width:60,height:30}},h('text',{},'Saved')))}",
     );
     let [bx, by, bw, bh] = rect(&host, "b");
     let [tx, ty, tw, th] = rect(&host, "toast");
@@ -133,7 +133,7 @@ fn a_popover_inside_a_dialog_closes_first_and_the_dialog_panel_stays() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const open=useLocal('open',true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'shut'),h('dialog',{open:open.value,closedby:'any',onClose:()=>open.set(false),'aria-label':'D','data-testid':'d',style:{width:90,height:120,padding:4}},h('button',{'data-testid':'more',popoverTarget:'menu'},'More'),h('view',{id:'menu',popover:'auto','data-testid':'menu',style:{width:50,height:30,padding:4}},h('text',{'data-testid':'item'},'Item')),h('text',{'data-testid':'body'},'Body')))}",
+        "function render(){const open=useLocal('open',true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'shut'),h('dialog',{open:open.value,closedBy:'any',onClose:()=>open.set(false),'aria-label':'D','data-testid':'d',style:{width:90,height:120,padding:4}},h('button',{'data-testid':'more',popoverTarget:'menu'},'More'),h('popover',{id:'menu',mode:'auto','data-testid':'menu',style:{width:50,height:30,padding:4}},h('text',{'data-testid':'item'},'Item')),h('text',{'data-testid':'body'},'Body')))}",
     );
     click(&platform, &host, "more");
     assert!(exists(&host, "menu"));

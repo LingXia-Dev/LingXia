@@ -19,10 +19,10 @@ fn environment() -> serde_json::Value {
 fn page(overlay: &str) -> ViewSession {
     let overlay = match overlay {
         "dialog" => {
-            "h('dialog',{open:shown.value,onClose(){shown.set(false)},closedby:'any','aria-label':'Sheet','data-testid':'sheet',className:'exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:30,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}})"
+            "h('dialog',{open:shown.value,onClose(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',className:'exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:30,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}})"
         }
         _ => {
-            "h('view',{id:'toast',popover:'manual',open:shown.value,'data-testid':'toast',style:{width:50,height:20}})"
+            "h('popover',{id:'toast',mode:'manual',open:shown.value,'data-testid':'toast',style:{width:50,height:20}})"
         }
     };
     let module = super::source(&format!(
@@ -118,7 +118,7 @@ fn a_shown_dialog_holds_the_top_layer_until_its_exit_ends() {
 #[test]
 fn a_dialog_without_exit_paint_leaves_at_once_with_its_backdrop_and_schedules_nothing() {
     let module = super::source(
-        "function render(){const shown=useLocal('shown',true);return h('page',{},h('dialog',{open:shown.value,onClose(){shown.set(false)},closedby:'any','aria-label':'Sheet','data-testid':'sheet',style:{width:100,height:30}}))}",
+        "function render(){const shown=useLocal('shown',true);return h('page',{},h('dialog',{open:shown.value,onClose(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',style:{width:100,height:30}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.set_environment(environment()).unwrap();
@@ -136,7 +136,7 @@ fn a_dialog_without_exit_paint_leaves_at_once_with_its_backdrop_and_schedules_no
 #[test]
 fn an_anchored_popover_stays_clear_of_the_bars_over_the_page() {
     let module = super::source(
-        "function render(){return h('page',{},h('button',{popoverTarget:'menu','data-testid':'more',style:{position:'absolute',left:10,top:60,width:40,height:10}},'M'),h('view',{id:'menu',popover:'auto','data-testid':'menu',style:{width:60,height:15}}))}",
+        "function render(){return h('page',{},h('button',{popoverTarget:'menu','data-testid':'more',style:{position:'absolute',left:10,top:60,width:40,height:10}},'M'),h('popover',{id:'menu',mode:'auto','data-testid':'menu',style:{width:60,height:15}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let mut env = environment();
@@ -160,7 +160,7 @@ fn an_anchored_popover_stays_clear_of_the_bars_over_the_page() {
 #[test]
 fn a_popover_opened_from_a_list_row_sits_against_its_row() {
     let module = super::source(
-        "function render(){return h('page',{},h('view',{style:{height:40}}),h('view',{id:'menu',popover:'auto','data-testid':'menu',style:{width:60,height:15}}),h(listTag,{count:3,height:()=>20,style:{height:60},row:i=>h('button',{popoverTarget:'menu','data-testid':'more-'+i,style:{width:40,height:20}},'M')}))}",
+        "function render(){return h('page',{},h('view',{style:{height:40}}),h('popover',{id:'menu',mode:'auto','data-testid':'menu',style:{width:60,height:15}}),h(listTag,{count:3,height:()=>20,style:{height:60},row:i=>h('button',{popoverTarget:'menu','data-testid':'more-'+i,style:{width:40,height:20}},'M')}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.set_environment(environment()).unwrap();
@@ -181,7 +181,7 @@ fn a_popover_opened_from_a_list_row_sits_against_its_row() {
 #[test]
 fn a_popover_placed_by_its_classes_stays_clear_of_the_bars() {
     let module = super::source(
-        "function render(){return h('page',{},h('view',{id:'note',popover:'auto',open:true,'data-testid':'note',style:{marginTop:0,marginLeft:0,width:60,height:15}}))}",
+        "function render(){return h('page',{},h('popover',{id:'note',mode:'auto',open:true,'data-testid':'note',style:{marginTop:0,marginLeft:0,width:60,height:15}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let mut env = environment();

@@ -44,7 +44,7 @@ fn opacity(page: &ViewSession, id: &str) -> f32 {
 /// arrow inside it; each arrow hides on the side where it would point away.
 fn tip(top: u32, area: &str) -> String {
     format!(
-        "return h('page',{{}},h('view',{{style:{{height:{top}}}}}),h('view',{{id:'a',style:{{marginLeft:100,width:40,height:20}}}}),h('view',{{id:'tip',popover:'manual',open:true,anchor:'a','data-testid':'tip',className:'side-top:bg-red side-bottom:bg-blue side-end:bg-green',style:{{positionArea:'{area}',width:80,height:60}}}},h('view',{{'data-testid':'down',className:'side-bottom:opacity-0',style:{{width:8,height:8}}}}),h('view',{{'data-testid':'up',className:'side-top:opacity-0',style:{{width:8,height:8}}}})))"
+        "return h('page',{{}},h('view',{{style:{{height:{top}}}}}),h('view',{{id:'a',style:{{marginLeft:100,width:40,height:20}}}}),h('popover',{{id:'tip',mode:'manual',open:true,anchor:'a','data-testid':'tip',className:'side-top:bg-red side-bottom:bg-blue side-end:bg-green',style:{{positionArea:'{area}',width:80,height:60}}}},h('view',{{'data-testid':'down',className:'side-bottom:opacity-0',style:{{width:8,height:8}}}}),h('view',{{'data-testid':'up',className:'side-top:opacity-0',style:{{width:8,height:8}}}})))"
     )
 }
 
@@ -82,7 +82,7 @@ fn a_popover_flipped_off_its_inline_start_takes_side_end() {
 #[test]
 fn a_scroll_that_flips_a_popover_restyles_it_without_the_view() {
     let mut page = session(
-        "return h('page',{},h('scroll',{'data-testid':'s',style:{height:300}},h('view',{style:{height:200}}),h('view',{id:'a',style:{marginLeft:100,width:40,height:20}}),h('view',{style:{height:600}})),h('view',{id:'tip',popover:'manual',open:true,anchor:'a','data-testid':'tip',className:'side-top:bg-red side-bottom:bg-blue',style:{positionArea:'top',width:80,height:60}}))",
+        "return h('page',{},h('scroll',{'data-testid':'s',style:{height:300}},h('view',{style:{height:200}}),h('view',{id:'a',style:{marginLeft:100,width:40,height:20}}),h('view',{style:{height:600}})),h('popover',{id:'tip',mode:'manual',open:true,anchor:'a','data-testid':'tip',className:'side-top:bg-red side-bottom:bg-blue',style:{positionArea:'top',width:80,height:60}}))",
     );
     let display = page.layout(300, 400, 1.0).unwrap();
     assert_eq!(background(&page, "tip").as_deref(), Some("#ff0000"));

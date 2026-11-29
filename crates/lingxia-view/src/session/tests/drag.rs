@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 fn page(dir: &str) -> ViewSession {
     let module = super::source(&format!(
-        "function render(){{const at=useLocal('at',0);return h('page',{{dir:'{dir}'}},h('view',{{'data-testid':'panel',drag:'x',dragSnapPoints:[0,'50%',-30],bind:at,'aria-label':'Panel',style:{{width:120,height:40}}}},h('text',{{'data-testid':'label'}},'at '+at.value)))}}"
+        "function render(){{const at=useLocal('at',0);return h('page',{{dir:'{dir}'}},h('view',{{'data-testid':'panel',drag:'x',dragSnapPoints:[0,'50%',-30],snapBind:at,'aria-label':'Panel',style:{{width:120,height:40}}}},h('text',{{'data-testid':'label'}},'at '+at.value)))}}"
     ));
     ViewSession::new(&module).unwrap()
 }
@@ -140,7 +140,7 @@ fn bare_duration_and_ease_classes_time_the_release_without_a_transition() {
 #[test]
 fn a_dragged_dialog_knows_which_points_hide_it_and_its_scrim_follows_how_much_shows() {
     let module = super::source(
-        "function render(){return h('page',{},h('dialog',{open:true,onClose(){},closedby:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',marginBottom:0,height:100}},h('text',{},'Hi')))}",
+        "function render(){return h('page',{},h('dialog',{open:true,onClose(){},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',marginBottom:0,height:100}},h('text',{},'Hi')))}",
     );
     let mut session = ViewSession::new(&module).unwrap();
     let display = session.layout(100, 200, 1.0).unwrap();
@@ -163,7 +163,7 @@ fn a_dragged_dialog_knows_which_points_hide_it_and_its_scrim_follows_how_much_sh
 #[test]
 fn a_pager_snaps_on_the_pages_inside_its_content_row() {
     let module = super::source(
-        "function render(){const at=useLocal('at',0);return h('page',{},h('scroll',{'data-testid':'pager',bind:at,style:{width:100,height:50,overflowX:'auto',scrollSnapType:'x',scrollSnapStop:'always'}},h('view',{style:{flexDirection:'row'}},['a','b','c'].map(k=>h('view',{key:k,style:{width:100,height:50,flexShrink:0,scrollSnapAlign:'start'}})))))}",
+        "function render(){const at=useLocal('at',0);return h('page',{},h('scroll',{'data-testid':'pager',snapBind:at,style:{width:100,height:50,overflowX:'auto',scrollSnapType:'x',scrollSnapStop:'always'}},h('view',{style:{flexDirection:'row'}},['a','b','c'].map(k=>h('view',{key:k,style:{width:100,height:50,flexShrink:0,scrollSnapAlign:'start'}})))))}",
     );
     let mut session = ViewSession::new(&module).unwrap();
     let display = session.layout(100, 50, 1.0).unwrap();

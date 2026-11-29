@@ -20,7 +20,7 @@ fn options(count: usize) -> String {
         })
         .collect();
     format!(
-        "h('view',{{id:'list',popover:'manual',anchor:'field',open:true,'data-testid':'list',style:{{width:160}}}},{})",
+        "h('popover',{{id:'list',mode:'manual',anchor:'field',open:true,'data-testid':'list',style:{{width:160}}}},{})",
         buttons.join(",")
     )
 }
@@ -137,7 +137,7 @@ fn rounding_never_makes_a_list_that_nearly_fits_scroll() {
     // 120 pt below the field; a panel 0.8 pt taller fits, 2 pt taller is capped.
     let page_with = |height: f32| {
         source(&format!(
-            "function render(){{return h('page',{{}},h('view',{{style:{{height:100}}}}),h('view',{{id:'field','data-testid':'field',style:{{height:44}}}}),h('view',{{id:'list',popover:'manual',anchor:'field',open:true,'data-testid':'list'}},h('view',{{style:{{height:{height}}}}})))}}"
+            "function render(){{return h('page',{{}},h('view',{{style:{{height:100}}}}),h('view',{{id:'field','data-testid':'field',style:{{height:44}}}}),h('popover',{{id:'list',mode:'manual',anchor:'field',open:true,'data-testid':'list'}},h('view',{{style:{{height:{height}}}}})))}}"
         ))
     };
     let mut page = ViewSession::new(&page_with(120.8)).unwrap();

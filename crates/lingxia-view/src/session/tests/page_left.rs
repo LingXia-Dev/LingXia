@@ -2,7 +2,7 @@
 use super::*;
 use crate::interaction::view::Key;
 
-const PAGE: &str = "function render(){const a=useLocal('a',''),log=useLocal('log','');return h('page',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onBlur(){log.set(log.value+'a- ')}}),h('button',{popoverTarget:'menu','data-testid':'more'},'More'),h('text',{'data-testid':'log'},log.value||'-'),h('view',{id:'menu',popover:'auto','data-testid':'menu',style:{width:80}},h('text',{},'Menu')),h('view',{id:'pinned',popover:'manual',open:true,'data-testid':'pinned',style:{width:80}},h('text',{},'Pinned')))}";
+const PAGE: &str = "function render(){const a=useLocal('a',''),log=useLocal('log','');return h('page',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onBlur(){log.set(log.value+'a- ')}}),h('button',{popoverTarget:'menu','data-testid':'more'},'More'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'menu',mode:'auto','data-testid':'menu',style:{width:80}},h('text',{},'Menu')),h('popover',{id:'pinned',mode:'manual',open:true,'data-testid':'pinned',style:{width:80}},h('text',{},'Pinned')))}";
 
 #[test]
 fn a_left_page_closes_its_light_dismiss_layers_and_blurs_its_editor_but_keeps_manual_ones() {

@@ -47,7 +47,7 @@ fn a_pinned_interest_trigger_shows_its_hint_and_unpinning_hides_it_after_the_gra
     let worker = ViewWorker::spawn("test-hover-pin-hint").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About','data-testid':'about',style:{width:100,height:40}}),h('view',{id:'tip',popover:'hint',style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
+        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About','data-testid':'about',style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
     );
     let host = platform.host(&worker, &page, false);
     host.set_visible(true);

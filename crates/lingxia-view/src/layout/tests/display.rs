@@ -237,7 +237,7 @@ fn fixed_boxes_measure_insets_from_the_safe_content_box() {
 #[test]
 fn a_fixed_box_in_a_top_layer_paints_to_the_system_edge_it_touches() {
     let source = crate::session::tests::source(
-        "function render(){return h('page',{},h('view',{id:'sheet',popover:'manual',open:true},h('view',{'data-testid':'bar',style:{position:'fixed',left:0,right:0,bottom:0,height:30}},h('view',{'data-testid':'label',style:{height:30}})),h('view',{'data-testid':'fab',style:{position:'fixed',right:16,bottom:16,width:40,height:20}})))}",
+        "function render(){return h('page',{},h('popover',{id:'sheet',mode:'manual',open:true},h('view',{'data-testid':'bar',style:{position:'fixed',left:0,right:0,bottom:0,height:30}},h('view',{'data-testid':'label',style:{height:30}})),h('view',{'data-testid':'fab',style:{position:'fixed',right:16,bottom:16,width:40,height:20}})))}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let mut place = |size: [u16; 2], insets: [f32; 4], keyboard: f32| {
