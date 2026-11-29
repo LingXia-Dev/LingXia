@@ -206,6 +206,15 @@ impl OverlaySurface for WinSurface {
         });
     }
 
+    fn keep_hidden(&self) -> bool {
+        on_overlay(self.token, |overlay| overlay.hide());
+        true
+    }
+
+    fn show(&self) {
+        on_overlay(self.token, |overlay| overlay.show());
+    }
+
     fn automation(&self, request: serde_json::Value, reply: OverlayAutomationReply) {
         let token = self.token;
         let Some(dispatcher) = thread() else {

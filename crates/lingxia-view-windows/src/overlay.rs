@@ -60,6 +60,7 @@ struct Owned {
     page: Weak<Page>,
     region: Region,
     closed: Rc<dyn Fn(Gone)>,
+    hidden: bool,
 }
 
 thread_local! {
@@ -123,6 +124,7 @@ impl Overlay {
                     page: Rc::downgrade(&page),
                     region,
                     closed: Rc::from(closed),
+                    hidden: false,
                 },
             )
         });
@@ -170,6 +172,38 @@ impl Overlay {
                 let _ = SetForegroundWindow(HWND(self.owner as *mut _));
             }
         }
+    }
+
+    /// Keep the overlay warm and hidden while empty so the next toast reuses its swap chain.
+    pub fn hide(&self) {
+        OWNED.with(|owned| {
+            if let Some(entry) = owned.borrow_mut().get_mut(&self.owner) {
+                entry.hidden = true;
+            }
+        });
+        self.page.host().set_visible(false);
+        // SAFETY: this thread's window.
+        let _ = unsafe { ShowWindow(self.window(), SW_HIDE) };
+    }
+
+    /// Unhide a kept overlay and re-fit it to its owner before the next frame presents.
+    pub fn show(&self) {
+        let region = OWNED.with(|owned| {
+            owned.borrow_mut().get_mut(&self.owner).map(|entry| {
+                entry.hidden = false;
+                entry.region
+            })
+        });
+        if let Some(region) = region {
+            fit_to(&self.page, self.owner, region);
+        }
+        // SAFETY: this thread's window and its owner.
+        unsafe {
+            if IsWindowVisible(HWND(self.owner as *mut _)).as_bool() {
+                let _ = ShowWindow(self.window(), SW_SHOWNOACTIVATE);
+            }
+        }
+        self.page.host().set_visible(true);
     }
 
     fn window(&self) -> HWND {
@@ -304,11 +338,11 @@ unsafe extern "system" fn owner_event(
         }
         return;
     }
-    let Some((page, region, closed)) = OWNED.with(|owned| {
+    let Some((page, region, closed, hidden)) = OWNED.with(|owned| {
         owned
             .borrow()
             .get(&owner)
-            .map(|o| (o.page.upgrade(), o.region, o.closed.clone()))
+            .map(|o| (o.page.upgrade(), o.region, o.closed.clone(), o.hidden))
     }) else {
         return;
     };
@@ -321,7 +355,7 @@ unsafe extern "system" fn owner_event(
         }
         EVENT_OBJECT_SHOW | EVENT_OBJECT_HIDE => {
             if let Some(page) = page {
-                let shown = event == EVENT_OBJECT_SHOW;
+                let shown = event == EVENT_OBJECT_SHOW && !hidden;
                 // SAFETY: this thread's window.
                 let _ = unsafe {
                     ShowWindow(
