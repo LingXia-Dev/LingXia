@@ -25,7 +25,7 @@ test('Folders: pressing a branch opens it and selects it; each level steps in', 
   assert.ok(rows(screen).some(row => row.testId === 'folders-bread'));
   screen.getByText('Current: recipes');
   const inset = id => screen.getByTestId(`folders-${id}`).props.paddingInlineStart ?? screen.getByTestId(`folders-${id}`).props.paddingLeft;
-  assert.deepEqual([inset('notes'), inset('recipes'), inset('bread')], [8, 28, 48]);
+  assert.deepEqual([inset('notes'), inset('recipes'), inset('bread')], [8, 30, 52]);
   screen.press(screen.getByTestId('folders-notes'));
   assert.deepEqual(rows(screen).map(row => row.testId), ['folders-notes', 'folders-shared', 'folders-archive']);
 });
@@ -34,7 +34,7 @@ test('Guides: a hairline down each open branch\'s chevron column, stopping at it
   const screen = await renderExample('TreeList/TreeList', 'Guides');
   const guides = id => screen.getByTestId(`guides-${id}`).children.filter(node => node.props.accessibilityHidden === 1 && node.props.position === 'absolute');
   const at = guide => JSON.stringify(guide.props).match(/\d+\.5/)?.[0];
-  assert.deepEqual(['intro', 'install', 'first', 'layout', 'state', 'publish'].map(id => guides(id).map(at)), [[], ['15.5'], ['15.5'], ['35.5'], ['35.5'], []]);
+  assert.deepEqual(['intro', 'install', 'first', 'layout', 'state', 'publish'].map(id => guides(id).map(at)), [[], ['15.5'], ['15.5'], ['37.5'], ['37.5'], []]);
   const bottom = id => guides(id)[0].props.insetBottom ?? guides(id)[0].props.bottom;
   assert.deepEqual([bottom('install'), bottom('first'), bottom('layout'), bottom('state')], [-2, 0, -2, 0], 'through the gap, except under a last child');
 });
