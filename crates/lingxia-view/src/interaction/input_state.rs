@@ -899,6 +899,7 @@ mod tests {
             test_id: String::new(),
             text: String::new(),
             fields: Vec::new().into(),
+            refused: Vec::new(),
         }];
         for _ in 0..count {
             let fields = max_length
@@ -911,6 +912,7 @@ mod tests {
                 test_id: String::new(),
                 text: String::new(),
                 fields: fields.into(),
+                refused: Vec::new(),
             });
         }
         let mut renderer = Renderer::default();

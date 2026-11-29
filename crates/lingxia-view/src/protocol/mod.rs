@@ -27,6 +27,8 @@ pub struct Record {
     pub test_id: String,
     pub text: String,
     pub fields: Fields,
+    /// The placed refusals of fields left off this node, for the host to log.
+    pub refused: Vec<String>,
 }
 
 /// A record's fields, kept strictly sorted by field id and shared by every frame that reuses

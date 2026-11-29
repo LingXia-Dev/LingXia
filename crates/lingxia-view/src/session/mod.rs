@@ -191,6 +191,9 @@ pub struct ViewSession {
     focused_control: Option<String>,
     /// Limits this page has come near, each warned once; drained by the host.
     budget_warned: std::collections::BTreeSet<&'static str>,
+    /// Field refusals not yet logged, and those already logged (bounded), so each is said once.
+    refusals: Vec<String>,
+    refusals_logged: std::collections::HashSet<String>,
     budget_warnings: Vec<String>,
     /// What this page's isolate raised through `__lingxiaWarn`.
     dev_warnings: crate::engine::DevWarnings,
@@ -518,6 +521,8 @@ impl ViewSession {
             hovered: None,
             focused_control: None,
             budget_warned: Default::default(),
+            refusals: Vec::new(),
+            refusals_logged: Default::default(),
             budget_warnings: Vec::new(),
             dev_warnings,
             chrome: Default::default(),

@@ -783,6 +783,10 @@ impl<A: PlatformAdapter> Inner<A> {
         for warning in session.take_budget_warnings() {
             log::warn!(target: "lingxia_view", "{warning}");
         }
+        // The node still shows, ringed in red, without the field.
+        for refused in session.take_refusals() {
+            log::error!(target: "lingxia_view", "{refused}; the field was left off its node");
+        }
         let mut metrics =
             serde_json::to_value(session.frame_metrics()).map_err(|e| e.to_string())?;
         if let Some(metrics) = metrics.as_object_mut() {

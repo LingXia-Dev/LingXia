@@ -132,6 +132,7 @@ mod tests {
             test_id: String::new(),
             text: String::new(),
             fields: fields.into(),
+            refused: Vec::new(),
         }
     }
     #[test]

@@ -101,7 +101,10 @@ removal, reset or bridge replacement.
 
 Failures classify into retryable rebuild, session reload and incompatible
 module. A failed candidate keeps the committed frame and exposes a host Retry
-that rebuilds in the same session. Execution timeouts poison the isolate:
+that rebuilds in the same session. A field whose value the decoder refuses does not fail
+the candidate: it is left off its node, which is ringed in red, and logged
+once as an error. A broken buffer, a list or animation field, a record-level
+check, or a throw in the page's JS still fails it. Execution timeouts poison the isolate:
 input and scheduling stop until an explicit reload resets locals and rebinds
 Logic through the current endpoint and generation.
 

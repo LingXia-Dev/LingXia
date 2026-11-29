@@ -278,7 +278,7 @@ pub(crate) fn decode_buffer(
             *wire = next;
             records
         }
-        None => crate::protocol::decode(&buffer)?.into(),
+        None => crate::protocol::decode_wire(&buffer, None)?.0,
     };
     let decode_us = crate::session::metrics::micros(started);
     Ok((
@@ -420,7 +420,10 @@ mod tests {
             "[23,4,0,0]",
         ] {
             let wire = format!("[0,-1,'','','',1,{gap},{step}]");
-            assert!(decode_context(&context, &wire).is_err(), "{step}");
+            // Refused in transfer, or left off its node by the decoder.
+            let refused = decode_context(&context, &wire)
+                .map_or(true, |records| !records[0].refused.is_empty());
+            assert!(refused, "{step}");
         }
     }
 

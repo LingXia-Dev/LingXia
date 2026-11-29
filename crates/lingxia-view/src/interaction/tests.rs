@@ -1171,6 +1171,7 @@ fn shared_fields_paint_like_deep_copies_and_rebind_without_comparing() {
         .iter()
         .map(|record| Record {
             fields: record.fields.to_vec().into(),
+            refused: Vec::new(),
             ..record.clone()
         })
         .collect();

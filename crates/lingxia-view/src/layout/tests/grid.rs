@@ -93,11 +93,9 @@ fn invalid_tracks_name_the_offending_token() {
     let source = crate::session::tests::source(
         "function render(){return h('view',{style:{display:'grid',gridTemplateColumns:'repeat(auto-fill, 1fr)'}})}",
     );
-    let error = crate::ViewSession::new(&source)
-        .unwrap()
-        .layout(100, 100, 1.0)
-        .err()
-        .unwrap();
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    page.layout(100, 100, 1.0).unwrap();
+    let error = page.take_refusals().join("\n");
     assert!(
         error.contains("UI_GRID") && error.contains("repeat(auto-fill, 1fr)"),
         "{error}"

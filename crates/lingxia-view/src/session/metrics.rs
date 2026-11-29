@@ -96,6 +96,17 @@ impl crate::ViewSession {
     /// Warns once per page per limit when a frame uses at least three quarters of it.
     pub(crate) fn check_budgets(&mut self) {
         use crate::protocol::limits;
+        // A value that changes every frame must not grow this without bound.
+        const LOGGED_REFUSALS: usize = 256;
+        if let Some(records) = self.paint_records.as_deref() {
+            for refused in records.iter().flat_map(|record| &record.refused) {
+                if self.refusals_logged.len() < LOGGED_REFUSALS
+                    && self.refusals_logged.insert(refused.clone())
+                {
+                    self.refusals.push(refused.clone());
+                }
+            }
+        }
         let metrics = &self.metrics;
         let cost = &metrics.cost;
         let fails = "past it the frame fails";
@@ -156,6 +167,11 @@ impl crate::ViewSession {
             self.budget_warned.insert("pageBottomWrapper");
             self.budget_warnings.push(hint);
         }
+    }
+
+    /// Fields left off their node since the last call, each once, for the host to log as errors.
+    pub fn take_refusals(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.refusals)
     }
 
     /// Budget warnings and dev diagnostics since the last call, for the host to log.

@@ -375,3 +375,36 @@ fn motion_steps_in_a_transition_resolve_and_follow_new_scales() {
     assert_eq!(records[0].fields[0].1, plain);
     assert!(records[0].fields.steps().is_empty());
 }
+
+#[test]
+fn a_refused_value_fails_a_strict_decode_and_is_left_off_by_the_wire() {
+    use crate::protocol::field;
+    let buffer = json!([
+        0,
+        -1,
+        "",
+        "card",
+        "",
+        2,
+        field::WIDTH,
+        "12qu",
+        field::HEIGHT,
+        20
+    ]);
+    let strict = wire(buffer.clone()).err().expect("strict decode refuses");
+    assert!(
+        strict.contains("data-testid=\"card\"") && strict.contains("field width"),
+        "{strict}"
+    );
+    let (records, _) = crate::protocol::decode_wire(buffer.as_array().unwrap(), None).unwrap();
+    assert_eq!(records[0].refused, [strict]);
+    assert!(records[0].get(field::WIDTH).is_none() && records[0].get(field::HEIGHT).is_some());
+    assert!(records[0].get(field::RING).is_some());
+}
+
+#[test]
+fn a_refused_list_field_still_fails_the_wire() {
+    use crate::protocol::field;
+    let buffer = json!([0, -1, "", "", "", 1, field::LIST_ID, 7]);
+    assert!(crate::protocol::decode_wire(buffer.as_array().unwrap(), None).is_err());
+}

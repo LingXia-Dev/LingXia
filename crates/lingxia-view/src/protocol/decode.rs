@@ -59,18 +59,20 @@ impl Wire {
 const WIRE_SERIAL: i64 = -3;
 const WIRE_REUSE: i64 = -2;
 
+/// Strict: a refused field fails the whole buffer, with its placed message.
 pub fn decode(buffer: &[Value]) -> Result<Vec<Record>, String> {
-    walk(buffer, None, &Scales::builtin()).map(|(records, _)| records)
+    walk(buffer, None, &Scales::builtin(), true).map(|(records, _)| records)
 }
 
 /// Decodes `buffer`, whose reused subtrees may stand as references into `previous`; also
-/// returns what the next buffer may reference.
+/// returns what the next buffer may reference. A field whose value is refused is left off its
+/// node, which keeps the message in `Record::refused`; a broken buffer still fails whole.
 pub fn decode_wire(
     buffer: &[Value],
     previous: Option<&Wire>,
 ) -> Result<(std::sync::Arc<[Record]>, Wire), String> {
     let scales = previous.map_or_else(Scales::builtin, |wire| wire.scales.clone());
-    let (records, mut wire) = walk(buffer, previous, &scales)?;
+    let (records, mut wire) = walk(buffer, previous, &scales, false)?;
     wire.scales = scales;
     let records: std::sync::Arc<[Record]> = records.into();
     if wire.serial != 0 {
@@ -84,6 +86,7 @@ fn walk(
     buffer: &[Value],
     previous: Option<&Wire>,
     scales: &Scales,
+    strict: bool,
 ) -> Result<(Vec<Record>, Wire), String> {
     let mut page = Page::default();
     let mut serial = 0;
@@ -184,6 +187,7 @@ fn walk(
         let mut steps = Vec::new();
         let mut states = Vec::new();
         let mut seen_state_styles = false;
+        let mut refused = Vec::new();
         let place = |error: String, field: Option<(usize, &Value)>| {
             placed_at(error, tag, &test_id, &key, field)
         };
@@ -233,7 +237,18 @@ fn walk(
                 }
                 Ok(())
             };
-            decode_field().map_err(|error| place(error, Some((id, &pair[1]))))?;
+            if let Err(error) = decode_field() {
+                let error = place(error, Some((id, &pair[1])));
+                // A list's structure or an animation the page counts on cannot be left off.
+                if strict || STRUCTURAL_FIELDS.contains(&id) {
+                    return Err(error);
+                }
+                refused.push(error);
+            }
+        }
+        if !refused.is_empty() {
+            fields.retain(|(id, _)| *id != field::RING);
+            fields.push((field::RING, refused_ring()));
         }
         fields.sort_unstable_by_key(|(id, _)| *id);
         if fields.windows(2).any(|w| w[0].0 == w[1].0) {
@@ -250,6 +265,7 @@ fn walk(
             test_id,
             text,
             fields: super::Fields::with_decoded(fields, steps, states),
+            refused,
         });
         cursor += count * 2;
     }
@@ -266,6 +282,19 @@ fn walk(
         scales: Scales::builtin(),
     };
     Ok((records, wire))
+}
+
+/// Fields whose refusal fails the buffer: the rest are left off their node.
+const STRUCTURAL_FIELDS: &[usize] = &[
+    field::LIST_ITEM_KEYS,
+    field::ANIMATION,
+    field::LIST_ID,
+    field::LIST_ROW_INDEX,
+];
+
+/// What marks a node that lost a field: an inset red ring, which takes no layout space.
+fn refused_ring() -> Value {
+    serde_json::json!({ "inner": { "width": 2, "color": "#ff3b30" } })
 }
 
 /// A refusal named after its own code by the element, the field and the value it refused:

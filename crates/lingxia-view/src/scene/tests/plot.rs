@@ -414,6 +414,7 @@ fn record(kind: &str, values: &str) -> Record {
             (53, serde_json::json!(["#435DD9", "#10B981"])),
         ]
         .into(),
+        refused: Vec::new(),
     }
 }
 #[test]
