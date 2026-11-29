@@ -103,7 +103,7 @@ test('UI_CLASS_UNKNOWN says a valid utility was not collected instead of offerin
 });
 
 // Builds `files` and returns the build's UI_CLASS warnings.
-const strict = JSON.stringify({ name: 'example', lingxia: { strictClasses: true } });
+const loose = JSON.stringify({ name: 'example', lingxia: { strictClasses: false } });
 async function classWarnings(files) {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-class-warnings-'));
   try {
@@ -122,15 +122,15 @@ export function render(view){ return <view className={'gap-' + view.data.n}><Bad
   assert.match(warnings.join('\n'), /page\.tsx:3:\d+: UI_CLASS: `'gap-' \+ view\.data\.n` is computed with `\+` at run time; its classes exist only at run time/);
   assert.match(warnings.join('\n'), /page\.tsx:\d+:\d+: UI_CLASS: `view` comes from the page's View, known only at run time; its classes exist only at run time/);
   assert.match(warnings.join('\n'), /UI_CLASS: `view\.data\.size` is joined into a class name at run time, and its values are not known to the build/);
-  assert.deepEqual(await classWarnings({ 'page.tsx': page, 'package.json': strict }), warnings);
+  assert.deepEqual(await classWarnings({ 'page.tsx': page, 'package.json': loose }), warnings);
 });
 
-test('UI_CLASS names a className the build cannot follow only under strictClasses', async () => {
+test('UI_CLASS names a className the build cannot follow by default, and silences it when strictClasses is false', async () => {
   const page = `let tone = 'p-1';\nexport function render(view){ return <text className={tone}>x</text> }`;
-  assert.deepEqual(await classWarnings({ 'page.tsx': page }), []);
-  const warned = await classWarnings({ 'page.tsx': page, 'package.json': strict });
+  const warned = await classWarnings({ 'page.tsx': page });
   assert.equal(warned.length, 1, warned.join('\n'));
   assert.match(warned[0], /^page\.tsx:2:\d+: UI_CLASS: `tone` is a `let` binding, which can be reassigned; write it where the build can follow it to literals$/);
+  assert.deepEqual(await classWarnings({ 'page.tsx': page, 'package.json': loose }), []);
 });
 
 test('lingxia.strictClasses in the app package.json is true or false', async () => {

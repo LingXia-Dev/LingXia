@@ -49,8 +49,8 @@ export function sourceLabel(root, file) {
 /** The lxapp's own View build settings, from `"lingxia"` in its `package.json`. */
 export function appSettings(root) {
   let json;
-  try { json = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')); } catch { return { strictClasses: false }; }
-  const strictClasses = json?.lingxia?.strictClasses ?? false;
+  try { json = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')); } catch { return { strictClasses: true }; }
+  const strictClasses = json?.lingxia?.strictClasses ?? true;
   if (typeof strictClasses !== 'boolean') throw Error(`package.json: lingxia.strictClasses is true or false, not ${JSON.stringify(strictClasses)}`);
   return { strictClasses };
 }
