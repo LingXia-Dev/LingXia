@@ -193,6 +193,35 @@ impl ScaleState {
     }
 }
 
+// SAFETY: the visual is owned by this value's composition tree.
+unsafe impl lingxia_view::renderer::gpu::CompositionVisual for Tree {
+    fn visual(&self) -> std::ptr::NonNull<std::ffi::c_void> {
+        std::ptr::NonNull::new(self.frames.as_raw()).expect("a live visual")
+    }
+
+    fn commit(&self) {
+        let _busy = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        self.commit_now();
+    }
+
+    fn presented(&self, width: u32, height: u32) {
+        let mut state = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        let first = state.presented.is_none();
+        state.presented = Some((width, height));
+        if self.sync_transform(&mut state) || first {
+            self.commit_now();
+        }
+    }
+
+    fn reset(&self) {
+        let mut state = self.busy.lock().unwrap_or_else(|p| p.into_inner());
+        state.presented = None;
+        if self.sync_transform(&mut state) {
+            self.commit_now();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::ScaleState;
@@ -229,34 +258,5 @@ mod tests {
             Some((780.0 / 1170.0, 520.0 / 780.0)),
             "drag smaller scales smoothly instead of top-left clipping"
         );
-    }
-}
-
-// SAFETY: the visual is owned by this value's composition tree.
-unsafe impl lingxia_view::renderer::gpu::CompositionVisual for Tree {
-    fn visual(&self) -> std::ptr::NonNull<std::ffi::c_void> {
-        std::ptr::NonNull::new(self.frames.as_raw()).expect("a live visual")
-    }
-
-    fn commit(&self) {
-        let _busy = self.busy.lock().unwrap_or_else(|p| p.into_inner());
-        self.commit_now();
-    }
-
-    fn presented(&self, width: u32, height: u32) {
-        let mut state = self.busy.lock().unwrap_or_else(|p| p.into_inner());
-        let first = state.presented.is_none();
-        state.presented = Some((width, height));
-        if self.sync_transform(&mut state) || first {
-            self.commit_now();
-        }
-    }
-
-    fn reset(&self) {
-        let mut state = self.busy.lock().unwrap_or_else(|p| p.into_inner());
-        state.presented = None;
-        if self.sync_transform(&mut state) {
-            self.commit_now();
-        }
     }
 }

@@ -76,7 +76,9 @@ pub(crate) fn time_zone() -> Option<String> {
         let icu = unsafe { LoadLibraryW(w!("icu.dll")) }.ok()?;
         let proc = unsafe { GetProcAddress(icu, s!("ucal_getTimeZoneIDForWindowsID")) }?;
         // SAFETY: `ucal_getTimeZoneIDForWindowsID` matches the C ICU signature above.
-        Some(unsafe { std::mem::transmute::<_, UcalGetTz>(proc) })
+        Some(unsafe {
+            std::mem::transmute::<unsafe extern "system" fn() -> isize, UcalGetTz>(proc)
+        })
     }))?;
     let mut iana = [0u16; 128];
     let mut err: i32 = 0;
