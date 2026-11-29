@@ -7,7 +7,7 @@ test('Single: the summary is a button named by the label that announces its expa
   const summary = screen.getByTestId('active-summary');
   assert.equal(summary.tag, 'button');
   assert.equal(summary.props.stateExpanded, 0);
-  assert.equal(screen.queryByTestId('active-body'), null);
+  assert.deepEqual(screen.queryAll(node => node.testId === 'active-body'), []);
   screen.press(summary);
   assert.equal(screen.getByTestId('active-summary').props.stateExpanded, 1);
   const body = screen.getByTestId('active-body');
@@ -75,7 +75,7 @@ test('WithForm: closing a row unmounts its body while state held above survives 
   screen.press(screen.getByTestId('form-summary'));
   screen.type(screen.getByTestId('form-name'), 'Kai');
   screen.press(screen.getByTestId('form-summary'));
-  assert.equal(screen.queryByTestId('form-body'), null);
+  assert.deepEqual(screen.queryAll(node => node.testId === 'form-body'), []);
   screen.press(screen.getByTestId('form-summary'));
   assert.equal(screen.getByTestId('form-name').props.inputValue, 'Kai');
 });
