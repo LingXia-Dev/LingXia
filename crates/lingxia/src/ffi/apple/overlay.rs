@@ -101,6 +101,13 @@ pub(super) fn window_closed(window: u64) {
     }
 }
 
+/// Main thread: the app went to the background or memory runs low.
+pub(super) fn release() {
+    if let Some(feedback) = FEEDBACK.get() {
+        feedback.release();
+    }
+}
+
 struct AppleOverlays;
 
 impl WindowOverlays for AppleOverlays {
@@ -187,6 +194,17 @@ impl OverlaySurface for AppleSurface {
                 log::warn!("window overlay environment: {error}");
             }
         });
+    }
+
+    fn keep_hidden(&self) -> bool {
+        let token = self.token;
+        lingxia_view_apple::post_main(Box::new(move || super::bridge::gpu_overlays_hide(token)));
+        true
+    }
+
+    fn show(&self) {
+        let token = self.token;
+        lingxia_view_apple::post_main(Box::new(move || super::bridge::gpu_overlays_show(token)));
     }
 }
 

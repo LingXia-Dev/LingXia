@@ -302,6 +302,10 @@ mod bridge {
         // Window number `window` closed.
         #[swift_bridge(swift_name = "gpuOverlayWindowClosed")]
         fn gpu_overlay_window_closed(window: u64);
+
+        // The app went to the background or memory runs low: kept overlays close.
+        #[swift_bridge(swift_name = "gpuOverlayRelease")]
+        fn gpu_overlay_release();
     }
 
     extern "Swift" {
@@ -444,6 +448,12 @@ mod bridge {
         fn gpu_overlays_focus(token: i64, focused: bool);
         #[swift_bridge(swift_name = "GpuOverlays.close")]
         fn gpu_overlays_close(token: i64);
+        // Hide the overlay, keeping its window and page; input and focus go back first.
+        #[swift_bridge(swift_name = "GpuOverlays.hide")]
+        fn gpu_overlays_hide(token: i64);
+        // Show an overlay `hide` kept, over the window it covered.
+        #[swift_bridge(swift_name = "GpuOverlays.show")]
+        fn gpu_overlays_show(token: i64);
     }
 }
 
@@ -475,6 +485,11 @@ fn window_top_inset_px(token: i64, scale: f32) -> f32 {
                 .map(|app| (app.full_chrome_drag_strip_inset(&page) as f32 * scale).round())
         })
         .unwrap_or(0.0)
+}
+
+fn gpu_overlay_release() {
+    #[cfg(feature = "standard")]
+    overlay::release();
 }
 
 #[allow(clippy::too_many_arguments)]

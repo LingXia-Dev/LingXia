@@ -22,6 +22,12 @@ public enum GpuOverlays {
                     MainActor.assumeIsolated { restack() }
                 })
             }
+            // A kept overlay holds a surface; the app gives it back in the background.
+            for name in [UIApplication.didEnterBackgroundNotification, UIApplication.didReceiveMemoryWarningNotification] {
+                observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                    gpuOverlayRelease()
+                })
+            }
         }
     }
 
@@ -48,6 +54,14 @@ public enum GpuOverlays {
 
     static func close(token: Int64) {
         MainActor.assumeIsolated { hosts.removeValue(forKey: token)?.close() }
+    }
+
+    static func hide(token: Int64) {
+        MainActor.assumeIsolated { hosts[token]?.hide() }
+    }
+
+    static func show(token: Int64) {
+        MainActor.assumeIsolated { hosts[token]?.show() }
     }
 
     /// The view the overlay sits on: the topmost LingXia controller in the active scene's top
@@ -159,6 +173,18 @@ final class GpuOverlayHost: NSObject {
             previous?.becomeFirstResponder()
             previous = nil
         }
+    }
+
+    /// Kept out of sight, so the next item shows without a new page.
+    func hide() {
+        if view.blocking { block(false) }
+        if page.isFirstResponder { focus(false) }
+        view.isHidden = true
+    }
+
+    func show() {
+        view.isHidden = false
+        restack()
     }
 
     func close() {

@@ -57,6 +57,14 @@ public enum GpuOverlays {
         MainActor.assumeIsolated { hosts.removeValue(forKey: token)?.close() }
     }
 
+    static func hide(token: Int64) {
+        MainActor.assumeIsolated { hosts[token]?.hide() }
+    }
+
+    static func show(token: Int64) {
+        MainActor.assumeIsolated { hosts[token]?.show() }
+    }
+
     /// Draw the overlays over `contentView`'s window into a capture of that content view.
     @MainActor static func capture(over contentView: NSView, into context: CGContext) {
         for host in hosts.values where host.parent === contentView.window && host.window.isVisible {
@@ -242,6 +250,24 @@ final class GpuOverlayHost: NSObject {
         } else if window.isKeyWindow {
             parent?.makeKey()
         }
+    }
+
+    /// Ordered out, which takes it out of accessibility, the window list and Mission Control,
+    /// with its page's presenter kept, so the next item shows without a new surface.
+    func hide() {
+        block(false)
+        focus(false)
+        view.keepsPresenterHidden = true
+        parent?.removeChildWindow(window)
+        window.orderOut(nil)
+    }
+
+    func show() {
+        guard let parent, !window.isVisible else { return }
+        fit()
+        parent.addChildWindow(window, ordered: .above)
+        if !window.isVisible { window.orderFront(nil) }
+        view.keepsPresenterHidden = false
     }
 
     func close() {

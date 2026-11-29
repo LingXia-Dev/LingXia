@@ -39,6 +39,9 @@ final class GpuPageView: NSView {
             paintCanvas()
         }
     }
+    /// Ordered out but kept (an idle window overlay): the presenter stays bound, paused, so the
+    /// next item draws without a new surface.
+    var keepsPresenterHidden = false
     /// The text menu on screen, closed when the core takes it away.
     var textMenu: NSMenu?
     /// Recovery chrome after a failure, and whether it hides the page entirely.
@@ -326,7 +329,7 @@ final class GpuPageView: NSView {
             gpuPageVsync(token)
         }
         gpuPageWindowVisible(token, visible)
-        if !shown, attached {
+        if !shown, attached, !keepsPresenterHidden {
             // Shown again, the page shows this until its new surface presents.
             coverWithLastFrame()
             coverArmed = false
