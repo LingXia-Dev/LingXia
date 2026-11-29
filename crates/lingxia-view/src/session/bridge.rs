@@ -279,7 +279,7 @@ impl ViewSession {
     }
 
     pub fn request_leave(&self, reason: &str) -> Result<(), String> {
-        if !matches!(reason, "back" | "home") {
+        if !matches!(reason, "back" | "back:root" | "home") {
             return Err("UI_LEAVE: invalid reason".into());
         }
         let encoded = serde_json::to_string(reason).map_err(|e| e.to_string())?;

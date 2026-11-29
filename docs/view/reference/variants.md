@@ -100,7 +100,6 @@ There is no `group-checked:` or `peer-checked:`: a container reads the controls 
 | `nth-of-type:` | `nth-of-type-3:` | selector :nth-of-type(3) |
 | `nth-last-of-type:` | `nth-last-of-type-3:` | selector :nth-last-of-type(3) |
 | `supports:` | `supports-[display:grid]:` | nested selector |
-| `contrast-more:` | `contrast-more:` | media query (prefers-contrast: more) |
 | `contrast-less:` | `contrast-less:` | media query (prefers-contrast: less) |
 | `@max:` | `@max-md:` | nested selector |
 | `@:` | `@md:` | nested selector |
