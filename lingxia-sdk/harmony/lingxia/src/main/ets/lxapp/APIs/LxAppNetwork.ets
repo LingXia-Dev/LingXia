@@ -200,7 +200,8 @@ export class LxAppNetwork {
             break;
           }
         }
-        return { ipv4 };
+        const info: WifiNetworkInfo = { ipv4 };
+        return info;
       }
     } catch (_) {
     }

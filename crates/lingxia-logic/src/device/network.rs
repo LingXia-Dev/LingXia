@@ -5,9 +5,7 @@ use lingxia_platform::traits::network::Network;
 use lxapp::{
     LxApp, info, publish_app_event, register_app_handler, unregister_app_handler_token, warn,
 };
-use rong::{
-    IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError, function::Optional,
-};
+use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError, function::Optional};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -39,22 +37,38 @@ impl Drop for NetworkListener {
     }
 }
 
-#[derive(Debug, Clone, IntoJSObject)]
-#[ts_skip]
+#[derive(Debug, Clone)]
 struct JSWifiNetworkInfo {
     ipv4: Option<String>,
 }
 
-#[derive(Debug, Clone, IntoJSObject)]
-#[ts_skip]
+#[derive(Debug, Clone)]
 struct JSNetworkInfoResult {
-    #[js_name = "isConnected"]
     is_connected: bool,
-    #[js_name = "networkType"]
     network_type: String,
     ipv4: Vec<String>,
     ipv6: Vec<String>,
     wifi: Option<JSWifiNetworkInfo>,
+}
+
+fn network_info_to_js(ctx: &JSContext, info: &JSNetworkInfoResult) -> JSResult<JSObject> {
+    let obj = JSObject::new(ctx);
+    obj.set("isConnected", info.is_connected)?;
+    obj.set("networkType", info.network_type.clone())?;
+    obj.set("ipv4", info.ipv4.clone())?;
+    obj.set("ipv6", info.ipv6.clone())?;
+    match &info.wifi {
+        Some(w) => {
+            let wifi_obj = JSObject::new(ctx);
+            match &w.ipv4 {
+                Some(ip) => wifi_obj.set("ipv4", ip.clone())?,
+                None => wifi_obj.set("ipv4", JSValue::null(ctx))?,
+            }
+            obj.set("wifi", wifi_obj)?;
+        }
+        None => obj.set("wifi", JSValue::null(ctx))?,
+    }
+    Ok(obj)
 }
 
 fn normalize_network_type(raw: Option<&str>) -> &'static str {
@@ -288,8 +302,8 @@ fn seed(ctx: &JSContext, lxapp: &Arc<LxApp>, latest: Arc<Mutex<Option<JSNetworkI
 
 /// The connectivity last reported: whether it is up, its type, and addresses.
 /// No native round trip; before the first report `networkType` is `'unknown'`.
-fn get_network_status(ctx: JSContext) -> JSResult<JSNetworkInfoResult> {
-    Ok(latest_network_info(&ctx))
+fn get_network_status(ctx: JSContext) -> JSResult<JSObject> {
+    network_info_to_js(&ctx, &latest_network_info(&ctx))
 }
 
 fn json_of(value: &JSValue) -> Option<Value> {
@@ -322,7 +336,8 @@ fn watch_network_status(
             })?
         };
         let token = register_app_handler(&ctx, NETWORK_CHANGE_EVENT, on_change)?;
-        let _ = callback.call::<_, ()>(None, (current,));
+        let current_js = network_info_to_js(&ctx, &current)?;
+        let _ = callback.call::<_, ()>(None, (current_js,));
 
         let off_ctx = ctx.clone();
         let unsubscribed = Cell::new(false);

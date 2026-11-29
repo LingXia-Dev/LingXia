@@ -162,8 +162,10 @@ fn wifi_network_info() -> Option<WindowsWifiInfo> {
                     == Some(71);
             if is_wlan {
                 joined = true;
-                let (v4, _) = local_ip_addresses(active_adapter_id(Some(&profile)));
-                ipv4s.extend(v4);
+                if let Some(id) = active_adapter_id(Some(&profile)) {
+                    let (v4, _) = local_ip_addresses(Some(id));
+                    ipv4s.extend(v4);
+                }
             }
         }
     }

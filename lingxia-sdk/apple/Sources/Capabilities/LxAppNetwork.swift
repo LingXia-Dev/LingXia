@@ -181,7 +181,7 @@ final class LxAppNetwork {
             "networkType": connected ? status.networkType : "none",
             "ipv4": ipv4,
             "ipv6": ipv6,
-            "wifi": wifi.map { ["ipv4": $0 as Any] } ?? NSNull()
+            "wifi": wifi.map { ["ipv4": $0 ?? NSNull()] } ?? NSNull()
         ]
         let json = jsonString(payload)
             ?? "{\"isConnected\":false,\"networkType\":\"none\",\"ipv4\":[],\"ipv6\":[],\"wifi\":null}"
