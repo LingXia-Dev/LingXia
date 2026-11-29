@@ -25777,6 +25777,7 @@
           "line",
           "line-strong",
           "media",
+          "media-canvas",
           "on-accent-solid",
           "on-media",
           "surface",
