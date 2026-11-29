@@ -147,6 +147,7 @@ class LxAppActivity : AppCompatActivity() {
         internal const val DEFAULT_NAV_BAR_HEIGHT_DP = 44
         /** How long lifting a forced orientation waits for the window to turn back. */
         private const val ORIENTATION_RETURN_TIMEOUT_MS = 1500L
+        private const val STATE_ORIENTATION_BEFORE_FORCE = "lx.orientationBeforeForce"
 
         /**
          * Update TabBar UI for a specific appId
@@ -485,6 +486,9 @@ class LxAppActivity : AppCompatActivity() {
             return
         }
 
+        if (savedInstanceState != null && savedInstanceState.containsKey(STATE_ORIENTATION_BEFORE_FORCE)) {
+            orientationBeforeForce = savedInstanceState.getInt(STATE_ORIENTATION_BEFORE_FORCE)
+        }
         // Apply initial page orientation before first frame to avoid visible startup rotation.
         // Full orientation/immersive sync still happens later in setupWebViewContentWithExisting().
         runCatching {
@@ -1478,6 +1482,11 @@ class LxAppActivity : AppCompatActivity() {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        orientationBeforeForce?.let { outState.putInt(STATE_ORIENTATION_BEFORE_FORCE, it) }
     }
 
     // Handle configuration changes to prevent Activity recreation
