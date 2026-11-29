@@ -408,6 +408,18 @@ fn configure_native_logic_shell(
     remove_if_exists(&target_dir.join("pages").join("home").join("index.json"))?;
     // Mocks answer Logic `fetch`; without Logic nothing calls them.
     remove_dir_if_exists(&target_dir.join("mocks"))?;
+    // Node Logic unit tests mount JS page Logic; native-logic shells have none.
+    remove_dir_if_exists(&target_dir.join("tests").join("logic"))?;
+    let pkg_path = target_dir.join("package.json");
+    if pkg_path.is_file() {
+        let mut pkg: serde_json::Value = serde_json::from_str(&fs::read_to_string(&pkg_path)?)?;
+        if let Some(scripts) = pkg.get_mut("scripts").and_then(|s| s.as_object_mut()) {
+            if let Some(device) = scripts.remove("test:device") {
+                scripts.insert("test".to_string(), device);
+            }
+        }
+        fs::write(&pkg_path, format!("{}\n", serde_json::to_string_pretty(&pkg)?))?;
+    }
 
     let templates_base = locate_templates_dir()?;
     let native_template_dir = templates_base.join("lxapp-create").join("native");
@@ -531,12 +543,19 @@ mod tests {
                 let package: serde_json::Value =
                     serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap())
                         .unwrap();
-                assert!(
-                    package["scripts"]["test"]
-                        .as_str()
-                        .unwrap()
-                        .contains("tests/pages/")
-                );
+                assert_eq!(app.join("tests/logic/home.test.mjs").is_file(), mode.enabled());
+                let test_script = package["scripts"]["test"].as_str().unwrap();
+                if mode.enabled() {
+                    assert!(test_script.contains("tests/logic/"), "{test_script}");
+                    assert!(
+                        package["scripts"]["test:device"]
+                            .as_str()
+                            .unwrap()
+                            .contains("tests/pages/")
+                    );
+                } else {
+                    assert!(test_script.contains("tests/pages/"), "{test_script}");
+                }
                 assert_eq!(package["devDependencies"]["@lingxia/test"], "~0.16.0");
                 // Logic apps get the mocks/ starting point: one handler and
                 // a config that keeps everything real.
