@@ -327,6 +327,15 @@ pub trait UIUpdate: Send + Sync + 'static {
         async { Ok(None) }
     }
 
+    /// Measure the bottom inset occupied by an immersive host tab bar (in logical dp/pt/vp).
+    /// Returns `Ok(None)` when the host does not report a measured value (caller falls back).
+    fn measure_page_chrome_tabbar_inset(
+        &self,
+        _appid: String,
+    ) -> impl Future<Output = Result<Option<f64>, Error>> + Send {
+        async { Ok(None) }
+    }
+
     /// Acknowledge one Page Chrome revision after native layout and visuals
     /// have been applied. Platforms with an asynchronous UI thread override
     /// this; the default preserves the existing synchronous update path.

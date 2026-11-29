@@ -357,13 +357,29 @@ impl LxApp {
             None
         };
         let top_inset = self.full_chrome_drag_strip_inset(page);
-        let bottom_inset = self
+        let has_immersive_tabbar = self
             .get_tabbar()
-            .filter(|tabbar| {
+            .is_some_and(|tabbar| {
                 tabbar.presentation == TabBarPresentation::Immersive
                     && tabbar.is_visible_on(&page.path())
-            })
-            .map_or(0.0, |_| immersive_tabbar_inset());
+            });
+        let bottom_inset = if has_immersive_tabbar {
+            match self
+                .runtime
+                .ui()
+                .measure_page_chrome_tabbar_inset(self.appid.clone())
+                .await
+            {
+                Ok(Some(measured)) if measured.is_finite() && measured >= 0.0 => measured,
+                Ok(_) => immersive_tabbar_inset(),
+                Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
+                    return Ok(());
+                }
+                Err(_) => immersive_tabbar_inset(),
+            }
+        } else {
+            0.0
+        };
         let capsule_inline_end_inset = capsule_rect
             .map(|rect| rect.width + capsule_trailing_inset())
             .unwrap_or(0.0);
