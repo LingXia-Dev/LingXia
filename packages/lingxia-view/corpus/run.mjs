@@ -37,7 +37,9 @@ const lanes = [
   { name: 'fixture', root: fixtures, states: fixtures, budgets: join(fixtures, 'budgets.json'), renders: join(fixtures, 'renders.json'), images: true,
     pages: async () => (await readdir(fixtures)).filter(name => name.endsWith('.tsx')).sort() },
   { name: 'showcase', root: showcase, states: join(showcase, 'tests/corpus/states'), budgets: join(showcase, 'tests/corpus/budgets.json'),
-    pages: () => gpuPages(showcase) },
+    // spec-fault throws on every render, for the recovery-panel specs.
+    pages: async () => (await gpuPages(showcase)).filter(page => page !== 'pages/spec-fault/index.tsx'),
+    messages: join(showcase, '.lingxia/i18n/build') },
 ].filter(lane => (!laneName || lane.name === laneName) && (!visual || lane.renders));
 const viewports = [
   { name: 'phone', width: 393, height: 852, scale: 2 },
@@ -65,7 +67,12 @@ const jobs = [], problems = [];
 for (const lane of lanes) {
   const pages = await lane.pages();
   const dist = join(out, lane.name);
-  try { await buildPages(lane.root, pages, dist, {}, { messages: null, inputsRecord: `${dist}.gpu-inputs.json` }); }
+  // A build's compiled catalogues, which `lingxia check` or `lingxia build` keeps current.
+  const current = lane.messages && join(lane.messages, 'current');
+  if (current && !existsSync(current)) { problems.push(`${lane.name}: no compiled catalogues at ${lane.messages}; run \`lingxia check\` in ${lane.root}`); continue; }
+  const messages = current ? join(lane.messages, (await readFile(current, 'utf8')).trim(), 'index.js') : null;
+  // Single files: the corpus host loads one module per page, and a page costs the same either way.
+  try { await buildPages(lane.root, pages, dist, {}, { messages, inputsRecord: `${dist}.gpu-inputs.json`, chunks: false }); }
   catch (error) { problems.push(`${lane.name}: build failed\n${error.message}`); continue; }
   for (const page of pages) {
     const name = pageName(page);
