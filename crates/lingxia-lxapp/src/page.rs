@@ -2091,7 +2091,7 @@ impl PageInstance {
             .unwrap_or_else(|_| {
                 Err(format!(
                     "no opener created this isolated page's Logic service within {}s; \
-                     an isolated instance must be opened through lx.surface",
+                     an isolated instance must be opened through lx.nav.go with a placement",
                     PAGE_SVC_READY_TIMEOUT.as_secs()
                 ))
             })

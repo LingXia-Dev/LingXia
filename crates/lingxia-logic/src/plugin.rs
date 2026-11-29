@@ -69,7 +69,7 @@ fn resolve_plugin_open(
         {
             if !matches!(
                 key.as_str(),
-                "params" | "query" | "as" | "position" | "size" | "interaction" | "chrome"
+                "params" | "query" | "placement" | "position" | "size" | "interaction" | "chrome"
             ) {
                 return Err(js_invalid_parameter_error(format!(
                     "lx.plugin.open unknown option '{key}'"

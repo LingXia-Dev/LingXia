@@ -18,7 +18,7 @@ impl SurfacePresenter for Platform {
     fn present_surface(&self, request: SurfaceRequest) -> Result<(), Error> {
         if request.kind == SurfaceKind::Window {
             return Err(Error::not_supported(
-                "lx.surface window is not supported on this platform".to_string(),
+                "a window placement is not supported on this platform".to_string(),
             ));
         }
 

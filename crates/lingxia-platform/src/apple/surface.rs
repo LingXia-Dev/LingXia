@@ -31,7 +31,7 @@ impl SurfacePresenter for Platform {
         #[cfg(target_os = "ios")]
         if request.kind == SurfaceKind::Window {
             return Err(Error::not_supported(
-                "lx.surface window is not supported on this platform".to_string(),
+                "a window placement is not supported on this platform".to_string(),
             ));
         }
 
