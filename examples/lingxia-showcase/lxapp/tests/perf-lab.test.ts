@@ -177,7 +177,8 @@ const HOME = /^(Home|首页)$/;
 test('a page past its View budget shows recovery chrome while the rest of the app works', { id: 'PERF-FAIL-001', requires: { chrome: true }, expectPageFailure: { page: /perf-lab/ } }, async (t) => {
   // The act fails with the page it was acting on; the chrome is what counts.
   await t.app.view.testId('perf-stall').click().catch(() => undefined);
-  const chrome = await t.waitFor(() => t.app.chrome.elements(), { until: elements => elements.some(e => RELOAD.test(e.label)) });
+  // The handler spins until the limit interrupts it: 3 s of CPU, 24 s in a debug build.
+  const chrome = await t.waitFor(() => t.app.chrome.elements(), { until: elements => elements.some(e => RELOAD.test(e.label)), timeout: 40_000 });
   await t.attach('chrome', chrome);
   // A real tap where the tab is on screen (a collapsed desktop sidebar shows none).
   const home = chrome.find(e => HOME.test(e.label) && (e.scope === 'tabBar' || e.scope === 'sidebar'));

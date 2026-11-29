@@ -109,9 +109,8 @@ export function render({ data, actions }: View) {
 
 /** Busy past the View's execution budget, as a runaway handler would be. */
 function stall() {
-  // Past the interrupt limit of a debug build too (8x budget), so every profile fails the page.
-  const until = Date.now() + 5000;
-  while (Date.now() < until) { /* spin */ }
+  // Never ends, so only the interrupt limit stops it, whatever that limit is in this build.
+  for (;;) { /* spin */ }
 }
 
 function Workload({ scene, count, data }: { scene: PerfScene; count: number; data: View['data'] }) {
