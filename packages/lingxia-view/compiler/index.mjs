@@ -881,5 +881,5 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     await mkdir(dirname(path), { recursive: true });
     await writeAtomic(path, JSON.stringify({ ...previous, ...inputs }, null, 1) + '\n');
   }
-  return { warnings, warm, analysed: analysisMisses, untracedClasses: [...untracedClasses.values()] };
+  return { warnings, warm, analysed: analysisMisses, pages, untracedClasses: [...untracedClasses.values()] };
 }

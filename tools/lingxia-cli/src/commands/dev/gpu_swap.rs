@@ -130,10 +130,10 @@ for await (const line of createInterface({ input: process.stdin })) {
   const { pages, output, catalogs, prime, messages, inputsRecord, looks } = JSON.parse(line);
   const target = prime ? await mkdtemp(join(tmpdir(), 'lingxia-prime-')) : output;
   try {
-    const { warm, analysed } = await buildPages(process.cwd(), pages, target, catalogs, {
+    const { warm, analysed, pages: builtPages } = await buildPages(process.cwd(), pages, target, catalogs, {
       dev: true, messages, looks, inputsRecord: prime ? join(target, 'gpu-inputs.json') : inputsRecord,
     });
-    console.log(JSON.stringify({ ok: true, warm, analysed }));
+    console.log(JSON.stringify({ ok: true, warm, analysed, pages: builtPages }));
   } catch (error) { console.log(JSON.stringify({ ok: false, error: String(error?.message ?? error) })); }
   finally { if (prime) await rm(target, { recursive: true, force: true }); }
 }";
@@ -151,11 +151,13 @@ pub(super) struct Compiler {
     pending: usize,
 }
 
-/// How a compile ran: warm Tailwind, and how many files it analysed afresh.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How a compile ran: warm Tailwind, how many files it analysed afresh, and the pages compiled
+/// (which expands to every page when the shared View chunk's build id changes).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Compiled {
     pub warm: bool,
     pub analysed: u64,
+    pub pages: Vec<String>,
 }
 
 impl Compiler {
@@ -258,9 +260,20 @@ impl Compiler {
         let reply: serde_json::Value =
             serde_json::from_str(&line).map_err(|_| anyhow!("GPU page compiler exited"))?;
         if reply["ok"] == true {
+            let built_pages: Vec<String> = reply["pages"]
+                .as_array()
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .filter(|v: &Vec<String>| !v.is_empty())
+                .unwrap_or_else(|| pages.to_vec());
             Ok(Compiled {
                 warm: reply["warm"] == true,
                 analysed: reply["analysed"].as_u64().unwrap_or(0),
+                pages: built_pages,
             })
         } else {
             Err(anyhow!(
@@ -284,11 +297,14 @@ impl Compiler {
     /// page that does not build does not hold the others back.
     pub(super) fn compile_each(&mut self, pages: Vec<String>) -> Result<Batch> {
         match self.compile(&pages) {
-            Ok(compiled) => Ok(Batch {
-                compiled: Some(compiled),
-                built: pages,
-                failed: Vec::new(),
-            }),
+            Ok(compiled) => {
+                let built = compiled.pages.clone();
+                Ok(Batch {
+                    compiled: Some(compiled),
+                    built,
+                    failed: Vec::new(),
+                })
+            }
             Err(err) if pages.len() < 2 => Err(err),
             Err(_) => {
                 let mut batch = Batch {
@@ -299,8 +315,12 @@ impl Compiler {
                 for page in pages {
                     match self.compile(std::slice::from_ref(&page)) {
                         Ok(compiled) => {
+                            for built_page in &compiled.pages {
+                                if !batch.built.contains(built_page) {
+                                    batch.built.push(built_page.clone());
+                                }
+                            }
                             batch.compiled = Some(compiled);
-                            batch.built.push(page);
                         }
                         Err(err) => batch.failed.push((page, err)),
                     }
@@ -377,7 +397,8 @@ mod tests {
             first,
             Compiled {
                 warm: true,
-                analysed: 0
+                analysed: 0,
+                pages: vec!["pages/a/index.tsx".to_owned()],
             },
             "the first save finds warm caches"
         );
