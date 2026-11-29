@@ -8,7 +8,7 @@
 use crate::gpu::{GpuPageAutomation, TestEnvironment};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+use std::sync::{Arc, Mutex, Once, OnceLock, Weak};
 
 /// What a lease holds on its page; each is leased and cleared on its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -137,7 +137,53 @@ async fn lease(
     applied
 }
 
-/// Apply `pin` (or clear it, `None`) to page `instance` for the run's attempt.
+/// The active run-scoped environment override applied to every GPU page in the app
+/// (existing and newly pushed) until cleared or the attempt/run ends.
+#[derive(Clone)]
+struct RunEnvPin {
+    run_id: String,
+    attempt: Option<u64>,
+    pin: TestEnvironment,
+}
+
+fn run_env_pin() -> &'static Mutex<Option<RunEnvPin>> {
+    static RUN_PIN: OnceLock<Mutex<Option<RunEnvPin>>> = OnceLock::new();
+    RUN_PIN.get_or_init(|| Mutex::new(None))
+}
+
+fn ensure_register_hook() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        crate::gpu::set_on_register(Arc::new(|instance, page| {
+            let active = run_env_pin()
+                .lock()
+                .unwrap_or_else(|err| err.into_inner())
+                .clone();
+            let Some(active) = active else {
+                return;
+            };
+            with_leases(|leases| {
+                leases.insert(
+                    (instance.to_owned(), Pin::Environment),
+                    Lease {
+                        run_id: active.run_id.clone(),
+                        attempt: active.attempt,
+                        page: Arc::downgrade(&page),
+                    },
+                );
+            });
+            let pin = active.pin;
+            let _ = std::thread::Builder::new()
+                .name("lingxia-test-view-env-inherit".into())
+                .spawn(move || {
+                    let _ = futures::executor::block_on(page.environment(Some(pin)));
+                });
+        }));
+    });
+}
+
+/// Apply `pin` (or clear it, `None`) to page `instance` and every other live GPU page
+/// for the run's attempt, and inherit it onto pages created later in the same run/attempt.
 pub(crate) async fn set(
     run_id: &str,
     attempt: Option<u64>,
@@ -145,8 +191,24 @@ pub(crate) async fn set(
     page: Arc<dyn GpuPageAutomation>,
     pin: Option<TestEnvironment>,
 ) -> Result<Value, String> {
+    ensure_register_hook();
+    {
+        let mut active = run_env_pin().lock().unwrap_or_else(|err| err.into_inner());
+        if let Some(existing) = active.as_ref()
+            && existing.run_id != run_id
+        {
+            return Err(
+                "E_BUSY: the app's environment is pinned by another automation run".to_owned(),
+            );
+        }
+        *active = pin.map(|pin| RunEnvPin {
+            run_id: run_id.to_owned(),
+            attempt,
+            pin,
+        });
+    }
     let apply = page.environment(pin);
-    lease(
+    let result = lease(
         run_id,
         attempt,
         instance,
@@ -155,7 +217,32 @@ pub(crate) async fn set(
         pin.is_some(),
         apply,
     )
-    .await
+    .await;
+    if result.is_err() && pin.is_some() {
+        let mut active = run_env_pin().lock().unwrap_or_else(|err| err.into_inner());
+        if active.as_ref().is_some_and(|p| p.run_id == run_id) {
+            *active = None;
+        }
+        return result;
+    }
+    // Propagate to all other live registered GPU pages so tab switches and back-stack pages match.
+    for (other_id, other_page) in crate::gpu::active_pages() {
+        if other_id == instance {
+            continue;
+        }
+        let apply_other = other_page.environment(pin);
+        let _ = lease(
+            run_id,
+            attempt,
+            &other_id,
+            other_page,
+            Pin::Environment,
+            pin.is_some(),
+            apply_other,
+        )
+        .await;
+    }
+    result
 }
 
 /// Hold the `index`th match of `css` hovered on page `instance` for the run's attempt, or
@@ -268,6 +355,15 @@ fn take(keep: impl Fn(&Lease) -> bool) -> Vec<(Pin, Arc<dyn GpuPageAutomation>)>
 /// Clear the pins attempt `attempt` of `run_id` set; answers how many pages.
 /// A page that fails to clear is already gone or disposing.
 pub(crate) async fn reclaim_attempt(run_id: &str, attempt: u64) -> usize {
+    {
+        let mut active = run_env_pin().lock().unwrap_or_else(|err| err.into_inner());
+        if active
+            .as_ref()
+            .is_some_and(|p| p.run_id == run_id && p.attempt == Some(attempt))
+        {
+            *active = None;
+        }
+    }
     let pages = take(|lease| !(lease.run_id == run_id && lease.attempt == Some(attempt)));
     for (kind, page) in &pages {
         kind.clear(page).await;
@@ -278,6 +374,12 @@ pub(crate) async fn reclaim_attempt(run_id: &str, attempt: u64) -> usize {
 /// Clear every pin of a run. Called on every terminal transition of the run,
 /// which may be on a thread without an async runtime.
 pub(crate) fn clear_run(run_id: &str) {
+    {
+        let mut active = run_env_pin().lock().unwrap_or_else(|err| err.into_inner());
+        if active.as_ref().is_some_and(|p| p.run_id == run_id) {
+            *active = None;
+        }
+    }
     let pages = take(|lease| lease.run_id != run_id);
     if pages.is_empty() {
         return;

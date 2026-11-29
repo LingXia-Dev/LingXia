@@ -126,17 +126,44 @@ pub struct TestEnvironment {
 }
 
 type Registry = Mutex<HashMap<String, Weak<dyn GpuPageAutomation>>>;
+type OnRegister = Arc<dyn Fn(&str, Arc<dyn GpuPageAutomation>) + Send + Sync>;
 
 fn registry() -> &'static Registry {
     static PAGES: OnceLock<Registry> = OnceLock::new();
     PAGES.get_or_init(Default::default)
 }
 
-/// Register a GPU page by its page instance id; dropping the backend unregisters it.
-pub fn register(instance_id: &str, page: Weak<dyn GpuPageAutomation>) {
+fn on_register_hook() -> &'static OnceLock<OnRegister> {
+    static HOOK: OnceLock<OnRegister> = OnceLock::new();
+    &HOOK
+}
+
+/// Install a callback invoked whenever a GPU page registers with automation.
+pub fn set_on_register(hook: OnRegister) {
+    let _ = on_register_hook().set(hook);
+}
+
+/// All currently live registered GPU pages (`(instance_id, backend)`).
+pub fn active_pages() -> Vec<(String, Arc<dyn GpuPageAutomation>)> {
     let mut pages = registry().lock().unwrap_or_else(|e| e.into_inner());
     pages.retain(|_, page| page.strong_count() > 0);
-    pages.insert(instance_id.to_owned(), page);
+    pages
+        .iter()
+        .filter_map(|(id, weak)| weak.upgrade().map(|page| (id.clone(), page)))
+        .collect()
+}
+
+/// Register a GPU page by its page instance id; dropping the backend unregisters it.
+pub fn register(instance_id: &str, page: Weak<dyn GpuPageAutomation>) {
+    let live = page.upgrade();
+    {
+        let mut pages = registry().lock().unwrap_or_else(|e| e.into_inner());
+        pages.retain(|_, page| page.strong_count() > 0);
+        pages.insert(instance_id.to_owned(), page);
+    }
+    if let (Some(live), Some(hook)) = (live, on_register_hook().get()) {
+        hook(instance_id, live);
+    }
 }
 
 /// Why the GPU page registered as `instance_id` will never be ready: its first render failed.
