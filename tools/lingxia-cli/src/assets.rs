@@ -251,6 +251,7 @@ pub(crate) fn prepare_configured_host_assets(
             config,
             build_profile,
             dev,
+            dev_output,
             &mut cache,
         )?;
         common_bundles.push(webui.ok_or_else(missing_browser_webui)?);
@@ -264,6 +265,7 @@ pub(crate) fn prepare_configured_host_assets(
             config,
             build_profile,
             dev,
+            dev_output,
             &mut cache,
         )?
     {

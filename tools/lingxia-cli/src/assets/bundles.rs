@@ -322,6 +322,7 @@ pub(super) fn prepare_system_lxapp_bundle(
     config: &LingXiaConfig,
     build_profile: BuildProfile,
     dev: bool,
+    dev_output: super::DevOutput<'_>,
     cache: &mut HostAssetsCache,
 ) -> Result<Option<PreparedResourceBundle>> {
     let Some(source) = resolve_system_lxapp(system, project_root, config)? else {
@@ -338,17 +339,24 @@ pub(super) fn prepare_system_lxapp_bundle(
     let metadata = read_lxapp_metadata(&lxapp_json)?;
     validate_system_lxapp_metadata(system, &metadata, &lxapp_json)?;
 
+    let (output_dir, into_session) = embed_output_dir(
+        &source.bundle_dir,
+        &metadata.app_id,
+        dev,
+        source.build,
+        dev_output,
+    );
+    let embed_cache =
+        into_session.then(|| EmbedCache::new(project_root, build_profile, &metadata.app_id));
+
     let plan = ResourceBundlePlan {
         bundle_dir: source.bundle_dir,
         asset_name: metadata.app_id,
-        output_dir: lxapp_json
-            .parent()
-            .expect("lxapp.json has parent")
-            .join("dist"),
+        output_dir,
         version: metadata.version,
         dev,
         build: source.build,
-        embed_cache: None,
+        embed_cache,
     };
 
     let bundle = prepare_lxapp_plan(plan, build_profile, None, system.kind, cache)?;
