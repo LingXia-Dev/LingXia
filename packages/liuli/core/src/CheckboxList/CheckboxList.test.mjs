@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const box = (screen, id) => screen.getByTestId(id);
 const isOn = node => node.props.checked === 1 || node.props.dataState === 'checked' || JSON.stringify(node.props).includes('"checked"');
@@ -53,11 +55,11 @@ test('Sizes: the options take the list\'s size', async () => {
 test('SelectAll: a dash while some are chosen; a press chooses all, the next clears all', async () => {
   const screen = await renderExample('CheckboxList/CheckboxList', 'SelectAll');
   const all = () => screen.getByTestId('export-all');
-  const state = () => JSON.parse(all().props.dataAttributes).state;
+  const state = () => wire(all().props.dataAttributes).state;
   assert.equal(state(), 'mixed');
   screen.toggle(all(), true);
   assert.equal(state(), 'checked');
-  assert.equal(JSON.parse(screen.getByTestId('export-garden').props.dataAttributes).state, 'checked');
+  assert.equal(wire(screen.getByTestId('export-garden').props.dataAttributes).state, 'checked');
   screen.toggle(all(), false);
   assert.equal(state(), 'unchecked');
 });

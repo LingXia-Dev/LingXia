@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const menus = screen => screen.queryAll(node => node.props.role === 'menu');
 
@@ -68,7 +70,7 @@ test('the menu panel is the raised surface with a hairline border and the raised
   assert.equal(menu.props.background, 'surface-overlay');
   assert.equal(menu.props.borderColor, 'line');
   assert.equal(menu.props.borderTopWidth, 1);
-  assert.equal(JSON.parse(menu.props.boxShadow).length, 2, 'contact and ambient layers');
+  assert.equal(wire(menu.props.boxShadow).length, 2, 'contact and ambient layers');
 });
 
 test('Value: the trigger is the author\'s Button showing the choice; the menu keeps the setting\'s name', async () => {
@@ -417,5 +419,5 @@ test('checkbox and radio items keep their data-* props', async () => {
         </page>
       );
     }`);
-  for (const id of ['grid', 'name']) assert.deepEqual(JSON.parse(screen.getByTestId(id).props.dataAttributes), { option: id });
+  for (const id of ['grid', 'name']) assert.deepEqual(wire(screen.getByTestId(id).props.dataAttributes), { option: id });
 });

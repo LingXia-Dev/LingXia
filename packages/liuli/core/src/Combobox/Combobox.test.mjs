@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const fine = { env: { pointer: 'fine' } };
 const options = screen => screen.queryAll(node => node.props.role === 'option');
@@ -21,8 +23,8 @@ test('Country: the field is a button named by its label, with the placeholder un
 });
 
 // The scrim fades in from nothing and back out to it on the panel's own timing.
-const presence = node => { const { durationMs, easing } = JSON.parse(node.props.transition); return { durationMs, easing, enters: node.props.startingStyle !== undefined, leaves: node.props.exitStyle !== undefined }; };
-const timing = node => { const { durationMs, easing } = JSON.parse(node.props.transition); return { durationMs, easing, enters: true, leaves: true }; };
+const presence = node => { const { durationMs, easing } = wire(node.props.transition); return { durationMs, easing, enters: node.props.stateStyles?.starting !== undefined, leaves: node.props.stateStyles?.exit !== undefined }; };
+const timing = node => { const { durationMs, easing } = wire(node.props.transition); return { durationMs, easing, enters: true, leaves: true }; };
 
 test('Country, on touch: the scrim arrives and leaves with the sheet, on its timing', async () => {
   const screen = await renderExample('Combobox/Combobox', 'Country');
@@ -244,5 +246,5 @@ test('with a keyboard, the editor carries the field\'s data-* props', async () =
     import { Combobox } from '@liulidesign/core/Combobox';
     export function render() { return <page><Combobox label="City" value="" onChange={() => {}} items={[{ value: 'a', label: 'Arles' }]} data-testid="city" data-field="city" /></page>; }`, fine);
   assert.equal(screen.getByTestId('city').tag, 'input');
-  assert.deepEqual(JSON.parse(screen.getByTestId('city').props.dataAttributes), { field: 'city' });
+  assert.deepEqual(wire(screen.getByTestId('city').props.dataAttributes), { field: 'city' });
 });

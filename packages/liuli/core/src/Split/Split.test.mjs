@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
 import { textOf } from '@lingxia/view/testing';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const regularWide = { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } };
 const tabletopFold = {
@@ -36,7 +38,7 @@ test('Split compact="sheet": hides inline aside and opens BottomSheet on trigger
 test('Split compact="sheet" opens its sheet full, so a reply field at the aside\'s bottom is in view', async () => {
   const screen = await renderExample('Split/Split', 'DocumentSheetSplit', compact);
   screen.press(screen.getByTestId('doc-open-comments'));
-  const drag = JSON.parse(screen.getByTestId('doc-split-sheet').props.drag);
+  const drag = wire(screen.getByTestId('doc-split-sheet').props.drag);
   assert.deepEqual([drag.points, drag.index], [[0, '45%', '100%'], 0]);
   assert.ok(screen.getByTestId('doc-reply'));
 });

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('ViewOptions: a named trigger opens a panel named by its title, with live controls', async () => {
   const screen = await renderExample('Popover/Popover', 'ViewOptions');
@@ -79,5 +81,5 @@ test('anchored, with no trigger, the panel carries the popover\'s data-* props',
   const screen = await renderPage(`
     import { Popover } from '@liulidesign/core/Popover';
     export function render() { return <page><view id="spot" /><Popover label="Tip" anchor="spot" isOpen onOpenChange={() => {}} data-testid="tip" data-kind="hint" content={<text>Hi</text>} /></page>; }`);
-  assert.deepEqual(JSON.parse(screen.getByTestId('tip-panel').props.dataAttributes), { kind: 'hint' });
+  assert.deepEqual(wire(screen.getByTestId('tip-panel').props.dataAttributes), { kind: 'hint' });
 });

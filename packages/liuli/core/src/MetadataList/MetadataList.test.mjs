@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 test('Invoice: a named list; each pair is read as one phrase, its label and value drawn only', async () => {
   const screen = await renderExample('MetadataList/MetadataList', 'Invoice');
@@ -27,6 +29,6 @@ test('Invoice: a value drawn as a badge is still read as its text', async () => 
 test('Stacked: each label over its value, two to a line', async () => {
   const screen = await renderExample('MetadataList/MetadataList', 'Stacked');
   const list = screen.getByTestId('file');
-  assert.match(String(list.props.gridTemplateColumns), /repeat\(2|1fr 1fr|^2$/);
+  assert.match(text(String(list.props.gridTemplateColumns)), /repeat\(2|1fr 1fr|^2$/);
   assert.deepEqual(screen.getByTestId('file-kind').children.map(node => node.text), ['Kind', 'PDF document']);
 });

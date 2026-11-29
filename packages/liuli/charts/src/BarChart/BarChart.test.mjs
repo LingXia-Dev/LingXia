@@ -2,10 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultEnv, textOf } from '@lingxia/view/testing';
 import { laidOut, renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 /** A chart's drawings, in order: the bars, then those stepped back. */
 const drawings = chart => find(chart, node => node.tag === 'vector' && node.props.opacity !== undefined)
-  .map(node => ({ ...JSON.parse(node.props.vectorSource), opacity: node.props.opacity, marks: node.parent.props }));
+  .map(node => ({ ...wire(node.props.vectorSource), opacity: node.props.opacity, marks: node.parent.props }));
 const find = (node, test) => (test(node) ? [node] : node.children.flatMap(child => find(child, test)));
 /** Each bar outline of a path as [x, free end, width]. */
 const bars = d => [...d.matchAll(/M([\d.]+) [\d.]+V([\d.]+)h([\d.]+)V[\d.]+/g)].map(match => match.slice(1).map(Number));
@@ -13,9 +17,9 @@ const bars = d => [...d.matchAll(/M([\d.]+) [\d.]+V([\d.]+)h([\d.]+)V[\d.]+/g)].
 const feet = d => [...d.matchAll(/M[\d.]+ ([\d.]+)V/g)].map(match => Number(match[1]));
 /** The box that carries the zero line down the marks. */
 const zeroBox = chart => find(chart, node => node.props.position === 'absolute' && node.children.length === 1 && node.children[0].props.background === 'line-strong')[0];
-const slots = chart => find(chart, node => (node.tag === 'button' || node.props.role === 'listitem') && /: /.test(node.props.accessibilityLabel ?? ''));
+const slots = chart => find(chart, node => (node.tag === 'button' || node.props.role === 'listitem') && /: /.test(text(node.props.accessibilityLabel ?? '')));
 /** How far down a box is moved, as a percentage of its own height, to two places. */
-const down = node => Math.round(Number.parseFloat(JSON.parse(node.props.transform).translate[1]) * 100) / 100;
+const down = node => Math.round(Number.parseFloat(wire(node.props.transform).translate[1]) * 100) / 100;
 /** A slot's figure: how far down its mover stands, and the figure. */
 const figure = slot => [down(slot.children[0]), textOf(slot.children[0])];
 const count = node => 1 + node.children.reduce((sum, child) => sum + count(child), 0);
@@ -140,7 +144,7 @@ export function render() {
   assert.deepEqual(read(), [75, 75]);
   screen.press(screen.getByTestId('next'));
   assert.deepEqual(read(), [25, 25]);
-  const timing = node => { const { properties, ...rest } = JSON.parse(node.props.transition); return rest; };
+  const timing = node => { const { properties, ...rest } = wire(node.props.transition); return rest; };
   const vector = find(chart(), node => node.tag === 'vector' && node.props.opacity !== undefined)[0];
   assert.deepEqual(timing(zeroBox(chart())), timing(vector), 'one duration, easing and delay');
   assert.ok(timing(vector).durationMs !== undefined && timing(vector).easing !== undefined, 'the pack\'s timing, not the default');
@@ -183,7 +187,7 @@ test('a theme change or an unrelated render draws the same outlines', async () =
       return <page><BarChart rows={rows} x="k" y="v" label="Chart" data-testid="chart" /><button data-testid="again" onClick={() => tick.set(tick.value + 1)}>{String(tick.value)}</button></page>;
     }
   `);
-  const source = () => find(screen.getByTestId('chart'), node => node.tag === 'vector')[0].props.vectorSource;
+  const source = () => text(find(screen.getByTestId('chart'), node => node.tag === 'vector')[0].props.vectorSource);
   const before = source();
   assert.doesNotMatch(before, /#[0-9a-f]{3,8}/i, 'colours are role names, resolved by the theme outside the page');
   screen.press(screen.getByTestId('again'));
@@ -326,7 +330,7 @@ test('bars in the hundred thousands, and below zero, lay out with small numbers'
     const rows = [{ k: 'a', v: 98400 }, { k: 'b', v: -41200 }, { k: 'c', v: 141200 }];
     export function render() { return <page><BarChart rows={rows} x="k" y="v" label="Result by unit" valueLabels="always" data-testid="big" /></page>; }
   `);
-  const placed = screen.queryAll(node => /transform/.test(node.props.transition ?? '')).map(down);
+  const placed = screen.queryAll(node => /transform/.test(text(node.props.transition ?? ''))).map(down);
   assert.equal(placed.length, 4, 'each figure and the zero line by a share of the plot');
   assert.ok(placed.every(value => Number.isFinite(value) && value >= 0 && value <= 100), `shares of the plot, never past it: ${placed}`);
 });
@@ -383,10 +387,10 @@ export function render() {
 }
 `;
   const screen = await renderPage(page);
-  const timing = node => { const { properties, ...rest } = JSON.parse(node.props.transition); return rest; };
-  const place = node => Number.parseFloat(JSON.parse(node.props.transform).translate[1]);
+  const timing = node => { const { properties, ...rest } = wire(node.props.transition); return rest; };
+  const place = node => Number.parseFloat(wire(node.props.transform).translate[1]);
   const vector = () => find(screen.getByTestId('orders'), node => node.tag === 'vector' && node.props.opacity !== undefined)[0];
-  const read = () => [slots(screen.getByTestId('orders')).map(slot => place(slot.children[0])), bars(JSON.parse(vector().props.vectorSource).paths[0].d).map(bar => bar[1])];
+  const read = () => [slots(screen.getByTestId('orders')).map(slot => place(slot.children[0])), bars(wire(vector().props.vectorSource).paths[0].d).map(bar => bar[1])];
   const [unlaid] = read();
   assert.deepEqual(unlaid, [100, 100], 'before layout the figures stand at zero with their bars');
   laidOut(screen);
@@ -400,7 +404,7 @@ export function render() {
 
 test('with reduced motion a figure takes its bar\'s new place at once', async () => {
   const screen = laidOut(await renderExample('BarChart/BarChart', 'Orders', { env: defaultEnv({ reducedMotion: true }) }));
-  assert.deepEqual(screen.queryAll(node => /transform|"d"/.test(node.props.transition ?? '')).map(node => node.tag), []);
+  assert.deepEqual(screen.queryAll(node => /transform|"d"/.test(text(node.props.transition ?? ''))).map(node => node.tag), []);
   assert.equal(figure(screen.getByTestId('orders-Thu'))[0], 12.83);
 });
 
@@ -425,9 +429,9 @@ test('Target: dashed lines on the bars\' timing, the range widened to hold them,
   const screen = measured(laidOut(await renderExample('BarChart/BarChart', 'Target')));
   const chart = screen.getByTestId('target');
   const vectors = find(chart, node => node.tag === 'vector');
-  const vector = vectors.find(node => /reference-/.test(node.props.vectorSource));
+  const vector = vectors.find(node => /reference-/.test(text(node.props.vectorSource)));
   assert.equal(vectors.indexOf(vector), 0, 'the lines lie under the bars and their figures');
-  const paths = JSON.parse(vector.props.vectorSource).paths;
+  const paths = wire(vector.props.vectorSource).paths;
   // 160 and 132 on a scale to 187. On a 320 by 160 plot the Target line passes through Mon's figure (132) and
   // Tue's (148), the Average line through Wed's (121): each breaks for that figure's text box, 2 pt wider each side.
   const gaps = paths.map(path => openGaps(path.d));
@@ -437,11 +441,11 @@ test('Target: dashed lines on the bars\' timing, the range widened to hold them,
     const middle = (slot + 0.5) * (320 / 7);
     assert.ok(Math.abs(end - start - (3 * 7 + 4)) < 0.05 && Math.abs((start + end) / 2 - middle) < 0.05, `gap at ${slot}: ${start}..${end}`);
   });
-  assert.equal(vector.props.transition, vectors[1].props.transition, 'the lines move with the bars');
+  assert.deepEqual(wire(vector.props.transition), wire(vectors[1].props.transition), 'the lines move with the bars');
   assert.ok(paths.every(path => gapsOf(path.d).length === 7), 'one gap per bar, empty ones too');
   const labels = referenceLabels(screen);
   assert.deepEqual(labels.map(textOf), ['Target 160', 'Average 132']);
-  const timing = node => { const { durationMs, easing } = JSON.parse(node.props.transition); return JSON.stringify([durationMs, easing]); };
+  const timing = node => { const { durationMs, easing } = wire(node.props.transition); return JSON.stringify([durationMs, easing]); };
   assert.ok(labels.every(label => timing(label.parent.parent) === timing(vector)), 'each label moves with its line');
   // Sun's figure, 74, stands far below both lines; Sat's, 96, too: the labels keep their first place.
   assert.deepEqual(labels.map(sideOf), ['above', 'above']);
@@ -470,7 +474,7 @@ test('references 2% apart on signed bars: the second below its line; right to le
 test('a reference line below zero breaks for the figure under a bar below zero', async () => {
   const screen = measured(laidOut(await renderPage(page(`references={[{ value: -57, label: 'Floor' }]}`, `[{ k: 'a', v: -50 }, { k: 'b', v: 50 }]`))));
   const vectors = find(screen.getByTestId('chart'), node => node.tag === 'vector');
-  const [line] = JSON.parse(vectors[0].props.vectorSource).paths;
+  const [line] = wire(vectors[0].props.vectorSource).paths;
   assert.equal(line.key, 'reference-0');
   const [[slot, start, end]] = openGaps(line.d);
   assert.equal(slot, 0);
@@ -499,7 +503,7 @@ export function render() {
   const [zeroBefore, zeroAfter] = [feet(before)[0], feet(after)[0]];
   assert.deepEqual(ends(before).map(end => Math.sign(zeroBefore - end)), [1, -1, 1]);
   assert.deepEqual(ends(after).map(end => Math.sign(zeroAfter - end)), [-1, 1, -1], 'each bar now on the other side of zero');
-  const { properties, durationMs } = JSON.parse(node().props.transition);
+  const { properties, durationMs } = wire(node().props.transition);
   assert.ok(properties.includes('d') && durationMs !== 0, node().props.transition);
 });
 
@@ -513,15 +517,15 @@ export function render() {
 }
 `;
   const screen = measured(laidOut(await renderPage(page)));
-  const line = () => find(screen.getByTestId('net'), node => node.tag === 'vector' && /reference-/.test(node.props.vectorSource))[0];
+  const line = () => find(screen.getByTestId('net'), node => node.tag === 'vector' && /reference-/.test(text(node.props.vectorSource)))[0];
   const commands = d => d.replace(/[\d.-]+/g, '').replace(/\s+/g, '');
-  const before = JSON.parse(line().props.vectorSource).paths[0].d;
+  const before = wire(line().props.vectorSource).paths[0].d;
   screen.press(screen.getByTestId('next'));
   measured(screen);
-  const after = JSON.parse(line().props.vectorSource).paths[0].d;
+  const after = wire(line().props.vectorSource).paths[0].d;
   assert.deepEqual([openGaps(before).map(([slot]) => slot), openGaps(after).map(([slot]) => slot)], [[0], [1]], 'the gap moved from Jan to Feb');
   assert.equal(commands(after), commands(before));
-  assert.ok(JSON.parse(line().props.transition).properties.includes('d'));
+  assert.ok(wire(line().props.transition).properties.includes('d'));
 });
 
 test('right to left, the plot keeps time left to right: bars, figures, press slots, x labels and a line\'s gaps all agree', async () => {
@@ -537,7 +541,7 @@ test('right to left, the plot keeps time left to right: bars, figures, press slo
     const [drawing] = drawings(chart);
     const middles = bars(drawing.paths[0].d).map(([x, , width]) => x + width / 2);
     middles.forEach((middle, index) => assert.ok(Math.abs(middle - ((index + 0.5) * 100) / 7) < 0.05, `bar ${index} at ${middle}`));
-    const line = JSON.parse(find(chart, node => node.tag === 'vector' && /reference-/.test(node.props.vectorSource))[0].props.vectorSource).paths[0];
+    const line = wire(find(chart, node => node.tag === 'vector' && /reference-/.test(text(node.props.vectorSource)))[0].props.vectorSource).paths[0];
     for (const [index, start, end] of openGaps(line.d)) assert.ok(Math.abs((start + end) / 2 / 3.2 - middles[index]) < 0.05, `gap ${index}`);
   }
 });
@@ -628,7 +632,7 @@ test('Horizontal: a line per category, its name and value over a bar from the st
   assert.equal(line('Photos').props.accessibilityLabel, 'Photos: 38 min');
   assert.deepEqual(screen.queryAll(node => node.tag === 'vector').length, 0, 'no bar until the line has a width');
   screen.layout(lines(screen), { width: 300, height: 400 });
-  const lying = () => screen.queryAll(node => node.tag === 'vector').map(node => JSON.parse(node.props.vectorSource));
+  const lying = () => screen.queryAll(node => node.tag === 'vector').map(node => wire(node.props.vectorSource));
   assert.equal(lying().length, 5);
   const [first] = lying()[0].paths;
   assert.match(first.d, /^M0 0H297A3 3 0 0 1 300 3V9A3 3 0 0 1 297 12H0Z$/, 'the longest runs the width, square at the start and round at its end');
@@ -642,7 +646,7 @@ test('HorizontalStacked: one bar per line, its pieces end to end with a seam, on
   const screen = await renderExample('BarChart/BarChart', 'HorizontalStacked');
   screen.getByText('$73k');
   screen.layout(lines(screen), { width: 210, height: 300 });
-  const pile = JSON.parse(screen.queryAll(node => node.tag === 'vector')[3].props.vectorSource).paths;
+  const pile = wire(screen.queryAll(node => node.tag === 'vector')[3].props.vectorSource).paths;
   const [online, store] = pile;
   assert.match(online.d, /^M0 0H\d+(\.\d+)?A0 0 /, 'the first piece has no rounded end');
   assert.match(store.d, /A3 3 0 0 1 210 3/, 'the pile ends at the width, rounded');
@@ -652,7 +656,7 @@ test('HorizontalStacked: one bar per line, its pieces end to end with a seam, on
 
 test('Zone: the shade lies behind the bars, with an edge at each end and both ends named', async () => {
   const screen = await renderExample('BarChart/BarChart', 'Zone');
-  const keys = screen.queryAll(node => node.tag === 'vector').map(node => JSON.parse(node.props.vectorSource).paths.map(path => path.key));
+  const keys = screen.queryAll(node => node.tag === 'vector').map(node => wire(node.props.vectorSource).paths.map(path => path.key));
   const references = keys.find(each => each.includes('zone-0'));
   assert.deepEqual(references, ['zone-0', 'reference-0', 'reference-1']);
   assert.match(textOf(screen.getByTestId('sleep')), /Goal, 7\.0–9\.0/);
@@ -661,7 +665,7 @@ test('Zone: the shade lies behind the bars, with an edge at each end and both en
 test('Tones: each bar takes its row\'s tone, one outline per tone; Highlight picks one bar out of stepped-back ones', async () => {
   const fills = async name => {
     const screen = laidOut(await renderExample('BarChart/BarChart', name));
-    return screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(node.props.vectorSource).paths).filter(path => !/^(reference|zone)/.test(path.key)).map(path => [path.key, path.fill, path.d.split('M').length - 1]);
+    return screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths).filter(path => !/^(reference|zone)/.test(path.key)).map(path => [path.key, path.fill, path.d.split('M').length - 1]);
   };
   const tones = await fills('Tones');
   assert.deepEqual(tones.map(([key, fill]) => [key, fill]), [['net-success-mark', 'success-mark'], ['net-danger-mark', 'danger-mark']], 'every bar toned: the series colour has none left');

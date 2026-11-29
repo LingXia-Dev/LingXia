@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const dialogs = screen => screen.queryAll(node => node.tag === 'dialog');
 // The scrim fades in from nothing and back out to it on the panel's own timing.
-const presence = node => { const { durationMs, easing } = JSON.parse(node.props.transition); return { durationMs, easing, enters: node.props.startingStyle !== undefined, leaves: node.props.exitStyle !== undefined }; };
-const timing = node => { const { durationMs, easing } = JSON.parse(node.props.transition); return { durationMs, easing, enters: true, leaves: true }; };
+const presence = node => { const { durationMs, easing } = wire(node.props.transition); return { durationMs, easing, enters: node.props.stateStyles?.starting !== undefined, leaves: node.props.stateStyles?.exit !== undefined }; };
+const timing = node => { const { durationMs, easing } = wire(node.props.transition); return { durationMs, easing, enters: true, leaves: true }; };
 
 test('Filters: the scrim arrives and leaves with the drawer, on its timing', async () => {
   const screen = await renderExample('Drawer/Drawer', 'Filters');

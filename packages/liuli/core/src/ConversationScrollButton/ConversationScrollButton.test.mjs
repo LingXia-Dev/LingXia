@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const edge = (screen, at) => screen.fire(screen.getByTestId('messages'), 'onScrollEdge', JSON.stringify({ edge: 'end', at }));
-const anchor = screen => JSON.parse(screen.getByTestId('messages').props.listAnchor);
+const anchor = screen => wire(screen.getByTestId('messages').props.listAnchor);
 const seq = screen => anchor(screen).seq;
 
 test('Follow: at the newest message there is no button, and each new message moves the anchor', async () => {

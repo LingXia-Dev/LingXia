@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 const rows = screen => screen.queryAll(node => node.props.role === 'row');
 
@@ -53,7 +55,7 @@ test('Scrolling: the rows scroll under a heading that stays outside the scroll; 
   assert.equal(header.props.position, undefined, 'nothing sticky is needed');
   assert.ok(rows(screen).length >= 1, 'the rows near the screen are built');
   assert.equal(rows(screen)[0].props.minHeight, 36);
-  assert.match(header.props.gridTemplateColumns, /72px$/, 'a width in points is a fixed track');
+  assert.match(text(header.props.gridTemplateColumns), /72px$/, 'a width in points is a fixed track');
 });
 
 test('StateEmpty: the headings stay and the empty line stands in for the rows', async () => {

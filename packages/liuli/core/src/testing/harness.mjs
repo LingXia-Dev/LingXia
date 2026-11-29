@@ -71,4 +71,4 @@ export function described(screen, node) {
 }
 
 /** The spinner mark: the box that turns, whatever draws inside it. */
-export const isSpinner = node => /"name":"spin"/.test(node.props.animation ?? '');
+export const isSpinner = node => /"name":"spin"/.test(JSON.stringify(node.props.animation ?? ''));

@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { points, render } from '@lingxia/view/testing';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');
 const pages = JSON.parse(readFileSync(resolve(gallery, 'lxapp.json'), 'utf8')).pages;
@@ -92,7 +94,7 @@ test('gallery motion: each control plays what its caption says', async () => {
   const screen = await render(resolve(gallery, 'pages/motion/index.tsx'), {}, { root: gallery, points: true });
   const said = text => screen.queryAll(node => node.text === text).length > 0;
   // A transition reaches the screen as JSON text; its duration is a theme step.
-  const motion = node => points(JSON.parse(node.props.transition));
+  const motion = node => points(wire(node.props.transition));
   const named = label => screen.queryAll(node => node.props.accessibilityLabel === label && node.tag !== 'text')[0];
   // Press: the fill eases out in 150 ms.
   assert.equal(motion(screen.getByTestId('press-primary')).durationMs, 150);
@@ -100,7 +102,7 @@ test('gallery motion: each control plays what its caption says', async () => {
   assert.ok(said('Saved'));
   // Enter: a replay mounts the panel anew, which starts from its starting style again.
   const panel = screen.getByTestId('enter-panel');
-  assert.deepEqual([motion(panel).durationMs, Boolean(panel.props.startingStyle)], [200, true]);
+  assert.deepEqual([motion(panel).durationMs, Boolean(panel.props.stateStyles?.starting)], [200, true]);
   screen.press(screen.getByTestId('replay-enter'));
   assert.notEqual(screen.getByTestId('enter-panel').key, panel.key);
   // Dialog: opens, and an action closes it.

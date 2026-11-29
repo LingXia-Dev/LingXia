@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 test('Variants: each button is named by its label and is not busy at rest', async () => {
   const screen = await renderExample('Button/Button', 'Variants');
@@ -101,12 +105,12 @@ test('WithIcons: a start icon comes before the label and an end icon after it, b
   const icon = screen.getByTestId('new-note').children[0];
   assert.deepEqual([icon.props.accessibilityHidden, icon.props.width], [1, 18]);
   assert.equal(screen.getByTestId('new-note').props.accessibilityLabel, 'New note');
-  assert.match(screen.getByTestId('continue-on').children[1].props.vectorSource, /M5 12h14/, 'the set\'s arrow');
+  assert.match(text(screen.getByTestId('continue-on').children[1].props.vectorSource), /M5 12h14/, 'the set\'s arrow');
 });
 
 test('Floating: the raised shadow in place of the variant\'s hairline one', async () => {
   const button = (await renderExample('Button/Button', 'Floating')).getByTestId('floating');
-  assert.deepEqual(JSON.parse(button.props.boxShadow).map(layer => layer.blur), [2, 24]);
+  assert.deepEqual(wire(button.props.boxShadow).map(layer => layer.blur), [2, 24]);
 });
 
 test('At large text: rows of buttons wrap; a button grows in height and its neighbours never squeeze it', async () => {

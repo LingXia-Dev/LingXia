@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 // What the region reads out: its message, without the hidden icon line.
 const announced = node => node.children.filter(child => child.props.accessibilityHidden !== 1).map(textOf).join('');
@@ -58,7 +60,7 @@ test('the status message starts under the label, past the box and the row gap', 
 
 test('StateMixed: a dash on the filled box, read as mixed', async () => {
   const box = (await renderExample('CheckboxInput/CheckboxInput', 'StateMixed')).getByTestId('mixed');
-  assert.deepEqual([box.props.mixed, JSON.parse(box.props.dataAttributes).state], [1, 'mixed']);
+  assert.deepEqual([box.props.mixed, wire(box.props.dataAttributes).state], [1, 'mixed']);
 });
 
 test('At large text: the box keeps its size and shape, never squeezed by its label', async () => {

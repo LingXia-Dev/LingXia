@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const indicator = screen => screen.queryAll(node => node.props.widthPercent !== undefined)[0];
 
@@ -23,9 +25,9 @@ test('Sections: one named tab list; the chosen tab is selected and names the pan
 test('Segmented: the indicator is one tab wide and moves by its own width per tab', async () => {
   const screen = await renderExample('Tabs/Tabs', 'Segmented');
   assert.equal(Math.round(indicator(screen).props.widthPercent), 33);
-  assert.deepEqual(JSON.parse(indicator(screen).props.transform).translate, ['100%', 0]);
+  assert.deepEqual(wire(indicator(screen).props.transform).translate, ['100%', 0]);
   screen.press(screen.getByTestId('range-month'));
-  assert.deepEqual(JSON.parse(indicator(screen).props.transform).translate, ['200%', 0]);
+  assert.deepEqual(wire(indicator(screen).props.transform).translate, ['200%', 0]);
   screen.getByText('21 hours');
 });
 
@@ -46,10 +48,10 @@ test('Fitted: tabs keep their labels whole in a row that scrolls; the indicator 
   assert.equal(bar(), undefined, 'before any tab is measured there is no indicator');
   const tabs = { general: 74, notifications: 108, privacy: 150, billing: 64, integrations: 102, advanced: 86 };
   for (const [value, width] of Object.entries(tabs)) screen.layout(tab(value), { width, height: 40 });
-  assert.deepEqual([bar().props.width, JSON.parse(bar().props.transform).translate], [74, [0, 0]]);
+  assert.deepEqual([bar().props.width, wire(bar().props.transform).translate], [74, [0, 0]]);
   screen.press(tab('privacy'));
   assert.equal(tab('privacy').props.stateSelected, 1);
-  assert.deepEqual([bar().props.width, JSON.parse(bar().props.transform).translate], [150, [182, 0]], 'after General (74) and Notifications (108)');
+  assert.deepEqual([bar().props.width, wire(bar().props.transform).translate], [150, [182, 0]], 'after General (74) and Notifications (108)');
 });
 
 test('Large text: an equal tab is never narrower than its label; the indicator follows uneven tabs and the row fades where it runs on', async () => {
@@ -67,9 +69,9 @@ test('Large text: an equal tab is never narrower than its label; the indicator f
   screen.layout(tab('overview'), { width: 130, height: 40 });
   screen.layout(tab('activity'), { width: 120, height: 40 });
   screen.layout(tab('members'), { width: 110, height: 40 });
-  assert.deepEqual([bar().props.width, JSON.parse(bar().props.transform).translate], [130, [0, 0]]);
-  assert.equal(JSON.parse(scroll().props.maskImage)[0].to, 'left', '360 in 300: the end edge fades');
-  const fades = () => JSON.parse(scroll().props.maskImage).map(layer => layer.to);
+  assert.deepEqual([bar().props.width, wire(bar().props.transform).translate], [130, [0, 0]]);
+  assert.equal(wire(scroll().props.maskImage)[0].to, 'left', '360 in 300: the end edge fades');
+  const fades = () => wire(scroll().props.maskImage).map(layer => layer.to);
   screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'start', at: false }));
   assert.deepEqual(fades(), ['right', 'left'], 'mid-scroll: both edges fade');
   screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'end', at: true }));
@@ -91,7 +93,7 @@ export function render() {
   screen.layout(tab(long), { width: 90, height: 40 });
   screen.layout(tab('notes'), { width: 60, height: 40 });
   const bar = screen.queryAll(node => node.props.background === 'accent' && node.props.height === 2)[0];
-  assert.deepEqual([bar.props.width, JSON.parse(bar.props.transform).translate], [90, [0, 0]]);
+  assert.deepEqual([bar.props.width, wire(bar.props.transform).translate], [90, [0, 0]]);
 });
 
 test('Icons: a count is read with the name ("Inbox, 3"); an icon-only tab is still named by its label', async () => {

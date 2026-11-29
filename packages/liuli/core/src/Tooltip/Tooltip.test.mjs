@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('Toolbar: an IconButton takes the hint itself, shown on interest, never by its own press', async () => {
   const screen = await renderExample('Tooltip/Tooltip', 'Toolbar');
@@ -61,7 +63,7 @@ test('a Button trigger without a test id of its own takes the tooltip\'s, with i
     }
   `);
   const save = screen.getByTestId('help');
-  assert.deepEqual([save.tag, save.props.accessibilityLabel, JSON.parse(save.props.dataAttributes).kind], ['button', 'Save', 'hint']);
+  assert.deepEqual([save.tag, save.props.accessibilityLabel, wire(save.props.dataAttributes).kind], ['button', 'Save', 'hint']);
   assert.equal(screen.getByTestId('print').props.accessibilityLabel, 'Print');
   assert.equal(screen.queryAll(node => node.testId === 'print-help').length, 0);
 });

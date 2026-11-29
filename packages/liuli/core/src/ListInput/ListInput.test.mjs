@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const button = (screen, id) => screen.getByTestId(id);
 
@@ -46,6 +48,6 @@ test('with no rows the field still carries its test id and data-* props', async 
   const screen = await renderPage(`
     import { ListInput } from '@liulidesign/core/ListInput';
     export function render() { return <page><ListInput label="Guests" rowKeys={[]} renderRow={() => null} onAdd={() => {}} onRemove={() => {}} data-testid="guests" data-field="guests" /></page>; }`);
-  assert.deepEqual(JSON.parse(screen.getByTestId('guests').props.dataAttributes), { field: 'guests' });
+  assert.deepEqual(wire(screen.getByTestId('guests').props.dataAttributes), { field: 'guests' });
   assert.equal(screen.getByTestId('guests-add').tag, 'button');
 });

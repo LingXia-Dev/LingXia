@@ -14,7 +14,7 @@ test('InRows: without a press it is a 48 px image tile', async () => {
 
 test('Strip: the one in view is ringed', async () => {
   const screen = await renderExample('Thumbnail/Thumbnail', 'Strip');
-  assert.ok(String(screen.getByTestId('strip-1').props.ring).includes('accent'));
+  assert.ok(JSON.stringify(screen.getByTestId('strip-1').props.ring).includes('accent'));
   assert.equal(screen.getByTestId('strip-0').props.ring ?? 'none', 'none');
 });
 

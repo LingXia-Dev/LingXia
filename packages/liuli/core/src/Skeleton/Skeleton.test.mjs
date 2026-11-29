@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('ListLoading: one busy status region named by what is loading; every shape hidden', async () => {
   const screen = await renderExample('Skeleton/Skeleton', 'ListLoading');
@@ -28,8 +30,8 @@ test('the glint rests out of view and moves only under motion-safe', async () =>
   const glints = screen.queryAll(node => node.props.position === 'absolute');
   assert.equal(glints.length, 4, 'two lines, a circle and a block');
   for (const glint of glints) {
-    assert.deepEqual(JSON.parse(glint.props.transform).translate, ['-100%', 0]);
-    assert.equal(JSON.parse(glint.props.animation).name, 'skeleton-glint');
+    assert.deepEqual(wire(glint.props.transform).translate, ['-100%', 0]);
+    assert.equal(wire(glint.props.animation).name, 'skeleton-glint');
   }
 });
 
@@ -37,7 +39,7 @@ test('reduced motion: no glint animation, the band stays out of view', async () 
   const screen = await renderExample('Skeleton/Skeleton', 'Shapes', { env: { reducedMotion: true } });
   const glints = screen.queryAll(node => node.props.position === 'absolute');
   for (const glint of glints) {
-    assert.deepEqual(JSON.parse(glint.props.transform).translate, ['-100%', 0]);
+    assert.deepEqual(wire(glint.props.transform).translate, ['-100%', 0]);
     assert.equal(glint.props.animation, undefined);
   }
 });

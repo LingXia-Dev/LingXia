@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { renderPage } from './harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const playground = fileURLToPath(new URL('../../../gallery/shared/playground.generated.tsx', import.meta.url));
 const core = fileURLToPath(new URL('..', import.meta.url));
@@ -26,7 +28,7 @@ async function probe(page) {
   for (const node of screen.nodes) {
     // Exactly the id given; ids a component derives for its parts (`probe-Calendar-next`) carry no copy.
     const name = /^probe-([A-Za-z]+)$/.exec(node.testId ?? '')?.[1];
-    if (name) found.set(name, (found.get(name) ?? true) && JSON.parse(node.props.dataAttributes ?? '{}').probe === name);
+    if (name) found.set(name, (found.get(name) ?? true) && wire(node.props.dataAttributes ?? '{}').probe === name);
   }
   return found;
 }

@@ -1,8 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
-const drawing = node => JSON.parse(node.children[0].props.vectorSource);
+const drawing = node => wire(node.children[0].props.vectorSource);
 const page = (props, values) => `
   import { Sparkline } from '@liulidesign/charts/Sparkline';
   const values = ${values};
@@ -120,7 +124,7 @@ test('past 240 values, the series is reduced to 240 points that keep its peaks, 
   const heights = points(line.d).map(point => point[1]);
   assert.equal(Math.min(...heights), 0, 'the one reading of 90 is drawn at the top');
   assert.equal(Math.max(...heights), 100, 'the one reading of -40 is drawn at the bottom');
-  const source = screen.getByTestId('spark').children[0].props.vectorSource;
+  const source = text(screen.getByTestId('spark').children[0].props.vectorSource);
   assert.ok(source.length < 16384, `${source.length} bytes`);
 });
 

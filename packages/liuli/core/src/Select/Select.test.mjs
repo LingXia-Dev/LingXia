@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { described, renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('Country: named by its label, described by its help text, and the choice reaches the bound cell', async () => {
   const screen = await renderExample('Select/Select', 'Country');
@@ -17,7 +19,7 @@ test('Required: invalid with the error as its description until a role is chosen
   const select = screen.getByTestId('role');
   assert.equal(select.props.stateInvalid, 1);
   assert.deepEqual(described(screen, select), ['Only an owner can add another owner.', 'Choose a role for the invite.']);
-  assert.equal(JSON.parse(select.props.selectOptions).find(option => option.value === 'owner').disabled, true);
+  assert.equal(wire(select.props.selectOptions).find(option => option.value === 'owner').disabled, true);
   screen.select(select, 'editor');
   assert.equal(screen.getByTestId('role').props.stateInvalid, undefined);
 });

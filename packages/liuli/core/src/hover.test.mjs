@@ -15,12 +15,12 @@ const cases = [
 for (const [path, example, id] of cases) {
   test(`${example} (${path.split('/')[0]}): a pointer over it changes its paint`, async () => {
     const screen = await renderExample(path, example);
-    const hover = screen.getByTestId(id).props.hoverStyle;
+    const hover = screen.getByTestId(id).props.stateStyles?.hover;
     assert.ok(hover && Object.keys(hover).length > 0, `${id} has no hover style`);
   });
 }
 
 test('a standalone switch has no hover wash', async () => {
   const basic = await renderExample('Switch/Switch', 'Basic');
-  assert.equal(basic.getByTestId('sync').props.hoverStyle, undefined);
+  assert.equal(basic.getByTestId('sync').props.stateStyles?.hover, undefined);
 });

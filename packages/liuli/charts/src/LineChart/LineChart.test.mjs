@@ -2,11 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultEnv, textOf } from '@lingxia/view/testing';
 import { laidOut, renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 // The plot's drawings: the fills under the lines, the lines, and the dots over them; the marker is absolute.
 const drawings = screen => screen.queryAll(node => node.tag === 'vector' && node.props.grow === 1 && node.props.position !== 'absolute');
 const lineVector = screen => drawings(screen).find(node => node.parent.props.position !== 'absolute');
-const drawing = screen => ({ ...JSON.parse((lineVector(screen) ?? drawings(screen)[0]).props.vectorSource), paths: drawings(screen).flatMap(node => JSON.parse(node.props.vectorSource).paths) });
+const drawing = screen => ({ ...wire((lineVector(screen) ?? drawings(screen)[0]).props.vectorSource), paths: drawings(screen).flatMap(node => wire(node.props.vectorSource).paths) });
 const points = d => [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(match => [Number(match[1]), Number(match[2])]);
 const unread = node => (node ? Boolean(node.props.accessibilityHidden) || unread(node.parent) : false);
 const reading = (screen, label) => screen.queryAll(node => node.props.role === 'list' && node.props.accessibilityLabel === label)[0];
@@ -57,7 +61,7 @@ test('Weight: the summary, then every row as a list item with its formatted valu
 const movers = column => column.children.find(node => node.props.position === 'relative')?.children ?? [];
 const ticks = column => movers(column).map(mover => mover.children[0]);
 /** How far down each mover is, as a percentage of the plot's height, to two places. */
-const down = node => Math.round(Number.parseFloat(JSON.parse(node.props.transform).translate[1]) * 100) / 100;
+const down = node => Math.round(Number.parseFloat(wire(node.props.transform).translate[1]) * 100) / 100;
 const levels = column => movers(column).map(down);
 
 test('Weight: the scale is round numbers at the start edge, each level with a hairline across the plot; the latest value sits at the line\'s end', async () => {
@@ -70,7 +74,7 @@ test('Weight: the scale is round numbers at the start edge, each level with a ha
   assert.deepEqual(scale.children[0].children.map(textOf), ['72.5 kg', '72.0 kg', '71.5 kg', '71.0 kg', ''], 'an unseen copy, in the flow, gives the column its width');
   const labels = ticks(scale).map(tick => tick.children[0]);
   assert.deepEqual(labels.map(label => [label.props.fontSize, label.props.color, label.props.fontVariantNumeric]), Array(5).fill([13, 'text-muted', 'tabular-nums']));
-  assert.ok(labels.every(label => JSON.parse(label.props.transform).translate[1] === '-50%'), 'each label is centred on its line');
+  assert.ok(labels.every(label => wire(label.props.transform).translate[1] === '-50%'), 'each label is centred on its line');
   const grid = plot.children.find(node => node.props.position === 'absolute' && ticks(node).length === 5);
   assert.deepEqual(levels(grid), levels(scale), 'the hairlines stand where the labels do');
   assert.deepEqual(ticks(grid).map(tick => [tick.children[0].props.height, tick.children[0].props.background]), [...Array(4).fill([1, 'line']), [1, 'line-strong']], 'quiet lines, a firmer one under the values');
@@ -84,7 +88,7 @@ test('Weight: the scale is round numbers at the start edge, each level with a ha
   const [mover] = end.children;
   assert.deepEqual([mover.props.grow, down(mover), textOf(mover)], [1, 100, '70.5 kg'], 'the plot\'s height, moved all the way down: the latest value is the foot');
   assert.equal(mover.children[0].props.height, 0);
-  assert.equal(JSON.parse(mover.children[0].children[0].props.transform).translate[1], '-50%', 'the figure is centred on the value\'s height');
+  assert.equal(wire(mover.children[0].children[0].props.transform).translate[1], '-50%', 'the figure is centred on the value\'s height');
   const ghosts = screen.getByText('6 Oct').parent.parent.parent.children.filter(node => node.props.height === 0);
   assert.deepEqual(ghosts.map(textOf), ['72.5 kg72.0 kg71.5 kg71.0 kg', '70.5 kg'], 'unseen copies of the scale and the end figure inset the category labels as much');
 });
@@ -137,7 +141,7 @@ test('Series: lines differ by dash as well as colour, and the legend repeats bot
   const lines = () => drawing(screen).paths.filter(path => path.strokeWidth === 2);
   assert.deepEqual(lines().map(path => path.stroke), ['chart-1', 'chart-2', 'chart-3']);
   assert.deepEqual(lines().map(path => path.strokeDasharray), [[1], [6, 4], [2, 3]], 'the solid line draws in; dashed lines keep their dashes');
-  const swatch = key => JSON.parse(screen.getByTestId(`plans-legend-${key}`).children[0].props.vectorSource).paths[0];
+  const swatch = key => wire(screen.getByTestId(`plans-legend-${key}`).children[0].props.vectorSource).paths[0];
   assert.deepEqual([swatch('team').stroke, swatch('team').strokeDasharray], ['chart-2', [6, 4]]);
   assert.equal(textOf(reading(screen, 'Accounts by plan and month').children[3]), 'Apr: Free 492, Team 171, Pro 88');
 
@@ -148,7 +152,7 @@ test('Series: lines differ by dash as well as colour, and the legend repeats bot
   assert.equal(screen.getByTestId('plans-legend-free').props.statePressed, 0);
 });
 
-const marker = screen => JSON.parse(screen.queryAll(node => node.tag === 'vector' && node.props.position === 'absolute')[0].props.vectorSource).paths;
+const marker = screen => wire(screen.queryAll(node => node.tag === 'vector' && node.props.position === 'absolute')[0].props.vectorSource).paths;
 const readout = screen => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
 const plot = { width: 308, height: 112 };
 const touch = (screen, phase, x) => screen.pointer(screen.getByTestId('picked-plot'), { phase, x, y: 40, ...plot });
@@ -304,7 +308,7 @@ test('a scale in the hundred thousands lays out with small numbers: no size take
     const rows = [98400, 91200, 104800, 109300, 118700, 112400, 121900, 117600, 126300, 134800, 141200].map((revenue, index) => ({ month: String(index + 1), revenue }));
     export function render() { return <page><LineChart rows={rows} x="month" y="revenue" label="Revenue by month" hasArea curve="smooth" data-testid="year" /></page>; }
   `);
-  const placed = screen.queryAll(node => /transform/.test(node.props.transition ?? '')).map(down);
+  const placed = screen.queryAll(node => /transform/.test(text(node.props.transition ?? ''))).map(down);
   assert.ok(placed.length > 4, 'the scale and the end figure are placed by a share of the plot');
   assert.ok(placed.every(value => Number.isFinite(value) && value >= 0 && value <= 100), `shares of the plot, never past it: ${placed}`);
   const grows = screen.queryAll(node => node.tag !== 'vector' && node.props.grow !== undefined).map(node => node.props.grow);
@@ -323,8 +327,8 @@ test('before the plot is laid out the line is hidden along its length; the fill 
   const [, after] = drawing(screen).paths;
   assert.deepEqual([after.strokeDashoffset, after.strokeLinecap], [0, 'round']);
   assert.equal(layer().props.opacity, undefined);
-  assert.match(layer().props.transition ?? '', /opacity/);
-  assert.match(lineVector(screen).props.transition ?? '', /"d"/, 'the line moves its paths');
+  assert.match(text(layer().props.transition ?? ''), /opacity/);
+  assert.match(text(lineVector(screen).props.transition ?? ''), /"d"/, 'the line moves its paths');
 });
 
 test('a chart that comes back with the same rows shows whole from its first frame, without drawing in again', async () => {
@@ -352,9 +356,9 @@ export function render() {
 }
 `;
 /** A transition's timing, whatever it moves. */
-const timing = node => { const { properties, ...rest } = JSON.parse(node.props.transition); return rest; };
+const timing = node => { const { properties, ...rest } = wire(node.props.transition); return rest; };
 /** A mover's place, exactly, as a percentage of the plot's height. */
-const place = node => Number.parseFloat(JSON.parse(node.props.transform).translate[1]);
+const place = node => Number.parseFloat(wire(node.props.transform).translate[1]);
 const parts = screen => { const [scale, plot, end] = lineVector(screen).parent.parent.children; return { scale, plot, end }; };
 
 test('the end figure moves with the end of the line: the same start, end and timing, so level with it at every point of a change', async () => {
@@ -394,14 +398,14 @@ test('the chosen row\'s marker is keyed by its row: another row replaces it at o
   `;
   const marker = screen => screen.queryAll(node => node.tag === 'vector' && node.props.position === 'absolute')[0];
   const [b, c] = [await renderPage(page('b')), await renderPage(page('c'))];
-  assert.deepEqual(JSON.parse(marker(b).props.vectorSource).paths.map(path => path.key), ['rule-1', 'v-1']);
-  assert.deepEqual(JSON.parse(marker(c).props.vectorSource).paths.map(path => path.key), ['rule-2', 'v-2'], 'no key in common, so the renderer draws it at once');
-  assert.match(marker(b).props.transition ?? '', /"d"/);
+  assert.deepEqual(wire(marker(b).props.vectorSource).paths.map(path => path.key), ['rule-1', 'v-1']);
+  assert.deepEqual(wire(marker(c).props.vectorSource).paths.map(path => path.key), ['rule-2', 'v-2'], 'no key in common, so the renderer draws it at once');
+  assert.match(text(marker(b).props.transition ?? ''), /"d"/);
 });
 
 test('with reduced motion nothing that follows the data moves: lines, figure, ticks and marker take their new place at once', async () => {
   const screen = laidOut(await renderPage(changing('hasEndLabel value="b" onChange={() => {}}'), { env: defaultEnv({ reducedMotion: true }) }));
-  const moving = screen.queryAll(node => node.props.transition !== undefined && /transform|"d"/.test(node.props.transition));
+  const moving = screen.queryAll(node => node.props.transition !== undefined && /transform|"d"/.test(text(node.props.transition)));
   assert.deepEqual(moving.map(node => node.tag), [], 'no transition of a place or a path');
   assert.ok(place(parts(screen).end.children[0]) >= 0, 'each still has its place');
 });
@@ -417,7 +421,7 @@ const measured = screen => {
     screen.layout(node, { width: textOf(node).length * 7, height: 16 });
   }
 };
-const referencePaths = screen => screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(node.props.vectorSource).paths.filter(path => path.key?.startsWith('reference-')).map(path => ({ ...path, vector: node })));
+const referencePaths = screen => screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths.filter(path => path.key?.startsWith('reference-')).map(path => ({ ...path, vector: node })));
 const referenceLabels = screen => screen.queryAll(node => node.tag === 'text' && node.props.insetInlineEnd !== undefined);
 
 test('Goal: the range widens to the goal, drawn as a dashed hairline and named at the end with its value, on the line\'s timing', async () => {
@@ -432,8 +436,8 @@ test('Goal: the range widens to the goal, drawn as a dashed hairline and named a
   assert.equal(textOf(label), 'Goal 70.0 kg');
   assert.ok(unread(label), 'the label is decoration; the reading says it');
   const mover = label.parent.parent;
-  assert.equal(JSON.parse(mover.props.transform).translate[1], `${y}%`, 'the label stands at the line');
-  const timing = node => { const { durationMs, easing } = JSON.parse(node.props.transition); return JSON.stringify([durationMs, easing]); };
+  assert.equal(wire(mover.props.transform).translate[1], `${y}%`, 'the label stands at the line');
+  const timing = node => { const { durationMs, easing } = wire(node.props.transition); return JSON.stringify([durationMs, easing]); };
   assert.equal(timing(mover), timing(vector), 'label and line move together');
   assert.equal(timing(vector), timing(lineVector(screen)), 'and with the data');
   screen.getByText('Goal, 70.0 kg');
@@ -511,7 +515,7 @@ test('with defaultHiddenSeries the legend toggles series the chart keeps itself'
 
 test('Steps: each value holds level across its month and changes halfway to the next, the last as plain as the rest; the area follows the steps', async () => {
   const screen = await renderExample('LineChart/LineChart', 'Steps');
-  const paths = screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource).flatMap(node => JSON.parse(node.props.vectorSource).paths ?? []);
+  const paths = screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource).flatMap(node => wire(node.props.vectorSource).paths ?? []);
   const line = paths.find(path => path.key === 'seats-line').d;
   assert.match(line, /^M[\d.]+ [\d.]+(H[\d.]+V[\d.]+){6}H[\d.]+$/, 'a level run, then a rise or fall at the halfway mark, for each month');
   const runs = [...line.matchAll(/H([\d.]+)/g)].map(match => Number(match[1]));
@@ -538,17 +542,17 @@ test('Stacked: each series a band on the ones below, the top line the total; the
 
 test('Zone: a reference with `to` shades its range under the line, draws both edges, and names both ends', async () => {
   const screen = laidOut(await renderExample('LineChart/LineChart', 'Zone'));
-  const zone = screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(node.props.vectorSource).paths).find(path => path.key === 'zone-0');
+  const zone = screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths).find(path => path.key === 'zone-0');
   assert.equal(zone.fill, 'text/6');
   assert.deepEqual(referencePaths(screen).map(path => path.key), ['reference-0', 'reference-1'], 'an edge at each end');
-  const order = screen.queryAll(node => node.tag === 'vector').map(node => JSON.parse(node.props.vectorSource).paths.map(path => path.key).join());
+  const order = screen.queryAll(node => node.tag === 'vector').map(node => wire(node.props.vectorSource).paths.map(path => path.key).join());
   assert.ok(order.findIndex(keys => keys.includes('zone-0')) < order.findIndex(keys => keys.includes('mmol-line')), 'the shade lies under the line');
   assert.match(textOf(screen.getByTestId('glucose')), /Target, 3\.9–10\.0/);
 });
 
 test('Band: the range between two fields is one shade behind the line, the scale holds it, and each day reads it', async () => {
   const screen = laidOut(await renderExample('LineChart/LineChart', 'Band'));
-  const paths = screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(node.props.vectorSource).paths);
+  const paths = screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths);
   const band = paths.find(path => path.key === 'band-area');
   assert.equal(band.fill, 'chart-1/16', "in the first series' colour");
   assert.equal(band.d.split('M').length - 1, 1, 'one shape: the highs forward, the lows back');
@@ -558,7 +562,7 @@ test('Band: the range between two fields is one shade behind the line, the scale
 
 test('Spaced: rows sit at their xValue, so an uneven gap shows; a scrub chooses the nearest reading', async () => {
   const screen = laidOut(await renderExample('LineChart/LineChart', 'Spaced'));
-  const line = screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(node.props.vectorSource).paths).find(path => path.key === 'kg-line');
+  const line = screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths).find(path => path.key === 'kg-line');
   const xs = [...line.d.matchAll(/[ML]([\d.]+) /g)].map(match => Number(match[1]));
   const at = day => ((day - 2) / (243 - 2)) * 100;
   assert.deepEqual(xs.map(value => Math.round(value)), [2, 16, 60, 67, 139, 243].map(day => Math.round(at(day))));

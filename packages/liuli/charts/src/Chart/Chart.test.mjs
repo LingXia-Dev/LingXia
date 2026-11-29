@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const hidden = node => Boolean(node.props.accessibilityHidden);
 
@@ -34,7 +36,7 @@ test('Legends: squares for marks, strokes with each line\'s dash; a pressable en
   const squares = screen.getByTestId('squares');
   assert.deepEqual(squares.children.map(item => item.children[0].props.background), ['chart-1', 'chart-2', 'chart-3']);
   const entry = key => screen.getByTestId(`lines-${key}`);
-  const stroke = node => JSON.parse(node.children[0].props.vectorSource).paths[0];
+  const stroke = node => wire(node.children[0].props.vectorSource).paths[0];
   assert.equal(stroke(entry('free')).strokeDasharray, undefined);
   assert.deepEqual(stroke(entry('team')).strokeDasharray, [6, 4]);
   assert.equal(entry('team').props.statePressed, 1);

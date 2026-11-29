@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 test('Determinate: a named progressbar reporting value, range and the app\'s wording; the fill follows', async () => {
   const screen = await renderExample('ProgressBar/ProgressBar', 'Determinate');
@@ -23,7 +25,7 @@ test('Indeterminate: no value reported; the dashes march', async () => {
   const bar = screen.getByTestId('export');
   assert.equal(bar.props.ariaValueNow, undefined);
   assert.equal(bar.props.ariaValueText, undefined);
-  if (bar.children[0]) assert.match(bar.children[0].props.animation, /"name":"progress-march"/);
+  if (bar.children[0]) assert.match(text(bar.children[0].props.animation), /"name":"progress-march"/);
 });
 
 test('Compact: hidden label stays the name; out-of-range values are clamped', async () => {
@@ -48,7 +50,7 @@ test('Spinners: each is a progressbar named by its label, the arc hidden and spi
   const arc = spinner.children[0];
   assert.equal(arc.props.accessibilityHidden, 1);
   assert.equal(arc.props.width, 24);
-  assert.match(arc.props.animation, /"name":"spin"/);
+  assert.match(text(arc.props.animation), /"name":"spin"/);
 });
 
 test('Tones: the fill takes the tone, and the words say how it stands', async () => {

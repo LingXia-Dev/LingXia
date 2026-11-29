@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 /** What a screen reader reads inside `node`, in order: text and image labels that are not hidden. */
 function spoken(node) {
@@ -10,7 +12,7 @@ function spoken(node) {
   if (node.props.role === 'img') return [node.props.accessibilityLabel];
   return node.children.flatMap(spoken);
 }
-const glyph = node => JSON.parse(node.props.vectorSource).paths[0].d;
+const glyph = node => wire(node.props.vectorSource).paths[0].d;
 const find = (node, test) => (test(node) ? [node] : node.children.flatMap(child => find(child, test)));
 const delta = stat => find(stat, node => node.tag === 'vector' && node.props.width === 12)[0].parent;
 

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const thumb = screen => screen.queryAll(node => node.props.widthPercent !== undefined)[0];
 
@@ -16,11 +18,11 @@ test('Units: a named radio group; a tap checks a segment, moves the thumb and wr
   assert.equal(km.props.accessibilityLabel, 'Kilometres');
   assert.equal(km.props.stateChecked, 1);
   assert.equal(Math.round(thumb(screen).props.widthPercent), 50);
-  assert.deepEqual(JSON.parse(thumb(screen).props.transform).translate, ['0%', 0]);
+  assert.deepEqual(wire(thumb(screen).props.transform).translate, ['0%', 0]);
   screen.press(screen.getByTestId('units-mi'));
   assert.equal(screen.getByTestId('units-mi').props.stateChecked, 1);
   assert.equal(screen.getByTestId('units-km').props.stateChecked, 0);
-  assert.deepEqual(JSON.parse(thumb(screen).props.transform).translate, ['100%', 0]);
+  assert.deepEqual(wire(thumb(screen).props.transform).translate, ['100%', 0]);
   assert.equal(textOf(screen.getByTestId('distance')), '7.7 mi');
 });
 
@@ -30,7 +32,7 @@ test('Appearance: value and onChange drive it; the thumb is a third wide', async
   screen.press(screen.getByTestId('appearance-dark'));
   assert.equal(screen.getByTestId('appearance-dark').props.stateChecked, 1);
   assert.equal(Math.round(thumb(screen).props.widthPercent), 33);
-  assert.deepEqual(JSON.parse(thumb(screen).props.transform).translate, ['200%', 0]);
+  assert.deepEqual(wire(thumb(screen).props.transform).translate, ['200%', 0]);
 });
 
 test('StateDisabled: a disabled segment stays in the row but cannot be chosen', async () => {
@@ -51,13 +53,13 @@ test('Large text: a long label widens its segment and the thumb follows; a row t
   screen.layout(segment('mi').children[0], { width: 40, height: 22 });
   screen.layout(segment('km'), { width: 124, height: 36 });
   screen.layout(segment('mi'), { width: 76, height: 36 });
-  assert.deepEqual([box().props.width, JSON.parse(box().props.transform).translate], [124, [0, 0]]);
+  assert.deepEqual([box().props.width, wire(box().props.transform).translate], [124, [0, 0]]);
   screen.press(segment('mi'));
-  assert.deepEqual([box().props.width, JSON.parse(box().props.transform).translate], [76, [124, 0]], 'after Kilometres');
+  assert.deepEqual([box().props.width, wire(box().props.transform).translate], [76, [124, 0]], 'after Kilometres');
   screen.layout(group(), { width: 180, height: 36 });
   assert.equal(group().props.flexDirection, 'column', 'Kilometres and Miles with 12 pt each side need 188');
   assert.equal(Math.round(box().props.heightPercent), 50);
-  assert.deepEqual(JSON.parse(box().props.transform).translate, [0, '100%']);
+  assert.deepEqual(wire(box().props.transform).translate, [0, '100%']);
   assert.equal(segment('km').props.grow, undefined);
   screen.layout(group(), { width: 300, height: 72 });
   assert.equal(group().props.flexDirection, 'row', 'room again, a row again');

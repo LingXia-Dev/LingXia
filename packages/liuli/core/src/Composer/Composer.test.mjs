@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 test('Reply: nothing to send, nothing to press; a draft wakes the button, and sending trims it and empties the field', async () => {
   const screen = await renderExample('Composer/Composer', 'Reply');
@@ -48,7 +50,7 @@ const partsOf = (screen, id) => {
   const line = surface.children[surface.children.length - 1].children[0];
   return { editor, field, surface, line, send: screen.getByTestId(`${id}-send`) };
 };
-const isStacked = (screen, id) => partsOf(screen, id).field.props.gridColumnSpan === 3 || /span 3/.test(JSON.stringify(partsOf(screen, id).field.props));
+const isStacked = (screen, id) => partsOf(screen, id).field.props.gridColumnSpan === 3 || /span 3/.test(text(JSON.stringify(partsOf(screen, id).field.props)));
 
 test('Reply: one surface holds the text and the button; the editor has no box of its own', async () => {
   const screen = await renderExample('Composer/Composer', 'Reply');

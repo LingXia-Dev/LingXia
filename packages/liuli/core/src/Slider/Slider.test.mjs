@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 test('Volume: named by its label, the words are its value, and they follow the slider', async () => {
   const screen = await renderExample('Slider/Slider', 'Volume');
@@ -42,8 +44,8 @@ test('InList: the row variant keeps the words as the value', async () => {
 test('the thumb grows while pressed and rings on keyboard focus', async () => {
   const screen = await renderExample('Slider/Slider', 'Volume');
   const slider = screen.getByTestId('volume');
-  assert.notEqual(slider.props.pressedStyle.thumbStyle, slider.props.thumbStyle);
-  assert.match(slider.props.focusVisibleStyle.thumbStyle, /"color\\?":\\?"focus/);
+  assert.notEqual(slider.props.stateStyles?.pressed.thumbStyle, slider.props.thumbStyle);
+  assert.match(text(slider.props.stateStyles?.focusVisible.thumbStyle), /"color\\?":\\?"focus/);
 });
 
 test('Marks: a tick at each value\'s share of the track, labels at the ends, none of it read', async () => {
@@ -82,8 +84,8 @@ test('DisabledWithReason: the reason takes the help text\'s place and is read as
 test('StateDisabled: the thumb takes the surface, not the white knob, so it does not look live in dark', async () => {
   const screen = await renderExample('Slider/Slider', 'DisabledWithReason');
   const slider = screen.getByTestId('quality');
-  assert.match(slider.props.thumbStyle, /"surface"/);
-  assert.doesNotMatch(slider.props.thumbStyle, /"knob"/);
+  assert.match(text(slider.props.thumbStyle), /"surface"/);
+  assert.doesNotMatch(text(slider.props.thumbStyle), /"knob"/);
   assert.equal(screen.getByText('Connect to Wi-Fi to change the quality.').props.color, 'text-muted', 'the reason is read, so it is not dimmed with the label');
 });
 

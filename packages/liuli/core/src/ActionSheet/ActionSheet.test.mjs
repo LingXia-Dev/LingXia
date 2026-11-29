@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const sheet = (screen, testId) => screen.queryAll(node => node.testId === testId)[0];
 const phone = { env: { sizeClass: 'compact', viewport: { width: 393, height: 852 } } };
@@ -13,7 +15,7 @@ test('Basic on a phone: a named dialog on the bottom edge that drags off; a row 
   screen.press(screen.getByTestId('photo-open'));
   const panel = sheet(screen, 'photo');
   assert.equal(panel.props.accessibilityLabel, 'This photo');
-  assert.deepEqual(JSON.parse(panel.props.drag), { axis: 'y', points: [0, '100%'], index: 0 });
+  assert.deepEqual(wire(panel.props.drag), { axis: 'y', points: [0, '100%'], index: 0 });
   screen.press(screen.getByTestId('photo-duplicate'));
   assert.equal(sheet(screen, 'photo'), undefined);
   assert.equal(textOf(screen.getByTestId('photo-done')), 'Duplicated');

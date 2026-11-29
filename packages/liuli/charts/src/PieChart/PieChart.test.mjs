@@ -2,9 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const ring = screen => screen.queryAll(node => node.tag === 'vector' && node.props.gridColumn === '1')[0];
-const slices = screen => JSON.parse(ring(screen).props.vectorSource).paths;
+const slices = screen => wire(ring(screen).props.vectorSource).paths;
 const centre = screen => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
 /** The radius of a path's first arc. */
 const rim = path => Number(/A([\d.]+) /.exec(path.d)[1]);
@@ -227,7 +229,7 @@ test('a tap on a slice chooses it and a second tap clears it; a tap in the hole 
 
 test('Months: each slice is keyed by its part and drawn in half-turn arcs, so new data moves the same outlines', async () => {
   const screen = await renderExample('PieChart/PieChart', 'Months');
-  const slices = () => screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(node.props.vectorSource).paths).filter(path => /^(Rent|Food|Transport|Leisure|Savings)$/.test(path.key ?? ''));
+  const slices = () => screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths).filter(path => /^(Rent|Food|Transport|Leisure|Savings)$/.test(path.key ?? ''));
   const before = slices();
   assert.deepEqual(before.map(path => path.key), ['Rent', 'Food', 'Transport', 'Leisure', 'Savings']);
   const shape = path => path.d.replace(/-?[\d.]+/g, '#');

@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 test('Actions: a toolbar named by its label; the buttons keep a gap, their own variants and their presses', async () => {
   const screen = await renderExample('ButtonGroup/ButtonGroup', 'Actions');
@@ -30,8 +32,8 @@ test('Attached: no gap, shared edges, and only the group\'s two ends are round',
   assert.equal(redo.props.marginInlineStart, -1, 'neighbours overlap by their edge, so it is drawn once');
   assert.equal(undo.props.marginInlineStart ?? 0, 0);
   assert.ok(undo.children.some(child => child.tag === 'vector'), 'a start icon by name');
-  assert.match(redo.props.focusVisibleStyle.ring, /"inner":\{"width":2,"color":"focus"\}/, 'the focus ring is inside the button, where a neighbour cannot cover it');
-  assert.doesNotMatch(redo.props.focusVisibleStyle.ring, /outer/);
+  assert.match(text(redo.props.stateStyles?.focusVisible.ring), /"inner":\{"width":2,"color":"focus"\}/, 'the focus ring is inside the button, where a neighbour cannot cover it');
+  assert.doesNotMatch(text(redo.props.stateStyles?.focusVisible.ring), /outer/);
 });
 
 test('the group gives its buttons a variant, a size and a disabled state; a button that sets its own keeps it', async () => {

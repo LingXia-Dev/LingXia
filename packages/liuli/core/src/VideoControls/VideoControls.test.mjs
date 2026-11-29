@@ -25,7 +25,7 @@ test('Overlay: the scrubber reads its time, runs left to right, and its touch bo
   assert.ok(scrub.props.height >= 44);
   // Before metadata it is disabled; keyboard focus still shows the thumb.
   assert.equal(scrub.props.enabled, 0);
-  assert.ok(scrub.props.focusVisibleStyle.thumbStyle);
+  assert.ok(scrub.props.stateStyles?.focusVisible.thumbStyle);
 });
 
 test('Bar: a row with the time beside the slider', async () => {

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 import { textOf } from '@lingxia/view/testing';
 import { encodeQR, qrRoom } from './encode.ts';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('Join: an image named by what it is for; the modules are drawn, not read', async () => {
   const screen = await renderExample('QRCode/QRCode', 'Join');
@@ -10,7 +12,7 @@ test('Join: an image named by what it is for; the modules are drawn, not read', 
   assert.deepEqual([code.props.role, code.props.accessibilityLabel, code.props.width], ['img', 'Code to join Harbour Café Guest', 160]);
   const [vector] = code.children;
   assert.equal(vector.props.accessibilityHidden, 1);
-  const source = JSON.parse(vector.props.vectorSource);
+  const source = wire(vector.props.vectorSource);
   assert.deepEqual([source.paths[0].fill, source.paths[1].fill], ['#ffffff', '#000000'], 'dark on light, in either theme');
 });
 
@@ -31,7 +33,7 @@ test('every path stays inside the View\'s vector limits at the largest version',
     import { QRCode } from '@liulidesign/core/QRCode';
     export function render() { return <page><QRCode value={'z'.repeat(400)} label="Long" level="L" data-testid="long" /></page>; }
   `);
-  const source = JSON.parse(screen.getByTestId('long').children[0].props.vectorSource);
+  const source = wire(screen.getByTestId('long').children[0].props.vectorSource);
   assert.ok(source.paths.length <= 32);
   assert.ok(JSON.stringify(source).length <= 32768);
   for (const path of source.paths) assert.ok(path.d.length <= 16384 && (path.d.match(/[MHVhvz]/g) ?? []).length <= 1024);
@@ -43,7 +45,7 @@ test('the rectangles cover exactly the dark modules, inside the quiet zone', asy
     import { QRCode } from '@liulidesign/core/QRCode';
     export function render() { return <page><QRCode value="${value}" label="Invite" data-testid="code" /></page>; }
   `);
-  const source = JSON.parse(screen.getByTestId('code').children[0].props.vectorSource);
+  const source = wire(screen.getByTestId('code').children[0].props.vectorSource);
   const modules = encodeQR(value, 'M');
   const size = modules.length;
   assert.deepEqual(source.viewBox, [0, 0, size + 8, size + 8]);

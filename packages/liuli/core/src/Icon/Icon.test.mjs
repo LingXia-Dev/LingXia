@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
-const drawing = node => JSON.parse(node.props.vectorSource);
+const drawing = node => wire(node.props.vectorSource);
 const source = JSON.parse(readFileSync(new URL('../../icons/icons.json', import.meta.url), 'utf8'));
 const names = Object.keys(source.icons);
 

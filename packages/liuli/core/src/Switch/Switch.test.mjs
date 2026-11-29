@@ -1,6 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { described, renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('Basic: named by its label, described by its help text, and a toggle reaches the bound cell', async () => {
   const screen = await renderExample('Switch/Switch', 'Basic');
@@ -25,17 +29,17 @@ test('the track turns to the deepened accent when on, and the thumb rings on key
   const screen = await renderExample('Switch/Switch', 'Basic');
   const control = screen.getByTestId('sync');
   // The on track is a checked state style, so the View paints it from the switch's own state.
-  assert.match(control.props.checkedStyle.trackStyle, /"accent-solid"/);
-  assert.match(control.props.trackStyle, /"line-strong\/45"/);
+  assert.match(text(control.props.stateStyles?.checked.trackStyle), /"accent-solid"/);
+  assert.match(text(control.props.trackStyle), /"line-strong\/45"/);
   screen.toggle(control, false);
   assert.equal(screen.getByTestId('sync').props.checked, 0);
-  assert.match(control.props.focusVisibleStyle.thumbStyle, /focus/);
+  assert.match(text(control.props.stateStyles?.focusVisible.thumbStyle), /focus/);
 });
 
 test('a row rings keyboard focus inside its edges, not round the thumb', async () => {
   const screen = await renderExample('Switch/Switch', 'InList');
-  const focus = screen.getByTestId('mentions').props.focusVisibleStyle;
-  assert.deepEqual(JSON.parse(focus.ring), { inner: { width: 2, color: 'focus' } });
+  const focus = screen.getByTestId('mentions').props.stateStyles?.focusVisible;
+  assert.deepEqual(wire(focus.ring), { inner: { width: 2, color: 'focus' } });
   assert.equal(focus.thumbStyle, undefined);
 });
 

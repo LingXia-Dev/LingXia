@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
+// A wire prop as text, to match against: a structured one is its JSON.
+const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
 const texts = (screen, role) => screen.queryAll(node => node.props.role === role && node.tag === 'text').map(textOf);
 // What the live texts of a role say now, ignoring the cleared ones.
@@ -139,11 +141,11 @@ test('position moves the toast to another corner, from its own edge; inset keeps
   const top = await renderPage(page(`position="topStart"`));
   top.press(top.getByTestId('save'));
   assert.deepEqual([region(top).props.justify, region(top).props.align], ['start', 'start']);
-  assert.match(region(top).props.startingStyle, /\\"translate\\":\[0,-8\]/, 'it moves in from above');
+  assert.match(text(region(top).props.stateStyles?.starting), /"translate":\[0,-8\]/, 'it moves in from above');
   const clear = await renderPage(page(`inset={{ bottom: 64, end: 24 }}`));
   clear.press(clear.getByTestId('save'));
   assert.deepEqual([region(clear).props.marginBottom, region(clear).props.marginInlineEnd, region(clear).props.paddingBottom], [64, 24, 16], 'the page\'s bar as a margin; the gap stays');
-  assert.match(region(clear).props.startingStyle, /\\"translate\\":\[0,8\]/, 'at the bottom it rises from below');
+  assert.match(text(region(clear).props.stateStyles?.starting), /"translate":\[0,8\]/, 'at the bottom it rises from below');
 });
 
 test('the toast clears the bars and the home indicator, and sits on an open keyboard', async () => {

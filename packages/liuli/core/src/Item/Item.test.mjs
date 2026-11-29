@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
+// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 test('Navigation: each row is one button named by its title, described by its second line, and runs once', async () => {
   const screen = await renderExample('Item/Item', 'Navigation');
@@ -97,7 +99,7 @@ test('a row without isSelected has no selected state', async () => {
 test('Swipe: a row with actions slides over them; a reader is offered them by name, and running one closes the row first', async () => {
   const screen = await renderExample('Item/Item', 'Swipe');
   const slide = () => screen.getByTestId('mail-m2-swipe');
-  assert.deepEqual(JSON.parse(slide().props.drag), { axis: 'x', points: [0, -144], index: 0 }, 'closed, or open by two actions of 72 px');
+  assert.deepEqual(wire(slide().props.drag), { axis: 'x', points: [0, -144], index: 0 }, 'closed, or open by two actions of 72 px');
   assert.equal(slide().props.accessibilityLabel, 'Ben Okafor');
   assert.equal(slide().props.background, 'surface', 'the row covers its actions while it rests');
   const ids = String(slide().props.ariaActions).split(' ');
