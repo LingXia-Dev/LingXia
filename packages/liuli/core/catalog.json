@@ -26028,7 +26028,8 @@
         ],
         "tokens": [
           "--text-footnote",
-          "--radius-container"
+          "--radius-container",
+          "--radius-segment"
         ],
         "roles": [
           "media",
