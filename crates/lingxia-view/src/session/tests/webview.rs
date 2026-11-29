@@ -438,3 +438,26 @@ fn a_scaled_web_view_mounts_at_its_own_size() {
     assert_eq!([scaled.bounds[2], scaled.bounds[3]], [80.0, 50.0]);
     assert_eq!(scaled.size, [160.0, 100.0]);
 }
+
+/// A `<webview>` under a 100 x 100 box with `cover` style.
+fn covered_webview(cover: &str) -> String {
+    format!(
+        "function render(){{return h('page',{{}},h('webview',{{'aria-label':'Embed','data-testid':'wv',src:'https://example.com',style:{{width:200,height:200}}}}),h('view',{{style:{{position:'absolute',top:0,left:0,width:100,height:100,backgroundColor:'#ff000080',{cover}}}}}))}}"
+    )
+}
+
+#[test]
+fn a_pointer_events_none_box_passes_the_gesture_to_the_webview_beneath() {
+    let frame = |cover: &str| {
+        let mut page = ViewSession::new(&source(&covered_webview(cover))).unwrap();
+        let display = page.layout(300, 300, 1.0).unwrap();
+        PresentedFrame::new(CommitTicket::new(1), 1.0, display.nodes)
+    };
+    assert!(
+        frame("").webview_at([50.0, 50.0], 48.0).is_none(),
+        "a painted box over the web view claims the gesture"
+    );
+    let through = frame("pointerEvents:'none'");
+    let hit = through.webview_at([50.0, 50.0], 48.0);
+    assert_eq!(hit.map(|(_, n)| n.test_id.as_str()), Some("wv"));
+}

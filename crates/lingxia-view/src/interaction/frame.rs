@@ -488,9 +488,11 @@ fn boxes_at<'a>(
         .iter()
         .enumerate()
         .filter(|(_, (_, node))| {
-            (hit_target(node)
-                || !(matches!(node.tag, "text" | "span" | "image" | "vector")
-                    || layers.contains(&&*node.identity)))
+            // A `pointer-events: none` box passes the gesture through to what is beneath it.
+            !node.pointer_events_none
+                && (hit_target(node)
+                    || !(matches!(node.tag, "text" | "span" | "image" | "vector")
+                        || layers.contains(&&*node.identity)))
                 && contains(node, point, false)
         })
         .map(|(rank, &(_, node))| (rank, node))
