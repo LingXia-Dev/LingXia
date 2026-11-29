@@ -1,6 +1,7 @@
 //! Experimental UI language core. No page-stack or host authority dependencies.
 pub(crate) mod animation;
 pub mod engine;
+pub mod error;
 pub mod interaction;
 pub(crate) mod layout;
 pub mod platform;
@@ -19,6 +20,7 @@ pub(crate) fn test_value(json: &str) -> serde_json::Value {
 }
 
 pub use engine::chunks::{ChunkLoadError, ChunkLoader, set_app_chunks};
+pub use error::{ProtocolError, ViewError};
 pub use interaction::input_state::InputReply;
 pub use layout::Renderer;
 pub use scene::cost::FrameCost;

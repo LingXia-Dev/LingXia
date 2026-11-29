@@ -106,13 +106,11 @@ pub struct Recovery {
 
 impl FailureKind {
     pub fn classify(error: &str) -> Self {
-        if error.contains("UI_COMPAT") {
-            Self::Compatibility
-        } else if error.contains("UI_TIMEOUT:") {
-            Self::Session
-        } else {
-            Self::Candidate
-        }
+        crate::error::ViewError::from_message(error).failure_kind()
+    }
+
+    pub fn from_error(error: &crate::error::ViewError) -> Self {
+        error.failure_kind()
     }
 }
 
