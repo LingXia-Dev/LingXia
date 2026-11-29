@@ -353,7 +353,10 @@ impl Feedback {
             return;
         }
         let kept = !layer.release_when_idle
-            && layer.surface.as_ref().is_some_and(|surface| surface.keep_hidden());
+            && layer
+                .surface
+                .as_ref()
+                .is_some_and(|surface| surface.keep_hidden());
         if kept {
             layer.hidden = true;
             return;

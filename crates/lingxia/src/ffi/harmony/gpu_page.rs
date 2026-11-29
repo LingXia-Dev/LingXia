@@ -21,6 +21,12 @@ thread_local! {
     static PAGES: RefCell<HashMap<Token, Page>> = RefCell::new(HashMap::new());
 }
 
+/// The app went to the background or memory runs low: kept window overlays close.
+pub(super) fn release_overlays() {
+    #[cfg(feature = "standard")]
+    overlay::release();
+}
+
 fn with_page<T>(token: Token, work: impl FnOnce(&Page) -> T) -> Option<T> {
     PAGES.with(|pages| pages.borrow().get(&token).map(work))
 }

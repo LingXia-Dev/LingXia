@@ -246,6 +246,12 @@ export class GpuPages {
       case 'overlayFocus':
         GpuOverlays.focus(token, payload === 'true');
         return true;
+      case 'overlayHide':
+        GpuOverlays.hide(token);
+        return true;
+      case 'overlayShow':
+        GpuOverlays.show(token);
+        return true;
       case 'dispose':
         GpuPages.pages.delete(token);
         GpuPages.dropRecovery(page);

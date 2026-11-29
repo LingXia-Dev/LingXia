@@ -160,6 +160,7 @@ pub fn lingxia_init(
 #[napi]
 pub fn on_memory_pressure() {
     lxapp::release_retained_surfaces();
+    gpu_page::release_overlays();
 }
 
 #[napi]
@@ -174,6 +175,9 @@ pub fn on_host_appearance_changed(dark: bool) {
 /// `watch_foreground` callback for it has returned.
 #[napi]
 pub fn on_host_foreground_changed(foreground: bool, grace_token: u32) {
+    if !foreground {
+        gpu_page::release_overlays();
+    }
     if grace_token == 0 {
         crate::app::set_foreground(foreground);
         return;

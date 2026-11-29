@@ -634,13 +634,18 @@ fn the_built_page_draws_a_dialog_and_answers_its_buttons() {
 #[test]
 fn an_emptied_layer_hides_and_the_next_item_shows_it_again_without_a_new_surface() {
     let f = Fixture::keeping();
-    f.feedback.toast("app.a", toast("Saved", Some(1500))).unwrap();
+    f.feedback
+        .toast("app.a", toast("Saved", Some(1500)))
+        .unwrap();
     f.fire(Duration::from_millis(1500));
     f.fire(CLOSE_AFTER);
     assert_eq!((f.opened(), f.closed()), (1, 0), "kept, not closed");
     assert_eq!(*f.surface(0).shown.lock().unwrap(), [false]);
     #[cfg(feature = "automation")]
-    assert!(f.feedback.automation("app.a").is_none(), "a hidden layer is not open");
+    assert!(
+        f.feedback.automation("app.a").is_none(),
+        "a hidden layer is not open"
+    );
 
     f.feedback.toast("app.a", toast("Again", None)).unwrap();
     assert_eq!(f.opened(), 1, "the kept surface shows it");
@@ -651,7 +656,9 @@ fn an_emptied_layer_hides_and_the_next_item_shows_it_again_without_a_new_surface
 #[test]
 fn release_closes_a_kept_layer_and_the_next_item_opens_a_new_one() {
     let f = Fixture::keeping();
-    f.feedback.toast("app.a", toast("Saved", Some(1500))).unwrap();
+    f.feedback
+        .toast("app.a", toast("Saved", Some(1500)))
+        .unwrap();
     f.fire(Duration::from_millis(1500));
     f.fire(CLOSE_AFTER);
     f.feedback.release();
@@ -664,7 +671,9 @@ fn release_closes_a_kept_layer_and_the_next_item_opens_a_new_one() {
 #[test]
 fn a_layer_released_while_it_shows_closes_once_it_empties() {
     let f = Fixture::keeping();
-    f.feedback.toast("app.a", toast("Saved", Some(1500))).unwrap();
+    f.feedback
+        .toast("app.a", toast("Saved", Some(1500)))
+        .unwrap();
     f.feedback.release();
     assert_eq!(f.closed(), 0, "the toast stays for its time");
     f.fire(Duration::from_millis(1500));
@@ -676,7 +685,9 @@ fn a_layer_released_while_it_shows_closes_once_it_empties() {
 #[test]
 fn a_hidden_layer_stays_hidden_through_changes_that_add_nothing() {
     let f = Fixture::keeping();
-    f.feedback.toast("app.a", toast("Saved", Some(1500))).unwrap();
+    f.feedback
+        .toast("app.a", toast("Saved", Some(1500)))
+        .unwrap();
     f.fire(Duration::from_millis(1500));
     f.fire(CLOSE_AFTER);
     f.feedback.hide_toast("app.a");

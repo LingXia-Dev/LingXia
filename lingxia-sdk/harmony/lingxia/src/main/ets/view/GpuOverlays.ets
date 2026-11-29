@@ -16,6 +16,8 @@ class Overlay {
   blocking: boolean = false;
   focused: boolean = false;
   closed: boolean = false;
+  /** Kept for a later show: a new sub-window costs the system a surface. */
+  hidden: boolean = false;
 
   constructor(page: GpuPageModel) {
     this.page = page;
@@ -61,6 +63,9 @@ export class GpuOverlays {
     await win.setWindowBackgroundColor('#00000000');
     await win.setWindowFocusable(overlay.focused);
     await win.setWindowTouchable(overlay.blocking);
+    if (overlay.hidden) {
+      return;
+    }
     await win.showWindow();
     if (overlay.focused) {
       GpuOverlays.shiftFocus(overlay, true);
@@ -96,6 +101,28 @@ export class GpuOverlays {
     win.setWindowFocusable(focused)
       .then(() => GpuOverlays.shiftFocus(overlay, focused))
       .catch((error: Error) => LxLog.e(TAG, `focusable: ${error.message}`));
+  }
+
+  /** Hides the window, keeping it and its page; it passes input and focus back first. */
+  static hide(token: number): void {
+    const overlay = GpuOverlays.overlays.get(token);
+    if (overlay === undefined || overlay.hidden) {
+      return;
+    }
+    GpuOverlays.input(token, false);
+    GpuOverlays.focus(token, false);
+    overlay.hidden = true;
+    // A child window's minimize hides it until showWindow.
+    overlay.win?.minimize().catch((error: Error) => LxLog.e(TAG, `hide: ${error.message}`));
+  }
+
+  static show(token: number): void {
+    const overlay = GpuOverlays.overlays.get(token);
+    if (overlay === undefined || !overlay.hidden) {
+      return;
+    }
+    overlay.hidden = false;
+    overlay.win?.showWindow().catch((error: Error) => LxLog.e(TAG, `show: ${error.message}`));
   }
 
   /** Moves key focus to the overlay, or back to the main window. */

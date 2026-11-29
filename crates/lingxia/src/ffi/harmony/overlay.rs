@@ -52,6 +52,13 @@ pub(super) fn window_closed(window: u64) {
     }
 }
 
+/// Main thread: the app went to the background or memory runs low.
+pub(super) fn release() {
+    if let Some(feedback) = FEEDBACK.get() {
+        feedback.release();
+    }
+}
+
 struct HarmonyOverlays;
 
 impl WindowOverlays for HarmonyOverlays {
@@ -136,7 +143,9 @@ impl OverlaySurface for HarmonySurface {
 
     fn update_environment(&self, update: serde_json::Value) {
         on_overlay(self.token, move |page| {
-            if let Some(Err(error)) = page.with_host(|host| host.update_environment(&update.to_string())) {
+            if let Some(Err(error)) =
+                page.with_host(|host| host.update_environment(&update.to_string()))
+            {
                 log::warn!("window overlay environment: {error}");
             }
         });
@@ -156,6 +165,17 @@ impl OverlaySurface for HarmonySurface {
             };
             reply(answer);
         }));
+    }
+
+    fn keep_hidden(&self) -> bool {
+        let token = self.token;
+        lingxia_view_harmony::post_main(Box::new(move || arkts(token, "overlayHide", "")));
+        true
+    }
+
+    fn show(&self) {
+        let token = self.token;
+        lingxia_view_harmony::post_main(Box::new(move || arkts(token, "overlayShow", "")));
     }
 }
 
