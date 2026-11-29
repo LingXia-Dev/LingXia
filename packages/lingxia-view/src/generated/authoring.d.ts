@@ -1530,6 +1530,7 @@ export type SelectProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The choices, each a value and a label. */ options: readonly ChoiceOption[];
   /** The option an unbound select starts on; it applies once. */ defaultValue?: string;
   /** Shown while the value is empty. */ placeholder?: string;
+  /** Extra inline-end room kept before the chevron, for a trailing control such as a clear button. */ endInset?: number;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
 } & ({ bind: Local<string>; value?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; onChange?: (value: string) => void });

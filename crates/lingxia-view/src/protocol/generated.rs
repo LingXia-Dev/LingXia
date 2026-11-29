@@ -315,6 +315,7 @@ pub mod field {
     pub const TEXT_SCALE_MAX: usize = 277;
     pub const TAB_INDEX: usize = 278;
     pub const STATE_STYLES: usize = 279;
+    pub const END_INSET: usize = 280;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -640,6 +641,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("textScaleMax", "number"),
     ("tabIndex", "tab-index"),
     ("stateStyles", "state-styles"),
+    ("endInset", "number"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -1517,4 +1519,5 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::SELECT]), parent: None },
 ];

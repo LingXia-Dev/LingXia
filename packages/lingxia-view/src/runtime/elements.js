@@ -841,6 +841,12 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (!unbound) wire('inputValue', chosen ? chosen.value : '');
       else if (props.defaultValue !== undefined) wire('defaultValue', props.defaultValue);
       if (props.placeholder !== undefined) wire('placeholder', props.placeholder);
+      if (props.endInset !== undefined) {
+        if (typeof props.endInset !== 'number' || !Number.isFinite(props.endInset) || props.endInset < 0) {
+          throw Error('UI_SELECT: endInset must be a non-negative number');
+        }
+        wire('endInset', props.endInset);
+      }
       wire('selectOptions', options);
       // The core sends an unbound select only a new choice; without onChange it still needs the handler.
       if ((props.onChange || unbound) && !disabled) {
