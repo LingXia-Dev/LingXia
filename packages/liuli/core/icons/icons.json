@@ -569,6 +569,22 @@
     "align-end": {
       "lucide": "text-align-end",
       "isMirrored": true
+    },
+    "zoom-in": {
+      "lucide": "zoom-in",
+      "keywords": [
+        "magnify",
+        "enlarge",
+        "plus"
+      ]
+    },
+    "zoom-out": {
+      "lucide": "zoom-out",
+      "keywords": [
+        "shrink",
+        "reduce",
+        "minus"
+      ]
     }
   }
 }

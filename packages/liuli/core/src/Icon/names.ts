@@ -127,6 +127,8 @@ export const iconNames = [
   'align-start',
   'align-center',
   'align-end',
+  'zoom-in',
+  'zoom-out',
 ] as const;
 
 export type IconName = (typeof iconNames)[number];
@@ -172,4 +174,6 @@ export const iconKeywords: Partial<Record<IconName, readonly string[]>> = {
   'key': ['password', 'token', 'secret'],
   'sliders': ['tune', 'adjust', 'controls'],
   'formula': ['math', 'sigma', 'equation'],
+  'zoom-in': ['magnify', 'enlarge', 'plus'],
+  'zoom-out': ['shrink', 'reduce', 'minus'],
 };

@@ -125,8 +125,10 @@ import { formulaIcon } from './icons/formula';
 import { alignStartIcon } from './icons/align-start';
 import { alignCenterIcon } from './icons/align-center';
 import { alignEndIcon } from './icons/align-end';
+import { zoomInIcon } from './icons/zoom-in';
+import { zoomOutIcon } from './icons/zoom-out';
 
-/** The default set: 125 icons from Lucide. */
+/** The default set: 127 icons from Lucide. */
 export const lucide: IconSet = {
   'add': addIcon,
   'remove': removeIcon,
@@ -253,4 +255,6 @@ export const lucide: IconSet = {
   'align-start': alignStartIcon,
   'align-center': alignCenterIcon,
   'align-end': alignEndIcon,
+  'zoom-in': zoomInIcon,
+  'zoom-out': zoomOutIcon,
 };

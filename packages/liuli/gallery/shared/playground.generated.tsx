@@ -426,7 +426,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       }
     ],
@@ -760,7 +762,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -892,7 +896,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -2086,7 +2092,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -2718,7 +2726,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -2883,7 +2893,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -3198,7 +3210,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -5144,7 +5158,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -5563,7 +5579,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -5695,7 +5713,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
@@ -5938,7 +5958,9 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "visible",
           "volume",
           "warning",
-          "wifi"
+          "wifi",
+          "zoom-in",
+          "zoom-out"
         ]
       },
       {
