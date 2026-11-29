@@ -1,10 +1,10 @@
-import { window } from '@kit.ArkUI';
+import { PathShape, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { common, Configuration, EnvironmentCallback } from '@kit.AbilityKit';
 import { accessibility } from '@kit.AccessibilityKit';
 import { Lingxia } from '../app/Lingxia';
-import { GpuFeedback, GpuPageModel, GpuRecovery, GpuSelectionHandles, GpuWebViewMount } from './GpuPages';
+import { GpuClipMount, GpuFeedback, GpuPageModel, GpuRecovery, GpuSelectionHandles, GpuWebViewMount } from './GpuPages';
 import { GpuFrameTextMenu, GpuFrameTextMenuTargetKinds } from './generated/GpuFrame';
 import { HostOverlays } from '../lxapp/HostOverlays';
 import { localizedString } from '../app/DisplayLanguageResources';
@@ -194,6 +194,49 @@ struct GpuWebSlot {
     return false;
   }
 
+  /**
+   * Builds a winding-reversed PathShape (in px) that punches out `mount.occluders` painted above
+   * this `<webview>` (e.g. a later `<webview>` or top-layer overlay). Returns `undefined` when
+   * no occluder intersects the slot so plain `.clip(true)` is used.
+   */
+  private occluderClipShape(mount: GpuWebViewMount | null): PathShape | undefined {
+    if (mount === null || !this.shown(mount) || mount.occluders === undefined || mount.occluders.length === 0) {
+      return undefined;
+    }
+    const ox = mount.visibleBounds[0];
+    const oy = mount.visibleBounds[1];
+    const ow = Math.max(1, mount.visibleBounds[2]);
+    const oh = Math.max(1, mount.visibleBounds[3]);
+    let holes = '';
+    for (let i = 0; i < mount.occluders.length; i++) {
+      const occ: GpuClipMount = mount.occluders[i];
+      const lx0 = Math.max(0, occ.bounds[0] - ox);
+      const ly0 = Math.max(0, occ.bounds[1] - oy);
+      const lx1 = Math.min(ow, occ.bounds[0] + occ.bounds[2] - ox);
+      const ly1 = Math.min(oh, occ.bounds[1] + occ.bounds[3] - oy);
+      if (lx1 <= lx0 || ly1 <= ly0) {
+        continue;
+      }
+      const x0 = vp2px(lx0);
+      const y0 = vp2px(ly0);
+      const x1 = vp2px(lx1);
+      const y1 = vp2px(ly1);
+      const r = Math.min(vp2px(Math.max(0, occ.radius)), (x1 - x0) * 0.5, (y1 - y0) * 0.5);
+      // Counter-clockwise sub-path punches a hole inside the clockwise outer rect under nonzero winding.
+      if (r > 0.5) {
+        holes += ` M${x0 + r} ${y0} A${r} ${r} 0 0 0 ${x0} ${y0 + r} L${x0} ${y1 - r} A${r} ${r} 0 0 0 ${x0 + r} ${y1} L${x1 - r} ${y1} A${r} ${r} 0 0 0 ${x1} ${y1 - r} L${x1} ${y0 + r} A${r} ${r} 0 0 0 ${x1 - r} ${y0} Z`;
+      } else {
+        holes += ` M${x0} ${y0} L${x0} ${y1} L${x1} ${y1} L${x1} ${y0} Z`;
+      }
+    }
+    if (holes.length === 0) {
+      return undefined;
+    }
+    const W = vp2px(ow);
+    const H = vp2px(oh);
+    return new PathShape({ commands: `M0 0 L${W} 0 L${W} ${H} L0 ${H} Z${holes}` });
+  }
+
   build() {
     Stack({ alignContent: Alignment.TopStart }) {
       Column() {
@@ -219,6 +262,7 @@ struct GpuWebSlot {
     .width(this.outerWidth(this.findMount()))
     .height(this.outerHeight(this.findMount()))
     .clip(true)
+    .clipShape(this.occluderClipShape(this.findMount()))
     // Wins only once ArkWeb's own pan rejected the drag.
     .gesture(PanGesture()
       .onActionStart((event: GestureEvent) => this.handOff(0, event))
