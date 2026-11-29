@@ -96,9 +96,7 @@ impl Platform for WindowsPlatform {
             None => command.env_remove("LINGXIA_PUBLISHER_NAME"),
         };
 
-        if matches!(config.profile, super::BuildProfile::Release) {
-            command.arg("--release");
-        }
+        crate::commands::rust::apply_cargo_profile(&mut command, config.profile);
         if !config.native_default_features {
             command.arg("--no-default-features");
         }

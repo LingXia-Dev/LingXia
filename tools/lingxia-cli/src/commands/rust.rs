@@ -13,10 +13,32 @@ pub fn resolve_build_profile(release: bool) -> BuildProfile {
     }
 }
 
+/// Crates that compile View pages at run time. At opt-level 0 the compiler
+/// itself costs seconds per page, so debug builds optimise them.
+const DEBUG_OPTIMISED_CRATES: [&str; 9] = [
+    "rong_quickjs_jit",
+    "cranelift-codegen",
+    "cranelift-frontend",
+    "cranelift-jit",
+    "cranelift-module",
+    "cranelift-entity",
+    "cranelift-bforest",
+    "cranelift-control",
+    "regalloc2",
+];
+
 /// Apply common cargo build switches for profile.
 pub fn apply_cargo_profile(cmd: &mut Command, profile: BuildProfile) {
-    if matches!(profile, BuildProfile::Release) {
-        cmd.arg("--release");
+    match profile {
+        BuildProfile::Release => {
+            cmd.arg("--release");
+        }
+        BuildProfile::Debug => {
+            for name in DEBUG_OPTIMISED_CRATES {
+                cmd.arg("--config")
+                    .arg(format!("profile.dev.package.{name}.opt-level=2"));
+            }
+        }
     }
 }
 
@@ -89,10 +111,18 @@ where
 /// Fails when the build `cmd` describes resolves `lingxia/testing`. Any dependency can turn it
 /// on, so the resolved graph decides: its test sessions and link stubs belong in test binaries.
 pub fn refuse_test_features(cmd: &Command) -> Result<()> {
-    const FORWARDED: [&str; 5] = ["--target", "--manifest-path", "--features", "--config", "-p"];
+    const FORWARDED: [&str; 5] = [
+        "--target",
+        "--manifest-path",
+        "--features",
+        "--config",
+        "-p",
+    ];
     const FLAGS: [&str; 2] = ["--no-default-features", "--all-features"];
     let mut tree = Command::new("cargo");
-    tree.args(["tree", "-e", "normal", "-i", "lingxia", "--depth", "0", "-f", "{f}"]);
+    tree.args([
+        "tree", "-e", "normal", "-i", "lingxia", "--depth", "0", "-f", "{f}",
+    ]);
     let mut args = cmd.get_args().map(|arg| arg.to_string_lossy().into_owned());
     while let Some(arg) = args.next() {
         if FORWARDED.contains(&arg.as_str()) {
@@ -180,7 +210,9 @@ mod tests {
         let host = |deps: &str| {
             write(
                 "host/Cargo.toml",
-                &format!("[package]\nname = \"host\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{deps}"),
+                &format!(
+                    "[package]\nname = \"host\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n{deps}"
+                ),
             );
             let mut cmd = Command::new("cargo");
             cmd.arg("rustc")
@@ -190,7 +222,8 @@ mod tests {
         };
         let dev_only = "[dependencies]\nlingxia = { path = \"../lingxia\" }\n\n[dev-dependencies]\nlingxia = { path = \"../lingxia\", features = [\"testing\"] }\n";
         host(dev_only).unwrap();
-        let normal = "[dependencies]\nlingxia = { path = \"../lingxia\", features = [\"testing\"] }\n";
+        let normal =
+            "[dependencies]\nlingxia = { path = \"../lingxia\", features = [\"testing\"] }\n";
         let err = host(normal).unwrap_err().to_string();
         assert!(err.contains("lingxia/testing"), "{err}");
     }
@@ -212,6 +245,25 @@ mod tests {
     }
 
     #[test]
+    fn a_debug_build_optimises_the_view_jit_and_release_leaves_it_to_the_manifest() {
+        let mut debug = Command::new("cargo");
+        apply_cargo_profile(&mut debug, BuildProfile::Debug);
+        let args = command_args(&debug);
+        for name in ["rong_quickjs_jit", "cranelift-codegen", "regalloc2"] {
+            let config = format!("profile.dev.package.{name}.opt-level=2");
+            assert!(
+                args.windows(2)
+                    .any(|w| w[0] == "--config" && w[1] == config),
+                "{args:?}"
+            );
+        }
+
+        let mut release = Command::new("cargo");
+        apply_cargo_profile(&mut release, BuildProfile::Release);
+        assert_eq!(command_args(&release), ["--release"]);
+    }
+
+    #[test]
     fn rustc_command_emits_only_the_requested_crate_type() {
         let cmd = cargo_rustc_command(
             Path::new("native/Cargo.toml"),
@@ -224,7 +276,7 @@ mod tests {
         );
         let args = command_args(&cmd);
         assert_eq!(
-            args,
+            args[..7],
             [
                 "rustc",
                 "--lib",
