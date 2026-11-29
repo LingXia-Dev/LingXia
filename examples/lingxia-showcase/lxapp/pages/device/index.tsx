@@ -1,9 +1,10 @@
-import { t, useLocal, type MessageKey } from '@lingxia/view';
+import { t, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Field, InfoList, InfoRow, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
 
-const titles = ['device', 'screen', 'vibrate', 'dial', 'networkType', 'localIP', 'networkStatus', 'orientation'];
+const titles = ['device', 'screen', 'vibrate', 'dial', 'networkType', 'localIP', 'networkStatus', 'orientation'] as const;
+type DeviceTitle = (typeof titles)[number];
 const yesNo = (value: unknown) => (value === undefined ? '--' : value ? t('common.yes') : t('common.no'));
 const number = (value: unknown, suffix = '') =>
   typeof value === 'number' && Number.isFinite(value) ? `${Number.isInteger(value) ? value : value.toFixed(2)}${suffix}` : '--';
@@ -11,7 +12,7 @@ const number = (value: unknown, suffix = '') =>
 export function render({ data, actions }: View) {
   const phone = useLocal('phone', '');
   const requested = String(data.currentType ?? 'device');
-  const type = titles.includes(requested) ? requested : 'device';
+  const type: DeviceTitle = (titles as readonly string[]).includes(requested) ? (requested as DeviceTitle) : 'device';
   const info = (data.deviceInfo ?? {}) as Record<string, unknown>;
   const screen = (data.screenInfo ?? {}) as Record<string, unknown>;
   const network = (data.networkInfo ?? {}) as Record<string, unknown>;
@@ -20,7 +21,7 @@ export function render({ data, actions }: View) {
   return (
     <Page testId="device-page" data={{ 'data-mode': type }}>
       <text data-testid="device-mode-title" className="text-2xl font-light text-center">
-        {t(`device.title.${type}` as MessageKey)}
+        {t(`device.title.${type}`)}
       </text>
       {type === 'device' && (
         <Section

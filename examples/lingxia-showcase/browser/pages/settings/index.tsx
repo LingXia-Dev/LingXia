@@ -106,7 +106,7 @@ function Settings({ data, actions }: View) {
       <view className="w-[240px] shrink-0 px-3 py-4 border-e border-line">
         <NavList
           label={t('settings.title')}
-          sections={[{ id: 'sections', items: sections.map((id) => ({ value: id, label: t(`settings.${id}` as MessageKey) })) }]}
+          sections={[{ id: 'sections', items: sections.map((id) => ({ value: id, label: t(`settings.${id}`) })) }]}
           value={data.section}
           onChange={(section) => { void setSection.run({ section: section as Data['section'] }); }}
           data-testid="settings-nav"
@@ -122,7 +122,7 @@ function Settings({ data, actions }: View) {
                   label={t('settings.appearance')}
                   value={data.appearance}
                   onChange={(preference) => { void setAppearance.run({ preference }); }}
-                  items={(['auto', 'light', 'dark'] as const).map((value) => ({ value, label: t(`settings.appearance.${value}` as MessageKey) }))}
+                  items={(['auto', 'light', 'dark'] as const).map((value) => ({ value, label: t(`settings.appearance.${value}`) }))}
                   className="max-w-[420px]"
                   data-testid="settings-appearance-choice"
                 />

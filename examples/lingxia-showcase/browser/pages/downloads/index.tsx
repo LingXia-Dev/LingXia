@@ -147,7 +147,7 @@ export function render({ data, actions }: View) {
             <SegmentedControl
               label={t('downloads.filter')}
               bind={filter}
-              items={FILTERS.map((value) => ({ value, label: t(`downloads.filter.${value}` as MessageKey) }))}
+              items={FILTERS.map((value) => ({ value, label: t(`downloads.filter.${value}`) }))}
               size="sm"
               className="w-72 shrink-0"
               data-testid="downloads-filter"

@@ -50,7 +50,7 @@ export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDial
         <Select
           label={t('privacy.timeRange')}
           bind={range}
-          items={TIME_RANGES.map((value) => ({ value, label: t(`privacy.range.${value}` as MessageKey) }))}
+          items={TIME_RANGES.map((value) => ({ value, label: t(`privacy.range.${value}`) }))}
         />
         <view className="gap-2">
           <CheckboxInput label={t('privacy.history')} bind={history} />

@@ -1,11 +1,11 @@
-import { t, useLocal, type MessageKey } from '@lingxia/view';
+import { t, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, ErrorState, Field, Header, Page, Segmented } from '../../shared/ui';
 import type { View } from './$types';
 
 
 export function render({ actions }: View) {
-  const categories = ['product', 'bug', 'idea'].map(value => ({ value, label: t(`feedback.category.${value}` as MessageKey) }));
+  const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`) }));
   const category = useLocal('category', 'product');
   const message = useLocal('message', '');
   const email = useLocal('email', '');
