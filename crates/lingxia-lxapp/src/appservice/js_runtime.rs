@@ -51,6 +51,9 @@ pub(crate) async fn shutdown_js_context(ctx: &JSContext) {
     // leftover engine callback firing after the last owner drops panics in
     // `from_borrowed_raw_ptr` and aborts across the FFI boundary.
     let _ = ctx.runtime().run_pending_jobs();
+    // Services (the storage database) close here, not when the last owner drops: JSVM can keep
+    // an owner until its collector finalizes it, and the next context reopens the same files.
+    ctx.shutdown_services();
 }
 
 /// Prepares `ctx` as the worker does before the Logic extension runs: app context, Rong modules, `lx`.
