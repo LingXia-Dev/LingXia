@@ -169,7 +169,7 @@ export { TreeList } from './TreeList/TreeList';
 export type * from './TreeList/TreeList';
 export { VideoControls } from './VideoControls/VideoControls';
 export type * from './VideoControls/VideoControls';
-export { VideoPlayer } from './VideoPlayer/VideoPlayer';
+export { parseWebVTT, VideoPlayer } from './VideoPlayer/VideoPlayer';
 export type * from './VideoPlayer/VideoPlayer';
 export { WebView } from './WebView/WebView';
 export type * from './WebView/WebView';

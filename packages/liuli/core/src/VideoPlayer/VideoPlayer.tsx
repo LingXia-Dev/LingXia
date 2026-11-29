@@ -2,7 +2,9 @@ import { cx, type Video, type VideoError, type VideoSourceProps } from '@lingxia
 import { VideoControls, type VideoControlsLabels, type VideoSeekMode } from '../VideoControls/VideoControls';
 import { videoPlayerRecipe as r } from './VideoPlayer.recipe';
 import { dataOf } from '../internal/data';
+import { activeCuesAt, cuesForTrack, parseWebVTT, type VideoSubtitleCue, type VideoSubtitleTrack } from './vtt';
 
+export { parseWebVTT, type VideoSubtitleCue, type VideoSubtitleTrack };
 export type VideoPlayerVariant = 'overlay' | 'bar';
 
 /** `src` for one file or stream, or `sources`, the same video at several qualities whose labels become the quality menu. */
@@ -31,6 +33,10 @@ interface VideoPlayerOwnProps {
   maxSeekTime?: number;
   /** Optional maximum playback rate offered in the speed menu. */
   maxRate?: number;
+  /** Optional WebVTT or pre-parsed subtitle tracks rendered over the video picture. */
+  subtitles?: readonly VideoSubtitleTrack[];
+  /** Active subtitle track `id`; `null` hides captions; defaults to the first track when `subtitles` is given. */
+  activeSubtitleId?: string | null;
   /** Classes for the frame, such as its aspect ratio or width. */
   className?: string;
   /** On the video; the controls take `<id>-controls`. */
@@ -42,8 +48,8 @@ interface VideoPlayerOwnProps {
  * dialog over the page. The page keeps the player, so Logic can drive it too.
  */
 export function VideoPlayer({
-  player, label, labels, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, onError, seekMode, maxSeekTime, maxRate, className,
-  'data-testid': testId, ...source
+  player, label, labels, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, onError, seekMode, maxSeekTime, maxRate,
+  subtitles, activeSubtitleId, className, 'data-testid': testId, ...source
 }: VideoPlayerProps) {
   const video = (
     <video
@@ -58,8 +64,19 @@ export function VideoPlayer({
       className={r.video.base}
     />
   );
+  const track = activeSubtitleId === null
+    ? undefined
+    : activeSubtitleId !== undefined
+      ? subtitles?.find(item => item.id === activeSubtitleId)
+      : subtitles?.[0];
+  const caption = activeCuesAt(cuesForTrack(track), player.time);
+  const captions = caption !== '' && (
+    <view className={cx(r.captions.base, variant === 'overlay' ? r.captions.overlay : r.captions.bar)}>
+      <text role="status" data-testid={testId && `${testId}-captions`} className={r.captionText.base}>{caption}</text>
+    </view>
+  );
   const controls = <VideoControls player={player} labels={labels} variant={variant} poster={poster} seekMode={seekMode} maxSeekTime={maxSeekTime} maxRate={maxRate} data-testid={testId && `${testId}-controls`} />;
   return variant === 'overlay'
-    ? <view className={cx(r.root.variant.overlay, className)}>{video}{controls}</view>
-    : <view className={r.root.variant.bar}><view className={cx(r.frame.base, className)}>{video}</view>{controls}</view>;
+    ? <view className={cx(r.root.variant.overlay, className)}>{video}{captions}{controls}</view>
+    : <view className={r.root.variant.bar}><view className={cx(r.frame.base, className)}>{video}{captions}</view>{controls}</view>;
 }
