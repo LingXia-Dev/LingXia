@@ -1,4 +1,4 @@
-import { cx, useView } from '@lingxia/view';
+import { cx, dateParts, useNow, useView } from '@lingxia/view';
 import { liuliText, monthName } from '../i18n/text';
 import { timestampRecipe as r } from './Timestamp.recipe';
 import { dataOf } from '../internal/data';
@@ -11,8 +11,8 @@ export type TimestampFormat = 'relative' | 'date' | 'time' | 'date-time';
 export interface TimestampProps {
   /** The moment, in the user's own time. */
   value: LocalDateTime;
-  /** The present, in the same form. The app passes it and refreshes it; Liuli has no clock. */
-  now: LocalDateTime;
+  /** The present, in the same form. Defaults to the host clock via `useNow('minute')` in `env.timeZone`. */
+  now?: LocalDateTime;
   /** `relative` says how long ago for today, "yesterday" with the time for yesterday, and the date before that. @default 'relative' */
   format?: TimestampFormat;
   className?: string;
@@ -63,9 +63,15 @@ export function formatTimestamp(value: LocalDateTime, now: LocalDateTime, format
 
 /** When something happened, in the words people use for it. Read in full: the date and the time. */
 export function Timestamp({ value, now, format = 'relative', className, 'data-testid': testId, ...attributes }: TimestampProps) {
-  const isTwelveHour = useView().env.hourCycle === 'h12';
-  const shown = formatTimestamp(value, now, format, isTwelveHour);
-  const full = formatTimestamp(value, now, 'date-time', isTwelveHour);
+  const { env } = useView();
+  const clockMs = useNow('minute');
+  const isTwelveHour = env.hourCycle === 'h12';
+  const effectiveNow = now ?? (() => {
+    const p = dateParts(clockMs, { timeZone: env.timeZone || 'UTC' });
+    return `${String(p.year).padStart(4, '0')}-${two(p.month)}-${two(p.day)}T${two(p.hour)}:${two(p.minute)}`;
+  })();
+  const shown = formatTimestamp(value, effectiveNow, format, isTwelveHour);
+  const full = formatTimestamp(value, effectiveNow, 'date-time', isTwelveHour);
   return (
     <text data-testid={testId} {...dataOf(attributes)} aria-label={shown === full ? undefined : full} className={cx(r.root.base, className)}>
       {shown}

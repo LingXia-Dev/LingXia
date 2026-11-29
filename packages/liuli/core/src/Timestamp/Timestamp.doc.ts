@@ -43,7 +43,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'There is no clock and no time zone in the View: the app passes `now` and local date-times.',
+    'When `now` is omitted, reads the host clock via `useNow(\'minute\')` in `env.timeZone`.',
     'Words follow the page\'s language; Liuli ships English and Chinese.',
   ],
   playground: { props: { value: '2026-11-14T09:42', now: '2026-11-14T10:05' } },
