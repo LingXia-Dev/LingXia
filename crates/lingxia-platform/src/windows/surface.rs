@@ -1559,23 +1559,19 @@ pub(super) fn present_layout(
 
     let mut current = plan.clone();
     loop {
-        apply_layout_plan(&current)?;
-        let next = {
-            let mut queue = LAYOUT_PLAN_QUEUE
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            match queue.pending.take() {
-                Some(next_plan) => Some(next_plan),
-                None => {
-                    queue.applying = false;
-                    guard.0 = false;
-                    None
-                }
-            }
-        };
-        match next {
+        // A failed pass still hands over to a newer queued plan: its caller was already told
+        // `Ok`, and leaving it pending would replay it over a later plan.
+        let result = apply_layout_plan(&current);
+        let mut queue = LAYOUT_PLAN_QUEUE
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match queue.pending.take() {
             Some(next_plan) => current = next_plan,
-            None => return Ok(()),
+            None => {
+                queue.applying = false;
+                guard.0 = false;
+                return result;
+            }
         }
     }
 }
