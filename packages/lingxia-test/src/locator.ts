@@ -823,8 +823,9 @@ export class PageLocator implements Locator {
             if (error instanceof DispatchFailure) throw error.error;
             // Reads only: a dispatch error is a DispatchFailure, never retried.
             if (!isTransientPageError(error) && !isTransientTransportError(error)) throw error;
-            reason = transientReason(error);
-            cause = error;
+            // Keep an earlier native element refusal over a late query timeout.
+            reason = refusal?.reason ?? transientReason(error);
+            cause = refusal?.cause ?? error;
             previousRect = undefined;
           }
           await sleep(Math.min(interval, Math.max(1, budget.remaining())));
