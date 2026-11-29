@@ -7,6 +7,7 @@ import { FirstLine } from '../internal/firstLine';
 import { LayerContext } from '../internal/layer';
 import { itemRecipe as r } from './Item.recipe';
 import { dataOf } from '../internal/data';
+import { dataDirection } from '../internal/direction';
 import { IconButton } from '../IconButton/IconButton';
 import { holdsControl } from '../internal/trigger';
 import { useLargeText } from '../internal/largeText';
@@ -148,7 +149,7 @@ export function Item(props: ItemProps) {
   const nameBox = useBox('name');
   const room = labelLine.value !== null && labelEndBox.value !== null ? labelLine.value.width - labelEndBox.value.width - 8 : null;
   const stacked = room !== null && nameBox.value !== null && nameBox.value.maxContentWidth > room && room < labelLine.value!.width / 2;
-  const name = <text box={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], isSelected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
+  const name = <text dir={dataDirection(label)} box={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], isSelected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
   const tile = useTextGrowth(32, tileGrowth);
   // Leading content centres on a row of one or two lines, and on the first line of a taller one; the chevron stays centred.
   const line = useBox('line');
@@ -179,7 +180,7 @@ export function Item(props: ItemProps) {
           </view>
         )}
         {help !== undefined && (typeof help === 'string'
-          ? <text id={pressable ? descriptionId : undefined} className={r.description.base} style={props.descriptionLines !== undefined ? { lineClamp: props.descriptionLines } : undefined}>{help}</text>
+          ? <text dir={dataDirection(help)} id={pressable ? descriptionId : undefined} className={r.description.base} style={props.descriptionLines !== undefined ? { lineClamp: props.descriptionLines } : undefined}>{help}</text>
           : <view id={pressable ? descriptionId : undefined} className={r.description.node}>{help}</view>)}
         {status.value !== null && <StatusRegion isQuiet status={{ type: 'error', message: status.value }} className={r.status.base} />}
         {isEndUnder && end}

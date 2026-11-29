@@ -1,6 +1,7 @@
 import { cx, type Child } from '@lingxia/view';
 import { metadataListRecipe as r } from './MetadataList.recipe';
 import { dataOf } from '../internal/data';
+import { dataDirection } from '../internal/direction';
 
 export type MetadataListLayout = 'rows' | 'stacked';
 
@@ -37,7 +38,7 @@ export function MetadataList({ label, items, layout = 'rows', columns = 2, class
           <text aria-hidden className={cx(r.label.base, r.label.layout[layout])}>{item.label}</text>
           {item.content !== undefined
             ? <view aria-hidden className={r.content.layout[layout]}>{item.content}</view>
-            : <text aria-hidden className={cx(r.value.base, r.value.layout[layout])}>{item.value}</text>}
+            : <text aria-hidden dir={dataDirection(item.value)} className={cx(r.value.base, r.value.layout[layout])}>{item.value}</text>}
         </view>
       ))}
     </view>

@@ -12,6 +12,7 @@ import { useDensity } from '../density';
 import { LayerContext } from '../internal/layer';
 import { tableRecipe as r } from './Table.recipe';
 import { dataOf } from '../internal/data';
+import { dataDirection } from '../internal/direction';
 
 export type TableValue = string | number | null | undefined;
 /** One record: its fields by name. */
@@ -274,9 +275,13 @@ export function Table({
   const rowAt = (row: TableRow, index: number) => {
     const key = keys[index];
     const isSelected = selectedKey === key;
-    const drawn = (column: TableColumn, isRead: boolean, className: string) => (column.cell
-      ? <view aria-hidden={isRead || undefined} className={cx(r.custom.base, r.custom.align[column.align ?? 'start'])}>{column.cell(row)}</view>
-      : <text aria-hidden={isRead || undefined} className={className}>{textOf(row, column)}</text>);
+    const drawn = (column: TableColumn, isRead: boolean, className: string) => {
+      if (column.cell) {
+        return <view aria-hidden={isRead || undefined} className={cx(r.custom.base, r.custom.align[column.align ?? 'start'])}>{column.cell(row)}</view>;
+      }
+      const text = textOf(row, column);
+      return <text aria-hidden={isRead || undefined} dir={dataDirection(text)} className={className}>{text}</text>;
+    };
     const read = (column: TableColumn, isRead: boolean) => (isRead ? { role: 'gridcell' as const, 'aria-label': `${column.header}: ${textOf(row, column)}` } : {});
     const cells = (isRead: boolean) => (!isStacked
       ? columns.map(column => (
