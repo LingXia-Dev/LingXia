@@ -25,11 +25,20 @@ fn current_page_path(lxapp: &LxApp) -> Result<String, lingxia_error::Error> {
         .ok_or_else(|| lingxia_error::Error::internal("No current page found"))
 }
 
-fn resolve_page_target(
+fn resolve_page_target_for_caller(
     lxapp: &LxApp,
+    caller_page: Option<&crate::page::PageInstance>,
     options: &PageTargetOptions,
 ) -> Result<String, lingxia_error::Error> {
     let page = configured_page_name(options)?;
+    if let Some(plugin_id) = caller_page.and_then(|p| p.plugin_id()) {
+        lxapp.plugin_flow_base_index(&plugin_id)?;
+        let rel = lxapp
+            .find_plugin_page_path_by_name(&plugin_id, page)
+            .ok_or_else(|| lingxia_error::Error::not_found(format!("plugin page name: {page}")))?;
+        let internal = crate::plugin::build_plugin_page_path(&plugin_id, &rel);
+        return append_query(internal, options.query.as_ref());
+    }
     let path = lxapp
         .find_page_path_by_name(page)
         .ok_or_else(|| lingxia_error::Error::not_found(format!("page name: {page}")))?;
@@ -113,82 +122,168 @@ async fn navigate_with_url(
     Ok(())
 }
 
-host_api_async!(
-    NavigateTo,
-    PageTargetOptions,
-    (),
-    |lxapp, options, cancel| async {
-        let url = resolve_page_target(&lxapp, &options)?;
-        navigate_with_url(lxapp, url, NavigationType::Forward, true, &mut cancel).await?;
-        Ok(())
+struct NavigateTo;
+impl super::HostHandler for NavigateTo {
+    fn call<'a>(
+        &'a self,
+        invocation: super::HostInvocationContext,
+        input: Option<String>,
+        mut cancel: HostCancel,
+    ) -> super::HostFuture<'a> {
+        Box::pin(async move {
+            let options: PageTargetOptions = super::parse_input(input.as_deref())?;
+            let lxapp = invocation.lxapp();
+            let caller = invocation.page();
+            let result = async {
+                if caller.as_ref().and_then(|p| p.plugin_id()).is_none() {
+                    let _ = lxapp.cancel_active_plugin_flow_for_host_nav();
+                }
+                let url = resolve_page_target_for_caller(&lxapp, caller.as_ref(), &options)?;
+                navigate_with_url(lxapp, url, NavigationType::Forward, true, &mut cancel).await
+            }
+            .await;
+            super::serialize_result(result)
+        })
     }
-);
+}
 
-host_api_async!(
-    NavigateBack,
-    NavigateBackOptions,
-    (),
-    |lxapp, options, cancel| async {
-        let current_path = current_page_path(&lxapp)?;
-        let Some(page) = lxapp.get_page(&current_path) else {
-            return Err(lingxia_error::Error::internal("Current page not found"));
-        };
-        page.navigate_back(options.delta.unwrap_or(1))?;
+struct NavigateBack;
+impl super::HostHandler for NavigateBack {
+    fn call<'a>(
+        &'a self,
+        invocation: super::HostInvocationContext,
+        input: Option<String>,
+        mut cancel: HostCancel,
+    ) -> super::HostFuture<'a> {
+        Box::pin(async move {
+            let options: NavigateBackOptions = super::parse_input(input.as_deref())?;
+            let lxapp = invocation.lxapp();
+            let caller = invocation.page();
+            let result = async {
+                let mut delta = options.delta.unwrap_or(1);
+                if let Some(plugin_id) = caller.and_then(|p| p.plugin_id()) {
+                    let base = lxapp.plugin_flow_base_index(&plugin_id)?;
+                    let max_back = lxapp
+                        .get_page_stack_size()
+                        .saturating_sub(base)
+                        .saturating_sub(1) as u32;
+                    delta = delta.min(max_back);
+                    if delta == 0 {
+                        return Ok(());
+                    }
+                } else {
+                    let _ = lxapp.cancel_active_plugin_flow_for_host_nav();
+                }
+                let current_path = current_page_path(&lxapp)?;
+                let Some(page) = lxapp.get_page(&current_path) else {
+                    return Err(lingxia_error::Error::internal("Current page not found"));
+                };
+                page.navigate_back(delta)?;
 
-        // Best-effort wait for the destination page's WebView to be ready, so view callers can
-        // await navigation completion and reliably receive errors.
-        if let Some(dest_path) = lxapp.peek_current_page_path()
-            && let Some(dest_page) = lxapp.get_page(&dest_path)
-        {
-            await_or_cancel(&mut cancel, async {
-                dest_page
-                    .wait_webview_ready()
-                    .await
-                    .map_err(lingxia_error::Error::internal)
-            })
-            .await?;
-        }
-        Ok(())
+                // Best-effort wait for the destination page's WebView to be ready, so view callers can
+                // await navigation completion and reliably receive errors.
+                if let Some(dest_path) = lxapp.peek_current_page_path()
+                    && let Some(dest_page) = lxapp.get_page(&dest_path)
+                {
+                    await_or_cancel(&mut cancel, async {
+                        dest_page
+                            .wait_webview_ready()
+                            .await
+                            .map_err(lingxia_error::Error::internal)
+                    })
+                    .await?;
+                }
+                Ok(())
+            }
+            .await;
+            super::serialize_result(result)
+        })
     }
-);
+}
 
-host_api_async!(
-    RedirectTo,
-    PageTargetOptions,
-    (),
-    |lxapp, options, cancel| async {
-        let url = resolve_page_target(&lxapp, &options)?;
-        if is_tabbar_page_url(&lxapp, &url) {
-            return Err(lingxia_error::Error::not_supported(
-                "a tab page cannot replace a page",
-            ));
-        }
-        navigate_with_url(lxapp, url, NavigationType::Replace, true, &mut cancel).await?;
-        Ok(())
+struct RedirectTo;
+impl super::HostHandler for RedirectTo {
+    fn call<'a>(
+        &'a self,
+        invocation: super::HostInvocationContext,
+        input: Option<String>,
+        mut cancel: HostCancel,
+    ) -> super::HostFuture<'a> {
+        Box::pin(async move {
+            let options: PageTargetOptions = super::parse_input(input.as_deref())?;
+            let lxapp = invocation.lxapp();
+            let caller = invocation.page();
+            let result = async {
+                if caller.as_ref().and_then(|p| p.plugin_id()).is_none() {
+                    let _ = lxapp.cancel_active_plugin_flow_for_host_nav();
+                }
+                let url = resolve_page_target_for_caller(&lxapp, caller.as_ref(), &options)?;
+                if is_tabbar_page_url(&lxapp, &url) {
+                    return Err(lingxia_error::Error::not_supported(
+                        "a tab page cannot replace a page",
+                    ));
+                }
+                navigate_with_url(lxapp, url, NavigationType::Replace, true, &mut cancel).await
+            }
+            .await;
+            super::serialize_result(result)
+        })
     }
-);
+}
 
-host_api_async!(
-    SwitchTab,
-    PageTargetOptions,
-    (),
-    |lxapp, options, cancel| async {
-        let url = resolve_page_target(&lxapp, &options)?;
-        navigate_with_url(lxapp, url, NavigationType::SwitchTab, true, &mut cancel).await?;
-        Ok(())
+struct SwitchTab;
+impl super::HostHandler for SwitchTab {
+    fn call<'a>(
+        &'a self,
+        invocation: super::HostInvocationContext,
+        input: Option<String>,
+        mut cancel: HostCancel,
+    ) -> super::HostFuture<'a> {
+        Box::pin(async move {
+            let options: PageTargetOptions = super::parse_input(input.as_deref())?;
+            let lxapp = invocation.lxapp();
+            let caller = invocation.page();
+            let result = async {
+                if caller.and_then(|p| p.plugin_id()).is_some() {
+                    return Err(lingxia_error::Error::not_supported(
+                        "switchTab is not available inside a plugin",
+                    ));
+                }
+                let url = resolve_page_target_for_caller(&lxapp, None, &options)?;
+                navigate_with_url(lxapp, url, NavigationType::SwitchTab, true, &mut cancel).await
+            }
+            .await;
+            super::serialize_result(result)
+        })
     }
-);
+}
 
-host_api_async!(
-    ReLaunch,
-    PageTargetOptions,
-    (),
-    |lxapp, options, cancel| async {
-        let url = resolve_page_target(&lxapp, &options)?;
-        navigate_with_url(lxapp, url, NavigationType::Launch, true, &mut cancel).await?;
-        Ok(())
+struct ReLaunch;
+impl super::HostHandler for ReLaunch {
+    fn call<'a>(
+        &'a self,
+        invocation: super::HostInvocationContext,
+        input: Option<String>,
+        mut cancel: HostCancel,
+    ) -> super::HostFuture<'a> {
+        Box::pin(async move {
+            let options: PageTargetOptions = super::parse_input(input.as_deref())?;
+            let lxapp = invocation.lxapp();
+            let caller = invocation.page();
+            let result = async {
+                if caller.and_then(|p| p.plugin_id()).is_some() {
+                    return Err(lingxia_error::Error::not_supported(
+                        "reLaunch is not available inside a plugin",
+                    ));
+                }
+                let url = resolve_page_target_for_caller(&lxapp, None, &options)?;
+                navigate_with_url(lxapp, url, NavigationType::Launch, true, &mut cancel).await
+            }
+            .await;
+            super::serialize_result(result)
+        })
     }
-);
+}
 
 #[derive(Deserialize)]
 struct SetLeaveGuardOptions {

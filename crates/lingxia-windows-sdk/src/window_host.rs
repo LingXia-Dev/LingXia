@@ -2624,14 +2624,20 @@ fn overlay_reference_rect_for_host(host: HWND) -> Option<RECT> {
     let client = {
         let mut client = client;
         let mut host_client = RECT::default();
-        if unsafe { WindowsAndMessaging::GetClientRect(host, &mut host_client) }.is_ok()
-            && let Some(tabbar) =
-                crate::shell::bottom_tabbar_rect(host_client, &current_window_layout(&host_key))
-        {
-            // Floating surfaces are presented above shell chrome. An opaque
-            // bottom tab bar shortens the main content rect, but must not
-            // shorten a bottom sheet or the bar remains exposed below it.
-            client.bottom = client.bottom.max(tabbar.bottom);
+        if unsafe { WindowsAndMessaging::GetClientRect(host, &mut host_client) }.is_ok() {
+            let layout = current_window_layout(&host_key);
+            if let Some(navbar) = crate::shell::top_navbar_rect(host_client, &layout) {
+                // Floating surfaces (drawers, sheets, popovers) sit above the
+                // page's navigation bar while staying clear of the status bar /
+                // window caption strip above it.
+                client.top = client.top.min(navbar.top);
+            }
+            if let Some(tabbar) = crate::shell::bottom_tabbar_rect(host_client, &layout) {
+                // Floating surfaces are presented above shell chrome. An opaque
+                // bottom tab bar shortens the main content rect, but must not
+                // shorten a bottom sheet or the bar remains exposed below it.
+                client.bottom = client.bottom.max(tabbar.bottom);
+            }
         }
         client
     };
@@ -6566,8 +6572,12 @@ fn is_separate_shell_window(hwnd: HWND) -> bool {
 
 /// Convergence half of the single-workspace invariant: after presenting
 /// into `host`, any other visible shell host window is a duplicate and is
-/// hidden. Real separate windows (native-framed, device-framed) stay.
+/// hidden. Real separate windows (native-framed, `chrome: 'full'`) stay, as
+/// does a device-framed simulator when `host` is a desktop shell; when `host`
+/// itself is device-framed, another visible device-framed window is a
+/// duplicate runner silhouette and is hidden along with its bezel/overlays.
 fn hide_other_workspace_windows(host: HWND) {
+    let host_device_framed = window_is_device_framed(host);
     for hwnd in registered_host_windows() {
         if hwnd == host || !is_window_visible(hwnd) {
             continue;
@@ -6577,7 +6587,9 @@ fn hide_other_workspace_windows(host: HWND) {
         // orphaned parent (no live webtag of its own) is the same silhouette
         // leak — clicking a not-yet-created overflow tab used to leave it
         // visible beside the workspace.
-        if is_separate_shell_window(hwnd)
+        let duplicate_device_frame = host_device_framed && window_is_device_framed(hwnd);
+        if !duplicate_device_frame
+            && is_separate_shell_window(hwnd)
             && host_window_owner_is_live(hwnd)
             && !window_is_parked_page_parent(hwnd)
         {

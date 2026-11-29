@@ -65,6 +65,8 @@ pub struct LogMessage {
     pub tag: LogTag,
     pub level: LogLevel,
     pub appid: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
     pub path: Option<String>,
     pub target: Option<String>,
     pub message: String,
@@ -77,6 +79,7 @@ impl Default for LogMessage {
             tag: LogTag::Native,
             level: LogLevel::Info,
             appid: None,
+            plugin: None,
             path: None,
             target: None,
             message: String::new(),
@@ -91,6 +94,7 @@ impl LogMessage {
             tag,
             level: LogLevel::Info,
             appid: None,
+            plugin: None,
             path: None,
             target: None,
             message: message.into(),
@@ -104,6 +108,11 @@ impl LogMessage {
 
     pub fn with_appid(mut self, appid: impl Into<String>) -> Self {
         self.appid = normalize_optional_string(Some(appid.into()));
+        self
+    }
+
+    pub fn with_plugin(mut self, plugin: impl Into<String>) -> Self {
+        self.plugin = normalize_optional_string(Some(plugin.into()));
         self
     }
 
@@ -465,6 +474,11 @@ impl LogBuilder {
         self
     }
 
+    pub fn with_plugin(mut self, plugin: impl Into<String>) -> Self {
+        self.message.plugin = normalize_optional_string(Some(plugin.into()));
+        self
+    }
+
     pub fn with_path(mut self, path: impl Into<String>) -> Self {
         self.message.path = normalize_optional_string(Some(path.into()));
         self
@@ -497,6 +511,7 @@ fn emit_log_message(message: LogMessage) {
 
 fn emit_tracing_event(message: &LogMessage) {
     let appid = message.appid.as_deref().unwrap_or("");
+    let plugin = message.plugin.as_deref().unwrap_or("");
     let path = message.path.as_deref().unwrap_or("");
     let target = message.target.as_deref().unwrap_or("");
     let log_tag = message.tag.as_str();
@@ -509,6 +524,7 @@ fn emit_tracing_event(message: &LogMessage) {
                 lx_emitted = true,
                 log_tag,
                 appid,
+                plugin,
                 path,
                 target,
                 message = %message.message
@@ -564,6 +580,7 @@ fn log_tag_from_str(value: &str) -> Option<LogTag> {
 struct TracingEventVisitor {
     message: Option<String>,
     appid: Option<String>,
+    plugin: Option<String>,
     path: Option<String>,
     target_field: Option<String>,
     log_tag: Option<String>,
@@ -577,6 +594,7 @@ impl TracingEventVisitor {
         match field.name() {
             "message" => self.message = Some(value),
             "appid" => self.appid = Some(value),
+            "plugin" => self.plugin = Some(value),
             "path" => self.path = Some(value),
             "target" => self.target_field = Some(value),
             "log_tag" => self.log_tag = Some(value),
@@ -657,6 +675,7 @@ where
             tag,
             level: log_level_from_tracing_level(metadata.level()),
             appid: normalize_optional_string(visitor.appid.or(visitor.namespace)),
+            plugin: normalize_optional_string(visitor.plugin),
             path: normalize_optional_string(visitor.path),
             target: normalize_optional_string(target),
             message: visitor

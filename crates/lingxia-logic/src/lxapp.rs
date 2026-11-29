@@ -95,6 +95,50 @@ fn message(
         .map_err(|error| crate::i18n::host_error_of(error).into())
 }
 
+pub(crate) fn plugin_app_namespace(
+    ctx: &JSContext,
+    scope: &::lxapp::lx::LxPluginScope,
+) -> JSResult<rong::JSObject> {
+    let host_app = crate::namespace::app(ctx)?;
+    let app = rong::JSObject::new(ctx);
+    for inherited in ["info", "language", "appearance"] {
+        if let Ok(val) = host_app.get::<_, rong::JSValue>(inherited)
+            && !val.is_undefined()
+        {
+            app.set(inherited, val)?;
+        }
+    }
+    let lxapp = scope.lxapp().clone();
+    let plugin_id = scope.plugin_id().to_string();
+    let t = rong::JSFunc::new(
+        ctx,
+        move |_ctx: JSContext,
+              key: String,
+              args: rong::function::Optional<rong::JSObject>|
+              -> JSResult<String> {
+            let args = match args.0 {
+                None => serde_json::Value::Null,
+                Some(object) => {
+                    let json = object.to_json_string().map_err(|error| {
+                        crate::i18n::js_invalid_parameter_error(format!(
+                            "lx.app.t args must be a plain object: {error}"
+                        ))
+                    })?;
+                    serde_json::from_str(&json).map_err(|error| {
+                        crate::i18n::js_invalid_parameter_error(format!("lx.app.t args: {error}"))
+                    })?
+                }
+            };
+            lxapp
+                .plugin_message(&plugin_id, &key, &args)
+                .map_err(crate::i18n::js_error)
+        },
+    )?
+    .name("t")?;
+    app.set("t", t)?;
+    Ok(app)
+}
+
 rong::js_api! {
     fn register_app_api(ctx) {
         namespace LxAppApi = crate::namespace::app(ctx)?;

@@ -101,7 +101,7 @@ pub(crate) use chrome::{
     collapsed_sidebar_tabbar_popup_hit, navigation_bar_rect, paint_collapsed_sidebar_tabbar_popup,
     paint_navigation_bar_overlay, paint_opaque_tabbar_overlay, paint_sidebar_tooltip,
     paint_transparent_tabbar_overlay, rail_expand_hit, sidebar_rail_tooltip_radius,
-    sidebar_tabbar_popup_radius, sidebar_tooltip, transparent_tabbar_overlay_rect,
+    sidebar_tabbar_popup_radius, sidebar_tooltip, top_navbar_rect, transparent_tabbar_overlay_rect,
 };
 pub(crate) use chrome::{
     collapsed_aside_handle_hit, drag_ghost_colors, main_aside_drop_rect, sidebar_resize_edge,

@@ -49,10 +49,20 @@ pub fn build(
         });
     };
 
-    let app_logic = discover_app_logic(project.root.as_path())?;
+    let entry_logic = match project.kind {
+        ProjectKind::LxApp => {
+            discover_app_logic(project.root.as_path())?.map(|path| (path, ModuleRole::App))
+        }
+        ProjectKind::LxPlugin => {
+            if discover_app_logic(project.root.as_path())?.is_some() {
+                bail!("lxplugin projects use lxplugin.ts as their entry, not lxapp.ts");
+            }
+            discover_plugin_logic(project.root.as_path())?.map(|path| (path, ModuleRole::Plugin))
+        }
+    };
     let (page_logic_entries, view_only_pages) = discover_page_logic_entries(project)?;
 
-    if app_logic.is_none() && page_logic_entries.is_empty() {
+    if entry_logic.is_none() && page_logic_entries.is_empty() {
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Skipped,
         });
@@ -75,7 +85,7 @@ pub fn build(
         .is_file()
         .then_some((native_client, ModuleRole::Plain))
         .into_iter()
-        .chain(app_logic.map(|path| (path, ModuleRole::App)))
+        .chain(entry_logic)
         .chain(
             page_logic_entries
                 .into_iter()
@@ -118,6 +128,7 @@ pub fn build(
 enum ModuleRole {
     Plain,
     App,
+    Plugin,
     Page {
         page_path: String,
     },
@@ -367,7 +378,11 @@ impl<'a> LogicBundler<'a> {
     }
 
     fn render_bundle(self, release: bool) -> Result<String> {
-        let mut output = String::from("(function() {\n\n");
+        let mut output = String::from("(function() {\n");
+        if self.project.kind == ProjectKind::LxPlugin {
+            output.push_str("const __lx_scope__ = lx;\n");
+        }
+        output.push('\n');
         for module in self.modules {
             output.push_str(&module.rendered);
             output.push('\n');
@@ -409,19 +424,27 @@ impl<'a> LogicBundler<'a> {
             );
         }
         let program = parse_result.program;
-        if !path
-            .components()
-            .any(|part| part.as_os_str() == "node_modules")
-            && let Some(line) = unimported_lx_line(&program, &source)
+        let project_root =
+            normalize_path(&self.project.root).unwrap_or_else(|_| self.project.root.clone());
+        if path.starts_with(&project_root)
+            && !path
+                .components()
+                .any(|part| part.as_os_str() == "node_modules")
         {
-            bail!(
-                "{}:{line}: `lx` is not imported; add `import {{ lx }} from '@lingxia/logic'`",
-                relative_to(
-                    &path,
-                    &normalize_path(&self.project.root)
-                        .unwrap_or_else(|_| self.project.root.clone())
-                )
-            );
+            if let Some(line) = unimported_lx_line(&program, &source) {
+                bail!(
+                    "{}:{line}: `lx` is not imported; add `import {{ lx }} from '@lingxia/logic'`",
+                    relative_to(&path, &project_root)
+                );
+            }
+            if self.project.kind == ProjectKind::LxPlugin
+                && let Some((line, expr_name)) = forbidden_plugin_global_lx(&program, &source)
+            {
+                bail!(
+                    "{}:{line}: `{expr_name}` is forbidden in a plugin; use `import {{ lx }} from '@lingxia/logic'` so calls run in the plugin's isolated scope",
+                    relative_to(&path, &project_root)
+                );
+            }
         }
         if normalize_path(&native_client_path(&self.project.root))
             .ok()
@@ -535,6 +558,19 @@ fn discover_app_logic(project_root: &Path) -> Result<Option<PathBuf>> {
     match (ts_path.exists(), js_path.exists()) {
         (true, true) => Err(anyhow!(
             "Logic layer conflict: found both lxapp.ts and lxapp.js"
+        )),
+        (true, false) => Ok(Some(ts_path)),
+        (false, true) => Ok(Some(js_path)),
+        (false, false) => Ok(None),
+    }
+}
+
+pub(crate) fn discover_plugin_logic(project_root: &Path) -> Result<Option<PathBuf>> {
+    let ts_path = project_root.join("lxplugin.ts");
+    let js_path = project_root.join("lxplugin.js");
+    match (ts_path.exists(), js_path.exists()) {
+        (true, true) => Err(anyhow!(
+            "Logic layer conflict: found both lxplugin.ts and lxplugin.js"
         )),
         (true, false) => Ok(Some(ts_path)),
         (false, true) => Ok(Some(js_path)),
@@ -888,6 +924,11 @@ fn rewrite_module_source(
             json_string_literal(&page_registration_path(project, page_path)?)
         ));
     }
+    if matches!(role, ModuleRole::Plugin)
+        && exports.iter().any(|(exported, _)| exported == "default")
+    {
+        output.push_str("registerPlugin(__lx_module_exports[\"default\"]);\n");
+    }
     Ok(output)
 }
 
@@ -1076,16 +1117,19 @@ fn refuse_removed_registration(expression: &Expression<'_>, role: &ModuleRole) -
         "App" if matches!(role, ModuleRole::App) => bail!(
             "App() was removed: the app entry default-exports defineApp({{ onLaunch }}) from '@lingxia/logic'"
         ),
+        "App" if matches!(role, ModuleRole::Plugin) => bail!(
+            "App() is not available in a plugin; export default definePlugin({{ ... }}) from lxplugin.ts"
+        ),
         _ => Ok(()),
     }
 }
 
-/// The path a page registers under: plugin pages are namespaced by plugin.
+/// The path a page registers under: plugin pages are namespaced by `lxplugin/<plugin_id>/`.
 fn page_registration_path(project: &Project, page_path: &str) -> Result<String> {
     Ok(match project.kind {
         ProjectKind::LxApp => page_path.to_string(),
         ProjectKind::LxPlugin => format!(
-            "plugin/{}/{}",
+            "lxplugin/{}/{}",
             project
                 .plugin_id
                 .as_deref()
@@ -1246,6 +1290,75 @@ fn native_bridge_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Opti
     reaches.visit_program(program);
     let start = reaches.first?;
     Some(source[..start as usize].matches('\n').count() + 1)
+}
+
+/// Rejects `globalThis.lx`, `window.lx`, and `self.lx` (including bracket notation) in plugins
+/// so plugin modules cannot escape their scoped `lx` parameter to reach the host lxapp's `lx`.
+fn forbidden_plugin_global_lx(
+    program: &oxc_ast::ast::Program<'_>,
+    source: &str,
+) -> Option<(usize, String)> {
+    use oxc_ast_visit::Visit;
+    struct GlobalLx<'s> {
+        scoping: &'s oxc_semantic::Scoping,
+        first: Option<(u32, String)>,
+    }
+    impl<'s> GlobalLx<'s> {
+        fn is_unresolved_global_alias(&self, expr: &Expression<'_>) -> Option<&'static str> {
+            let Expression::Identifier(ident) = unwrap_expression(expr) else {
+                return None;
+            };
+            let name = match ident.name.as_str() {
+                "globalThis" => "globalThis",
+                "window" => "window",
+                "self" => "self",
+                _ => return None,
+            };
+            let unresolved = ident
+                .reference_id
+                .get()
+                .is_some_and(|id| self.scoping.get_reference(id).symbol_id().is_none());
+            unresolved.then_some(name)
+        }
+        fn record(&mut self, pos: u32, label: String) {
+            if self.first.as_ref().is_none_or(|(prev, _)| pos < *prev) {
+                self.first = Some((pos, label));
+            }
+        }
+    }
+    impl<'a> Visit<'a> for GlobalLx<'_> {
+        fn visit_static_member_expression(
+            &mut self,
+            expr: &oxc_ast::ast::StaticMemberExpression<'a>,
+        ) {
+            if expr.property.name == "lx"
+                && let Some(root) = self.is_unresolved_global_alias(&expr.object)
+            {
+                self.record(expr.span.start, format!("{root}.lx"));
+            }
+            oxc_ast_visit::walk::walk_static_member_expression(self, expr);
+        }
+        fn visit_computed_member_expression(
+            &mut self,
+            expr: &oxc_ast::ast::ComputedMemberExpression<'a>,
+        ) {
+            if let Expression::StringLiteral(lit) = unwrap_expression(&expr.expression)
+                && lit.value == "lx"
+                && let Some(root) = self.is_unresolved_global_alias(&expr.object)
+            {
+                self.record(expr.span.start, format!("{root}[\"lx\"]"));
+            }
+            oxc_ast_visit::walk::walk_computed_member_expression(self, expr);
+        }
+    }
+    let semantic = SemanticBuilder::new().build(program).semantic;
+    let mut visitor = GlobalLx {
+        scoping: semantic.scoping(),
+        first: None,
+    };
+    visitor.visit_program(program);
+    let (start, label) = visitor.first?;
+    Some((source[..start as usize].matches('\n').count() + 1, label))
 }
 
 pub(crate) fn transpile_module(path: &Path, source: &str) -> Result<String> {
@@ -2480,5 +2593,70 @@ mod tests {
                 .contains("lxapp.ts imports @lingxia/native, but this lxapp has no native client"),
             "{error:#}"
         );
+    }
+
+    #[test]
+    fn plugin_logic_bundles_scoped_lx_registers_plugin_and_forbids_global_lx() {
+        let temp = TempDir::new().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("pages/checkout")).unwrap();
+        fs::create_dir_all(root.join("node_modules/@lingxia/logic")).unwrap();
+        fs::write(
+            root.join("node_modules/@lingxia/logic/package.json"),
+            r#"{"name":"@lingxia/logic","main":"index.js"}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.join("node_modules/@lingxia/logic/index.js"),
+            "export const lx = typeof __lx_scope__ !== 'undefined' ? __lx_scope__ : globalThis.lx;\nexport function definePlugin(p) { return p; }\nexport function definePage(p) { return p; }\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("lxplugin.json"),
+            r#"{"lxPluginId":"com.example.pay","version":"1.0.0","pages":[{"name":"checkout","path":"pages/checkout/index.html"}]}"#,
+        )
+        .unwrap();
+        fs::write(root.join("pages/checkout/index.html"), "<!doctype html>").unwrap();
+        fs::write(
+            root.join("pages/checkout/index.ts"),
+            "import { definePage } from '@lingxia/logic';\nexport default definePage({ data: {}, setup() { return {}; } });\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("lxplugin.ts"),
+            "import { definePlugin, lx } from '@lingxia/logic';\nexport default definePlugin({ open() { return lx.plugin.open('checkout'); } });\n",
+        )
+        .unwrap();
+
+        let project = Project::discover(root).unwrap();
+        let options = BuildOptions {
+            dev_session: false,
+            release: false,
+            package: false,
+            typecheck: false,
+            progress: crate::lxapp::options::ProgressMode::Plain,
+            inputs_record: None,
+            messages: None,
+        };
+        build(&project, &options, None).unwrap();
+        let compiled = fs::read_to_string(project.output_dir.join("logic.js")).unwrap();
+        assert!(compiled.contains("const __lx_scope__ = lx;"), "{compiled}");
+        assert!(
+            compiled.contains("registerPlugin(__lx_module_exports[\"default\"]);"),
+            "{compiled}"
+        );
+        assert!(
+            compiled.contains("\"lxplugin/com.example.pay/pages/checkout/index.html\""),
+            "{compiled}"
+        );
+
+        // Escaping to globalThis.lx / window.lx / self.lx must fail the plugin build.
+        fs::write(
+            root.join("lxplugin.ts"),
+            "export default { leak() { return (globalThis as any).lx.storage; } };\n",
+        )
+        .unwrap();
+        let err = build(&project, &options, None).unwrap_err().to_string();
+        assert!(err.contains("globalThis.lx"), "{err}");
     }
 }

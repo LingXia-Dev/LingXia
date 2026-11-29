@@ -72,6 +72,13 @@ fn handle_toolbar_click(frame: HWND, x: i32, y: i32) {
             return;
         };
         show_selector_menu(frame, content, &layout, &toolbar);
+    } else if let Some((command, _)) = layout
+        .posture_rects
+        .iter()
+        .flatten()
+        .find(|(_, rect)| point_in_rect(rect, x, y))
+    {
+        dispatch_device_frame_command(*command);
     } else if point_in_rect(&layout.rotate_rect, x, y)
         && let Some(command) = spec
             .toolbar
@@ -199,6 +206,11 @@ unsafe extern "system" fn frame_proc(
             if point_in_rect(&layout.close_rect, x, y)
                 || point_in_rect(&layout.minimize_rect, x, y)
                 || point_in_rect(&layout.selector_rect, x, y)
+                || layout
+                    .posture_rects
+                    .iter()
+                    .flatten()
+                    .any(|(_, rect)| point_in_rect(rect, x, y))
                 || point_in_rect(&layout.rotate_rect, x, y)
                 || point_in_rect(&layout.appearance_rect, x, y)
                 || point_in_rect(&layout.action_rect, x, y)
@@ -292,9 +304,15 @@ fn frame_class() -> PCWSTR {
         let module = unsafe { LibraryLoader::GetModuleHandleW(None) }
             .map(|module| HINSTANCE(module.0))
             .unwrap_or_default();
+        // Pin a normal arrow cursor so the frame never inherits a stale wait or
+        // resize cursor after a device switch or popup menu dismissal.
+        let cursor =
+            unsafe { WindowsAndMessaging::LoadCursorW(None, WindowsAndMessaging::IDC_ARROW) }
+                .unwrap_or_default();
         let class = WNDCLASSW {
             lpfnWndProc: Some(frame_proc),
             hInstance: module,
+            hCursor: cursor,
             lpszClassName: w!("LingXiaDeviceFrame"),
             ..Default::default()
         };

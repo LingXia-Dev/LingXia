@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { definePage, defineStore, derive, LxError, type, type PageLike } from "@lingxia/logic";
+import { definePage, defineStore, derive, LxError, requirePlugin, type, type PageLike } from "@lingxia/logic";
 import { createLxMock, mount, setLx, type LxMockOverrides } from "@lingxia/logic/testing";
 import { lxNow } from "./fixtures/lx-now.mjs";
 import attachPage from "./fixtures/attach-page.ts";
@@ -500,4 +500,34 @@ test("a store is one value for every page: an action's update reaches another pa
     await a.unmount();
     await b.unmount();
   }
+});
+
+test("mount({ plugins }) mocks requirePlugin(alias) for the mounted page and cleans up on unmount", async () => {
+  const checkoutPage = definePage({
+    data: { status: "idle" as string },
+    actions: (page) => ({
+      async payOrder(orderId: string) {
+        const pay = await requirePlugin("pay");
+        const res = await pay.pay({ orderId });
+        page.set({ status: String(res.status) });
+        return res;
+      },
+    }),
+  });
+  const mounted = await mount(checkoutPage, {
+    lx: createLxMock(),
+    plugins: {
+      pay: {
+        pay: ({ orderId }: { orderId: string }) => ({ status: "paid", orderId }),
+      },
+    },
+  });
+  try {
+    const res = await mounted.actions.payOrder("ord_99");
+    assert.deepEqual(res, { status: "paid", orderId: "ord_99" });
+    assert.equal(mounted.data.status, "paid");
+  } finally {
+    await mounted.unmount();
+  }
+  await assert.rejects(requirePlugin("pay"), (error: LxError) => error.code === "E_NOT_SUPPORTED");
 });

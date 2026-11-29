@@ -6,7 +6,7 @@ pub mod extension;
 pub(crate) mod extension;
 
 #[cfg(feature = "js-appservice")]
-pub use extension::{LxLogicExtension, register_logic_extension};
+pub use extension::{LxLogicExtension, LxPluginScope, register_logic_extension};
 // Automation plumbing for the test runtime, never an app API.
 #[cfg(all(feature = "js-appservice", feature = "automation"))]
 #[doc(hidden)]

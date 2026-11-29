@@ -67,6 +67,7 @@ pub(super) fn create_lxapp_from_template(
         remove_dir_if_exists(&target_dir.join("hosted"))?;
         remove_dir_if_exists(&target_dir.join("html"))?;
         remove_dir_if_exists(&target_dir.join("gpu"))?;
+        remove_dir_if_exists(&target_dir.join("plugin"))?;
         if framework.eq_ignore_ascii_case("html") {
             let html_template_dir = template_dir.join("html");
             if !html_template_dir.exists() {
@@ -100,6 +101,114 @@ pub(super) fn create_lxapp_from_template(
         let _ = fs::remove_dir_all(target_dir);
     }
     result
+}
+
+pub(super) fn create_lxplugin_from_template(
+    target_dir: &Path,
+    project_name: &str,
+    plugin_id: &str,
+    product_name: &str,
+    framework: &str,
+    versions: &LingXiaVersions,
+    lingxia_bridge_version: &str,
+) -> Result<()> {
+    create_lxapp_from_template(
+        target_dir,
+        project_name,
+        plugin_id,
+        product_name,
+        framework,
+        AppServiceMode::Enabled,
+        versions,
+        lingxia_bridge_version,
+        None,
+    )?;
+
+    let convert = (|| -> Result<()> {
+        let lxapp_json_path = target_dir.join("lxapp.json");
+        let lxapp_val: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&lxapp_json_path)?)?;
+        let mut plugin_manifest = serde_json::Map::new();
+        plugin_manifest.insert(
+            "lxPluginId".to_string(),
+            serde_json::Value::String(plugin_id.to_string()),
+        );
+        plugin_manifest.insert(
+            "version".to_string(),
+            lxapp_val
+                .get("version")
+                .cloned()
+                .unwrap_or_else(|| serde_json::Value::String("0.1.0".to_string())),
+        );
+        plugin_manifest.insert(
+            "minRuntime".to_string(),
+            serde_json::Value::String(crate::versions::min_runtime_floor()),
+        );
+        if let Some(languages) = lxapp_val.get("languages") {
+            plugin_manifest.insert("languages".to_string(), languages.clone());
+        }
+        plugin_manifest.insert(
+            "pages".to_string(),
+            lxapp_val
+                .get("pages")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!([])),
+        );
+        fs::write(
+            target_dir.join("lxplugin.json"),
+            serde_json::to_string_pretty(&serde_json::Value::Object(plugin_manifest))? + "\n",
+        )?;
+        remove_if_exists(&lxapp_json_path)?;
+        remove_if_exists(&target_dir.join("lxapp.ts"))?;
+        remove_if_exists(&target_dir.join("lxapp.config.ts"))?;
+
+        let vars = build_framework_vars(
+            framework,
+            project_name,
+            plugin_id,
+            product_name,
+            versions,
+            lingxia_bridge_version,
+        )?;
+        let plugin_template_dir = locate_templates_dir()?.join("lxapp-create").join("plugin");
+        if plugin_template_dir.exists() {
+            process_template_dir(&plugin_template_dir, target_dir, &vars)?;
+            remove_dir_if_exists(&target_dir.join("gpu"))?;
+            if framework.eq_ignore_ascii_case("gpu") {
+                let plugin_gpu_dir = plugin_template_dir.join("gpu");
+                if plugin_gpu_dir.exists() {
+                    process_template_dir(&plugin_gpu_dir, target_dir, &vars)?;
+                }
+            }
+        } else {
+            let first_page_name = lxapp_val
+                .get("pages")
+                .and_then(|p| p.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|p| p.get("name"))
+                .and_then(|n| n.as_str())
+                .unwrap_or("home");
+            let lxplugin_ts = format!(
+                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({first_page_name:?});\n  }},\n}});\n"
+            );
+            fs::write(target_dir.join("lxplugin.ts"), lxplugin_ts)?;
+        }
+
+        let gitignore_path = target_dir.join(".gitignore");
+        if let Ok(gitignore) = fs::read_to_string(&gitignore_path)
+            && !gitignore
+                .lines()
+                .any(|l| l.trim() == "dist-plugin" || l.trim() == "dist-plugin/")
+        {
+            fs::write(&gitignore_path, format!("{gitignore}\ndist-plugin/\n"))?;
+        }
+        Ok(())
+    })();
+
+    if convert.is_err() {
+        let _ = fs::remove_dir_all(target_dir);
+    }
+    convert
 }
 
 pub(super) fn ensure_custom_template_target_parent(

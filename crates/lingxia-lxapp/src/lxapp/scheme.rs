@@ -1,5 +1,4 @@
 use super::uri as lx_uri;
-use crate::plugin;
 use http::{Request, Response, StatusCode, Uri};
 use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_webview::{WebResourceBody, WebResourceResponse};
@@ -251,12 +250,22 @@ impl LxApp {
                         .map_err(|_| lingxia_error::Error::not_found(uri.to_string()))?,
                 )
                 .map(ResolvedLxAsset::FilePath),
-            Some(lx_uri::HOST_USER_CACHE) => self
-                .resolve_user_dir_uri(uri, &self.user_cache_dir)
-                .map(ResolvedLxAsset::FilePath),
-            Some(lx_uri::HOST_USER_DATA) => self
-                .resolve_user_dir_uri(uri, &self.user_data_dir)
-                .map(ResolvedLxAsset::FilePath),
+            Some(lx_uri::HOST_USER_CACHE) => {
+                let base = match page.plugin_id() {
+                    Some(plugin_id) => self.plugin_user_cache_dir(&plugin_id),
+                    None => self.user_cache_dir.clone(),
+                };
+                self.resolve_user_dir_uri_scoped(uri, &base, page.plugin_id().as_deref())
+                    .map(ResolvedLxAsset::FilePath)
+            }
+            Some(lx_uri::HOST_USER_DATA) => {
+                let base = match page.plugin_id() {
+                    Some(plugin_id) => self.plugin_user_data_dir(&plugin_id),
+                    None => self.user_data_dir.clone(),
+                };
+                self.resolve_user_dir_uri_scoped(uri, &base, page.plugin_id().as_deref())
+                    .map(ResolvedLxAsset::FilePath)
+            }
             _ => Err(lingxia_error::Error::not_found(uri.to_string())),
         }
     }
@@ -337,10 +346,11 @@ impl LxApp {
         Some((parts, body).into())
     }
 
-    fn resolve_user_dir_uri(
+    fn resolve_user_dir_uri_scoped(
         &self,
         uri: &Uri,
         base_dir: &Path,
+        plugin_id: Option<&str>,
     ) -> Result<PathBuf, lingxia_error::Error> {
         let decoded_path = lx_uri::decode_lx_path(uri.path());
         let rel = decoded_path.trim_matches('/');
@@ -354,7 +364,12 @@ impl LxApp {
 
         let absolute = base_dir.join(rel);
         let absolute_str = absolute.to_string_lossy();
-        self.resolve_accessible_path(absolute_str.as_ref())
+        match plugin_id {
+            Some(plugin_id) => {
+                self.resolve_plugin_accessible_path(plugin_id, absolute_str.as_ref())
+            }
+            None => self.resolve_accessible_path(absolute_str.as_ref()),
+        }
     }
 
     fn resolve_lxapp_uri(
@@ -421,30 +436,30 @@ impl LxApp {
     ) -> Result<PathBuf, lingxia_error::Error> {
         let decoded_path = lx_uri::decode_lx_path(uri.path());
         let raw_path = decoded_path.trim_start_matches('/');
-        let (plugin_name, rest) = raw_path
+        // Support both `/<plugin_id>/<rest>` (base `lx://lxplugin/<plugin_id>/`) and
+        // `/lxplugin/<plugin_id>/<rest>`.
+        let raw_path = raw_path.strip_prefix("lxplugin/").unwrap_or(raw_path);
+        let (plugin_id, rest) = raw_path
             .split_once('/')
             .ok_or_else(|| lingxia_error::Error::not_found(uri.to_string()))?;
 
         let normalized = rest.trim_matches('/');
-        if normalized.is_empty() {
-            return Err(lingxia_error::Error::not_found(uri.to_string()));
-        }
-        if lx_uri::has_invalid_segment(normalized) {
+        if normalized.is_empty() || lx_uri::has_invalid_segment(normalized) {
             return Err(lingxia_error::Error::not_found(uri.to_string()));
         }
 
-        let plugins = self.config().plugins.clone();
-        let last_err = match plugin::resolve_plugin_resource_path(
-            &self.runtime,
-            &plugins,
-            plugin_name,
-            normalized,
-        ) {
-            Ok(local_path) => return Ok(local_path),
-            Err(e) => e,
-        };
-
-        Err(last_err)
+        if !self.is_plugin_id_declared(plugin_id) {
+            return Err(lingxia_error::Error::new(
+                lingxia_error::code::CAPABILITY_MISSING,
+                plugin_id.to_string(),
+            ));
+        }
+        let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
+            lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
+        })?;
+        crate::plugin::canonical_plugin_resource_path(&locked.dir, normalized).ok_or_else(|| {
+            lingxia_error::Error::not_found(format!("lxplugin/{plugin_id}/{normalized}"))
+        })
     }
 
     /// Text resources carry `charset=utf-8`.

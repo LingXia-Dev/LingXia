@@ -182,6 +182,14 @@ fn detect_framework_from_manifest(project_root: &Path) -> Result<Option<ProjectF
         if gpu {
             return Ok(Some(ProjectFramework::Html));
         }
+        if manifest_name == "lxplugin.json"
+            && manifest
+                .get("pages")
+                .and_then(Value::as_array)
+                .is_some_and(|pages| pages.is_empty())
+        {
+            return Ok(Some(ProjectFramework::Html));
+        }
     }
 
     Ok(None)

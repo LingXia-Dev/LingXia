@@ -316,3 +316,50 @@ test("native input belongs to the app window and keeps its receiver", async () =
   assert.deepEqual(input, [{ text: "hello" }, { key: "ArrowDown" }, { key: "Tab", modifiers: ["shift"] }]);
   assert.ok(report.cases[0].steps.some((step) => step.name === "window.key.type"));
 });
+
+test("t.app.plugin.mock installs inline plugin mocks and removes them on .remove() or spec end", async () => {
+  const world = createWorld();
+  const mocks = new Map();
+  world.useLogic({
+    __LX_SET_PLUGIN_MOCK__(alias, handlers) {
+      if (handlers === null || handlers === undefined) {
+        mocks.delete(alias);
+      } else {
+        mocks.set(alias, handlers);
+      }
+    },
+  });
+  installFakeHost(world);
+  const seen = {};
+
+  lxTest("plugin mock lifecycle", { forensics: false }, async (t) => {
+    const authMock = await t.app.plugin.mock("auth", {
+      token: () => ({ accessToken: "tok_1" }),
+    });
+    seen.authRes = await mocks.get("auth").token();
+    await authMock.remove();
+    seen.authAfterRemove = mocks.has("auth");
+
+    await t.app.plugin.mock("pay", {
+      pay: async ({ orderId }) => ({ status: "paid", orderId }),
+      refund({ orderId }) {
+        return { refunded: orderId };
+      },
+    });
+    seen.payRes = await mocks.get("pay").pay({ orderId: "ord_42" });
+    seen.refundRes = await mocks.get("pay").refund({ orderId: "ord_42" });
+    seen.payDuringSpec = mocks.has("pay");
+  });
+
+  const report = await run();
+  assert.equal(report.failed, 0, JSON.stringify(report.cases));
+  assert.deepEqual(seen.authRes, { accessToken: "tok_1" });
+  assert.equal(seen.authAfterRemove, false, "handle.remove() clears the plugin mock immediately");
+  assert.deepEqual(seen.payRes, { status: "paid", orderId: "ord_42" });
+  assert.deepEqual(seen.refundRes, { refunded: "ord_42" });
+  assert.equal(seen.payDuringSpec, true);
+  assert.equal(mocks.has("pay"), false, "spec teardown reclaims active plugin mocks");
+  const steps = report.cases[0].steps.map((step) => step.name);
+  assert.ok(steps.includes("plugin.mock"));
+  assert.ok(steps.includes("plugin.unmock"));
+});

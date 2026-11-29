@@ -19,6 +19,9 @@ pub struct WindowsDeviceFrameToolbar {
     pub selector_label: String,
     /// Grouped drop-down entries offered by the selector.
     pub selector_items: Vec<WindowsDeviceFrameSelectorEntry>,
+    /// Optional foldable posture segments rendered right beside the selector
+    /// (matching macOS `SimulatorToolbar`). Empty for rigid devices.
+    pub posture_items: Vec<WindowsAppMenuItem>,
     /// Command id dispatched by the trailing action glyph, when present.
     pub action_command: Option<u32>,
     /// Command id dispatched by the rotate glyph (portrait/landscape toggle),
@@ -220,6 +223,15 @@ pub fn app_window_has_device_frame(appid: &str) -> Result<bool, String> {
     let host_window =
         crate::window_host::find_host_window_for_webview(&webtag).map_err(|err| err.to_string())?;
     Ok(native::window_has_frame(host_window.window))
+}
+
+/// Whether the current top-level window for `appid` currently presents a live
+/// device-frame capsule overlay.
+pub fn app_window_has_capsule(appid: &str) -> Result<bool, String> {
+    let webtag = current_page_webtag(appid)?;
+    let host_window =
+        crate::window_host::find_host_window_for_webview(&webtag).map_err(|err| err.to_string())?;
+    Ok(native::window_has_capsule(host_window.window))
 }
 
 /// Applies a simulated-device frame and shell tabbar position as one UI-thread

@@ -135,9 +135,18 @@ fn registry() -> MutexGuard<'static, Registry> {
     REGISTRY.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// The worker key: pages of one app session share a View isolate.
+/// The worker key: pages of one app session share a View isolate; plugin pages get their own
+/// isolate per `(appid, session, plugin_id)` so `lx:view/*` chunks and catalogues never collide.
 pub(crate) fn worker_key(appid: &str, session: u64) -> String {
     format!("{appid}:{session}")
+}
+
+fn worker_key_for_page(page: &PageInstance) -> String {
+    let base = worker_key(&page.appid(), page.app_session_id());
+    match page.plugin_id() {
+        Some(plugin_id) => format!("{base}:lxplugin:{plugin_id}"),
+        None => base,
+    }
 }
 
 /// Live pages per View worker key: an app session's theme pack lasts while any page holds it,
@@ -399,7 +408,7 @@ impl GpuPageViewFactory for Binding {
         Box::pin(async move {
             let source = page.gpu_module_source()?;
             let token = NEXT.fetch_add(1, Ordering::Relaxed);
-            let worker = worker_key(&page.appid(), page.app_session_id());
+            let worker = worker_key_for_page(&page);
             // Hosts read the pack when they are created, so the first frame already carries it.
             let lease = Lease::new(
                 token,
@@ -429,7 +438,19 @@ impl GpuPageViewFactory for Binding {
     }
 
     fn app_closed(&self, appid: &str, session: u64) {
-        close_worker(&worker_key(appid, session));
+        let base = worker_key(appid, session);
+        let prefix = format!("{base}:lxplugin:");
+        let plugin_workers: Vec<String> = PACK_HOLDERS
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .keys()
+            .filter(|k| k.starts_with(&prefix))
+            .cloned()
+            .collect();
+        close_worker(&base);
+        for key in plugin_workers {
+            close_worker(&key);
+        }
     }
 }
 

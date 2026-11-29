@@ -174,25 +174,25 @@ fn hinge_pixels(
     is_dark: bool,
 ) -> Vec<u32> {
     let shadow_alpha = if hinge.half_opened {
-        if is_dark { 0.32f32 } else { 0.20f32 }
+        if is_dark { 0.16f32 } else { 0.09f32 }
     } else if is_dark {
-        0.20f32
+        0.09f32
     } else {
-        0.11f32
+        0.045f32
     };
     let highlight_alpha = if hinge.half_opened {
-        if is_dark { 0.16f32 } else { 0.24f32 }
+        if is_dark { 0.08f32 } else { 0.11f32 }
     } else if is_dark {
-        0.10f32
+        0.045f32
     } else {
-        0.16f32
+        0.07f32
     };
     let line_alpha = if hinge.half_opened {
-        if is_dark { 0.28f32 } else { 0.20f32 }
+        if is_dark { 0.13f32 } else { 0.09f32 }
     } else if is_dark {
-        0.14f32
+        0.06f32
     } else {
-        0.10f32
+        0.04f32
     };
     let line_rgb: f32 = if is_dark { 255.0 } else { 0.0 };
 

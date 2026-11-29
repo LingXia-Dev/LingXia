@@ -19,6 +19,18 @@ import type {
 } from './generated/logic.js';
 
 export type { JsonData } from './generated/logic.js';
+export { definePlugin, isPluginCanceled } from './plugin.js';
+export type {
+  PluginAlias,
+  PluginAppApi,
+  PluginCanceledResult,
+  PluginFlowApi,
+  PluginLx,
+  PluginNavApi,
+  PluginNavTarget,
+  PluginOpenOptions,
+  ResolvedPlugin,
+} from './plugin.js';
 export { defineStore, derive } from './store.js';
 export { dateParts, fromDateParts, isTimeZone } from './time.js';
 export type { DateParts, TimeZoneOptions, WallTime, Weekday } from './time.js';

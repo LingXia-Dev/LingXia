@@ -68,8 +68,110 @@ impl LxApp {
     pub(crate) fn forget_catalogues(&self) {
         let mut cache = CATALOGUES.lock().unwrap_or_else(|error| error.into_inner());
         if let Some(cache) = cache.as_mut() {
-            cache.retain(|(appid, _, _), _| *appid != self.appid);
+            let prefix = format!("{}::plugin::", self.appid);
+            cache.retain(|(appid, _, _), _| *appid != self.appid && !appid.starts_with(&prefix));
         }
+    }
+
+    /// `key` in a declared plugin's `i18n/<tag>.json`, narrowed from the host display language.
+    pub fn plugin_message(
+        &self,
+        plugin_id: &str,
+        key: &str,
+        args: &serde_json::Value,
+    ) -> Result<String, lingxia_error::Error> {
+        let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
+            lingxia_error::Error::new(
+                lingxia_error::code::CAPABILITY_MISSING,
+                plugin_id.to_string(),
+            )
+        })?;
+        let source = locked.manifest.languages.first().cloned().ok_or_else(|| {
+            lingxia_error::Error::not_supported(format!(
+                "plugin '{plugin_id}' lxplugin.json declares no languages"
+            ))
+        })?;
+        let tag = super::localized_text::narrow(&display_language(), &locked.manifest.languages)
+            .map_or_else(display_language, str::to_string);
+        for candidate in [tag, source] {
+            if let Some(entry) = self
+                .plugin_catalogue(plugin_id, &locked.manifest.version, &candidate)?
+                .and_then(|catalogue| catalogue.entries.get(key).cloned())
+            {
+                return Ok(lingxia_i18n::format::format(
+                    &entry.message,
+                    &candidate,
+                    args,
+                ));
+            }
+        }
+        Err(lingxia_error::Error::not_found(format!(
+            "no message '{key}'"
+        )))
+    }
+
+    pub(crate) fn bind_plugin_text(
+        &self,
+        plugin_id: &str,
+        text: &mut super::localized_text::LocalizedText,
+    ) {
+        let super::localized_text::LocalizedText::Message(key) = text else {
+            return;
+        };
+        let Some(locked) = self.locked_plugin(plugin_id) else {
+            return;
+        };
+        let key = key.clone();
+        let languages = locked.manifest.languages.clone();
+        let version = locked.manifest.version.clone();
+        text.bind(&languages, |tag| {
+            let catalogue = self
+                .plugin_catalogue(plugin_id, &version, tag)
+                .ok()
+                .flatten()?;
+            let entry = catalogue.entries.get(&key)?;
+            Some(lingxia_i18n::format::format(
+                &entry.message,
+                tag,
+                &serde_json::Value::Null,
+            ))
+        });
+    }
+
+    fn plugin_catalogue(
+        &self,
+        plugin_id: &str,
+        version: &str,
+        tag: &str,
+    ) -> Result<Option<Arc<Catalogue>>, lingxia_error::Error> {
+        let cache_owner = format!("{}::plugin::{}", self.appid, plugin_id);
+        let key = (cache_owner, version.to_string(), tag.to_string());
+        let mut cache = CATALOGUES.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(found) = cache.get_or_insert_with(HashMap::new).get(&key) {
+            return Ok(Some(found.clone()));
+        }
+        let rel = crate::plugin::build_plugin_page_path(plugin_id, &format!("i18n/{tag}.json"));
+        let Ok(bytes) = self.read_bytes(&rel) else {
+            return Ok(None);
+        };
+        let text = String::from_utf8(bytes).map_err(|_| {
+            lingxia_error::Error::invalid_data(format!("{plugin_id} i18n/{tag}.json is not UTF-8"))
+        })?;
+        let catalogue = Catalogue::parse(&text, false).map_err(|problems| {
+            lingxia_error::Error::invalid_data(format!(
+                "{plugin_id} i18n/{tag}.json: {}",
+                problems
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            ))
+        })?;
+        let catalogue = Arc::new(catalogue);
+        cache
+            .get_or_insert_with(HashMap::new)
+            .insert(key, catalogue.clone());
+        Ok(Some(catalogue))
     }
 
     fn catalogue(&self, tag: &str) -> Result<Option<Arc<Catalogue>>, lingxia_error::Error> {

@@ -79,6 +79,31 @@ impl LxApp {
         self.config().page_path_by_name(name)
     }
 
+    pub fn find_plugin_page_path(&self, plugin_id: &str, path: &str) -> Option<String> {
+        let locked = self.locked_plugin(plugin_id)?;
+        let pages: Vec<String> = locked
+            .manifest
+            .pages
+            .iter()
+            .map(|p| p.path.clone())
+            .collect();
+        find_matching_page_path(&pages, path).map(|s| s.to_string())
+    }
+
+    pub fn find_plugin_page_path_by_name(&self, plugin_id: &str, name: &str) -> Option<String> {
+        let locked = self.locked_plugin(plugin_id)?;
+        locked.manifest.page_path_by_name(name)
+    }
+
+    pub fn page_or_plugin_name_by_path(&self, path: &str) -> Option<String> {
+        if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(path) {
+            return self
+                .locked_plugin(&plugin_id)
+                .and_then(|locked| locked.manifest.page_name_by_path(&rel_path));
+        }
+        self.config().page_name_by_path(path)
+    }
+
     /// Validate that a page URL resolves to a configured page before navigation.
     pub fn ensure_page_exists(&self, url: &str) -> Result<(), lingxia_error::Error> {
         let resolved = crate::route::resolve_route(self, url)?;
@@ -97,13 +122,16 @@ impl LxApp {
                     Err(lingxia_error::Error::not_found(path.clone()))
                 }
             }
-            crate::route::RouteTarget::Plugin { name, path } => {
-                if self.is_plugin_page_configured(name, path, &resolved.original) {
+            crate::route::RouteTarget::Plugin { plugin_id, path } => {
+                if self.is_plugin_id_declared(plugin_id)
+                    && !path.trim_start_matches('/').is_empty()
+                    && self.find_plugin_page_path(plugin_id, path).is_some()
+                {
                     Ok(())
                 } else {
                     Err(lingxia_error::Error::not_found(format!(
-                        "plugin/{}/{}",
-                        name, path
+                        "lxplugin/{}/{}",
+                        plugin_id, path
                     )))
                 }
             }
@@ -113,36 +141,6 @@ impl LxApp {
     fn is_configured_page(&self, path: &str) -> bool {
         let pages = self.config().page_paths();
         !path.trim_start_matches('/').is_empty() && find_matching_page_path(&pages, path).is_some()
-    }
-
-    fn is_plugin_page_configured(
-        &self,
-        plugin_name: &str,
-        resolved_page_path: &str,
-        original_url: &str,
-    ) -> bool {
-        let Some(plugin_cfg) = self.config().plugins.get(plugin_name).cloned() else {
-            return false;
-        };
-
-        let requested_path = extract_plugin_page_path(original_url)
-            .unwrap_or_else(|| resolved_page_path.to_string());
-
-        if !plugin_cfg.pages.is_empty() {
-            return plugin_page_map_contains(
-                &plugin_cfg.pages,
-                &requested_path,
-                resolved_page_path,
-            );
-        }
-
-        if let Some(pages) =
-            crate::plugin::load_plugin_manifest_pages(&self.runtime, plugin_name, &plugin_cfg)
-        {
-            return plugin_page_map_contains(&pages, &requested_path, resolved_page_path);
-        }
-
-        true
     }
 
     fn build_page_target_url(
@@ -459,6 +457,23 @@ impl LxApp {
             && self
                 .get_page_by_instance_id_str(id)
                 .is_none_or(|page| !page.owes_on_unload());
+        if let Some(pos) = position
+            && self
+                .active_plugin_flow
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_ref()
+                .is_some_and(|flow| {
+                    matches!(
+                        flow.carrier,
+                        super::PluginFlowCarrier::Stack { base_stack_len } if pos == base_stack_len
+                    )
+                })
+        {
+            return Err(lingxia_error::Error::not_supported(
+                "the plugin flow entry page cannot close itself with page.close(); call lx.plugin.close(result) instead",
+            ));
+        }
         match leave_outcome(position, depth, pinned, closed) {
             Leave::Back => self.current_page()?.navigate_back(1),
             Leave::AlreadyClosed => Ok(()),
@@ -876,8 +891,11 @@ impl LxApp {
     /// Clear the page navigation stack
     /// This removes all pages from the navigation history
     pub(crate) fn clear_page_stack(&self) -> Result<(), lingxia_error::Error> {
-        let state = self.state.lock().unwrap();
-        state.page_stack.lock().unwrap().clear();
+        {
+            let state = self.state.lock().unwrap();
+            state.page_stack.lock().unwrap().clear();
+        }
+        self.check_plugin_flow_after_stack_shrink(0);
         Ok(())
     }
 
@@ -907,9 +925,16 @@ impl LxApp {
     /// Remove the most recent entry from the navigation stack and return its
     /// instance, when it is still alive.
     pub(crate) fn pop_from_page_stack(&self) -> Option<PageInstance> {
-        let state = self.state.lock().unwrap();
-        let id = state.page_stack.lock().unwrap().pop_back()?;
-        state.pages_by_id.lock().unwrap().get(&id).cloned()
+        let (page, new_len) = {
+            let state = self.state.lock().unwrap();
+            let mut stack = state.page_stack.lock().unwrap();
+            let id = stack.pop_back()?;
+            let new_len = stack.len();
+            let page = state.pages_by_id.lock().unwrap().get(&id).cloned();
+            (page, new_len)
+        };
+        self.check_plugin_flow_after_stack_shrink(new_len);
+        page
     }
 
     /// Remove specific page instances and terminate their PageSvc.
@@ -959,6 +984,7 @@ impl LxApp {
         for page in removed {
             page.detach_webview();
         }
+        self.check_plugin_flow_after_stack_shrink(self.get_page_stack_size());
     }
 
     /// Get the current page stack size
@@ -1300,15 +1326,105 @@ impl LxApp {
         Ok(true)
     }
 
+    /// Reuse within the active plugin flow's contiguous stack segment `[base_stack_len..]`.
+    pub fn reuse_plugin_page(
+        &self,
+        plugin_id: &str,
+        url: &str,
+    ) -> Result<bool, lingxia_error::Error> {
+        let base = self.plugin_flow_base_index(plugin_id)?;
+        let resolved = self.resolve_entry_route(url);
+        let path = resolved.internal_path().to_string();
+        let pages = self.get_page_stack_pages();
+        if pages.len() <= base {
+            return Ok(false);
+        }
+        let flow_pages = &pages[base..];
+        let paths: Vec<String> = flow_pages.iter().map(|page| page.path()).collect();
+        let params = crate::startup::parse_query_string(&resolved.query.unwrap_or_default())
+            .ok()
+            .filter(|params| params.as_object().is_some_and(|p| !p.is_empty()));
+        let Some(plan) = reuse_plan(&paths, &path, params.is_some()) else {
+            return Ok(false);
+        };
+        let target = &flow_pages[flow_pages.len() - 1 - plan.depth()];
+        target.hand_off(params);
+        match plan {
+            ReusePlan::Stay => {}
+            ReusePlan::ShowAgain => {
+                target.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnShow);
+                self.publish_current_page();
+            }
+            ReusePlan::Back(depth) => self.current_page()?.navigate_back(depth as u32)?,
+        }
+        Ok(true)
+    }
+
     /// Report the stack top to `lx.nav.current` when it changed. Called once at the end of each
     /// navigation, so a back over several pages reports only where it lands.
     pub(crate) fn publish_current_page(&self) {
         let Ok(top) = self.current_page() else {
             return;
         };
+        let top_path = top.path();
+        if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(&top_path) {
+            let instance = top.instance_id_string();
+            let value = serde_json::json!({
+                "page": self.page_or_plugin_name_by_path(&top_path),
+                "params": top.automation_state().query,
+            });
+            let revision = {
+                let mut map = self
+                    .plugin_nav_currents
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner());
+                let current = map.entry(plugin_id.clone()).or_default();
+                if !current.update(instance, value.clone()) {
+                    return;
+                }
+                current.revision
+            };
+            let event_name = format!("{}::{plugin_id}", crate::NAV_CURRENT_CHANGE_EVENT);
+            crate::publish_app_event(
+                &self.appid,
+                &event_name,
+                Some(serde_json::json!({ "revision": revision, "current": value }).to_string()),
+            );
+            return;
+        }
+
+        // Clear any plugin `lx.nav.current` values when back on a host page.
+        let cleared_plugins: Vec<(String, u64)> = {
+            let mut map = self
+                .plugin_nav_currents
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let mut out = Vec::new();
+            for (plugin_id, state) in map.iter_mut() {
+                if state.value.as_ref().is_some_and(|v| !v.is_null()) {
+                    state.instance = None;
+                    state.value = Some(serde_json::Value::Null);
+                    state.revision += 1;
+                    out.push((plugin_id.clone(), state.revision));
+                }
+            }
+            out
+        };
+        for (plugin_id, revision) in cleared_plugins {
+            let event_name = format!("{}::{plugin_id}", crate::NAV_CURRENT_CHANGE_EVENT);
+            crate::publish_app_event(
+                &self.appid,
+                &event_name,
+                Some(
+                    serde_json::json!({ "revision": revision, "current": serde_json::Value::Null })
+                        .to_string(),
+                ),
+            );
+        }
+
         let instance = top.instance_id_string();
         let value = serde_json::json!({
-            "page": self.config().page_name_by_path(&top.path()),
+            "page": self.config().page_name_by_path(&top_path),
             "params": top.automation_state().query,
         });
         let revision = {
@@ -1332,6 +1448,20 @@ impl LxApp {
             current.revision,
             current.value.clone().unwrap_or(serde_json::Value::Null),
         )
+    }
+
+    pub fn plugin_nav_current(&self, plugin_id: &str) -> (u64, serde_json::Value) {
+        let map = self
+            .plugin_nav_currents
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        match map.get(plugin_id) {
+            Some(current) => (
+                current.revision,
+                current.value.clone().unwrap_or(serde_json::Value::Null),
+            ),
+            None => (0, serde_json::Value::Null),
+        }
     }
 }
 
@@ -1449,27 +1579,6 @@ fn find_matching_page_path<'a>(pages: &'a [String], path: &str) -> Option<&'a st
         .map(|s| s.as_str());
     let candidate = candidates.next()?;
     candidates.next().is_none().then_some(candidate)
-}
-
-fn extract_plugin_page_path(url: &str) -> Option<String> {
-    let (path, _) = crate::startup::split_path_query(url);
-    crate::plugin::parse_plugin_url(&path)
-        .or_else(|| crate::plugin::parse_plugin_page_path(&path))
-        .map(|(_, page_path)| page_path)
-}
-
-fn plugin_page_map_contains(
-    pages: &std::collections::BTreeMap<String, String>,
-    requested_path: &str,
-    resolved_path: &str,
-) -> bool {
-    let requested = normalize_page_path(requested_path);
-    let resolved = normalize_page_path(resolved_path);
-    pages.iter().any(|(key, value)| {
-        let key = normalize_page_path(key);
-        let value = normalize_page_path(value);
-        key == requested || value == requested || key == resolved || value == resolved
-    })
 }
 
 /// Why a page at `position` on a stack `depth` deep cannot close itself. A tab

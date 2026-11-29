@@ -3458,6 +3458,9 @@ impl LxApp {
             controller.close(id, reason),
             lingxia_surface::CloseOutcome::Closed { .. }
         );
+        if removed || closed {
+            self.check_plugin_flow_after_surface_closed(id);
+        }
         removed || closed
     }
 
@@ -3994,7 +3997,8 @@ fn remove_surface_record_from_owner(id: &str, reason: &str) -> bool {
     let Some(appid) = surface_owner_appid(id) else {
         return false;
     };
-    let removed = crate::lxapp::try_get(&appid).and_then(|owner| {
+    let owner = crate::lxapp::try_get(&appid);
+    let removed = owner.as_ref().and_then(|owner| {
         owner
             .state
             .lock()
@@ -4003,6 +4007,9 @@ fn remove_surface_record_from_owner(id: &str, reason: &str) -> bool {
     });
     if let Some(record) = &removed {
         dispose_surface_content(record, reason);
+    }
+    if let Some(owner) = owner {
+        owner.check_plugin_flow_after_surface_closed(id);
     }
     removed.is_some()
 }

@@ -38,12 +38,14 @@ export async function resolveChunkPolicy(root, options = {}) {
   let minRuntime = options.minRuntime;
   let hasManifest = false;
   if (minRuntime === undefined) {
-    const manifestPath = join(root, 'lxapp.json');
-    if (existsSync(manifestPath)) {
+    const manifestPath = ['lxapp.json', 'lxplugin.json']
+      .map(name => join(root, name))
+      .find(candidate => existsSync(candidate));
+    if (manifestPath) {
       hasManifest = true;
       try {
         const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-        minRuntime = manifest?.minRuntime;
+        minRuntime = manifest?.minRuntime ?? (manifestPath.endsWith('lxplugin.json') ? CHUNKS_MIN_RUNTIME : undefined);
       } catch {
         minRuntime = undefined;
       }

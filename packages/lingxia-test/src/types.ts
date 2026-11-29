@@ -1113,6 +1113,8 @@ export interface TestApp {
   readonly nav: TestNav;
   /** Test-scoped test routing of Logic `fetch`. */
   readonly network: TestNetwork;
+  /** Test-scoped mocking of `requirePlugin(alias)` in the app's Logic runtime. */
+  readonly plugin: TestPlugin;
   /** Test-scoped test clock for the app's Logic. */
   readonly clock: TestClock;
   /** Toasts, modals and action sheets the app's Logic opens during the test. */
@@ -1129,6 +1131,25 @@ export interface TestApp {
   metrics(options?: { page?: string; windowMs?: number }): Promise<TestMetrics>;
   /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */
   hud(on: boolean, options?: { page?: string }): Promise<void>;
+}
+
+/** Handle returned by `t.app.plugin.mock(alias, handlers)`. */
+export interface TestPluginMock {
+  /** Removes this plugin mock so `requirePlugin(alias)` falls back to the real plugin. */
+  remove(): Promise<void>;
+}
+
+/** `t.app.plugin`: test-scoped mocking of `requirePlugin(alias)` in Logic. */
+export interface TestPlugin {
+  /**
+   * Intercepts `requirePlugin(alias)` in the app's Logic runtime for the remainder of the test
+   * (or until `remove()`), returning `handlers` without downloading or loading the real plugin.
+   */
+  mock(
+    alias: string,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    handlers: Record<string, (...args: any[]) => unknown>,
+  ): Promise<TestPluginMock>;
 }
 
 /** `t.app.metrics()`: frame times in ms, dropped refreshes and jank, latencies and reveal counters. */

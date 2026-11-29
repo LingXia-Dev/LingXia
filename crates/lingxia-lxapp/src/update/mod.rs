@@ -5,8 +5,8 @@ use crate::archive;
 use crate::lxapp::config::LxAppConfig;
 use crate::lxapp::metadata::LxAppRecord;
 use crate::lxapp::{
-    self as lxapp_runtime, Channel, LINGXIA_DIR, LXAPPS_DIR, STORAGE_DIR, USER_CACHE_DIR,
-    USER_DATA_DIR, lxapp_fingermark, metadata, version::Version,
+    self as lxapp_runtime, Channel, LINGXIA_DIR, LXAPPS_DIR, PLUGINS_DIR, STORAGE_DIR,
+    USER_CACHE_DIR, USER_DATA_DIR, lxapp_fingermark, metadata, version::Version,
 };
 use crate::provider::provider_error;
 use crate::publish_app_event;
@@ -451,6 +451,31 @@ impl UpdateManager {
             if cache_dir.exists() {
                 let _ = fs::remove_dir_all(&cache_dir);
             }
+
+            let plugins_dir = self
+                .lxapp
+                .runtime
+                .app_data_dir()
+                .join(LINGXIA_DIR)
+                .join(PLUGINS_DIR)
+                .join(&dir_name);
+            if plugins_dir.exists() {
+                let _ = fs::remove_dir_all(&plugins_dir);
+            }
+            let _ = metadata::plugins_remove_all_for_fingermark(&dir_name);
+        } else {
+            let fingermark = lxapp_fingermark(lxappid, release_type);
+            let plugins_dir = self
+                .lxapp
+                .runtime
+                .app_data_dir()
+                .join(LINGXIA_DIR)
+                .join(PLUGINS_DIR)
+                .join(&fingermark);
+            if plugins_dir.exists() {
+                let _ = fs::remove_dir_all(&plugins_dir);
+            }
+            let _ = metadata::plugins_remove_all_for_fingermark(&fingermark);
         }
 
         if let Some(rec) = metadata::get(lxappid, release_type)? {
@@ -506,6 +531,38 @@ impl UpdateManager {
         lingxia_service::package_download::download_package(url, &dest, checksum_sha256, None)
             .await
             .map_err(|e| lingxia_error::Error::io(e.to_string()))?;
+
+        // Before committing this lxapp update as ready, ensure any plugins declared by the
+        // new lxapp manifest whose version ranges are not satisfied by installed/pending plugins
+        // are downloaded and staged too (lxplugin.md §一).
+        let stage_plugins = async {
+            let manifest_bytes = archive::read_entry_from_tar_zst(&dest, "lxapp.json")?;
+            let manifest_val: serde_json::Value =
+                serde_json::from_slice(&manifest_bytes).map_err(|e| {
+                    lingxia_error::Error::invalid_arg(format!(
+                        "downloaded {} lxapp.json: {}",
+                        lxappid, e
+                    ))
+                })?;
+            let config = LxAppConfig::from_value(manifest_val).map_err(|e| {
+                lingxia_error::Error::invalid_arg(format!(
+                    "downloaded {} lxapp.json: {}",
+                    lxappid, e
+                ))
+            })?;
+            crate::plugin::ensure_plugins_staged_for_lxapp_update(
+                &self.lxapp.runtime,
+                lxappid,
+                release_type,
+                &config.plugins,
+            )
+            .await
+        }
+        .await;
+        if let Err(err) = stage_plugins {
+            let _ = fs::remove_file(&dest);
+            return Err(err);
+        }
 
         if let Err(e) = metadata::downloaded_upsert(
             lxappid,

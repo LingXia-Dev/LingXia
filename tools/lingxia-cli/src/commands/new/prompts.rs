@@ -46,7 +46,11 @@ pub(super) fn gather_project_type(project_type: Option<String>) -> Result<Projec
     Ok(match project_type.and_then(|t| ProjectType::from_str(&t)) {
         Some(t) => t,
         None => {
-            let types = vec!["Native Host App", "LingXia Lightweight App (LxApp)"];
+            let types = vec![
+                "Native Host App",
+                "LingXia Lightweight App (LxApp)",
+                "LingXia Plugin (LxPlugin)",
+            ];
             let selection = Select::with_theme(&ColorfulTheme::default())
                 .with_prompt("Project type")
                 .items(&types)
@@ -56,6 +60,7 @@ pub(super) fn gather_project_type(project_type: Option<String>) -> Result<Projec
             match selection {
                 0 => ProjectType::NativeApp,
                 1 => ProjectType::LxApp,
+                2 => ProjectType::LxPlugin,
                 _ => unreachable!(),
             }
         }

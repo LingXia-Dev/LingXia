@@ -34,11 +34,18 @@ impl LxApp {
         };
 
         let mut injected_data = self.inject_content_security_policy(&data);
-        injected_data = self.inject_bridge_config(&injected_data, bridge_nonce);
+        let content_lang = self.page_content_language(path, &super::display_language());
+        injected_data =
+            self.inject_bridge_config_for_language(&injected_data, bridge_nonce, &content_lang);
         injected_data = self.inject_role_style(&injected_data);
 
-        // Inject global app.css if it exists (optional)
-        if let Ok(app_css_data) = self.read_bytes("lxapp.css") {
+        // Inject global css if it exists (from plugin root for plugin pages, else host root)
+        let css_path = if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(path) {
+            crate::plugin::build_plugin_page_path(&plugin_id, "lxapp.css")
+        } else {
+            "lxapp.css".to_string()
+        };
+        if let Ok(app_css_data) = self.read_bytes(&css_path) {
             info!("Injecting global app.css").with_appid(self.appid.clone());
             injected_data = self
                 .inject_css(&injected_data, &app_css_data, path)
@@ -156,12 +163,21 @@ impl LxApp {
         build_content_security_policy()
     }
 
-    fn inject_bridge_config(&self, html_data: &[u8], bridge_nonce: Option<&str>) -> Vec<u8> {
+    fn inject_bridge_config_for_language(
+        &self,
+        html_data: &[u8],
+        bridge_nonce: Option<&str>,
+        content_language: &str,
+    ) -> Vec<u8> {
         // Seed the page's adaptive context, so `useLxHost()` has a
         // value from the first frame; the host pushes changes after that.
         let seed = super::surface::view_surface_context_seed(&self.appid);
-        let content = self.content_language(&super::display_language());
-        inject_bridge_config_into(html_data, bridge_nonce, seed.as_deref(), Some(&content))
+        inject_bridge_config_into(
+            html_data,
+            bridge_nonce,
+            seed.as_deref(),
+            Some(content_language),
+        )
     }
 
     /// The theme's `--lx-<role>` variables. At the end of `<head>`: the charset meta must stay

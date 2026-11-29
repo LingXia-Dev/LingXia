@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { LxError } from "@lingxia/types/error";
-import { lx as importedLx, setLx } from "./node.js";
+import { lx as importedLx, setLx, setPluginMock, clearPluginMocks } from "./node.js";
 
-export { setLx } from "./node.js";
+export { setLx, setPluginMock, clearPluginMocks } from "./node.js";
 export { createLxMock } from "@lingxia/types/testing";
 
 // The page runtime the Logic worker runs, copied in by `npm run build`.
@@ -163,7 +163,7 @@ function manualClock() {
 }
 
 export async function mount(definition, options = {}) {
-  const { params = {}, lx = importedLx, name = "page", leakedTimers = "fail", unhandled = "fail" } = options;
+  const { params = {}, lx = importedLx, plugins, name = "page", leakedTimers = "fail", unhandled = "fail" } = options;
   if (unhandled !== "fail" && unhandled !== "allow") throw new TypeError("mount: unhandled is 'fail' or 'allow'");
   const failures = [];
   // Page.js runs in this realm, so page data keeps the test's `Object.prototype`,
@@ -209,6 +209,13 @@ export async function mount(definition, options = {}) {
   scope.__lxCaptureTimers();
 
   claimLx(lx);
+  const installedPlugins = [];
+  if (plugins && typeof plugins === "object") {
+    for (const [alias, handlers] of Object.entries(plugins)) {
+      setPluginMock(alias, handlers);
+      installedPlugins.push(alias);
+    }
+  }
   const token = { timers: new Map() };
   live.add(token);
   trackTimers();
@@ -226,6 +233,9 @@ export async function mount(definition, options = {}) {
         realTimers.clearInterval(id);
       }
     } finally {
+      for (const alias of installedPlugins) {
+        setPluginMock(alias, null);
+      }
       token.timers.clear();
       releaseLx(token);
       untrackTimers();

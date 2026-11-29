@@ -37,6 +37,11 @@ impl Project {
         let lxplugin_path = project_root.join("lxplugin.json");
 
         if lxapp_path.exists() {
+            if project_root.join("lxplugin").exists() {
+                return Err(anyhow!(
+                    "top-level 'lxplugin' directory is reserved for plugin routes"
+                ));
+            }
             let manifest = read_json(&lxapp_path)?;
             validate_lxapp_manifest(&manifest)?;
             crate::lxapp::renderer::lxapp_renderer(project_root)?;
@@ -63,6 +68,8 @@ impl Project {
 
         if lxplugin_path.exists() {
             let manifest = read_json(&lxplugin_path)?;
+            validate_lxplugin_manifest(&manifest)?;
+            crate::lxapp::renderer::lxapp_renderer(project_root)?;
             let framework = detect_project_framework(project_root)?;
             let pages_obj = manifest
                 .get("pages")
@@ -99,6 +106,8 @@ impl Project {
                     .ok_or_else(|| anyhow!("Page file not found for {page}"))?;
                 pages.push(resolved);
             }
+            validate_page_configs(project_root, &pages)?;
+            let logic_entry = resolve_logic_entry(&manifest)?;
             let plugin_id =
                 non_empty_str(manifest.get("lxPluginId"), "lxPluginId in lxplugin.json")?;
             let version = non_empty_str(manifest.get("version"), "version in lxplugin.json")?;
@@ -110,7 +119,7 @@ impl Project {
                 output_dir: project_root.join("dist-plugin"),
                 pages,
                 page_names: ordered_names,
-                logic_entry: Some("logic.js".to_string()),
+                logic_entry,
                 plugin_id: Some(plugin_id),
                 package_name,
                 version,
@@ -141,7 +150,138 @@ fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
         ));
     }
     validate_lxapp_pages(manifest.get("pages"))?;
+    validate_lxapp_plugins(manifest.get("plugins"))?;
     validate_page_chrome_manifest(manifest)?;
+    Ok(())
+}
+
+fn validate_plugin_id(id: &str, field: &str) -> Result<()> {
+    let trimmed = id.trim();
+    if trimmed.is_empty()
+        || trimmed == "."
+        || trimmed == ".."
+        || trimmed.contains('/')
+        || trimmed.contains('\\')
+        || trimmed.contains('\0')
+    {
+        return Err(anyhow!("{field}: invalid plugin id {id:?}"));
+    }
+    Ok(())
+}
+
+fn validate_lxapp_plugins(plugins: Option<&Value>) -> Result<()> {
+    let Some(plugins) = plugins else {
+        return Ok(());
+    };
+    let map = plugins.as_object().ok_or_else(|| {
+        anyhow!("lxapp.json plugins must be an object mapping alias to {{ lxPluginId, version }}")
+    })?;
+    for (alias, decl) in map {
+        if !is_valid_page_name(alias) {
+            return Err(anyhow!(
+                "lxapp.json plugins alias must use letters, numbers, '_' or '-': {alias:?}"
+            ));
+        }
+        let obj = decl.as_object().ok_or_else(|| {
+            anyhow!("lxapp.json plugins.{alias} must be an object {{ lxPluginId, version }}")
+        })?;
+        for removed in ["main", "pages"] {
+            if obj.contains_key(removed) {
+                return Err(anyhow!(
+                    "lxapp.json plugins.{alias}.{removed}: removed; declare {{ \"lxPluginId\", \"version\" }}"
+                ));
+            }
+        }
+        reject_unknown_fields(obj, &["lxPluginId", "version"], &format!("plugins.{alias}"))?;
+        let plugin_id = non_empty_str(
+            obj.get("lxPluginId"),
+            &format!("lxPluginId in lxapp.json plugins.{alias}"),
+        )?;
+        validate_plugin_id(
+            &plugin_id,
+            &format!("lxapp.json plugins.{alias}.lxPluginId"),
+        )?;
+        let version = non_empty_str(
+            obj.get("version"),
+            &format!("version in lxapp.json plugins.{alias}"),
+        )?;
+        lingxia_update::PluginVersionReq::parse(&version)
+            .map_err(|err| anyhow!("lxapp.json plugins.{alias}.version: {err}"))?;
+    }
+    Ok(())
+}
+
+fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
+    let object = manifest
+        .as_object()
+        .ok_or_else(|| anyhow!("lxplugin.json must be a JSON object"))?;
+    for (forbidden, hint) in [
+        ("appId", "use lxPluginId instead"),
+        ("appService", "use logic instead"),
+        ("renderer", "remove it; the renderer follows from the pages"),
+        ("tabBar", "plugins do not own a tab bar"),
+        ("plugins", "plugins cannot declare nested plugins"),
+    ] {
+        if object.contains_key(forbidden) {
+            return Err(anyhow!("lxplugin.json {forbidden}: {hint}"));
+        }
+    }
+    reject_unknown_fields(
+        object,
+        &[
+            "lxPluginId",
+            "version",
+            "minRuntime",
+            "pages",
+            "logic",
+            "framework",
+            "languages",
+            "appearance",
+            "maxTextScale",
+            "name",
+            "description",
+        ],
+        "lxplugin.json",
+    )?;
+    let plugin_id = non_empty_str(manifest.get("lxPluginId"), "lxPluginId in lxplugin.json")?;
+    validate_plugin_id(&plugin_id, "lxplugin.json lxPluginId")?;
+    let version = non_empty_str(manifest.get("version"), "version in lxplugin.json")?;
+    Version::parse(&version).map_err(|_| {
+        anyhow!("version in lxplugin.json must be a semantic version (major.minor.patch)")
+    })?;
+    if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(manifest)? {
+        crate::versions::ensure_build_target(&min_runtime)?;
+    }
+    if let Some(appearance) = manifest.get("appearance")
+        && !matches!(appearance.as_str(), Some("auto" | "light" | "dark"))
+    {
+        return Err(anyhow!(
+            "lxplugin.json appearance: expected auto, light, or dark"
+        ));
+    }
+    if manifest
+        .get("maxTextScale")
+        .is_some_and(|max| !max.as_f64().is_some_and(|max| (1.0..=3.0).contains(&max)))
+    {
+        return Err(anyhow!(
+            "lxplugin.json maxTextScale: must be between 1.0 and 3.0"
+        ));
+    }
+    if let Some(languages) = manifest.get("languages") {
+        let Some(items) = languages.as_array() else {
+            return Err(anyhow!(
+                "lxplugin.json languages: expected an array of tags"
+            ));
+        };
+        if items
+            .iter()
+            .any(|tag| tag.as_str().is_none_or(|s| s.trim().is_empty()))
+        {
+            return Err(anyhow!(
+                "lxplugin.json languages: entries must be non-empty BCP-47 tags"
+            ));
+        }
+    }
     Ok(())
 }
 
@@ -464,6 +604,12 @@ fn validate_page_path(path: &str, field: &str) -> Result<()> {
     {
         return Err(anyhow!(
             "{field} must stay inside the lxapp package: {path:?}"
+        ));
+    }
+    let normalized = path.trim_start_matches('/');
+    if normalized == "lxplugin" || normalized.starts_with("lxplugin/") {
+        return Err(anyhow!(
+            "{field} cannot use the reserved 'lxplugin/' prefix: {path:?}"
         ));
     }
     Ok(())
@@ -1247,5 +1393,52 @@ mod tests {
 
         let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
         assert!(error.contains("pages[].name, not path"), "{error}");
+    }
+
+    #[test]
+    fn validates_plugins_field_reserved_lxplugin_prefix_and_headless_lxplugin_manifest() {
+        let valid_host = serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{"name": "home", "path": "pages/home/index"}],
+            "plugins": {
+                "pay": {"lxPluginId": "com.example.pay", "version": "^1.2.0"},
+                "auth": {"lxPluginId": "com.example.auth", "version": "2.0.0"}
+            }
+        });
+        validate_lxapp_manifest(&valid_host).unwrap();
+
+        let bad_tilde = serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{"name": "home", "path": "pages/home/index"}],
+            "plugins": {
+                "pay": {"lxPluginId": "com.example.pay", "version": "~1.2.0"}
+            }
+        });
+        assert!(validate_lxapp_manifest(&bad_tilde).is_err());
+
+        let reserved_page = serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{"name": "home", "path": "lxplugin/com.example.pay/index"}]
+        });
+        assert!(
+            validate_lxapp_manifest(&reserved_page)
+                .unwrap_err()
+                .to_string()
+                .contains("lxplugin/")
+        );
+
+        let temp = tempdir().unwrap();
+        write_file(
+            temp.path(),
+            "lxplugin.json",
+            r#"{"lxPluginId":"com.example.headless","version":"1.0.0","pages":[]}"#,
+        );
+        let headless = Project::discover(temp.path()).unwrap();
+        assert_eq!(headless.kind, ProjectKind::LxPlugin);
+        assert!(headless.pages.is_empty());
+        assert_eq!(headless.plugin_id.as_deref(), Some("com.example.headless"));
     }
 }

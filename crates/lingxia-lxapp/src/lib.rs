@@ -79,7 +79,7 @@ pub use lingxia_surface;
 pub use lingxia_surface::{FloatDismiss, SurfaceInteraction};
 pub use lingxia_update::default_channel;
 pub use lingxia_update::{
-    Channel, RuntimeCompatibilityError, SemanticVersion, Version, VersionError,
+    Channel, PluginVersionReq, RuntimeCompatibilityError, SemanticVersion, Version, VersionError,
 };
 pub use lingxia_webview::url_callback;
 pub use lxapp::app_display;
@@ -108,11 +108,12 @@ pub use lxapp::{
     LxApp, LxAppMoreAction, LxAppMoreActions, LxAppOpenRegion, LxAppRuntimeInfo,
     LxAppRuntimePageInfo, LxAppRuntimeSurfaceInfo, LxAppSecurityPrivilege, ManagedNativeSurface,
     PageDefinition, PageInstanceEvent, PageInstanceRuntimeInfo, PageOwner, PageQueryInput,
-    PageSurface, PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView, PresentationKind,
-    ResolvedPage, SceneId, ShellPresence, ShellPresentation, ShellSurfaceIdentity, SurfaceKind,
-    SurfacePosition, SurfaceRole, UrlCallbackSurface, UrlCallbackWaitError,
-    add_display_language_effective_listener, await_page_webview, await_page_webview_then,
-    begin_display_language_test_run, block_lxapp_admission, bundled_lxapp_asset_available,
+    PageSurface, PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView,
+    PluginFlowResolution, PresentationKind, ResolvedPage, SceneId, ShellPresence,
+    ShellPresentation, ShellSurfaceIdentity, SurfaceKind, SurfacePosition, SurfaceRole,
+    UrlCallbackSurface, UrlCallbackWaitError, add_display_language_effective_listener,
+    await_page_webview, await_page_webview_then, begin_display_language_test_run,
+    block_lxapp_admission, bundled_lxapp_asset_available,
     clear_active_display_language_session_override, clear_display_language_session_override,
     close_lxapp,
     config::LxAppInfo,
@@ -168,7 +169,10 @@ pub use page::{
     LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
-pub use plugin::{build_plugin_page_path, parse_plugin_page_path, parse_plugin_url};
+pub use plugin::{
+    build_plugin_page_path, clear_dev_plugin_sources_for_app, parse_plugin_page_path,
+    parse_plugin_url, register_dev_plugin_source,
+};
 pub use provider::{
     BoxFuture, FingerprintProvider, LxAppChannel, LxAppNetworkPermission, LxAppPermissions,
     LxAppRegistryInfo, LxAppRegistryProvider, LxAppRegistryRequest, LxAppStatus, LxAppUpdateQuery,

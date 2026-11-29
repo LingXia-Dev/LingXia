@@ -196,9 +196,9 @@ final class RunnerHingeOverlayView: NSView {
 
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         let isHalfOpened = hinge.posture == .halfOpened
-        let shadowAlpha: CGFloat = isHalfOpened ? (isDark ? 0.32 : 0.20) : (isDark ? 0.20 : 0.11)
-        let highlightAlpha: CGFloat = isHalfOpened ? (isDark ? 0.16 : 0.24) : (isDark ? 0.10 : 0.16)
-        let lineAlpha: CGFloat = isHalfOpened ? (isDark ? 0.28 : 0.20) : (isDark ? 0.14 : 0.10)
+        let shadowAlpha: CGFloat = isHalfOpened ? (isDark ? 0.16 : 0.09) : (isDark ? 0.09 : 0.045)
+        let highlightAlpha: CGFloat = isHalfOpened ? (isDark ? 0.08 : 0.11) : (isDark ? 0.045 : 0.07)
+        let lineAlpha: CGFloat = isHalfOpened ? (isDark ? 0.13 : 0.09) : (isDark ? 0.06 : 0.04)
 
         let shadowColor = NSColor.black.withAlphaComponent(shadowAlpha)
         let highlightColor = NSColor.white.withAlphaComponent(highlightAlpha)

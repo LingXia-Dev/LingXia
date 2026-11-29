@@ -276,6 +276,9 @@ fn chrome_extent(spec: &WindowsDeviceFrame, chrome_scale: f64) -> (i32, i32) {
     (margin, toolbar_block)
 }
 
+/// Maximum number of foldable posture segments shown beside the device selector.
+const MAX_POSTURE_SEGMENTS: usize = 6;
+
 /// Pixel geometry of one presented frame, all in shell-window coordinates.
 #[derive(Debug, Clone, Copy, Default)]
 struct FrameLayout {
@@ -294,6 +297,7 @@ struct FrameLayout {
     close_rect: RECT,
     minimize_rect: RECT,
     selector_rect: RECT,
+    posture_rects: [Option<(u32, RECT)>; MAX_POSTURE_SEGMENTS],
     action_rect: RECT,
     rotate_rect: RECT,
     appearance_rect: RECT,
@@ -505,6 +509,15 @@ fn sync_capsule_overlay(content: HWND, spec: &WindowsDeviceFrame, existing: isiz
 #[cfg_attr(not(feature = "browser-runtime"), allow(dead_code))]
 pub(super) fn window_has_frame(content: isize) -> bool {
     frame_state(content, |_| ()).is_some()
+}
+
+pub(super) fn window_has_capsule(content: isize) -> bool {
+    frame_state(content, |state| {
+        spec_wants_capsule(&state.spec)
+            && state.capsule != 0
+            && is_window_handle_valid(state.capsule)
+    })
+    .unwrap_or(false)
 }
 
 pub(super) fn frame_window(content: isize) -> Option<isize> {
@@ -813,12 +826,18 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
         return;
     }
     // One runner silhouette. Overflow tabs spawn a temporary top-level parent
-    // before present; wrapping it here would flash a second empty bezel.
+    // before present; wrapping an unframed window here would flash a second
+    // empty bezel. An already-framed window still proceeds so capsule/device
+    // updates are never blocked.
     let handle = hwnd_handle(content);
-    if framed_content_windows().into_iter().any(|existing| {
-        existing != handle
-            && unsafe { WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(existing)).as_bool() }
-    }) {
+    if !window_has_frame(handle)
+        && framed_content_windows().into_iter().any(|existing| {
+            existing != handle
+                && unsafe {
+                    WindowsAndMessaging::IsWindowVisible(hwnd_from_handle(existing)).as_bool()
+                }
+        })
+    {
         return;
     }
     // Scale the logical preset to the monitor DPI, shrunk to the work area
@@ -1823,6 +1842,7 @@ mod scale_tests {
             toolbar: Some(WindowsDeviceFrameToolbar {
                 selector_label: "iPhone 15 Pro Max".to_string(),
                 selector_items: Vec::new(),
+                posture_items: Vec::new(),
                 action_command: None,
                 rotate_command: None,
                 appearance_command: None,

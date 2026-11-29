@@ -1,13 +1,27 @@
-import type { Lx } from "@lingxia/types";
+import type { LxResolvedScope, PluginAlias, ResolvedPlugin } from "@lingxia/types";
 
 export * from "@lingxia/types";
 export * from "@lingxia/types/page";
 
 /**
  * The runtime API. Import it in Logic: `import { defineApp, definePage, lx } from '@lingxia/logic'`.
+ * Inside an `lxplugin` project (`lxplugin.json`), resolves to `PluginLx`.
  * A View cannot use it; it calls an action that does.
  */
-export declare const lx: Lx;
+export declare const lx: LxResolvedScope;
+
+/**
+ * Loads a plugin declared under `"plugins"` in `lxapp.json` by its alias, downloading it on demand
+ * on first call and returning its exported async API for the session.
+ *
+ * @throws {E_INVALID_ARG} `alias` is empty or invalid.
+ * @throws {E_NOT_FOUND} `alias` is not declared under `"plugins"` in `lxapp.json`, or no matching package version exists on the server.
+ * @throws {E_NOT_SUPPORTED} Called from inside a plugin (plugins cannot call `requirePlugin()`).
+ * @throws {6002} The plugin's `minRuntime` is newer than the current host runtime (`reason: 'hostUpgradeRequired'`).
+ */
+export declare function requirePlugin<Alias extends PluginAlias>(
+  alias: Alias,
+): Promise<ResolvedPlugin<Alias>>;
 
 /** A component library's words, as `lingxia gen i18n` compiles them: `(args, formatter) => text` per key. */
 export interface PackageWords {

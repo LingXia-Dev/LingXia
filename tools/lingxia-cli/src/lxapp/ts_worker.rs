@@ -195,6 +195,101 @@ function handleActionTypes(root, logics) {
   return { ok: true, pages };
 }
 
+function handleEmitPluginDts(root, entry, outDir) {
+  let baseOptions = {
+    target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.ESNext,
+    moduleResolution: ts.ModuleResolutionKind.Bundler,
+    strict: true,
+    skipLibCheck: true,
+    esModuleInterop: true,
+    allowSyntheticDefaultImports: true,
+  };
+  let ambient = [];
+  for (const candidate of [
+    path.join(root, 'tsconfig.logic.json'),
+    path.join(root, '.lingxia', 'tsconfig.logic.json'),
+    path.join(root, 'tsconfig.json'),
+  ]) {
+    if (!ts.sys.fileExists(candidate)) continue;
+    const read = ts.readConfigFile(candidate, ts.sys.readFile);
+    if (read.error) continue;
+    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(candidate), undefined, candidate);
+    if (parsed.fileNames.length > 0 || Object.keys(parsed.options).length > 0) {
+      baseOptions = { ...baseOptions, ...parsed.options };
+      ambient = parsed.fileNames.filter(f => f.endsWith('.d.ts'));
+      break;
+    }
+  }
+  const typesDir = path.join(outDir, '_types');
+  fs.mkdirSync(typesDir, { recursive: true });
+  const options = {
+    ...baseOptions,
+    noEmit: false,
+    declaration: true,
+    emitDeclarationOnly: true,
+    composite: false,
+    incremental: false,
+    rootDir: root,
+    declarationDir: typesDir,
+    outDir: typesDir,
+  };
+  const program = ts.createProgram({ rootNames: [entry, ...ambient], options });
+  const emitResult = program.emit();
+  const problems = emitResult.diagnostics
+    .filter(d => d.category === ts.DiagnosticCategory.Error)
+    .map(d => formatDiagnostic(d, root));
+  const relStem = path.relative(root, entry).replace(/\.[^.]+$/, '').split(path.sep).join('/');
+  const dtsPath = path.join(typesDir, `${relStem}.d.ts`);
+  if (!fs.existsSync(dtsPath)) {
+    if (problems.length > 0) {
+      return { ok: false, error: problems.join('\n') };
+    }
+    fs.writeFileSync(path.join(outDir, 'api.d.ts'), 'declare const _api: Record<string, never>;\nexport default _api;\n');
+    return { ok: true };
+  }
+  const reexport = `export type * from "./_types/${relStem}";\nexport { default } from "./_types/${relStem}";\n`;
+  fs.writeFileSync(path.join(outDir, 'api.d.ts'), reexport);
+  return { ok: true, problems };
+}
+
+function handleCheckPluginApiCompat(root, oldDts, newDts) {
+  const checkDir = path.join(root, '.lingxia', 'compat-check');
+  fs.mkdirSync(checkDir, { recursive: true });
+  const toImport = target => {
+    const rel = path.relative(checkDir, target).split(path.sep).join('/');
+    return rel.startsWith('.') ? rel : `./${rel}`;
+  };
+  const checkFile = path.join(checkDir, 'compat.ts');
+  const source = [
+    `import type OldPlugin from ${JSON.stringify(toImport(oldDts))};`,
+    `import type NewPlugin from ${JSON.stringify(toImport(newDts))};`,
+    `declare const __candidate: typeof NewPlugin;`,
+    `const __compat: typeof OldPlugin = __candidate;`,
+    `void __compat;`,
+    `export {};`,
+  ].join('\n') + '\n';
+  fs.writeFileSync(checkFile, source);
+  try {
+    const options = {
+      target: ts.ScriptTarget.ES2020,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      strict: true,
+      noEmit: true,
+      skipLibCheck: false,
+    };
+    const program = ts.createProgram([checkFile], options);
+    const diagnostics = ts.getPreEmitDiagnostics(program, program.getSourceFile(checkFile));
+    const problems = diagnostics
+      .filter(d => d.category === ts.DiagnosticCategory.Error)
+      .map(d => formatChain(d.messageText));
+    return { ok: true, problems };
+  } finally {
+    try { fs.rmSync(checkDir, { recursive: true, force: true }); } catch {}
+  }
+}
+
 for await (const line of createInterface({ input: process.stdin })) {
   if (!line.trim()) continue;
   let req;
@@ -210,6 +305,10 @@ for await (const line of createInterface({ input: process.stdin })) {
       reply = handleTypecheck(req.root);
     } else if (req.op === 'action_types') {
       reply = handleActionTypes(req.root, req.logics);
+    } else if (req.op === 'emit_plugin_dts') {
+      reply = handleEmitPluginDts(req.root, req.entry, req.outDir);
+    } else if (req.op === 'check_plugin_api_compat') {
+      reply = handleCheckPluginApiCompat(req.root, req.oldDts, req.newDts);
     } else {
       reply = { ok: false, error: `unknown op: ${req.op}` };
     }
@@ -416,6 +515,72 @@ pub(crate) fn action_types(
     Ok(reply.pages)
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct EmitPluginDtsReq<'a> {
+    op: &'static str,
+    root: &'a Path,
+    entry: &'a Path,
+    out_dir: &'a Path,
+}
+
+/// Emits `api.d.ts` (and transitive `_types/*.d.ts`) from an `lxplugin.ts` entry.
+pub(crate) fn emit_plugin_dts(
+    root: &Path,
+    typescript: &Path,
+    entry: &Path,
+    out_dir: &Path,
+) -> Result<()> {
+    let reply: TypecheckRes = call(
+        root,
+        typescript,
+        &EmitPluginDtsReq {
+            op: "emit_plugin_dts",
+            root,
+            entry,
+            out_dir,
+        },
+    )?;
+    if !reply.ok {
+        let message = reply.error.unwrap_or_else(|| "unknown error".into());
+        bail!("Failed to emit plugin api.d.ts:\n{message}");
+    }
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckPluginApiCompatReq<'a> {
+    op: &'static str,
+    root: &'a Path,
+    old_dts: &'a Path,
+    new_dts: &'a Path,
+}
+
+/// Verifies that `new_dts` is assignable to `old_dts` (SemVer minor/patch backward compatibility).
+pub(crate) fn check_plugin_api_compat(
+    root: &Path,
+    typescript: &Path,
+    old_dts: &Path,
+    new_dts: &Path,
+) -> Result<Vec<String>> {
+    let reply: TypecheckRes = call(
+        root,
+        typescript,
+        &CheckPluginApiCompatReq {
+            op: "check_plugin_api_compat",
+            root,
+            old_dts,
+            new_dts,
+        },
+    )?;
+    if !reply.ok {
+        let message = reply.error.unwrap_or_else(|| "unknown error".into());
+        bail!("Failed to check plugin API compatibility:\n{message}");
+    }
+    Ok(reply.problems)
+}
+
 #[cfg(test)]
 fn active_worker_pid(root: &Path, typescript: &Path) -> Option<u32> {
     let key = (canonical(root), canonical(typescript));
@@ -473,5 +638,80 @@ mod tests {
 
         drop(guard);
         assert_eq!(active_worker_pid(root, &ts_dir), None);
+    }
+
+    #[test]
+    fn emit_plugin_dts_and_semver_compat_check_detect_breaking_api_changes() {
+        let Some(ts_dir) = repo_typescript() else {
+            return;
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let v1_root = temp.path().join("v1");
+        let v2_compat_root = temp.path().join("v2-compat");
+        let v2_break_root = temp.path().join("v2-break");
+        for dir in [&v1_root, &v2_compat_root, &v2_break_root] {
+            std::fs::create_dir_all(dir.join("out")).unwrap();
+        }
+        std::fs::write(
+            v1_root.join("lxplugin.ts"),
+            "export interface PayResult { ok: boolean }\nconst api = { async pay(orderId: string): Promise<PayResult> { return { ok: Boolean(orderId) }; } };\nexport default api;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            v2_compat_root.join("lxplugin.ts"),
+            "export interface PayResult { ok: boolean; txId?: string }\nconst api = { async pay(orderId: string, memo?: string): Promise<PayResult> { void memo; return { ok: Boolean(orderId) }; }, async refund(txId: string): Promise<void> { void txId; } };\nexport default api;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            v2_break_root.join("lxplugin.ts"),
+            "export interface PayResult { ok: boolean }\nconst api = { async pay(orderId: number): Promise<PayResult> { return { ok: orderId > 0 }; } };\nexport default api;\n",
+        )
+        .unwrap();
+
+        emit_plugin_dts(
+            &v1_root,
+            &ts_dir,
+            &v1_root.join("lxplugin.ts"),
+            &v1_root.join("out"),
+        )
+        .unwrap();
+        emit_plugin_dts(
+            &v2_compat_root,
+            &ts_dir,
+            &v2_compat_root.join("lxplugin.ts"),
+            &v2_compat_root.join("out"),
+        )
+        .unwrap();
+        emit_plugin_dts(
+            &v2_break_root,
+            &ts_dir,
+            &v2_break_root.join("lxplugin.ts"),
+            &v2_break_root.join("out"),
+        )
+        .unwrap();
+
+        let compat_problems = check_plugin_api_compat(
+            temp.path(),
+            &ts_dir,
+            &v1_root.join("out/api.d.ts"),
+            &v2_compat_root.join("out/api.d.ts"),
+        )
+        .unwrap();
+        assert!(
+            compat_problems.is_empty(),
+            "additive API change must pass: {compat_problems:?}"
+        );
+
+        let break_problems = check_plugin_api_compat(
+            temp.path(),
+            &ts_dir,
+            &v1_root.join("out/api.d.ts"),
+            &v2_break_root.join("out/api.d.ts"),
+        )
+        .unwrap();
+        assert!(
+            !break_problems.is_empty(),
+            "breaking parameter change must fail"
+        );
     }
 }

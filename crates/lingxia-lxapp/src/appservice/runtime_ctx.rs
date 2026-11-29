@@ -17,8 +17,10 @@ pub(crate) struct LxAppRuntimeCtx {
     pub(crate) app: Weak<LxApp>,
     pub(crate) page_svc_map: Rc<RefCell<HashMap<String, PageSvc>>>,
     pub(crate) app_svc: RefCell<Option<LxAppSvc>>,
-    /// Tracks which plugin logic.js files have been loaded
+    /// Tracks which plugin logic.js files have been loaded (by `lxPluginId`)
     pub(crate) loaded_plugins: Rc<RefCell<HashSet<String>>>,
+    /// Cached plugin-scoped `lx` objects by `lxPluginId`
+    pub(crate) plugin_lx_scopes: Rc<RefCell<HashMap<String, rong::JSObject>>>,
     /// Terminated page services still draining an owed `onUnload`; released
     /// by their lifecycle pump, or here when the context shuts down first.
     retired_pages: RefCell<Vec<PageSvc>>,
@@ -42,6 +44,7 @@ impl LxAppRuntimeCtx {
             self.retired_pages.borrow_mut().clear();
             self.app_svc.borrow_mut().take();
             self.loaded_plugins.borrow_mut().clear();
+            self.plugin_lx_scopes.borrow_mut().clear();
         }
     }
 }
@@ -79,6 +82,7 @@ pub(crate) fn register_app_ctx(
         page_svc_map: page_svc_map.clone(),
         app_svc: RefCell::new(None),
         loaded_plugins: Rc::new(RefCell::new(HashSet::new())),
+        plugin_lx_scopes: Rc::new(RefCell::new(HashMap::new())),
         retired_pages: RefCell::new(Vec::new()),
     });
     page_svc_map
@@ -177,6 +181,29 @@ pub(crate) fn mark_plugin_loaded_if_new(ctx: &JSContext, plugin_name: &str) -> J
 pub(crate) fn unmark_plugin_loaded(ctx: &JSContext, plugin_name: &str) -> JSResult<()> {
     with_lxapp_ctx(ctx, |app_ctx| {
         app_ctx.loaded_plugins.borrow_mut().remove(plugin_name);
+        Ok(())
+    })
+}
+
+pub(crate) fn get_plugin_lx_scope(
+    ctx: &JSContext,
+    plugin_id: &str,
+) -> JSResult<Option<rong::JSObject>> {
+    with_lxapp_ctx(ctx, |app_ctx| {
+        Ok(app_ctx.plugin_lx_scopes.borrow().get(plugin_id).cloned())
+    })
+}
+
+pub(crate) fn set_plugin_lx_scope(
+    ctx: &JSContext,
+    plugin_id: &str,
+    scope_obj: rong::JSObject,
+) -> JSResult<()> {
+    with_lxapp_ctx(ctx, |app_ctx| {
+        app_ctx
+            .plugin_lx_scopes
+            .borrow_mut()
+            .insert(plugin_id.to_string(), scope_obj);
         Ok(())
     })
 }

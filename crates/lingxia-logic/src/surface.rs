@@ -537,7 +537,7 @@ fn open_page(
         PAGE_API,
     )?;
     let realized = resolve_placement(&ctx, &options, &["float", "window"], "float", |placement| {
-        placement != "window" || crate::capability::exposes(&ctx, "surface.window")
+        placement != "window" || window_placement_available()
     })?;
 
     let asked_one_placement = get_property(&options, "as")
@@ -988,7 +988,7 @@ async fn open_declared_with_placement(
 
 /// Resolves an `as` option against what the host can realize. A single value
 /// is a strict requirement; an ordered array is a preference list.
-fn resolve_placement(
+pub(crate) fn resolve_placement(
     ctx: &JSContext,
     options: &JSObject,
     allowed: &[&str],
@@ -1787,7 +1787,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
             }
             #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
             {
-                if !crate::capability::exposes(&ctx, "surface.window") {
+                if !window_placement_available() {
                     return Err(surface_error(
                         SurfaceErrorCode::UnsupportedPlacement,
                         "as: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
@@ -2552,7 +2552,7 @@ pub(crate) fn window_full_chrome_available() -> bool {
 fn simulating_handheld_device() -> bool {
     matches!(
         lxapp::device::device_get(),
-        Ok(state) if state.group == "phone" || state.group == "tablet"
+        Ok(state) if matches!(state.group.as_str(), "phone" | "fold" | "tablet")
     )
 }
 
@@ -3281,7 +3281,7 @@ fn parse_surface_options(
 }
 
 /// `chrome` is a window property; a float has no decoration to configure.
-fn parse_window_chrome(obj: &JSObject) -> JSResult<WindowChrome> {
+pub(crate) fn parse_window_chrome(obj: &JSObject) -> JSResult<WindowChrome> {
     match read_optional_string(obj, "chrome")?
         .as_deref()
         .map(str::trim)
@@ -3295,7 +3295,7 @@ fn parse_window_chrome(obj: &JSObject) -> JSResult<WindowChrome> {
     }
 }
 
-fn parse_surface_interaction(
+pub(crate) fn parse_surface_interaction(
     obj: &JSObject,
     kind: SurfaceKind,
 ) -> JSResult<Option<lxapp::lingxia_surface::SurfaceInteraction>> {
@@ -3409,7 +3409,7 @@ fn parse_surface_kind(obj: &JSObject) -> JSResult<SurfaceKind> {
     }
 }
 
-fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition> {
+pub(crate) fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition> {
     let Some(value) = get_property(obj, "position") else {
         return Ok(SurfacePosition::Center);
     };
@@ -3436,7 +3436,7 @@ fn parse_position(obj: &JSObject, kind: SurfaceKind) -> JSResult<SurfacePosition
 }
 
 #[allow(clippy::type_complexity)]
-fn parse_size(
+pub(crate) fn parse_size(
     obj: &JSObject,
     kind: SurfaceKind,
 ) -> JSResult<(Option<f64>, Option<f64>, Option<f64>, Option<f64>)> {

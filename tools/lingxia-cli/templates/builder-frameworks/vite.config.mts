@@ -160,7 +160,7 @@ const alias = [
 
 export default defineConfig({
   root: buildDir,
-  base: '/',
+  base: __VITE_BASE_JSON__,
   logLevel: 'warn',
   plugins: [lingxiaWorkspaceResolver, lingxiaMocksGuard, ...frameworkPlugins, ...(viewConfig.plugins ?? [])],
   css,

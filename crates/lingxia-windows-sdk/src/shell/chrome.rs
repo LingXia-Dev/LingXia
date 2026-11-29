@@ -1635,6 +1635,13 @@ pub(crate) fn bottom_tabbar_rect(client: RECT, layout: &WindowsWindowLayout) -> 
     compute_chrome_rects(client, layout).tab_bar
 }
 
+/// Rect of the page-level navigation bar (below the status bar on framed phones
+/// and below the window caption strip on desktop), when visible.
+pub(crate) fn top_navbar_rect(client: RECT, layout: &WindowsWindowLayout) -> Option<RECT> {
+    let layout = shell_layout(layout)?;
+    compute_chrome_rects(client, layout).navigation_bar
+}
+
 pub(crate) fn collapsed_sidebar_tabbar_popup(
     client: RECT,
     layout: &WindowsWindowLayout,

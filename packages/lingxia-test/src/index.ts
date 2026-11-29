@@ -72,6 +72,8 @@ export type {
   TestScenarios,
   TestNav,
   TestNetwork,
+  TestPlugin,
+  TestPluginMock,
   TestRoute,
   TestScenario,
   TestView,

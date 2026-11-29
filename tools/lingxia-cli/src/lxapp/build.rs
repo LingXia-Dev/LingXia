@@ -291,8 +291,90 @@ fn build_output(project: &Project, options: &BuildOptions, reporter: &Reporter) 
         super::i18n::declare_pseudo(&project.output_dir)?;
     }
 
+    if project.kind == crate::lxapp::project::ProjectKind::LxPlugin {
+        emit_plugin_declarations(project)?;
+    }
+
+    if project.kind == crate::lxapp::project::ProjectKind::LxApp && options.dev_session {
+        build_dev_local_plugins(project, options)?;
+    }
+
     if options.release {
         crate::lxapp::hardening::harden_release_output(project)?;
+    }
+    Ok(())
+}
+
+fn emit_plugin_declarations(project: &Project) -> Result<()> {
+    let ts_entry = project.root.join("lxplugin.ts");
+    if ts_entry.is_file()
+        && let Ok(tsc) = super::typecheck::resolve_tsc(&project.root)
+        && let Ok(ts_dir) = super::typecheck::supported_typescript(&tsc)
+    {
+        return super::ts_worker::emit_plugin_dts(
+            &project.root,
+            ts_dir,
+            &ts_entry,
+            &project.output_dir,
+        );
+    }
+    fs::write(
+        project.output_dir.join("api.d.ts"),
+        "declare const _api: Record<string, unknown>;\nexport default _api;\n",
+    )?;
+    Ok(())
+}
+
+fn build_dev_local_plugins(project: &Project, options: &BuildOptions) -> Result<()> {
+    let local_overrides = crate::lxapp::load_local_plugin_overrides(&project.root)?;
+    if local_overrides.is_empty() {
+        return Ok(());
+    }
+    let manifest_path = project.root.join("lxapp.json");
+    let manifest: serde_json::Value = serde_json::from_str(&fs::read_to_string(&manifest_path)?)?;
+    let declared = manifest
+        .get("plugins")
+        .and_then(serde_json::Value::as_object);
+    let dev_plugins_root = project.output_dir.join(".dev-plugins");
+    fs::create_dir_all(&dev_plugins_root)?;
+
+    for (alias, plugin_dir) in local_overrides {
+        let Some(expected_id) = declared
+            .and_then(|map| map.get(&alias))
+            .and_then(|decl| decl.get("lxPluginId"))
+            .and_then(serde_json::Value::as_str)
+        else {
+            return Err(anyhow!(
+                "lxapp.config.ts plugins.{alias} is not declared in lxapp.json \"plugins\""
+            ));
+        };
+        if !plugin_dir.join("lxplugin.json").is_file() {
+            return Err(anyhow!(
+                "lxapp.config.ts plugins.{alias} does not point to an lxplugin directory (missing lxplugin.json): {}",
+                plugin_dir.display()
+            ));
+        }
+        let plugin_manifest: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(plugin_dir.join("lxplugin.json"))?)?;
+        let actual_id = plugin_manifest
+            .get("lxPluginId")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("");
+        if actual_id != expected_id {
+            return Err(anyhow!(
+                "lxapp.config.ts plugins.{alias} has lxPluginId {actual_id:?}, expected {expected_id:?} from lxapp.json"
+            ));
+        }
+        let plugin_out = dev_plugins_root.join(expected_id);
+        let mut args = vec![
+            "build".to_string(),
+            "--progress".to_string(),
+            "plain".to_string(),
+        ];
+        if options.release {
+            args.push("--release".to_string());
+        }
+        run_for_dev(&args, &plugin_dir, Some(&plugin_out))?;
     }
     Ok(())
 }

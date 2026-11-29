@@ -26,7 +26,8 @@ use std::path::PathBuf;
 use self::config_files::generate_config_file;
 use self::git::GitSetup;
 use self::lxapp_scaffold::{
-    create_lxapp_from_template, create_lxapp_project, ensure_custom_template_target_parent,
+    create_lxapp_from_template, create_lxapp_project, create_lxplugin_from_template,
+    ensure_custom_template_target_parent,
 };
 use self::native::{create_project, create_rust_library};
 use self::prompts::{
@@ -101,7 +102,9 @@ pub fn execute(
     if !matches!(project_type, ProjectType::LxApp) && template.is_some() {
         bail!("--template is only supported for standalone lxapp projects");
     }
-    if matches!(project_type, ProjectType::LxApp) && (main.is_some() || control.is_some()) {
+    if matches!(project_type, ProjectType::LxApp | ProjectType::LxPlugin)
+        && (main.is_some() || control.is_some())
+    {
         bail!("--main and --control are only supported for native-app projects");
     }
 
@@ -186,6 +189,44 @@ pub fn execute(
             println!("  cd {}", name);
         }
         println!("  lingxia dev");
+        println!();
+        return Ok(());
+    }
+
+    if matches!(project_type, ProjectType::LxPlugin) {
+        let product_name = name.clone();
+        let default_plugin_id = self::types::default_lxplugin_id(&name);
+        let plugin_id = gather_lxapp_id(&default_plugin_id, yes)?;
+        let framework = gather_lxapp_framework(yes)?;
+        let target_dir = target.dir.clone();
+        let staging_root = tempfile::Builder::new()
+            .prefix(".lingxia-new-")
+            .tempdir_in(&current_dir)?;
+        let staged_dir = staging_root.path().join(&name);
+        create_lxplugin_from_template(
+            &staged_dir,
+            &name,
+            &plugin_id,
+            &product_name,
+            &framework,
+            &versions,
+            &scaffold_versions.bridge,
+        )?;
+        setup_ai_tooling(&staged_dir);
+        let kept = target::adopt(&staged_dir, &target_dir)?;
+        if !kept.is_empty() {
+            println!("  {} Kept your existing {}", "✓".green(), kept.join(", "));
+        }
+        setup_git_repository(&target_dir, no_git);
+
+        println!();
+        println!("{}", "Plugin project created successfully!".green().bold());
+        println!();
+        println!("{}", "Next steps:".bold());
+        if !target.in_place {
+            println!("  cd {}", name);
+        }
+        println!("  lingxia build");
         println!();
         return Ok(());
     }
