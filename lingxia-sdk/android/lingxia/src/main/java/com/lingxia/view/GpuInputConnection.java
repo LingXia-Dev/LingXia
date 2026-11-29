@@ -18,6 +18,7 @@ import java.util.TreeMap;
 final class GpuInputConnection extends BaseInputConnection {
     interface Sink {
         void send(long revision, JSONArray edits, boolean submit);
+        void paste(String text, String html, boolean plain);
         void changed();
     }
     // The core's editor limits; the mirror refuses what the core would reject.
@@ -41,7 +42,7 @@ final class GpuInputConnection extends BaseInputConnection {
     private final TreeMap<Long, Integer> pending = new TreeMap<>();
     private long revision;
     int extractedToken = -1;
-    boolean multiline, secure, returnInsertsNewline;
+    boolean multiline, secure, returnInsertsNewline, onPaste;
     /** `maxLength` in UTF-16 units like the core, or -1; inserts are cut to fit as a LengthFilter would. */
     int maxLength = -1;
 
@@ -324,6 +325,14 @@ final class GpuInputConnection extends BaseInputConnection {
             return action == android.R.id.copy ? copy(selected) : replace("",1,false,true,() -> copy(selected));
         }
         if (action == android.R.id.paste || action == android.R.id.pasteAsPlainText) {
+            boolean plain = action == android.R.id.pasteAsPlainText;
+            if (onPaste) {
+                String value = pasteText();
+                String html = plain ? null : clipboardHtml(clipboard);
+                if (value == null && html == null) return false;
+                sink.paste(value == null ? "" : value, html, plain);
+                return true;
+            }
             String value=pasteText();
             return value != null && replace(value,1,false,true);
         }

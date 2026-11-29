@@ -1108,7 +1108,7 @@ extern "system" fn input<'a>(
         let request = utf16(
             env,
             &request,
-            lingxia_view::session::host::MAX_INPUT_REQUEST_BYTES,
+            lingxia_view::session::host::MAX_PASTE_REQUEST_BYTES,
         )?;
         let host = host(handle)?;
         let replier = host.clone();

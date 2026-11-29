@@ -699,31 +699,46 @@ pub(crate) fn menu_action(host: &Host, action: lingxia_view::session::host::Menu
             true
         }
         MenuAction::Paste => {
-            let paste_target = {
-                let state = host.adapter().ime.state();
-                state
-                    .mirror
-                    .as_ref()
-                    .filter(|m| m.on_paste)
-                    .map(|m| (m.identity.clone(), m.token))
-            };
-            if let Some((identity, token)) = paste_target {
+            let has_on_paste = host
+                .adapter()
+                .ime
+                .state()
+                .mirror
+                .as_ref()
+                .is_some_and(|m| m.on_paste);
+            if has_on_paste {
                 let text = crate::clipboard::text().unwrap_or_default();
                 let html = crate::clipboard::html();
                 if text.is_empty() && html.is_none() {
                     return true;
                 }
-                let mut payload = json!({
-                    "op": "paste",
-                    "identity": identity,
-                    "token": token,
-                    "text": text,
-                    "plain": false,
-                });
-                if let Some(html) = html {
-                    payload["html"] = json!(html);
+                let adapter = host.adapter();
+                let Some(payload) = adapter.ime.mirror(|m| {
+                    m.in_flight += 1;
+                    let mut payload = json!({
+                        "op": "paste",
+                        "identity": m.identity,
+                        "token": m.token,
+                        "text": text,
+                        "plain": false,
+                    });
+                    if let Some(html) = &html {
+                        payload["html"] = json!(html);
+                    }
+                    payload
+                }) else {
+                    return true;
+                };
+                if let Some((_, weak)) = host_of(adapter) {
+                    let dispatcher = adapter.dispatcher;
+                    host.input(payload.to_string(), move |reply| {
+                        dispatcher.post(Box::new(move || {
+                            if let Some(host) = weak.upgrade() {
+                                answered(&host, reply);
+                            }
+                        }));
+                    });
                 }
-                host.input(payload.to_string(), |_| {});
                 return true;
             }
             let Some(text) = crate::clipboard::text().filter(|t| !t.is_empty()) else {

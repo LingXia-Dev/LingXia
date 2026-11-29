@@ -217,6 +217,8 @@ final class GpuIme {
         editor.secure=ime.secure();
         Long maxLength=ime.maxLength();
         editor.maxLength=maxLength == null ? -1 : maxLength.intValue();
+        JSONObject currentNode=node(editor.identity);
+        editor.onPaste=currentNode != null && new GpuFrame.Node(currentNode).onPaste() != null;
     }
     private String pickerKind() {
         String kind=ime().picker();
@@ -263,6 +265,20 @@ final class GpuIme {
                         invalidateWrapper(); manager.restartInput(view);
                     }
                     if (submit && ime().hideOnSubmit()) manager.hideSoftInputFromWindow(view.getWindowToken(),0);
+                    host.render(needsViewRender(reply));
+                });
+            }
+            @Override public void paste(String text,String html,boolean plain) {
+                final GpuInputConnection current=connection;
+                JSONObject message=GpuFrame.InputRequest.paste(current.identity,current.token,text,html,plain,null);
+                host.request(message,reply -> {
+                    if (created != epoch || current != connection) return;
+                    if (reply == null || token(reply) != current.token) {
+                        drop(true); host.render(false); return;
+                    }
+                    if (current.acceptFrame(current.revision(),state(reply))) {
+                        invalidateWrapper(); manager.restartInput(view);
+                    }
                     host.render(needsViewRender(reply));
                 });
             }
