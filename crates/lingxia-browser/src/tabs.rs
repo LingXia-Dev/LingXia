@@ -1725,6 +1725,12 @@ pub fn reopen_closed(id: Option<&str>) -> Result<String, lingxia_error::Error> {
 mod tests {
     use super::*;
 
+    /// The active product tab is process-global: tests that set or read it take turns.
+    fn active_tab_test_lock() -> MutexGuard<'static, ()> {
+        static LOCK: Mutex<()> = Mutex::new(());
+        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     #[test]
     fn recently_closed_only_records_normal_website_tabs_with_owner() {
         let mut tab = BrowserTabState {
@@ -2179,6 +2185,7 @@ mod tests {
 
     #[test]
     fn activating_standalone_tab_does_not_replace_product_active_tab() {
+        let _turn = active_tab_test_lock();
         let product_tab_id = generate_tab_id();
         let standalone_tab_id = generate_tab_id();
         let make_tab = |standalone| BrowserTabState {
@@ -2243,6 +2250,7 @@ mod tests {
 
     #[test]
     fn promoting_a_docked_tab_makes_it_the_active_product_tab() {
+        let _turn = active_tab_test_lock();
         let docked_tab_id = generate_tab_id();
         let callback_tab_id = generate_tab_id();
         let ephemeral_tab_id = generate_tab_id();
@@ -2308,6 +2316,7 @@ mod tests {
 
     #[test]
     fn demoting_a_main_tab_docks_it_and_promoting_brings_it_back() {
+        let _turn = active_tab_test_lock();
         let tab_id = generate_tab_id();
         let callback_tab_id = generate_tab_id();
         let make_tab = |url_callback| BrowserTabState {
