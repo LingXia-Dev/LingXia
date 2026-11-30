@@ -1123,6 +1123,15 @@ fn stale_package_build(entry: &Path) -> Result<()> {
         return Ok(());
     };
     let root = root.parent().expect("dist has a parent");
+    // An installed copy is not a build: npm writes its files in order and keeps no
+    // times, so its `src/` can land just after its `dist/`. A linked workspace package
+    // resolves to its own checkout, outside `node_modules`.
+    if root
+        .components()
+        .any(|part| part.as_os_str() == "node_modules")
+    {
+        return Ok(());
+    }
     let built = fs::metadata(entry).and_then(|meta| meta.modified())?;
     let mut newest = None;
     let mut pending = vec![root.join("src")];
@@ -1452,6 +1461,18 @@ mod tests {
             "{error}"
         );
         assert!(stale_package_build(&source).is_ok());
+
+        let installed = dir.path().join("node_modules/@lingxia/test");
+        fs::create_dir_all(installed.join("src")).unwrap();
+        fs::create_dir_all(installed.join("dist")).unwrap();
+        fs::write(
+            installed.join("package.json"),
+            r#"{"name":"@lingxia/test"}"#,
+        )
+        .unwrap();
+        touch(&installed.join("dist/index.js"), 200);
+        touch(&installed.join("src/index.ts"), 300);
+        assert!(stale_package_build(&installed.join("dist/index.js")).is_ok());
     }
 
     fn bundle_dir(dir: &Path) -> Result<TestBundle> {
