@@ -216,7 +216,10 @@ pub fn get_host_contrast(app_data_dir: &Path) -> Result<Option<String>, Settings
         .filter(|value| !value.trim().is_empty()))
 }
 
-pub fn set_host_contrast(app_data_dir: &Path, preference: Option<&str>) -> Result<(), SettingsError> {
+pub fn set_host_contrast(
+    app_data_dir: &Path,
+    preference: Option<&str>,
+) -> Result<(), SettingsError> {
     let _guard = store_lock()
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -250,8 +253,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         set_host_appearance(dir.path(), Some("dark")).unwrap();
         set_host_contrast(dir.path(), Some("more")).unwrap();
-        assert_eq!(get_host_appearance(dir.path()).unwrap().as_deref(), Some("dark"));
-        assert_eq!(get_host_contrast(dir.path()).unwrap().as_deref(), Some("more"));
+        assert_eq!(
+            get_host_appearance(dir.path()).unwrap().as_deref(),
+            Some("dark")
+        );
+        assert_eq!(
+            get_host_contrast(dir.path()).unwrap().as_deref(),
+            Some("more")
+        );
     }
 
     /// A file written before the product owned light/dark carries per-lxapp

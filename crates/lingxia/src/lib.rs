@@ -33,9 +33,7 @@ pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
 
 pub use lxapp::host;
-pub use lxapp::host::{
-    ChannelContext, ChannelMessage, FromLxApp, LxAppState, PageState, Progress,
-};
+pub use lxapp::host::{ChannelContext, ChannelMessage, FromLxApp, LxAppState, PageState, Progress};
 /// Mark a development Runner host before SDK initialization.
 pub use lxapp::register_runner_host;
 // Required by expansions of `#[lingxia::native]`; host applications should
@@ -185,17 +183,6 @@ pub mod device;
 #[cfg(feature = "devtool")]
 mod devtool;
 mod error;
-/// File dialogs and host file-manager integrations.
-pub mod file;
-#[cfg(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "macos",
-    target_env = "ohos",
-    target_os = "windows",
-    test
-))]
-mod gpu_page;
 #[cfg(all(
     feature = "standard",
     any(
@@ -207,6 +194,17 @@ mod gpu_page;
     )
 ))]
 mod feedback;
+/// File dialogs and host file-manager integrations.
+pub mod file;
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    target_os = "windows",
+    test
+))]
+mod gpu_page;
 mod host_addon;
 /// JS AppService extension registration helpers.
 #[cfg(feature = "standard")]

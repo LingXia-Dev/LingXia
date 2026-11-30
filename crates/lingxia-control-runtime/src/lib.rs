@@ -9,7 +9,6 @@
 //! its own integrations. Both funnel through [`dispatch`], and a host enables only
 //! what it ships.
 
-
 mod app;
 #[cfg(all(
     feature = "dev-bridge",

@@ -66,9 +66,7 @@ fn component_type(role: Role) -> &'static CStr {
         | Role::Status
         | Role::Tooltip
         | Role::ColumnHeader
-        | Role::RowHeader => {
-            c"Text"
-        }
+        | Role::RowHeader => c"Text",
     }
 }
 
