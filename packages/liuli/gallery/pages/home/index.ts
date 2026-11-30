@@ -1,5 +1,5 @@
 import { publish, pushEntryWhenNarrow, rememberEntry, rememberedEntry, signIn, takeHandedOff } from '../../shared/pages';
-import { definePage, lx } from '@lingxia/logic';
+import { definePage } from '@lingxia/logic';
 
 export default definePage({
   data: { page: '' },
@@ -7,9 +7,6 @@ export default definePage({
     let unwatch = undefined as (() => void) | undefined;
     let covered = false;
     const actions = {
-      async open({ page }: { page: string }) {
-        await lx.nav.go({ page }).opened;
-      },
       // The workspace's choice, kept so the layout that follows a resize or relaunch opens on it.
       async select({ page }: { page: string }) {
         thisPage.update(d => { d.page = page; });

@@ -2,7 +2,7 @@
 import { SignInSpecimen, SettingsSpecimen, UploadsSpecimen, ListAndDetailSpecimen, DashboardSpecimen, ConversationSpecimen } from '../shared/Specimens';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Whole screens built from the components: forms, settings, lists with their records, and dashboards."}</text>
@@ -10,7 +10,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Sign in"}
           tagline={"A form that checks"}
-          onOpen={() => onOpen("sign-in")}
+          page={"sign-in"}
+          onSelect={onSelect}
           testId={"open-sign-in"}
         >
           <SignInSpecimen />
@@ -18,7 +19,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Settings"}
           tagline={"Rows and a confirm"}
-          onOpen={() => onOpen("settings")}
+          page={"settings"}
+          onSelect={onSelect}
           testId={"open-settings"}
         >
           <SettingsSpecimen />
@@ -26,7 +28,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Uploads"}
           tagline={"Long-running work"}
-          onOpen={() => onOpen("uploads")}
+          page={"uploads"}
+          onSelect={onSelect}
           testId={"open-uploads"}
         >
           <UploadsSpecimen />
@@ -34,7 +37,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"List & detail"}
           tagline={"A list and a record"}
-          onOpen={() => onOpen("list-and-detail")}
+          page={"list-and-detail"}
+          onSelect={onSelect}
           testId={"open-list-and-detail"}
         >
           <ListAndDetailSpecimen />
@@ -42,7 +46,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Dashboard"}
           tagline={"Figures and charts"}
-          onOpen={() => onOpen("dashboard")}
+          page={"dashboard"}
+          onSelect={onSelect}
           testId={"open-dashboard"}
         >
           <DashboardSpecimen />
@@ -50,7 +55,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Conversation"}
           tagline={"Messages, a reply"}
-          onOpen={() => onOpen("conversation")}
+          page={"conversation"}
+          onSelect={onSelect}
           testId={"open-conversation"}
         >
           <ConversationSpecimen />

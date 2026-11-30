@@ -18,7 +18,7 @@ import { Specimen as InputGroupSpecimen } from '../../core/src/InputGroup/InputG
 import { Specimen as TokenizerSpecimen } from '../../core/src/Tokenizer/Tokenizer.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Fields a person types into or sets: text, dates, times and amounts."}</text>
@@ -26,7 +26,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"TextInput"}
           tagline={"One line of text"}
-          onOpen={() => onOpen("text-input")}
+          page={"text-input"}
+          onSelect={onSelect}
           testId={"open-text-input"}
         >
           <TextInputSpecimen />
@@ -34,7 +35,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"TextArea"}
           tagline={"Several lines"}
-          onOpen={() => onOpen("text-area")}
+          page={"text-area"}
+          onSelect={onSelect}
           testId={"open-text-area"}
         >
           <TextAreaSpecimen />
@@ -42,7 +44,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"DateInput"}
           tagline={"One day"}
-          onOpen={() => onOpen("date-input")}
+          page={"date-input"}
+          onSelect={onSelect}
           testId={"open-date-input"}
         >
           <DateInputSpecimen />
@@ -50,7 +53,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"TimeInput"}
           tagline={"A time of day"}
-          onOpen={() => onOpen("time-input")}
+          page={"time-input"}
+          onSelect={onSelect}
           testId={"open-time-input"}
         >
           <TimeInputSpecimen />
@@ -58,7 +62,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Slider"}
           tagline={"A value on a track"}
-          onOpen={() => onOpen("slider")}
+          page={"slider"}
+          onSelect={onSelect}
           testId={"open-slider"}
         >
           <SliderSpecimen />
@@ -66,7 +71,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Field"}
           tagline={"Label, help, status"}
-          onOpen={() => onOpen("field")}
+          page={"field"}
+          onSelect={onSelect}
           testId={"open-field"}
         >
           <FieldSpecimen />
@@ -74,7 +80,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"SearchField"}
           tagline={"Find in a list"}
-          onOpen={() => onOpen("search-field")}
+          page={"search-field"}
+          onSelect={onSelect}
           testId={"open-search-field"}
         >
           <SearchFieldSpecimen />
@@ -82,7 +89,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"NumberInput"}
           tagline={"A number, by steps"}
-          onOpen={() => onOpen("number-input")}
+          page={"number-input"}
+          onSelect={onSelect}
           testId={"open-number-input"}
         >
           <NumberInputSpecimen />
@@ -90,7 +98,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Calendar"}
           tagline={"A month of days"}
-          onOpen={() => onOpen("calendar")}
+          page={"calendar"}
+          onSelect={onSelect}
           testId={"open-calendar"}
         >
           <CalendarSpecimen />
@@ -98,7 +107,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"DateRangeInput"}
           tagline={"From a day to a day"}
-          onOpen={() => onOpen("date-range-input")}
+          page={"date-range-input"}
+          onSelect={onSelect}
           testId={"open-date-range-input"}
         >
           <DateRangeInputSpecimen />
@@ -106,7 +116,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"FormLayout"}
           tagline={"Fields in a rhythm"}
-          onOpen={() => onOpen("form-layout")}
+          page={"form-layout"}
+          onSelect={onSelect}
           testId={"open-form-layout"}
         >
           <FormLayoutSpecimen />
@@ -114,7 +125,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"DateTimeInput"}
           tagline={"A day and a time"}
-          onOpen={() => onOpen("date-time-input")}
+          page={"date-time-input"}
+          onSelect={onSelect}
           testId={"open-date-time-input"}
         >
           <DateTimeInputSpecimen />
@@ -122,7 +134,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"FileInput"}
           tagline={"Choose files"}
-          onOpen={() => onOpen("file-input")}
+          page={"file-input"}
+          onSelect={onSelect}
           testId={"open-file-input"}
         >
           <FileInputSpecimen />
@@ -130,7 +143,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Composer"}
           tagline={"Write and send"}
-          onOpen={() => onOpen("composer")}
+          page={"composer"}
+          onSelect={onSelect}
           testId={"open-composer"}
         >
           <ComposerSpecimen />
@@ -138,7 +152,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ListInput"}
           tagline={"Rows to add"}
-          onOpen={() => onOpen("list-input")}
+          page={"list-input"}
+          onSelect={onSelect}
           testId={"open-list-input"}
         >
           <ListInputSpecimen />
@@ -146,7 +161,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"InputGroup"}
           tagline={"Joined fields"}
-          onOpen={() => onOpen("input-group")}
+          page={"input-group"}
+          onSelect={onSelect}
           testId={"open-input-group"}
         >
           <InputGroupSpecimen />
@@ -155,7 +171,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
           name={"Tokenizer"}
           tagline={"Words into tokens"}
           isWide
-          onOpen={() => onOpen("tokenizer")}
+          page={"tokenizer"}
+          onSelect={onSelect}
           testId={"open-tokenizer"}
         >
           <TokenizerSpecimen />

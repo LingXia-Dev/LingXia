@@ -10,7 +10,7 @@ import { Specimen as TreeListSpecimen } from '../../core/src/TreeList/TreeList.e
 import { Specimen as TopBarSpecimen } from '../../core/src/TopBar/TopBar.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Ways to move between views, through a set, and through the steps of a task."}</text>
@@ -18,7 +18,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Tabs"}
           tagline={"A few peer views"}
-          onOpen={() => onOpen("tabs")}
+          page={"tabs"}
+          onSelect={onSelect}
           testId={"open-tabs"}
         >
           <TabsSpecimen />
@@ -26,7 +27,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"NavList"}
           tagline={"A sidebar of places"}
-          onOpen={() => onOpen("nav-list")}
+          page={"nav-list"}
+          onSelect={onSelect}
           testId={"open-nav-list"}
         >
           <NavListSpecimen />
@@ -34,7 +36,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Breadcrumb"}
           tagline={"The way back up"}
-          onOpen={() => onOpen("breadcrumb")}
+          page={"breadcrumb"}
+          onSelect={onSelect}
           testId={"open-breadcrumb"}
         >
           <BreadcrumbSpecimen />
@@ -42,7 +45,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Pagination"}
           tagline={"A page at a time"}
-          onOpen={() => onOpen("pagination")}
+          page={"pagination"}
+          onSelect={onSelect}
           testId={"open-pagination"}
         >
           <PaginationSpecimen />
@@ -50,7 +54,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Stepper"}
           tagline={"Steps of a task"}
-          onOpen={() => onOpen("stepper")}
+          page={"stepper"}
+          onSelect={onSelect}
           testId={"open-stepper"}
         >
           <StepperSpecimen />
@@ -58,7 +63,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Link"}
           tagline={"Words that lead on"}
-          onOpen={() => onOpen("link")}
+          page={"link"}
+          onSelect={onSelect}
           testId={"open-link"}
         >
           <LinkSpecimen />
@@ -66,7 +72,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"PageControl"}
           tagline={"Which page of a few"}
-          onOpen={() => onOpen("page-control")}
+          page={"page-control"}
+          onSelect={onSelect}
           testId={"open-page-control"}
         >
           <PageControlSpecimen />
@@ -74,7 +81,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"TreeList"}
           tagline={"Nested, in place"}
-          onOpen={() => onOpen("tree-list")}
+          page={"tree-list"}
+          onSelect={onSelect}
           testId={"open-tree-list"}
         >
           <TreeListSpecimen />
@@ -83,7 +91,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
           name={"TopBar"}
           tagline={"A page's own header"}
           isWide
-          onOpen={() => onOpen("top-bar")}
+          page={"top-bar"}
+          onSelect={onSelect}
           testId={"open-top-bar"}
         >
           <TopBarSpecimen />

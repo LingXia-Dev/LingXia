@@ -122,8 +122,8 @@ import { Content as ListAndDetail } from '../content/list-and-detail';
 import { Content as Dashboard } from '../content/dashboard';
 import { Content as Conversation } from '../content/conversation';
 
-/** Category contents open a page through `onOpen`; the others ignore it. */
-export type GalleryContent = Component<{ onOpen: (page: string) => void }>;
+/** In the workspace, a category's tiles show a page through `onSelect`; the other contents ignore it. */
+export type GalleryContent = Component<{ onSelect?: (page: string) => void }>;
 
 export const contents: Record<string, GalleryContent> = {
   "category-foundations": CategoryFoundations,

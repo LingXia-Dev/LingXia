@@ -5,7 +5,7 @@ import { Specimen as JinshuDiffSpecimen } from '../../jinshu/src/JinshuDiff/Jins
 import { Specimen as JinshuOutlineSpecimen } from '../../jinshu/src/JinshuOutline/JinshuOutline.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Structured documents that people and the app's agent read, edit and compare: a lesson, an article, a handbook."}</text>
@@ -13,7 +13,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"JinshuView"}
           tagline={"A document, read"}
-          onOpen={() => onOpen("jinshu-view")}
+          page={"jinshu-view"}
+          onSelect={onSelect}
           testId={"open-jinshu-view"}
         >
           <JinshuViewSpecimen />
@@ -21,7 +22,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"JinshuEditor"}
           tagline={"A document, edited"}
-          onOpen={() => onOpen("jinshu-editor")}
+          page={"jinshu-editor"}
+          onSelect={onSelect}
           testId={"open-jinshu-editor"}
         >
           <JinshuEditorSpecimen />
@@ -29,7 +31,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"JinshuDiff"}
           tagline={"What changed"}
-          onOpen={() => onOpen("jinshu-diff")}
+          page={"jinshu-diff"}
+          onSelect={onSelect}
           testId={"open-jinshu-diff"}
         >
           <JinshuDiffSpecimen />
@@ -37,7 +40,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"JinshuOutline"}
           tagline={"Contents, progress"}
-          onOpen={() => onOpen("jinshu-outline")}
+          page={"jinshu-outline"}
+          onSelect={onSelect}
           testId={"open-jinshu-outline"}
         >
           <JinshuOutlineSpecimen />

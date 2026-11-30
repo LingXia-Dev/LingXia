@@ -147,7 +147,10 @@ export interface TileProps {
   tagline: string;
   /** The last tile of an odd row spans both columns of the phone grid. */
   isWide?: boolean;
-  onOpen: () => void;
+  /** The page the tile opens. */
+  page: string;
+  /** The workspace shows the page beside its list instead; without it, the tile is a link that pushes the page. */
+  onSelect?: (page: string) => void;
   testId: string;
   /** The live specimen, drawn on the tile's stage and hidden from assistive tech. */
   children: Child;
@@ -155,9 +158,10 @@ export interface TileProps {
 
 /**
  * A tile: a specimen on a stage, the name and one line. The press target is a transparent
- * button laid over the whole tile, since a specimen may hold buttons of its own.
+ * link or button laid over the whole tile, since a specimen may hold buttons of its own.
  */
-export function Tile({ name, tagline, isWide = false, onOpen, testId, children }: TileProps) {
+export function Tile({ name, tagline, isWide = false, page, onSelect, testId, children }: TileProps) {
+  const press = 'absolute inset-0 rounded-container transition-colors duration-150 ease-out hover:bg-text/3 active:bg-text/6';
   return (
     // A tile is a card; taking the card's own frame also brings Liuli's tokens to every page laid out with this file.
     <view className={cx('relative overflow-hidden', cardRecipe.root.base, cardRecipe.root.variant.outlined, isWide && 'min-[360px]:col-span-2 md:col-span-1')}>
@@ -168,12 +172,9 @@ export function Tile({ name, tagline, isWide = false, onOpen, testId, children }
         <text className="text-body font-medium text-text">{name}</text>
         <text className="text-footnote text-muted">{tagline}</text>
       </view>
-      <button
-        aria-label={name}
-        onClick={onOpen}
-        data-testid={testId}
-        className="absolute inset-0 rounded-container transition-colors duration-150 ease-out hover:bg-text/3 active:bg-text/6"
-      />
+      {onSelect === undefined
+        ? <link to={{ page }} aria-label={name} data-testid={testId} className={press} />
+        : <button aria-label={name} onClick={() => onSelect(page)} data-testid={testId} className={press} />}
     </view>
   );
 }

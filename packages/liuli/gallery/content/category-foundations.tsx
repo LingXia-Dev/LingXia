@@ -2,7 +2,7 @@
 import { ColourSpecimen, TypographySpecimen, ShapeAndSpacingSpecimen, ElevationSpecimen, MotionSpecimen, PlaygroundSpecimen } from '../shared/Specimens';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"The colour roles, type, shape, elevation and motion every component draws from."}</text>
@@ -10,7 +10,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Colour"}
           tagline={"Theme colour roles"}
-          onOpen={() => onOpen("colour")}
+          page={"colour"}
+          onSelect={onSelect}
           testId={"open-colour"}
         >
           <ColourSpecimen />
@@ -18,7 +19,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Typography"}
           tagline={"Sizes and weights"}
-          onOpen={() => onOpen("typography")}
+          page={"typography"}
+          onSelect={onSelect}
           testId={"open-typography"}
         >
           <TypographySpecimen />
@@ -26,7 +28,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Shape & spacing"}
           tagline={"Corners and heights"}
-          onOpen={() => onOpen("shape-and-spacing")}
+          page={"shape-and-spacing"}
+          onSelect={onSelect}
           testId={"open-shape-and-spacing"}
         >
           <ShapeAndSpacingSpecimen />
@@ -34,7 +37,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Elevation"}
           tagline={"Raised and modal"}
-          onOpen={() => onOpen("elevation")}
+          page={"elevation"}
+          onSelect={onSelect}
           testId={"open-elevation"}
         >
           <ElevationSpecimen />
@@ -42,7 +46,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Motion"}
           tagline={"Enter, move, react"}
-          onOpen={() => onOpen("motion")}
+          page={"motion"}
+          onSelect={onSelect}
           testId={"open-motion"}
         >
           <MotionSpecimen />
@@ -50,7 +55,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Playground"}
           tagline={"Change the props"}
-          onOpen={() => onOpen("playground")}
+          page={"playground"}
+          onSelect={onSelect}
           testId={"open-playground"}
         >
           <PlaygroundSpecimen />

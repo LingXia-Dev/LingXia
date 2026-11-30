@@ -22,7 +22,7 @@ import { Specimen as CitationSpecimen } from '../../core/src/Citation/Citation.e
 import { Follow as ConversationScrollButtonSpecimen } from '../../core/src/ConversationScrollButton/ConversationScrollButton.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Containers, rows and tables that hold what the app shows."}</text>
@@ -30,7 +30,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Card"}
           tagline={"Related content"}
-          onOpen={() => onOpen("card")}
+          page={"card"}
+          onSelect={onSelect}
           testId={"open-card"}
         >
           <CardSpecimen />
@@ -38,7 +39,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Item"}
           tagline={"One row of a list"}
-          onOpen={() => onOpen("item")}
+          page={"item"}
+          onSelect={onSelect}
           testId={"open-item"}
         >
           <ItemSpecimen />
@@ -46,7 +48,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Details"}
           tagline={"More, behind a row"}
-          onOpen={() => onOpen("details")}
+          page={"details"}
+          onSelect={onSelect}
           testId={"open-details"}
         >
           <DetailsSpecimen />
@@ -54,7 +57,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Avatar"}
           tagline={"Who, at a glance"}
-          onOpen={() => onOpen("avatar")}
+          page={"avatar"}
+          onSelect={onSelect}
           testId={"open-avatar"}
         >
           <AvatarSpecimen />
@@ -62,7 +66,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Icon"}
           tagline={"Icons by meaning"}
-          onOpen={() => onOpen("icon")}
+          page={"icon"}
+          onSelect={onSelect}
           testId={"open-icon"}
         >
           <IconSpecimen />
@@ -70,7 +75,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Table"}
           tagline={"Rows and columns"}
-          onOpen={() => onOpen("table")}
+          page={"table"}
+          onSelect={onSelect}
           testId={"open-table"}
         >
           <TableSpecimen />
@@ -78,7 +84,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Markdown"}
           tagline={"Written text, shown"}
-          onOpen={() => onOpen("markdown")}
+          page={"markdown"}
+          onSelect={onSelect}
           testId={"open-markdown"}
         >
           <MarkdownSpecimen />
@@ -86,7 +93,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"MetadataList"}
           tagline={"Labels and values"}
-          onOpen={() => onOpen("metadata-list")}
+          page={"metadata-list"}
+          onSelect={onSelect}
           testId={"open-metadata-list"}
         >
           <MetadataListSpecimen />
@@ -94,7 +102,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Section"}
           tagline={"A titled part"}
-          onOpen={() => onOpen("section")}
+          page={"section"}
+          onSelect={onSelect}
           testId={"open-section"}
         >
           <SectionSpecimen />
@@ -102,7 +111,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Divider"}
           tagline={"A line between"}
-          onOpen={() => onOpen("divider")}
+          page={"divider"}
+          onSelect={onSelect}
           testId={"open-divider"}
         >
           <DividerSpecimen />
@@ -110,7 +120,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Kbd"}
           tagline={"Keys of a shortcut"}
-          onOpen={() => onOpen("kbd")}
+          page={"kbd"}
+          onSelect={onSelect}
           testId={"open-kbd"}
         >
           <KbdSpecimen />
@@ -118,7 +129,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Timer"}
           tagline={"Minutes and seconds"}
-          onOpen={() => onOpen("timer")}
+          page={"timer"}
+          onSelect={onSelect}
           testId={"open-timer"}
         >
           <TimerSpecimen />
@@ -126,7 +138,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Code"}
           tagline={"Code, as written"}
-          onOpen={() => onOpen("code")}
+          page={"code"}
+          onSelect={onSelect}
           testId={"open-code"}
         >
           <CodeSpecimen />
@@ -134,7 +147,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Timestamp"}
           tagline={"When it happened"}
-          onOpen={() => onOpen("timestamp")}
+          page={"timestamp"}
+          onSelect={onSelect}
           testId={"open-timestamp"}
         >
           <TimestampSpecimen />
@@ -142,7 +156,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"MessageBubble"}
           tagline={"A message"}
-          onOpen={() => onOpen("message-bubble")}
+          page={"message-bubble"}
+          onSelect={onSelect}
           testId={"open-message-bubble"}
         >
           <MessageBubbleSpecimen />
@@ -150,7 +165,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ListDetail"}
           tagline={"List and detail"}
-          onOpen={() => onOpen("list-detail")}
+          page={"list-detail"}
+          onSelect={onSelect}
           testId={"open-list-detail"}
         >
           <ListDetailSpecimen />
@@ -158,7 +174,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Split"}
           tagline={"Primary and aside"}
-          onOpen={() => onOpen("split")}
+          page={"split"}
+          onSelect={onSelect}
           testId={"open-split"}
         >
           <SplitSpecimen />
@@ -166,7 +183,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"QRCode"}
           tagline={"A code for a camera"}
-          onOpen={() => onOpen("qrcode")}
+          page={"qrcode"}
+          onSelect={onSelect}
           testId={"open-qrcode"}
         >
           <QRCodeSpecimen />
@@ -174,7 +192,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"OverflowList"}
           tagline={"One line, the rest"}
-          onOpen={() => onOpen("overflow-list")}
+          page={"overflow-list"}
+          onSelect={onSelect}
           testId={"open-overflow-list"}
         >
           <OverflowListSpecimen />
@@ -182,7 +201,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Citation"}
           tagline={"An answer's sources"}
-          onOpen={() => onOpen("citation")}
+          page={"citation"}
+          onSelect={onSelect}
           testId={"open-citation"}
         >
           <CitationSpecimen />
@@ -191,7 +211,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
           name={"ConversationScrollButton"}
           tagline={"Back to the latest"}
           isWide
-          onOpen={() => onOpen("conversation-scroll-button")}
+          page={"conversation-scroll-button"}
+          onSelect={onSelect}
           testId={"open-conversation-scroll-button"}
         >
           <ConversationScrollButtonSpecimen />

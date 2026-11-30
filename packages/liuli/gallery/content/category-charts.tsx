@@ -7,7 +7,7 @@ import { Specimen as PieChartSpecimen } from '../../charts/src/PieChart/PieChart
 import { Specimen as ChartSpecimen } from '../../charts/src/Chart/Chart.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Figures and small charts that show numbers at a glance."}</text>
@@ -15,7 +15,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Stat"}
           tagline={"A number to watch"}
-          onOpen={() => onOpen("stat")}
+          page={"stat"}
+          onSelect={onSelect}
           testId={"open-stat"}
         >
           <StatSpecimen />
@@ -23,7 +24,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Sparkline"}
           tagline={"A trend at a glance"}
-          onOpen={() => onOpen("sparkline")}
+          page={"sparkline"}
+          onSelect={onSelect}
           testId={"open-sparkline"}
         >
           <SparklineSpecimen />
@@ -31,7 +33,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"BarChart"}
           tagline={"Compare amounts"}
-          onOpen={() => onOpen("bar-chart")}
+          page={"bar-chart"}
+          onSelect={onSelect}
           testId={"open-bar-chart"}
         >
           <BarChartSpecimen />
@@ -39,7 +42,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"LineChart"}
           tagline={"A number over time"}
-          onOpen={() => onOpen("line-chart")}
+          page={"line-chart"}
+          onSelect={onSelect}
           testId={"open-line-chart"}
         >
           <LineChartSpecimen />
@@ -47,7 +51,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"PieChart"}
           tagline={"Parts of a whole"}
-          onOpen={() => onOpen("pie-chart")}
+          page={"pie-chart"}
+          onSelect={onSelect}
           testId={"open-pie-chart"}
         >
           <PieChartSpecimen />
@@ -55,7 +60,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Chart"}
           tagline={"A chart's frame"}
-          onOpen={() => onOpen("chart")}
+          page={"chart"}
+          onSelect={onSelect}
           testId={"open-chart"}
         >
           <ChartSpecimen />

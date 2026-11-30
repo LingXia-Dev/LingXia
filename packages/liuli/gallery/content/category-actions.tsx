@@ -6,7 +6,7 @@ import { Specimen as ButtonGroupSpecimen } from '../../core/src/ButtonGroup/Butt
 import { Specimen as ToggleButtonGroupSpecimen } from '../../core/src/ToggleButtonGroup/ToggleButtonGroup.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Buttons that start something, or turn a setting on and off."}</text>
@@ -14,7 +14,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Button"}
           tagline={"Starts an action"}
-          onOpen={() => onOpen("button")}
+          page={"button"}
+          onSelect={onSelect}
           testId={"open-button"}
         >
           <ButtonSpecimen />
@@ -22,7 +23,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ToggleButton"}
           tagline={"Stays down while on"}
-          onOpen={() => onOpen("toggle-button")}
+          page={"toggle-button"}
+          onSelect={onSelect}
           testId={"open-toggle-button"}
         >
           <ToggleButtonSpecimen />
@@ -30,7 +32,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"IconButton"}
           tagline={"An icon that acts"}
-          onOpen={() => onOpen("icon-button")}
+          page={"icon-button"}
+          onSelect={onSelect}
           testId={"open-icon-button"}
         >
           <IconButtonSpecimen />
@@ -38,7 +41,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ButtonGroup"}
           tagline={"Buttons together"}
-          onOpen={() => onOpen("button-group")}
+          page={"button-group"}
+          onSelect={onSelect}
           testId={"open-button-group"}
         >
           <ButtonGroupSpecimen />
@@ -47,7 +51,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
           name={"ToggleButtonGroup"}
           tagline={"Toggles together"}
           isWide
-          onOpen={() => onOpen("toggle-button-group")}
+          page={"toggle-button-group"}
+          onSelect={onSelect}
           testId={"open-toggle-button-group"}
         >
           <ToggleButtonGroupSpecimen />

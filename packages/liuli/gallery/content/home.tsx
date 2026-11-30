@@ -28,13 +28,14 @@ function matches(query: string): GalleryEntry[] {
 }
 
 /**
- * The index: search and the contents. `onOpen` takes a page name. The workspace names Liuli in
- * its sidebar, so it leaves out the masthead.
+ * The index: search and the contents. Each row links to its page; in the workspace, `onSelect`
+ * shows it beside the list instead. The workspace names Liuli in its sidebar, so it leaves out the
+ * masthead.
  */
-export function Content({ onOpen, hasMasthead = true }: { onOpen: (page: string) => void; hasMasthead?: boolean }) {
+export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: string) => void; hasMasthead?: boolean }) {
   const query = useLocal('query', '');
   const found = query.value.trim() ? matches(query.value) : null;
-  const open = (page: string) => () => onOpen(page);
+  const open = (page: string) => onSelect === undefined ? { to: { page } } : { onClick: () => onSelect(page) };
   return (
     // A column a line of text can be read across, however wide the window.
     <view className="w-full max-w-[640px] gap-6">
@@ -62,7 +63,7 @@ export function Content({ onOpen, hasMasthead = true }: { onOpen: (page: string)
               startIcon={category.icon}
               endContent={<text className="text-footnote text-muted tabular-nums">{String(category.count)}</text>}
               hasChevron
-              onClick={open(category.page)}
+              {...open(category.page)}
               data-testid={`open-${category.page}`}
             />
           ))}
@@ -76,7 +77,7 @@ export function Content({ onOpen, hasMasthead = true }: { onOpen: (page: string)
               description={entry.summary}
               startIcon={byId.get(entry.category)?.icon}
               hasChevron
-              onClick={open(entry.page)}
+              {...open(entry.page)}
               data-testid={`result-${entry.page}`}
             />
           ))}

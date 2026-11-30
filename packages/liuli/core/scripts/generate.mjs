@@ -387,7 +387,7 @@ function galleryContent(doc) {
 /** A pushed page's Logic: the gallery's shared page Logic, named so it can hand off to the workspace. */
 const pageLogic = page => [
   `// ${generated}`,
-  "import { definePage, lx } from '@lingxia/logic';",
+  "import { definePage } from '@lingxia/logic';",
   "import { publish, returnToWorkspaceWhenWide, signIn } from '../../shared/pages';",
   '',
   'export default definePage({',
@@ -401,9 +401,6 @@ const pageLogic = page => [
   '        unwatch?.();',
   '      },',
   '      actions: {',
-  '        async open({ page }: { page: string }) {',
-  '          await lx.nav.go({ page }).opened;',
-  '        },',
   '        publish,',
   '        signIn,',
   '      },',
@@ -413,18 +410,16 @@ const pageLogic = page => [
   '',
 ].join('\n');
 
-function pageWrapper(page, { opens = false, isFilled = false } = {}) {
+function pageWrapper(page, { isFilled = false } = {}) {
   return [
     `// ${generated}`,
-    ...(opens ? ["import type { View } from '@lingxia/view';"] : []),
     `import { Content } from '../../content/${page}';`,
     "import { GalleryPage } from '../../shared/Layout';",
     '',
-    ...(opens ? ['type Actions = { open(target: { page: string }): Promise<void> };', ''] : []),
-    `export function render(${opens ? '{ actions }: View<Actions>' : ''}) {`,
+    'export function render() {',
     '  return (',
     isFilled ? '    <GalleryPage isFilled>' : '    <GalleryPage>',
-    opens ? '      <Content onOpen={page => actions.open({ page })} />' : '      <Content />',
+    '      <Content />',
     '    </GalleryPage>',
     '  );',
     '}',
@@ -462,7 +457,8 @@ function tileLines({ name, tagline, isWide, page, specimen }) {
     `          name=${jsx(name)}`,
     `          tagline=${jsx(tagline)}`,
     ...(isWide ? ['          isWide'] : []),
-    `          onOpen={() => onOpen(${JSON.stringify(page)})}`,
+    `          page=${jsx(page)}`,
+    '          onSelect={onSelect}',
     `          testId=${jsx(`open-${page}`)}`,
     '        >',
     `          <${specimen} />`,
@@ -477,7 +473,7 @@ function categoryContent(category, tiles, imports) {
     ...imports,
     "import { Category, Tile } from '../shared/Layout';",
     '',
-    'export function Content({ onOpen }: { onOpen: (page: string) => void }) {',
+    'export function Content({ onSelect }: { onSelect?: (page: string) => void }) {',
     '  return (',
     '    <>',
     `      <text className="text-body text-muted">${'{'}${JSON.stringify(category.lead ?? category.description)}${'}'}</text>`,
@@ -531,8 +527,8 @@ function contentsModule(entries, guides) {
     "import type { Component } from '@lingxia/view';",
     ...pages.map(page => `import { Content as ${pascal(page)} } from '../content/${page}';`),
     '',
-    '/** Category contents open a page through `onOpen`; the others ignore it. */',
-    'export type GalleryContent = Component<{ onOpen: (page: string) => void }>;',
+    '/** In the workspace, a category\'s tiles show a page through `onSelect`; the other contents ignore it. */',
+    'export type GalleryContent = Component<{ onSelect?: (page: string) => void }>;',
     '',
     'export const contents: Record<string, GalleryContent> = {',
     ...pages.map(page => `  ${JSON.stringify(page)}: ${pascal(page)},`),
@@ -708,7 +704,7 @@ if (isCore) {
       : members.map(entry => `import { ${entry.gallery.specimen} as ${entry.name}Specimen } from '../../${folderOf.get(entry)}/src/${entry.name}/${entry.name}.examples';`);
     const dir = join(gallery, 'pages', categoryPage(category.id));
     outputs.set(join(gallery, 'content', `${categoryPage(category.id)}.tsx`), categoryContent(category, tiles, imports));
-    outputs.set(join(dir, 'index.tsx'), pageWrapper(categoryPage(category.id), { opens: true }));
+    outputs.set(join(dir, 'index.tsx'), pageWrapper(categoryPage(category.id)));
     outputs.set(join(dir, 'index.json'), `{ "navigationBar": { "title": ${JSON.stringify(category.title)} } }\n`);
     outputs.set(join(dir, 'index.ts'), pageLogic(categoryPage(category.id)));
   }

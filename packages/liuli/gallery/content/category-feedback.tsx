@@ -9,7 +9,7 @@ import { Specimen as CircularProgressSpecimen } from '../../core/src/CircularPro
 import { Specimen as StatusDotSpecimen } from '../../core/src/StatusDot/StatusDot.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Status, progress and confirmation, from a badge to a toast."}</text>
@@ -17,7 +17,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Badge"}
           tagline={"A status label"}
-          onOpen={() => onOpen("badge")}
+          page={"badge"}
+          onSelect={onSelect}
           testId={"open-badge"}
         >
           <BadgeSpecimen />
@@ -25,7 +26,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ProgressBar"}
           tagline={"Progress, or a wait"}
-          onOpen={() => onOpen("progress-bar")}
+          page={"progress-bar"}
+          onSelect={onSelect}
           testId={"open-progress-bar"}
         >
           <ProgressBarSpecimen />
@@ -33,7 +35,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Banner"}
           tagline={"Stays until fixed"}
-          onOpen={() => onOpen("banner")}
+          page={"banner"}
+          onSelect={onSelect}
           testId={"open-banner"}
         >
           <BannerSpecimen />
@@ -41,7 +44,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"EmptyState"}
           tagline={"Nothing here yet"}
-          onOpen={() => onOpen("empty-state")}
+          page={"empty-state"}
+          onSelect={onSelect}
           testId={"open-empty-state"}
         >
           <EmptyStateSpecimen />
@@ -49,7 +53,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Skeleton"}
           tagline={"Content on its way"}
-          onOpen={() => onOpen("skeleton")}
+          page={"skeleton"}
+          onSelect={onSelect}
           testId={"open-skeleton"}
         >
           <SkeletonSpecimen />
@@ -57,7 +62,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Toast"}
           tagline={"Just happened"}
-          onOpen={() => onOpen("toast")}
+          page={"toast"}
+          onSelect={onSelect}
           testId={"open-toast"}
         >
           <ToastSpecimen />
@@ -65,7 +71,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"CircularProgress"}
           tagline={"Progress as a ring"}
-          onOpen={() => onOpen("circular-progress")}
+          page={"circular-progress"}
+          onSelect={onSelect}
           testId={"open-circular-progress"}
         >
           <CircularProgressSpecimen />
@@ -73,7 +80,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"StatusDot"}
           tagline={"A dot and a word"}
-          onOpen={() => onOpen("status-dot")}
+          page={"status-dot"}
+          onSelect={onSelect}
           testId={"open-status-dot"}
         >
           <StatusDotSpecimen />

@@ -13,7 +13,7 @@ import { Specimen as CommandPaletteSpecimen } from '../../core/src/CommandPalett
 import { Specimen as TourSpecimen } from '../../core/src/Tour/Tour.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Surfaces that float over the page: dialogs, sheets, menus and popovers."}</text>
@@ -21,7 +21,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Dialog"}
           tagline={"A decision, on top"}
-          onOpen={() => onOpen("dialog")}
+          page={"dialog"}
+          onSelect={onSelect}
           testId={"open-dialog"}
         >
           <DialogSpecimen />
@@ -29,7 +30,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"DropdownMenu"}
           tagline={"A menu of actions"}
-          onOpen={() => onOpen("dropdown-menu")}
+          page={"dropdown-menu"}
+          onSelect={onSelect}
           testId={"open-dropdown-menu"}
         >
           <DropdownMenuSpecimen />
@@ -37,7 +39,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Tooltip"}
           tagline={"A hint on hover"}
-          onOpen={() => onOpen("tooltip")}
+          page={"tooltip"}
+          onSelect={onSelect}
           testId={"open-tooltip"}
         >
           <TooltipSpecimen />
@@ -45,7 +48,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"InfoTip"}
           tagline={"A note on demand"}
-          onOpen={() => onOpen("info-tip")}
+          page={"info-tip"}
+          onSelect={onSelect}
           testId={"open-info-tip"}
         >
           <InfoTipSpecimen />
@@ -53,7 +57,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"BottomSheet"}
           tagline={"In reach of a thumb"}
-          onOpen={() => onOpen("bottom-sheet")}
+          page={"bottom-sheet"}
+          onSelect={onSelect}
           testId={"open-bottom-sheet"}
         >
           <BottomSheetSpecimen />
@@ -61,7 +66,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ActionSheet"}
           tagline={"Pick what to do"}
-          onOpen={() => onOpen("action-sheet")}
+          page={"action-sheet"}
+          onSelect={onSelect}
           testId={"open-action-sheet"}
         >
           <ActionSheetSpecimen />
@@ -69,7 +75,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Popover"}
           tagline={"A panel beside it"}
-          onOpen={() => onOpen("popover")}
+          page={"popover"}
+          onSelect={onSelect}
           testId={"open-popover"}
         >
           <PopoverSpecimen />
@@ -77,7 +84,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Drawer"}
           tagline={"A side panel"}
-          onOpen={() => onOpen("drawer")}
+          page={"drawer"}
+          onSelect={onSelect}
           testId={"open-drawer"}
         >
           <DrawerSpecimen />
@@ -85,7 +93,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"HoverCard"}
           tagline={"More, on rest"}
-          onOpen={() => onOpen("hover-card")}
+          page={"hover-card"}
+          onSelect={onSelect}
           testId={"open-hover-card"}
         >
           <HoverCardSpecimen />
@@ -93,7 +102,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"ContextMenu"}
           tagline={"Hold for actions"}
-          onOpen={() => onOpen("context-menu")}
+          page={"context-menu"}
+          onSelect={onSelect}
           testId={"open-context-menu"}
         >
           <ContextMenuSpecimen />
@@ -101,7 +111,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"CommandPalette"}
           tagline={"Find and run"}
-          onOpen={() => onOpen("command-palette")}
+          page={"command-palette"}
+          onSelect={onSelect}
           testId={"open-command-palette"}
         >
           <CommandPaletteSpecimen />
@@ -109,7 +120,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Tour"}
           tagline={"Point things out"}
-          onOpen={() => onOpen("tour")}
+          page={"tour"}
+          onSelect={onSelect}
           testId={"open-tour"}
         >
           <TourSpecimen />

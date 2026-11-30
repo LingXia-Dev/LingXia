@@ -10,7 +10,7 @@ import { Specimen as TokenSpecimen } from '../../core/src/Token/Token.examples';
 import { Specimen as MultiSelectSpecimen } from '../../core/src/MultiSelect/MultiSelect.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Controls for choosing among options: one, several, or on and off."}</text>
@@ -18,7 +18,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"CheckboxInput"}
           tagline={"One on/off choice"}
-          onOpen={() => onOpen("checkbox-input")}
+          page={"checkbox-input"}
+          onSelect={onSelect}
           testId={"open-checkbox-input"}
         >
           <CheckboxInputSpecimen />
@@ -26,7 +27,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"RadioGroup"}
           tagline={"One of a few"}
-          onOpen={() => onOpen("radio-group")}
+          page={"radio-group"}
+          onSelect={onSelect}
           testId={"open-radio-group"}
         >
           <RadioGroupSpecimen />
@@ -34,7 +36,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Switch"}
           tagline={"On or off, at once"}
-          onOpen={() => onOpen("switch")}
+          page={"switch"}
+          onSelect={onSelect}
           testId={"open-switch"}
         >
           <SwitchSpecimen />
@@ -42,7 +45,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Select"}
           tagline={"One of many"}
-          onOpen={() => onOpen("select")}
+          page={"select"}
+          onSelect={onSelect}
           testId={"open-select"}
         >
           <SelectSpecimen />
@@ -50,7 +54,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"SegmentedControl"}
           tagline={"One of a few"}
-          onOpen={() => onOpen("segmented-control")}
+          page={"segmented-control"}
+          onSelect={onSelect}
           testId={"open-segmented-control"}
         >
           <SegmentedControlSpecimen />
@@ -58,7 +63,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Combobox"}
           tagline={"Search, then choose"}
-          onOpen={() => onOpen("combobox")}
+          page={"combobox"}
+          onSelect={onSelect}
           testId={"open-combobox"}
         >
           <ComboboxSpecimen />
@@ -66,7 +72,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"CheckboxList"}
           tagline={"Choose any number"}
-          onOpen={() => onOpen("checkbox-list")}
+          page={"checkbox-list"}
+          onSelect={onSelect}
           testId={"open-checkbox-list"}
         >
           <CheckboxListSpecimen />
@@ -74,7 +81,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Token"}
           tagline={"A chosen thing"}
-          onOpen={() => onOpen("token")}
+          page={"token"}
+          onSelect={onSelect}
           testId={"open-token"}
         >
           <TokenSpecimen />
@@ -83,7 +91,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
           name={"MultiSelect"}
           tagline={"Several of many"}
           isWide
-          onOpen={() => onOpen("multi-select")}
+          page={"multi-select"}
+          onSelect={onSelect}
           testId={"open-multi-select"}
         >
           <MultiSelectSpecimen />

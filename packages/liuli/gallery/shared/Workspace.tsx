@@ -59,7 +59,7 @@ export function Workspace({ page, onSelect }: WorkspaceProps) {
         </ListDetail.List>
         <ListDetail.Detail title={title}>
           <text role="heading" headingLevel={1} className="-mb-4 text-title font-semibold tracking-tight text-text" data-testid="gallery-title">{title}</text>
-          {Page === undefined ? <Overview onOpen={select} hasMasthead={false} /> : <Page onOpen={select} />}
+          {Page === undefined ? <Overview onSelect={select} hasMasthead={false} /> : <Page onSelect={select} />}
         </ListDetail.Detail>
       </ListDetail>
     </page>

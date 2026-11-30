@@ -7,7 +7,7 @@ import { Specimen as LightboxSpecimen } from '../../core/src/Lightbox/Lightbox.e
 import { Specimen as WebViewSpecimen } from '../../core/src/WebView/WebView.examples';
 import { Category, Tile } from '../shared/Layout';
 
-export function Content({ onOpen }: { onOpen: (page: string) => void }) {
+export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
       <text className="text-body text-muted">{"Video and its controls."}</text>
@@ -15,7 +15,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"VideoPlayer"}
           tagline={"Watch a video"}
-          onOpen={() => onOpen("video-player")}
+          page={"video-player"}
+          onSelect={onSelect}
           testId={"open-video-player"}
         >
           <VideoPlayerSpecimen />
@@ -23,7 +24,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"VideoControls"}
           tagline={"Drive a video"}
-          onOpen={() => onOpen("video-controls")}
+          page={"video-controls"}
+          onSelect={onSelect}
           testId={"open-video-controls"}
         >
           <VideoControlsSpecimen />
@@ -31,7 +33,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Carousel"}
           tagline={"Swipe through a few"}
-          onOpen={() => onOpen("carousel")}
+          page={"carousel"}
+          onSelect={onSelect}
           testId={"open-carousel"}
         >
           <CarouselSpecimen />
@@ -39,7 +42,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Thumbnail"}
           tagline={"A small picture"}
-          onOpen={() => onOpen("thumbnail")}
+          page={"thumbnail"}
+          onSelect={onSelect}
           testId={"open-thumbnail"}
         >
           <ThumbnailSpecimen />
@@ -47,7 +51,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"Lightbox"}
           tagline={"A picture, whole"}
-          onOpen={() => onOpen("lightbox")}
+          page={"lightbox"}
+          onSelect={onSelect}
           testId={"open-lightbox"}
         >
           <LightboxSpecimen />
@@ -55,7 +60,8 @@ export function Content({ onOpen }: { onOpen: (page: string) => void }) {
         <Tile
           name={"WebView"}
           tagline={"Embed a web page"}
-          onOpen={() => onOpen("web-view")}
+          page={"web-view"}
+          onSelect={onSelect}
           testId={"open-web-view"}
         >
           <WebViewSpecimen />
