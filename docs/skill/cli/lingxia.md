@@ -242,8 +242,8 @@ declares a catalogue; `--json` for tools.
 ## `lingxia skill install`
 
 Writes the skill to `~/.agents/skills/lingxia/`; with Claude Code installed,
-`~/.claude/skills/lingxia/` links to it. `lingxia new` and `lingxia upgrade`
-write it too; every other `lingxia` command keeps an existing copy in step and
+`~/.claude/skills/lingxia/` links to it. The installers, `lingxia new` and
+`lingxia upgrade` write it too; every other `lingxia` command keeps an existing copy in step and
 never creates `~/.agents/skills`. A copy you linked, copied in by hand, or
 edited is kept and reported; `--force` replaces it. A stale `AGENTS.md`
 pointer is reported with its replacement block (only `lingxia new` writes the

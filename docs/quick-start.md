@@ -124,7 +124,8 @@ The deep reference for LingXia lives as a portable markdown skill. It documents 
 
 The skill ships inside the CLI, so an installed copy always matches the `lingxia` that wrote it and cannot describe commands that version does not have:
 
-- `lingxia new` writes it to `~/.agents/skills/lingxia/` and points the new project's `AGENTS.md` at it.
+- The installers write it to `~/.agents/skills/lingxia/`, or bring an installed copy up to date; set `LINGXIA_NO_SKILL=1` to skip that.
+- `lingxia new` writes it too and points the new project's `AGENTS.md` at it.
 - `lingxia skill install` writes it for a project you cloned. It never edits the project; when the project's `AGENTS.md` pointer is out of date it prints the replacement block.
 - Every later `lingxia` command compares the installed copy with the one it carries and rewrites it when they differ — including after `lingxia upgrade`, and including a CLI you built yourself with edited docs.
 - `lingxia version --verbose` prints where it is and whether it is in sync.

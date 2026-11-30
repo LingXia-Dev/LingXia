@@ -86,7 +86,7 @@ See [Quick Start](docs/quick-start.md) for Node.js, platform SDK, Android NDK, H
 
 LingXia ships an agent-oriented markdown skill inside the CLI. It contains the decision tree, CLI reference, lxapp recipes, native component docs, `lx.*` API map, host project docs, and Rust native development guide.
 
-`lingxia new` writes the skill to `~/.agents/skills/lingxia/`; for a project you cloned, run `lingxia skill install`. Every later `lingxia` command rewrites the skill whenever it differs from the one that CLI carries, so the skill on disk always describes the CLI on this machine.
+The installers write the skill to `~/.agents/skills/lingxia/`, or bring an installed copy up to date (`LINGXIA_NO_SKILL=1` skips it); `lingxia new`, `lingxia upgrade` and `lingxia skill install` write it too. Every later `lingxia` command rewrites the skill whenever it differs from the one that CLI carries, so the skill on disk always describes the CLI on this machine.
 
 `lingxia new` also writes a pointer from `<project>/AGENTS.md` to the installed `SKILL.md`. Agents can share that directory; register it in your agent's skill settings if required. When Claude Code is installed, `~/.claude/skills/lingxia` is a link to the same copy, so Claude Code discovers it too.
 

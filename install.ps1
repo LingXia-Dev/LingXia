@@ -22,6 +22,7 @@
   Environment:
     LINGXIA_VERSION      Version to install, e.g. 0.8.0 or 0.31.0-preview.1
                          (default: latest stable CLI release; previews only by name)
+    LINGXIA_NO_SKILL     Set to 1 to leave the agent skill alone
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -184,6 +185,28 @@ finally {
 
 Write-Info ""
 Write-Info "Installed lingxia + lxdev $Version to $InstallDir; run ``lingxia.exe version``"
+
+# The agent skill ships inside the CLI: the new binary writes it to
+# ~/.agents/skills/lingxia (linked for Claude Code) or brings an existing copy up
+# to date, keeping one you edited or linked. A release without the step says so.
+if ($env:LINGXIA_NO_SKILL -ne '1') {
+    # PS 5.1 turns a native command's stderr into errors, which 'Stop' would throw.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $skillOut = & (Join-Path $InstallDir 'lingxia.exe') __sync-skill --create 2>&1 | Out-String
+        $skillOk = $LASTEXITCODE -eq 0
+    } catch {
+        $skillOk = $false
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    if ($skillOk) {
+        if ($skillOut.Trim()) { Write-Info $skillOut.Trim() }
+    } else {
+        Write-Info "note: the agent skill was not installed; run ``lingxia skill install``"
+    }
+}
 
 # --- Ensure the install dir is on PATH ---------------------------------------
 # Persist to the *user* PATH (idempotent) and update the current session so the
