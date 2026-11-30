@@ -437,6 +437,14 @@ impl<'a> LogicBundler<'a> {
                     relative_to(&path, &project_root)
                 );
             }
+            if let Some(line) = awaited_page_handle_line(&program, &source) {
+                bail!(
+                    "{}:{line}: `await lx.nav.go({{ page }})` waits for nothing: the page's handle is \
+                     returned at once. Await `.opened` to wait until it is on screen, or `.result` \
+                     for what it gives back",
+                    relative_to(&path, &project_root)
+                );
+            }
             if self.project.kind == ProjectKind::LxPlugin
                 && let Some((line, expr_name)) = forbidden_plugin_global_lx(&program, &source)
             {
@@ -1214,6 +1222,72 @@ fn unimported_lx_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Opti
     Some(source[..start as usize].matches('\n').count() + 1)
 }
 
+/// The line of the first `await lx.nav.go({ page, … })` that opens a page: that call returns a
+/// handle, not a promise, so the `await` passes at once. `replace` and `reuse` do return one.
+fn awaited_page_handle_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Option<usize> {
+    use oxc_ast_visit::{Visit, walk};
+    fn has_key(object: &oxc_ast::ast::ObjectExpression<'_>, keys: &[&str]) -> bool {
+        object.properties.iter().any(|property| match property {
+            ObjectPropertyKind::ObjectProperty(property) => property
+                .key
+                .static_name()
+                .is_some_and(|name| keys.contains(&name.as_ref())),
+            ObjectPropertyKind::SpreadProperty(_) => false,
+        })
+    }
+    fn opens_page(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
+        let Expression::StaticMemberExpression(go) = unwrap_expression(&call.callee) else {
+            return false;
+        };
+        let Expression::StaticMemberExpression(nav) = unwrap_expression(&go.object) else {
+            return false;
+        };
+        let names_lx =
+            matches!(unwrap_expression(&nav.object), Expression::Identifier(id) if id.name == "lx");
+        if go.property.name != "go" || nav.property.name != "nav" || !names_lx {
+            return false;
+        }
+        let mut args = call
+            .arguments
+            .iter()
+            .map(|arg| arg.as_expression().map(unwrap_expression));
+        let Some(Some(Expression::ObjectExpression(target))) = args.next() else {
+            return false;
+        };
+        // `{ app, page }` opens a page of another lxapp, which is a Promise.
+        if !has_key(target, &["page"]) || has_key(target, &["app"]) {
+            return false;
+        }
+        match args.next() {
+            None => true,
+            Some(Some(Expression::ObjectExpression(options))) => {
+                !has_key(options, &["replace", "reuse"])
+            }
+            Some(_) => false,
+        }
+    }
+    struct Awaits {
+        first: Option<u32>,
+    }
+    impl<'a> Visit<'a> for Awaits {
+        fn visit_await_expression(&mut self, expr: &oxc_ast::ast::AwaitExpression<'a>) {
+            if let Expression::CallExpression(call) = unwrap_expression(&expr.argument)
+                && opens_page(call)
+            {
+                self.first = Some(
+                    self.first
+                        .map_or(expr.span.start, |f| f.min(expr.span.start)),
+                );
+            }
+            walk::walk_await_expression(self, expr);
+        }
+    }
+    let mut awaits = Awaits { first: None };
+    awaits.visit_program(program);
+    let start = awaits.first?;
+    Some(source[..start as usize].matches('\n').count() + 1)
+}
+
 /// The Logic global the generated native client dispatches through; only that client may name it.
 const NATIVE_BRIDGE_GLOBAL: &str = "__lingxiaNative";
 
@@ -1724,6 +1798,36 @@ mod tests {
             error.contains("pages/home/index.ts:3: `lx` is not imported; add `import { lx } from '@lingxia/logic'`"),
             "{error}"
         );
+    }
+
+    #[test]
+    fn awaiting_a_pushed_page_names_opened_and_result() {
+        let temp = TempDir::new().unwrap();
+        let error = page_build_error(
+            temp.path(),
+            "import { lx } from '@lingxia/logic';\nexport default {};\n\nexport async function f() {\n  await lx.nav.go({ page: 'detail' }, { placement: 'float' });\n}\n",
+        );
+        assert!(
+            error.contains("pages/home/index.ts:5: `await lx.nav.go({ page })` waits for nothing"),
+            "{error}"
+        );
+        for fine in [
+            "await lx.nav.go({ page: 'detail' }).opened;",
+            "await lx.nav.go({ page: 'detail' }, { replace: true });",
+            "await lx.nav.go({ tab: 'home' });",
+            "await lx.nav.go({ app: 'other', page: 'chat' });",
+            "await lx.nav.go({ page: 'detail' }, options);",
+        ] {
+            let source = format!(
+                "import {{ lx }} from '@lingxia/logic';\nexport async function f(options) {{\n  {fine}\n}}\n"
+            );
+            let program_source = source.clone();
+            let allocator = Allocator::default();
+            let program = Parser::new(&allocator, &program_source, SourceType::ts())
+                .parse()
+                .program;
+            assert_eq!(awaited_page_handle_line(&program, &source), None, "{fine}");
+        }
     }
 
     #[test]

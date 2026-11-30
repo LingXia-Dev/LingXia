@@ -78,7 +78,7 @@ file list`. Change:
 | `showToast` / `hideToast` | `lx.ui.toast(message, options)`, which returns a handle with `dismiss()`; `icon: 'loading'` is `loading: true`, `mask` is `modal` |
 | `showModal` | `lx.ui.confirm({ title, message, confirmText, cancelText })` → `boolean`; `lx.ui.alert` for one button |
 | `alert` / `confirm` / `showActionSheet` | `lx.ui.alert` / `lx.ui.confirm` / `lx.ui.actionSheet` |
-| `navigateTo` / `redirectTo` | `lx.nav.go({ page, params })` / `lx.nav.go({ page }, { replace: true })` |
+| `navigateTo` / `redirectTo` | `lx.nav.go({ page, params })`, which returns the page's handle at once: await its `.opened` or `.result` / `lx.nav.go({ page }, { replace: true })` |
 | `navigateBack` / `reLaunch` / `switchTab` | `lx.nav.back()` / `lx.nav.reset({ page })` / `lx.nav.go({ tab })` |
 | `navigateToApp` / `navigateBackApp` | `lx.nav.go({ app })` / `lx.nav.leaveApp()` |
 | `surface.openPage` / `surface.openUrl` / `shell.openApp` | `lx.nav.go({ page \| url \| app }, { placement })` |
