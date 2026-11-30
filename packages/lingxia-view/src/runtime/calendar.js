@@ -4,6 +4,8 @@ import { word } from './words.js';
 
 const localeCache = new Map();
 const dateFormatCache = new Map();
+const periodCache = new Map();
+const dateSizeCache = new Map();
 
 function normalizeLocale(language) {
   const tag = String(language ?? '').trim().replace(/_/g, '-');
@@ -23,15 +25,12 @@ function localeTable(language) {
   const fullFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const shortDayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
   const longDayFmt = new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' });
-  const periodFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true, timeZone: 'UTC' });
   const months = Array.from({ length: 12 }, (_, m) =>
     titleFmt.formatToParts(new Date(Date.UTC(2026, m, 15))).find(p => p.type === 'month')?.value ?? '');
   // 2026-03-01 is a Sunday.
   const days = Array.from({ length: 7 }, (_, d) => shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
   const longDays = Array.from({ length: 7 }, (_, d) => longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
-  const period = hour => periodFmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find(p => p.type === 'dayPeriod')?.value;
-  const am = period(9) || 'AM';
-  const pm = period(21) || 'PM';
+  const { am, pm } = periods(locale);
   table = {
     months,
     days,
@@ -51,6 +50,17 @@ function localeTable(language) {
   return table;
 }
 
+// AM and PM alone: a time field needs only these, not the whole calendar table.
+function periods(locale) {
+  let found = periodCache.get(locale);
+  if (found) return found;
+  const fmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true, timeZone: 'UTC' });
+  const period = hour => fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find(p => p.type === 'dayPeriod')?.value;
+  found = { am: period(9) || 'AM', pm: period(21) || 'PM' };
+  periodCache.set(locale, found);
+  return found;
+}
+
 /** A time as the user's clock shows it: `21:30` (h23) or `9:30 PM` (h12), seconds when given. */
 export function clockText({ hour, minute, second }, words, hourCycle) {
   const rest = `:${pad(minute)}${second === undefined ? '' : `:${pad(second)}`}`;
@@ -67,11 +77,16 @@ export function fieldText(kind, value, { seconds, language, hourCycle }) {
     const format = dateFormat(language);
     const date = parseDate(value);
     // Every month's name with the widest day and year: the field is as wide as its widest value.
-    const sizeText = [...new Set(Array.from({ length: 12 }, (_, month) =>
-      format({ year: 2000, month: month + 1, day: 10 }).replace(/\d/g, '0')))].join('\n');
+    const locale = normalizeLocale(language);
+    let sizeText = dateSizeCache.get(locale);
+    if (sizeText === undefined) {
+      sizeText = [...new Set(Array.from({ length: 12 }, (_, month) =>
+        format({ year: 2000, month: month + 1, day: 10 }).replace(/\d/g, '0')))].join('\n');
+      dateSizeCache.set(locale, sizeText);
+    }
     return { displayValue: date ? format(date) : value, sizeText };
   }
-  const words = wordsFor(language);
+  const words = periods(normalizeLocale(language));
   const shown = parseTime(value);
   const widest = second => [words.am, words.pm].map(period =>
     clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, '0'));

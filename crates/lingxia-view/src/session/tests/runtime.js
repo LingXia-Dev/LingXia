@@ -5112,6 +5112,8 @@
   // src/runtime/calendar.js
   var localeCache = /* @__PURE__ */ new Map();
   var dateFormatCache = /* @__PURE__ */ new Map();
+  var periodCache = /* @__PURE__ */ new Map();
+  var dateSizeCache = /* @__PURE__ */ new Map();
   function normalizeLocale(language) {
     const tag = String(language ?? "").trim().replace(/_/g, "-");
     if (!tag) return "en-US";
@@ -5129,13 +5131,10 @@
     const fullFmt = new Intl.DateTimeFormat(locale, { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
     const shortDayFmt = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
     const longDayFmt = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
-    const periodFmt = new Intl.DateTimeFormat(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
     const months = Array.from({ length: 12 }, (_, m) => titleFmt.formatToParts(new Date(Date.UTC(2026, m, 15))).find((p) => p.type === "month")?.value ?? "");
     const days = Array.from({ length: 7 }, (_, d) => shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
     const longDays = Array.from({ length: 7 }, (_, d) => longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
-    const period = (hour) => periodFmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find((p) => p.type === "dayPeriod")?.value;
-    const am = period(9) || "AM";
-    const pm = period(21) || "PM";
+    const { am, pm } = periods(locale);
     table = {
       months,
       days,
@@ -5154,6 +5153,15 @@
     localeCache.set(locale, table);
     return table;
   }
+  function periods(locale) {
+    let found = periodCache.get(locale);
+    if (found) return found;
+    const fmt = new Intl.DateTimeFormat(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
+    const period = (hour) => fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find((p) => p.type === "dayPeriod")?.value;
+    found = { am: period(9) || "AM", pm: period(21) || "PM" };
+    periodCache.set(locale, found);
+    return found;
+  }
   function clockText({ hour, minute, second }, words2, hourCycle) {
     const rest = `:${pad(minute)}${second === void 0 ? "" : `:${pad(second)}`}`;
     if (hourCycle !== "h12") return `${pad(hour)}${rest}`;
@@ -5163,10 +5171,15 @@
     if (kind === "date") {
       const format = dateFormat(language);
       const date = parseDate(value);
-      const sizeText2 = [...new Set(Array.from({ length: 12 }, (_, month) => format({ year: 2e3, month: month + 1, day: 10 }).replace(/\d/g, "0")))].join("\n");
+      const locale = normalizeLocale(language);
+      let sizeText2 = dateSizeCache.get(locale);
+      if (sizeText2 === void 0) {
+        sizeText2 = [...new Set(Array.from({ length: 12 }, (_, month) => format({ year: 2e3, month: month + 1, day: 10 }).replace(/\d/g, "0")))].join("\n");
+        dateSizeCache.set(locale, sizeText2);
+      }
       return { displayValue: date ? format(date) : value, sizeText: sizeText2 };
     }
-    const words2 = wordsFor(language);
+    const words2 = periods(normalizeLocale(language));
     const shown = parseTime(value);
     const widest = (second) => [words2.am, words2.pm].map((period) => clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, "0"));
     const sizeText = [...new Set(widest(seconds || shown?.second !== void 0 ? 0 : void 0))].join("\n");
