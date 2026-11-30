@@ -1076,6 +1076,47 @@ extension LxApp {
         #endif
     }
 
+    /// `lx.openExternal`: answers `callbackId` once the system has taken `url`, or with
+    /// business code 1006 when no app on this device opens it.
+    nonisolated static func openExternal(
+        owner_appid: RustStr,
+        owner_session_id: UInt64,
+        url: RustStr,
+        callback_id callbackId: UInt64
+    ) -> Bool {
+        let ownerAppId = owner_appid.toString()
+        let urlString = url.toString()
+        let noApp = "1006"
+        if let handler = LxApp.openUrlHandler {
+            switch executeOnMain({ handler(ownerAppId, owner_session_id, urlString, .external) }) {
+            case .handled(let accepted):
+                _ = onCallback(callbackId, accepted, accepted ? "" : noApp)
+                return true
+            case .useDefault:
+                break
+            }
+        }
+        guard let target = URL(string: urlString) else {
+            _ = onCallback(callbackId, false, noApp)
+            return true
+        }
+        #if os(iOS)
+        DispatchQueue.main.async {
+            UIApplication.shared.open(target, options: [:]) { opened in
+                _ = onCallback(callbackId, opened, opened ? "" : noApp)
+            }
+        }
+        #elseif os(macOS)
+        DispatchQueue.main.async {
+            let opened = NSWorkspace.shared.open(target)
+            _ = onCallback(callbackId, opened, opened ? "" : noApp)
+        }
+        #else
+        _ = onCallback(callbackId, false, "6000")
+        #endif
+        return true
+    }
+
     nonisolated static func takeOpenedUrlTabId() -> String {
         OpenedUrlTabSlot.take()
     }

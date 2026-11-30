@@ -236,7 +236,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 rong::js_api! {
     fn register_surface_api(ctx) {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        fn openExternal(ts_params = "url: string | URL") = open_external;
+        fn openExternal(ts_params = "url: string | URL", ts_return = "Promise<void>") = open_external;
     }
 }
 
@@ -1912,16 +1912,17 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
 }
 
 /// Hand a URL to the OS: `https` opens the system browser, `tel:` and
-/// `mailto:` their apps.
+/// `mailto:` their apps. Settles once the system has taken it.
 ///
 /// @example
 /// ```ts
-/// lx.openExternal('mailto:help@example.com');
+/// await lx.openExternal('mailto:help@example.com');
 /// ```
 ///
 /// @throws {E_INVALID_ARG} Not an absolute URL.
 /// @throws {E_PERMISSION_DENIED} Any other scheme.
-fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
+/// @throws {E_NOT_FOUND} No app on this device opens it, such as `tel:` on a tablet; `reason` is `'noAppForUrl'`.
+async fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
     let url = crate::url::text_of(&url).ok_or_else(|| {
         crate::i18n::js_invalid_parameter_error("lx.openExternal url must be a string or a URL")
     })?;
@@ -1929,15 +1930,15 @@ fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
     let url = validate_external_url(&lxapp, &url)?;
     lxapp
         .runtime
-        .open_url(OpenUrlRequest {
+        .open_external(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),
             url,
             target: OpenUrlTarget::External,
             want_tab_id: false,
         })
-        .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
-    Ok(())
+        .await
+        .map_err(crate::i18n::js_error)
 }
 
 /// Handle for a live lxapp presentation. It names the app's session, not a

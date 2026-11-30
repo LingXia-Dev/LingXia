@@ -181,6 +181,10 @@ class NativeBridge {
       return true;
     });
 
+    this.register('openExternal', (url: string, callbackId: string): boolean => {
+      return Lingxia.openExternal(url, callbackId);
+    });
+
     // Launch URL (external or in-app browser)
     this.register('launchWithUrl', (
       url: string,

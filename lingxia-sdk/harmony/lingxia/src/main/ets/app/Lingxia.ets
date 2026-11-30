@@ -37,6 +37,7 @@ import {
   onHostRegionChanged,
   onApplinkReceived,
   onNotificationActivated,
+  onCallback,
   CurrentLxApp
 } from 'liblingxia.so';
 
@@ -562,6 +563,28 @@ export class Lingxia {
       .catch((err: Error) => {
         LxLog.e(TAG, `Failed to launch URL: ${url}, error: ${JSON.stringify(err)}`);
       });
+  }
+
+  /**
+   * `lx.openExternal`: answers `callbackId` once the system has opened `url`, or with
+   * business code 1006 when no app on this device opens it.
+   */
+  public static openExternal(url: string, callbackId: string): boolean {
+    if (!Lingxia.context) {
+      onCallback(callbackId, false, '1000');
+      return false;
+    }
+    Lingxia.context.openLink(url)
+      .then(() => {
+        onCallback(callbackId, true, '');
+      })
+      .catch((err: BusinessError) => {
+        // 16000019: no ability matches the link.
+        const noApp = err?.code === 16000019;
+        LxLog.e(TAG, `openExternal failed: code=${err?.code ?? '?'} msg=${err?.message ?? ''}`);
+        onCallback(callbackId, false, noApp ? '1006' : '1000');
+      });
+    return true;
   }
 
   /**

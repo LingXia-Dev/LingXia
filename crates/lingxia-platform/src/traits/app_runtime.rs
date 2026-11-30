@@ -563,6 +563,14 @@ pub trait AppRuntime:
         Err(Error::not_supported("browser tab".to_string()))
     }
 
+    /// Hand `req.url` to the app the OS picks for its scheme (`req.target` is
+    /// [`OpenUrlTarget::External`]), and settle once the OS has answered: business code 1006
+    /// (`noAppForUrl`) when no app on the device opens it.
+    fn open_external(&self, req: OpenUrlRequest) -> PlatformFuture {
+        let opened = self.open_url(req);
+        Box::pin(async move { opened.map(drop) })
+    }
+
     /// Bring a tab previously named by [`Self::open_url`] to the front.
     fn activate_browser_tab(&self, _tab_id: String) -> PlatformFuture {
         Box::pin(async { Err(Error::not_supported("browser tab".to_string())) })

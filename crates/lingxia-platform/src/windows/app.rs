@@ -719,6 +719,17 @@ impl AppRuntime for Platform {
         }
     }
 
+    fn open_external(&self, req: OpenUrlRequest) -> crate::traits::PlatformFuture {
+        let handled = invoke_windows_open_url_handler(&req);
+        let url = req.url;
+        Box::pin(async move {
+            if handled?.is_some() {
+                return Ok(());
+            }
+            crate::rt::blocking(move || file::open_url_with_shell(&url)).await
+        })
+    }
+
     fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
         invoke_windows_activate_browser_tab_handler(tab_id)
     }

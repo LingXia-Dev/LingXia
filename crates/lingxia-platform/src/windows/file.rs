@@ -228,6 +228,49 @@ pub(super) fn open_with_shell_detached(target: &str) -> Result<(), Error> {
         .map_err(|err| Error::internal(format!("failed to launch shell open: {err}")))
 }
 
+/// Open `target` with the app associated with its scheme or type, and wait for the shell's
+/// answer: business code 1006 when nothing on this machine is associated with it.
+pub(super) fn open_url_with_shell(target: &str) -> Result<(), Error> {
+    use windows::Win32::Foundation::{ERROR_NO_ASSOCIATION, HWND};
+    use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+    use windows::Win32::UI::Shell::{
+        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, PCWSTR, w};
+
+    let file = HSTRING::from(target);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        // No shell dialog: a missing association is the caller's to report.
+        fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+        hwnd: HWND::default(),
+        lpVerb: w!("open"),
+        lpFile: PCWSTR(file.as_ptr()),
+        nShow: SW_SHOWNORMAL.0,
+        ..Default::default()
+    };
+    // Some protocol handlers are COM objects that need an apartment on this thread.
+    let initialized =
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+    let result = unsafe { ShellExecuteExW(&mut info) };
+    if initialized {
+        unsafe { CoUninitialize() };
+    }
+    match result {
+        Ok(()) => Ok(()),
+        Err(err) if err.code() == ERROR_NO_ASSOCIATION.to_hresult() => {
+            Err(Error::business(1006, format!("no app opens {target}")))
+        }
+        Err(err) => Err(Error::internal(format!(
+            "shell open failed: {}",
+            err.message()
+        ))),
+    }
+}
+
 pub(super) fn normalize_file_uri(uri: &str) -> Result<PathBuf, Error> {
     let trimmed = uri.trim();
     if trimmed.is_empty() {

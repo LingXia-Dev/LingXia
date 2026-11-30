@@ -112,6 +112,14 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.openUrl")]
         fn open_url(owner_appid: &str, owner_session_id: u64, url: &str, target: i32) -> bool;
 
+        #[swift_bridge(swift_name = "LxApp.openExternal")]
+        fn open_external(
+            owner_appid: &str,
+            owner_session_id: u64,
+            url: &str,
+            callback_id: u64,
+        ) -> bool;
+
         #[swift_bridge(swift_name = "LxApp.takeOpenedUrlTabId")]
         fn take_opened_url_tab_id() -> String;
 
@@ -482,7 +490,7 @@ pub use bridge::{
     close_browser_tab, close_lxapp, close_surface, destroy_managed_surface, exit_app, hide_surface,
     host_appearance_dark, navigate, notification_cancel, notification_cancel_all,
     notification_last_error, notification_permission, notification_request_permission,
-    notification_show, on_home_first_ready, open_document_external, open_lxapp,
+    notification_show, on_home_first_ready, open_document_external, open_external, open_lxapp,
     open_managed_native_surface, open_url, present_layout, present_surface, preview_media,
     request_lxapp_main_activation, review_document, set_app_badge, set_host_color_mode,
     set_managed_surface_visible, set_shell_pins, set_sidebar_actions, set_tray_badge,

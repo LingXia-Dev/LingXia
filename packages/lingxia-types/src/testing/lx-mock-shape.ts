@@ -167,7 +167,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.network.wifi.current": "async",
   "lx.network.wifi.list": "async",
   "lx.network.wifi.onConnected": "sync",
-  "lx.openExternal": "sync",
+  "lx.openExternal": "async",
   "lx.openFile": "async",
   "lx.pick": "namespace",
   "lx.pick.capture": "async",

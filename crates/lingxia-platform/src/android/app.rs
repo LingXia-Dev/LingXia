@@ -716,6 +716,17 @@ impl AppRuntime for Platform {
         .map_err(|e| Error::internal(format!("Failed to cancel all notifications: {e}")))
     }
 
+    fn open_external(
+        &self,
+        req: crate::traits::app_runtime::OpenUrlRequest,
+    ) -> crate::traits::PlatformFuture {
+        Box::pin(async move {
+            crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id))
+                .await
+                .map(drop)
+        })
+    }
+
     fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
         Box::pin(async move {
             let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
@@ -758,6 +769,25 @@ impl crate::traits::share::ShareService for Platform {
         serde_json::from_str(&payload)
             .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
+}
+
+fn open_external_impl(url: &str, callback_id: u64) -> Result<(), Error> {
+    let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
+        .map_err(|e| Error::internal(e.to_string()))?;
+    with_env(|env| -> Result<(), Error> {
+        let url = env.new_string(url)?;
+        env.call_static_method(
+            host_class,
+            jni_str!("openExternal"),
+            jni_sig!("(Ljava/lang/String;J)V"),
+            &[JValue::Object(&url), JValue::Long(callback_id as i64)],
+        )?;
+        if env.exception_check() {
+            env.exception_clear();
+            return Err(Error::internal("Android openExternal threw an exception"));
+        }
+        Ok(())
+    })
 }
 
 fn share_impl(

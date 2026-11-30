@@ -620,6 +620,24 @@ impl AppRuntime for Platform {
         })
     }
 
+    fn open_external(
+        &self,
+        req: crate::traits::app_runtime::OpenUrlRequest,
+    ) -> crate::traits::PlatformFuture {
+        let url = req.url;
+        Box::pin(async move {
+            crate::rt::native_call(|callback_id| {
+                lingxia_webview::platform::harmony::tsfn::call_arkts(
+                    "openExternal",
+                    &[&url, &callback_id.to_string()],
+                )
+                .map_err(|e| Error::internal(format!("Failed to open url: {e}")))
+            })
+            .await
+            .map(drop)
+        })
+    }
+
     fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
         Box::pin(async move {
             crate::rt::native_call(|callback_id| {

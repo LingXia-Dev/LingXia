@@ -17,6 +17,7 @@ err_code:
   1003: "Resource not found"
   1004: "Initialization failed"
   1005: "Internal error"
+  1006: "No app on this device opens this link"
 
   # 2xxx - User actions
   2000: "User canceled"

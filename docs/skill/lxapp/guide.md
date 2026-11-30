@@ -369,7 +369,8 @@ on top, only `params` show it again. With none open it is a plain `go` (a replac
 A page has one current `page.params`: a reuse or tab switch with `params` replaces it and hands it
 to that `onShow`; one without keeps it. A tab page cannot replace another page.
 Moves run one at a time in the order issued; past 8 waiting, another throws `E_INVALID_STATE`. `{ url }` opens the in-app browser and
-does not join the stack; `lx.openExternal(url)` hands a URL to the system.
+does not join the stack; `await lx.openExternal(url)` hands a URL to the system and rejects
+`E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.
 
 `lx.nav.go({ page: 'detail', params }, { placement: 'float' })` returns the same
 handle, plus `show`/`hide`, `visible`, `alive` and `onClose`; the floated page reaches its opener

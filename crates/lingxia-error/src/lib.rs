@@ -66,6 +66,7 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1003, code::NOT_FOUND, None),
     (1004, code::INTERNAL, None),
     (1005, code::INTERNAL, None),
+    (1006, code::NOT_FOUND, Some("noAppForUrl")),
     (2000, code::ABORT, Some("userCanceled")),
     (2001, code::ABORT, Some("userDeclined")),
     (3000, code::PERMISSION_DENIED, None),
@@ -407,6 +408,13 @@ impl From<anyhow::Error> for Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_link_no_app_opens_is_not_found_with_its_reason() {
+        let error = Error::business(1006, "no app opens tel:1");
+        assert_eq!(error.code(), code::NOT_FOUND);
+        assert_eq!(error.reason(), Some("noAppForUrl"));
+    }
 
     #[test]
     fn the_wire_shape_omits_what_is_absent_and_keeps_the_source_home() {

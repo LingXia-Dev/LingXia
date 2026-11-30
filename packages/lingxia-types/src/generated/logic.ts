@@ -1837,6 +1837,7 @@ export type LxAppUpdateApi = globalThis.LxAppUpdateApi;
 
 /**
  * Why an `lx` call failed, where `code` alone does not say: `e.reason === 'wifiPasswordWrong'`.
+ * - `noAppForUrl` with `E_NOT_FOUND`
  * - `userCanceled` with `E_ABORT`
  * - `userDeclined` with `E_ABORT`
  * - `cameraPermissionDenied` with `E_PERMISSION_DENIED`
@@ -1873,7 +1874,7 @@ export type LxAppUpdateApi = globalThis.LxAppUpdateApi;
  * - `tabBarNotDeclared` with `E_INVALID_STATE`
  * - `directoryNotEmpty` with `E_INVALID_STATE`
  */
-export type LxErrorReason = 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty';
+export type LxErrorReason = 'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty';
 
 export type MediaApi = globalThis.MediaApi;
 
@@ -4148,15 +4149,16 @@ declare global {
     readonly storage: Storage<LxStorageValues>;
     /**
      * Hand a URL to the OS: `https` opens the system browser, `tel:` and
-     * `mailto:` their apps.
+     * `mailto:` their apps. Settles once the system has taken it.
      * @example
      * ```ts
-     * lx.openExternal('mailto:help@example.com');
+     * await lx.openExternal('mailto:help@example.com');
      * ```
      * @throws {E_INVALID_ARG} Not an absolute URL.
      * @throws {E_PERMISSION_DENIED} Any other scheme.
+     * @throws {E_NOT_FOUND} No app on this device opens it, such as `tel:` on a tablet; `reason` is `'noAppForUrl'`.
      */
-    openExternal(url: string | URL): void;
+    openExternal(url: string | URL): Promise<void>;
     readonly nav: NavApi;
     readonly shell: ShellApi;
     readonly ui: UiApi;

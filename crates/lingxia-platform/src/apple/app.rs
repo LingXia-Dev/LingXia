@@ -432,6 +432,28 @@ impl AppRuntime for Platform {
         }
     }
 
+    fn open_external(
+        &self,
+        req: crate::traits::app_runtime::OpenUrlRequest,
+    ) -> crate::traits::PlatformFuture {
+        Box::pin(async move {
+            crate::rt::native_call(|callback_id| {
+                if ffi::open_external(
+                    &req.owner_appid,
+                    req.owner_session_id,
+                    &req.url,
+                    callback_id,
+                ) {
+                    Ok(())
+                } else {
+                    Err(Error::internal("Failed to hand the URL to the system"))
+                }
+            })
+            .await
+            .map(drop)
+        })
+    }
+
     fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
         Box::pin(async move {
             if ffi::activate_browser_tab(&tab_id) {

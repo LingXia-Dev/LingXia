@@ -97,7 +97,7 @@ file list`. Change:
 | `getScreenInfo` / `getSystemSetting` / `getLocation` | `lx.device.screen` / `lx.device.systemSettings` / `lx.device.location` |
 | `onDeviceOrientationChange` / `onKeyDown` / `onKeyUp` | `lx.device.orientation.watch` / `lx.device.onKeyDown` / `onKeyUp` |
 | `vibrateShort` / `vibrateLong` | `lx.device.haptics('short' \| 'long')` |
-| `makePhoneCall({ phoneNumber })` | `lx.openExternal('tel:…')` |
+| `makePhoneCall({ phoneNumber })` | `await lx.openExternal('tel:…')`; rejects `E_NOT_FOUND` (`reason: 'noAppForUrl'`) where nothing can call |
 | `scanCode` / `pickMedia` / `pickFile(s)` / `pickDirectory` | `lx.pick.code` / `lx.pick.media` / `lx.pick.file(s)` / `lx.pick.directory` |
 | `previewMedia` / `saveImageToPhotosAlbum` / `saveVideoToPhotosAlbum` | `lx.media.preview` / `lx.media.saveToLibrary` |
 | `getImageInfo` / `getVideoInfo` / `extractVideoThumbnail` / `compressImage` / `compressVideo` | `lx.media.imageInfo` / `videoInfo` / `videoThumbnail` / `compressImage` / `compressVideo` |

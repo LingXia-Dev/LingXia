@@ -365,6 +365,24 @@ object Lingxia {
         return true
     }
 
+    /**
+     * JNI entry for `lx.openExternal`: answers [callbackId] once the system has taken [uri],
+     * or with business code 1006 when no app on this device opens it.
+     */
+    @JvmStatic
+    fun openExternal(uri: String, callbackId: Long) {
+        val activity = LxApp.getCurrentActivity()
+        val context: Context = activity ?: appContext ?: run {
+            NativeApi.onCallback(callbackId, false, "1000")
+            return
+        }
+        val open = {
+            val opened = launchExternalUrl(context, uri, 0)
+            NativeApi.onCallback(callbackId, opened, if (opened) "" else "1006")
+        }
+        if (activity != null) activity.runOnUiThread { open() } else open()
+    }
+
     /** JNI entry: open an arbitrary URI. Returns the in-app tab id when one was named. */
     @JvmStatic
     fun launchWithUrl(
