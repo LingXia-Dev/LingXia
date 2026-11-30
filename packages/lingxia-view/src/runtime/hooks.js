@@ -165,13 +165,43 @@ export function hasLocalUpdates() { return page.updates.size > 0 || page.invalid
 
 export function useView() {
   if (!render.active) throw Error('UI_SCOPE: useView outside render');
-  render.readsView = true;
-  noteView();
   const scoped = scopedEnv();
-  if (!scoped) return render.view;
-  const scopedView = Object.freeze({ ...render.view, env: scoped.env });
-  rawEnvs.set(scopedView, scoped.base);
-  return scopedView;
+  let view = render.view;
+  if (scoped) {
+    view = Object.freeze({ ...render.view, env: scoped.env });
+    rawEnvs.set(view, scoped.base);
+  }
+  return viewTracked(view);
+}
+
+// `env` reads as useEnv() does, field by field; anything else (`data`, `actions`, the keys) is a
+// read of the whole View, and its subtree re-runs on every render. Most readers take only `env`.
+const trackedViews = new WeakMap();
+function viewTracked(view) {
+  let proxy = trackedViews.get(view);
+  if (proxy) return proxy;
+  const whole = () => { render.readsView = true; noteView(); };
+  // A plain target: the view is frozen, and a proxy of it could not hand out a tracked `env`.
+  proxy = new Proxy(Object.create(null), {
+    get(_, key) {
+      if (key === 'env') return fieldTracked(view.env);
+      whole();
+      return view[key];
+    },
+    has(_, key) { if (key !== 'env') whole(); return key in view; },
+    ownKeys() { whole(); return Reflect.ownKeys(view); },
+    getOwnPropertyDescriptor(_, key) {
+      if (!Object.hasOwn(view, key)) return undefined;
+      return { value: key === 'env' ? fieldTracked(view.env) : (whole(), view[key]), writable: false, enumerable: true, configurable: true };
+    },
+    set() { throw TypeError('UI_SCOPE: the View is read-only'); },
+    defineProperty() { throw TypeError('UI_SCOPE: the View is read-only'); },
+    deleteProperty() { throw TypeError('UI_SCOPE: the View is read-only'); },
+  });
+  trackedViews.set(view, proxy);
+  const raw = rawEnvs.get(view);
+  if (raw) rawEnvs.set(proxy, raw);
+  return proxy;
 }
 
 /** The environment alone: a component re-runs only when a field it read changes. */

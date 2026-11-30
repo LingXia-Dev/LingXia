@@ -3768,13 +3768,54 @@
   }
   function useView() {
     if (!render.active) throw Error("UI_SCOPE: useView outside render");
-    render.readsView = true;
-    noteView();
     const scoped = scopedEnv();
-    if (!scoped) return render.view;
-    const scopedView = Object.freeze({ ...render.view, env: scoped.env });
-    rawEnvs.set(scopedView, scoped.base);
-    return scopedView;
+    let view = render.view;
+    if (scoped) {
+      view = Object.freeze({ ...render.view, env: scoped.env });
+      rawEnvs.set(view, scoped.base);
+    }
+    return viewTracked(view);
+  }
+  var trackedViews = /* @__PURE__ */ new WeakMap();
+  function viewTracked(view) {
+    let proxy = trackedViews.get(view);
+    if (proxy) return proxy;
+    const whole = () => {
+      render.readsView = true;
+      noteView();
+    };
+    proxy = new Proxy(/* @__PURE__ */ Object.create(null), {
+      get(_, key) {
+        if (key === "env") return fieldTracked(view.env);
+        whole();
+        return view[key];
+      },
+      has(_, key) {
+        if (key !== "env") whole();
+        return key in view;
+      },
+      ownKeys() {
+        whole();
+        return Reflect.ownKeys(view);
+      },
+      getOwnPropertyDescriptor(_, key) {
+        if (!Object.hasOwn(view, key)) return void 0;
+        return { value: key === "env" ? fieldTracked(view.env) : (whole(), view[key]), writable: false, enumerable: true, configurable: true };
+      },
+      set() {
+        throw TypeError("UI_SCOPE: the View is read-only");
+      },
+      defineProperty() {
+        throw TypeError("UI_SCOPE: the View is read-only");
+      },
+      deleteProperty() {
+        throw TypeError("UI_SCOPE: the View is read-only");
+      }
+    });
+    trackedViews.set(view, proxy);
+    const raw = rawEnvs.get(view);
+    if (raw) rawEnvs.set(proxy, raw);
+    return proxy;
   }
   function useEnv() {
     if (!render.active) throw Error("UI_SCOPE: useEnv outside render");

@@ -77,6 +77,20 @@ test('a useEnv() reader re-runs only when a field it read changes', () => {
   assert.deepEqual(runs, { Theme: 2, Spread: 3 });
 });
 
+test('a useView() reader of env alone is kept like a useEnv() reader, and so is everything around it', () => {
+  const runs = { Icon: 0, Row: 0, Data: 0, Whole: 0 };
+  function Icon() { runs.Icon++; const { env } = useView(); return h('text', {}, String(env.textScale ?? 1)); }
+  function Row({ label }) { runs.Row++; return h('view', {}, h(Icon), h('text', {}, label)); }
+  function Data() { runs.Data++; return h('text', {}, String(useView().data.n)); }
+  function Whole() { runs.Whole++; return h('text', {}, String(Object.keys(useView()).length)); }
+  const render = () => h('view', {}, h(Row, { label: 'a' }), h(Data), h(Whole));
+  describe(render, view({ n: 1 }, { textScale: 1 }));
+  describe(render, view({ n: 2 }, { textScale: 1, keyboard: { height: 300 } }));
+  assert.deepEqual(runs, { Icon: 1, Row: 1, Data: 2, Whole: 2 }, 'data and an unread field leave the env reader and its parent');
+  assert.deepEqual(texts(describe(render, view({ n: 2 }, { textScale: 1.5 })))[0], '1.5');
+  assert.deepEqual([runs.Icon, runs.Row], [2, 2], 'a field it read re-runs it');
+});
+
 test('a component re-runs when an environment field its classes lower against changes', () => {
   configureClasses([
     { name: 'card', when: {}, style: { backgroundColor: 'surface' } },
