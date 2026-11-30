@@ -1174,7 +1174,7 @@ test('projects the declared terminal aside and restores its baseline state', {
   };
 
   expect(result.id).toBe('terminal');
-  expect(result.placement).toBe('aside');
+  expect(result.realized).toBe('aside');
   expect(result.opened.asides.some((surface) => (
     surface.id === result.id && surface.edge === 'bottom'
   ))).toBeTruthy();
@@ -1194,7 +1194,7 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   skip: adaptiveDesktopSkip,
   id: 'DESKTOP-ADAPTIVE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'BrowserDriver.open', 'TestApp.surfaceLayout'],
+  covers: ['lx.nav.go', 'lx.host.workspace.openDeclared', 'BrowserDriver.open', 'TestApp.surfaceLayout'],
 }, async (t) => {
   const app = await desktopApp(t);
   const platform = await runtimePlatform(app);
@@ -1906,7 +1906,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       'snapshot graph after dynamic Chat main open',
       () => app.surfaceLayout(),
     );
-    setup = { realized: openedHandle.placement, rejected, afterRejected, opened };
+    setup = { realized: openedHandle.realized, rejected, afterRejected, opened };
 
     await waitForChatInput(desktop, host!, 'dynamic Chat physical main after open');
     if (baselineMain) {
@@ -2132,7 +2132,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     throw new Error('dynamic main gate did not complete every lifecycle stage');
   }
 
-  expect(setup.placement).toBe('main');
+  expect(setup.realized).toBe('main');
   expect(setup.opened.identities['lingxia-showcase-web']?.appId).toBe('lingxia-showcase-web');
   expect(Object.values(setup.rejected).every((error) => (
     error.code === 'E_INVALID_ARG'
@@ -2776,7 +2776,7 @@ test('rejects stable-root mutations without changing the host model', {
 
   expect(result.closeError).toContain('stable root main surface cannot be closed');
   expect(result.roleError).toContain('stable root main surface cannot change role');
-  expect(result.placement).toBe('main');
+  expect(result.realized).toBe('main');
   expect(result.visible).toBeTruthy();
   expect(result.alive).toBeTruthy();
   expect(result.afterRejections.mainSwitcher.revision)
@@ -3970,7 +3970,7 @@ test('docks a URL aside on every edge, shows it, and closes it from the browser 
       const key = `${namespace}-${edge}`;
       const url = await writeBrowserAsideFixture(app, namespace, key);
       const opened = await openBrowserAside(app, url, key, edge);
-      expect({ edge, realized: opened.placement, alive: opened.alive })
+      expect({ edge, realized: opened.realized, alive: opened.alive })
         .toEqual({ edge, realized: 'aside', alive: true });
 
       // The core docks it on the requested edge ...
@@ -4099,7 +4099,7 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
       const url = await writeBrowserAsideFixture(app, namespace, key);
       const before = await lifecycleCounts(app);
       const opened = await openBrowserAside(app, url, key, edge);
-      expect({ phase, realized: opened.placement }).toEqual({ phase, realized: 'aside' });
+      expect({ phase, realized: opened.realized }).toEqual({ phase, realized: 'aside' });
       await waitForValue(async () => {
         const slot = browserAsideSlot(await app.surfaceLayout());
         return slot?.visible && slot.children.includes(opened.id) ? true : undefined;
@@ -4414,7 +4414,7 @@ interface OpenAppMoveOptions {
 
 interface MovedHandleState {
   same: boolean;
-  /** `appInstance` and `lx.surface.declared` of the declared Chat return that same object. */
+  /** `appInstance` and `lx.host.workspace.get({ declared })` of the declared Chat return that same object. */
   lookedUp: boolean;
   realized: string;
   visible: boolean;

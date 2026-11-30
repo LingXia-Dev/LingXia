@@ -43,7 +43,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
   id: 'DESKTOP-SURFACE-TAB-001',
   covers: [
     'lx.nav.go',
-    'lx.host.workspace.get',
+    'lx.nav.surface',
     'TabSurface.kind',
     'TabSurface.placement',
     'TabSurface.scope',
@@ -125,7 +125,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
     };
   }, url, key, stateKey);
   expect(opened.kind).toBe('tab');
-  expect(['main', 'aside']).toContain(opened.placement);
+  expect(['main', 'aside']).toContain(opened.realized);
   expect(['tab', 'group']).toContain(opened.scope);
   expect(opened.key).toBe(key);
   expect(opened.alive).toBeTruthy();

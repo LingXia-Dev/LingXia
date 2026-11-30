@@ -59,7 +59,7 @@ async function closeHandles(app: TestApp, key: string): Promise<void> {
 test('publishes and mutates the native nested pane tree without deferred layout', {
   id: 'DESKTOP-TERMINAL-001',
   timeout: 90_000,
-  covers: ['lx.nav.go', 'lx.host.terminal'],
+  covers: ['lx.nav.go', 'lx.host.terminal.open'],
 }, async (t) => {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
   const token = `automation-terminal-${Date.now()}-${Math.random().toString(36).slice(2)}`;

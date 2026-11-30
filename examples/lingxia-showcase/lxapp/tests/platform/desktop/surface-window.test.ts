@@ -191,7 +191,7 @@ test('open a page window with system chrome and with full chrome', {
   id: 'DESKTOP-SURFACE-WINDOW-001',
   covers: [
     'lx.nav.go',
-    'lx.host.workspace.get',
+    'lx.nav.surface',
     'lx.supports',
     'PageSurface.kind',
     'PageSurface.placement',
@@ -219,7 +219,7 @@ test('open a page window with system chrome and with full chrome', {
     const before = await desktop.windows();
     const opened = await openWindow(app, chrome, key);
     expect(opened.kind).toBe('page');
-    expect(opened.placement).toBe('window');
+    expect(opened.realized).toBe('window');
     expect(opened.key).toBe(key);
     expect(opened.visible).toBeTruthy();
     expect(opened.alive).toBeTruthy();
@@ -441,7 +441,7 @@ test('caption buttons stay on top and can close both chrome modes', {
 
 test('deliver a child page message to its opener before closing', {
   id: 'DESKTOP-SURFACE-MESSAGE-001',
-  covers: ['PageSurface.onMessage', 'PageHandle.send'],
+  covers: ['PageSurface.onMessage', 'PageHandle.onMessage', 'PageHandle.send'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-MESSAGE-001');
@@ -492,7 +492,7 @@ test('deliver a child page message to its opener before closing', {
 
 test('push a message from the opener into its page window', {
   id: 'DESKTOP-SURFACE-POST-001',
-  covers: ['PageSurface.send', 'PageSurface.close', 'PageSurface.onClose', 'PageSurface.alive'],
+  covers: ['PageSurface.send', 'PageSurface.close', 'PageHandle.close', 'PageSurface.onClose', 'PageSurface.alive'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-POST-001');
