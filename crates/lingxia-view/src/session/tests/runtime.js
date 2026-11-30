@@ -1142,7 +1142,7 @@
   var viewportSized = false;
   var classesReadViewport = () => viewportSized;
   var NO_FIELDS = Object.freeze([]);
-  var VIEWPORT_FIELDS = Object.freeze(["viewport", "insets", "keyboard"]);
+  var VIEWPORT_FIELDS = Object.freeze(["viewport", "insets", "safeArea", "keyboard"]);
   var viewportUnit = /\d(?:vw|vh)\b/;
   function usesViewportUnits(style2, depth = 0) {
     if (!style2 || typeof style2 !== "object" || depth > 4) return false;
@@ -2609,8 +2609,8 @@
     return h("view", { style: { position: "absolute", top: 0, left: 0, right: 0, bottom: env?.keyboard?.height ?? 0, zIndex: layerZ + opened.get(identity2) % 1e3, ...style2 } }, ...children);
   }
   var sides2 = ["Top", "Right", "Bottom", "Left"];
-  function barInsets(env) {
-    const insets = env?.insets;
+  function barInsets(env, modal) {
+    const insets = modal && env?.safeArea || env?.insets;
     if (!insets) return null;
     return {
       Top: insets.top ?? 0,
@@ -2640,8 +2640,8 @@
     const spans2 = (side) => inline(side) ? set.height === "100%" || set.position === "absolute" && zero(inset("Top")) && zero(inset("Bottom")) : set.width === "100%" || set.position === "absolute" && zero(inset("Left")) && zero(inset("Right"));
     return new Set(sides2.filter((side) => reaches[side] || meets(side) && spans2(side)));
   }
-  function dock(props, env, rtl) {
-    const insets = barInsets(env);
+  function dock(props, env, rtl, modal) {
+    const insets = barInsets(env, modal);
     if (!insets) return { layer: {}, panel: {} };
     const set = { ...resolveClasses(props.className, { ...env, direction: rtl ? "rtl" : "ltr" })?.base, ...props.style };
     const edges = docked(set, env, rtl);
@@ -2695,7 +2695,7 @@
     const env = envOf(render.view);
     const backdrop2 = backdropOf(resolveClasses(props.className, env));
     const testId = props["data-testid"];
-    const docking = dock(rest, env, rtlOf(parent, env));
+    const docking = dock(rest, env, rtlOf(parent, env), true);
     return {
       node: layerWith(
         docking.layer,
@@ -5611,10 +5611,11 @@
   var loweredClasses = classGeneration;
   var fresh = /* @__PURE__ */ new Set();
   var seeded = null;
-  var loweringFields = ["appearance", "viewport", "pointer", "reducedMotion", "highContrast", "insets", "keyboard", "sizeClass"];
-  var loweringEnv = (env, scoped) => {
+  var loweringFields = ["appearance", "viewport", "pointer", "reducedMotion", "highContrast", "insets", "safeArea", "keyboard", "sizeClass"];
+  var loweringEnv = (env, scoped, modal) => {
     const base = Object.fromEntries(loweringFields.map((name) => [name, env?.[name]]));
     if (scoped) base.sizeClass = scoped;
+    if (modal && base.safeArea) base.insets = base.safeArea;
     return base;
   };
   var keyedEnv = {};
@@ -5686,14 +5687,14 @@
     warnedClamp.clear();
     loggedRefusals.clear();
   }
-  function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2) {
+  function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {
     if (typeof props.className === "string") noteEnv(classEnvFields(props.className));
     if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
       noteViewportRead();
       noteEnv(VIEWPORT_FIELDS);
     }
     const inline = props.style === void 0 ? "" : flatStyleKey(props.style);
-    if (inline === null || extra !== void 0 || every !== void 0 || props.className === void 0) return lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2);
+    if (inline === null || extra !== void 0 || every !== void 0 || props.className === void 0) return lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal);
     const environment = envKey(envOf(render.view));
     if (loweredClasses !== classGeneration) {
       loweredClasses = classGeneration;
@@ -5706,10 +5707,10 @@
       loweredEnv = environment;
       if (seeded?.env === environment) for (const [key2, style3] of seeded.entries) lowered.set(key2, style3);
     }
-    const key = `${tag}\0${props.className}\0${data ? JSON.stringify(data) : ""}\0${props.disabled === true}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${(structure2 ?? []).join(",")}\0${inherited2.fontSize}\0${JSON.stringify(inherited2.lineHeight)}\0${inline}`;
+    const key = `${tag}\0${props.className}\0${data ? JSON.stringify(data) : ""}\0${props.disabled === true}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${(structure2 ?? []).join(",")}\0${inherited2.fontSize}\0${JSON.stringify(inherited2.lineHeight)}\0${inline}\0${modal ? 1 : 0}`;
     let style2 = lowered.get(key);
     if (!style2) {
-      style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, void 0, sizeClass, identity2);
+      style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, void 0, sizeClass, identity2, modal);
       fresh.add(key);
       if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
       lowered.set(key, style2);
@@ -5745,8 +5746,8 @@
     }
     return key;
   }
-  function lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2) {
-    const env = { ...loweringEnv(envOf(render.view), sizeClass), direction, structure: structure2, data, indeterminate: mixedCheckbox(tag, props) };
+  function lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {
+    const env = { ...loweringEnv(envOf(render.view), sizeClass, modal), direction, structure: structure2, data, indeterminate: mixedCheckbox(tag, props) };
     const classes = resolveClasses(props.className, env);
     if (classes?.pairedLeading && runTags.has(tag)) delete classes.base.lineHeight;
     const disabled = props.disabled === true;
@@ -5958,7 +5959,7 @@
     const data = dataOf(props);
     const rootFamily = !parent.typography && pageFamily && element.style.includes("fontFamily") ? { fontFamily: pageFamily } : void 0;
     const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
-    const style2 = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity2);
+    const style2 = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity2, parent.inDialog || tag === "dialog");
     const inline = (child) => typeof child === "string" || typeof child === "number";
     if (admission.tags[element.wire].parent === "text" && !parent.inText) throw Error(`UI_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
     if (tag === "link" && parent.inLink) throw Error("UI_TEXT: links do not nest");

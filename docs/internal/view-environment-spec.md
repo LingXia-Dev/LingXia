@@ -512,7 +512,9 @@ it as `env.insets`. One rule on every page and platform:
 - Above the bars: the top layer. While a `<dialog>` (sheet, picker, modal,
   action sheet, with its scrim) is open or exiting, the host raises the whole
   page above both bars and hides them from assistive tech and chrome
-  automation. Popovers stay below. Tab bar visibility is never changed.
+  automation. Popovers stay below. Tab bar visibility is never changed. A
+  dialog therefore clears the device's `safeArea`, not the page's `insets`: its
+  layer, a docked sheet's padding and `vh` inside it all read the safe area.
 - Adaptive canvas contract (`view.env`):
   - `viewport`: the page's own region, not the window. Beside a docked side
     panel it is the main pane. The View receives every change.

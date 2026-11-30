@@ -74,9 +74,10 @@ function layerWith(style, identity, env, ...children) {
 
 const sides = ['Top', 'Right', 'Bottom', 'Left'];
 
-// The safe inset on each side of the layer; over an open keyboard the bottom is the keyboard's.
-function barInsets(env) {
-  const insets = env?.insets;
+// The safe inset on each side of the layer; over an open keyboard the bottom is the keyboard's. A
+// dialog is raised above the host's bars, so it keeps clear of the device's safe area only.
+function barInsets(env, modal) {
+  const insets = (modal && env?.safeArea) || env?.insets;
   if (!insets) return null;
   return { Top: insets.top ?? 0, Right: insets.right ?? 0, Left: insets.left ?? 0,
     Bottom: Math.max(0, (insets.bottom ?? 0) - (env.keyboard?.height ?? 0)) };
@@ -113,8 +114,8 @@ function docked(set, env, rtl) {
 // A panel placed by its classes lays out in the part of the surface the bars leave clear, except
 // on the edges it is docked to: there its surface runs to the screen's edge and its content is
 // padded by the inset, as a native sheet's is. Its backdrop, absolutely placed, covers the whole layer.
-function dock(props, env, rtl) {
-  const insets = barInsets(env);
+function dock(props, env, rtl, modal) {
+  const insets = barInsets(env, modal);
   if (!insets) return { layer: {}, panel: {} };
   const set = { ...resolveClasses(props.className, { ...env, direction: rtl ? 'rtl' : 'ltr' })?.base, ...props.style };
   const edges = docked(set, env, rtl);
@@ -178,7 +179,7 @@ function dialog(props, children, identity, parent) {
   const env = envOf(render.view);
   const backdrop = backdropOf(resolveClasses(props.className, env));
   const testId = props['data-testid'];
-  const docking = dock(rest, env, rtlOf(parent, env));
+  const docking = dock(rest, env, rtlOf(parent, env), true);
   return {
     node: layerWith(docking.layer, identity, env,
       h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: closedBy === 'any' ? close : () => {},

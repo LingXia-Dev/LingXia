@@ -168,10 +168,12 @@ let loweredEnv = null, loweredClasses = classGeneration;
 const fresh = new Set();
 let seeded = null;
 // The only env fields lowering may read: each is in the key, so a seed from another isolate holds.
-const loweringFields = ['appearance', 'viewport', 'pointer', 'reducedMotion', 'highContrast', 'insets', 'keyboard', 'sizeClass'];
-const loweringEnv = (env, scoped) => {
+const loweringFields = ['appearance', 'viewport', 'pointer', 'reducedMotion', 'highContrast', 'insets', 'safeArea', 'keyboard', 'sizeClass'];
+// A dialog is raised above the host's bars, so inside it `vh` and the insets are the device's safe area.
+const loweringEnv = (env, scoped, modal) => {
   const base = Object.fromEntries(loweringFields.map(name => [name, env?.[name]]));
   if (scoped) base.sizeClass = scoped;
+  if (modal && base.safeArea) base.insets = base.safeArea;
   return base;
 };
 // A view's environment is frozen, so its key is computed once per environment, not per node.
@@ -251,7 +253,7 @@ function refuseStyle(name, message) {
 }
 export function resetStyleWarnings() { warnedClamp.clear(); loggedRefusals.clear(); }
 
-function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity) {
+function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal) {
   if (typeof props.className === 'string') noteEnv(classEnvFields(props.className));
   if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
     noteViewportRead();
@@ -260,7 +262,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   // A flat inline style of plain values caches with the classes, keyed by its content: a table's
   // per-column widths would otherwise lower every cell on every render.
   const inline = props.style === undefined ? '' : flatStyleKey(props.style);
-  if (inline === null || extra !== undefined || every !== undefined || props.className === undefined) return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity);
+  if (inline === null || extra !== undefined || every !== undefined || props.className === undefined) return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal);
   const environment = envKey(envOf(render.view));
   if (loweredClasses !== classGeneration) {
     // A new class table: what was lowered, here or by a previous isolate, read the old one.
@@ -275,10 +277,10 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     if (seeded?.env === environment) for (const [key, style] of seeded.entries) lowered.set(key, style);
   }
   // An inherited line height may be a multiplier object; it keys by value, not as "[object Object]".
-  const key = `${tag}\u0000${props.className}\u0000${data ? JSON.stringify(data) : ''}\u0000${props.disabled === true}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${(structure ?? []).join(",")}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inline}`;
+  const key = `${tag}\u0000${props.className}\u0000${data ? JSON.stringify(data) : ''}\u0000${props.disabled === true}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${(structure ?? []).join(",")}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inline}\u0000${modal ? 1 : 0}`;
   let style = lowered.get(key);
   if (!style) {
-    style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity);
+    style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
     fresh.add(key);
     if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
     lowered.set(key, style);
@@ -324,8 +326,8 @@ function flatStyleKey(style) {
   return key;
 }
 
-function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity) {
-  const env = { ...loweringEnv(envOf(render.view), sizeClass), direction, structure, data, indeterminate: mixedCheckbox(tag, props) };
+function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal) {
+  const env = { ...loweringEnv(envOf(render.view), sizeClass, modal), direction, structure, data, indeterminate: mixedCheckbox(tag, props) };
   const classes = resolveClasses(props.className, env);
   // A run takes the size of `text-sm` but not the line height paired with it.
   if (classes?.pairedLeading && runTags.has(tag)) delete classes.base.lineHeight;
@@ -545,7 +547,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   const rootFamily = !parent.typography && pageFamily && element.style.includes('fontFamily') ? { fontFamily: pageFamily } : undefined;
   // A memoized component re-renders when a scope its classes' `regular:`/`compact:` read changes.
   const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
-  const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity);
+  const style = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity, parent.inDialog || tag === 'dialog');
   const inline = child => typeof child === 'string' || typeof child === 'number';
   if (admission.tags[element.wire].parent === 'text' && !parent.inText) throw Error(`UI_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
   if (tag === 'link' && parent.inLink) throw Error('UI_TEXT: links do not nest');

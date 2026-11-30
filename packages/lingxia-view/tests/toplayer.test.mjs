@@ -490,6 +490,25 @@ test('closeAfter rides a manual popover\'s layer and its expiry closes it as a l
 });
 
 
+test('on a tab page a dialog is raised over the bars: its box, insets and vh are the device safe area; a popover stays below them', async () => {
+  reset();
+  configureClasses(await compileUtilities(new Set(['mt-auto', 'mb-0', 'w-full', 'pb-5', 'max-h-[90vh]'])));
+  // The page's insets hold the navigation and tab bars; the safe area only the device's.
+  const tabPage = { insets: { top: 103, right: 0, bottom: 98, left: 0 }, safeArea: { top: 59, right: 0, bottom: 34, left: 0 },
+    keyboard: { height: 0 }, viewport: { width: 393, height: 852 } };
+  const sheet = 'mt-auto mb-0 w-full pb-5 max-h-[90vh]';
+  let nodes = render(() => h('page', {}, h('dialog', { open: true, 'aria-label': 'Sheet', 'data-testid': 'p', className: sheet }, h('view', { 'data-testid': 'body', className: 'max-h-[90vh]' }))), tabPage);
+  const p = byId(nodes, 'p');
+  assert.equal(p.parent.props.paddingTop, 59, 'clear of the status bar, not the navigation bar');
+  assert.deepEqual(p.props.paddingBottom, [23, 5, 34], 'its content clears the home indicator, not the tab bar');
+  assert.equal(p.props.maxHeight, 0.9 * (852 - 59 - 34), 'vh is the window inside the safe area');
+  assert.equal(byId(nodes, 'body').props.maxHeight, 0.9 * (852 - 59 - 34), 'and so inside the dialog');
+  nodes = render(() => h('page', {}, h('popover', { id: 'n', mode: 'auto', open: true, 'data-testid': 'n' }, h('text', {}, 'x'))), tabPage);
+  assert.deepEqual([byId(nodes, 'n').parent.props.paddingTop, byId(nodes, 'n').parent.props.paddingBottom], [103, 98], 'a popover keeps clear of the bars');
+  nodes = render(() => h('page', {}, h('view', { 'data-testid': 'page-box', className: 'max-h-[90vh]' })), tabPage);
+  assert.equal(byId(nodes, 'page-box').props.maxHeight, 0.9 * (852 - 103 - 98), 'the page itself keeps its insets');
+});
+
 test('a panel docked to an edge runs to it and pads its content by the inset; elsewhere the layer clears the bars', async () => {
   reset();
   configureClasses(await compileUtilities(new Set(['mt-auto', 'mb-0', 'mt-0', 'w-full', 'h-full', 'max-w-[640px]', 'px-5', 'pb-5', 'ms-0', 'me-auto', 'absolute', 'inset-0', 'm-0', 'w-[60px]', 'backdrop:bg-scrim'])));
