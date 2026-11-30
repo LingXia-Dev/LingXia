@@ -1635,6 +1635,20 @@ mod tests {
     }
 
     #[test]
+    fn logic_bundle_keeps_null_escape_separate_from_lowered_digits() {
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "logic.js",
+            r"App({ onLaunch() { return /[\0\p{N}]/u; } });",
+        );
+
+        let bundle = build_test_bundle(temp.path(), "logic.js");
+
+        assert!(bundle.contains(r"/[\0\u{30}-\u{39}"), "{bundle}");
+    }
+
+    #[test]
     fn resolves_bare_esm_package_from_node_modules() {
         let temp = TempDir::new().unwrap();
         let module_path = temp.path().join("pages").join("home.ts");

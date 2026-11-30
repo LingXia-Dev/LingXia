@@ -205,7 +205,8 @@ fn render_ranges(ranges: &[(u32, u32)]) -> String {
 fn push_code_point(out: &mut String, cp: u32) {
     use std::fmt::Write;
     match char::from_u32(cp) {
-        Some(c) if c.is_ascii_alphanumeric() => out.push(c),
+        // A bare digit can join a preceding \0 and form an invalid escape in u mode.
+        Some(c) if c.is_ascii_alphabetic() => out.push(c),
         _ => {
             let _ = write!(out, "\\u{{{cp:X}}}");
         }
@@ -230,7 +231,7 @@ mod tests {
         assert!(lowered.ends_with("_./@+=%-]+"));
         // The CJK block and full-width digits are in.
         assert!(lowered.contains("\\u{4E00}"));
-        assert!(lowered.contains("0-9"));
+        assert!(lowered.contains(r"\u{30}-\u{39}"));
     }
 
     #[test]
