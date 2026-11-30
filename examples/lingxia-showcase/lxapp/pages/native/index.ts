@@ -12,7 +12,8 @@ export default definePage({
   actions: page => ({
     async add({ title }: { title: string }) {
       try {
-        const note = await native.notes.add({ title });
+        // A sync route answers in place, before the async one is called.
+        const note = await native.notes.add({ title: native.notes.cleanTitle(title) });
         page.update(d => {
           d.notes.push(note);
           d.status = 'native.state.added';

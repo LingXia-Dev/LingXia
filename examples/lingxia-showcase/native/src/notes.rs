@@ -1,4 +1,4 @@
-//! The native-route demo behind the `native` page: a call, a stream, and an app error,
+//! The native-route demo behind the `native` page: a call, a synchronous call, a stream, and an app error,
 //! over notes each lxapp keeps in its own `LxAppState`.
 
 use std::fmt;
@@ -51,6 +51,12 @@ impl Notes {
     }
 }
 
+/// Runs on the Logic thread and returns the string itself, not a promise: short and I/O-free.
+#[lingxia::native(sync)]
+fn clean_title(title: String) -> String {
+    title.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 #[lingxia::native]
 fn add(notes: lingxia::LxAppState<Notes>, input: NewNote) -> Result<Note, NotesError> {
     let title = input.title.trim();
@@ -98,6 +104,15 @@ mod tests {
     use super::*;
     use lingxia::testing::RouteError;
     use serde_json::json;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_title_is_cleaned_in_place() {
+        let title: String = lingxia::test_host!()
+            .call("notes.cleanTitle", "  buy   milk ")
+            .await
+            .unwrap();
+        assert_eq!(title, "buy milk");
+    }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn notes_are_added_listed_and_kept_per_lxapp() {

@@ -4393,7 +4393,6 @@ dependencies = [
  "log",
  "napi-derive-ohos",
  "napi-ohos",
- "rong",
  "serde",
  "serde_json",
  "tokio",
