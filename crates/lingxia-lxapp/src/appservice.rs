@@ -68,6 +68,7 @@ pub(crate) mod event_bus {
     pub const HOST_CONTRAST_CHANGE_EVENT: &str = "HostContrastChange";
     pub const DISPLAY_LANGUAGE_CHANGE_EVENT: &str = "DisplayLanguageChange";
     pub const DISPLAY_LANGUAGE_STATE_CHANGE_EVENT: &str = "DisplayLanguageStateChange";
+    pub const DEVICE_REGION_CHANGE_EVENT: &str = "DeviceRegionChange";
 
     #[derive(Clone, Debug)]
     pub(crate) enum Scope {
