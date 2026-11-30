@@ -103,8 +103,13 @@ Failures classify into retryable rebuild, session reload and incompatible
 module. A failed candidate keeps the committed frame and exposes a host Retry
 that rebuilds in the same session. A field whose value the decoder refuses does not fail
 the candidate: it is left off its node, which is ringed in red, and logged
-once as an error. A broken buffer, a list or animation field, a record-level
-check, or a throw in the page's JS still fails it. Execution timeouts poison the isolate:
+once as an error. The View runtime does the same on the native engine for a
+style value it refuses (`UI_STYLE_VALUE`, `UI_COLOR`, `UI_SHADOW`,
+`UI_GRADIENT`): the property is left off, the node ringed and the message sent
+to `console.error` once; in Node and `@lingxia/test` it still throws, so a test
+fails on it. A broken buffer, a list or animation field, a record-level
+check, an authoring error (a property the element does not take, an animation,
+a misused theme step), or another throw in the page's JS still fails it. Execution timeouts poison the isolate:
 input and scheduling stop until an explicit reload resets locals and rebinds
 Logic through the current endpoint and generation.
 

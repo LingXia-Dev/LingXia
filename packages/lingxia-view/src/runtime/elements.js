@@ -236,7 +236,20 @@ export function seedLowered(text) {
 }
 
 const warnedClamp = new Set();
-export function resetStyleWarnings() { warnedClamp.clear(); }
+// Each refused value is logged once, as the native decoder logs a refused field; a value that
+// changes every frame must not grow this without bound.
+const loggedRefusals = new Set();
+const LOGGED_REFUSALS = 256;
+// Only the native engine announces a version: Node tests and the @lingxia/test host keep a refused
+// value a throw, so a test fails on it instead of reading a node without the property.
+const isolatesRefusals = () => typeof globalThis.__lingxiaViewHost?.version === 'string';
+function refuseStyle(name, message) {
+  const line = `${message}; ${name} was left off its node`;
+  if (loggedRefusals.size >= LOGGED_REFUSALS || loggedRefusals.has(line)) return;
+  loggedRefusals.add(line);
+  globalThis.console?.error(line);
+}
+export function resetStyleWarnings() { warnedClamp.clear(); loggedRefusals.clear(); }
 
 function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity) {
   if (typeof props.className === 'string') noteEnv(classEnvFields(props.className));
@@ -336,14 +349,15 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     warnedClamp.add(key);
     globalThis.__lingxiaWarn(message);
   } : undefined;
-  const { fields, typography } = lowerStyle(tag, author, env, inherited, warn);
+  const refuse = isolatesRefusals() ? refuseStyle : undefined;
+  const { fields, typography } = lowerStyle(tag, author, env, inherited, warn, refuse);
   const states = {};
   const state = (name, wire, allowed, requirement) => {
     const delta = classes?.[name];
     if (!delta || !Object.keys(delta).length) return;
     if (!allowed) throw Error(`UI_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
     paintOnly(name, tag, delta);
-    states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
+    states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   };
   const takesFocus =
     ['button', 'checkbox', 'switch', 'radio', 'slider', 'link', 'select', 'input', 'textarea', 'search', 'link-box'].includes(tag) ||
@@ -364,7 +378,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   if (presence) for (const name of ['starting', 'exit']) {
     if (!presence[name] || !Object.keys(presence[name]).length) continue;
     paintOnly(`backdrop:${name}`, tag, presence[name]);
-    states[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }).fields;
+    states[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   state('focusWithin', 'focusWithin', true);
   state('groupActive', 'groupPressed', true);
@@ -373,7 +387,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     const delta = classes?.[`side${side}`];
     if (!delta || !Object.keys(delta).length) continue;
     paintOnly(`side-${side.toLowerCase()}`, tag, delta);
-    states[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
+    states[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   // The core paints `checked:` while the control reads checked, bound or not, and `has-checked:`
   // while a descendant does; each lays over the base before any interaction state.
@@ -381,17 +395,17 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   if (checked && Object.keys(checked).length) {
     if (!acceptsState('checked', tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
     paintOnly('checked', tag, checked);
-    states.checked = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }).fields;
+    states.checked = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   if (classes?.hasChecked && Object.keys(classes.hasChecked).length) {
     paintOnly('has-checked', tag, classes.hasChecked);
-    states.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }).fields;
+    states.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
   if (classes?.backdrop && !props[backdropOwner]) throw Error(`UI_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
   // `has-disabled:` depends on descendants, known once the children resolve.
   const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : undefined;
   if (hasDisabled) paintOnly('has-disabled', tag, hasDisabled);
-  const descendants = hasDisabled ? lowerStyle(tag, hasDisabled, env, { fontSize: typography.fontSize }).fields : undefined;
+  const descendants = hasDisabled ? lowerStyle(tag, hasDisabled, env, { fontSize: typography.fontSize }, undefined, refuse).fields : undefined;
   return { fields, states, typography, author, children: classes?.children, every: classes?.every, descendants, release: classes?.release, ...(clampWarnings.length ? { clampWarnings } : {}) };
 }
 

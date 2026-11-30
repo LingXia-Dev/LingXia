@@ -292,15 +292,38 @@ function objectPosition(value) {
   return [x in horizontal ? horizontal[x] : fraction(x), y in vertical ? vertical[y] : fraction(y)];
 }
 
-export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn) {
+// Refusals of a value, which may come from data: with `refuse`, the property is left off its node.
+// A property the element does not take, an animation and a theme step misused stay authoring errors.
+const refusable = error => /^UI_(?:STYLE_VALUE|COLOR|SHADOW|GRADIENT):/.test(error?.message ?? '');
+// What marks a node that lost a property, as the native decoder marks one that lost a field.
+const refusedRing = { inner: { width: 2, color: '#ff3b30' } };
+
+/** `refuse(name, message)`: when given, a refused value leaves its property off instead of throwing. */
+export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, refuse) {
   admitStyle(tag, style);
   const out = {};
-  if (style.fontSize !== undefined && !isStep(style.fontSize) && finite(style.fontSize) && style.fontSize <= 0) invalid('fontSize', style.fontSize, 'a number above 0');
-  const fontSize = style.fontSize === undefined ? inherited.fontSize : length('fontSize', style.fontSize, undefined, warn);
+  const refused = new Set();
+  const attempt = (name, lower) => {
+    try { lower(); }
+    catch (error) {
+      if (!refuse || !refusable(error)) throw error;
+      refused.add(name);
+      refuse(name, error.message);
+    }
+  };
+  let fontSize = inherited.fontSize;
+  if (style.fontSize !== undefined) attempt('fontSize', () => {
+    if (!isStep(style.fontSize) && finite(style.fontSize) && style.fontSize <= 0) invalid('fontSize', style.fontSize, 'a number above 0');
+    fontSize = length('fontSize', style.fontSize, undefined, warn);
+  });
   let lineHeight = inherited.lineHeight;
   const transform = {}, lines = {}, safe = { bits: 0 };
   const names = Object.keys(style).sort((a, b) => Number(shorthand(b)) - Number(shorthand(a)));
   for (const name of names) {
+    if (refused.has(name)) continue;
+    attempt(name, () => lowerProperty(name));
+  }
+  function lowerProperty(name) {
     const value = style[name], entry = table[name], key = entry.wire;
     switch (entry.lower) {
       case 'dimension': dimension(name, value, env, out, key, warn); break;
@@ -421,12 +444,13 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn) 
       default: throw Error(`UI_STYLE: ${name} has no native lowering`);
     }
   }
+  if (refused.size && kindOf(tag).style.includes('ring')) out.ring = normalizeRing(refusedRing);
   if (Object.keys(transform).length) out.transform = transform;
   if (safe.bits) out.alignSafe = safe.bits;
   // Longhands win over the shorthand whatever their order, as in CSS.
   for (const axis of ['Column', 'Row']) {
     const line = lines[axis];
-    if (!line) continue;
+    if (!line || !Object.keys(line).length) continue;
     const start = line.start ?? line.shorthand?.[0] ?? 'auto', end = line.end ?? line.shorthand?.[1] ?? 'auto';
     out[`grid${axis}`] = end === 'auto' ? start : `${start} / ${end}`;
   }

@@ -515,6 +515,27 @@ test('line clamps are text styles and preserve the source string', () => {
   for (const tag of ['button', 'input', 'view']) throwsOn(() => h(tag, { style: { lineClamp: 2 } }), /UI_STYLE: lineClamp is not supported/);
 });
 
+test('on the native engine a refused style value is left off its node, ringed in red and logged once', () => {
+  const current = globalThis.__lingxiaViewHost, error = console.error, logged = [];
+  globalThis.__lingxiaViewHost = { ...current, version: '0.0.0' };
+  console.error = line => logged.push(line);
+  try {
+    const card = () => h('view', { style: { width: 'wide', opacity: 0.5, backgroundColor: 'not-a-colour' } }, h('text', { style: { lineClamp: 0 } }, 'x'));
+    for (let i = 0; i < 2; i++) {
+      const root = rendered(card);
+      assert.equal(root.props.width, undefined);
+      assert.equal(root.props.background, undefined);
+      assert.equal(root.props.opacity, 0.5);
+      assert.deepEqual(root.props.ring, { inner: { width: 2, color: '#ff3b30' } });
+      assert.equal(root.children[0].props.textLines, undefined);
+    }
+    assert.equal(logged.length, 3);
+    assert.match(logged[0], /^UI_STYLE_VALUE: width takes .*; got "wide"; width was left off its node$/);
+    // A property the element does not take is still an authoring error.
+    throwsOn(() => h('view', { style: { lineClamp: 2 } }), /UI_STYLE: lineClamp is not supported/);
+  } finally { globalThis.__lingxiaViewHost = current; console.error = error; }
+});
+
 
 test('aria states wire each declared state; the old names and non-booleans are refused', () => {
   const { props } = rendered(() => h('button', { onClick() {}, 'aria-pressed': true, 'aria-expanded': false }, 'Bold'));

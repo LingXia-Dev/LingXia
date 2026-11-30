@@ -864,15 +864,34 @@
     if (x in vertical || y in horizontal) invalid("objectPosition", value, "one horizontal and one vertical position");
     return [x in horizontal ? horizontal[x] : fraction(x), y in vertical ? vertical[y] : fraction(y)];
   }
-  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn) {
+  var refusable = (error) => /^UI_(?:STYLE_VALUE|COLOR|SHADOW|GRADIENT):/.test(error?.message ?? "");
+  var refusedRing = { inner: { width: 2, color: "#ff3b30" } };
+  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn, refuse) {
     admitStyle(tag, style2);
     const out = {};
-    if (style2.fontSize !== void 0 && !isStep(style2.fontSize) && finite(style2.fontSize) && style2.fontSize <= 0) invalid("fontSize", style2.fontSize, "a number above 0");
-    const fontSize = style2.fontSize === void 0 ? inherited2.fontSize : length("fontSize", style2.fontSize, void 0, warn);
+    const refused2 = /* @__PURE__ */ new Set();
+    const attempt = (name, lower) => {
+      try {
+        lower();
+      } catch (error) {
+        if (!refuse || !refusable(error)) throw error;
+        refused2.add(name);
+        refuse(name, error.message);
+      }
+    };
+    let fontSize = inherited2.fontSize;
+    if (style2.fontSize !== void 0) attempt("fontSize", () => {
+      if (!isStep(style2.fontSize) && finite(style2.fontSize) && style2.fontSize <= 0) invalid("fontSize", style2.fontSize, "a number above 0");
+      fontSize = length("fontSize", style2.fontSize, void 0, warn);
+    });
     let lineHeight = inherited2.lineHeight;
     const transform = {}, lines = {}, safe = { bits: 0 };
     const names2 = Object.keys(style2).sort((a, b) => Number(shorthand(b)) - Number(shorthand(a)));
     for (const name of names2) {
+      if (refused2.has(name)) continue;
+      attempt(name, () => lowerProperty(name));
+    }
+    function lowerProperty(name) {
       const value = style2[name], entry = style[name], key = entry.wire;
       switch (entry.lower) {
         case "dimension":
@@ -1060,11 +1079,12 @@
           throw Error(`UI_STYLE: ${name} has no native lowering`);
       }
     }
+    if (refused2.size && kindOf(tag).style.includes("ring")) out.ring = normalizeRing(refusedRing);
     if (Object.keys(transform).length) out.transform = transform;
     if (safe.bits) out.alignSafe = safe.bits;
     for (const axis of ["Column", "Row"]) {
       const line = lines[axis];
-      if (!line) continue;
+      if (!line || !Object.keys(line).length) continue;
       const start = line.start ?? line.shorthand?.[0] ?? "auto", end = line.end ?? line.shorthand?.[1] ?? "auto";
       out[`grid${axis}`] = end === "auto" ? start : `${start} / ${end}`;
     }
@@ -5653,8 +5673,18 @@
     return true;
   }
   var warnedClamp = /* @__PURE__ */ new Set();
+  var loggedRefusals = /* @__PURE__ */ new Set();
+  var LOGGED_REFUSALS = 256;
+  var isolatesRefusals = () => typeof globalThis.__lingxiaViewHost?.version === "string";
+  function refuseStyle(name, message) {
+    const line = `${message}; ${name} was left off its node`;
+    if (loggedRefusals.size >= LOGGED_REFUSALS || loggedRefusals.has(line)) return;
+    loggedRefusals.add(line);
+    globalThis.console?.error(line);
+  }
   function resetStyleWarnings() {
     warnedClamp.clear();
+    loggedRefusals.clear();
   }
   function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2) {
     if (typeof props.className === "string") noteEnv(classEnvFields(props.className));
@@ -5737,14 +5767,15 @@
       warnedClamp.add(key);
       globalThis.__lingxiaWarn(message);
     } : void 0;
-    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn);
+    const refuse = isolatesRefusals() ? refuseStyle : void 0;
+    const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn, refuse);
     const states2 = {};
     const state2 = (name, wire, allowed, requirement) => {
       const delta = classes?.[name];
       if (!delta || !Object.keys(delta).length) return;
       if (!allowed) throw Error(`UI_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
       paintOnly(name, tag, delta);
-      states2[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
+      states2[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     };
     const takesFocus = ["button", "checkbox", "switch", "radio", "slider", "link", "select", "input", "textarea", "search", "link-box"].includes(tag) || props.tabIndex === -1 || props.drag !== void 0 || props.onPointer !== void 0 && props["aria-valuenow"] !== void 0;
     state2("focus", "focus", acceptsState("focus", tag), "an editor or <select>");
@@ -5759,7 +5790,7 @@
     if (presence) for (const name of ["starting", "exit"]) {
       if (!presence[name] || !Object.keys(presence[name]).length) continue;
       paintOnly(`backdrop:${name}`, tag, presence[name]);
-      states2[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }).fields;
+      states2[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
     state2("focusWithin", "focusWithin", true);
     state2("groupActive", "groupPressed", true);
@@ -5767,22 +5798,22 @@
       const delta = classes?.[`side${side}`];
       if (!delta || !Object.keys(delta).length) continue;
       paintOnly(`side-${side.toLowerCase()}`, tag, delta);
-      states2[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }).fields;
+      states2[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
     const checked2 = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
     if (checked2 && Object.keys(checked2).length) {
       if (!acceptsState("checked", tag)) throw Error(`UI_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
       paintOnly("checked", tag, checked2);
-      states2.checked = lowerStyle(tag, checked2, env, { fontSize: typography.fontSize }).fields;
+      states2.checked = lowerStyle(tag, checked2, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
     if (classes?.hasChecked && Object.keys(classes.hasChecked).length) {
       paintOnly("has-checked", tag, classes.hasChecked);
-      states2.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }).fields;
+      states2.hasChecked = lowerStyle(tag, classes.hasChecked, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
     if (classes?.backdrop && !props[backdropOwner]) throw Error(`UI_STYLE: backdrop: styles the backdrop of a <dialog> or a light-dismiss popover, not <${tag}>`);
     const hasDisabled = classes?.hasDisabled && Object.keys(classes.hasDisabled).length ? classes.hasDisabled : void 0;
     if (hasDisabled) paintOnly("has-disabled", tag, hasDisabled);
-    const descendants = hasDisabled ? lowerStyle(tag, hasDisabled, env, { fontSize: typography.fontSize }).fields : void 0;
+    const descendants = hasDisabled ? lowerStyle(tag, hasDisabled, env, { fontSize: typography.fontSize }, void 0, refuse).fields : void 0;
     return { fields: fields3, states: states2, typography, author, children: classes?.children, every: classes?.every, descendants, release: classes?.release, ...clampWarnings.length ? { clampWarnings } : {} };
   }
   var listTag = Object.freeze({});

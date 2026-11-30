@@ -1948,7 +1948,7 @@ fn snapshot_gates_first_render_and_ack_does_not_depend_on_render_success() {
 #[test]
 fn native_validation_failure_does_not_commit_state_or_handlers() {
     let source = source(
-        "let bad=false;function render(){const n=useLocal('count',0);return h('button',{style:{fontSize:bad?0:14},onClick:()=>{n.set(n.value+1);bad=!bad}},n.value)}",
+        "let bad=false;function render(){const n=useLocal('count',0);return h('button',{style:bad?{bogus:1}:{fontSize:14},onClick:()=>{n.set(n.value+1);bad=!bad}},n.value)}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     let first = session.render(300, 500, 1.0).unwrap();
