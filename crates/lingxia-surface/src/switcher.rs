@@ -21,7 +21,6 @@ pub enum SwitcherContentKind {
     Page { app_id: String },
     Browser,
     Native { capability: String },
-    Document { path: String },
 }
 
 impl From<&SurfaceContent> for SwitcherContentKind {
@@ -37,7 +36,6 @@ impl From<&SurfaceContent> for SwitcherContentKind {
             SurfaceContent::Native { capability, .. } => Self::Native {
                 capability: capability.clone(),
             },
-            SurfaceContent::Document { path, .. } => Self::Document { path: path.clone() },
         }
     }
 }

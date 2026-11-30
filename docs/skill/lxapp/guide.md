@@ -374,6 +374,9 @@ does not join the stack; `lx.openExternal(url)` hands a URL to the system.
 `lx.nav.go({ page: 'detail', params }, { placement: 'float' })` returns the same
 handle, plus `show`/`hide`, `visible`, `alive` and `onClose`; the floated page reaches its opener
 through `page.opener` and its surface through `surface`.
+A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
+so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,
+`size`, `position`, …) need a `placement`; without one, `go` refuses them rather than pushing.
 A handle is not a promise: await `.opened`. Its methods can be called at once;
 `close()` before `opened` settles stops the open (`opened` rejects `E_ABORT`,
 `result` is `canceled`).

@@ -217,15 +217,6 @@ export type PageSurface<R = JsonValue, M = never> = PageHandle<R, M> & Omit<Surf
     readonly placement: 'float' | 'window';
 };
 
-/** Unified surface placement option across domain APIs. */
-export type Placement = 'main' | 'aside' | 'float' | 'window';
-
-/** Shared surface handle interface returned by domain APIs opening into shell slots. */
-export type SurfaceHandle = SurfaceBase & {
-    /** Bring this surface to the front and expand it if collapsed. */
-    focus?(): Promise<void>;
-};
-
 /** How `lx.host.workspace.get` finds a live surface: by `key`, an lxapp's id, or a declaration. */
 export type SurfaceQuery = {
     /** The caller-owned key a page or URL opened with. */
@@ -319,8 +310,16 @@ declare global {
      */
     go<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
     /**
-     * Open one of this lxapp's pages as a float or separate window (`'window'` degrades to `'float'`
-     * on mobile hosts). Returns its `PageSurface` handle at once.
+     * Open one of this lxapp's pages as a float or a window of its own. The handle is returned
+     * at once: await `.opened`.
+     * @example
+     * ```ts
+     * const player = lx.nav.go({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
+     * ```
+     * @supports surface.window
+     * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
+     * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse` with a placement.
+     * @throws {E_NOT_FOUND} A page the app does not declare.
      */
     go<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
     /** Back to the page's topmost open instance, or open it; settles once it is on screen. */
@@ -347,9 +346,16 @@ declare global {
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
     /** Open another lxapp in the main area. */
     go(target: AppTarget): Promise<void>;
-    /** Open or move another lxapp into a shell placement (`main` / `aside` / `window`). Control app only. */
+    /**
+     * Open or move another lxapp into the main area or an aside, and resolve to its handle.
+     * Control app only.
+     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
+     * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
+     * @throws {E_SURFACE_ROLE_LOCKED} The root main surface asked to change role.
+     * @throws {E_SURFACE_CONFLICT} The lxapp is already open in the other role; `reason` is `'appOpenInOtherRole'`.
+     */
     go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
-    /** Open a URL in the in-app browser (`main` / `aside` / `window`). */
+    /** Open a URL in the in-app browser, as a main tab or docked beside the main area. */
     go(target: UrlTarget, options?: OpenUrlOptions): Promise<TabSurface>;
     /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
     surface(key: string): PageSurface | TabSurface | undefined;

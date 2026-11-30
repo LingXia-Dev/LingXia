@@ -2,7 +2,6 @@ import type {
   AnySurface,
   AppSurface,
   DeclaredSurface,
-  DocumentSurface,
   Lx,
   LxErrorReason,
   PageSurface,
@@ -45,9 +44,6 @@ function narrowsByKind(surface: AnySurface): string {
   if (surface.kind === "tab") {
     return surface.scope;
   }
-  if (surface.kind === "document") {
-    return surface.placement;
-  }
   return surface.kind;
 }
 
@@ -86,10 +82,16 @@ async function workspaceAndTerminal(): Promise<boolean> {
     placement: "aside",
     edge: "bottom",
   });
-  const declared: DeclaredSurface = await lx.host.workspace.openDeclared("terminal", {
+  // A declaration may show an lxapp, which resolves to its AppSurface.
+  const opened = await lx.host.workspace.openDeclared("terminal", {
     key: "project-b",
     placement: "main",
   });
+  // @ts-expect-error narrow on kind first
+  const unnarrowed: DeclaredSurface = opened;
+  void unnarrowed;
+  if (opened.kind !== "declared") return false;
+  const declared: DeclaredSurface = opened;
   const app: AppSurface = await lx.nav.go(
     { app: "com.example.agent", page: "chat", params: { thread: 7 }, channel: "draft" },
     { placement: "aside", edge: "right" },
@@ -97,8 +99,8 @@ async function workspaceAndTerminal(): Promise<boolean> {
   const lookedUpApp = lx.host.workspace.get({ app: "com.example.agent" });
   const lookedUpTerminal = lx.host.workspace.get({ declared: "terminal", key: "project-a" });
   const list = lx.host.workspace.list();
-  await lx.host.workspace.collapse("aside");
-  await lx.host.workspace.restore("aside");
+  await lx.host.workspace.collapse("panel");
+  await lx.host.workspace.restore();
   await lx.host.workspace.move("com.example.agent", "main");
   await terminal.focus();
   await declared.focus();
@@ -113,11 +115,28 @@ async function identityReplacesCaching(): Promise<boolean> {
   return live?.alive ?? false;
 }
 
-// lx.openFile supports placement: 'auto' | 'aside' | 'window' | 'system'.
-async function openFileWithPlacement(): Promise<DocumentSurface | null> {
-  const doc = await lx.openFile("lx://userdata/report.pdf", { placement: "aside" });
-  await lx.openFile("lx://userdata/archive.zip", { placement: "system" });
-  return doc;
+// lx.openFile picks a viewer, not a placement, and hands back no handle.
+async function openFileByViewer(): Promise<void> {
+  await lx.openFile("lx://userdata/report.pdf");
+  await lx.openFile("lx://userdata/archive.zip", { viewer: "system", mimeType: "application/zip" });
+  // @ts-expect-error a file opens in a viewer; it has no placement
+  await lx.openFile("lx://userdata/report.pdf", { placement: "aside" });
+  const shown: void = await lx.openFile("lx://userdata/report.pdf", { viewer: "app" });
+  return shown;
+}
+
+// A surface option only means something with a placement, and 'window' is a page's alone.
+function placementIsExplicit(): void {
+  // @ts-expect-error key needs a placement
+  lx.nav.go({ page: "inspector" }, { key: "inspector" });
+  // @ts-expect-error a placed page is not on the main stack
+  lx.nav.go({ page: "inspector" }, { placement: "float", replace: true });
+  // @ts-expect-error a url opens as main or aside
+  void lx.nav.go({ url: "https://example.com" }, { placement: "window" });
+  // @ts-expect-error an app opens as main or aside
+  void lx.nav.go({ app: "other" }, { placement: "window" });
+  // @ts-expect-error the aside slots are panel and native
+  void lx.host.workspace.collapse("aside");
 }
 
 export type SurfaceRefactorGate = [
@@ -128,5 +147,6 @@ export type SurfaceRefactorGate = [
   typeof floatTakesPercentageSize,
   typeof workspaceAndTerminal,
   typeof identityReplacesCaching,
-  typeof openFileWithPlacement,
+  typeof openFileByViewer,
+  typeof placementIsExplicit,
 ];

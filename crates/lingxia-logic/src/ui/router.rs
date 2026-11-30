@@ -622,75 +622,80 @@ async fn switch_tab(ctx: &JSContext, name: String, params: Option<JSObject>) -> 
         .map_err(js_error)
 }
 
-/// `lx.nav.go`: pushing or floating/windowing a `{ page }` returns its handle at once;
-/// `{ app }`, `{ url }`, `{ tab }` and `replace`/`reuse` return a promise.
+/// `lx.nav.go`: a `{ page }` returns its handle at once, pushed on the main stack or, with
+/// `placement`, opened as a float or window; `{ tab }`, `{ app }` and `{ url }` return a promise.
+/// Each target takes only its own options, so a misplaced one is named rather than ignored.
 fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     let target = nav_target(&target_val).map_err(js_error)?;
-    let raw_options = options
+    let options_obj = match options
         .0
-        .filter(|value| !value.is_undefined() && !value.is_null());
-    let options_obj = match raw_options.as_ref() {
+        .filter(|value| !value.is_undefined() && !value.is_null())
+    {
         Some(value) => Some(
             value
-                .clone()
                 .into_object()
                 .filter(|obj| !obj.is_array())
                 .ok_or_else(|| js_invalid("lx.nav.go options must be a plain object"))?,
         ),
         None => None,
     };
-    let has_defined = |obj: &JSObject, key: &str| {
-        obj.get::<_, JSValue>(key)
-            .ok()
-            .is_some_and(|v| !v.is_undefined() && !v.is_null())
+    let given: Vec<String> = match options_obj.as_ref() {
+        Some(obj) => obj
+            .keys_as::<String>()?
+            .into_iter()
+            .filter(|key| {
+                obj.get::<_, JSValue>(key.as_str())
+                    .is_ok_and(|value| !value.is_undefined())
+            })
+            .collect(),
+        None => Vec::new(),
     };
-    let replace_current = options_obj
-        .as_ref()
-        .and_then(|o| o.get::<_, Option<bool>>("replace").ok().flatten())
-        == Some(true);
-    let reuse = options_obj
-        .as_ref()
-        .and_then(|o| o.get::<_, Option<bool>>("reuse").ok().flatten())
-        == Some(true);
-    let has_placement_opts = options_obj.as_ref().is_some_and(|o| {
-        [
-            "placement",
-            "edge",
-            "key",
-            "position",
-            "size",
-            "interaction",
-            "chrome",
-        ]
-        .iter()
-        .any(|k| has_defined(o, k))
-    });
-    let page_surface_placement = options_obj.as_ref().is_some_and(|o| {
-        if let Ok(val) = o.get::<_, JSValue>("placement")
-            && !val.is_undefined()
-            && !val.is_null()
-        {
-            return val.to_rust::<String>().ok().as_deref() != Some("main");
+    let has = |key: &str| given.iter().any(|given| given == key);
+    let flag = |key: &str| {
+        options_obj
+            .as_ref()
+            .and_then(|o| o.get::<_, Option<bool>>(key).ok().flatten())
+            == Some(true)
+    };
+    let (replace_current, reuse) = (flag("replace"), flag("reuse"));
+    match &target {
+        NavTarget::Page { .. } if has("placement") => {
+            if let Some(stack) = ["replace", "reuse"].into_iter().find(|key| has(key)) {
+                return Err(js_invalid(format!(
+                    "{stack} moves the main stack; a page opened with placement is not on it"
+                )));
+            }
         }
-        ["edge", "key", "position", "size", "interaction", "chrome"]
-            .iter()
-            .any(|k| has_defined(o, k))
-    });
-    if replace_current && (!matches!(target, NavTarget::Page { .. }) || page_surface_placement) {
-        return Err(js_invalid("replace applies to a main { page } target"));
-    }
-    if reuse && (!matches!(target, NavTarget::Page { .. }) || page_surface_placement) {
-        return Err(js_invalid("reuse applies to a main { page } target"));
-    }
-    if has_placement_opts && matches!(target, NavTarget::Tab { .. }) {
-        return Err(js_invalid(
-            "placement options do not apply to a { tab } target",
-        ));
+        NavTarget::Page { .. } => {
+            if let Some(key) = given
+                .iter()
+                .find(|key| !matches!(key.as_str(), "replace" | "reuse"))
+            {
+                return Err(js_invalid(format!(
+                    "'{key}' applies to a page opened with placement: 'float' | 'window'"
+                )));
+            }
+        }
+        NavTarget::Tab { .. } => {
+            if let Some(key) = given.first() {
+                return Err(js_invalid(format!(
+                    "a {{ tab }} target takes no options; got '{key}'"
+                )));
+            }
+        }
+        NavTarget::App(_) => {
+            if !given.is_empty() && !has("placement") {
+                return Err(js_invalid(
+                    "lx.nav.go({ app }) options need placement: 'main' | 'aside'",
+                ));
+            }
+        }
+        NavTarget::Url(_) => {}
     }
     let task_ctx = ctx.clone();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let promise = match target {
-        NavTarget::Page { name, params } if page_surface_placement => {
+        NavTarget::Page { name, params } if has("placement") => {
             let params_val = params.map(|obj| obj.into_js_value());
             return crate::surface::open_page(ctx, name, params_val, options_obj);
         }
@@ -719,16 +724,21 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                 switch_tab(&task_ctx, name, params).await
             });
         }
-        // Another app with placement options opens as a shell surface and returns its AppSurface handle.
-        NavTarget::App(_) if has_placement_opts => {
+        // With a placement another app opens as a shell surface, and resolves to its handle.
+        NavTarget::App(_) if !given.is_empty() => {
             let target_obj = target_val
                 .into_object()
                 .ok_or_else(|| js_invalid("target must be an object"))?;
             Promise::from_future(&ctx, None, async move {
-                crate::surface::open_app(task_ctx, target_obj, raw_options).await
+                crate::surface::open_app(
+                    task_ctx,
+                    target_obj,
+                    options_obj.map(JSObject::into_js_value),
+                )
+                .await
             })?
         }
-        // Another app without placement options uses standard app navigation.
+        // Without options another app opens as a plain navigation.
         NavTarget::App(options) => Promise::from_future(&ctx, None, async move {
             navigator::navigate_to_app(task_ctx, options).await
         })?,

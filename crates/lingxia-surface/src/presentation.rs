@@ -77,21 +77,6 @@ impl SurfacePresentation {
                 }),
                 capabilities: SurfaceCapabilities::default(),
             },
-            SurfaceContent::Document { path, .. } => {
-                let title = std::path::Path::new(path)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .map(ToOwned::to_owned)
-                    .unwrap_or_else(|| path.clone());
-                Self {
-                    automatic_title: Some(title),
-                    custom_title: None,
-                    icon: Some(SurfaceIcon::BuiltIn {
-                        name: "document".into(),
-                    }),
-                    capabilities: SurfaceCapabilities::default(),
-                }
-            }
         }
     }
 

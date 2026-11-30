@@ -27,34 +27,24 @@ mod upload;
 
 const READ_FILE_MAX_BYTES: u64 = 16 * 1024 * 1024;
 
-#[derive(FromJSObject, Default)]
-#[ts_skip]
-struct JSOpenFileOptions {
-    placement: Option<String>,
-    edge: Option<String>,
-    key: Option<String>,
-    #[js_name = "mimeType"]
-    mime_type: Option<String>,
-}
-
+/// Who shows the file: the host's in-app viewer, the OS's default app for it, or the
+/// in-app viewer with the OS app as fallback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum OpenFilePlacement {
+enum OpenFileViewer {
     Auto,
-    Aside,
-    Window,
+    App,
     System,
 }
 
-impl OpenFilePlacement {
+impl OpenFileViewer {
     fn parse(raw: Option<&str>, api_name: &'static str) -> JSResult<Self> {
         match raw.map(str::trim).filter(|value| !value.is_empty()) {
             None | Some("auto") => Ok(Self::Auto),
-            Some("aside") => Ok(Self::Aside),
-            Some("window") => Ok(Self::Window),
+            Some("app") => Ok(Self::App),
             Some("system") => Ok(Self::System),
-            Some(_) => Err(js_error_from_business_code_with_detail(
+            Some(other) => Err(js_error_from_business_code_with_detail(
                 1002,
-                format!("{api_name} requires placement to be auto, aside, window, or system"),
+                format!("{api_name} viewer must be 'auto' | 'app' | 'system'; got {other}"),
             )),
         }
     }
@@ -114,71 +104,45 @@ fn resolve_open_file_request(
     })
 }
 
-async fn open_file_with_placement(
-    ctx: &JSContext,
+async fn open_file_with_viewer(
     lxapp: &LxApp,
     request: OpenFileRequest,
-    placement: OpenFilePlacement,
-    key: Option<String>,
-) -> JSResult<JSValue> {
-    match placement {
-        OpenFilePlacement::Auto => {
-            if let Err(review_error) =
-                lingxia_service::file::review_file(&*lxapp.runtime, request.clone()).await
+    viewer: OpenFileViewer,
+) -> JSResult<()> {
+    let runtime = &*lxapp.runtime;
+    match viewer {
+        OpenFileViewer::Auto => {
+            if lingxia_service::file::review_file(runtime, request.clone())
+                .await
+                .is_ok()
             {
-                match lingxia_service::file::open_external(&*lxapp.runtime, request).await {
-                    Ok(()) => Ok(JSValue::null(ctx)),
-                    Err(open_external_error) => {
-                        let _ = review_error;
-                        Err(js_error(open_external_error))
-                    }
-                }
-            } else {
-                Ok(crate::surface::document_surface_handle(ctx, "aside", key)?.into_js_value())
+                return Ok(());
             }
-        }
-        OpenFilePlacement::Aside | OpenFilePlacement::Window => {
-            // `'window'` degrades gracefully to `'aside'` where independent
-            // document windows are not available.
-            let realized = if placement == OpenFilePlacement::Window
-                && crate::surface::window_placement_available()
-            {
-                "window"
-            } else {
-                "aside"
-            };
-            lingxia_service::file::review_file(&*lxapp.runtime, request)
+            lingxia_service::file::open_external(runtime, request)
                 .await
-                .map_err(js_error)?;
-            Ok(crate::surface::document_surface_handle(ctx, realized, key)?.into_js_value())
+                .map_err(js_error)
         }
-        OpenFilePlacement::System => {
-            lingxia_service::file::open_external(&*lxapp.runtime, request)
-                .await
-                .map_err(js_error)?;
-            Ok(JSValue::null(ctx))
-        }
+        OpenFileViewer::App => lingxia_service::file::review_file(runtime, request)
+            .await
+            .map_err(js_error),
+        OpenFileViewer::System => lingxia_service::file::open_external(runtime, request)
+            .await
+            .map_err(js_error),
     }
 }
 
-/// Open a local file; its type comes from the path's extension or `mimeType`.
-///
-/// Defaults to `placement: "auto"`: previewable documents open in-app
-/// (`'aside'`) and return a `SurfaceHandle`; unsupported formats fall back to
-/// the OS external app (`'system'`) and return `null`.
+/// Open a local file for the person to read; its type comes from the path's
+/// extension, or `mimeType`. Resolves once it is shown.
 ///
 /// @example
 /// ```ts
-/// const doc = await lx.openFile('lx://userdata/report.pdf');
+/// await lx.openFile('lx://userdata/report.pdf');
+/// await lx.openFile('lx://userdata/archive.zip', { viewer: 'system' });
 /// ```
 ///
 /// @throws {E_INVALID_ARG} An empty path, or one the lxapp may not read.
 /// @throws {E_NOT_FOUND} No file at the path.
-async fn open_file(
-    ctx: JSContext,
-    path: String,
-    options: Optional<JSOpenFileOptions>,
-) -> JSResult<JSValue> {
+async fn open_file(ctx: JSContext, path: String, options: Optional<JSObject>) -> JSResult<()> {
     open_file_scoped(ctx, None, path, options).await
 }
 
@@ -186,29 +150,43 @@ async fn open_file_scoped(
     ctx: JSContext,
     plugin_id: Option<String>,
     path: String,
-    options: Optional<JSOpenFileOptions>,
-) -> JSResult<JSValue> {
+    options: Optional<JSObject>,
+) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let options = options.0.unwrap_or_default();
-    let placement = OpenFilePlacement::parse(options.placement.as_deref(), "openFile")?;
-    if let Some(edge) = options.edge.as_deref()
-        && !matches!(edge.trim(), "left" | "right" | "top" | "bottom")
-    {
-        return Err(js_error_from_business_code_with_detail(
-            1002,
-            format!("openFile edge must be left, right, top, or bottom; got {edge}"),
-        ));
+    let (mut viewer, mut mime_type) = (None, None);
+    if let Some(options) = options.0 {
+        for key in options.keys_as::<String>()? {
+            let value = options
+                .get::<_, Option<String>>(key.as_str())
+                .map_err(|_| {
+                    js_error_from_business_code_with_detail(
+                        1002,
+                        format!("openFile {key} must be a string"),
+                    )
+                })?;
+            match key.as_str() {
+                "viewer" => viewer = value,
+                "mimeType" => mime_type = value,
+                // `placement` is the name a surface API would use; a file has a viewer instead.
+                _ => {
+                    return Err(js_error_from_business_code_with_detail(
+                        1002,
+                        format!("openFile has no option '{key}'; it accepts 'viewer', 'mimeType'"),
+                    ));
+                }
+            }
+        }
     }
+    let viewer = OpenFileViewer::parse(viewer.as_deref(), "openFile")?;
     let mut request = resolve_open_file_request(&lxapp, plugin_id.as_deref(), &path, "openFile")?;
-    if let Some(mime) = options
-        .mime_type
+    if let Some(mime) = mime_type
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty())
     {
         request.mime_type = Some(mime.to_string());
     }
-    open_file_with_placement(&ctx, &lxapp, request, placement, options.key).await
+    open_file_with_viewer(&lxapp, request, viewer).await
 }
 
 #[derive(FromJSObject, Clone, Default)]
@@ -2014,7 +1992,7 @@ rong::js_api! {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
         fn openFile(
             ts_params = "path: ManagedPath, options?: OpenFileOptions",
-            ts_return = "DocumentSurface | null"
+            ts_return = "void"
         ) = open_file;
     }
 }

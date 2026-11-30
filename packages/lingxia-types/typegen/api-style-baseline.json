@@ -13,9 +13,7 @@
   "error-code": [],
   "tags": [
     "lx.device.timeZone",
-    "lx.host.terminal.open",
-    "lx.host.workspace.collapse",
-    "lx.host.workspace.restore"
+    "lx.host.terminal.open"
   ],
   "doc-length": [
     "lx.nav.go"

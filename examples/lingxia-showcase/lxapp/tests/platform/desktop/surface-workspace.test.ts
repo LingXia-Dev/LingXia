@@ -2139,9 +2139,9 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   ))).toBeTruthy();
   expect(setup.rejected.path.detail).toContain('path is not supported');
   expect(setup.rejected.navigatePath.detail).toContain('path is not supported');
-  expect(setup.rejected.float.detail).toContain("supports as: 'main' | 'aside'");
+  expect(setup.rejected.float.detail).toContain("supports placement: 'main' | 'aside'");
   expect(setup.rejected.mainEdge.detail).toContain('edge is only valid when the app opens as an aside');
-  expect(setup.rejected.pageEdge.detail).toContain("use position with as: 'float'");
+  expect(setup.rejected.pageEdge.detail).toContain("use position with placement: 'float'");
   expect(topology(setup.afterRejected)).toEqual(topology(before));
   expect(setup.afterRejected.mainSwitcher.revision).toBe(before.mainSwitcher.revision);
   expect(setup.opened.activeMainId).toBe('lingxia-showcase-web');

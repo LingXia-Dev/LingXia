@@ -53,7 +53,7 @@ struct ManagedHandleKey {
 }
 
 /// An `AppSurface` handle per caller and app session, so every open and
-/// `lx.surface.get({ app })` hand back one object.
+/// `lx.host.workspace.get({ app })` hand back one object.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct AppHandleKey {
     app_id: String,
@@ -305,7 +305,6 @@ fn workspace_list(ctx: JSContext) -> JSResult<rong::JSArray> {
             lingxia_surface::SwitcherContentKind::Page { .. } => "page",
             lingxia_surface::SwitcherContentKind::Browser => "tab",
             lingxia_surface::SwitcherContentKind::Native { .. } => "declared",
-            lingxia_surface::SwitcherContentKind::Document { .. } => "document",
         };
         entry.set("kind", kind)?;
         entry.set("placement", "main")?;
@@ -336,41 +335,34 @@ fn workspace_list(ctx: JSContext) -> JSResult<rong::JSArray> {
 }
 
 fn workspace_collapse(ctx: JSContext, slot: Optional<String>) -> JSResult<Promise> {
-    let (invocation, slot) =
-        authorization::require_before_decode(&ctx, LogicRoute::WorkspaceCollapse, || Ok(slot.0))?;
-    let kind: &'static str = match slot.as_deref().map(str::trim) {
-        None | Some("aside") | Some("panel") => "panel",
-        Some("native") => "native",
-        Some(other) => {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                format!("slot must be 'aside' | 'panel' | 'native'; got {other}"),
-            ));
-        }
-    };
-    let lxapp = invocation.lxapp().clone();
-    Promise::from_future(&ctx, None, async move {
-        let _ = lxapp.set_shell_slot_collapsed(kind, true);
-        Ok(())
-    })
+    set_slot_collapsed(ctx, LogicRoute::WorkspaceCollapse, slot, true)
 }
 
 fn workspace_restore(ctx: JSContext, slot: Optional<String>) -> JSResult<Promise> {
-    let (invocation, slot) =
-        authorization::require_before_decode(&ctx, LogicRoute::WorkspaceRestore, || Ok(slot.0))?;
-    let kind: &'static str = match slot.as_deref().map(str::trim) {
-        None | Some("aside") | Some("panel") => "panel",
-        Some("native") => "native",
-        Some(other) => {
-            return Err(surface_error(
+    set_slot_collapsed(ctx, LogicRoute::WorkspaceRestore, slot, false)
+}
+
+/// `'panel'` is the side panel pages, apps and tabs share; `'native'` the slot of a host native
+/// view (the terminal). Collapsing a slot that is not shown changes nothing.
+fn set_slot_collapsed(
+    ctx: JSContext,
+    route: LogicRoute,
+    slot: Optional<String>,
+    collapsed: bool,
+) -> JSResult<Promise> {
+    let (invocation, kind) = authorization::require_before_decode(&ctx, route, || {
+        match slot.0.as_deref().map(str::trim) {
+            None | Some("panel") => Ok("panel"),
+            Some("native") => Ok("native"),
+            Some(other) => Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
-                format!("slot must be 'aside' | 'panel' | 'native'; got {other}"),
-            ));
+                format!("slot must be 'panel' | 'native'; got {other}"),
+            )),
         }
-    };
+    })?;
     let lxapp = invocation.lxapp().clone();
     Promise::from_future(&ctx, None, async move {
-        let _ = lxapp.set_shell_slot_collapsed(kind, false);
+        lxapp.set_shell_slot_collapsed(kind, collapsed);
         Ok(())
     })
 }
@@ -521,57 +513,6 @@ const URL_API: &str = "lx.nav.go({ url })";
 const APP_API: &str = "lx.nav.go({ app })";
 const DECLARED_API: &str = "lx.host.workspace.openDeclared";
 
-/// Create a lightweight `SurfaceHandle` for an in-app document preview opened
-/// by `lx.openFile(path, { placement })`.
-pub(crate) fn document_surface_handle(
-    ctx: &JSContext,
-    placement: &str,
-    key: Option<String>,
-) -> JSResult<JSObject> {
-    let surface_id = format!("document:{}", Uuid::new_v4());
-    let surface = JSSurface {
-        id: RefCell::new(surface_id.clone()),
-        alive: Cell::new(true),
-        visible: Cell::new(true),
-        event_emitter: EventEmitter::new(),
-        message_port: JSObject::new(ctx),
-        peer: RefCell::new(None),
-    };
-    let handle = Class::lookup::<JSSurface>(ctx)?.instance(surface);
-    handle.set("id", surface_id.as_str())?;
-    handle.set("kind", "document")?;
-    handle.set("placement", placement)?;
-    handle.set(
-        "show",
-        JSFunc::new(ctx, |ctx: JSContext| {
-            Promise::from_future(&ctx, None, async { Ok(()) })
-        })?,
-    )?;
-    let close_handle = handle.clone();
-    handle.set(
-        "close",
-        JSFunc::new(ctx, move |ctx: JSContext| {
-            let close_handle = close_handle.clone();
-            Promise::from_future(&ctx, None, async move {
-                if close_handle
-                    .borrow::<JSSurface>()
-                    .ok()
-                    .is_some_and(|s| s.alive.get())
-                {
-                    let _ = emit_close(
-                        &close_handle,
-                        &JSSurfaceClosed {
-                            reason: "programmatic".to_string(),
-                        },
-                    );
-                }
-                Ok(())
-            })
-        })?,
-    )?;
-    finish_handle(ctx, &handle, "document", Some(placement), key, None)
-}
-
 /// `lx.host.workspace.get(query)`: a live surface by key, lxapp id or declaration.
 fn surface_get(ctx: JSContext, query: JSValue) -> JSResult<JSValue> {
     let query = query
@@ -644,7 +585,7 @@ pub(crate) fn open_page(
                 format!("chrome must be 'system' or 'full'; got {chrome}"),
             ));
         }
-        // A single `as` is a strict request, so a window-only option with a
+        // A single `placement` is a strict request, so a window-only option with a
         // float is a mistake worth reporting. An ordered preference is the
         // opposite: the caller asked the host to choose, so an option that
         // does not apply to the chosen placement is simply dropped — otherwise
@@ -652,7 +593,7 @@ pub(crate) fn open_page(
         if realized != "window" && asked_one_placement {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
-                "chrome applies to as: 'window' only",
+                "chrome applies to placement: 'window' only",
             ));
         }
     }
@@ -671,7 +612,7 @@ pub(crate) fn open_page(
     } else if asked_one_placement && get_property(&options, "position").is_some() {
         return Err(surface_error(
             SurfaceErrorCode::InvalidArg,
-            "position applies to as: 'float' only",
+            "position applies to placement: 'float' only",
         ));
     }
     copy_options(&options, &spec, &carried)?;
@@ -839,7 +780,7 @@ async fn call_control(surface: &JSObject, name: &str) -> JSResult<()> {
 
 /// Open a URL in the in-app browser, as a main tab or docked as an aside.
 ///
-/// @throws {E_INVALID_ARG} A URL that is not a string or `URL`, an unknown option, or an `edge` without `as: 'aside'`.
+/// @throws {E_INVALID_ARG} A URL that is not a string or `URL`, an unknown option, or an `edge` without `placement: 'aside'`.
 /// @throws {E_INTERNAL} The browser could not open it.
 pub(crate) async fn open_url_text(
     ctx: JSContext,
@@ -851,15 +792,8 @@ pub(crate) async fn open_url_text(
     let _lxapp = LxApp::from_ctx(&ctx)?;
     // Every placement the browser offers is realizable: a compact layout has no
     // dock, but it still projects an aside through the in-app browser's own
-    // chrome. `'window'` degrades to `'aside'` where independent browser
-    // windows are not supported.
-    let realized = resolve_placement(
-        &ctx,
-        &options,
-        &["main", "aside", "window"],
-        "main",
-        |placement| placement != "window",
-    )?;
+    // chrome.
+    let realized = resolve_placement(&ctx, &options, &["main", "aside"], "main", |_| true)?;
     if realized != "aside" && get_property(&options, "edge").is_some() {
         return Err(surface_error(
             SurfaceErrorCode::InvalidArg,
@@ -940,7 +874,7 @@ pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
 /// Show another lxapp in a shell slot. Control app only.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down; `reason` is `'appUnderMaintenance'` or `'appSuspended'`.
-/// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `as`.
+/// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
 /// @throws {E_NOT_FOUND} The app is not installed and no update provider can install it.
 /// @throws {E_SURFACE_ROLE_LOCKED} The app is the root main surface and cannot change role.
 /// @throws {E_SURFACE_CONFLICT} The app is already open in the other role; `reason` is `'appOpenInOtherRole'`.
@@ -1080,10 +1014,9 @@ async fn open_declared_with_placement(
     finish_handle(&ctx, &handle, kind, None, key, None)
 }
 
-/// Resolves a `placement` option against what the host can realize.
-/// When `'window'` is requested on a host without multi-window support, it
-/// degrades gracefully to `'aside'` (or `'float'` where aside is not allowed)
-/// rather than throwing `E_NOT_SUPPORTED`.
+/// Resolves a `placement` option against what the host can realize. A single
+/// value is a requirement; an ordered array is a preference list, so a fallback
+/// is always the caller's, never a silent one.
 pub(crate) fn resolve_placement(
     ctx: &JSContext,
     options: &JSObject,
@@ -1143,16 +1076,6 @@ pub(crate) fn resolve_placement(
             return Ok(placement.to_string());
         }
     }
-    // Graceful mobile fallback: 'window' degrades to 'aside' (or 'float' when
-    // aside is not part of the target's allowed placements).
-    if requested.iter().any(|p| p.trim() == "window") {
-        if allowed.contains(&"aside") && available("aside") {
-            return Ok("aside".to_string());
-        }
-        if allowed.contains(&"float") && available("float") {
-            return Ok("float".to_string());
-        }
-    }
     Err(surface_error(
         SurfaceErrorCode::UnsupportedPlacement,
         format!(
@@ -1186,7 +1109,8 @@ fn reject_unknown_options(options: &JSObject, allowed: &[&str], api: &str) -> JS
                 "path is not supported; pass the configured page name in page".to_string()
             }
             (PAGE_API, "edge") => {
-                "edge is not supported for page surfaces; use position with as: 'float'".to_string()
+                "edge is not supported for page surfaces; use position with placement: 'float'"
+                    .to_string()
             }
             (PAGE_API | URL_API, "appId") => {
                 "another lxapp opens with lx.nav.go({ app }, { placement })".to_string()
@@ -1240,7 +1164,7 @@ fn surface_registry(ctx: &JSContext) -> JSResult<JSObject> {
 const SURFACE_REGISTRY_SLOT: &str = "__lxSurfaces";
 
 /// Stamps the content-keyed fields onto a handle and records it for
-/// `lx.surface.get`.
+/// `lx.host.workspace.get`.
 fn finish_handle(
     ctx: &JSContext,
     handle: &JSObject,
@@ -1508,7 +1432,7 @@ fn shell_object_argument(value: JSValue, label: &str) -> JSResult<JSObject> {
     })
 }
 
-/// Backs `lx.surface.open({ app })`. Opens another lxapp
+/// Backs `lx.nav.go({ app }, { placement })`. Opens another lxapp
 /// by appId and optional configured page name. The target version is prepared
 /// through the same update path as app navigation, then composed independently
 /// from any YAML declaration. Dynamic composition supports main/aside only;
@@ -1535,13 +1459,11 @@ async fn open_app_spec(
     {
         None => None,
         Some("main") => Some(lxapp::LxAppOpenRegion::Main),
-        Some("aside") | Some("window") => Some(lxapp::LxAppOpenRegion::Aside),
+        Some("aside") => Some(lxapp::LxAppOpenRegion::Aside),
         Some(other) => {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
-                format!(
-                    "an app surface supports placement: 'main' | 'aside' | 'window'; got {other}"
-                ),
+                format!("an app surface supports placement: 'main' | 'aside'; got {other}"),
             ));
         }
     };
@@ -1626,7 +1548,7 @@ async fn open_app_spec(
     lxapp_surface_handle(&ctx, lxapp, app_id.clone(), app_id)
 }
 
-/// How `lx.surface.open({ app })` treats the app's live role.
+/// How `lx.nav.go({ app }, { placement })` treats the app's live role.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct AppOpenPlan {
     region: lxapp::LxAppOpenRegion,
@@ -1835,11 +1757,11 @@ fn read_optional_managed_role(spec: &JSObject) -> JSResult<Option<lingxia_surfac
     {
         None => Ok(None),
         Some("main") => Ok(Some(lingxia_surface::Role::Main)),
-        Some("aside") | Some("window") => Ok(Some(lingxia_surface::Role::Aside)),
+        Some("aside") => Ok(Some(lingxia_surface::Role::Aside)),
         Some("float") => Ok(Some(lingxia_surface::Role::Float)),
         Some(other) => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
-            format!("placement must be main, aside, float, or window; got {other}"),
+            format!("placement must be main, aside, or float; got {other}"),
         )),
     }
 }
@@ -1857,7 +1779,7 @@ fn read_validated_edge(spec: &JSObject) -> JSResult<Option<String>> {
     Ok(edge.map(|edge| edge.trim().to_string()))
 }
 
-/// Backs `lx.surface.open({ page })`: resolves the page name to a path and maps `as`
+/// Backs `lx.nav.go({ page }, { placement })`: resolves the page name to a path and maps `placement`
 /// to the host's open options (an overlay float, or a desktop window).
 fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
     let ctx = ctx.clone();
@@ -1901,7 +1823,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
             {
                 return Err(surface_error(
                     SurfaceErrorCode::UnsupportedPlacement,
-                    "as: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
+                    "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
                 ));
             }
             #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
@@ -1909,7 +1831,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
                 if !window_placement_available() {
                     return Err(surface_error(
                         SurfaceErrorCode::UnsupportedPlacement,
-                        "as: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
+                        "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
                     ));
                 }
                 build_window_options(&ctx, &path_value, size.as_ref())?
@@ -1942,10 +1864,10 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
     Ok(options)
 }
 
-/// Backs `lx.surface.open({ url })`. Without `as`, the url opens
+/// Backs `lx.nav.go({ url })`. Without `placement`, the url opens
 /// as a full in-app browser tab in the main content (host-owned chrome, no
 /// handle), in contrast to `lx.openExternal` which hands off to the OS browser.
-/// With `as: 'aside'` the url is docked beside the main as a closable browser
+/// With `placement: 'aside'` the url is docked beside the main as a closable browser
 /// tab strip on desktop. Compact hosts project the same request into the
 /// full-screen in-app browser with aside chrome.
 async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
@@ -1983,7 +1905,7 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
         Some(other) => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
             format!(
-                "a url surface supports as: 'aside' (or omit `as` for a browser tab); got {other}"
+                "a url surface supports placement: 'aside' (or omit `placement` for a browser tab); got {other}"
             ),
         )),
     }
@@ -2647,7 +2569,7 @@ fn surface_context_for(lxapp: &LxApp) -> JSSurfaceContext {
     }
 }
 
-/// Whether `as: 'window'` can open a separate top-level window in this host
+/// Whether `placement: 'window'` can open a separate top-level window in this host
 /// build. A property of the build and of which device the runner simulates —
 /// never of how wide the user has dragged the current window.
 pub(crate) fn window_placement_available() -> bool {
@@ -3994,7 +3916,7 @@ mod tests {
             (Aside, true, false)
         );
 
-        // A different `as` moves the same app and is still a reuse, so the
+        // A different `placement` moves the same app and is still a reuse, so the
         // call's page and query reach its Logic as App onShow.
         let moved = AppOpenPlan::new(Some(Aside), Some(Main));
         assert_eq!(
