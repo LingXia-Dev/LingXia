@@ -157,7 +157,7 @@ async function restoreShowcaseSidebarActions(app: TestApp): Promise<void> {
     await lx.shell.sidebarActions.replace([
       {
         id: 'downloads', placement: 'header', icon: 'public/sidebar-downloads.svg', label: 'Downloads',
-        onSelect() { void lx.nav.go({ app: 'app.lingxia.browser', page: 'downloads' }); },
+        onSelect() { void lx.nav.go({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' }); },
       },
       {
         id: 'chat', placement: 'footer', icon: 'public/sidebar-chat.svg', label: 'chat',
@@ -271,7 +271,7 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
     expect(again.sessionId).toBe(settings.sessionId);
 
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }, appId) => {
-      await lx.nav.go({ app: appId, page: 'downloads' });
+      await lx.nav.go({ app: appId, page: 'downloads' }, { placement: 'main' });
     }, BROWSER_APP_ID);
     const downloads = await waitForBrowserSystemPage(t, app, 'downloads', 'Downloads page to open');
     expect(downloads.sessionId).toBe(settings.sessionId);
