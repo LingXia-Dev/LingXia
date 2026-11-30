@@ -643,6 +643,8 @@ pub fn describe(
         "placeholder": input.map(|i| i.placeholder.clone()).filter(|p| !p.is_empty()),
         "visible": visible,
         "inViewport": in_viewport,
+        // As drawn, ancestors and running transitions included; `visible` stays Playwright's.
+        "opacity": node.opacity,
         "enabled": semantic.as_ref().is_none_or(|s| s.enabled),
         "editable": input.is_some_and(|i| i.enabled),
         "focused": semantic.as_ref().is_some_and(|s| s.focused),

@@ -54,6 +54,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         content: None,
         bounds,
         visible_bounds: bounds,
+        opacity: 1.0,
         hit_rects: Vec::new(),
         selectable: None,
         text_selection: None,

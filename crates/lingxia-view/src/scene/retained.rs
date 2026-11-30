@@ -556,6 +556,7 @@ impl RetainedLayout {
         // Fully transparent, itself or through an ancestor: laid out, hit-tested and read by
         // semantics, but nothing of it is drawn or composited.
         let mut unseen = vec![false; count];
+        let mut shown = vec![1.0f32; count];
         let mut painted = Vec::new();
         let mut input_paints = Vec::new();
         let mut selectable_paints = Vec::new();
@@ -894,6 +895,8 @@ impl RetainedLayout {
                 return Err("UI_ANIMATION: invalid visual opacity".into());
             }
             unseen[index] = alpha == 0.0 || parent.is_some_and(|p| unseen[p]);
+            shown[index] = alpha as f32 * parent.map_or(1.0, |p| shown[p]);
+            node.opacity = shown[index];
             transforms[index] = matrix;
             if animated {
                 desired.push(Paint::Transform(matrix));

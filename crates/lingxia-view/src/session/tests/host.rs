@@ -6079,6 +6079,35 @@ fn the_views_pickers_announce_grid_cells_and_options_and_take_a_tapped_time() {
 }
 
 #[test]
+fn a_query_reads_the_opacity_an_element_is_drawn_at() {
+    let worker = ViewWorker::spawn("test-query-opacity").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){return h('view',{'data-testid':'outer',style:{opacity:0.5,width:40,height:40}},h('view',{'data-testid':'inner',style:{opacity:0.5,width:20,height:20}}),h('view',{'data-testid':'gone',style:{opacity:0,width:20,height:20}}))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let query = |id: &str| {
+        host.automation_request(
+            &serde_json::json!({"op":"query","css":format!("[data-testid=\"{id}\"]")}),
+        )
+        .unwrap()
+    };
+    assert_eq!(query("outer")["opacity"], 0.5);
+    assert_eq!(query("inner")["opacity"], 0.25, "ancestors multiply");
+    let gone = query("gone");
+    assert_eq!(gone["opacity"], 0.0);
+    assert_eq!(
+        gone["visible"], true,
+        "transparent stays visible, as in Playwright"
+    );
+}
+
+#[test]
 fn a_snapping_scroll_settles_on_the_nearest_point_once_input_stops() {
     use crate::interaction::view::{Wheel, WheelPhase};
     let worker = ViewWorker::spawn("test-scroll-snap").unwrap();

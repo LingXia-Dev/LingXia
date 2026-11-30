@@ -220,6 +220,9 @@ pub struct NodeSnapshot {
     pub content: Option<String>,
     pub bounds: [f32; 4],
     pub visible_bounds: [f32; 4],
+    /// The opacity it is drawn at, its ancestors' and running transitions' included.
+    #[serde(skip)]
+    pub opacity: f32,
     /// `text` or `all` when the text may be selected by long press.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub selectable: Option<&'static str>,

@@ -1739,6 +1739,8 @@ impl Renderer {
                     (style != Default::default()).then_some(style)
                 },
                 close_request: record.number(field::TOP_LAYER) == Some(1.0),
+                // The composed frame sets what it is drawn at.
+                opacity: 1.0,
                 modal: record.number(field::MODAL) == Some(1.0),
                 drag_scrim: record.number(field::DRAG_SCRIM) == Some(1.0),
                 keeps_focus: record.number(field::KEEPS_FOCUS) == Some(1.0),

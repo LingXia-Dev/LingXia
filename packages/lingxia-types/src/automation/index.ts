@@ -622,7 +622,7 @@ export interface PageFrameOptions extends PageTarget {
  * - `attached`: at least one match.
  * - `detached`: no match (also while the page is not yet active).
  * - `visible`: the first match is rendered (a non-empty box, not
- *   `display:none`, `visibility:hidden` or `opacity:0`), in the viewport or
+ *   `display:none` or `visibility:hidden`, at any opacity), in the viewport or
  *   scrolled out of it.
  * - `hidden`: the first match exists and is not rendered; no match does not
  *   satisfy it (wait for `detached`).
@@ -681,12 +681,14 @@ export interface PageElement {
   ariaLabel: string | null;
   placeholder: string | null;
   /**
-   * Rendered: a non-empty box that is not `display:none`,
-   * `visibility:hidden` or `opacity:0`, wherever it is scrolled.
+   * Rendered: a non-empty box that is not `display:none` or
+   * `visibility:hidden`, at any opacity, wherever it is scrolled.
    */
   visible: boolean;
   /** Rendered and intersecting the viewport. */
   inViewport: boolean;
+  /** As drawn, 0 to 1: its own, its ancestors' and a running transition's opacity multiplied. */
+  opacity: number;
   enabled: boolean;
   editable: boolean;
   text: string;

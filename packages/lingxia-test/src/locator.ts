@@ -36,6 +36,8 @@ export interface QueryMatch {
   visible?: boolean;
   /** Rendered and intersecting the viewport. */
   inViewport?: boolean;
+  /** As drawn, 0 to 1: its ancestors' and running transitions' included. */
+  opacity?: number;
   /** The `aria-label`; on a GPU page, the accessible name. */
   ariaLabel?: string | null;
   /** Accessible description (`aria-describedby` joined text); null/absent when none. */
@@ -144,6 +146,7 @@ export interface LocatorResolve {
   expanded?: boolean | null;
   busy?: boolean | null;
   rect?: QueryMatch["rect"];
+  opacity?: number;
   visibleRect?: QueryMatch["visibleRect"];
   targetRect?: QueryMatch["targetRect"];
   selection?: QueryMatch["selection"];
@@ -479,6 +482,10 @@ export class PageLocator implements Locator {
     });
   }
 
+  opacity(): Promise<number> {
+    return this.read("opacity", async () => (await this.single("opacity")).opacity ?? 1);
+  }
+
   touchTarget(): Promise<{ x: number; y: number; width: number; height: number }> {
     return this.read("touchTarget", async () => {
       const resolved = await this.single("touchTarget");
@@ -634,6 +641,7 @@ export class PageLocator implements Locator {
         description: items[0]?.description ?? null,
         index: items[0]?.index ?? 0,
         enabled: items[0]?.enabled, editable: items[0]?.editable, focused: items[0]?.focused,
+        opacity: items[0]?.opacity,
         ...states(items[0]),
         kind: "hidden",
       };
@@ -650,6 +658,7 @@ export class PageLocator implements Locator {
         description: unique.description ?? null,
         index: unique.index ?? items.indexOf(unique),
         enabled: unique.enabled, editable: unique.editable, focused: unique.focused, rect: unique.rect,
+        opacity: unique.opacity,
         ...states(unique),
         ...(unique.visibleRect !== undefined ? { visibleRect: unique.visibleRect } : {}),
         ...(unique.targetRect ? { targetRect: unique.targetRect } : {}),

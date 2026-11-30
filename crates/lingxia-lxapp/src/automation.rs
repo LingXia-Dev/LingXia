@@ -1215,9 +1215,10 @@ async fn next_presented_frame(page: &dyn gpu::GpuPageAutomation) -> bool {
 /// Single-node mode returns the `describe` payload below (`{ exists, index,
 /// count, tag, visible, inViewport, enabled, editable, text, value, rect, … }`);
 /// `all` mode returns `{ count, items: [...] }`. `visible` means rendered — a
-/// non-empty box that is not `display:none`, `visibility:hidden` or
-/// `opacity:0` — wherever it is scrolled; `inViewport` says whether that box
-/// also intersects the viewport.
+/// non-empty box that is not `display:none` or `visibility:hidden`, at any
+/// opacity as in Playwright and on GPU pages — wherever it is scrolled;
+/// `inViewport` says whether that box also intersects the viewport; `opacity`
+/// is the product of its own and its ancestors'.
 pub fn build_query_script(
     selector: &str,
     index: Option<usize>,
@@ -1299,8 +1300,11 @@ pub fn build_query_script_within(
     const visible = rect.width > 0 &&
       rect.height > 0 &&
       style.visibility !== "hidden" &&
-      style.display !== "none" &&
-      Number(style.opacity || "1") !== 0;
+      style.display !== "none";
+    let opacity = 1;
+    for (let node = el; node && node.nodeType === 1; node = node.parentElement) {{
+      opacity *= Number(window.getComputedStyle(node).opacity || "1");
+    }}
     const inViewport = visible &&
       rect.bottom > 0 &&
       rect.right > 0 &&
@@ -1329,6 +1333,7 @@ pub fn build_query_script_within(
       placeholder: el.getAttribute("placeholder"),
       visible,
       inViewport,
+      opacity,
       enabled: !disabled,
       editable,
       focused: document.activeElement === el,
@@ -1628,6 +1633,14 @@ mod tests {
             .and_then(|rest| rest.split(';').next())
             .expect("visible expression");
         assert!(visible.contains("display"), "{visible}");
+        assert!(
+            !visible.contains("opacity"),
+            "a transparent element stays visible, as on GPU pages: {visible}"
+        );
+        assert!(
+            script.contains("      opacity,\n"),
+            "opacity is its own read"
+        );
         assert!(
             !visible.contains("innerHeight") && !visible.contains("innerWidth"),
             "rendered-ness must not depend on the viewport: {visible}"
