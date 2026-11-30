@@ -478,7 +478,7 @@ test('deleting asks first', async (t) => {
 });
 ```
 
-- Toasts are recorded (`{ message, tone, loading, durationMs, at }`) and still drawn;
+- Toasts are recorded (`{ message, tone, loading, modal, durationMs, at }`) and still drawn;
   never stub `lx.ui.toast` in Logic.
 - Dialogs (`lx.ui.alert` / `confirm`) and `lx.ui.actionSheet` are
   drawn unless the test queues an answer for the next one, so a test can tap them

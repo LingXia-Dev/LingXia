@@ -71,8 +71,8 @@ function createDialogs() {
     },
   };
   const logic = {
-    showToast(message, { tone = "default", loading = false, durationMs = 1500 } = {}) {
-      watch?.toasts.push({ message, tone, loading, durationMs, at: Date.now() });
+    showToast(message, { tone = "default", loading = false, modal = false, durationMs = 1500 } = {}) {
+      watch?.toasts.push({ message, tone, loading, modal, durationMs, at: Date.now() });
       return "presented";
     },
     showModal({ title = "", content = "", confirmText, cancelText, showCancel = true }) {

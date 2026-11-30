@@ -208,6 +208,7 @@ fn toast(title: &str, duration: Option<u64>) -> ToastRequest {
         title: title.into(),
         tone: Tone::Success,
         loading: false,
+        modal: false,
         position: Position::Bottom,
         duration: duration.map(Duration::from_millis),
     }
@@ -279,6 +280,25 @@ fn a_toast_opens_the_layer_passing_input_through_and_closes_it_after_its_time() 
 
     f.feedback.toast("app.a", toast("Again", None)).unwrap();
     assert_eq!(f.opened(), 2, "the next item opens a fresh layer");
+}
+
+#[test]
+fn a_modal_toast_blocks_input_without_taking_focus_until_it_goes() {
+    let f = Fixture::new();
+    let modal = ToastRequest {
+        modal: true,
+        ..toast("Saving", None)
+    };
+    f.feedback.toast("app.a", modal).unwrap();
+    let surface = f.surface(0);
+    assert_eq!(*surface.inputs.lock().unwrap(), [OverlayInput::Block]);
+    assert_eq!(*surface.focus.lock().unwrap(), [false]);
+
+    f.feedback.hide_toast("app.a");
+    assert_eq!(
+        surface.inputs.lock().unwrap().last(),
+        Some(&OverlayInput::PassThrough)
+    );
 }
 
 #[test]

@@ -220,6 +220,7 @@ fn show_unavailable(_detail: &str) {
             title: unavailable_message(),
             tone: FeedbackTone::Danger,
             loading: false,
+            modal: false,
             position: FeedbackPosition::Center,
             duration: Some(std::time::Duration::from_millis(2500)),
         },

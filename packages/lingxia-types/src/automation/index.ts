@@ -1646,6 +1646,8 @@ export interface ToastRecord {
   tone: 'default' | 'success' | 'danger';
   /** Shown with a spinner. */
   loading: boolean;
+  /** Blocked taps on the page while it showed. */
+  modal: boolean;
   /** Milliseconds the toast asked to stay. */
   durationMs: number;
   /** Epoch milliseconds it was presented. */

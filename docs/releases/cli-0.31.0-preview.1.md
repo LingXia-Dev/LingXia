@@ -75,7 +75,7 @@ file list`. Change:
 
 | 0.30 | Now |
 |---|---|
-| `showToast` / `hideToast` | `lx.ui.toast(message, options)`, which returns a handle with `dismiss()` |
+| `showToast` / `hideToast` | `lx.ui.toast(message, options)`, which returns a handle with `dismiss()`; `icon: 'loading'` is `loading: true`, `mask` is `modal` |
 | `showModal` | `lx.ui.confirm({ title, message, confirmText, cancelText })` → `boolean`; `lx.ui.alert` for one button |
 | `alert` / `confirm` / `showActionSheet` | `lx.ui.alert` / `lx.ui.confirm` / `lx.ui.actionSheet` |
 | `navigateTo` / `redirectTo` | `lx.nav.go({ page, params })` / `lx.nav.go({ page }, { replace: true })` |

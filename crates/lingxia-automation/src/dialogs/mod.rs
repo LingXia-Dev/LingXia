@@ -168,6 +168,7 @@ impl DialogHook for Hook {
                         "message": toast.message,
                         "tone": toast.tone,
                         "loading": toast.loading,
+                        "modal": toast.modal,
                         "durationMs": toast.duration_ms,
                         "at": now_ms(),
                     }),
@@ -764,6 +765,7 @@ mod tests {
             message: "Saved".into(),
             tone: "success".into(),
             loading: false,
+            modal: false,
             duration_ms: 1500.0,
         };
         hook.toast("dialogs-toast", &toast);

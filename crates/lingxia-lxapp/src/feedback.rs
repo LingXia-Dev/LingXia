@@ -23,6 +23,8 @@ pub struct FeedbackToast {
     pub title: String,
     pub tone: FeedbackTone,
     pub loading: bool,
+    /// Blocks taps on the page while it shows; never takes focus.
+    pub modal: bool,
     pub position: FeedbackPosition,
     /// `None` stays until hidden or replaced.
     pub duration: Option<Duration>,

@@ -16,6 +16,7 @@ pub struct ToastShown {
     /// `default` / `success` / `danger`, as the app passed it.
     pub tone: String,
     pub loading: bool,
+    pub modal: bool,
     pub duration_ms: f64,
 }
 

@@ -35,6 +35,7 @@ struct JSToastOptions {
     #[js_name = "durationMs"]
     duration: Option<f64>,
     position: Option<String>,
+    modal: Option<bool>,
     signal: Option<JSObject>,
 }
 
@@ -45,6 +46,7 @@ struct ToastRequest {
     loading: bool,
     duration_ms: f64,
     position: &'static str,
+    modal: bool,
 }
 
 impl ToastRequest {
@@ -75,6 +77,7 @@ impl ToastRequest {
             loading: options.loading.unwrap_or(false),
             duration_ms: options.duration.unwrap_or(1500.0),
             position,
+            modal: options.modal.unwrap_or(false),
         })
     }
 }
@@ -90,6 +93,7 @@ impl ToastRequest {
                 _ => FeedbackTone::Neutral,
             },
             loading: self.loading,
+            modal: self.modal,
             position: match self.position {
                 "top" => FeedbackPosition::Top,
                 "bottom" => FeedbackPosition::Bottom,
@@ -176,6 +180,7 @@ fn show_toast(ctx: JSContext, message: JSValue, options: Optional<JSValue>) -> J
             message: request.title.clone(),
             tone: request.tone.to_string(),
             loading: request.loading,
+            modal: request.modal,
             duration_ms: request.duration_ms,
         };
         if let Err(error) = present_toast(&present_ctx, request).await {
@@ -332,6 +337,7 @@ mod layer_tests {
             loading: false,
             duration_ms,
             position: "bottom",
+            modal: false,
         }
     }
 

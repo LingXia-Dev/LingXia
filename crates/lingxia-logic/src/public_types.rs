@@ -2029,6 +2029,12 @@ true
      * @default 'center'
      */
     position?: 'top' | 'center' | 'bottom';
+    /**
+     * Block taps on the page while it shows, so a running operation cannot be
+     * started twice. Use it with `loading` when no button shows the wait.
+     * @default false
+     */
+    modal?: boolean;
     /** Aborting it dismisses the toast. */
     signal?: AbortSignal;
 }"###;

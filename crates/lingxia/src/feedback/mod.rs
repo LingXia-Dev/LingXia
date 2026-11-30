@@ -321,6 +321,7 @@ impl Feedback {
         layer.revision += 1;
         layer.generation += 1;
         let modal = layer.model.modal();
+        let blocks = layer.model.blocks_input();
         if layer.model.is_empty() {
             let generation = layer.generation;
             let me = self.me.clone();
@@ -335,7 +336,7 @@ impl Feedback {
         }
         vec![
             Call::State(layer.revision, layer.model.data()),
-            Call::Input(if modal {
+            Call::Input(if blocks {
                 OverlayInput::Block
             } else {
                 OverlayInput::PassThrough

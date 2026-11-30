@@ -136,6 +136,11 @@ impl WindowFeedback {
         !self.dialogs.is_empty()
     }
 
+    /// The window's input is blocked: a dialog, or a `modal` toast.
+    pub fn blocks_input(&self) -> bool {
+        self.modal() || self.toast.as_ref().is_some_and(|toast| toast.request.modal)
+    }
+
     /// The lxapp whose item is in front: the shown dialog's, else the toast's.
     pub fn front_appid(&self) -> Option<&str> {
         (self.dialogs.front().map(|dialog| dialog.appid.as_str()))
