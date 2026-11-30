@@ -73,8 +73,13 @@ source "$ROOT_DIR/scripts/lib/swift-bridge.sh"
 TARGET_BASE="$(resolve_cargo_target_dir "$SCRIPT_DIR" "$ROOT_DIR/Cargo.toml")"
 APP_OUT="$TARGET_BASE/lingxia/macos"
 
+# Other macOS projects (`lingxia dev -p macos`) build into the same directory, so only
+# the Runner's own bundles go.
+RUNNER_BUNDLES=("LingXia Runner.app" "LingXiaRunner.app")
+
 echo "==> Cleaning Runner build outputs"
-rm -rf "$SCRIPT_DIR/.build" "$SCRIPT_DIR/.lingxia" "$APP_OUT"
+rm -rf "$SCRIPT_DIR/.build" "$SCRIPT_DIR/.lingxia"
+for bundle in "${RUNNER_BUNDLES[@]}"; do rm -rf "$APP_OUT/$bundle"; done
 
 echo "==> Building bridge runtime"
 (
@@ -123,9 +128,11 @@ echo "==> Building Runner ($BUILD_PROFILE)"
 )
 
 # The bundle name follows the package's display name ("LingXia Runner.app"
-# or "LingXiaRunner.app"); the output dir was emptied above, so take the one
-# bundle there, as `lingxia dev` does when it looks the Runner up.
-APP_SRC="$(find "$APP_OUT" -maxdepth 1 -name '*.app' -print -quit 2>/dev/null || true)"
+# or "LingXiaRunner.app"); both were removed above, so the one there is this build's.
+APP_SRC=""
+for bundle in "${RUNNER_BUNDLES[@]}"; do
+  if [[ -d "$APP_OUT/$bundle" ]]; then APP_SRC="$APP_OUT/$bundle"; break; fi
+done
 if [[ -z "$APP_SRC" || ! -d "$APP_SRC" ]]; then
   echo "ERROR: built app not found in $APP_OUT" >&2
   exit 1
