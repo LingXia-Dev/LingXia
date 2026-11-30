@@ -412,7 +412,7 @@ pub fn open_standalone_browser_tab(
 }
 
 /// Open an aside tab in the shared in-app browser: self chrome minus the
-/// address bar (compact `{ url, as: 'aside' }`).
+/// address bar (compact `{ url } with placement: 'aside'`).
 #[napi]
 pub fn open_aside_browser_tab(appid: String, session_id: i64, url: String) -> Option<String> {
     if session_id <= 0 {

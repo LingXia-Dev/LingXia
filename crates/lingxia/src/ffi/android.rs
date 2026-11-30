@@ -1666,7 +1666,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
 }
 
 /// Open an aside tab in the shared in-app browser: self chrome minus the
-/// address bar (compact `{ url, as: 'aside' }`).
+/// address bar (compact `{ url } with placement: 'aside'`).
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_openAsideBrowserTab<'a>(
     mut env: EnvUnowned<'a>,

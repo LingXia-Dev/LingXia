@@ -1336,7 +1336,7 @@ pub(super) fn install() {
     }
     let _ = lingxia_shell::apply_current_pins();
 
-    // Deliver lx.surface closes (user window-close or programmatic) back to the
+    // Deliver surface closes (user window-close or programmatic) back to the
     // logic layer, mirroring the apple/android/harmony FFI bridges: drop the
     // graph node first (recommitting the layout plan), then resolve the JS
     // Surface handle so onClose fires. Without the forget, the closed aside
@@ -4001,7 +4001,7 @@ fn reconcile_lxapp_main_from_layout(plan: &LayoutPresentationPlan) {
         log::warn!("failed to reconcile Windows lxapp main from layout: {app_id}");
         return;
     }
-    // `lx.surface.open({ app })` has no sidebar click to activate the host or repaint
+    // `lx.nav.go({ app }, { placement })` has no sidebar click to activate the host or repaint
     // the switcher. A matching physical webtag used to return before either.
     if explicitly_requested {
         if let Some(owner_appid) = shell_owner_appid() {
@@ -4749,7 +4749,7 @@ pub(crate) fn demote_lxapp_main(appid: &str) -> bool {
     demote_lxapp_main_at(appid, "")
 }
 
-/// `lx.surface.open({ app })` asking a live app to change role: the same moves as a
+/// `lx.nav.go({ app }, { placement })` asking a live app to change role: the same moves as a
 /// sidebar drag.
 fn move_lxapp_region_for_api(appid: &str, to_main: bool, edge: &str) -> bool {
     if to_main {

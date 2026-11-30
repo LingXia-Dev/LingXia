@@ -601,7 +601,7 @@ export interface Env {
   readonly firstWeekday: Weekday;
   /** Inline direction derived from `language`. */
   readonly direction: "ltr" | "rtl";
-  /** Whether the window can dock an `as: 'aside'` beside the main; false until the host reports it. */
+  /** Whether the window can dock a `placement: 'aside'` beside the main; false until the host reports it. */
   readonly canDock: boolean;
   /** `fallback: "driver"` when this device's GPU driver failed and pages render on the CPU. */
   readonly renderer?: Readonly<{ fallback: "driver" | null }>;

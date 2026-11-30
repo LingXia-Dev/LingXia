@@ -849,7 +849,7 @@ pub mod env {
         /// The first day of the week, a `Weekday` (1 = Monday … 7 = Sunday): the user's system setting, else the custom of the system language.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub first_weekday: Option<u8>,
-        /// Whether the window can dock an `as: 'aside'` beside the main; false until the host reports it.
+        /// Whether the window can dock a `placement: 'aside'` beside the main; false until the host reports it.
         pub can_dock: bool,
         /// `fallback: "driver"` when this device's GPU driver failed and pages render on the CPU.
         #[serde(default, skip_serializing_if = "Option::is_none")]

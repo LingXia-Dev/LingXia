@@ -724,7 +724,7 @@ impl AppRuntime for Platform {
     }
 }
 
-// lx.surface: the surface's content webview is created by lxapp; the
+// Surfaces: the surface's content webview is created by lxapp; the
 // presenter shows it as a desktop window and reports closes back to the logic
 // layer through the callback the `lingxia` facade registers (see
 // surface::set_windows_surface_closed_handler).

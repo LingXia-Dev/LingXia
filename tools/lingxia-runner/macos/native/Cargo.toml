@@ -27,7 +27,7 @@ cloud = []
 features = ["dev"]
 
 # The macOS Runner is a trusted development container: it keeps sessionless
-# desktop automation for tests and browser runtime support for lx.surface URL
+# desktop automation for tests and browser runtime support for URL surfaces
 # surfaces, without taking product-host supervision or browser-shell webui.
 [dependencies]
 lingxia = { workspace = true, features = ["standard", "devtool", "browser-runtime", "webview-input", "desktop-automation"] }

@@ -47,7 +47,7 @@ export class GpuOverlays {
       title: '',
       decorEnabled: false,
       isModal: false,
-      // Above lx.surface float sub-windows (zLevel 1), below the dev mark (10).
+      // Above float sub-windows (zLevel 1), below the dev mark (10).
       zLevel: 5,
     });
     if (overlay.closed) {

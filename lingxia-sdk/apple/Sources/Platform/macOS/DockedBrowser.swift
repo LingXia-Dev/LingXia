@@ -8,7 +8,7 @@ import CLingXiaRustAPI
 /// more external-content tabs (https/file) behind a Chrome-style title tab strip
 /// — there is **no address input** (that is the only thing distinguishing the
 /// aside from the self/main browser). Tabs are opened only through the API
-/// (`openSurface({ url, as: 'aside' })`); ordinary tabs dedupe by URL, while
+/// (`lx.nav.go({ url }, { placement: 'aside' })`); ordinary tabs dedupe by URL, while
 /// callback tabs stay isolated. Each tab is a real
 /// LingXia browser webview (created via the Rust browser path) so it takes
 /// native input and drives back/forward.

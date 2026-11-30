@@ -457,7 +457,7 @@ fn install_close_handler(webtag: &WebTag, action: WindowsCloseAction) {
     );
 }
 
-// === lx.surface (SurfacePresenter) ===
+// === surfaces (SurfacePresenter) ===
 //
 // A surface's content webview is created by lxapp (a page instance); the
 // presenter shows it as a desktop window and reports closes back to the logic
@@ -841,7 +841,7 @@ struct SurfaceEntry {
     page_instance_id: Option<String>,
     cleanup: Option<Arc<dyn Fn() + Send + Sync>>,
     placement: OverlayPlacement,
-    /// URL-content surface (`{url, as: 'aside'}`); web asides group into the
+    /// URL-content surface (`{ url } with placement: 'aside'`); web asides group into the
     /// shared multi-tab aside browser panel instead of docking one panel each.
     is_web: bool,
     interaction: SurfaceInteraction,

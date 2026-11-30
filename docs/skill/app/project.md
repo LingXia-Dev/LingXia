@@ -464,8 +464,8 @@ declaration; `replace([])` clears. `update(id, patch)` sets every key the patch
 carries: `update('brand', { value: brand?.shortName })` clears the value when
 there is no brand. Pins are the user's; there is no API to write them. Open a
 declared aside with `lx.host.workspace.openDeclared(id)`. A live lxapp has one handle,
-its `AppSurface`: `open({ app })`, `get({ app })` and `open` / `get({ declared })`
-of its declaration return the same object.
+its `AppSurface`: `lx.nav.go({ app }, { placement })`, `workspace.get({ app })` and
+`openDeclared` / `get({ declared })` of its declaration return the same object.
 
 ### App name and icon
 

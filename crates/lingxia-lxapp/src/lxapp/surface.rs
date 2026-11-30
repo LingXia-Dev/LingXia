@@ -3584,7 +3584,7 @@ impl LxApp {
     }
 
     /// Snapshot the core's `LayoutPresentationPlan` for this app's window — the
-    /// stable, renderable contract `lx.surface.derivedLayout()` returns (the
+    /// stable, renderable contract the derived layout returns (the
     /// same plan the skin reconciler binds via `present_layout`).
     /// The edge the side panel docks at now (`right` while it is empty), so
     /// an aside opened into it joins it there.

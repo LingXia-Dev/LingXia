@@ -15,7 +15,7 @@ use lingxia_surface::LayoutPresentationPlan;
 impl SurfacePresenter for Platform {
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error> {
         // Serialize exactly as the JS API (`surfaceDerivedLayout`) does so the
-        // skin reconciler and `lx.surface.derivedLayout()` see identical JSON.
+        // skin reconciler and the derived layout see identical JSON.
         let plan_json = serde_json::to_string(plan)
             .map_err(|e| Error::internal(format!("failed to serialize layout plan: {e}")))?;
         if present_layout(window_id, &plan_json) {

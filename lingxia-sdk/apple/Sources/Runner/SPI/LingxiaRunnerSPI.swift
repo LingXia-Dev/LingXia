@@ -30,7 +30,7 @@ import WebKit
     @MainActor
     public enum Runtime {
         /// Handler receives `(ownerAppId, ownerSessionId, url, aside)`; `aside`
-        /// marks an `{ url, as: 'aside' }` open for compact one-row chrome.
+        /// marks an `{ url } with placement: 'aside'` open for compact one-row chrome.
         public static func setOpenUrlHandler(
             _ handler: @escaping (String, UInt64, String, Bool) -> Bool
         ) {

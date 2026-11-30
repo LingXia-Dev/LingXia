@@ -14,12 +14,12 @@ Change a page's layout by the room it has. Never infer a device from the user ag
   (`min-[600px]:`) and a `sizeClass` branch disagree there: choose one, `sizeClass`.
 - It comes from the lxapp's content area, not the window: an lxapp in a narrow region of a wide
   window is `compact`. Every page of the lxapp shares it, so a page in its own window
-  (`as: 'window'`) reads its lxapp's value; size that page from `env.viewport`.
+  (`placement: 'window'`) reads its lxapp's value; size that page from `env.viewport`.
 - `regular` is room, not desktop: an unfolded fold, a tablet and a desktop workspace are all
   `regular`. Do not branch on the device for layout, and do not add a third class.
 - A page that declares no `pageOrientation` follows the host's orientation. A phone turned
   sideways is `regular` yet keeps the phone's bottom tab bar.
-- `canDock` is whether the window can dock an `as: 'aside'` beside the main right now. Read it,
+- `canDock` is whether the window can dock a `placement: 'aside'` beside the main right now. Read it,
   never infer it from width.
 
 ## GPU View

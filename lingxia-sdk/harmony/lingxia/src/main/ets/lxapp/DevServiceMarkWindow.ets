@@ -57,7 +57,7 @@ export class DevServiceMarkWindow {
         title: 'DEV',
         decorEnabled: false,
         isModal: false,
-        // Above lx.surface float sub-windows, which use zLevel 1.
+        // Above float sub-windows, which use zLevel 1.
         zLevel: 10,
       });
       DevServiceMarkWindow.markWindow = win;

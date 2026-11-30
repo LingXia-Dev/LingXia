@@ -106,7 +106,7 @@ enum LxAppSurface {
         /// shape): an aside/window drilled in over the device screen, mirroring
         /// the real iOS phone. The reconciler dismisses it when the core drops it.
         let isFullScreen: Bool
-        /// Set when the docked aside hosts a browser (a `{ url, as: 'aside' }`
+        /// Set when the docked aside hosts a browser (a `{ url } with placement: 'aside'`
         /// surface). Owns the browser tab + chrome; close() tears it down so the
         /// underlying Rust browser tab is destroyed with the aside.
         let dockedBrowser: DockedBrowser?

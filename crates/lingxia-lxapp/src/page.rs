@@ -54,7 +54,7 @@ pub type GpuChunkReader = Arc<dyn Fn(&str) -> Result<String, lingxia_error::Erro
 /// How long an isolated page's setup waits for its opener to create the
 /// PageSvc. The opener does that in the same turn it awaits this page, so
 /// exceeding this means nobody is coming — an isolated instance created
-/// outside `lx.surface`. Fail loudly instead of leaving the page parked at
+/// outside `lx.nav.go`. Fail loudly instead of leaving the page parked at
 /// `about:blank` with no diagnostic.
 const PAGE_SVC_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
