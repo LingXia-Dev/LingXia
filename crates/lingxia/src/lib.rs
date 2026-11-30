@@ -206,9 +206,6 @@ pub mod file;
 ))]
 mod gpu_page;
 mod host_addon;
-/// JS AppService extension registration helpers.
-#[cfg(feature = "standard")]
-pub mod js;
 /// Geolocation APIs.
 pub mod location;
 mod logging;

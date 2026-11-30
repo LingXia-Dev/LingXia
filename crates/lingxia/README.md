@@ -63,7 +63,6 @@ Business APIs are the stable surface for app-owned Rust code. They are organized
 | `lingxia::task` | Spawn async or blocking work on LingXia's runtime |
 | `lingxia::update` | Host app update check/apply APIs for custom native UI |
 | `lingxia::provider` | Provider traits for cloud, update, media, push, and other integrations |
-| `lingxia::js` | Optional JS AppService extensions when `standard` is enabled |
 
 ### Native Page APIs
 

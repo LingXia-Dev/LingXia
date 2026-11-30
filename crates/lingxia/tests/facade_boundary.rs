@@ -255,16 +255,15 @@ fn native_macro_accepts_lingxia_result_handlers() {
 }
 
 #[test]
-fn root_js_extension_exports_stay_scoped_to_js_module() {
+fn root_exports_leave_runtime_internals_behind() {
     let lib = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/lib.rs"))
         .expect("read lingxia lib.rs");
     let root_exports = lib
         .split("pub mod log {")
         .next()
         .expect("root exports section");
-    assert!(
-        !root_exports.contains("pub use lxapp::lx::{LxLogicExtension, register_logic_extension}")
-    );
+    // Apps reach Logic through native routes; Logic extensions stay inside the runtime.
+    assert!(!lib.contains("LxLogicExtension") && !lib.contains("pub mod js;"));
     assert!(!root_exports.contains("pub use lingxia_log::{"));
     assert!(!root_exports.contains("pub use lingxia_update::{"));
     assert!(!root_exports.contains("pub use lingxia_provider::{"));
