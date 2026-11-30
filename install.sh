@@ -11,7 +11,8 @@
 #
 # Environment overrides:
 #   LINGXIA_REPO         GitHub repo (default: LingXia-Dev/LingXia)
-#   LINGXIA_VERSION      Version to install, e.g. 0.8.0 (default: latest CLI release)
+#   LINGXIA_VERSION      Version to install, e.g. 0.8.0 or 0.31.0-preview.1
+#                        (default: latest stable CLI release; previews only by name)
 #   LINGXIA_INSTALL_DIR  Install directory (default: $HOME/.local/bin)
 
 set -eu
@@ -101,7 +102,8 @@ BINARIES="lingxia lxdev"
 # The repo ships several components, each with its own tag prefix (e.g.
 # lingxia-cli-v*, sdk-v*), so /releases/latest is NOT reliable -- it returns the
 # newest release of ANY component. Instead we list releases (newest-first) and
-# take the first whose tag starts with "lingxia-cli-v".
+# take the first whose tag starts with "lingxia-cli-v" and carries no
+# prerelease suffix: a preview installs only when LINGXIA_VERSION names it.
 resolve_version() {
   if [ -n "${LINGXIA_VERSION:-}" ]; then
     echo "$LINGXIA_VERSION"
@@ -110,6 +112,7 @@ resolve_version() {
   tag="$(
     fetch "https://api.github.com/repos/$REPO/releases" \
       | grep -o '"tag_name"[[:space:]]*:[[:space:]]*"'"$TAG_PREFIX"'[^"]*"' \
+      | grep -v '"'"$TAG_PREFIX"'[^"]*-[^"]*"' \
       | head -n 1 \
       | sed -e 's/.*"'"$TAG_PREFIX"'/'"$TAG_PREFIX"'/' -e 's/"$//'
   )"

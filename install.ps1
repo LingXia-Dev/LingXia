@@ -20,7 +20,8 @@
 
 .NOTES
   Environment:
-    LINGXIA_VERSION      Version to install, e.g. 0.8.0 (default: latest CLI release)
+    LINGXIA_VERSION      Version to install, e.g. 0.8.0 or 0.31.0-preview.1
+                         (default: latest stable CLI release; previews only by name)
 #>
 
 $ErrorActionPreference = 'Stop'
@@ -90,7 +91,8 @@ $Binaries = @('lingxia', 'lxdev')
 # The repo ships several components, each with its own tag prefix (e.g.
 # lingxia-cli-v*, sdk-v*), so /releases/latest is NOT reliable -- it returns the
 # newest release of ANY component. Instead we list releases (newest-first) and
-# take the first whose tag starts with "lingxia-cli-v".
+# take the first whose tag starts with "lingxia-cli-v" and carries no
+# prerelease suffix: a preview installs only when LINGXIA_VERSION names it.
 function Resolve-Version {
     if ($env:LINGXIA_VERSION) { return $env:LINGXIA_VERSION }
 
@@ -101,7 +103,7 @@ function Resolve-Version {
         Stop-WithError "failed to query releases for $Repo : $($_.Exception.Message)"
     }
 
-    $release = $releases | Where-Object { $_.tag_name -like "$TagPrefix*" } | Select-Object -First 1
+    $release = $releases | Where-Object { $_.tag_name -like "$TagPrefix*" -and $_.tag_name.Substring($TagPrefix.Length) -notlike '*-*' } | Select-Object -First 1
     if (-not $release) { Stop-WithError "could not find a $TagPrefix release in $Repo" }
     return $release.tag_name.Substring($TagPrefix.Length)
 }
