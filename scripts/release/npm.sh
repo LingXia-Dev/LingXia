@@ -9,10 +9,14 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|elements|react|html|page-runtime|polyfills|types|logic|view|test|all] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package bridge|elements|react|html|page-runtime|polyfills|types|logic|view|test|all|liuli] [--publish] [--dry-run]
 
 Options:
-  --package <name>  Package set to process (default: all)
+  --package <name>  Package set to process (default: all). `liuli` is Liuli's
+                    published parts (core, charts), released by hand on their
+                    own version line, after the @lingxia/view they peer on.
+                    A prerelease version publishes under its first identifier
+                    as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
   --publish         Publish to npm registry.
   --dry-run         Build + npm pack --dry-run.
   -h, --help        Show help.
@@ -60,6 +64,7 @@ case "$PACKAGE_SET" in
   view) targets=("view") ;;
   test) targets=("test") ;;
   all) targets=("${ALL_TARGETS[@]}") ;;
+  liuli) targets=("liuli-core" "liuli-charts") ;;
   *) echo "Unknown package set: $PACKAGE_SET" >&2; exit 2 ;;
 esac
 
@@ -75,6 +80,8 @@ pkg_dir() {
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
     view) echo "$ROOT_DIR/packages/lingxia-view" ;;
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
+    liuli-core) echo "$ROOT_DIR/packages/liuli/core" ;;
+    liuli-charts) echo "$ROOT_DIR/packages/liuli/charts" ;;
     *) return 1 ;;
   esac
 }
@@ -206,12 +213,14 @@ const path = process.argv[2];
 const pkg = JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8"));
 const sections = ["dependencies", "peerDependencies", "optionalDependencies"];
 const mismatches = [];
+// Liuli is on its own line and states its peers as lower bounds.
+if (!pkg.name.startsWith("@lingxia/")) process.exit(0);
 
 // Internal deps must be tilde ranges on the same major.minor line as the
 // publishing package: major.minor stays in lockstep across @lingxia/*,
 // patch versions may drift per package.
 const [major, minor] = pkg.version.split(".");
-const expected = new RegExp(`^~${major}\\.${minor}\\.\\d+$`);
+const expected = new RegExp(`^~${major}\\.${minor}\\.\\d+(-[0-9A-Za-z.]+)?$`);
 
 for (const section of sections) {
   const deps = pkg[section];
@@ -298,8 +307,15 @@ for target in "${targets[@]}"; do
     continue
   fi
 
-  (cd "$dir" && npm publish --access public)
-  echo "✓ Published $name@$version"
+  publish_args=(--access public)
+  dist_tag=""
+  if [[ "$version" == *-* ]]; then
+    dist_tag="${version#*-}"
+    dist_tag="${dist_tag%%.*}"
+    publish_args+=(--tag "$dist_tag")
+  fi
+  (cd "$dir" && npm publish "${publish_args[@]}")
+  echo "✓ Published $name@$version ${dist_tag:+(dist-tag $dist_tag)}"
 done
 
 echo ""

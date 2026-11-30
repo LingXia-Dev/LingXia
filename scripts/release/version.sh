@@ -21,9 +21,13 @@ Arguments:
   <version>       Semver to apply (for example: 0.5.0)
 
 Options:
-  --component     Version scope: `all` or `cli`. `cli` moves only the CLI patch
-                  line (and the Runner that tracks it) for a standalone hotfix;
-                  the workspace, crates, SDK and npm packages stay put.
+  --component     Version scope: `all`, `cli` or `preview`. `cli` moves only the
+                  CLI patch line (and the Runner that tracks it) for a standalone
+                  hotfix; the workspace, crates, SDK and npm packages stay put.
+                  `preview` takes `<workspace version>-<id>.<n>` (0.31.0-preview.1)
+                  and moves the CLI/Runner, the bridge/polyfills it embeds and
+                  every @lingxia/* npm package; crates, SDK and minRuntime stay
+                  on the workspace version, which a preview does not publish.
                   With `all`: every Rust crate, SDK,
                   CLI/Runner, and npm package moves to one workspace version.
   --dry-run       Print the files that would change without modifying them.
@@ -80,15 +84,26 @@ if [[ -z "$VERSION" ]]; then
   exit 2
 fi
 
-if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Invalid version: $VERSION (expected x.y.z)" >&2
-  exit 2
-fi
-
 case "$COMPONENT" in
-  all | cli) ;;
+  all | cli)
+    if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      echo "Invalid version: $VERSION (expected x.y.z)" >&2
+      exit 2
+    fi
+    ;;
+  preview)
+    if ! [[ "$VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*$ ]]; then
+      echo "Invalid preview version: $VERSION (expected x.y.z-<id>.<n>)" >&2
+      exit 2
+    fi
+    workspace_version="$(awk '/^\[workspace.package\]/{f=1;next} f&&/^version/{gsub(/[" ]/,"",$0);sub(/version=/,"");print;exit}' "$WORKSPACE_CARGO_TOML")"
+    if [[ "${BASH_REMATCH[1]}" != "$workspace_version" ]]; then
+      echo "A preview names the workspace version it precedes: expected $workspace_version-<id>.<n>, got $VERSION" >&2
+      exit 2
+    fi
+    ;;
   *)
-    echo "Unknown component: $COMPONENT (expected all or cli)." >&2
+    echo "Unknown component: $COMPONENT (expected all, cli or preview)." >&2
     exit 2
     ;;
 esac
@@ -174,13 +189,13 @@ if package_count != 1:
     raise SystemExit(f"failed to update [package] version in {path}")
 
 metadata_count = 0
-if component == "all":
-    for key in [
-        "bridge-version",
-        "polyfills-version",
-        "rust-crate-version",
-        "sdk-version",
-    ]:
+embedded_keys = {
+    "all": ["bridge-version", "polyfills-version", "rust-crate-version", "sdk-version"],
+    # The crates and SDK a preview builds against are the workspace's own.
+    "preview": ["bridge-version", "polyfills-version"],
+}.get(component, [])
+if embedded_keys:
+    for key in embedded_keys:
         pattern = rf'(^\s*{re.escape(key)}\s*=\s*")[^"]+(")'
         text, changed = re.subn(pattern, rf'\g<1>{version}\2', text, count=1, flags=re.MULTILINE)
         if changed != 1:
@@ -190,13 +205,13 @@ if component == "all":
 if dry_run:
     print(f"would update {path}")
     print(f"  lingxia-cli package version -> {cli_version}")
-    if component == "all":
+    if embedded_keys:
         print(f"  embedded component versions -> {version} ({metadata_count} keys)")
 else:
     path.write_text(text)
     print(f"updated {path}")
     print(f"  lingxia-cli package version -> {cli_version}")
-    if component == "all":
+    if embedded_keys:
         print(f"  embedded component versions -> {version} ({metadata_count} keys)")
 PY
 }
@@ -220,7 +235,7 @@ function rewriteLingxiaRange(spec, version) {
   if (typeof spec !== "string") return spec;
   if (spec.startsWith("file:")) return spec;
 
-  const match = spec.match(/^(\^|~|>=|<=|>|<|=)?\s*\d+\.\d+\.\d+$/);
+  const match = spec.match(/^(\^|~|>=|<=|>|<|=)?\s*\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/);
   if (match) {
     const prefix = match[1] ?? "";
     // Internal npm deps track the patch being published: a later patch on the
@@ -507,6 +522,14 @@ PY
 if [[ "$COMPONENT" == "cli" ]]; then
   update_cli_cargo
   update_runner_version "$VERSION"
+  update_root_lock
+elif [[ "$COMPONENT" == "preview" ]]; then
+  update_cli_cargo
+  update_runner_version "$VERSION"
+  while IFS= read -r package_json; do
+    update_package_json "$package_json"
+  done < <(find "$ROOT_DIR/packages" -mindepth 2 -maxdepth 2 -name package.json | sort)
+  update_linked_package_locks
   update_root_lock
 else
   update_workspace_cargo
