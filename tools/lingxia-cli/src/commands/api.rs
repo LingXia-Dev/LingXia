@@ -35,6 +35,8 @@ struct Member {
 struct Signature {
     text: String,
     parameters: Vec<Parameter>,
+    #[serde(default)]
+    returns: String,
 }
 
 #[derive(Deserialize)]
@@ -735,7 +737,16 @@ fn render_member(catalogue: &Catalogue, member: &Member) -> String {
                     .to_string()
             })
             .collect();
-        lines.push(format!("Rejects     {}", rejects.join(" · ")));
+        // A synchronous call throws; only a promise rejects.
+        let promised = |sig: &Signature| sig.returns.trim_start().starts_with("Promise<");
+        let label = if member.signatures.iter().all(promised) {
+            "Rejects"
+        } else if member.signatures.iter().any(promised) {
+            "Errors"
+        } else {
+            "Throws"
+        };
+        lines.push(format!("{label:<11} {}", rejects.join(" · ")));
     }
     if let Some(example) = member.examples.first() {
         lines.push("Example".to_string());
