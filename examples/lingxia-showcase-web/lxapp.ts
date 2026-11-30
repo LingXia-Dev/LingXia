@@ -26,7 +26,7 @@ function applyMoreActions(tag = lx.app.language.get()) {
               dismiss: 'manual',
               modal: true,
             },
-          });
+          }).opened;
         } catch (error) {
           console.warn('failed to open feedback surface', error);
         }
