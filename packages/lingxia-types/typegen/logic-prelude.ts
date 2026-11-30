@@ -648,7 +648,7 @@ declare global {
     readonly pick: PickApi;
     /** Move between pages, tabs, apps and URLs across main, aside, float and window placements. */
     readonly nav: NavApi;
-    /** The desktop shell: running apps, declared surfaces and sidebar actions. */
+    /** The desktop shell, for the Control app: bring the window forward, the app's name and icon, and the sidebar's action rows. Surfaces are `lx.host.workspace`. */
     readonly shell: ShellApi;
     /** Dialogs, action sheets and toasts. */
     readonly ui: UiApi;
