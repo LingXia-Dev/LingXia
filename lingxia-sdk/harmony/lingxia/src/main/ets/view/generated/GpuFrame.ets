@@ -560,6 +560,7 @@ export interface GpuFrameAutomationElement {
   selection?: number[] | null;
   attributes?: Object | null;
   resolvedStyle?: GpuFrameAutomationResolvedStyle | null;
+  opacity?: number | null;
 }
 
 /** `AutomationQueryAll` in the frame contract. */

@@ -879,6 +879,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
     public let selection: [UInt32]?
     public let attributes: GpuJSON?
     public let resolvedStyle: GpuFrameAutomationResolvedStyle?
+    public let opacity: Float?
 
     enum CodingKeys: String, CodingKey {
         case exists = "exists"
@@ -912,6 +913,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
         case selection = "selection"
         case attributes = "attributes"
         case resolvedStyle = "resolvedStyle"
+        case opacity = "opacity"
     }
 }
 

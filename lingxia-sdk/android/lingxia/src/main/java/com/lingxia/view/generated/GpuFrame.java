@@ -892,6 +892,8 @@ public final class GpuFrame {
         public Object attributes() { return json.isNull("attributes") ? null : json.opt("attributes"); }
         /** `resolvedStyle`: AutomationResolvedStyle? */
         public AutomationResolvedStyle resolvedStyle() { JSONObject o = json.optJSONObject("resolvedStyle"); return o == null ? null : new AutomationResolvedStyle(o); }
+        /** `opacity`: f32? */
+        public Float opacity() { if (json.isNull("opacity")) return null; return (float) json.optDouble("opacity"); }
     }
 
     public static final class AutomationQueryAll {
