@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(realpath "$SCRIPT_DIR/../..")"
 WORKSPACE_CARGO_TOML="$ROOT_DIR/Cargo.toml"
 CLI_CARGO_TOML="$ROOT_DIR/tools/lingxia-cli/Cargo.toml"
+LXDEV_CARGO_TOML="$ROOT_DIR/tools/lingxia-devtools-cli/Cargo.toml"
 # Showcase native host crate. Its `lingxia`/`lingxia-control-runtime` deps pin a version
 # that the local path crates must satisfy, so a missed bump here breaks every
 # example build (the patch is dropped and cargo falls back to the registry).
@@ -166,6 +167,34 @@ PY
 
 # The CLI keeps an explicit package version but releases in lockstep with the
 # workspace and its embedded component metadata.
+# lxdev ships beside the CLI in its release, and `@lingxia/test` warns when the two differ.
+update_lxdev_cargo() {
+  python3 - "$LXDEV_CARGO_TOML" "$VERSION" "$DRY_RUN" "$COMPONENT" <<'PY'
+from pathlib import Path
+import re
+import sys
+
+path = Path(sys.argv[1])
+version = sys.argv[2]
+dry_run = sys.argv[3] == "1"
+# A full release puts lxdev back on the workspace line it shares.
+value = "version.workspace = true" if sys.argv[4] == "all" else f'version = "{version}"'
+text = path.read_text()
+package_re = re.compile(
+    r'(^\[package\]\n(?:(?!^\[).*\n)*?)^version(?:\.workspace)?\s*=\s*(?:true|"[^"]+")',
+    re.MULTILINE,
+)
+text, count = package_re.subn(rf"\g<1>{value}", text, count=1)
+if count != 1:
+    raise SystemExit(f"failed to update [package] version in {path}")
+if dry_run:
+    print(f"would update {path}")
+    print(f"  lxdev package version -> {value}")
+else:
+    path.write_text(text)
+PY
+}
+
 update_cli_cargo() {
   local cli_version="$VERSION"
   python3 - "$CLI_CARGO_TOML" "$VERSION" "$DRY_RUN" "$COMPONENT" "$cli_version" <<'PY'
@@ -521,10 +550,12 @@ PY
 # still name the base release it was built against.
 if [[ "$COMPONENT" == "cli" ]]; then
   update_cli_cargo
+  update_lxdev_cargo
   update_runner_version "$VERSION"
   update_root_lock
 elif [[ "$COMPONENT" == "preview" ]]; then
   update_cli_cargo
+  update_lxdev_cargo
   update_runner_version "$VERSION"
   while IFS= read -r package_json; do
     update_package_json "$package_json"
@@ -534,6 +565,7 @@ elif [[ "$COMPONENT" == "preview" ]]; then
 else
   update_workspace_cargo
   update_cli_cargo
+  update_lxdev_cargo
   update_runner_version "$VERSION"
   update_example_host_cargo
   update_example_host_lock
