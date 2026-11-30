@@ -1732,12 +1732,14 @@ fn installed_runner_version(app_path: &Path) -> Result<Option<String>> {
 
     let info: plist::Dictionary = plist::from_file(&info_path)
         .with_context(|| format!("Failed to parse {}", info_path.display()))?;
-    Ok(info
-        .get("CFBundleShortVersionString")
-        .and_then(|value| value.as_string())
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-        .map(ToOwned::to_owned))
+    let key = |name: &str| {
+        info.get(name)
+            .and_then(|value| value.as_string())
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned)
+    };
+    Ok(key("LingXiaProductVersion").or_else(|| key("CFBundleShortVersionString")))
 }
 
 #[cfg(test)]

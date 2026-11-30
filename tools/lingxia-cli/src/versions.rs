@@ -28,10 +28,11 @@ pub fn current_versions() -> LingXiaVersions {
     }
 }
 
-/// Tilde range that tracks this CLI's major.minor (`~0.11.0`).
-/// `npm install` / `npm pack` then pick up the latest published patch.
+/// Tilde range that tracks this CLI's npm line (`~0.11.0`, or
+/// `~0.11.0-preview.1` on a preview). `npm install` / `npm pack` then pick up
+/// the latest published patch.
 pub fn npm_compat_range() -> String {
-    minor_tilde_range(env!("LINGXIA_RUST_CRATE_VERSION"))
+    minor_tilde_range(env!("LINGXIA_BRIDGE_VERSION"))
 }
 
 /// Cargo requirement floored at this CLI's base patch (`~0.11.2`).
@@ -43,8 +44,14 @@ pub fn cargo_compat_req() -> String {
 }
 
 /// `~M.m.0` from a full semver. Used by scaffolds so an older framework
-/// patch still resolves after a base-only bump.
+/// patch still resolves after a base-only bump. A prerelease keeps its full
+/// version: npm admits a prerelease only to a range naming that same
+/// `M.m.P`, and `~0.11.0-preview.1` also admits later previews and `0.11.x`.
 pub fn minor_tilde_range(version: &str) -> String {
+    let version = version.split('+').next().unwrap_or(version);
+    if version.contains('-') {
+        return format!("~{version}");
+    }
     let (major, minor) = major_minor(version);
     format!("~{major}.{minor}.0")
 }
@@ -196,9 +203,14 @@ mod tests {
     fn minor_tilde_range_floors_to_the_compat_line() {
         assert_eq!(minor_tilde_range("0.11.2"), "~0.11.0");
         assert_eq!(minor_tilde_range("1.2.3"), "~1.2.0");
+        assert_eq!(minor_tilde_range("0.31.0-preview.1"), "~0.31.0-preview.1");
+        assert_eq!(
+            minor_tilde_range("0.31.0-preview.1+abc"),
+            "~0.31.0-preview.1"
+        );
         assert_eq!(
             npm_compat_range(),
-            minor_tilde_range(env!("LINGXIA_RUST_CRATE_VERSION"))
+            minor_tilde_range(env!("LINGXIA_BRIDGE_VERSION"))
         );
     }
 

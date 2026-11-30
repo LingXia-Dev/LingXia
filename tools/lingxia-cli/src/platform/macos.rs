@@ -1542,6 +1542,12 @@ fn generate_macos_info_plist(
         "LSMinimumSystemVersion".into(),
         deployment_target.to_string().into(),
     );
+    // The marketing string drops a prerelease suffix; the Runner's version
+    // check needs the whole `0.31.0-preview.1`.
+    info.insert(
+        "LingXiaProductVersion".into(),
+        product_version.trim().to_string().into(),
+    );
 
     // Tray-exclusive apps run as a menu-bar agent with no dock icon.
     // Setting this statically avoids the dock-icon flash a runtime activation-policy
@@ -1979,5 +1985,34 @@ mod dmg_tests {
             let png = image::load_from_memory(&render_dmg_background(scale).unwrap()).unwrap();
             assert_eq!(png.dimensions(), (660 * scale, 400 * scale));
         }
+    }
+}
+
+#[cfg(test)]
+mod info_plist_tests {
+    use super::*;
+
+    #[test]
+    fn a_preview_keeps_its_whole_version_beside_the_marketing_string() {
+        let temp = tempfile::tempdir().unwrap();
+        let contents = temp.path().join("Contents");
+        fs::create_dir_all(&contents).unwrap();
+        generate_macos_info_plist(
+            temp.path(),
+            &contents,
+            "Runner",
+            "0.31.0-preview.1",
+            "app.lingxia.runner",
+            "14.0",
+            "Runner",
+            None,
+            false,
+            None,
+        )
+        .unwrap();
+        let info: plist::Dictionary = plist::from_file(contents.join("Info.plist")).unwrap();
+        let text = |key: &str| info.get(key).and_then(plist::Value::as_string);
+        assert_eq!(text("CFBundleShortVersionString"), Some("0.31.0"));
+        assert_eq!(text("LingXiaProductVersion"), Some("0.31.0-preview.1"));
     }
 }
