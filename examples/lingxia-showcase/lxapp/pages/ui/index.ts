@@ -46,7 +46,6 @@ const NAV_TITLE_MAP: Record<string, string> = {
   navbar: "Navigation Bar Demo",
   tabbar: "Tab Bar Demo",
   appearance: "Appearance Demo",
-  surface: "Surface Demo",
 };
 
 function surfaceErrorObject(error: unknown): Record<string, unknown> | null {

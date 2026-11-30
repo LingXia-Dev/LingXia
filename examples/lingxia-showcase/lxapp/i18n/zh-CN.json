@@ -167,9 +167,6 @@
   "api.streamDetail": {
     "defaultMessage": "异步生成器流式输出，附聊天示例"
   },
-  "api.surface": {
-    "defaultMessage": "界面面板"
-  },
   "api.systemAppBaseInfo": {
     "defaultMessage": "应用信息"
   },
@@ -3818,8 +3815,8 @@
   "ui.notSupported": {
     "defaultMessage": "不支持"
   },
-  "ui.openASurface": {
-    "defaultMessage": "打开一个界面"
+  "ui.openOutsideTheStack": {
+    "defaultMessage": "在页面栈之外打开"
   },
   "ui.openSurface": {
     "defaultMessage": "打开"
@@ -3850,6 +3847,9 @@
   },
   "ui.placement": {
     "defaultMessage": "位置"
+  },
+  "ui.placementAppliesOnOpen": {
+    "defaultMessage": "位置在打开时生效；隐藏再显示会保持不变。要更改，请关闭后重新打开。"
   },
   "ui.position": {
     "defaultMessage": "位置"

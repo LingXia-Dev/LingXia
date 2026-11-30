@@ -223,10 +223,6 @@
     "defaultMessage": "Async generator streaming with a chat demo",
     "description": "Under the Stream entry."
   },
-  "api.surface": {
-    "defaultMessage": "Surface",
-    "description": "API list entry (api-surface)."
-  },
   "api.systemAppBaseInfo": {
     "defaultMessage": "App information",
     "description": "API list entry (api-system-appBaseInfo)."
@@ -5091,9 +5087,9 @@
     "defaultMessage": "not supported",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
-  "ui.openASurface": {
-    "defaultMessage": "Open a surface",
-    "description": "Text on the ui page."
+  "ui.openOutsideTheStack": {
+    "defaultMessage": "Open outside the stack",
+    "description": "Section on the navigation demo: lx.nav.go with a placement."
   },
   "ui.openSurface": {
     "defaultMessage": "Open",
@@ -5134,6 +5130,10 @@
   "ui.placement": {
     "defaultMessage": "Placement",
     "description": "Label above the choice of where a surface goes."
+  },
+  "ui.placementAppliesOnOpen": {
+    "defaultMessage": "A placement applies when it opens; hiding and showing keeps it. Close and reopen to change it.",
+    "description": "Under the open button of the placement section."
   },
   "ui.position": {
     "defaultMessage": "Position",

@@ -14,8 +14,7 @@ export function render({ data, actions }: View) {
   if (type === 'appearance') return <Appearance {...pane} />;
   if (type === 'navbar') return <Navbar {...pane} />;
   if (type === 'tabbar') return <Tabbar {...pane} />;
-  if (type === 'navigation') return <Navigation {...pane} />;
-  return <Surface {...pane} />;
+  return <Navigation {...pane} />;
 }
 
 function ChromeError({ data }: { data: Data }) {
@@ -368,6 +367,7 @@ function Navigation({ data, actions }: Pane) {
               {t('ui.backgroundingFiresOnhideOnshow')}
             </text>
           </Section>
+          <Placement data={data} actions={actions} />
         </view>
       </scroll>
       {popup.value && (
@@ -460,7 +460,8 @@ function Options({
   );
 }
 
-function Surface({ data, actions }: Pane) {
+/** Opens a page, a web page or another lxapp outside the main stack with `lx.nav.go`'s `placement`. */
+function Placement({ data, actions }: Pane) {
   const content = useLocal('surfaceContent', 'web');
   const chosen = useLocal('surfacePlacement', 'aside');
   const places = placementOptions(content.value as Content);
@@ -495,8 +496,7 @@ function Surface({ data, actions }: Pane) {
       });
   };
   return (
-    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag ?? '') }}>
-      <Section title={t('ui.openASurface')}
+      <Section title={t('ui.openOutsideTheStack')}
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>
         <Options label={t('ui.content')} testId="surface-content" value={content.value} onSelect={v => content.set(v)} options={contentOptions()} disabled={active} />
         <Options label={t('ui.placement')} testId="surface-placement" value={kind} onSelect={v => chosen.set(v)}
@@ -516,9 +516,7 @@ function Surface({ data, actions }: Pane) {
           </text>
         )}
         <Button testId="open-surface" data={{ 'data-surface-width': width.value, 'data-surface-height': height.value }} disabled={active} onClick={open}>{active ? t('ui.surfaceOpen') : t('ui.openSurface')}</Button>
-        <text className="text-xs text-muted">
-          Placement applies when the surface opens; hiding and showing keeps it. Close and reopen to change it.
-        </text>
+        <text className="text-xs text-muted">{t('ui.placementAppliesOnOpen')}</text>
         {active && (
           <view className="grid gap-2 grid-cols-3">
             <Button size="sm" testId="surface-parent-show" disabled={!!state?.visible} onClick={() => actions.showActiveSurface()}>
@@ -536,6 +534,5 @@ function Surface({ data, actions }: Pane) {
           {state?.message || t('ui.noMessage')}
         </text>
       </Section>
-    </Page>
   );
 }

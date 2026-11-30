@@ -52,7 +52,6 @@ export const groups: Group[] = [
       ui('tabbar', 'api.uiTabbar'),
       ui('appearance', 'api.uiAppearance'),
       ui('actionsheet', 'api.uiActionsheet'),
-      entry('api-surface', 'api.surface', { page: 'ui', params: { type: 'surface' } }),
       entry('api-refresh', 'api.refresh', { page: 'pullToRefresh' }),
     ],
   },
