@@ -43,7 +43,11 @@ extension GpuPageView {
                 guard key == 0 else { continue }
                 ime.clear(blur: true)
             }
-            if plain, gpuPageKey(token, key, pressed.modifierFlags.contains(.shift), false) {
+            // Command or Control with Home or End reaches a grid's ends.
+            let chord = (key == 5 || key == 6)
+                && !pressed.modifierFlags.isDisjoint(with: [.command, .control])
+                && !pressed.modifierFlags.contains(.alternate)
+            if plain || chord, gpuPageKey(token, chord ? key + 10 : key, pressed.modifierFlags.contains(.shift), false) {
                 rest.remove(press)
             }
         }

@@ -36,6 +36,11 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
     {
         return Ok((mod_key, false));
     }
+    match name {
+        "Control+Home" | "Meta+Home" => return Ok((Key::ModHome, false)),
+        "Control+End" | "Meta+End" => return Ok((Key::ModEnd, false)),
+        _ => {}
+    }
     let (shift, name) = match name.strip_prefix("Shift+") {
         Some(rest) => (true, rest),
         None => (false, name),

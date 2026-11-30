@@ -65,6 +65,7 @@ pub const HTM_DEFAULT: i32 = 0;
 pub const HTM_NONE: i32 = 3;
 pub const ARKUI_KEY_EVENT_DOWN: i32 = 0;
 pub const ARKUI_KEY_EVENT_LONG_PRESS: i32 = 2;
+pub const ARKUI_MODIFIER_KEY_CTRL: u64 = 1;
 pub const ARKUI_MODIFIER_KEY_SHIFT: u64 = 1 << 1;
 pub const NODE_ON_AXIS: i32 = 25;
 

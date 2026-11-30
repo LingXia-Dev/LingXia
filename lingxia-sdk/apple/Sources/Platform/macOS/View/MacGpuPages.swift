@@ -612,8 +612,12 @@ final class GpuPageView: NSView {
         default: event.charactersIgnoringModifiers?.unicodeScalars.first.map { 0x1_0000 + Int64($0.value) }
         }
         let plain = event.modifierFlags.isDisjoint(with: [.command, .control, .option])
-        guard let key, plain, !gpuPageInputBlocked(token),
-              gpuPageKey(token, key, event.modifierFlags.contains(.shift), event.isARepeat)
+        // Command or Control with Home or End reaches a grid's ends.
+        let chord = (key == 5 || key == 6)
+            && !event.modifierFlags.isDisjoint(with: [.command, .control])
+            && !event.modifierFlags.contains(.option)
+        guard let key, plain || chord, !gpuPageInputBlocked(token),
+              gpuPageKey(token, chord ? key + 10 : key, event.modifierFlags.contains(.shift), event.isARepeat)
         else { return super.keyDown(with: event) }
     }
     override func mouseDragged(with event: NSEvent) { send(1, event) }

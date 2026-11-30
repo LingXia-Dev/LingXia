@@ -461,6 +461,12 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     let Some(view_key) = view_key(code, unicode, shift) else {
         return;
     };
+    // Ctrl+Home and Ctrl+End reach a grid's ends.
+    let view_key = match view_key {
+        Key::Home if modifiers & sys::ARKUI_MODIFIER_KEY_CTRL != 0 => Key::ModHome,
+        Key::End if modifiers & sys::ARKUI_MODIFIER_KEY_CTRL != 0 => Key::ModEnd,
+        key => key,
+    };
     // An open editor takes typing through the input method; Tab still moves focus. A key its
     // page listed in `onKeyDown` goes to the page first.
     if view_key != Key::Tab && crate::ime::editing(page) {

@@ -460,6 +460,10 @@ fn arrows_move_through_a_grid_by_row_and_column_past_cells_that_take_no_focus() 
     // Without a page handler, PageUp and PageDown go to the column's ends.
     assert_eq!(press(&mut i, "", "PageUp"), "c02");
     assert_eq!(press(&mut i, "", "PageDown"), "c22");
+    // Ctrl+Home and Ctrl+End go to the grid's first and last cell, from any row.
+    assert_eq!(press(&mut i, "c12", "Control+Home"), "c00");
+    assert_eq!(press(&mut i, "", "Control+End"), "c22");
+    assert_eq!(press(&mut i, "c10", "Meta+End"), "c22");
     i.take_dispatch();
 
     // A grid that pages hears the key instead, and focus stays where it was.

@@ -104,7 +104,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
   (announced), `aria-hidden` for decoration, `role="img" aria-label` on a drawn picture (avatar, rating) speaks only the label. A layout element with a role, or a scroll,
   groups its content for screen readers ("item 2 of 3"); plain wrappers collapse.
   `aria-pressed`, `aria-selected`, `aria-expanded`, `aria-busy` announce states (e.g. `aria-busy={req.pending}`).
-- `role="grid"` > `role="row"` > `role="gridcell"`: one Tab stop, arrows by row and column, Home/End to the row's ends; `onPage("previous" | "next")` on the grid takes PageUp/PageDown.
+- `role="grid"` > `role="row"` > `role="gridcell"`: one Tab stop, arrows by row and column, Home/End to the row's ends, Ctrl+Home/Ctrl+End (Command on Apple) to the grid's first and last cell; `onPage("previous" | "next")` on the grid takes PageUp/PageDown.
 - Buttons may contain text, icons and images; their text names them for
   accessibility. Images need `alt` (`""` for decoration).
 - The build fails with `UI_A11Y` when an editor, slider, radio group, select, plot, dialog or `<webview>` lacks `aria-label`,

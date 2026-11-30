@@ -24,13 +24,17 @@ pub enum Key {
     ShiftTab,
     /// Menu key or Shift+F10: opens the focused element's `onContextMenu`.
     ContextMenu,
+    /// Ctrl+Home (Command on Apple): a grid's first cell; elsewhere what Home does.
+    ModHome,
+    /// Ctrl+End (Command on Apple): a grid's last cell; elsewhere what End does.
+    ModEnd,
     /// Modifier shortcut (`Mod+B`, `Mod+I`, `Mod+K`, `Mod+1`…`Mod+4`, `Mod+0`, `Mod+/`).
     Mod(char),
     /// A printable character: digits into the time picker, letters to a select's type-ahead.
     Char(char),
 }
 
-/// Codes 0..=13 name the keys in declaration order, Tab to ShiftTab; a printable character
+/// Codes 0..=16 name the keys in declaration order, Tab to ModEnd; a printable character
 /// travels as `CHAR_BASE + its code point`; a `Mod+<ch>` shortcut travels as `MOD_BASE + ch`.
 pub const CHAR_BASE: i64 = 0x1_0000;
 pub const MOD_BASE: i64 = 0x20_0000;
@@ -107,6 +111,8 @@ impl Key {
             12 => Key::Backspace,
             13 => Key::ShiftTab,
             14 => Key::ContextMenu,
+            15 => Key::ModHome,
+            16 => Key::ModEnd,
             _ if code >= MOD_BASE => Key::Mod(
                 char::from_u32(u32::try_from(code.checked_sub(MOD_BASE)?).ok()?)
                     .filter(|c| !c.is_control())?,
@@ -497,6 +503,24 @@ impl ViewInteraction {
                     .is_some_and(|input| input.edit_token.is_some())
             })
         });
+        // Ctrl+Home and Ctrl+End mean more than Home and End only in a grid.
+        let key = match key {
+            Key::ModHome | Key::ModEnd
+                if !origin.is_some_and(|index| {
+                    matches!(
+                        Composites::new(&frame).container_of(index),
+                        Some((_, crate::interaction::composite::Composite::Grid))
+                    )
+                }) =>
+            {
+                if key == Key::ModHome {
+                    Key::Home
+                } else {
+                    Key::End
+                }
+            }
+            key => key,
+        };
         if key == Key::ContextMenu {
             if let Some(origin_index) = origin
                 && let Some(origin_node) = frame.node(origin_index)

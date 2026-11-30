@@ -1435,6 +1435,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             if (ime.hasFocus() && keyCode != KeyEvent.KEYCODE_TAB) return ime.key(event) || super.onKeyDown(keyCode, event);
             if (ime.hasFocus()) ime.clear(true);
             int key = key(keyCode, event.getUnicodeChar(0));
+            // Ctrl+Home and Ctrl+End reach a grid's ends.
+            if (event.isCtrlPressed() && (key == 5 || key == 6)) key += 10;
             if (key >= 0 && nativeKey(host, key, event.isShiftPressed(), event.getRepeatCount() > 0)) return true;
             return super.onKeyDown(keyCode, event);
         }

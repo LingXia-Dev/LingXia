@@ -33,6 +33,9 @@ pub enum Move {
     /// A grid's PageUp and PageDown without a page handler: the column's first and last cell.
     Top,
     Bottom,
+    /// A grid's Ctrl+Home and Ctrl+End: its first and last cell.
+    Start,
+    End,
 }
 
 impl Composite {
@@ -114,6 +117,8 @@ impl Composite {
             (Self::Grid, Key::Down) => Move::Down,
             (Self::Grid, Key::PageUp) => Move::Top,
             (Self::Grid, Key::PageDown) => Move::Bottom,
+            (Self::Grid, Key::ModHome) => Move::Start,
+            (Self::Grid, Key::ModEnd) => Move::End,
             (Self::Tree, Key::Right) => {
                 if rtl {
                     Move::Parent
@@ -259,7 +264,7 @@ impl Composites {
                 .rev()
                 .copied()
                 .find(|item| level(*item) < level(index)),
-            Move::Up | Move::Down | Move::Top | Move::Bottom => None,
+            Move::Up | Move::Down | Move::Top | Move::Bottom | Move::Start | Move::End => None,
         }
     }
 
@@ -342,6 +347,13 @@ impl Composites {
                 in_column(&mut rows[target..].iter())
                     .or_else(|| in_column(&mut rows[row + 1..target].iter().rev()))
             }
+            Move::Start => rows.iter().flatten().find(|cell| takes(cell)).copied(),
+            Move::End => rows
+                .iter()
+                .rev()
+                .flat_map(|cells| cells.iter().rev())
+                .find(|cell| takes(cell))
+                .copied(),
             Move::Child | Move::Parent => None,
         }
     }

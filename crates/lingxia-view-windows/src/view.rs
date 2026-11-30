@@ -637,9 +637,16 @@ fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
     let Some(key) = Key::from_code(code) else {
         return false;
     };
-    if held(VK_CONTROL) || held(VK_MENU) || page.host().input_blocked() {
+    if held(VK_MENU) || page.host().input_blocked() {
         return false;
     }
+    // Ctrl+Home and Ctrl+End reach a grid's ends; other Ctrl chords stay the platform's.
+    let key = match (key, held(VK_CONTROL)) {
+        (Key::Home, true) => Key::ModHome,
+        (Key::End, true) => Key::ModEnd,
+        (_, true) => return false,
+        (key, false) => key,
+    };
     let repeating = lparam.0 & (1 << 30) != 0;
     page.host().key(key, held(VK_SHIFT), repeating)
 }
