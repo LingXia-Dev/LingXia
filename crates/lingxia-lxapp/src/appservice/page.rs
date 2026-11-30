@@ -566,7 +566,7 @@ impl PageSvc {
     }
 
     /// `surface.openPage` / `surface.openUrl` let a View reach the same
-    /// placements as Logic's `lx.surface.open`. The handle stays in Logic unused.
+    /// placements as Logic's `lx.nav.go`. The handle stays in Logic unused.
     async fn open_surface_for_view(
         &self,
         name: &str,
@@ -611,15 +611,6 @@ impl PageSvc {
             {
                 target.set("params", page_params)?;
                 options.delete("params")?;
-            }
-            // Translate legacy `as` option from View elements to `placement`.
-            if let Some(options) = options.clone().into_object()
-                && let Ok(as_val) = options.get::<_, JSValue>("as")
-                && !as_val.is_undefined()
-                && !as_val.is_null()
-            {
-                options.set("placement", as_val)?;
-                options.delete("as")?;
             }
             let go = ctx
                 .global()
@@ -2185,7 +2176,7 @@ impl LxApp {
     /// Create the isolated page's Logic service on the current JS worker
     /// *before* awaiting WebView setup. Setup itself waits for this so it
     /// never posts CreatePage onto the same worker (that wait deadlocks
-    /// `lx.surface.open({ page })` on Windows).
+    /// `lx.nav.go({ page }, { placement })` on Windows).
     pub async fn prepare_isolated_page_svc(
         &self,
         ctx: &JSContext,

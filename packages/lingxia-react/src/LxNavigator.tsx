@@ -24,7 +24,7 @@ export interface LxNavigatorProps extends Omit<LxNavigatorAttributes, 'onSuccess
   reset?: boolean;
 
   // Placement
-  as?: NavigatorPlacement;
+  placement?: NavigatorPlacement;
   edge?: NavigatorEdge;
   position?: NavigatorFloatPosition;
   chrome?: NavigatorWindowChrome;
@@ -56,7 +56,7 @@ export const LxNavigator = React.forwardRef<HTMLElement, LxNavigatorProps>(
       to,
       replace,
       reset,
-      as,
+      placement,
       edge,
       position,
       chrome,
@@ -119,7 +119,7 @@ export const LxNavigator = React.forwardRef<HTMLElement, LxNavigatorProps>(
       to,
       replace,
       reset,
-      as,
+      placement,
       edge,
       position,
       chrome,

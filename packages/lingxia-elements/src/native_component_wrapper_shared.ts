@@ -41,7 +41,7 @@ export interface NavigatorNativeAttrOptions {
   to?: LinkTarget;
   replace?: boolean;
   reset?: boolean;
-  as?: NavigatorPlacement;
+  placement?: NavigatorPlacement;
   edge?: NavigatorEdge;
   position?: NavigatorFloatPosition;
   chrome?: NavigatorWindowChrome;
@@ -67,7 +67,7 @@ export function buildNavigatorNativeAttrs(
   if (options.to) result.to = JSON.stringify(options.to);
   if (options.replace) result.replace = "";
   if (options.reset) result.reset = "";
-  if (options.as) result.as = options.as;
+  if (options.placement) result.placement = options.placement;
   if (options.edge) result.edge = options.edge;
   if (options.position) result.position = options.position;
   if (options.chrome) result.chrome = options.chrome;

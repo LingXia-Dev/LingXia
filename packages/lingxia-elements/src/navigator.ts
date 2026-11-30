@@ -31,8 +31,8 @@ export type LinkTarget =
   | { url: string; page?: never; tab?: never; app?: never; back?: never; params?: never }
   | { back: number; page?: never; tab?: never; app?: never; url?: never; params?: never };
 
-// Where to open it; mirrors `as` of lx.surface.open. A url
-// opens in the in-app browser unless `as="external"` hands it to the system.
+// Where to open it; mirrors `placement` of lx.nav.go. A url
+// opens in the in-app browser unless `placement="external"` hands it to the system.
 export type NavigatorUrlPlacement = 'external' | 'main' | 'aside';
 export type NavigatorPagePlacement = 'float' | 'window';
 export type NavigatorPlacement = NavigatorUrlPlacement | NavigatorPagePlacement;
@@ -80,10 +80,10 @@ export type LxNavigatorAttributes = {
   reset?: boolean;                 // { page } | { tab }: clear the stack to it
 
   // Placement
-  as?: NavigatorPlacement;
-  edge?: NavigatorEdge;                // as="aside"
-  position?: NavigatorFloatPosition;   // as="float"
-  chrome?: NavigatorWindowChrome;      // as="window"
+  placement?: NavigatorPlacement;
+  edge?: NavigatorEdge;                // placement="aside"
+  position?: NavigatorFloatPosition;   // placement="float"
+  chrome?: NavigatorWindowChrome;      // placement="window"
   size?: string;                       // JSON-encoded NavigatorSize
   interaction?: string;                // JSON-encoded NavigatorInteraction (float/window)
 
@@ -122,7 +122,7 @@ export class LxNavigatorElement extends HTMLElement {
       "to",
       "replace",
       "reset",
-      "as",
+      "placement",
       "edge",
       "position",
       "chrome",
@@ -308,7 +308,7 @@ export class LxNavigatorElement extends HTMLElement {
       to,
       replace: flag('replace'),
       reset: flag('reset'),
-      placement: attr('as') as NavigatorPlacement | null,
+      placement: attr('placement') as NavigatorPlacement | null,
       edge: attr('edge'),
       position: attr('position'),
       chrome: attr('chrome'),
@@ -421,7 +421,7 @@ export class LxNavigatorElement extends HTMLElement {
       throw new Error('reset applies to { page } or { tab }');
     }
     if (placement && !isPage && to.url === undefined) {
-      throw new Error('as applies to { page } or { url }');
+      throw new Error('placement applies to { page } or { url }');
     }
 
     if (to.back !== undefined) {
@@ -458,7 +458,7 @@ export class LxNavigatorElement extends HTMLElement {
         throw new Error(`a url opens as external, main, or aside; got ${placement}`);
       }
       const surfaceOptions: Record<string, unknown> = {};
-      if (placement) surfaceOptions.as = placement;
+      if (placement) surfaceOptions.placement = placement;
       if (options.edge) surfaceOptions.edge = options.edge;
       const size = this.readJsonObject('size', options.size);
       if (size) surfaceOptions.size = size;
@@ -473,8 +473,8 @@ export class LxNavigatorElement extends HTMLElement {
       if (placement !== 'float' && placement !== 'window') {
         throw new Error(`a page opens as float or window; got ${placement}`);
       }
-      if (options.replace || options.reset) throw new Error('as cannot combine with replace or reset');
-      const surfaceOptions: Record<string, unknown> = { as: placement };
+      if (options.replace || options.reset) throw new Error('placement cannot combine with replace or reset');
+      const surfaceOptions: Record<string, unknown> = { placement };
       if (to.params) surfaceOptions.params = to.params;
       if (options.position) surfaceOptions.position = options.position;
       if (options.chrome) surfaceOptions.chrome = options.chrome;

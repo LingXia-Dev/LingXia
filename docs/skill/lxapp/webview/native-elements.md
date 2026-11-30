@@ -76,10 +76,10 @@ Wraps content that goes somewhere when tapped. `to` takes the targets of
 
 | `to` | Result | Also |
 |---|---|---|
-| `{ page, params? }` | Push the page | `replace`, `reset`; `as="float"` (`position`) or `"window"` (`chrome`), with `size`, `interaction` |
+| `{ page, params? }` | Push the page | `replace`, `reset`; `placement="float"` (`position`) or `"window"` (`chrome`), with `size`, `interaction` |
 | `{ tab }` | Switch to the tab | `reset` |
 | `{ app, page?, params?, channel?, version? }` | Open another lxapp | — |
-| `{ url }` | In-app browser, placed by the shell | `as="main"` or `"aside"` (`edge`, `size`); `as="external"` hands it to the system. `tel:` places a call |
+| `{ url }` | In-app browser, placed by the shell | `placement="main"` or `"aside"` (`edge`, `size`); `placement="external"` hands it to the system. `tel:` places a call |
 | `{ back: n }` | Pop `n` pages | — |
 
 `replace` swaps the current page; `reset` unloads every page, cached tabs
@@ -93,7 +93,7 @@ Logic to message or close a surface. Events `onSuccess` / `onFail` /
   <div>Open detail</div>
 </LxNavigator>
 
-<LxNavigator to={{ url: 'https://example.com' }} as="aside" edge="right">
+<LxNavigator to={{ url: 'https://example.com' }} placement="aside" edge="right">
   <div>Docs</div>
 </LxNavigator>
 ```

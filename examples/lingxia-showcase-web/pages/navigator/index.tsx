@@ -114,7 +114,7 @@ export default function NavigatorPage() {
             <div className="p-4 space-y-3">
               <LxNavigator
                 to={{ url: 'https://www.deepseek.com' }}
-                as="main"
+                placement="main"
                 onSuccess={() => addLog('✓ Opening DeepSeek in-app')}
                 onFail={onFailWithMessage('Failed to open in-app browser')}
               >
@@ -128,7 +128,7 @@ export default function NavigatorPage() {
 
               <LxNavigator
                 to={{ url: 'https://www.deepseek.com' }}
-                as="aside"
+                placement="aside"
                 edge="right"
                 onSuccess={() => addLog('✓ Opening DeepSeek as aside')}
                 onFail={onFailWithMessage('Failed to open aside')}
@@ -143,7 +143,7 @@ export default function NavigatorPage() {
 
               <LxNavigator
                 to={{ page: 'feedback' }}
-                as="float"
+                placement="float"
                 size={{ width: '80%', height: '60%' }}
                 interaction={{ closeButton: true }}
                 onSuccess={() => addLog('✓ Opening page as float')}
@@ -159,7 +159,7 @@ export default function NavigatorPage() {
 
               <LxNavigator
                 to={{ url: 'https://www.deepseek.com' }}
-                as="external"
+                placement="external"
                 onSuccess={() => addLog('✓ Opening DeepSeek in external browser')}
                 onFail={onFailWithMessage('Failed to open external browser')}
               >
@@ -244,7 +244,7 @@ export default function NavigatorPage() {
             <div className="flex-1">
               <div className="text-sm font-medium text-blue-900 dark:text-blue-400 mb-1">Smart & Simple</div>
               <div className="text-xs text-blue-700 dark:text-blue-400 leading-relaxed">
-                • url → in-app browser; as=&quot;external&quot; hands it to the system<br />
+                • url → in-app browser; placement=&quot;external&quot; hands it to the system<br />
                 • page + as float/window → surface placement<br />
                 • replace swaps the current page; reset starts a new stack<br />
                 • params reach the page&apos;s onLoad

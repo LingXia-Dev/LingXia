@@ -52,20 +52,20 @@ assert.deepEqual(result.calls, [["host", "navigation.switchTab", { page: "home" 
 result = await tap({ back: 2 });
 assert.deepEqual(result.calls, [["host", "navigation.navigateBack", { delta: 2 }]]);
 
-// A url opens in the in-app browser unless `as="external"`.
+// A url opens in the in-app browser unless `placement="external"`.
 result = await tap({ url: "https://example.com" });
 assert.deepEqual(result.calls, [["logic", "surface.openUrl", { url: "https://example.com", options: {} }]]);
-result = await tap({ url: "https://example.com" }, { as: "external" });
+result = await tap({ url: "https://example.com" }, { placement: "external" });
 assert.deepEqual(result.calls, [["host", "device.openUrl", { url: "https://example.com", target: "external" }]]);
-result = await tap({ url: "https://example.com" }, { as: "aside", edge: "left", size: '{"width":"40%"}' });
+result = await tap({ url: "https://example.com" }, { placement: "aside", edge: "left", size: '{"width":"40%"}' });
 assert.deepEqual(result.calls, [
-  ["logic", "surface.openUrl", { url: "https://example.com", options: { as: "aside", edge: "left", size: { width: "40%" } } }],
+  ["logic", "surface.openUrl", { url: "https://example.com", options: { placement: "aside", edge: "left", size: { width: "40%" } } }],
 ]);
 result = await tap({ url: "tel:10086" });
 assert.deepEqual(result.calls, [["host", "device.makePhoneCall", { phoneNumber: "10086" }]]);
 
 result = await tap({ page: "detail", params: { id: 1 } }, {
-  as: "float",
+  placement: "float",
   position: "bottom",
   interaction: '{"closeButton":true}',
 });
@@ -73,7 +73,7 @@ assert.deepEqual(result.calls, [
   [
     "logic",
     "surface.openPage",
-    { page: "detail", options: { as: "float", params: { id: 1 }, position: "bottom", interaction: { closeButton: true } } },
+    { page: "detail", options: { placement: "float", params: { id: 1 }, position: "bottom", interaction: { closeButton: true } } },
   ],
 ]);
 
@@ -86,12 +86,12 @@ assert.deepEqual(result.calls, [
 // fail before reaching the bridge.
 for (const [to, attrs, message] of [
   [{ page: "a", tab: "b" }, {}, /exactly one/],
-  [{ app: "other" }, { as: "float" }, /as applies/],
-  [{ app: "other", page: "home" }, { as: "float" }, /as applies/],
+  [{ app: "other" }, { placement: "float" }, /placement applies/],
+  [{ app: "other", page: "home" }, { placement: "float" }, /placement applies/],
   [{ app: "other", page: "home" }, { replace: "" }, /replace applies/],
   [{ tab: "home" }, { replace: "" }, /replace applies/],
-  [{ url: "https://example.com" }, { as: "float" }, /external, main, or aside/],
-  [{ page: "detail" }, { as: "aside" }, /float or window/],
+  [{ url: "https://example.com" }, { placement: "float" }, /external, main, or aside/],
+  [{ page: "detail" }, { placement: "aside" }, /float or window/],
   [{ back: 0 }, {}, /positive integer/],
 ]) {
   result = await tap(to, attrs);
