@@ -5323,6 +5323,10 @@
     "defaultMessage": "Top",
     "description": "A toast icon or position option."
   },
+  "ui.toastModal": {
+    "defaultMessage": "Block taps on the page while it shows",
+    "description": "Toast option: the modal flag."
+  },
   "ui.toastParameters": {
     "defaultMessage": "Toast Parameters",
     "description": "Text on the ui page."

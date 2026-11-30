@@ -51,6 +51,7 @@ function Dialogs({ data, actions }: Pane) {
   const type = String(data.currentType);
   const toastTitle = useLocal('toastTitle', t('ui.helloToast'));
   const toastDuration = useLocal('toastDuration', '2000');
+  const toastModal = useLocal('toastModal', false);
   const modalTitle = useLocal('modalTitle', 'Alert');
   const modalContent = useLocal('modalContent', t('ui.modalContent'));
   const modalCancel = useLocal('modalCancel', true);
@@ -60,6 +61,7 @@ function Dialogs({ data, actions }: Pane) {
     actions.showToastWithParams({
       message: toastTitle.value,
       durationMs: parseInt(toastDuration.value, 10) || 2000,
+      modal: toastModal.value,
     });
   const showModal = () =>
     actions.showModalWithParams({
@@ -83,6 +85,9 @@ function Dialogs({ data, actions }: Pane) {
             value={t(TOAST_WORD[data.toastPosition as ToastWord] ?? 'ui.toast.center')}
             onClick={() => actions.chooseToastPosition()}
           />
+          <checkbox data-testid="toast-modal" bind={toastModal} className="text-sm">
+            {t('ui.toastModal')}
+          </checkbox>
           <view className="grid gap-3 grid-cols-2">
             <Button testId="toast-show" onClick={showToast}>
               {t('ui.showToast')}

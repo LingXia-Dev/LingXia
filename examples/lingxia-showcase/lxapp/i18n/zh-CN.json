@@ -3992,6 +3992,9 @@
   "ui.toast.top": {
     "defaultMessage": "顶部"
   },
+  "ui.toastModal": {
+    "defaultMessage": "显示期间禁止点击页面"
+  },
   "ui.toastParameters": {
     "defaultMessage": "提示参数"
   },

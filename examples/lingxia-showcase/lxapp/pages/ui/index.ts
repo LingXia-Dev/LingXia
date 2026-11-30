@@ -290,12 +290,13 @@ export default definePage({
         }
       },
       // Show toast with custom parameters
-      showToastWithParams(params: { message?: string; style?: ToastStyle; durationMs?: number }) {
+      showToastWithParams(params: { message?: string; style?: ToastStyle; durationMs?: number; modal?: boolean }) {
         const style = params.style || thisPage.data.toastStyle;
         lastToast = lx.ui.toast(params.message || "Hello Toast!", {
           ...(style === "loading" ? { loading: true } : { tone: style }),
           durationMs: params.durationMs || 2000,
           position: thisPage.data.toastPosition,
+          modal: params.modal === true,
         });
       },
       // Choose toast style via action sheet
