@@ -64,12 +64,31 @@ export function classEnvFields(className) {
   return fields;
 }
 
+// Which per-node facts a class string's rules read: 1 sibling structure, 2 data-* attributes,
+// 4 indeterminate. A cascade keys on only those, so siblings with the same classes share it.
+const nodeReadsByClass = new Map();
+export function classNodeReads(className) {
+  let reads = nodeReadsByClass.get(className);
+  if (reads !== undefined) return reads;
+  reads = 0;
+  for (const name of className.split(/\s+/)) for (const rule of byName.get(name) ?? []) {
+    const when = rule.when;
+    if (when?.structure) reads |= 1;
+    if (when?.data) reads |= 2;
+    if (when?.indeterminate) reads |= 4;
+  }
+  if (nodeReadsByClass.size >= 4096) nodeReadsByClass.delete(nodeReadsByClass.keys().next().value);
+  nodeReadsByClass.set(className, reads);
+  return reads;
+}
+
 export function configureClasses(compiled) {
   classGeneration++;
   byName = new Map();
   cache.clear();
   sizedNames.clear();
   fieldsByClass.clear();
+  nodeReadsByClass.clear();
   themed = compiled.some(rule => rule.when?.appearance !== undefined);
   sized = compiled.some(rule => rule.when?.sizeClass !== undefined);
   viewportSized = compiled.some(rule => rule.when?.minWidth !== undefined || rule.when?.maxWidth !== undefined || usesViewportUnits(rule.style));
@@ -223,7 +242,8 @@ export function resolveClasses(className, env = {}) {
   if (className === undefined) return undefined;
   if (typeof className !== 'string') throw Error('UI_CLASS: className must be a string');
   if (className.length > 16384) throw Error('UI_CLASS: className exceeds 16384 characters');
-  const environment = `${env.appearance ?? 'light'}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ''}|${env.direction ?? 'ltr'}|${(env.structure ?? []).join(',')}|${env.reducedMotion === true}|${env.highContrast === true}|${env.data ? JSON.stringify(env.data) : ''}|${env.indeterminate === true}`;
+  const reads = classNodeReads(className);
+  const environment = `${env.appearance ?? 'light'}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ''}|${env.direction ?? 'ltr'}|${reads & 1 ? (env.structure ?? []).join(',') : ''}|${env.reducedMotion === true}|${env.highContrast === true}|${reads & 2 && env.data ? JSON.stringify(env.data) : ''}|${reads & 4 ? env.indeterminate === true : ''}`;
   // Keyed by environment too: sibling structure changes it node to node, so clearing on change thrashed.
   const key = `${environment}\u0000${className}`;
   if (cache.has(key)) return copy(cache.get(key));

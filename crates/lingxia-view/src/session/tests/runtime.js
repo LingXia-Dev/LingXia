@@ -1171,12 +1171,28 @@
     fieldsByClass.set(className, fields3);
     return fields3;
   }
+  var nodeReadsByClass = /* @__PURE__ */ new Map();
+  function classNodeReads(className) {
+    let reads = nodeReadsByClass.get(className);
+    if (reads !== void 0) return reads;
+    reads = 0;
+    for (const name of className.split(/\s+/)) for (const rule of byName.get(name) ?? []) {
+      const when = rule.when;
+      if (when?.structure) reads |= 1;
+      if (when?.data) reads |= 2;
+      if (when?.indeterminate) reads |= 4;
+    }
+    if (nodeReadsByClass.size >= 4096) nodeReadsByClass.delete(nodeReadsByClass.keys().next().value);
+    nodeReadsByClass.set(className, reads);
+    return reads;
+  }
   function configureClasses(compiled) {
     classGeneration++;
     byName = /* @__PURE__ */ new Map();
     cache.clear();
     sizedNames.clear();
     fieldsByClass.clear();
+    nodeReadsByClass.clear();
     themed = compiled.some((rule) => rule.when?.appearance !== void 0);
     sized = compiled.some((rule) => rule.when?.sizeClass !== void 0);
     viewportSized = compiled.some((rule) => rule.when?.minWidth !== void 0 || rule.when?.maxWidth !== void 0 || usesViewportUnits(rule.style));
@@ -1309,7 +1325,8 @@
     if (className === void 0) return void 0;
     if (typeof className !== "string") throw Error("UI_CLASS: className must be a string");
     if (className.length > 16384) throw Error("UI_CLASS: className exceeds 16384 characters");
-    const environment = `${env.appearance ?? "light"}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ""}|${env.direction ?? "ltr"}|${(env.structure ?? []).join(",")}|${env.reducedMotion === true}|${env.highContrast === true}|${env.data ? JSON.stringify(env.data) : ""}|${env.indeterminate === true}`;
+    const reads = classNodeReads(className);
+    const environment = `${env.appearance ?? "light"}|${env.viewport?.width}|${env.viewport?.height}|${env.sizeClass ?? ""}|${env.direction ?? "ltr"}|${reads & 1 ? (env.structure ?? []).join(",") : ""}|${env.reducedMotion === true}|${env.highContrast === true}|${reads & 2 && env.data ? JSON.stringify(env.data) : ""}|${reads & 4 ? env.indeterminate === true : ""}`;
     const key = `${environment}\0${className}`;
     if (cache.has(key)) return copy(cache.get(key));
     const result = cascadeFor(className, env, false);
@@ -5748,7 +5765,8 @@
       loweredEnv = environment;
       if (seeded?.env === environment) for (const [key2, style3] of seeded.entries) lowered.set(key2, style3);
     }
-    const key = `${tag}\0${props.className}\0${data ? JSON.stringify(data) : ""}\0${props.disabled === true}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${(structure2 ?? []).join(",")}\0${inherited2.fontSize}\0${JSON.stringify(inherited2.lineHeight)}\0${inline}\0${modal ? 1 : 0}`;
+    const reads = classNodeReads(props.className);
+    const key = `${tag}\0${props.className}\0${reads & 2 && data ? JSON.stringify(data) : ""}\0${props.disabled === true}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${reads & 1 ? (structure2 ?? []).join(",") : ""}\0${inherited2.fontSize}\0${JSON.stringify(inherited2.lineHeight)}\0${inline}\0${modal ? 1 : 0}`;
     let style2 = lowered.get(key);
     if (!style2) {
       style2 = lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, void 0, sizeClass, identity2, modal);
