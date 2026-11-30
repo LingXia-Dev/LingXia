@@ -1716,5 +1716,5 @@ export const galleryCategories: GalleryCategory[] = [
   }
 ];
 
-export const version = "0.1.0";
+export const version = "0.1.0-preview.1";
 export const packageStatus = "Preview";
