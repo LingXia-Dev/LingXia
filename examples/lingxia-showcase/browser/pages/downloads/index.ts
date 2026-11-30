@@ -173,7 +173,7 @@ export default definePage({
           await refresh();
         },
         async openSettings() {
-          await lx.nav.go({ page: 'settings', params: { section: 'downloads' } });
+          await lx.nav.go({ page: 'settings', params: { section: 'downloads' } }).opened;
         },
       },
     };

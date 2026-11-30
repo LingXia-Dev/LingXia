@@ -3080,7 +3080,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
           position: 'bottom',
           size: { width: '100%', height: '80%' },
           interaction: { closeButton: true, dismiss: 'manual', modal: true },
-        });
+        }).opened;
       }, floatKey);
       const known = new Set(before.map((window) => window.id));
       const floatWindow = await waitForDesktopWindow(
