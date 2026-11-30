@@ -1,8 +1,7 @@
 {
   "name": "@liulidesign/charts",
-  "version": "0.1.0",
-  "private": true,
-  "description": "Liuli (\u7409\u7483) charts: figures and small charts for LingXia GPU pages, as TSX source components.",
+  "version": "0.1.0-preview.1",
+  "description": "Liuli (琉璃) charts: figures and small charts for LingXia GPU pages, as TSX source components.",
   "type": "module",
   "sideEffects": false,
   "files": [
@@ -43,7 +42,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "peerDependencies": {
-    "@lingxia/view": ">=0.30.0",
-    "@liulidesign/core": ">=0.1.0"
+    "@lingxia/view": ">=0.31.0-preview.1",
+    "@liulidesign/core": ">=0.1.0-preview.1"
   }
 }
