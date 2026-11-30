@@ -8,7 +8,8 @@ import UIKit
 /// `AVPlayerLayer`. Stamp the current `AVPlayerItem` frame over each player
 /// layer so a playing preview is visible without losing the rest of the UI.
 enum LxAppScreenshot {
-    @MainActor static func pngData() -> Data? {
+    /// The windows drawn into one image; only this needs the main thread.
+    @MainActor static func image() -> UIImage? {
         let windows = captureWindows()
         guard let first = windows.first else { return nil }
         let bounds = first.windowScene?.coordinateSpace.bounds ?? first.screen.bounds
@@ -44,7 +45,7 @@ enum LxAppScreenshot {
                 )
             }
         }
-        return image.pngData()
+        return image
     }
 
     private static func opaque(_ view: UIView) -> Bool {
@@ -128,15 +129,13 @@ enum LxAppScreenshot {
 public func lingxia_ios_capture_app_png(
     outLen: UnsafeMutablePointer<Int>
 ) -> UnsafeMutablePointer<UInt8>? {
-    let capture: @Sendable () -> Data? = {
-        MainActor.assumeIsolated { LxAppScreenshot.pngData() }
+    let capture: @Sendable () -> UIImage? = {
+        MainActor.assumeIsolated { LxAppScreenshot.image() }
     }
-    let data: Data?
-    if Thread.isMainThread {
-        data = capture()
-    } else {
-        data = DispatchQueue.main.sync(execute: capture)
-    }
+    let image = Thread.isMainThread ? capture() : DispatchQueue.main.sync(execute: capture)
+    // Encoding a full-screen PNG takes about a second on an iPhone 11: off the main thread, the
+    // page keeps presenting frames meanwhile.
+    let data = image?.pngData()
     guard let data, !data.isEmpty else {
         outLen.pointee = 0
         return nil
