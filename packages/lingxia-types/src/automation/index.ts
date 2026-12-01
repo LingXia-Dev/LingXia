@@ -745,7 +745,60 @@ export interface PageTestEnvironment {
 }
 
 /** {@link LxAppDriver.feedback}. With no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`. */
-export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot">;
+/** Model state of the window feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`). */
+export interface FeedbackState {
+  toast: {
+    key: number;
+    title: string;
+    modal: boolean;
+    tone: 'neutral' | 'success' | 'danger';
+    loading: boolean;
+    position: 'top' | 'center' | 'bottom';
+  } | null;
+  dialog: Record<string, unknown> | null;
+  /** True while a dialog or `modal` toast blocks taps on the page below. */
+  blocksInput: boolean;
+  /** True while a dialog holds window keyboard focus. */
+  focused: boolean;
+}
+
+export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
+  /** Read the feedback layer's model state (`toast`, `dialog`, `blocksInput`, `focused`). */
+  state(): Promise<FeedbackState>;
+};
+
+/** System UI dialog kinds whose platform edge can be answered in dev test builds. */
+export type SystemDialogKind =
+  | 'pick.file'
+  | 'openFile'
+  | 'pick.media'
+  | 'pick.capture'
+  | 'pick.code'
+  | 'share'
+  | 'openExternal';
+
+/** Booked answer for a system UI dialog (`t.app.system.answer`). */
+export interface SystemDialogAnswer {
+  files?: readonly string[];
+  cancel?: boolean;
+  denied?: boolean;
+  overLimit?: boolean;
+  text?: string;
+}
+
+/** Normalized native request captured right before presenting a system UI dialog. */
+export interface RecordedSystemRequest {
+  kind: SystemDialogKind | (string & {});
+  platform: string;
+  request: Record<string, unknown>;
+}
+
+/** Dev-only platform-edge system dialog booking & request inspection (`t.app.system`). */
+export interface SystemDialogDriver {
+  answer(kind: SystemDialogKind, answer: SystemDialogAnswer): Promise<void>;
+  requests(kind?: SystemDialogKind, options?: { clear?: boolean }): Promise<RecordedSystemRequest[]>;
+  clear(): Promise<void>;
+}
 
 /** Element-level automation of the selected lxapp's page WebViews. */
 export interface PageDriver {
@@ -1752,6 +1805,8 @@ export interface LxAppDriver extends LogicLxAppDriver {
   readonly nav: NavDriver;
   /** The window feedback layer over the app's window (toast, dialogs), driven as a GPU page; no `page` option. */
   readonly feedback: FeedbackDriver;
+  /** Dev-only system dialog answer booking and native request recording. */
+  readonly system?: SystemDialogDriver;
   /**
    * Test-only Logic `fetch` routing, scoped to the host automation run.
    *

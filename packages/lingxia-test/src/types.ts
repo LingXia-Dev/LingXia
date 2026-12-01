@@ -605,6 +605,8 @@ export interface TestView {
   advanceMotion(ms: number | null): Promise<void>;
   /** Scroll the page DOM by a pixel delta (nearest scrollable container). */
   scroll(options?: Omit<PageScrollOptions, "page">): Promise<void>;
+  /** A real OS tap at a page CSS point or locator's settled center. */
+  tap(at: GestureTarget, options?: TapOptions): Promise<GestureTrace>;
   /** A real swipe at page CSS pixels; see [Gestures]. */
   swipe(options: SwipeOptions): Promise<GestureTrace>;
   /** Press on the locator's center and move it by `dx`, `dy`. */
@@ -628,6 +630,12 @@ export interface TestView {
 
 /** A gesture point: `[x, y]` in page CSS pixels, or a locator's center. */
 export type GestureTarget = readonly [number, number] | Locator;
+
+/** Options for `view.tap()`. */
+export interface TapOptions {
+  /** Override the pointer device (`"touch"`, `"mouse"`, `"trackpad"`). */
+  input?: GestureInput;
+}
 
 /** What a gesture delivered. `delivered: 'view'` names a fallback past the platform's input dispatch. */
 export interface GestureTrace {
@@ -1113,7 +1121,23 @@ export interface TestApp {
   /** The View of whichever page is current at each call. */
   readonly view: TestView;
   /** The window feedback layer over the app's window (toast, dialogs); its actions wait while none is open. */
-  readonly feedback: { readonly view: Pick<TestView, "testId" | "getByRole" | "css" | "screenshot" | "settled"> };
+  readonly feedback: {
+    readonly view: Pick<TestView, "testId" | "getByRole" | "css" | "screenshot" | "settled">;
+    /** Read `{ toast, dialog, blocksInput, focused }` from the window feedback model. */
+    state(): Promise<import("@lingxia/types/automation").FeedbackState>;
+  };
+  /** Dev-only system dialog answer booking and normalized native request assertions. */
+  readonly system: {
+    answer(
+      kind: import("@lingxia/types/automation").SystemDialogKind,
+      answer: import("@lingxia/types/automation").SystemDialogAnswer,
+    ): Promise<void>;
+    requests(
+      kind?: import("@lingxia/types/automation").SystemDialogKind,
+      options?: { clear?: boolean },
+    ): Promise<import("@lingxia/types/automation").RecordedSystemRequest[]>;
+    clear(): Promise<void>;
+  };
   /** Native app-window input, independent of pages and DOM focus. */
   readonly window: TestWindow;
   /** Real gestures on the host window: edge back, tab bar. */

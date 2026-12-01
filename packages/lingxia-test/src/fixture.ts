@@ -1216,8 +1216,28 @@ export class LiveFixture implements Fixture {
       feedback: (() => {
         const { testId, getByRole, css, screenshot, settled } =
           this.wrapView(() => driver().feedback as unknown as PageDriver, undefined);
-        return { view: { testId, getByRole, css, screenshot, settled } };
+        return {
+          view: { testId, getByRole, css, screenshot, settled },
+          state: () => this.act("feedback.state", "", () => driver().feedback.state()),
+        };
       })(),
+      system: {
+        answer: (kind, answer) => this.act("system.answer", kind, async () => {
+          const sys = driver().system;
+          if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+          await sys.answer(kind, answer);
+        }),
+        requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
+          const sys = driver().system;
+          if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+          return sys.requests(kind, options);
+        }),
+        clear: () => this.act("system.clear", "", async () => {
+          const sys = driver().system;
+          if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+          await sys.clear();
+        }),
+      },
       window: {
         get pointer() { return input.pointer; },
         // A bare key name is `{ key }`, also on a host whose binding predates it.
@@ -1672,6 +1692,7 @@ export class LiveFixture implements Fixture {
         }
         return input.scroll({ ...options, ...target });
       },
+      tap: (at, options) => gestures.tap(at, options),
       swipe: (options) => gestures.swipe(options),
       drag: (locator, options) => gestures.drag(locator, options),
       scrub: (locator, options) => gestures.scrub(locator, options),
