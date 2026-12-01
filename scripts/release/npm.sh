@@ -13,7 +13,7 @@ Usage:
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
-                    published parts (core, charts), released by hand on their
+                    published parts (core, charts, jinshu), released by hand on their
                     own version line, after the @lingxia/view they peer on.
                     A prerelease version publishes under its first identifier
                     as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
@@ -64,7 +64,7 @@ case "$PACKAGE_SET" in
   view) targets=("view") ;;
   test) targets=("test") ;;
   all) targets=("${ALL_TARGETS[@]}") ;;
-  liuli) targets=("liuli-core" "liuli-charts") ;;
+  liuli) targets=("liuli-core" "liuli-charts" "liuli-jinshu") ;;
   *) echo "Unknown package set: $PACKAGE_SET" >&2; exit 2 ;;
 esac
 
@@ -82,6 +82,7 @@ pkg_dir() {
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
     liuli-core) echo "$ROOT_DIR/packages/liuli/core" ;;
     liuli-charts) echo "$ROOT_DIR/packages/liuli/charts" ;;
+    liuli-jinshu) echo "$ROOT_DIR/packages/liuli/jinshu" ;;
     *) return 1 ;;
   esac
 }

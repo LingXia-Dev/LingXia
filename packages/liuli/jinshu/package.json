@@ -1,7 +1,6 @@
 {
   "name": "@liulidesign/jinshu",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.0-preview.1",
   "description": "Jinshu (锦书): AI-native structured block document model, renderer, source, and editor for LingXia GPU pages.",
   "type": "module",
   "sideEffects": false,
