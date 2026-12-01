@@ -331,12 +331,12 @@ export interface ShellDriver {
 // ============================ page tier ============================
 
 /** Fields common to every page action; `page` defaults to the current page. */
-export interface PageTarget {
+export interface PageRef {
   /** Configured page name or live instance_id; defaults to the current page. */
   page?: string;
 }
 
-export interface PageScreenshotOptions extends PageTarget {
+export interface PageScreenshotOptions extends PageRef {
   /**
    * Take the picture while a `<webview>` has not drawn its content yet, showing its
    * placeholder. Without it, the capture waits for every web view and then fails with
@@ -345,13 +345,13 @@ export interface PageScreenshotOptions extends PageTarget {
   allowNotReady?: boolean;
 }
 
-export interface PageEvalOptions extends PageTarget {
+export interface PageEvalOptions extends PageRef {
   /** JavaScript expression or function body evaluated in the page WebView. */
   script: string;
   timeoutMs?: number;
 }
 
-export interface PageActionOptions extends PageTarget {
+export interface PageActionOptions extends PageRef {
   /** Name of a unary action of the page; stream (generator) actions are refused. */
   name: string;
   /** The action's one JSON argument, passed as is; omit for none. */
@@ -360,7 +360,7 @@ export interface PageActionOptions extends PageTarget {
   timeoutMs?: number;
 }
 
-export interface PageQueryOptions extends PageTarget {
+export interface PageQueryOptions extends PageRef {
   /** CSS selector. */
   css: string;
   /** Target the nth match (single-element mode). */
@@ -373,7 +373,7 @@ export interface PageQueryOptions extends PageTarget {
   full?: boolean;
 }
 
-export interface PageSelectorOptions extends PageTarget {
+export interface PageSelectorOptions extends PageRef {
   css: string;
   /** Target the nth match. */
   index?: number;
@@ -397,7 +397,7 @@ export interface PageFillOptions extends PageTypeOptions {
   force?: boolean;
 }
 
-export interface PageSelectOptionOptions extends PageTarget {
+export interface PageSelectOptionOptions extends PageRef {
   /** CSS selector of the `<select>`. */
   css: string;
   /** Option value, else label. */
@@ -406,7 +406,7 @@ export interface PageSelectOptionOptions extends PageTarget {
   index?: number;
 }
 
-export interface PagePressOptions extends PageTarget {
+export interface PagePressOptions extends PageRef {
   /** Key name, e.g. `Enter`, `Escape`, `Tab`. */
   key: string;
   /** Focus this CSS selector before pressing; otherwise use the current focus. */
@@ -415,14 +415,14 @@ export interface PagePressOptions extends PageTarget {
   index?: number;
 }
 
-export interface PageScrollOptions extends PageTarget {
+export interface PageScrollOptions extends PageRef {
   /** Horizontal delta in CSS pixels. */
   dx?: number;
   /** Vertical delta in CSS pixels (positive scrolls down). */
   dy?: number;
 }
 
-export interface PageScrollToOptions extends PageTarget {
+export interface PageScrollToOptions extends PageRef {
   /** CSS selector of the element to reveal. */
   css: string;
   /** Which match to reveal (default the first); a WebView page reveals only the first. */
@@ -612,7 +612,7 @@ export interface PageFramePacing {
 }
 
 /** `page.uiFrame()` options. */
-export interface PageFrameOptions extends PageTarget {
+export interface PageFrameOptions extends PageRef {
   /** How far back `pacing` reaches (default 5000). */
   windowMs?: number;
 }
@@ -637,7 +637,7 @@ export type PageWaitState =
   | 'enabled'
   | 'editable';
 
-export interface PageWaitForOptions extends PageTarget {
+export interface PageWaitForOptions extends PageRef {
   css: string;
   /** Condition to await (default `visible`). */
   state?: PageWaitState;
@@ -840,25 +840,25 @@ export interface PageDriver {
   waitFor(options: PageWaitForOptions): Promise<void>;
   screenshot(options?: PageScreenshotOptions): Promise<Screenshot>;
   /** The page's accessibility tree: role, name, test id, state and bounds in reading order. */
-  tree(options?: PageTarget): Promise<PageTree>;
+  tree(options?: PageRef): Promise<PageTree>;
   /** A GPU page's presentation counters; `E_UNSUPPORTED` on a WebView page. */
   uiFrame(options?: PageFrameOptions): Promise<PageUiFrame>;
   /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */
-  hud(options: PageTarget & { on: boolean }): Promise<{ hud: boolean }>;
+  hud(options: PageRef & { on: boolean }): Promise<{ hud: boolean }>;
   /**
    * Pin a GPU page's appearance and still its motion (reduced motion on, caret steady)
    * for this test run, or `clear`; device settings are untouched. The attempt's
    * end and the run's end clear it. Only inside a host automation run, except `{ read: true }`.
    */
-  environment(options: PageTarget & ({ appearance?: "light" | "dark"; still?: boolean; textScale?: number; contrast?: "standard" | "high"; now?: number } | { clear: true } | { read: true })): Promise<PageTestEnvironment>;
+  environment(options: PageRef & ({ appearance?: "light" | "dark"; still?: boolean; textScale?: number; contrast?: "standard" | "high"; now?: number } | { clear: true } | { read: true })): Promise<PageTestEnvironment>;
   /**
    * Hold the `index`th match of `css` on a GPU page hovered, as a resting pointer would (its
    * `hover:` look, an `interestFor` hint after the usual rest), or lift it with `hover: false`.
    * The attempt's end and the run's end lift it. Only inside a host automation run.
    */
-  pinState(options: PageTarget & { css: string; index?: number; hover: boolean }): Promise<void>;
+  pinState(options: PageRef & { css: string; index?: number; hover: boolean }): Promise<void>;
   /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
-  advanceMotion?(options: PageTarget & ({ ms: number } | { clear: true })): Promise<void>;
+  advanceMotion?(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev lxapp page pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev lxapp page key`). */
@@ -946,7 +946,7 @@ export interface LogicNavDriver {
   press(button: NavButton, options?: LogicNavWaitOptions): Promise<PageInfo>;
   current(): Promise<PageInfo>;
   /** Status of a configured page by name; omit `page` for the current page. */
-  info(options?: PageTarget): Promise<PageInfo>;
+  info(options?: PageRef): Promise<PageInfo>;
   stack(): Promise<PageInfo[]>;
 }
 
@@ -1788,7 +1788,7 @@ export interface LogicLxAppDriver {
   /** Authoritative host surface render plan, for end-to-end assertions. */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
   /** Collapse or restore a shell aside slot (`"panel"` or `"native"`). */
-  setAsideCollapsed(slot: string, collapsed: boolean): Promise<boolean>;
+  setAsideCollapsed(slot: 'panel' | 'native', collapsed: boolean): Promise<boolean>;
   /**
    * Logic-runtime eval of another lxapp; evaluating the calling Logic runtime
    * itself rejects. `T` describes the expected JSON result; it is not
@@ -2453,10 +2453,13 @@ export interface BrowserDriver {
 
 // ======================= page input (app window) =======================
 
-/** Targets a host window; defaults to the session's focused/main window. */
+/** Named host window target (`'main'`, `'focused'`, `'overlay'`) or concrete window id. */
+export type HostWindowTarget = 'main' | 'focused' | 'overlay' | (string & {});
+
+/** Targets a host window. Pointer/screenshot default to `'main'`; key defaults to `'focused'`. */
 export interface WindowRef {
-  /** Window id from `lxapp.windows()`. */
-  window?: string;
+  /** Window target: `'main'`, `'focused'`, `'overlay'`, or a window id from `windows()`. */
+  window?: HostWindowTarget;
 }
 
 export interface AppWindowInfo {

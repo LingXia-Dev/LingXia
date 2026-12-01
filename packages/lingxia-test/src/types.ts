@@ -34,7 +34,7 @@ import type {
   PageScrollOptions,
   RefreshIndicator,
   RefreshPhase,
-  PageTarget,
+  PageRef,
   ProfileRestoreResult,
   ScenarioCallFilter,
   ScenarioInput,
@@ -920,7 +920,7 @@ export interface TestNav {
   press(button: NavButton, options?: NavWaitOptions): Promise<PageInfo>;
   current(): Promise<PageInfo>;
   /** Status of a configured page by name; omit `page` for the current page. */
-  info(options?: PageTarget): Promise<PageInfo>;
+  info(options?: PageRef): Promise<PageInfo>;
   stack(): Promise<PageInfo[]>;
 }
 

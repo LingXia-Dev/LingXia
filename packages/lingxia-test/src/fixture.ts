@@ -91,7 +91,7 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageTarget } from "@lingxia/types/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef } from "@lingxia/types/automation";
 
 export { TimeoutError };
 
@@ -1375,7 +1375,7 @@ export class LiveFixture implements Fixture {
         this.act("nav.press", summarise({ button, ...options }), () =>
           nav().press(button, this.navOptions(options ?? {}, "t.app.nav.press"))),
       current: () => read("current", () => nav().current()),
-      info: (options?: PageTarget) => read("info", () => nav().info(options), options),
+      info: (options?: PageRef) => read("info", () => nav().info(options), options),
       stack: () => read("stack", () => nav().stack()),
     };
   }
