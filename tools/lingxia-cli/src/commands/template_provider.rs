@@ -94,6 +94,14 @@ fn default_framework() -> String {
 
 pub fn execute_add(source: &str) -> Result<()> {
     let home = require_home()?;
+    // Adding what is already installed brings it up to date, so one command
+    // serves both a first install and every later one.
+    if let Some(slug) = installed_from(&home, source)? {
+        let before = read_state(&home, &slug)?;
+        let after = update_from(&home, &slug)?;
+        report_update(&slug, &before.commit, &after.commit);
+        return Ok(());
+    }
     let installed = add_from(&home, source)?;
     println!(
         "{}",
@@ -145,19 +153,43 @@ pub fn execute_update(name: Option<&str>) -> Result<()> {
     for name in names {
         let before = read_state(&home, &slug_for_name(&name)?)?;
         let after = update_from(&home, &name)?;
-        if before.commit == after.commit {
-            println!("  {} {} is current", "✓".green(), name);
-        } else {
-            println!(
-                "  {} {} {} → {}",
-                "✓".green(),
-                name,
-                short_commit(&before.commit),
-                short_commit(&after.commit)
-            );
-        }
+        report_update(&name, &before.commit, &after.commit);
     }
     Ok(())
+}
+
+fn report_update(name: &str, before: &str, after: &str) {
+    if before == after {
+        println!("  {} {} is current", "✓".green(), name);
+    } else {
+        println!(
+            "  {} {} {} → {}",
+            "✓".green(),
+            name,
+            short_commit(before),
+            short_commit(after)
+        );
+    }
+}
+
+/// The installed template recorded with `source`, if any.
+fn installed_from(home: &Path, source: &str) -> Result<Option<String>> {
+    let source = normalize_source(source)?;
+    let root = templates_root(home);
+    if !root.is_dir() {
+        return Ok(None);
+    }
+    for entry in fs::read_dir(&root)? {
+        let entry = entry?;
+        let slug = entry.file_name().to_string_lossy().into_owned();
+        if slug.starts_with('.') || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        if read_state(home, &slug).is_ok_and(|state| state.source == source) {
+            return Ok(Some(slug));
+        }
+    }
+    Ok(None)
 }
 
 pub fn execute_remove(name: &str) -> Result<()> {
@@ -508,7 +540,12 @@ fn add_from(home: &Path, source: &str) -> Result<InstalledTemplate> {
     let slug = slug_for_name(&manifest.name)?;
     let target = templates.join(&slug);
     if target.exists() {
-        bail!("Template `{slug}` is already installed");
+        let installed = read_state(home, &slug)
+            .map(|state| format!(" from {}", state.source))
+            .unwrap_or_default();
+        bail!(
+            "Template `{slug}` is already installed{installed}; run `lingxia template remove {slug}` to add it from {source}"
+        );
     }
     let commit = git_commit(&checkout)?;
     fs::rename(&checkout, &target).with_context(|| {
@@ -1894,6 +1931,38 @@ mod tests {
         assert!(
             canonical.join("SKILL.md").is_file(),
             "never the canonical copy"
+        );
+    }
+
+    #[test]
+    fn adding_an_installed_template_again_finds_it_and_another_source_names_remove() {
+        let source = tempdir().unwrap();
+        write_manifest(source.path());
+        git(source.path(), &["init", "-q", "-b", "main"]);
+        git(source.path(), &["config", "user.email", "test@example.com"]);
+        git(source.path(), &["config", "user.name", "Test"]);
+        git(source.path(), &["add", "."]);
+        git(source.path(), &["commit", "-q", "-m", "initial"]);
+        let home = tempdir().unwrap();
+        let source_path = source.path().to_str().unwrap();
+        assert!(installed_from(home.path(), source_path).unwrap().is_none());
+        add_from(home.path(), source_path).unwrap();
+        assert_eq!(
+            installed_from(home.path(), source_path).unwrap().as_deref(),
+            Some("example-kit")
+        );
+
+        let other = tempdir().unwrap();
+        git(
+            other.path(),
+            &["clone", "-q", source_path, other.path().to_str().unwrap()],
+        );
+        let other_path = other.path().to_str().unwrap();
+        assert!(installed_from(home.path(), other_path).unwrap().is_none());
+        let error = add_from(home.path(), other_path).unwrap_err().to_string();
+        assert!(
+            error.contains("lingxia template remove example-kit"),
+            "{error}"
         );
     }
 

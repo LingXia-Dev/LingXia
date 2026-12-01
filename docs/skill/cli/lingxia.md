@@ -49,7 +49,7 @@ lingxia new my-lxapp --template acme-starter --yes -- --preset dashboard
 
 `add <git-url|local-repo>`, `list`, `update [name]`, `remove <name>` manage
 template providers: repositories with a `lingxia-template.json` manifest that
-may ship project files, CLI commands, and skills.
+may ship project files, CLI commands, and skills. Re-running `add` updates.
 
 ### Projects from a template
 
