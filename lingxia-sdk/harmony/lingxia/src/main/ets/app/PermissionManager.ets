@@ -318,7 +318,11 @@ export class PermissionManager {
     if (!spec) {
       return 'denied';
     }
-    const missing = await PermissionManager.findMissingPermissions(spec.perms);
+    const ctx = PermissionManager.context as common.UIAbilityContext | null;
+    if (!ctx) {
+      return 'denied';
+    }
+    const missing: Permissions[] = await PermissionManager.collectMissingPermissions(ctx, spec.perms);
     const granted = spec.anyIsEnough
       ? missing.length < spec.perms.length
       : missing.length === 0;

@@ -53,19 +53,15 @@ fn require_feature(ctx: &JSContext, member: &str, name: &str) -> JSResult<()> {
 async fn spawn_blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, Error> + Send + 'static,
 ) -> JSResult<T> {
-    let (tx, rx) = futures::channel::oneshot::channel();
-    std::thread::spawn(move || {
-        let _ = tx.send(work());
-    });
-    match rx.await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(error)) => Err(js_error(error)),
-        Err(_) => Err(HostError::new(
-            rong::error::E_INTERNAL,
-            "permission call interrupted",
-        )
-        .into()),
-    }
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|error| {
+            HostError::new(
+                rong::error::E_INTERNAL,
+                format!("permission task failed: {error}"),
+            )
+        })?
+        .map_err(js_error)
 }
 
 /// One OS prompt per `(guest, launch, permission)`, and only while that guest is open.
