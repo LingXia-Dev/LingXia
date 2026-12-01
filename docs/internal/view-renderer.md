@@ -221,7 +221,7 @@ convert OS events and report pointer state; they compute no geometry.
 Loads are asynchronous and cancellable. Identity is `(src, retryKey)`; the session
 owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
 presentation. Obsolete tokens cancel queued and running loads. Resource authority and
-byte caches stay in lxapp. Decodes are sized to the painted box (half-octave steps per
+byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too. Decodes are sized to the painted box (half-octave steps per
 side; only growth re-requests) and shared through one process LRU (`decodedImageBytes`,
 keyed by content hash and size) that evicts, never errors. A page binds at most
 `visibleImageBytes` of painted sources; past it a source gets `onError` and a

@@ -21,6 +21,8 @@ lingxia-theme = { workspace = true }
 lingxia-i18n = { workspace = true }
 log = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+# SVG sources: no text, system fonts or raster images, so a source never reaches a file or a font.
+resvg = { version = "0.48.1", default-features = false }
 taffy = { workspace = true }
 skrifa = { workspace = true }
 memmap2 = { workspace = true }

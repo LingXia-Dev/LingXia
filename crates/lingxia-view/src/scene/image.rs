@@ -85,6 +85,9 @@ impl Bitmap {
         if bytes.is_empty() || bytes.len() > crate::protocol::limits::IMAGE_BYTES {
             return Err("UI_IMAGE: encoded size exceeds limit or is empty".into());
         }
+        if is_svg(bytes) {
+            return Self::rasterize_svg(bytes, bucket);
+        }
         let format = ::image::guess_format(bytes).map_err(image_error)?;
         // Feature unification must not silently broaden the accepted formats.
         // GIF decodes its first frame; animation is not supported.
@@ -154,6 +157,54 @@ impl Bitmap {
         })
     }
 
+    /// Vectors draw any box sharply, so the decode follows the box up as well as down,
+    /// within [`MAX_PIXELS`]; `FULL` is the document's own size.
+    fn rasterize_svg(bytes: &[u8], bucket: Bucket) -> Result<Self, String> {
+        use resvg::{tiny_skia, usvg};
+        let options = usvg::Options {
+            image_href_resolver: usvg::ImageHrefResolver {
+                resolve_data: Box::new(|_, _, _| None),
+                resolve_string: Box::new(|_, _| None),
+            },
+            ..usvg::Options::default()
+        };
+        let tree = usvg::Tree::from_data(bytes, &options).map_err(image_error)?;
+        let size = tree.size();
+        let (width, height) = (f64::from(size.width()), f64::from(size.height()));
+        if !(width >= 1.0 && height >= 1.0) {
+            return Err("UI_IMAGE: SVG has no size".into());
+        }
+        let fit = need(bucket, [width, height]);
+        let fit = if fit.is_finite() { fit } else { 1.0 };
+        let budget = (MAX_PIXELS as f64 / (width * height))
+            .sqrt()
+            .min(f64::from(MAX_DIMENSION) / width.max(height));
+        let scale = fit.min(budget);
+        let target = [
+            ((width * scale).round() as u32).clamp(1, MAX_DIMENSION),
+            ((height * scale).round() as u32).clamp(1, MAX_DIMENSION),
+        ];
+        let mut canvas = tiny_skia::Pixmap::new(target[0], target[1])
+            .ok_or("UI_IMAGE: SVG raster size is invalid")?;
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(
+                target[0] as f32 / size.width(),
+                target[1] as f32 / size.height(),
+            ),
+            &mut canvas.as_mut(),
+        );
+        // Both are premultiplied RGBA8.
+        let mut pixels = Pixmap::new(target[0] as u16, target[1] as u16);
+        pixels.data_as_u8_slice_mut().copy_from_slice(canvas.data());
+        Ok(Self {
+            pixels: Arc::new(pixels),
+            scale,
+            source: [width.ceil() as u32, height.ceil() as u32],
+            best: fit >= budget,
+        })
+    }
+
     pub fn pixels(&self) -> &Arc<Pixmap> {
         &self.pixels
     }
@@ -176,6 +227,22 @@ fn need(bucket: Bucket, [width, height]: [f64; 2]) -> f64 {
         return f64::INFINITY;
     }
     (f64::from(bucket.width) / width).max(f64::from(bucket.height) / height)
+}
+
+/// SVG is text, so it is recognised by its root element rather than a signature.
+fn is_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let head = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    let start = head
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(head.len());
+    let head = &head[start..];
+    head.starts_with(b"<svg")
+        || ((head.starts_with(b"<?xml")
+            || head.starts_with(b"<!--")
+            || head.starts_with(b"<!DOCTYPE"))
+            && head.windows(4).any(|w| w == b"<svg"))
 }
 
 fn image_error(error: impl std::fmt::Display) -> String {
@@ -484,5 +551,36 @@ mod tests {
             placement([200, 100], bounds, Fit::Fill, [0., 1.]).unwrap(),
             bounds
         );
+    }
+
+    const SQUARE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><rect width="48" height="48" fill="#f00"/></svg>"##;
+
+    #[test]
+    fn svg_rasterizes_to_the_box_including_upward() {
+        let full = Bitmap::decode(SQUARE).unwrap();
+        assert_eq!([full.pixels().width(), full.pixels().height()], [48, 48]);
+        let big = Bitmap::decode_to(SQUARE, Bucket::of(181., 181.)).unwrap();
+        assert!(big.pixels().width() >= 181);
+        assert!(big.serves(Bucket::of(181., 181.)));
+        assert!(!full.serves(Bucket::of(181., 181.)));
+        // Premultiplied opaque red.
+        assert_eq!(&big.pixels().data_as_u8_slice()[..4], &[255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn svg_is_recognised_after_a_prolog_and_never_loads_external_images() {
+        let prolog = br#"<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8"><image width="8" height="8" xlink:href="/etc/hosts"/></svg>"#;
+        let bitmap = Bitmap::decode(prolog).unwrap();
+        assert!(bitmap.pixels().data_as_u8_slice().iter().all(|b| *b == 0));
+        assert!(Bitmap::decode(b"<html></html>").is_err());
+    }
+
+    #[test]
+    fn svg_decode_stays_within_the_pixel_budget() {
+        let huge = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100000" height="10"/>"#;
+        let bitmap = Bitmap::decode_to(huge, Bucket::of(4096., 4096.)).unwrap();
+        assert!(u32::from(bitmap.pixels().width()) <= MAX_DIMENSION);
+        assert!(bitmap.byte_len() as u64 <= MAX_PIXELS * 4);
     }
 }

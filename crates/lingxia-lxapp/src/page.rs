@@ -2347,6 +2347,9 @@ impl PageInstance {
                 "page does not use the GPU renderer",
             ));
         }
+        if source.len() >= 5 && source[..5].eq_ignore_ascii_case("data:") {
+            return data_image_bytes(source);
+        }
         match self.plugin_id() {
             Some(plugin_id) => self
                 .owning_lxapp()
@@ -3251,6 +3254,35 @@ pub fn show_dev_problems(appid: &str, report: Option<&str>) -> usize {
         });
     }
     pages.len()
+}
+
+/// An inline `data:image/…` source; it names no resource, so no authority applies.
+fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
+    let invalid = || lingxia_error::Error::invalid_arg("invalid data: image source");
+    if source.len() > view_limits::SOURCE_BYTES || source.contains('\0') {
+        return Err(invalid());
+    }
+    let (header, payload) = source[5..].split_once(',').ok_or_else(invalid)?;
+    let mut params = header.split(';');
+    let media = params.next().unwrap_or_default().trim();
+    if !(media.len() > 6 && media[..6].eq_ignore_ascii_case("image/")) {
+        return Err(invalid());
+    }
+    let base64 = params.any(|param| param.trim().eq_ignore_ascii_case("base64"));
+    let bytes = urlencoding::decode_binary(payload.as_bytes()).into_owned();
+    if !base64 {
+        return Ok(bytes);
+    }
+    let compact: Vec<u8> = bytes
+        .into_iter()
+        .filter(|byte| !byte.is_ascii_whitespace())
+        .collect();
+    let trimmed = compact
+        .strip_suffix(b"==")
+        .or_else(|| compact.strip_suffix(b"="));
+    base64::engine::general_purpose::STANDARD_NO_PAD
+        .decode(trimmed.unwrap_or(&compact))
+        .map_err(|_| invalid())
 }
 
 #[cfg(test)]

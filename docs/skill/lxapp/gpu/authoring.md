@@ -163,6 +163,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - While an image loads its background colour shows; `placeholder="tiny.jpg"` paints a small stand-in scaled smooth.
 - `object-top`, `object-left-bottom` or `object-[25%_75%]` (`objectPosition`) align a covered or contained image; pixel offsets fail.
 - Remote `<image>` sources follow HTTP caching: revalidated, and shown stale while offline.
+- `<image src>` decodes PNG, JPEG, WebP, GIF (first frame) and SVG, from a package path, `lx://`, `http(s)` or a `data:image/…` URL under 8 KB. SVG text and embedded images are not drawn.
 - `<video>` HLS at quality `auto` never fetches a rendition larger than the picture shows (HarmonyOS: the system player
   chooses); `setQuality(label)` pins past it. No picture 15 s after play fails as `VIDEO_NETWORK`.
 - `<video>` `paused`, `muted`, `loop`, `playbackRate` and `volume` apply on mount and when they change, not on

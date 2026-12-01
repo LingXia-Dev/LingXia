@@ -4928,6 +4928,7 @@ dependencies = [
  "objc2-metal",
  "parley",
  "pollster",
+ "resvg 0.48.1",
  "rong",
  "rong_core",
  "rong_quickjs_sys",

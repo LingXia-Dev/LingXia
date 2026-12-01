@@ -6559,6 +6559,23 @@ mod manifest_reload_tests {
         ] {
             assert!(page.gpu_image_bytes(source).is_err(), "{source}");
         }
+        assert_eq!(
+            page.gpu_image_bytes("data:image/svg+xml;utf8,%3Csvg%2F%3E")
+                .unwrap(),
+            b"<svg/>"
+        );
+        assert_eq!(
+            page.gpu_image_bytes("DATA:image/png;base64,Zml4 dHVyZQ==")
+                .unwrap(),
+            b"fixture"
+        );
+        for source in [
+            "data:text/html,<svg/>",
+            "data:image/png;base64",
+            "data:image/png;base64,***",
+        ] {
+            assert!(page.gpu_image_bytes(source).is_err(), "{source}");
+        }
         let oversized = std::fs::File::create(temp.path().join("large.png")).unwrap();
         oversized.set_len(8 * 1024 * 1024 + 1).unwrap();
         assert!(
