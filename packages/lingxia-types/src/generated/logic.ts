@@ -1736,6 +1736,12 @@ export type HostContrastPreferenceApi = Live<ContrastPreference> & {
 };
 
 /**
+ * Which kind of machine the host is, the value tab-bar `showOn` matches. A tablet is
+ * `mobile`; a narrow desktop window is `desktop`. The Runner reports the simulated frame's.
+ */
+export type HostFormFactor = 'mobile' | 'desktop';
+
+/**
  * `lx.host.languagePreference` — the product's language preference: `'auto'`
  * or a canonical BCP-47 tag; only the Control app and control surfaces get
  * past it. A system locale change under `'auto'` moves `lx.app.language` and
@@ -3720,6 +3726,8 @@ export interface FileStats {
 export interface HostInfo {
   /** Platform family, lower case. */
   os: HostOs;
+  /** `mobile` (phones, tablets, folds) or `desktop`: the machine, not the room it gives a page. */
+  formFactor: HostFormFactor;
   /** The product's name. */
   productName: string;
   /** The product's version. */

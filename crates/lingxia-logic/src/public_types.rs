@@ -146,6 +146,10 @@ rong::js_api! {
         /// and `lx.device.info.osName`. `"unknown"` is a non-product build.
         type HostOs = r###"'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unknown'"###;
 
+        /// Which kind of machine the host is, the value tab-bar `showOn` matches. A tablet is
+        /// `mobile`; a narrow desktop window is `desktop`. The Runner reports the simulated frame's.
+        type HostFormFactor = r###"'mobile' | 'desktop'"###;
+
         /// Configured page name from `lxapp.json` / `lingxia.yaml`. JavaScript
         /// navigation accepts only this name; full routes such as
         /// `/pages/home/index` are internal runtime details. Discover names

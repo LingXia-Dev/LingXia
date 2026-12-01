@@ -90,6 +90,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.host.env": "value",
   "lx.host.exit": "sync",
   "lx.host.info": "namespace",
+  "lx.host.info.formFactor": "value",
   "lx.host.info.os": "value",
   "lx.host.info.productName": "value",
   "lx.host.info.sdkVersion": "value",

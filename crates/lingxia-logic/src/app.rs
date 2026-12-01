@@ -25,6 +25,10 @@ struct HostInfo {
     /// Platform family, lower case.
     #[ts_type = "HostOs"]
     os: String,
+    /// `mobile` (phones, tablets, folds) or `desktop`: the machine, not the room it gives a page.
+    #[js_name = "formFactor"]
+    #[ts_type = "HostFormFactor"]
+    form_factor: String,
     /// The product's name.
     #[js_name = "productName"]
     product_name: String,
@@ -43,6 +47,7 @@ fn host_info() -> JSResult<HostInfo> {
         app_config().ok_or_else(|| js_service_unavailable_error("app config not available"))?;
     Ok(HostInfo {
         os: lingxia_platform::os_id().to_string(),
+        form_factor: lxapp::host_class::host_class().as_str().to_string(),
         product_name: lingxia_host_config::product_name()
             .unwrap_or(app_cfg.product_name.as_str())
             .to_string(),

@@ -4,7 +4,7 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
 
-test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.env'], app: SHOWCASE_APP_ID }, async (t) => {
+test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.env'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-001");
 
   const result = await app.logic.eval(async ({ lx }) => {
@@ -22,6 +22,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
       network: typeof network.isConnected === 'boolean' && !!network.networkType,
       system: typeof system.wifiEnabled === 'boolean',
       host: !!host.os && !!host.productName,
+      formFactor: host.formFactor,
       env: lx.host.env,
     };
   });
@@ -33,6 +34,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
   expect(result.network).toBeTruthy();
   expect(result.system).toBeTruthy();
   expect(result.host).toBeTruthy();
+  expect(['mobile', 'desktop']).toContain(result.formFactor);
   expect(['dev', 'prod']).toContain(result.env);
 });
 

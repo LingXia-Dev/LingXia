@@ -17,6 +17,9 @@ Change a page's layout by the room it has. Never infer a device from the user ag
   (`placement: 'window'`) reads its lxapp's value; size that page from `env.viewport`.
 - `regular` is room, not desktop: an unfolded fold, a tablet and a desktop workspace are all
   `regular`. Do not branch on the device for layout, and do not add a third class.
+- What the machine offers is not layout. Logic decides it and puts a flag in `data`: `lx.supports(key)`
+  for a feature, `lx.host.info.formFactor` (`mobile` or `desktop`, as tab-bar `showOn`; a tablet is
+  `mobile`) for a product rule.
 - A page that declares no `pageOrientation` follows the host's orientation. A phone turned
   sideways is `regular` yet keeps the phone's bottom tab bar.
 - `canDock` is whether the window can dock a `placement: 'aside'` beside the main right now. Read it,
