@@ -57,7 +57,7 @@ pub fn execute(check: bool, version: Option<String>, yes: bool, cli_only: bool) 
 
     // Never silently rewrite ~/.agents/skills/lingxia on upgrade; direct users
     // to the explicit `lingxia skill install` command instead.
-    if !cli_only && (should_sync_skill(&cli, check) || matches!(&cli, CliStep::Replaced { .. })) {
+    if !cli_only && (should_sync_skill(&cli, check) || cli_was_replaced(&cli)) {
         println!(
             "{} Run `lingxia skill install` to install or update the LingXia agent skill.",
             "ℹ".cyan()
@@ -126,6 +126,15 @@ fn rerun_command(version: Option<&str>, yes: bool) -> String {
 /// skill, and `--check` promises to install nothing.
 fn should_sync_skill(cli: &CliStep, check: bool) -> bool {
     !check && matches!(cli, CliStep::UpToDate)
+}
+
+/// A new binary is in place (Unix) or staged to replace this one (Windows).
+fn cli_was_replaced(cli: &CliStep) -> bool {
+    #[cfg(not(target_os = "windows"))]
+    let replaced = matches!(cli, CliStep::Replaced { .. });
+    #[cfg(target_os = "windows")]
+    let replaced = matches!(cli, CliStep::Staged);
+    replaced
 }
 
 fn blocks_project_upgrade(cli: &CliStep) -> bool {
