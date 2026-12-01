@@ -28,7 +28,7 @@ impl JSSystemDriver {
     #[js_method]
     async fn answer(&self, ctx: JSContext, kind: String, answer: JSObject) -> JSResult<()> {
         require_host_context(&ctx)?;
-        #[cfg(feature = "runtime")]
+        #[cfg(feature = "system-answer")]
         {
             let kind = kind.trim();
             if kind.is_empty() {
@@ -41,7 +41,7 @@ impl JSSystemDriver {
             lingxia_platform::system_answer::book(kind.to_string(), parsed);
             Ok(())
         }
-        #[cfg(not(feature = "runtime"))]
+        #[cfg(not(feature = "system-answer"))]
         {
             let _ = (kind, answer);
             Err(auto_err(
@@ -58,7 +58,7 @@ impl JSSystemDriver {
         options: Optional<JSObject>,
     ) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
-        #[cfg(feature = "runtime")]
+        #[cfg(feature = "system-answer")]
         {
             let clear = match options.0 {
                 Some(obj) => js_object_to_json(&obj)?
@@ -71,7 +71,7 @@ impl JSSystemDriver {
             let value = serde_json::to_value(list).map_err(|e| auto_err(e.to_string()))?;
             json_to_js(&ctx, &value)
         }
-        #[cfg(not(feature = "runtime"))]
+        #[cfg(not(feature = "system-answer"))]
         {
             let _ = (kind, options);
             Err(auto_err(
@@ -83,12 +83,12 @@ impl JSSystemDriver {
     #[js_method]
     async fn clear(&self, ctx: JSContext) -> JSResult<()> {
         require_host_context(&ctx)?;
-        #[cfg(feature = "runtime")]
+        #[cfg(feature = "system-answer")]
         {
             lingxia_platform::system_answer::clear();
             Ok(())
         }
-        #[cfg(not(feature = "runtime"))]
+        #[cfg(not(feature = "system-answer"))]
         {
             Err(auto_err(
                 "E_UNSUPPORTED: host was built without dev system-dialog booking",

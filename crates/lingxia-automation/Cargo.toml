@@ -31,8 +31,10 @@ runtime = [
     "dep:rong_console",
     "dep:rong_timer",
     "rong_modules/network-observer",
-    "lingxia-platform/dev",
 ]
+# `system.answer`: answers OS dialogs without the user. Dev and test hosts only, never with
+# `runtime` alone: a product host runs automation programs and must not ship this.
+system-answer = ["runtime", "lingxia-platform/dev"]
 
 [dependencies]
 lingxia-error = { workspace = true }
