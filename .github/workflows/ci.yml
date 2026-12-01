@@ -1151,11 +1151,11 @@ jobs:
       - name: Check GPU lxapp type-check wiring
         run: node tools/lingxia-cli/tests/gpu_typecheck.mjs target/debug/lingxia examples/lingxia-showcase/lxapp
 
-      - name: Type-check example lxapp Logic
+      - name: Type-check example lxapps (Logic + Views)
         run: |
           npm --prefix examples/lingxia-showcase/lxapp run typecheck
           npm --prefix examples/lingxia-showcase-web ci
-          npm --prefix examples/lingxia-showcase-web run typecheck
+          npm --prefix examples/lingxia-showcase-web run typecheck:all
 
       # No spec can reach the HTTP fixture yet, so its own specs are the only
       # thing standing between it and a silent regression.
