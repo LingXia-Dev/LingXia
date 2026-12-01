@@ -6,7 +6,7 @@ description: >
   provider) when the token or repository secret is absent — i.e. on forks or
   an unconfigured repo. GITHUB_TOKEN cannot be used: it is scoped to this
   public repository and cannot clone a private cloud-client repo.
-  Empty/HEAD ref checks out that repo's default-branch HEAD.
+  Empty/HEAD ref checks out the cloud client's feat/lingxia-gpu branch.
 inputs:
   github-token:
     description: >
@@ -50,6 +50,9 @@ runs:
         set -euo pipefail
         repo="${INPUT_REPOSITORY}"
         ref="${INPUT_REF:-HEAD}"
+        # The GPU line builds on rong 0.8, which the cloud client's default branch
+        # does not; take its port until both land on main. An explicit ref wins.
+        if [ "$ref" = "HEAD" ]; then ref="feat/lingxia-gpu"; fi
         echo "repository=$repo" >> "$GITHUB_OUTPUT"
         echo "ref=$ref" >> "$GITHUB_OUTPUT"
         if [ "$ref" = "HEAD" ]; then
