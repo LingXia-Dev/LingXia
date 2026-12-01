@@ -468,9 +468,11 @@ globalThis.__RONG_TEST_HOST__ = {{\n\
         line += 2;
     }
     let map: SourceMap<'static> = concat.into_owned_sourcemap().into();
+    // lxdev remaps stacks from `map` itself, so the bundle carries no source
+    // text: with it, a large suite overran MAX_BUNDLE_BYTES on its map alone.
+    let shipped_map = map_without_sources(&map);
     code.push_str(&format!(
-        "globalThis.__LINGXIA_TEST_SOURCE_MAP__ = __lx_shift_map({});\n",
-        source_map_js_literal(&map)
+        "globalThis.__LINGXIA_TEST_SOURCE_MAP__ = __lx_shift_map({shipped_map});\n"
     ));
     code.push_str(
         "const __lx_test_framework = globalThis.__LINGXIA_TEST__ && typeof globalThis.__LINGXIA_TEST__.run === \"function\"\n\
@@ -500,7 +502,7 @@ return await __lx_test_framework.list();\n"
 
     code.push_str(&format!(
         "//# sourceMappingURL=data:application/json;charset=utf-8;base64,{}\n",
-        BASE64.encode(map.to_json_string())
+        BASE64.encode(&shipped_map)
     ));
     code.push_str(&format!("//# sourceURL={bundle_name}\n"));
 
@@ -1314,7 +1316,7 @@ fn slice(source: &str, span: Span) -> Result<&str> {
         .ok_or_else(|| anyhow!("Invalid source span"))
 }
 
-fn source_map_js_literal(map: &SourceMap<'_>) -> String {
+fn map_without_sources(map: &SourceMap<'_>) -> String {
     let raw = map.to_json_string();
     match serde_json::from_str::<serde_json::Value>(&raw) {
         Ok(serde_json::Value::Object(mut object)) => {
@@ -1541,6 +1543,16 @@ mod tests {
                 .get_source_contents()
                 .all(|content| content.is_some())
         );
+        // ...but the bundle sent to the app carries none of that source text.
+        let inline = bundle
+            .code
+            .split("base64,")
+            .nth(1)
+            .and_then(|rest| rest.lines().next())
+            .expect("inline map");
+        let inline = String::from_utf8(BASE64.decode(inline).expect("base64")).expect("utf-8");
+        assert!(inline.contains("\"mappings\""));
+        assert!(!inline.contains("sourcesContent"));
     }
 
     #[test]
