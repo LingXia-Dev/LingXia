@@ -1604,6 +1604,20 @@ public class SimulatorWindowController: NSWindowController, NSWindowDelegate {
         refitToCurrentScreen()
     }
 
+    /// Hide while another lxapp's window covers this one; that window opens where this one stands.
+    func suspend() {
+        guard let window else { return }
+        RunnerWindowPlacement.remember(window)
+        window.orderOut(nil)
+    }
+
+    /// Stand where the window this one replaces stood. Lxapp windows take turns in
+    /// one place, as apps do on a phone; a later refit keeps this spot, not the old drag.
+    func takeLastPlacement() {
+        guard let window, RunnerWindowPlacement.restore(window) else { return }
+        placeWindow(at: window.frame.origin)
+    }
+
     func closeFromRuntime() {
         suppressRuntimeCloseNotification = true
         window?.close()

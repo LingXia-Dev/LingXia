@@ -322,6 +322,8 @@ public class RunnerApp {
                             self.confirmRuntimeClose(session)
                             self.windowController = previous
                             previous.window?.appearance = self.simulatedAppearance.nsAppearance
+                            // closeFromRuntime recorded where the closed window stood.
+                            previous.takeLastPlacement()
                             RunnerFront.show(previous.window)
                             self.alignPhoneHostWithRuntime(previous)
                             self.refreshCapsulePageChrome(for: previous)
@@ -520,13 +522,14 @@ public class RunnerApp {
         // Suspend the current phone window instead of discarding it — its
         // session and page stack stay intact for when the new lxapp closes.
         if let current = windowController {
-            current.window?.orderOut(nil)
+            current.suspend()
             suspendedPhoneControllers.append(current)
         }
         // Reopening an lxapp that is already suspended resumes its window.
         if let index = suspendedPhoneControllers.lastIndex(where: { $0.appId == appId }) {
             let resumed = suspendedPhoneControllers.remove(at: index)
             resumed.applyDeviceChange(deviceSize)
+            resumed.takeLastPlacement()
             RunnerFront.show(resumed.window)
             windowController = resumed
             resumed.navigate(to: path)
