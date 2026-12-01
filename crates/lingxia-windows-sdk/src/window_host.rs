@@ -62,7 +62,7 @@ use windows::Win32::Graphics::Gdi::{
     PAINTSTRUCT, ReleaseDC, RestoreDC, SRCCOPY, SaveDC, ScreenToClient, SelectObject,
 };
 use windows::Win32::Graphics::Gdi::{
-    HMONITOR, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromRect,
+    HMONITOR, MONITOR_DEFAULTTONULL, MONITOR_DEFAULTTOPRIMARY, MonitorFromPoint, MonitorFromRect,
 };
 use windows::Win32::System::LibraryLoader;
 use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
@@ -3589,6 +3589,8 @@ unsafe extern "system" fn navigation_bar_overlay_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _scale =
+        navigation_bar_overlay_entry(hwnd).map(|(host, _)| crate::dpi::enter_window_message(host));
     let host_point = || {
         navigation_bar_overlay_entry(hwnd).map(|(host, rect)| {
             let local = lparam_client_point(lparam);
@@ -3974,6 +3976,8 @@ unsafe extern "system" fn transparent_tabbar_overlay_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _scale = transparent_tabbar_overlay_entry(hwnd)
+        .map(|(host, _)| crate::dpi::enter_window_message(host));
     match msg {
         WindowsAndMessaging::WM_PAINT => {
             paint_transparent_tabbar_overlay(hwnd);
@@ -7825,6 +7829,106 @@ fn custom_shell_nc_calc_size(hwnd: HWND, wparam: WPARAM, lparam: LPARAM) -> Opti
     Some(LRESULT(0))
 }
 
+/// Bounds maximized custom-shell windows to the target monitor's work area and
+/// allows multi-monitor expansion past the primary display's size.
+fn custom_shell_minmax_info(
+    mmi: &mut WindowsAndMessaging::MINMAXINFO,
+    monitor: RECT,
+    work: RECT,
+    dpi: u32,
+    enforce_min_track: bool,
+) {
+    let work_width = (work.right - work.left).max(1);
+    let work_height = (work.bottom - work.top).max(1);
+    mmi.ptMaxPosition.x = work.left - monitor.left;
+    mmi.ptMaxPosition.y = work.top - monitor.top;
+    mmi.ptMaxSize.x = work_width;
+    mmi.ptMaxSize.y = work_height;
+    mmi.ptMaxTrackSize.x = mmi.ptMaxTrackSize.x.max(work_width);
+    mmi.ptMaxTrackSize.y = mmi.ptMaxTrackSize.y.max(work_height);
+    if enforce_min_track {
+        let dpi = dpi.max(96) as i32;
+        let min_width = (MAIN_WINDOW_MIN_WIDTH * dpi / 96).min(work_width);
+        let min_height = (MAIN_WINDOW_MIN_HEIGHT * dpi / 96).min(work_height);
+        mmi.ptMinTrackSize.x = mmi.ptMinTrackSize.x.max(min_width);
+        mmi.ptMinTrackSize.y = mmi.ptMinTrackSize.y.max(min_height);
+    }
+}
+
+fn apply_custom_shell_minmax_info(hwnd: HWND, lparam: LPARAM) {
+    let mmi = lparam.0 as *mut WindowsAndMessaging::MINMAXINFO;
+    if mmi.is_null() {
+        return;
+    }
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    let Some(info) = monitor_info(monitor) else {
+        return;
+    };
+    let enforce_min_track =
+        is_top_level_window(hwnd) && !window_is_device_framed(hwnd) && !is_tray_popover(hwnd);
+    unsafe {
+        custom_shell_minmax_info(
+            &mut *mmi,
+            info.rcMonitor,
+            info.rcWork,
+            monitor_dpi(monitor),
+            enforce_min_track,
+        );
+    }
+}
+
+fn handle_display_change(hwnd: HWND) {
+    if is_top_level_window(hwnd)
+        && !is_native_framed_window(hwnd)
+        && !window_is_device_framed(hwnd)
+        && !is_tray_popover(hwnd)
+        && is_window_visible(hwnd)
+        && !is_minimized(hwnd)
+    {
+        let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+        if let Some(info) = monitor_info(monitor) {
+            let work = info.rcWork;
+            if unsafe { WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
+                let _ = unsafe {
+                    WindowsAndMessaging::SetWindowPos(
+                        hwnd,
+                        None,
+                        work.left,
+                        work.top,
+                        (work.right - work.left).max(1),
+                        (work.bottom - work.top).max(1),
+                        WindowsAndMessaging::SWP_NOZORDER
+                            | WindowsAndMessaging::SWP_NOACTIVATE
+                            | WindowsAndMessaging::SWP_FRAMECHANGED,
+                    )
+                };
+            } else {
+                let mut rect = RECT::default();
+                if unsafe { WindowsAndMessaging::GetWindowRect(hwnd, &mut rect) }.is_ok()
+                    && unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) }.is_invalid()
+                {
+                    let fitted = fit_rect_to_work_area(rect, work, monitor_dpi(monitor));
+                    let _ = unsafe {
+                        WindowsAndMessaging::SetWindowPos(
+                            hwnd,
+                            None,
+                            fitted.left,
+                            fitted.top,
+                            fitted.right - fitted.left,
+                            fitted.bottom - fitted.top,
+                            WindowsAndMessaging::SWP_NOZORDER | WindowsAndMessaging::SWP_NOACTIVATE,
+                        )
+                    };
+                }
+            }
+        }
+    }
+    #[cfg(feature = "shell-chrome")]
+    report_shell_surface_width(hwnd);
+    sync_window_layout(hwnd);
+    invalidate_window(hwnd);
+}
+
 fn chrome_interaction(hwnd: HWND) -> ChromeInteraction {
     CHROME_INTERACTIONS
         .get()
@@ -8447,6 +8551,13 @@ fn end_window_resize_drag(hwnd: HWND, release_capture: bool) -> bool {
     removed
 }
 
+fn monitor_edge_is_outer(probe: POINT, work_edge: i32, monitor_edge: i32) -> bool {
+    if work_edge != monitor_edge {
+        return true;
+    }
+    unsafe { MonitorFromPoint(probe, MONITOR_DEFAULTTONULL) }.is_invalid()
+}
+
 fn snap_window_after_caption_drag(hwnd: HWND) {
     if unsafe { WindowsAndMessaging::IsZoomed(hwnd).as_bool() } {
         return;
@@ -8455,20 +8566,35 @@ fn snap_window_after_caption_drag(hwnd: HWND) {
     if unsafe { WindowsAndMessaging::GetCursorPos(&mut cursor).is_err() } {
         return;
     }
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
-    let mut info = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !unsafe { GetMonitorInfoW(monitor, &mut info).as_bool() } {
+    let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
+    let Some(info) = monitor_info(monitor) else {
         return;
-    }
+    };
     let work = info.rcWork;
+    let mon = info.rcMonitor;
     let threshold = 2;
     unsafe {
-        if cursor.y <= work.top + threshold {
+        if cursor.y <= work.top + threshold
+            && monitor_edge_is_outer(
+                POINT {
+                    x: cursor.x,
+                    y: mon.top - 1,
+                },
+                work.top,
+                mon.top,
+            )
+        {
             let _ = WindowsAndMessaging::ShowWindow(hwnd, WindowsAndMessaging::SW_MAXIMIZE);
-        } else if cursor.x <= work.left + threshold {
+        } else if cursor.x <= work.left + threshold
+            && monitor_edge_is_outer(
+                POINT {
+                    x: mon.left - 1,
+                    y: cursor.y,
+                },
+                work.left,
+                mon.left,
+            )
+        {
             let _ = WindowsAndMessaging::SetWindowPos(
                 hwnd,
                 None,
@@ -8478,7 +8604,16 @@ fn snap_window_after_caption_drag(hwnd: HWND) {
                 work.bottom - work.top,
                 WindowsAndMessaging::SWP_NOACTIVATE | WindowsAndMessaging::SWP_NOZORDER,
             );
-        } else if cursor.x >= work.right - threshold {
+        } else if cursor.x >= work.right - threshold
+            && monitor_edge_is_outer(
+                POINT {
+                    x: mon.right,
+                    y: cursor.y,
+                },
+                work.right,
+                mon.right,
+            )
+        {
             let width = (work.right - work.left) / 2;
             let _ = WindowsAndMessaging::SetWindowPos(
                 hwnd,
@@ -11199,11 +11334,26 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
                         )
                     };
                 }
+                #[cfg(feature = "shell-chrome")]
+                report_shell_surface_width(hwnd);
                 // The new scale is part of each webtag's bounds key, so the
                 // layout sync re-applies rasterization to every surface.
                 sync_window_layout(hwnd);
                 invalidate_window(hwnd);
                 LRESULT(0)
+            }
+            WindowsAndMessaging::WM_GETMINMAXINFO => {
+                let result =
+                    unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) };
+                if windows_chrome_renderer().is_some() && !is_native_framed_window(hwnd) {
+                    apply_custom_shell_minmax_info(hwnd, lparam);
+                    return LRESULT(0);
+                }
+                result
+            }
+            WindowsAndMessaging::WM_DISPLAYCHANGE => {
+                handle_display_change(hwnd);
+                unsafe { WindowsAndMessaging::DefWindowProcW(hwnd, msg, wparam, lparam) }
             }
             WindowsAndMessaging::WM_NCCREATE => {
                 let create = lparam.0 as *const WindowsAndMessaging::CREATESTRUCTW;
@@ -12937,8 +13087,8 @@ mod tests {
         same_window_generation, shell_window_style, webtag_content_bounds_changed,
     };
     use super::{
-        centered_origin, fit_rect_to_work_area, physical_initial_window_size,
-        placement_is_maximized, workspace_to_screen,
+        centered_origin, custom_shell_minmax_info, fit_rect_to_work_area, monitor_edge_is_outer,
+        physical_initial_window_size, placement_is_maximized, workspace_to_screen,
     };
     #[cfg(all(feature = "shell-chrome", feature = "device-frame"))]
     use super::{device_frame_surface_corner_radii, per_corner_region_row_span};
@@ -13148,6 +13298,43 @@ mod tests {
         // Bottom taskbar: workspace and screen coordinates agree.
         let screen = workspace_to_screen(normal, rect(0, 0, 1920, 1080), rect(0, 0, 1920, 1040));
         assert_eq!(screen, normal);
+    }
+
+    #[test]
+    fn custom_shell_minmax_tracks_larger_secondary_monitor_and_taskbar() {
+        let mut mmi = WindowsAndMessaging::MINMAXINFO::default();
+        // Secondary monitor 2560x1440 to the left of primary with a 48px top taskbar.
+        custom_shell_minmax_info(
+            &mut mmi,
+            rect(-2560, 0, 0, 1440),
+            rect(-2560, 48, 0, 1440),
+            144,
+            true,
+        );
+        assert_eq!(mmi.ptMaxPosition.x, 0);
+        assert_eq!(mmi.ptMaxPosition.y, 48);
+        assert_eq!(mmi.ptMaxSize.x, 2560);
+        assert_eq!(mmi.ptMaxSize.y, 1392);
+        assert!(mmi.ptMaxTrackSize.x >= 2560);
+        assert!(mmi.ptMaxTrackSize.y >= 1392);
+        assert_eq!(mmi.ptMinTrackSize.x, MAIN_WINDOW_MIN_WIDTH * 144 / 96);
+        assert_eq!(mmi.ptMinTrackSize.y, MAIN_WINDOW_MIN_HEIGHT * 144 / 96);
+
+        let mut small_mmi = WindowsAndMessaging::MINMAXINFO::default();
+        custom_shell_minmax_info(
+            &mut small_mmi,
+            rect(0, 0, 800, 600),
+            rect(0, 0, 800, 560),
+            192,
+            true,
+        );
+        assert_eq!(small_mmi.ptMaxSize.x, 800);
+        assert_eq!(small_mmi.ptMaxSize.y, 560);
+        assert_eq!(small_mmi.ptMinTrackSize.x, 800);
+        assert_eq!(small_mmi.ptMinTrackSize.y, 560);
+
+        // An edge separated from the monitor boundary by a taskbar is outer even on multi-monitor.
+        assert!(monitor_edge_is_outer(POINT { x: 100, y: -1 }, 48, 0));
     }
 
     #[test]

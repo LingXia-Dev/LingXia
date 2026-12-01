@@ -30,6 +30,7 @@ struct Mark {
     window: isize,
     width: i32,
     height: i32,
+    dpi: i32,
 }
 
 static MARKS: OnceLock<Mutex<HashMap<isize, Mark>>> = OnceLock::new();
@@ -77,11 +78,12 @@ pub(crate) fn sync(hwnd: HWND) {
     let owner = handle(hwnd);
     let existing = marks().lock().ok().and_then(|map| {
         map.get(&owner)
-            .map(|mark| (mark.window, mark.width, mark.height))
+            .map(|mark| (mark.window, mark.width, mark.height, mark.dpi))
     });
-    let window = if let Some((window, painted_width, painted_height)) = existing
+    let window = if let Some((window, painted_width, painted_height, painted_dpi)) = existing
         && painted_width == width
         && painted_height == height
+        && painted_dpi == dpi
         && is_alive(window)
     {
         window
@@ -103,6 +105,7 @@ pub(crate) fn sync(hwnd: HWND) {
                     window,
                     width,
                     height,
+                    dpi,
                 },
             );
         }
@@ -238,6 +241,10 @@ fn is_alive(window: isize) -> bool {
 }
 
 fn window_dpi(hwnd: HWND) -> i32 {
+    let dpi = unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) } as i32;
+    if dpi > 0 {
+        return dpi;
+    }
     unsafe {
         let dc = GetDC(Some(hwnd));
         if dc.is_invalid() {

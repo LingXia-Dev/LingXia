@@ -414,6 +414,7 @@ unsafe extern "system" fn overlay_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _scale = overlay_host(hwnd).map(crate::dpi::enter_window_message);
     match msg {
         WindowsAndMessaging::WM_PAINT => {
             unsafe {

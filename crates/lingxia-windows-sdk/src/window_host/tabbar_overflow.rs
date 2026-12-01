@@ -266,6 +266,8 @@ unsafe extern "system" fn tabbar_overflow_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _scale = overlay_for_window(hwnd)
+        .map(|overlay| crate::dpi::enter_window_message(hwnd_from_handle(overlay.owner)));
     match msg {
         WindowsAndMessaging::WM_MOUSEACTIVATE => {
             LRESULT(WindowsAndMessaging::MA_NOACTIVATE as isize)

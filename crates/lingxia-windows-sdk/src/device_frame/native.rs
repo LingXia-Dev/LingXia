@@ -134,8 +134,19 @@ fn screen_corner_radius(spec: &WindowsDeviceFrame) -> i32 {
 /// Display scale honoring the monitor DPI, limited by the available work
 /// area. Device presets are logical pixels; the toolbar and shadow margins
 /// are host chrome at `chrome_scale`, so only the bezel block shrinks to fit.
-fn fit_scale_for(content: HWND, spec: &WindowsDeviceFrame, chrome_scale: f64) -> f64 {
-    fit_scale_in(monitor_work_area(content), spec, chrome_scale)
+fn fit_scale_for(
+    content: HWND,
+    spec: &WindowsDeviceFrame,
+    chrome_scale: f64,
+    suggested: Option<RECT>,
+) -> f64 {
+    fit_scale_in(
+        suggested
+            .and_then(monitor_work_area_for_rect)
+            .unwrap_or_else(|| monitor_work_area(content)),
+        spec,
+        chrome_scale,
+    )
 }
 
 fn fit_scale_in(work: RECT, spec: &WindowsDeviceFrame, chrome_scale: f64) -> f64 {
@@ -155,6 +166,22 @@ fn fit_scale(monitor_scale: f64, device: (f64, f64), available: (f64, f64)) -> f
     monitor_scale
         .min(available.0 / device.0)
         .min(available.1 / device.1)
+}
+
+fn monitor_work_area_for_rect(rect: RECT) -> Option<RECT> {
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect,
+    };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe {
+        let monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+        GetMonitorInfoW(monitor, &mut info)
+            .as_bool()
+            .then_some(info.rcWork)
+    }
 }
 
 fn monitor_work_area(hwnd: HWND) -> RECT {
@@ -812,15 +839,28 @@ pub(super) fn set_webview_device_frame_and_tabbar_position(
 /// borderless at screen size, rounds its corners, and creates/updates the
 /// layered shell window behind it.
 fn apply_device_frame(content: HWND, spec: WindowsDeviceFrame) {
-    apply_device_frame_inner(content, spec, true);
+    apply_device_frame_inner(content, spec, true, None);
+}
+
+fn apply_device_frame_on_dpi_change(
+    content: HWND,
+    spec: WindowsDeviceFrame,
+    suggested: Option<RECT>,
+) {
+    apply_device_frame_inner(content, spec, true, suggested);
 }
 
 #[cfg(feature = "shell-chrome")]
 fn apply_device_frame_deferred_layout(content: HWND, spec: WindowsDeviceFrame) {
-    apply_device_frame_inner(content, spec, false);
+    apply_device_frame_inner(content, spec, false, None);
 }
 
-fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_host_layout: bool) {
+fn apply_device_frame_inner(
+    content: HWND,
+    mut spec: WindowsDeviceFrame,
+    sync_host_layout: bool,
+    suggested: Option<RECT>,
+) {
     if spec.screen_width <= 0 || spec.screen_height <= 0 {
         log::warn!("ignoring device frame with empty screen: {spec:?}");
         return;
@@ -848,7 +888,7 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
     // device's logical viewport.
     let logical_spec = spec.clone();
     let chrome_scale = chrome_scale_for(content);
-    let fit = fit_scale_for(content, &spec, chrome_scale);
+    let fit = fit_scale_for(content, &spec, chrome_scale, suggested);
     scale_spec(&mut spec, fit);
     install_device_frame_subclass(content);
     // The status bar's transparent/foreground/background are page-driven — the
@@ -1003,14 +1043,17 @@ fn apply_device_frame_inner(content: HWND, mut spec: WindowsDeviceFrame, sync_ho
     unsafe {
         let _ = WindowsAndMessaging::GetWindowRect(content, &mut rect);
     }
-    let work = monitor_work_area(content);
+    let work = suggested
+        .and_then(monitor_work_area_for_rect)
+        .unwrap_or_else(|| monitor_work_area(content));
+    let target = suggested.unwrap_or(rect);
     let min_x = work.left + layout.content_offset.0;
     let min_y = work.top + layout.content_offset.1;
-    let x = rect.left.clamp(
+    let x = target.left.clamp(
         min_x,
         (work.right - layout.width + layout.content_offset.0).max(min_x),
     );
-    let y = rect.top.clamp(
+    let y = target.top.clamp(
         min_y,
         (work.bottom - layout.height + layout.content_offset.1).max(min_y),
     );
@@ -1333,7 +1376,9 @@ unsafe extern "system" fn device_frame_host_proc(
         && !unsafe { WindowsAndMessaging::IsIconic(hwnd) }.as_bool()
         && let Some(spec) = frame_state(hwnd_handle(hwnd), |state| state.logical_spec.clone())
     {
-        apply_device_frame(hwnd, spec);
+        let suggested = unsafe { (lparam.0 as *const RECT).as_ref().copied() };
+        apply_device_frame_on_dpi_change(hwnd, spec, suggested);
+        request_host_window_layout(hwnd);
         return LRESULT(0);
     }
     if msg == WindowsAndMessaging::WM_WINDOWPOSCHANGED {

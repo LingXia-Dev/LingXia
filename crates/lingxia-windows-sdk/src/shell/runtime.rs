@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use super::{
@@ -872,6 +872,9 @@ fn resolved_shell_size_class(fallback: Option<&LxApp>) -> SizeClass {
 /// The window's last logical (DIP) content width, as f64 bits; 0 until the first `WM_SIZE`.
 static SHELL_LOGICAL_WIDTH: AtomicU64 = AtomicU64::new(0);
 
+/// Last `chrome_scale` (in thousandths) used to build shell chrome layouts; 0 before first `WM_SIZE`.
+static SHELL_CHROME_SCALE_MILLI: AtomicU32 = AtomicU32::new(0);
+
 /// The window is clearly taller than wide (at least 6:5): only then does a touch
 /// host float its tabs at the bottom. A near-square open foldable is held like a
 /// book, by its sides, so it takes the edge column as a landscape screen does.
@@ -921,11 +924,19 @@ fn sidebar_budget_requires_rail(plan: &LayoutPresentationPlan) -> bool {
 /// this the graph stays at its seed width, so a second aside evicts the first
 /// even on a wide window. Called from the host's
 /// `WM_SIZE`.
+fn record_shell_chrome_scale(slot: &AtomicU32, scale: f64) -> bool {
+    let milli = (scale * 1000.0).round().max(1.0) as u32;
+    let previous = slot.swap(milli, Ordering::AcqRel);
+    previous != 0 && previous != milli
+}
+
 pub(crate) fn update_surface_width(logical_width: f64) {
     if logical_width <= 0.0 {
         return;
     }
     let previous_budget = resolved_shell_budget_requires_rail(None);
+    let scale_changed =
+        record_shell_chrome_scale(&SHELL_CHROME_SCALE_MILLI, crate::dpi::chrome_scale());
     SHELL_LOGICAL_WIDTH.store(logical_width.to_bits(), Ordering::Release);
     if let Some(appid) = shell_owner_appid() {
         let group_appid = preferred_sidebar_group_appid(
@@ -962,7 +973,10 @@ pub(crate) fn update_surface_width(logical_width: f64) {
         // the width crossed a breakpoint, rebuild its cached chrome first;
         // otherwise that pass combines the new surface projection with the
         // previous size class's sidebar/phone bar until another shell event.
-        if size_class_changed || resolved_shell_budget_requires_rail(None) != previous_budget {
+        if size_class_changed
+            || scale_changed
+            || resolved_shell_budget_requires_rail(None) != previous_budget
+        {
             sync_shell_layout(&appid);
         }
     }
@@ -1532,6 +1546,8 @@ fn current_sidebar_width(group_appid: &str) -> f64 {
     let owner = shell_owner_app_for(&app);
     let shell_app = owner.as_deref().unwrap_or(&app);
     let footer_actions = build_footer_actions(shell_app);
+    let scale = crate::dpi::chrome_scale();
+    let scale = if scale > 0.0 { scale } else { 1.0 };
     build_tab_bar_layout(&app, &footer_actions)
         .filter(|tabbar| {
             matches!(
@@ -1539,7 +1555,7 @@ fn current_sidebar_width(group_appid: &str) -> f64 {
                 WindowsShellTabBarPosition::Left | WindowsShellTabBarPosition::Right
             )
         })
-        .map(|tabbar| super::chrome::sidebar_column_width(&tabbar) as f64)
+        .map(|tabbar| f64::from(super::chrome::sidebar_column_width(&tabbar)) / scale)
         .unwrap_or(0.0)
 }
 
@@ -9186,6 +9202,16 @@ mod tests {
             browser_tab_discard_candidates(&live, &recency, &discarded, &protected, 3),
             vec!["old".to_string()]
         );
+    }
+
+    #[test]
+    fn shell_chrome_scale_change_triggers_only_after_initial_seed() {
+        let slot = std::sync::atomic::AtomicU32::new(0);
+        assert!(!super::record_shell_chrome_scale(&slot, 1.0));
+        assert!(!super::record_shell_chrome_scale(&slot, 1.0));
+        assert!(super::record_shell_chrome_scale(&slot, 1.5));
+        assert!(!super::record_shell_chrome_scale(&slot, 1.5));
+        assert!(super::record_shell_chrome_scale(&slot, 1.0));
     }
 
     #[cfg(feature = "browser-runtime")]
