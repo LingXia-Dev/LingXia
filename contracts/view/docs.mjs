@@ -4,7 +4,7 @@
 import { readFile, readdir, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readSchema, documented, typedTrait, elementStyle, rules, generate, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './generate.mjs';
+import { readSchema, documented, typedTrait, elementStyle, rules, contractsRoot, packageRoot, repositoryRoot, resolveDependency, loadDependency } from './schema.mjs';
 
 const ts = (await loadDependency('typescript')).default;
 const { build } = await loadDependency('esbuild');
@@ -603,7 +603,7 @@ export async function errors(schema) {
  * contract generation the pages describe; it defaults to a fresh one from `schema`.
  */
 export async function docs(source, generated) {
-  generated ??= await generate(source);
+  generated ??= await (await import('./generate.mjs')).generate(source);
   const schema = documented(source);
   const [system, { compileUtilities }] = await Promise.all([designSystem(), lowering(generated)]);
   // One lowering pass covers every utility and every variant probe.
@@ -623,8 +623,8 @@ export async function docs(source, generated) {
   };
 }
 
-// Not top-level await: generate() imports this module back, and would wait on its evaluation.
 const main = async () => {
+  const { generate } = await import('./generate.mjs');
   const schema = await readSchema();
   // Once generate.mjs includes the reference, its generation already holds these pages.
   const fresh = await generate(schema);
