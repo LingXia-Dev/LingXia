@@ -96,7 +96,7 @@ lingxia dev --env prod                     # Runner against the prod server
 `lingxia auth login lingxia --server` for that env (default `dev`).
 
 Device, orientation, appearance, and display language of a running Runner:
-[`lxdev runner`](./lxdev.md#lxdev-runner).
+[`lxdev device`](./lxdev.md#lxdev-device).
 
 - **Takeover.** Re-running for the same platform stops that project's session
   and starts fresh. Different platforms run side by side.
@@ -117,7 +117,7 @@ Device, orientation, appearance, and display language of a running Runner:
   with `--env prod` none starts and Functions call the deployed `prod`
   Worker. `--mock all` needs `--env dev`.
 - **Stop.** `lingxia dev stop [SESSION]` ends a session (exit 0 when none).
-  `lxdev session` lists live ones.
+  `lxdev sessions` lists live ones.
 - **Compatibility.** `dev`, `build`, and `lxdev test` build any project from
   the oldest supported line (0.25) up to this CLI's line. Each lxapp's `@lingxia/*`
   packages follow that lxapp's `minRuntime`; a host's SDK pins must agree and
