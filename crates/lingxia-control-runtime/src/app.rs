@@ -100,6 +100,13 @@ fn handle_app_command_impl(handler: &str, args: Option<Value>) -> Result<Option<
                 .map(Some)
                 .map_err(|err| err.to_string())
         }
+        methods::app::FEEDBACK_STATE => {
+            let appid = args
+                .as_ref()
+                .and_then(|v| v.get("appid"))
+                .and_then(Value::as_str);
+            Ok(Some(crate::devtool::feedback_state(appid)?))
+        }
         methods::app::APPLINK => {
             let parsed: ApplinkArgs = match args {
                 Some(value) => serde_json::from_value(value)

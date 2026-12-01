@@ -426,23 +426,77 @@ pub(crate) async fn lxapp_dev_page_eval(
     auto::page_eval(&app, page_name, js).await
 }
 
+/// Resolve a host window selector for screenshot/pointer commands.
+/// Defaults to the app's main window (`None` or `"main"`), while `"focused"`
+/// selects the currently focused window and any other value selects by window id.
+async fn resolve_host_window(
+    platform: &lingxia_platform::Platform,
+    window_id: Option<&str>,
+    default_to_main: bool,
+) -> Result<lingxia_platform::traits::screenshot::WindowInfo, String> {
+    use lingxia_platform::traits::screenshot::AppScreenshot;
+    match window_id {
+        None if default_to_main => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(main) = windows.into_iter().find(|w| w.main)
+            {
+                return Ok(main);
+            }
+            platform
+                .resolve_app_window(None)
+                .await
+                .map_err(|err| err.to_string())
+        }
+        Some("main") => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(main) = windows.into_iter().find(|w| w.main)
+            {
+                return Ok(main);
+            }
+            platform
+                .resolve_app_window(None)
+                .await
+                .map_err(|err| err.to_string())
+        }
+        Some("focused") => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(focused) = windows.into_iter().find(|w| w.focused)
+            {
+                return Ok(focused);
+            }
+            platform
+                .resolve_app_window(None)
+                .await
+                .map_err(|err| err.to_string())
+        }
+        other => platform
+            .resolve_app_window(other)
+            .await
+            .map_err(|err| err.to_string()),
+    }
+}
+
 /// Captures a host window and returns the concrete window selected alongside
 /// the PNG, so screenshot coordinates can be fed back into app input safely.
+/// Defaults to the app's main window (not a transient overlay).
 pub(crate) async fn take_app_screenshot_with_info(
     window_id: Option<&str>,
 ) -> Result<(lingxia_platform::traits::screenshot::WindowInfo, Vec<u8>), String> {
     use lingxia_platform::traits::screenshot::AppScreenshot;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    let window = platform
-        .resolve_app_window(window_id)
-        .await
-        .map_err(|err| err.to_string())?;
+    let window = resolve_host_window(&platform, window_id, true).await?;
     let bytes = platform
         .take_app_screenshot(Some(&window.id))
         .await
         .map_err(|err| err.to_string())?;
     Ok((window, bytes))
+}
+
+/// Read the window feedback layer's state (`toast`, `dialog`, `blocksInput`, `focused`).
+pub(crate) fn feedback_state(appid: Option<&str>) -> Result<serde_json::Value, String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    Ok(auto::feedback_state(&app))
 }
 
 /// Bring a host app window in front of other apps' windows, activating the
@@ -477,12 +531,20 @@ pub(crate) async fn list_app_windows()
 ///
 /// Coordinates use platform window-content units: client pixels on Windows
 /// and points on macOS, with origin at the top-left corner.
+/// Defaults to the app's main window when `window_id` is omitted or `"main"`.
 pub(crate) async fn perform_app_mouse(
-    request: lingxia_platform::traits::mouse::AppMouseRequest,
+    mut request: lingxia_platform::traits::mouse::AppMouseRequest,
 ) -> Result<lingxia_platform::traits::mouse::AppMouseResult, String> {
     use lingxia_platform::traits::mouse::AppMouse;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
+    if matches!(
+        request.window_id.as_deref(),
+        None | Some("main") | Some("focused")
+    ) {
+        let window = resolve_host_window(&platform, request.window_id.as_deref(), true).await?;
+        request.window_id = Some(window.id);
+    }
     platform
         .perform_app_mouse(request)
         .await
@@ -513,12 +575,24 @@ pub(crate) struct AppGestureArgs {
     /// `chrome`: limit to one area (`tabBar`, `navigationBar`, `sidebar`, …).
     #[serde(default)]
     scope: Option<String>,
+    /// `tap`: CSS selector of a page node to tap via real OS input.
+    #[serde(default)]
+    selector: Option<String>,
+    /// `tap`: 0-based match index when `selector` matches multiple nodes.
+    #[serde(default)]
+    index: Option<usize>,
+    /// `tap`: scroll the matched node into view and wait for frame settle before tapping.
+    #[serde(default)]
+    scroll: bool,
+    /// `tap`: explicit `[x, y]` point in page CSS pixels (or window points with `window`).
+    #[serde(default)]
+    at: Option<[f64; 2]>,
 }
 
 /// Real pointer gestures, the devtool half of `page.gesture`.
 pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_json::Value, String> {
     use lingxia_platform::traits::gesture::{
-        AppGesture, AppGestureRequest, FlingDirection, GestureTarget,
+        AppGesture, AppGestureRequest, FlingDirection, GestureEnd, GestureShape, GestureTarget,
     };
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
@@ -547,6 +621,75 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                 .await
                 .map_err(|err| err.to_string())?;
             serde_json::to_value(result).map_err(|err| err.to_string())
+        }
+        "tap" => {
+            let (target, at) = if let Some(selector) = args.selector.as_deref() {
+                let app = resolve_dev_lxapp(args.appid.as_deref().unwrap_or("current"))?;
+                if args.scroll {
+                    auto::page_scroll_to(&app, args.page.as_deref(), selector).await?;
+                    // Let scroll layout/animation settle before reading presented bounds.
+                    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+                }
+                let node = auto::page_query(
+                    &app,
+                    args.page.as_deref(),
+                    selector,
+                    args.index,
+                    false,
+                    Some(256),
+                )
+                .await?;
+                if !node.get("exists").and_then(|v| v.as_bool()).unwrap_or(false) {
+                    return Err(format!("E_NOT_FOUND: no element matches selector {selector:?}"));
+                }
+                let rect = node
+                    .get("rect")
+                    .or_else(|| node.get("bounds"))
+                    .ok_or_else(|| format!("element {selector:?} has no layout bounds"))?;
+                let x = rect.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let y = rect.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let w = rect.get("width").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                let h = rect.get("height").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                if w <= 0.0 || h <= 0.0 {
+                    return Err(format!(
+                        "element {selector:?} has zero size ({w}x{h}); cannot tap"
+                    ));
+                }
+                let target = auto::gesture_target(&app, args.page.as_deref())?;
+                (target, [x + w * 0.5, y + h * 0.5])
+            } else {
+                let at = args
+                    .at
+                    .ok_or("tap requires either selector or --at x,y")?;
+                let target = match &args.window {
+                    Some(serde_json::Value::String(id)) => GestureTarget::Window {
+                        window_id: Some(id.clone()),
+                    },
+                    Some(serde_json::Value::Bool(true)) => {
+                        GestureTarget::Window { window_id: None }
+                    }
+                    _ => page_target()?,
+                };
+                (target, at)
+            };
+            let result = platform
+                .perform_app_gesture(AppGestureRequest {
+                    target,
+                    input: args.input,
+                    finger: args.finger,
+                    shape: GestureShape::Hold {
+                        at,
+                        duration_ms: 0.0,
+                    },
+                    end: GestureEnd::Up,
+                })
+                .await
+                .map_err(|err| err.to_string())?;
+            let mut value = serde_json::to_value(result).map_err(|err| err.to_string())?;
+            if let Some(obj) = value.as_object_mut() {
+                obj.insert("point".to_string(), serde_json::json!(at));
+            }
+            Ok(value)
         }
         "indicator" => {
             let GestureTarget::Page { app_id, webtag, .. } = page_target()? else {
@@ -578,36 +721,53 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
             serde_json::to_value(result).map_err(|err| err.to_string())
         }
         other => Err(format!(
-            "unknown gesture op '{other}' (perform | indicator | chrome | edge_back)"
+            "unknown gesture op '{other}' (perform | tap | indicator | chrome | edge_back)"
         )),
     }
 }
 
 /// Dispatch keyboard input to the host app's focused window control.
+/// Defaults to the focused window inside the app (including a focused feedback overlay).
 pub(crate) async fn perform_app_keyboard(
-    request: lingxia_platform::traits::keyboard::AppKeyboardRequest,
+    mut request: lingxia_platform::traits::keyboard::AppKeyboardRequest,
 ) -> Result<lingxia_platform::traits::keyboard::AppKeyboardResult, String> {
-    use lingxia_platform::traits::keyboard::AppKeyboard;
+    use lingxia_platform::traits::keyboard::{AppKeyboard, AppKeyboardResult};
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    // A GPU page takes keys in-process: the platform path makes the window key and front.
     let (appid, _, _) = lxapp::get_current_lxapp();
-    if request.window_id.is_none()
-        && let Some(app) = lxapp::try_get(&appid)
-        && auto::page_is_gpu(&app, None)
-    {
-        use lingxia_platform::traits::keyboard::AppKeyboardResult;
-        use lingxia_platform::traits::screenshot::AppScreenshot;
-        auto::gpu_page_keyboard(&app, &request.action).await?;
-        let window = platform
-            .resolve_app_window(None)
-            .await
-            .map_err(|err| err.to_string())?;
-        return Ok(AppKeyboardResult {
-            window_id: window.id,
-            action: request.action.kind().to_owned(),
-            modifier_reliability: None,
-        });
+    if let Some(app) = lxapp::try_get(&appid) {
+        let target_overlay = request.window_id.as_deref() == Some("overlay")
+            || (matches!(request.window_id.as_deref(), None | Some("focused"))
+                && auto::feedback_state(&app)
+                    .get("focused")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false));
+        if target_overlay {
+            auto::feedback_keyboard(&app, &request.action).await?;
+            return Ok(AppKeyboardResult {
+                window_id: "overlay".to_string(),
+                action: request.action.kind().to_owned(),
+                modifier_reliability: None,
+            });
+        }
+        // A GPU page takes keys in-process: the platform path makes the window key and front.
+        if matches!(
+            request.window_id.as_deref(),
+            None | Some("focused") | Some("main")
+        ) && auto::page_is_gpu(&app, None)
+        {
+            auto::gpu_page_keyboard(&app, &request.action).await?;
+            let window = resolve_host_window(&platform, request.window_id.as_deref(), false).await?;
+            return Ok(AppKeyboardResult {
+                window_id: window.id,
+                action: request.action.kind().to_owned(),
+                modifier_reliability: None,
+            });
+        }
+    }
+    if matches!(request.window_id.as_deref(), Some("main") | Some("focused")) {
+        let window = resolve_host_window(&platform, request.window_id.as_deref(), false).await?;
+        request.window_id = Some(window.id);
     }
     platform
         .perform_app_keyboard(request)
