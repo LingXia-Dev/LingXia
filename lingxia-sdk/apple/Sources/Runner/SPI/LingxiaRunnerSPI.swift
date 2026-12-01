@@ -448,15 +448,22 @@ import WebKit
             return GpuPageMount.view(appId: appId, sessionId: session, pageInstanceId: pageInstanceId)
         }
 
+        /// Pin `view` in `container`; the GPU page there stays on screen until `view` has a
+        /// frame to open on (see `GpuPageMount.attach(_:to:over:retired:)`).
         public static func attach(_ view: NSView, to container: NSView) {
             guard let view = view as? GpuPageView else { return }
             // Surfaces find the phone's screen from here, as from a WebView page's container.
             LxAppSurface.hostAnchorView = container
-            GpuPageMount.attach(view, to: container)
+            GpuPageMount.attach(view, to: container, over: true)
         }
 
         public static func detach(_ view: NSView?) {
             GpuPageMount.detach(view)
+        }
+
+        /// Every GPU page in `container`, including one still on screen under a new page.
+        public static func detachAll(in container: NSView) {
+            GpuPageMount.detachAll(in: container)
         }
 
         public static func shown(appId: String, path: String) {

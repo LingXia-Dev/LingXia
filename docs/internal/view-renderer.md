@@ -342,6 +342,13 @@ it: it waits for one that is not, up to `BUSY_HOLD` (500 ms) from the reveal,
 then shows the skeleton (`lastReveal.reason` `busy`). Without it a page whose
 data comes in a few hundred milliseconds flashes its skeleton; only a first
 visit holds, since a returning page's busy frame is what it last showed.
+Hosts run this through `ViewHost::reveal` and `revealed`: the incoming page
+renders unseen while the outgoing one keeps the screen and the input (Android
+off screen, Apple beneath it, never at alpha 0: a layer that is not composited
+does not get its drawables back), and `revealed` retires the outgoing page. A
+host that mounts the new page at once shows its bare canvas, then its skeleton.
+Windows keeps its own one-pixel clip until a first frame, so it does not wait
+out a busy one.
 
 Returning to a kept page shows its last frame at once, then the new one, never
 black or the bare canvas:

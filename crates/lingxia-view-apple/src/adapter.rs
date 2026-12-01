@@ -552,6 +552,9 @@ impl HostEvents for AppleAdapter {
     fn uncover(&self) {
         self.shell.uncover(self.token);
     }
+    fn revealed(&self, hold_surface: bool) {
+        self.shell.revealed(self.token, hold_surface);
+    }
     fn logic(
         &self,
         connection: ConnectionTicket,

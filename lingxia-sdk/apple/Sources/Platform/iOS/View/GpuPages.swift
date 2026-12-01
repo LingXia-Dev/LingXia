@@ -223,6 +223,30 @@ final class GpuPageView: UIView {
         endSchemeFade()
     }
 
+    /// Under the page it replaces until the core reveals it; then `then` retires that page.
+    private var onRevealed: (@MainActor () -> Void)?
+
+    /// Render, covered by the page it replaces (which keeps the touches), until there is a
+    /// frame to open on (on a first visit, one that is not a busy skeleton). Covered, not
+    /// transparent: a layer at alpha 0 is not composited, so its frames would never present.
+    func reveal(then: @escaping @MainActor () -> Void) {
+        onRevealed = then
+        // The core may answer at once, re-entering `revealed` from this call.
+        gpuPageReveal(token, true)
+    }
+
+    func revealed() {
+        guard let then = onRevealed else { return }
+        onRevealed = nil
+        // Off this call stack: the core is still inside its reveal.
+        DispatchQueue.main.async { then() }
+    }
+
+    /// A page taken away before its reveal has nothing to retire.
+    func cancelReveal() {
+        onRevealed = nil
+    }
+
     /// Off screen and not kept: drop the layer's drawables; the next attach sizes the layer
     /// again. Setting `contents` on a CAMetalLayer stops it showing presented drawables.
     func releaseSurface() {
@@ -1021,6 +1045,10 @@ public enum GpuPages {
 
     static func uncover(token: Int64) {
         MainActor.assumeIsolated { views[token]?.uncover() }
+    }
+
+    static func revealed(token: Int64, hold: Bool) {
+        MainActor.assumeIsolated { views[token]?.revealed() }
     }
 
     static func chromeSnapshot(token: Int64, generation: UInt64) {

@@ -257,7 +257,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
         if let old = activeWebView, old !== webView {
             WebViewManager.detachLxAppWebView(old)
         }
-        GpuPageMount.detach(activeGpuView)
+        GpuPageMount.detachAll(in: webViewContainer)
         if activeGpuView != nil {
             activeGpuView = nil
             applyPageCanvasBackground()
@@ -288,8 +288,8 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
             WebViewManager.detachLxAppWebView(old)
             activeWebView = nil
         }
-        GpuPageMount.detach(activeGpuView)
-        GpuPageMount.attach(view, to: webViewContainer)
+        // The GPU page on screen stays until this one has its content.
+        GpuPageMount.attach(view, to: webViewContainer, over: true)
         activeGpuView = view
         applyGpuChrome()
         GpuPageMount.shown(appId: appId, path: currentPath)

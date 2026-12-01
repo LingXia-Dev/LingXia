@@ -94,6 +94,12 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageCover")]
         fn gpu_page_cover(token: i64);
 
+        // Show the page in place of the one on screen once it presents a frame that is not
+        // busy (a first visit waits out a skeleton briefly): `GpuPages.revealed` says when.
+        // `surface_holds_frame`: the layer still shows a frame this page presented.
+        #[swift_bridge(swift_name = "gpuPageReveal")]
+        fn gpu_page_reveal(token: i64, surface_holds_frame: bool);
+
         // The newest frame for a host screenshot: width and height as
         // little-endian u32, then RGBA rows; empty when no frame is held.
         #[swift_bridge(swift_name = "gpuPageReadback")]
@@ -396,6 +402,8 @@ mod bridge {
         fn gpu_pages_haptic(token: i64);
         #[swift_bridge(swift_name = "GpuPages.uncover")]
         fn gpu_pages_uncover(token: i64);
+        #[swift_bridge(swift_name = "GpuPages.revealed")]
+        fn gpu_pages_revealed(token: i64, hold: bool);
         #[swift_bridge(swift_name = "GpuPages.topLayer")]
         fn gpu_pages_top_layer(token: i64, modal: bool);
         #[swift_bridge(swift_name = "GpuPages.videoFullscreen")]
@@ -624,6 +632,10 @@ fn gpu_page_trim(token: i64) {
 
 fn gpu_page_cover(token: i64) {
     with_page(token, |page| page.cover());
+}
+
+fn gpu_page_reveal(token: i64, surface_holds_frame: bool) {
+    with_page(token, |page| page.reveal(surface_holds_frame));
 }
 
 fn gpu_page_set_visible(token: i64, visible: bool) {
@@ -1258,6 +1270,9 @@ mod live {
         }
         fn top_layer(&self, token: i64, modal: bool) {
             super::bridge::gpu_pages_top_layer(token, modal);
+        }
+        fn revealed(&self, token: i64, hold_surface: bool) {
+            super::bridge::gpu_pages_revealed(token, hold_surface);
         }
         fn uncover(&self, token: i64) {
             super::bridge::gpu_pages_uncover(token);

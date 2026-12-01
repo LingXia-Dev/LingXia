@@ -387,8 +387,8 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         else { return false }
         if activeGpuView === page, page.superview === view { return true }
         RunnerSupport.WebView.removeCurrentFromSuperview()
-        LingxiaRunnerSPI.GpuPage.detach(activeGpuView)
         setTopLayer(false)
+        // The page on screen stays until this one has its content (attach retires it).
         LingxiaRunnerSPI.GpuPage.attach(page, to: view)
         LingxiaRunnerSPI.GpuPage.onTopLayer(page) { [weak self] modal in self?.setTopLayer(modal) }
         activeGpuView = page
@@ -460,7 +460,7 @@ public class SimulatorViewController: NSViewController, WKNavigationDelegate {
         webViewContainer.layer?.masksToBounds = true
         pageTransition.install(animation, on: webViewContainer)
         RunnerSupport.WebView.removeCurrentFromSuperview()
-        LingxiaRunnerSPI.GpuPage.detach(activeGpuView)
+        LingxiaRunnerSPI.GpuPage.detachAll(in: view)
         activeGpuView = nil
         setTopLayer(false)
         RunnerSupport.WebView.attachLxApp(webView, to: webViewContainer)

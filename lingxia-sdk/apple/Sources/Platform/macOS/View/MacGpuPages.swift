@@ -178,7 +178,8 @@ final class GpuPageView: NSView {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !isHiddenOrHasHiddenAncestor else { return nil }
+        // While it waits for its reveal the page on screen is the one beneath it.
+        guard !isHiddenOrHasHiddenAncestor, onRevealed == nil else { return nil }
         let local = superview.map { convert(point, from: $0) } ?? point
         guard bounds.contains(local) else { return nil }
         if let panel = recoveryPanel, !panel.isHidden,
@@ -289,6 +290,30 @@ final class GpuPageView: NSView {
         cover = nil
         coverArmed = false
         endSchemeFade()
+    }
+
+    /// Under the page it replaces until the core reveals it; then `then` retires that page.
+    private var onRevealed: (@MainActor () -> Void)?
+
+    /// Render, covered by the page it replaces, until there is a frame to open on (on a first
+    /// visit, one that is not a busy skeleton). Covered, not transparent: a layer at alpha 0
+    /// is not composited, so its frames would never present.
+    func reveal(then: @escaping @MainActor () -> Void) {
+        onRevealed = then
+        // The core may answer at once, re-entering `revealed` from this call.
+        gpuPageReveal(token, true)
+    }
+
+    func revealed() {
+        guard let then = onRevealed else { return }
+        onRevealed = nil
+        // Off this call stack: the core is still inside its reveal.
+        DispatchQueue.main.async { then() }
+    }
+
+    /// A page taken away before its reveal has nothing to retire.
+    func cancelReveal() {
+        onRevealed = nil
     }
 
     /// Keys reach the page without a click when nothing else in the key window holds them: a
@@ -860,6 +885,10 @@ public enum GpuPages {
 
     static func uncover(token: Int64) {
         MainActor.assumeIsolated { views[token]?.uncover() }
+    }
+
+    static func revealed(token: Int64, hold: Bool) {
+        MainActor.assumeIsolated { views[token]?.revealed() }
     }
 
     /// The desktop shell keeps its bars beside the page, never under its dialogs.

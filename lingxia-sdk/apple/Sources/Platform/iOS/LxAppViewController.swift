@@ -865,18 +865,39 @@ final class LxAppViewController: UIViewController, ObservableObject {
             parkInactiveWebView(existing)
         }
         if activeGpuView !== view {
-            activeGpuView?.removeFromSuperview()
-            // The whole screen: the bars over it are chrome insets the page pads by, and an open
-            // dialog's top layer can cover them.
-            view.translatesAutoresizingMaskIntoConstraints = false
-            rootContainer.addSubview(view)
-            NSLayoutConstraint.activate([
-                view.topAnchor.constraint(equalTo: rootContainer.topAnchor),
-                view.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
-                view.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
-                view.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
-            ])
+            // The GPU page on screen stays until this one has a frame to open on: a first visit
+            // opens on its content, not on its bare canvas and then a skeleton.
+            let outgoing = rootContainer.subviews.compactMap { $0 as? GpuPageView }.filter { $0 !== view }
+            if view.superview === rootContainer {
+                rootContainer.bringSubviewToFront(view)
+            } else {
+                // The whole screen: the bars over it are chrome insets the page pads by, and an
+                // open dialog's top layer can cover them. Beneath the page on screen, which
+                // covers it until the reveal retires it.
+                view.translatesAutoresizingMaskIntoConstraints = false
+                if let lowest = outgoing.first {
+                    rootContainer.insertSubview(view, belowSubview: lowest)
+                } else {
+                    rootContainer.addSubview(view)
+                }
+                NSLayoutConstraint.activate([
+                    view.topAnchor.constraint(equalTo: rootContainer.topAnchor),
+                    view.leadingAnchor.constraint(equalTo: self.view.leadingAnchor),
+                    view.trailingAnchor.constraint(equalTo: self.view.trailingAnchor),
+                    view.bottomAnchor.constraint(equalTo: self.view.bottomAnchor),
+                ])
+            }
             activeGpuView = view
+            if outgoing.isEmpty || view.superview?.subviews.last(where: { $0 is GpuPageView }) === view {
+                view.cancelReveal()
+                for page in outgoing { page.removeFromSuperview() }
+            } else {
+                view.reveal { [weak self, weak view] in
+                    // Taken away meanwhile: the next page retires these instead.
+                    guard let self, let view, view === self.activeGpuView else { return }
+                    for page in outgoing where page !== view { page.removeFromSuperview() }
+                }
+            }
         }
         LxAppCore.setCurrentPath(path, pageInstanceId: pageInstanceId)
         // As for a WebView page: the lock of the page left behind ends here, and back restores its own.
@@ -896,7 +917,10 @@ final class LxAppViewController: UIViewController, ObservableObject {
         path: String,
         pageInstanceId: String?
     ) {
-        activeGpuView?.removeFromSuperview()
+        for page in (rootContainer?.subviews ?? []).compactMap({ $0 as? GpuPageView }) {
+            page.cancelReveal()
+            page.removeFromSuperview()
+        }
         activeGpuView = nil
         // Check if WebView is already properly attached
         if webView.superview == rootContainer && !webView.isHidden {

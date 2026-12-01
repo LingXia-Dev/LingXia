@@ -90,6 +90,11 @@ pub trait Shell: Send + Sync + 'static {
     fn uncover(&self, token: i64) {
         let _ = token;
     }
+    /// After [`Page::reveal`], show the page in place of the one on screen; `hold_surface`:
+    /// it has no current frame yet.
+    fn revealed(&self, token: i64, hold_surface: bool) {
+        let _ = (token, hold_surface);
+    }
     /// A video went full screen (the page takes the whole window, the host's bars and the
     /// system's step aside) or left it.
     fn video_fullscreen(&self, token: i64, on: bool);
@@ -392,6 +397,11 @@ impl Page {
     /// The view shows its snapshot of the last frame over the layer: see [`ViewHost::cover`].
     pub fn cover(&self) {
         self.host.cover();
+    }
+
+    /// Show this page in place of the one on screen once it is ready: see [`ViewHost::reveal`].
+    pub fn reveal(&self, surface_holds_frame: bool) {
+        self.host.reveal(surface_holds_frame);
     }
 
     #[cfg(feature = "gpu")]
