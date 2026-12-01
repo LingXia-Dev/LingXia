@@ -182,7 +182,7 @@ pub struct TestOptions {
     /// The app's display language for the run: a tag such as zh-CN, or
     /// `auto`. The user's own preference is never changed, even by a run cut
     /// off mid-way; a spec can still switch for itself
-    #[arg(long, value_name = "TAG", default_value = DEFAULT_LOCALE, help_heading = "Execution")]
+    #[arg(long = "language", value_name = "TAG", default_value = DEFAULT_LOCALE, help_heading = "Execution")]
     locale: String,
 
     /// Cancel an automation run left by a dead client, then start this one.

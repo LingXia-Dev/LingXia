@@ -53,14 +53,19 @@ struct Cli {
     #[arg(long, global = true, value_name = "NAME")]
     instance: Option<String>,
 
+    #[command(flatten)]
+    output: lingxia_control_commands::output::OutputFlags,
+
     #[command(subcommand)]
     command: Commands,
 }
 
 #[derive(Subcommand)]
 enum Commands {
-    /// List sessions
-    Session(SessionOptions),
+    /// List running dev sessions
+    Sessions(SessionOptions),
+    /// Unified readiness check across session, host, app, and desktop
+    Doctor(DoctorOptions),
     /// Read and follow the running app's logs
     Logs(logs::LogsOptions),
     /// Run the project's tests/*.test.ts in the running app
@@ -73,17 +78,15 @@ enum Commands {
     /// See the running app's Logic network calls (fetch, SSE) and who
     /// answered them; not system packet capture (development hosts only)
     Network(network::NetworkOptions),
-    /// Inspect and drive the running app's lxapps and pages
-    Lxapp(lxapp::LxAppOptions),
-    /// Drive the running app's host windows: screenshots, mouse and keyboard
-    /// input, app links
+    /// Manage running lxapps: lifecycle, Logic eval, and navigation
+    App(lxapp::AppOptions),
+    /// Inspect and drive the current lxapp's pages (GPU View and WebView)
+    Page(lxapp::PageOptions),
+    /// Drive the running app's host windows, chrome, feedback overlay, and real OS gestures
     Host(lingxia_control_commands::app::AppOptions),
     /// Drive the running app's browser tabs
     Browser(lingxia_control_commands::browser::BrowserOptions),
-    /// Set the Runner's simulated device, orientation and appearance (Runner
-    /// sessions only)
-    Runner(runner::RunnerOptions),
-    /// Alias for `runner` — simulate device presets, fold postures and raw geometry
+    /// Set the simulated device, fold posture, orientation, appearance, and language
     Device(runner::RunnerOptions),
     /// Automate the local desktop OS (needs no session)
     Desktop(lingxia_control_commands::desktop::DesktopOptions),
@@ -92,6 +95,13 @@ enum Commands {
 #[derive(Args, Clone)]
 struct SessionOptions {
     /// Print pretty JSON output
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args, Clone)]
+struct DoctorOptions {
+    /// Print JSON output
     #[arg(long)]
     json: bool,
 }
@@ -133,7 +143,8 @@ fn main_here() {
         let exit_code = if err.downcast_ref::<clap::Error>().is_some() {
             2
         } else {
-            1
+            let mapped = lingxia_control_commands::guard::exit_code(&err);
+            if mapped == 10 { 1 } else { mapped }
         };
         if json_errors {
             let code = if exit_code == 2 {
@@ -198,19 +209,15 @@ fn run() -> Result<()> {
             };
             lingxia_control_commands::browser::execute(&context, options)
         }
-        Commands::Lxapp(mut options) => {
-            let selector = match options.take_session() {
-                Some(query) => SessionSelector { query: Some(query) },
-                None => selector,
-            };
-            if lxapp::handle_pre_session(&std::env::current_dir()?, &options)? {
-                return Ok(());
-            }
+        Commands::App(options) => {
             let info = resolve(&selector)?;
-            let project_root = std::path::PathBuf::from(&info.project_root);
-            lxapp::execute(&project_root, &info, options)
+            lxapp::execute_app(&info, options)
         }
-        Commands::Runner(options) | Commands::Device(options) => {
+        Commands::Page(options) => {
+            let info = resolve(&selector)?;
+            lxapp::execute_page(&info.ws_url, options)
+        }
+        Commands::Device(options) => {
             let info = resolve(&selector)?;
             runner::execute(&info, options)
         }
@@ -218,7 +225,34 @@ fn run() -> Result<()> {
             let info = resolve(&selector)?;
             logs::execute(&info, options)
         }
-        Commands::Session(options) => sessions::execute(options.json),
+        Commands::Sessions(options) => sessions::execute(options.json || cli.output.is_json()),
+        Commands::Doctor(options) => {
+            let info = resolve(&selector)?;
+            let transport = client::DevSession::new(&info.ws_url);
+            let app_doctor = transport
+                .request(lingxia_control_protocol::methods::app::DOCTOR, None)
+                .ok()
+                .flatten()
+                .unwrap_or(serde_json::Value::Null);
+            let lxapp_doctor = transport
+                .request(lingxia_control_protocol::methods::lxapp::DOCTOR, None)
+                .ok()
+                .flatten()
+                .unwrap_or(serde_json::Value::Null);
+            let combined = serde_json::json!({
+                "session": {
+                    "id": info.session_id,
+                    "target": info.target,
+                    "projectRoot": info.project_root,
+                },
+                "host": app_doctor,
+                "app": lxapp_doctor,
+            });
+            lingxia_control_commands::output::print_json(
+                &combined,
+                cli.output.pretty || (!options.json && !cli.output.json),
+            )
+        }
         // Local OS automation, no dev session. A development tool runs these
         // in its own process: a developer grants lxdev Accessibility once, and
         // there is no product to route to.

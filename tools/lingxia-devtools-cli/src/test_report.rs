@@ -35,7 +35,7 @@ pub fn execute(options: &ReportOptions) -> Result<()> {
         }
         ReportFormat::Text => {
             let report = read(&report_path)?;
-            eprint!("{}", render(&report, run_dir, options.failures));
+            print!("{}", render(&report, run_dir, options.failures));
             Ok(())
         }
     }

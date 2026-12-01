@@ -8,28 +8,13 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 #[derive(Args, Clone)]
-#[command(disable_help_flag = true)]
-pub struct LxAppOptions {
-    #[arg(num_args = 0.., trailing_var_arg = true, allow_hyphen_values = true)]
-    pub args: Vec<String>,
-}
-
-#[derive(Parser, Clone)]
-#[command(name = "lxdev lxapp")]
-#[command(about = "Inspect and drive the running app's lxapps and pages", long_about = None)]
-struct LxAppCli {
-    /// Select the session: a name, target, `target@<project-dir>`, an
-    /// ordinal from `lxdev session`, or an id prefix. Falls back to
-    /// LXDEV_SESSION
-    #[arg(long, global = true, value_name = "SESSION")]
-    session: Option<String>,
-
+pub struct AppOptions {
     #[command(subcommand)]
-    command: LxAppCommand,
+    pub command: AppCommand,
 }
 
 #[derive(Subcommand, Clone)]
-pub enum LxAppCommand {
+pub enum AppCommand {
     /// List open lxapps
     List {
         /// Include closed/inactive runtime instances
@@ -45,7 +30,7 @@ pub enum LxAppCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Report the selected session's automation capabilities
+    /// Report the selected session's lxapp automation capabilities
     Doctor {
         /// Print JSON output
         #[arg(long)]
@@ -59,16 +44,6 @@ pub enum LxAppCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Print configured lxapp pages
-    Pages {
-        #[arg(long, default_value = "current")]
-        app: String,
-        /// Print pretty JSON
-        #[arg(long)]
-        pretty: bool,
-    },
-    /// Inspect and automate lxapp pages
-    Page(PageOptions),
     /// Navigate the lxapp runtime by page name
     Nav(NavOptions),
     /// Evaluate JavaScript in the lxapp logic runtime
@@ -115,44 +90,13 @@ pub enum LxAppCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Uninstall an lxapp and its data
+    /// Uninstall an lxapp and delete its data (requires `--allow-destructive`)
     Uninstall {
         #[arg(long, default_value = "current")]
         app: String,
-        /// Print JSON output
+        /// Confirm deleting the app and all of its stored data
         #[arg(long)]
-        json: bool,
-    },
-    /// Collapse or restore a shell aside slot
-    Aside(AsideOptions),
-}
-
-#[derive(Args, Clone)]
-pub struct AsideOptions {
-    #[command(subcommand)]
-    command: AsideCommand,
-}
-
-#[derive(Subcommand, Clone)]
-pub enum AsideCommand {
-    /// Collapse the aside slot to its tongue
-    Collapse {
-        /// Slot name (default: panel)
-        #[arg(long, default_value = "panel")]
-        slot: String,
-        #[arg(long, default_value = "current")]
-        app: String,
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
-    },
-    /// Restore a collapsed aside slot
-    Restore {
-        /// Slot name (default: panel)
-        #[arg(long, default_value = "panel")]
-        slot: String,
-        #[arg(long, default_value = "current")]
-        app: String,
+        allow_destructive: bool,
         /// Print JSON output
         #[arg(long)]
         json: bool,
@@ -294,12 +238,12 @@ pub enum PageCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Wait for page readiness or a DOM element state
+    /// Wait for page readiness or an element state (GPU View or WebView)
     Wait {
-        /// CSS selector; omit to wait for the lxapp page runtime to be ready
+        /// Selector; omit to wait for the lxapp page runtime to be ready
         #[arg(value_name = "SELECTOR")]
         selector: Option<String>,
-        /// DOM state; defaults to ready without a selector and attached with one
+        /// Element state; defaults to ready without a selector and attached with one
         #[arg(long, value_enum)]
         state: Option<PageWaitState>,
         /// Wait for the nth matching element
@@ -318,7 +262,7 @@ pub enum PageCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Evaluate JavaScript in the page WebView
+    /// Evaluate JavaScript in the page (WebView only; use `lxdev app eval` for Logic)
     Eval {
         /// JavaScript expression to evaluate in the page WebView
         script: String,
@@ -335,16 +279,16 @@ pub enum PageCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Query element information in the page WebView
+    /// Query element information in the page (GPU View or WebView)
     Query {
-        /// CSS selector of the element
+        /// Selector of the element
         #[arg(value_name = "SELECTOR")]
         selector: String,
         /// Return every matching element
-        #[arg(long)]
+        #[arg(long, conflicts_with = "index")]
         all: bool,
         /// Return the nth matching element
-        #[arg(long)]
+        #[arg(long, conflicts_with = "all")]
         index: Option<usize>,
         /// Return full text/value instead of truncating
         #[arg(long)]
@@ -422,9 +366,9 @@ pub enum PageCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Click an element in the page WebView
+    /// Click an element in the page (GPU View or WebView)
     Click {
-        /// CSS selector of the element
+        /// Selector of the element
         #[arg(value_name = "SELECTOR")]
         selector: String,
         /// Click the nth matching element
@@ -443,9 +387,9 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Type text into an element in the page WebView
+    /// Type text into an element in the page (GPU View or WebView)
     Type {
-        /// CSS selector of the element
+        /// Selector of the element
         #[arg(value_name = "SELECTOR")]
         selector: String,
         /// Text to type
@@ -467,9 +411,9 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Replace an element's current value in the page WebView
+    /// Replace an element's current value in the page (GPU View or WebView)
     Fill {
-        /// CSS selector of the element
+        /// Selector of the element
         #[arg(value_name = "SELECTOR")]
         selector: String,
         /// The new value
@@ -488,12 +432,12 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Press a key in the page WebView
+    /// Press a key in the page (GPU View or WebView)
     Press {
         /// Key to press, e.g. Enter or a
         #[arg(value_name = "KEY")]
         key: String,
-        /// Focus this CSS selector before pressing the key
+        /// Focus this selector before pressing the key
         #[arg(value_name = "SELECTOR")]
         selector: Option<String>,
         /// Focus the nth matching element
@@ -512,7 +456,7 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Scroll the page DOM by a delta (finds the nearest scrollable container)
+    /// Scroll the page by a delta (finds the nearest scrollable container)
     Scroll {
         /// Horizontal delta in CSS pixels (positive = right)
         #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
@@ -530,11 +474,14 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Scroll the first matching DOM element into view
+    /// Scroll the matching element into view (GPU View or WebView)
     ScrollTo {
-        /// CSS selector to scroll into view
+        /// Selector to scroll into view
         #[arg(value_name = "SELECTOR")]
         selector: String,
+        /// Scroll the nth matching element into view
+        #[arg(long)]
+        index: Option<usize>,
         /// Page name or runtime instance id; defaults to current page
         #[arg(long)]
         page: Option<String>,
@@ -545,26 +492,26 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Navigate back in the lxapp page stack
-    Back {
+    /// Read the current page's pull-to-refresh indicator state
+    Indicator {
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
         /// LxApp context; defaults to current
         #[arg(long, default_value = "current")]
         app: String,
-        /// Number of pages to go back
-        #[arg(long, default_value_t = 1)]
-        delta: u32,
-        /// Print JSON output
+        /// Print pretty JSON
         #[arg(long)]
-        json: bool,
+        pretty: bool,
     },
-    /// Capture a PNG screenshot of an lxapp page's WebView
+    /// Capture a PNG screenshot of a page (GPU View or WebView)
     Screenshot {
         /// LxApp context; defaults to current
         #[arg(long, default_value = "current")]
         app: String,
         /// Page name or runtime instance id; defaults to current
-        #[arg(long, default_value = "current")]
-        page: String,
+        #[arg(long)]
+        page: Option<String>,
         /// The window feedback layer over the app's window (toast, dialogs) instead of a page
         #[arg(long, conflicts_with = "page")]
         feedback: bool,
@@ -577,30 +524,23 @@ pub enum PageCommand {
     },
 }
 
-pub fn execute(project_root: &Path, info: &SessionInfo, options: LxAppOptions) -> Result<()> {
+pub fn execute_app(info: &SessionInfo, options: AppOptions) -> Result<()> {
     let ws_url = info.ws_url.as_str();
 
-    if options.args.is_empty() || is_top_level_help(&options.args) {
-        print_dynamic_help(commands_for_project(project_root));
-        return Ok(());
-    }
-
-    let parsed = parse_lxapp_cli(options.args)?;
-
-    match parsed.command {
-        LxAppCommand::List { all, pretty } => {
+    match options.command {
+        AppCommand::List { all, pretty } => {
             let data =
                 client::execute_command(ws_url, methods::lxapp::LIST, Some(json!({ "all": all })))?
                     .unwrap_or_else(|| json!([]));
             print_json(&data, pretty)?;
         }
-        LxAppCommand::Current { pretty } => {
+        AppCommand::Current { pretty } => {
             let data = client::execute_command(ws_url, methods::lxapp::CURRENT, None)?
                 .unwrap_or(Value::Null);
             print_json(&data, pretty)?;
         }
-        LxAppCommand::Doctor { json } => execute_doctor(info, json)?,
-        LxAppCommand::Info { app, pretty } => {
+        AppCommand::Doctor { json } => execute_doctor(info, json)?,
+        AppCommand::Info { app, pretty } => {
             let data = client::execute_command(
                 ws_url,
                 methods::lxapp::INFO,
@@ -609,18 +549,8 @@ pub fn execute(project_root: &Path, info: &SessionInfo, options: LxAppOptions) -
             .unwrap_or(Value::Null);
             print_json(&data, pretty)?;
         }
-        LxAppCommand::Pages { app, pretty } => {
-            let data = client::execute_command(
-                ws_url,
-                methods::lxapp::PAGES,
-                Some(json!({ "appid": app })),
-            )?
-            .unwrap_or(Value::Null);
-            print_json(&data, pretty)?;
-        }
-        LxAppCommand::Page(options) => execute_page(ws_url, options)?,
-        LxAppCommand::Nav(options) => execute_nav(ws_url, options)?,
-        LxAppCommand::Eval {
+        AppCommand::Nav(options) => execute_nav(ws_url, options)?,
+        AppCommand::Eval {
             script,
             app,
             timeout_ms,
@@ -655,7 +585,7 @@ pub fn execute(project_root: &Path, info: &SessionInfo, options: LxAppOptions) -
             .unwrap_or(Value::Null);
             print_eval_result(&data, pretty)?;
         }
-        LxAppCommand::Open {
+        AppCommand::Open {
             appid,
             path,
             channel,
@@ -680,83 +610,19 @@ pub fn execute(project_root: &Path, info: &SessionInfo, options: LxAppOptions) -
                 println!("{appid}");
             }
         }
-        LxAppCommand::Close { app, json } => action(ws_url, methods::lxapp::CLOSE, app, json)?,
-        LxAppCommand::Restart { app, json } => action(ws_url, methods::lxapp::RESTART, app, json)?,
-        LxAppCommand::Uninstall { app, json } => {
-            action(ws_url, methods::lxapp::UNINSTALL, app, json)?
-        }
-        LxAppCommand::Aside(options) => {
-            let (slot, app, collapsed, json_out) = match options.command {
-                AsideCommand::Collapse { slot, app, json } => (slot, app, true, json),
-                AsideCommand::Restore { slot, app, json } => (slot, app, false, json),
-            };
-            let data = client::execute_command(
-                ws_url,
-                methods::lxapp::ASIDE,
-                Some(json!({
-                    "appid": app,
-                    "slot": slot,
-                    "collapsed": collapsed,
-                })),
-            )?;
-            if json_out {
-                print_json(data.as_ref().unwrap_or(&json!({})), false)?;
-            } else {
-                println!("{}", if collapsed { "collapsed" } else { "restored" });
-            }
+        AppCommand::Close { app, json } => action(ws_url, methods::lxapp::CLOSE, app, json)?,
+        AppCommand::Restart { app, json } => action(ws_url, methods::lxapp::RESTART, app, json)?,
+        AppCommand::Uninstall {
+            app,
+            allow_destructive,
+            json,
+        } => {
+            lingxia_control_commands::guard::confirm_destructive(allow_destructive)?;
+            action(ws_url, methods::lxapp::UNINSTALL, app, json)?;
         }
     }
 
     Ok(())
-}
-
-impl LxAppOptions {
-    /// Take a `--session` given after `lxapp` (its arguments are parsed
-    /// here, not by the top-level command line).
-    pub fn take_session(&mut self) -> Option<String> {
-        let mut session = None;
-        let mut rest = Vec::with_capacity(self.args.len());
-        let mut tokens = std::mem::take(&mut self.args).into_iter();
-        while let Some(token) = tokens.next() {
-            if token == "--" {
-                rest.push(token);
-                rest.extend(tokens.by_ref());
-                break;
-            }
-            if token == "--session" {
-                session = tokens.next();
-            } else if let Some(value) = token.strip_prefix("--session=") {
-                session = Some(value.to_string());
-            } else {
-                rest.push(token);
-            }
-        }
-        self.args = rest;
-        session
-    }
-}
-
-pub fn handle_pre_session(project_root: &Path, options: &LxAppOptions) -> Result<bool> {
-    if options.args.is_empty() || is_top_level_help(&options.args) {
-        print_dynamic_help(commands_for_project(project_root));
-        return Ok(true);
-    }
-
-    match parse_lxapp_cli(options.args.clone()) {
-        Ok(_) => Ok(false),
-        Err(err) => {
-            if let Some(clap_err) = err.downcast_ref::<clap::Error>()
-                && matches!(
-                    clap_err.kind(),
-                    clap::error::ErrorKind::DisplayHelp | clap::error::ErrorKind::DisplayVersion
-                )
-            {
-                clap_err.print()?;
-                return Ok(true);
-            }
-            Err(err)
-        }
-    }
 }
 
 fn execute_doctor(info: &SessionInfo, json: bool) -> Result<()> {
@@ -856,7 +722,7 @@ fn execute_page_nav(ws_url: &str, handler: &str, options: PageNavOptions) -> Res
     print_optional_json(data, options.json)
 }
 
-fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
+pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
     match options.command {
         PageCommand::Current { app, pretty } => {
             let data = client::execute_command(
@@ -1117,6 +983,7 @@ fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
         }
         PageCommand::ScrollTo {
             selector,
+            index,
             page,
             app,
             json,
@@ -1128,17 +995,22 @@ fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
                     "appid": app,
                     "page": page,
                     "selector": selector,
+                    "index": index,
                 })),
             )?;
             print_optional_json(data, json)?;
         }
-        PageCommand::Back { app, delta, json } => {
-            let data = client::execute_command(
-                ws_url,
-                methods::lxapp_page::BACK,
-                Some(json!({ "appid": app, "delta": delta })),
-            )?;
-            print_optional_json(data, json)?;
+        PageCommand::Indicator { page, app, pretty } => {
+            let mut payload = json!({ "op": "indicator" });
+            if app != "current" {
+                payload["appid"] = json!(app);
+            }
+            if let Some(page) = page {
+                payload["page"] = json!(page);
+            }
+            let data = client::execute_command(ws_url, methods::app::GESTURE, Some(payload))?
+                .unwrap_or(Value::Null);
+            print_json(&data, pretty)?;
         }
         PageCommand::Screenshot {
             app,
@@ -1147,7 +1019,12 @@ fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
             output,
             json,
         } => {
-            execute_page_screenshot(ws_url, app, (!feedback).then_some(page), output, json)?;
+            let target_page = if feedback {
+                None
+            } else {
+                Some(page.unwrap_or_else(|| "current".to_string()))
+            };
+            execute_page_screenshot(ws_url, app, target_page, output, json)?;
         }
     }
 
@@ -1207,11 +1084,11 @@ fn parse_query_pairs(pairs: &[String]) -> Result<Option<Value>> {
     let mut query = serde_json::Map::new();
     for pair in pairs {
         let Some((key, value)) = pair.split_once('=') else {
-            return Err(anyhow::anyhow!("--query must be KEY=VALUE"));
+            return Err(anyhow::anyhow!("--param must be KEY=VALUE"));
         };
         let key = key.trim();
         if key.is_empty() {
-            return Err(anyhow::anyhow!("--query key must not be empty"));
+            return Err(anyhow::anyhow!("--param key must not be empty"));
         }
         query.insert(key.to_string(), Value::String(value.to_string()));
     }
