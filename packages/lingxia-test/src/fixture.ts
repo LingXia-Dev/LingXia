@@ -1221,23 +1221,30 @@ export class LiveFixture implements Fixture {
           state: () => this.act("feedback.state", "", () => driver().feedback.state()),
         };
       })(),
-      system: {
-        answer: (kind, answer) => this.act("system.answer", kind, async () => {
-          const sys = driver().system;
-          if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
-          await sys.answer(kind, answer);
-        }),
-        requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
-          const sys = driver().system;
-          if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
-          return sys.requests(kind, options);
-        }),
-        clear: () => this.act("system.clear", "", async () => {
-          const sys = driver().system;
-          if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
-          await sys.clear();
-        }),
-      },
+      system: (() => {
+        let registeredCleanup = false;
+        return {
+          answer: (kind, answer) => this.act("system.answer", kind, async () => {
+            const sys = driver().system;
+            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!registeredCleanup) {
+              registeredCleanup = true;
+              this.defer(async () => { await driver().system?.clear(); });
+            }
+            await sys.answer(kind, answer);
+          }),
+          requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
+            const sys = driver().system;
+            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            return sys.requests(kind, options);
+          }),
+          clear: () => this.act("system.clear", "", async () => {
+            const sys = driver().system;
+            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            await sys.clear();
+          }),
+        };
+      })(),
       window: {
         get pointer() { return input.pointer; },
         // A bare key name is `{ key }`, also on a host whose binding predates it.
@@ -1302,11 +1309,11 @@ export class LiveFixture implements Fixture {
       pages: () => this.act("app.pages", "", () => this.readRetrying(() => driver().pages())),
       surfaceLayout: () => this.act("app.surfaceLayout", "", () => this.readRetrying(() => driver().surfaceLayout())),
       aside: {
-        collapse: (options?: { slot?: string }) => {
+        collapse: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
           return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, true));
         },
-        restore: (options?: { slot?: string }) => {
+        restore: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
           return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, false));
         },
@@ -1692,6 +1699,33 @@ export class LiveFixture implements Fixture {
         }
         return input.scroll({ ...options, ...target });
       },
+      metrics: (options?: { windowMs?: number }) => this.act("view.metrics", summarise(options), async () => {
+        if (options?.windowMs !== undefined && !(Number.isFinite(options.windowMs) && options.windowMs > 0)) {
+          throw new TypeError("view.metrics({ windowMs }) takes a positive number of ms");
+        }
+        const query = { ...target, ...(options?.windowMs !== undefined ? { windowMs: options.windowMs } : {}) };
+        const frame = await this.readRetrying(() => Object.keys(query).length ? input.uiFrame(query) : input.uiFrame());
+        return {
+          ...frame.pacing,
+          profile: frame.profile ?? null,
+          firstPresentAt: frame.firstPresentAt,
+          lastPresentAt: frame.lastPresentAt,
+          framesTotal: frame.frames,
+          nodes: frame.nodes,
+          reveal: {
+            count: frame.pacing.reveals, ...frame.reveal, windowCovered: frame.reveal.windowCovered ?? false,
+            covers: frame.reveal.covers ?? 0, snapshotShown: frame.reveal.snapshotShown ?? false, lastCoverMs: frame.reveal.lastCoverMs ?? null,
+          },
+          images: frame.images,
+          queue: frame.queue,
+          eval: frame.eval,
+          layout: frame.layout,
+          scene: frame.scene,
+        };
+      }),
+      hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
+        await input.hud({ ...target, on });
+      }),
       tap: (at, options) => gestures.tap(at, options),
       swipe: (options) => gestures.swipe(options),
       drag: (locator, options) => gestures.drag(locator, options),

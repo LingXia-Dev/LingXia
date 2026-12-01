@@ -603,8 +603,12 @@ export interface TestView {
    * can capture a transition mid-move; pass `null` to restore real time. Cleared on spec end.
    */
   advanceMotion(ms: number | null): Promise<void>;
-  /** Scroll the page DOM by a pixel delta (nearest scrollable container). */
+  /** Scroll the page by a pixel delta (nearest scrollable container). */
   scroll(options?: Omit<PageScrollOptions, "page">): Promise<void>;
+  /** A GPU page's frame pacing over the last `windowMs` (default 5000) plus presentation counters. */
+  metrics(options?: { windowMs?: number }): Promise<TestMetrics>;
+  /** Draw the renderer's frame-statistics HUD over this GPU page, or stop. */
+  hud(on: boolean): Promise<void>;
   /** A real OS tap at a page CSS point or locator's settled center. */
   tap(at: GestureTarget, options?: TapOptions): Promise<GestureTrace>;
   /** A real swipe at page CSS pixels; see [Gestures]. */
@@ -1107,6 +1111,32 @@ export interface TestDialogs {
     body: () => T | Promise<T>): Promise<T>;
 }
 
+/** Shell aside slot name (`"panel"` or `"native"`). */
+export type AsideSlot = "panel" | "native";
+
+/** `t.app.feedback`: the real window feedback overlay (GPU View + model state). */
+export interface TestFeedback {
+  readonly view: Pick<TestView, "testId" | "getByRole" | "css" | "screenshot" | "settled">;
+  /** Read `{ toast, dialog, blocksInput, focused }` from the window feedback model. */
+  state(): Promise<import("@lingxia/types/automation").FeedbackState>;
+}
+
+/** `t.app.system`: dev-only system dialog answer booking and normalized native request assertions. */
+export interface TestSystem {
+  /** Queue an answer for the next OS dialog of `kind`; automatically cleared when the spec ends. */
+  answer(
+    kind: import("@lingxia/types/automation").SystemDialogKind,
+    answer: import("@lingxia/types/automation").SystemDialogAnswer,
+  ): Promise<void>;
+  /** Read normalized native requests recorded right before OS dialog presentation. */
+  requests(
+    kind?: import("@lingxia/types/automation").SystemDialogKind,
+    options?: { clear?: boolean },
+  ): Promise<import("@lingxia/types/automation").RecordedSystemRequest[]>;
+  /** Clear all booked answers and recorded requests immediately. */
+  clear(): Promise<void>;
+}
+
 /**
  * `t.app`: the app under test. A saved `t.app` (or any part of it) keeps
  * reaching the app after a profile checkpoint or restore reopens it.
@@ -1120,24 +1150,10 @@ export interface TestApp {
   page<C extends PageDefinition & JsonPageData<C> = PageDefinition>(selector?: PageSelector, options?: PageBindOptions): Promise<TestPage<C>>;
   /** The View of whichever page is current at each call. */
   readonly view: TestView;
-  /** The window feedback layer over the app's window (toast, dialogs); its actions wait while none is open. */
-  readonly feedback: {
-    readonly view: Pick<TestView, "testId" | "getByRole" | "css" | "screenshot" | "settled">;
-    /** Read `{ toast, dialog, blocksInput, focused }` from the window feedback model. */
-    state(): Promise<import("@lingxia/types/automation").FeedbackState>;
-  };
+  /** The real window feedback overlay (toast + dialogs) rendered over the app's window; for Logic-side dialog interception see `dialogs`. */
+  readonly feedback: TestFeedback;
   /** Dev-only system dialog answer booking and normalized native request assertions. */
-  readonly system: {
-    answer(
-      kind: import("@lingxia/types/automation").SystemDialogKind,
-      answer: import("@lingxia/types/automation").SystemDialogAnswer,
-    ): Promise<void>;
-    requests(
-      kind?: import("@lingxia/types/automation").SystemDialogKind,
-      options?: { clear?: boolean },
-    ): Promise<import("@lingxia/types/automation").RecordedSystemRequest[]>;
-    clear(): Promise<void>;
-  };
+  readonly system: TestSystem;
   /** Native app-window input, independent of pages and DOM focus. */
   readonly window: TestWindow;
   /** Real gestures on the host window: edge back, tab bar. */
@@ -1156,14 +1172,14 @@ export interface TestApp {
   readonly plugin: TestPlugin;
   /** Test-scoped test clock for the app's Logic. */
   readonly clock: TestClock;
-  /** Toasts, modals and action sheets the app's Logic opens during the test. */
+  /** Logic-side recording & answering of toasts, modals and action sheets; for the real overlay View and `blocksInput`/`focused` state see `feedback`. */
   readonly dialogs: TestDialogs;
   /** Checkpoint and roll back the app's isolated data. */
   readonly profile: ProfileFixture;
   /** Collapse or restore a shell aside slot (`"panel"` by default). */
   readonly aside: {
-    collapse(options?: { slot?: string }): Promise<boolean>;
-    restore(options?: { slot?: string }): Promise<boolean>;
+    collapse(options?: { slot?: AsideSlot }): Promise<boolean>;
+    restore(options?: { slot?: AsideSlot }): Promise<boolean>;
   };
   info: LxAppDriver["info"];
   pages: LxAppDriver["pages"];
