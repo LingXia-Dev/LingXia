@@ -26,7 +26,7 @@ computer-use = ["dep:lingxia-device-io", "lingxia-device-io/full"]
 # permission-gated. Desktop I/O is deliberately not implied; a host that
 # declares computerUse enables `lingxia/desktop-automation` separately.
 # `lingxia/automation` installs the runtime tests and mocks drive in every dev build.
-test-runtime = ["dep:lingxia-automation", "dep:lingxia-network-dev", "lingxia/automation"]
+test-runtime = ["dep:lingxia-automation", "dep:lingxia-network-dev", "lingxia/automation", "lingxia-platform/system-answer"]
 
 [dependencies]
 lingxia-control-protocol = { workspace = true }

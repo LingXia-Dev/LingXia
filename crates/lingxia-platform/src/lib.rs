@@ -37,6 +37,8 @@ pub struct ScreenInfo {
 mod banner_background;
 pub mod control_session;
 pub(crate) mod rt;
+#[cfg(feature = "system-answer")]
+pub mod system_answer;
 pub mod traits;
 
 /// Independent realtime capture contract. Not an `AppRuntime` supertrait.

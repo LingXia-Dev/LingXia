@@ -721,6 +721,20 @@ impl AppRuntime for Platform {
         req: crate::traits::app_runtime::OpenUrlRequest,
     ) -> crate::traits::PlatformFuture {
         Box::pin(async move {
+            #[cfg(feature = "system-answer")]
+            if let Some(answer) = crate::system_answer::take("openExternal") {
+                crate::system_answer::record(
+                    "openExternal",
+                    serde_json::json!({ "url": req.url }),
+                );
+                if answer.denied {
+                    return Err(Error::new(
+                        lingxia_error::code::PERMISSION_DENIED,
+                        "openExternal permission denied",
+                    ));
+                }
+                return Ok(());
+            }
             crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id))
                 .await
                 .map(drop)
@@ -759,6 +773,28 @@ impl crate::traits::share::ShareService for Platform {
     ) -> Result<crate::traits::share::ShareResult, Error> {
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to serialize share files: {e}")))?;
+
+        #[cfg(feature = "system-answer")]
+        if let Some(answer) = crate::system_answer::take("share") {
+            crate::system_answer::record(
+                "share",
+                serde_json::json!({
+                    "title": request.title,
+                    "text": request.text,
+                    "url": request.url,
+                    "files": request.files,
+                }),
+            );
+            if answer.denied {
+                return Err(Error::new(
+                    lingxia_error::code::PERMISSION_DENIED,
+                    "share permission denied",
+                ));
+            }
+            return Ok(crate::traits::share::ShareResult {
+                completed: Some(!answer.cancel),
+            });
+        }
 
         let payload =
             crate::rt::native_call(|callback_id| share_impl(&request, &files_json, callback_id))

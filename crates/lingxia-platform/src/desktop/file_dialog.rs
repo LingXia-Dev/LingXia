@@ -20,6 +20,24 @@ pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogRes
         &request.filters,
     );
 
+    #[cfg(feature = "system-answer")]
+    if let Some(answer) = crate::system_answer::take("pick.file") {
+        crate::system_answer::record(
+            "pick.file",
+            serde_json::json!({
+                "title": request.title,
+                "multiple": request.multiple,
+                "defaultPath": request.default_path,
+                "filters": request.filters.iter().map(|f| serde_json::json!({
+                    "name": f.name,
+                    "extensions": f.extensions,
+                })).collect::<Vec<_>>(),
+            }),
+        );
+        drop(dialog);
+        return booked_file_result(answer);
+    }
+
     if request.multiple {
         match dialog.pick_files().await {
             Some(handles) => Ok(completed(handles)),
@@ -31,6 +49,42 @@ pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogRes
             None => Ok(FileDialogResult::canceled()),
         }
     }
+}
+
+#[cfg(feature = "system-answer")]
+fn booked_file_result(
+    answer: crate::system_answer::SystemDialogAnswer,
+) -> Result<FileDialogResult, Error> {
+    if answer.denied {
+        return Err(Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "system file picker permission denied",
+        ));
+    }
+    if answer.over_limit {
+        return Err(Error::invalid_arg("selected files exceed limit"));
+    }
+    if answer.cancel {
+        return Ok(FileDialogResult::canceled());
+    }
+    Ok(FileDialogResult {
+        canceled: false,
+        entries: answer
+            .files
+            .into_iter()
+            .map(|path| {
+                let name = std::path::Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_owned);
+                PickedPath {
+                    path,
+                    name,
+                    size: None,
+                }
+            })
+            .collect(),
+    })
 }
 
 pub async fn pick_directory_desktop(

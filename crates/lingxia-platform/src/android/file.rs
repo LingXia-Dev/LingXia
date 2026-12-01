@@ -14,10 +14,68 @@ impl FileService for Platform {
     }
 
     async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(answer) = crate::system_answer::take("openFile") {
+            crate::system_answer::record(
+                "openFile",
+                serde_json::json!({
+                    "path": request.path,
+                    "mimeType": request.mime_type,
+                }),
+            );
+            if answer.denied {
+                return Err(Error::new(
+                    lingxia_error::code::PERMISSION_DENIED,
+                    "openFile permission denied",
+                ));
+            }
+            return Ok(());
+        }
         crate::rt::blocking(move || open_external_sync(request)).await
     }
 
     async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(answer) = crate::system_answer::take("pick.file") {
+            crate::system_answer::record(
+                "pick.file",
+                serde_json::json!({
+                    "title": request.title,
+                    "multiple": request.multiple,
+                    "filters": request.filters.iter().map(|f| serde_json::json!({
+                        "name": f.name,
+                        "extensions": f.extensions,
+                    })).collect::<Vec<_>>(),
+                }),
+            );
+            if answer.denied {
+                return Err(Error::new(
+                    lingxia_error::code::PERMISSION_DENIED,
+                    "pick.file permission denied",
+                ));
+            }
+            if answer.over_limit {
+                return Err(Error::invalid_arg("selected files exceed limit"));
+            }
+            if answer.cancel {
+                return Ok(FileDialogResult::canceled());
+            }
+            return Ok(FileDialogResult {
+                canceled: false,
+                entries: answer
+                    .files
+                    .into_iter()
+                    .map(|path| crate::traits::file::PickedPath {
+                        name: std::path::Path::new(&path)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .map(str::to_owned),
+                        path,
+                        size: None,
+                    })
+                    .collect(),
+            });
+        }
         let payload =
             crate::rt::native_call(|callback_id| pick_file_impl(&request, callback_id)).await?;
         parse_file_dialog_result(&payload)
