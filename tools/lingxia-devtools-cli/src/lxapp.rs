@@ -311,8 +311,11 @@ pub enum PageCommand {
     /// Print the page's accessibility tree: role, name, test id, state and bounds in reading order
     Tree {
         /// Page name or runtime instance id; defaults to current page
-        #[arg(long)]
+        #[arg(long, conflicts_with = "feedback")]
         page: Option<String>,
+        /// Target the host feedback overlay (alert, confirm, prompt, actionSheet, toast) instead of a page
+        #[arg(long)]
+        feedback: bool,
         /// LxApp context; defaults to current
         #[arg(long, default_value = "current")]
         app: String,
@@ -422,8 +425,11 @@ pub enum PageCommand {
         #[arg(long)]
         index: Option<usize>,
         /// Page name or runtime instance id; defaults to current page
-        #[arg(long)]
+        #[arg(long, conflicts_with = "feedback")]
         page: Option<String>,
+        /// Target the host feedback overlay (e.g. prompt input) instead of a page
+        #[arg(long)]
+        feedback: bool,
         /// LxApp context; defaults to current
         #[arg(long, default_value = "current")]
         app: String,
@@ -794,11 +800,16 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
             .unwrap_or(Value::Null);
             print_eval_result(&data, pretty)?;
         }
-        PageCommand::Tree { page, app, pretty } => {
+        PageCommand::Tree {
+            page,
+            feedback,
+            app,
+            pretty,
+        } => {
             let data = client::execute_command(
                 ws_url,
                 methods::lxapp_page::TREE,
-                Some(json!({ "appid": app, "page": page })),
+                Some(json!({ "appid": app, "page": page, "feedback": feedback })),
             )?
             .unwrap_or(Value::Null);
             print_json(&data, pretty)?;
@@ -922,6 +933,7 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
             text,
             index,
             page,
+            feedback,
             app,
             json,
         } => {
@@ -931,6 +943,7 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
                 Some(json!({
                     "appid": app,
                     "page": page,
+                    "feedback": feedback,
                     "selector": selector,
                     "text": text,
                     "index": index,

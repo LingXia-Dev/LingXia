@@ -254,14 +254,38 @@ pub fn try_pick_media(
         )));
     }
     if answer.cancel {
-        return Some(Ok(serde_json::json!({ "canceled": true, "files": [] }).to_string()));
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::ABORT,
+            format!("{kind} canceled"),
+        )
+        .with_reason("userCanceled")));
     }
     let files: Vec<Value> = answer
         .files
         .into_iter()
-        .map(|path| serde_json::json!({ "path": path, "tempFilePath": path }))
+        .map(|path| {
+            let ext = std::path::Path::new(&path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase());
+            let file_type = match ext.as_deref() {
+                Some("mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v") => "video",
+                _ => "image",
+            };
+            let file_name = std::path::Path::new(&path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(ToString::to_string);
+            serde_json::json!({
+                "uri": path,
+                "fileType": file_type,
+                "isOriginal": true,
+                "fileExt": ext,
+                "fileName": file_name,
+            })
+        })
         .collect();
-    Some(Ok(serde_json::json!({ "canceled": false, "files": files }).to_string()))
+    Some(Ok(Value::Array(files).to_string()))
 }
 
 /// Platform-edge hook for `pick.code` (`MediaService::scan_code`).
@@ -294,13 +318,43 @@ pub fn try_scan_code(
         )));
     }
     if answer.cancel {
-        return Some(Ok(serde_json::json!({ "canceled": true }).to_string()));
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::ABORT,
+            "pick.code canceled",
+        )
+        .with_reason("userCanceled")));
     }
     let result = answer.text.unwrap_or_default();
     Some(Ok(serde_json::json!({
-        "canceled": false,
-        "result": result,
+        "scanResult": result,
         "scanType": "qr_code",
     })
     .to_string()))
+}
+
+/// Platform-edge hook for `openExternal` (`AppRuntime::open_external`).
+pub fn try_open_external(
+    req: &crate::traits::app_runtime::OpenUrlRequest,
+) -> Option<Result<(), lingxia_error::Error>> {
+    let answer = take("openExternal")?;
+    record(
+        "openExternal",
+        serde_json::json!({
+            "url": req.url,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "openExternal permission denied",
+        )));
+    }
+    if answer.cancel {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::ABORT,
+            "openExternal canceled",
+        )
+        .with_reason("userCanceled")));
+    }
+    Some(Ok(()))
 }

@@ -720,6 +720,10 @@ impl AppRuntime for Platform {
     }
 
     fn open_external(&self, req: OpenUrlRequest) -> crate::traits::PlatformFuture {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_external(&req) {
+            return Box::pin(async move { result });
+        }
         let handled = invoke_windows_open_url_handler(&req);
         let url = req.url;
         Box::pin(async move {

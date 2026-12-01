@@ -624,8 +624,12 @@ impl AppRuntime for Platform {
         &self,
         req: crate::traits::app_runtime::OpenUrlRequest,
     ) -> crate::traits::PlatformFuture {
-        let url = req.url;
         Box::pin(async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_external(&req) {
+                return result;
+            }
+            let url = req.url;
             crate::rt::native_call(|callback_id| {
                 lingxia_webview::platform::harmony::tsfn::call_arkts(
                     "openExternal",

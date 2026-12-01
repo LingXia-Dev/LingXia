@@ -722,18 +722,8 @@ impl AppRuntime for Platform {
     ) -> crate::traits::PlatformFuture {
         Box::pin(async move {
             #[cfg(feature = "dev")]
-            if let Some(answer) = crate::system_answer::take("openExternal") {
-                crate::system_answer::record(
-                    "openExternal",
-                    serde_json::json!({ "url": req.url }),
-                );
-                if answer.denied {
-                    return Err(Error::new(
-                        lingxia_error::code::PERMISSION_DENIED,
-                        "openExternal permission denied",
-                    ));
-                }
-                return Ok(());
+            if let Some(result) = crate::system_answer::try_open_external(&req) {
+                return result;
             }
             crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id))
                 .await
