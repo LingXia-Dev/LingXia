@@ -98,8 +98,14 @@ impl Engine for QuickJs {
     fn init_context(context: &super::JSContext) {
         // rong builds the JIT out where a platform forbids writable code (iOS); elsewhere a
         // sandbox that refuses JIT memory leaves the interpreter.
-        let mode = match rong::quickjs::jit::init(context, rong::quickjs::jit::JitConfig::default())
-        {
+        // A page's first render runs most functions a few dozen times, and a compile costs as
+        // much as thousands of interpreted runs: at 3000 calls the first frame compiles nothing
+        // (at 1000, view-text still compiles ~80 functions in it).
+        let config = rong::quickjs::jit::JitConfig {
+            hot_threshold: 3000,
+            ..Default::default()
+        };
+        let mode = match rong::quickjs::jit::init(context, config) {
             Ok(true) => "JIT".to_owned(),
             Ok(false) => "interpreter (no JIT on this target)".to_owned(),
             Err(err) => format!("interpreter (JIT refused: {err})"),

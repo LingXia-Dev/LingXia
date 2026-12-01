@@ -79,7 +79,9 @@ must preserve the banner line.
 ## Engines
 
 View isolates run on QuickJS on every platform, with the Cranelift baseline
-JIT where the target allows it, candidate transactions and bounded jobs
+JIT where the target allows it (a function compiles after 3000 calls, so a
+page's first frame runs interpreted: compiling costs as much as thousands of
+interpreted runs), candidate transactions and bounded jobs
 (preemption), linked beside the platform's Logic
 engine (JavaScriptCore on Apple, JSVM on HarmonyOS) through rong's per-engine
 types. The Logic engine stays rong's primary:
