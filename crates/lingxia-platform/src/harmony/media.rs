@@ -160,6 +160,10 @@ impl MediaInteraction for Platform {
     }
 
     async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_scan_code(&request) {
+            return result;
+        }
         crate::rt::native_call(|callback_id| {
             let scan_types: Vec<String> = request
                 .scan_types

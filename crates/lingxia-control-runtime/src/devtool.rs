@@ -646,8 +646,6 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                     .get("rect")
                     .or_else(|| node.get("bounds"))
                     .ok_or_else(|| format!("element {selector:?} has no layout bounds"))?;
-                let x = rect.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
-                let y = rect.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let w = rect.get("width").and_then(|v| v.as_f64()).unwrap_or(0.0);
                 let h = rect.get("height").and_then(|v| v.as_f64()).unwrap_or(0.0);
                 if w <= 0.0 || h <= 0.0 {
@@ -655,8 +653,24 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                         "element {selector:?} has zero size ({w}x{h}); cannot tap"
                     ));
                 }
+                let cx = rect.get("centerX").and_then(|v| v.as_f64()).unwrap_or_else(|| {
+                    let left = rect
+                        .get("left")
+                        .or_else(|| rect.get("x"))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0);
+                    left + w * 0.5
+                });
+                let cy = rect.get("centerY").and_then(|v| v.as_f64()).unwrap_or_else(|| {
+                    let top = rect
+                        .get("top")
+                        .or_else(|| rect.get("y"))
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0);
+                    top + h * 0.5
+                });
                 let target = auto::gesture_target(&app, args.page.as_deref())?;
-                (target, [x + w * 0.5, y + h * 0.5])
+                (target, [cx, cy])
             } else {
                 let at = args
                     .at

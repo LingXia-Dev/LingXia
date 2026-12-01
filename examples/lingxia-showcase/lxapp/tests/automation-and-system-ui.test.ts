@@ -56,7 +56,7 @@ test('system.answer() and system.requests() cover external system dialogs withou
   // 2. openFile with a real file in userdata
   await t.app.logic.eval(({ lx }) => lx.fs.write('auto-open.txt', { data: 'open-file-test' }));
   await t.app.system.answer('openFile', {});
-  await t.app.logic.eval(({ lx }) => lx.openFile('auto-open.txt'));
+  await t.app.logic.eval(({ lx }) => lx.openFile('lx://userdata/auto-open.txt'));
 
   // 3. pick.media cancel
   await t.app.system.answer('pick.media', { cancel: true });
