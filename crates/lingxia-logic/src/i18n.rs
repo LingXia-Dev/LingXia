@@ -54,6 +54,7 @@ pub(crate) const STATE_REASONS: &[(&str, &str)] = &[
     ("pageUnloaded", rong::error::E_INVALID_STATE),
     ("tabBarNotDeclared", rong::error::E_INVALID_STATE),
     ("directoryNotEmpty", rong::error::E_INVALID_STATE),
+    ("appIncompatible", rong::error::E_NOT_SUPPORTED),
 ];
 
 /// Whether a reason is one `LxErrorReason` lists.
@@ -259,7 +260,8 @@ mod tests {
             .collect()
     }
 
-    /// The reasons raised by name: here, and the ones `lxapp` puts in its error data.
+    /// The reasons raised by name: here, the ones `lxapp` puts in its error data, and the
+    /// package refusal `update` names.
     fn raised_by_name() -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut raised = Vec::new();
@@ -282,6 +284,8 @@ mod tests {
         let registry = std::fs::read_to_string(lxapp.join("registry.rs")).unwrap();
         let body = &registry[registry.find("fn unavailable_reason").unwrap()..];
         raised.extend(quoted_after(&body[..body.find("\n}").unwrap()], "=>"));
+        let update = std::fs::read_to_string(root.join("../lingxia-update/src/error.rs")).unwrap();
+        raised.extend(quoted_after(&update, "APP_INCOMPATIBLE_REASON: &str ="));
         raised
     }
 

@@ -420,6 +420,10 @@ fn js_error_from_update_error(error: UpdateError) -> rong::RongJSError {
         UpdateError::RequiresRuntimeUpgrade(detail) => {
             js_error_from_business_code_with_detail(6002, detail)
         }
+        UpdateError::Incompatible(detail) => crate::i18n::host_error(&lingxia_error::Error::from(
+            UpdateError::Incompatible(detail),
+        ))
+        .into(),
         UpdateError::ResourceNotFound(detail) => js_resource_not_found_error(detail),
         UpdateError::Io(detail) | UpdateError::Runtime(detail) => js_internal_error(detail),
     }

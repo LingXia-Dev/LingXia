@@ -129,7 +129,12 @@ fn ensure_runtime_version_compatible<H: LxAppUpdateHost>(
     pkg: &UpdatePackageInfo,
 ) -> Result<(), UpdateError> {
     pkg.ensure_runtime_compatible(host.runtime_version(), host.target_appid())
-        .map_err(runtime_compatibility_to_update_error)
+        .map_err(runtime_compatibility_to_update_error)?;
+    crate::ensure_package_line_readable(
+        pkg.min_runtime_trimmed(),
+        host.target_appid(),
+        &pkg.version,
+    )
 }
 
 pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_version: Option<String>) {

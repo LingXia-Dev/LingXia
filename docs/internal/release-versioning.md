@@ -50,7 +50,12 @@ version all npm packages together; there is no `npm:<package>` component.
 ## `minRuntime` is a build target
 
 `minRuntime` gates on major.minor everywhere; patches never gate. The host
-refuses a package whose line is above its own. The CLI builds only for lines in
+refuses a package whose line is above its own (`hostUpgradeRequired`), and a
+downloaded or bundled one below `lingxia_update::OLDEST_READABLE_PACKAGE_LINE`
+(`appIncompatible`), before reading its fields: the runtime keeps no shims for
+older packages, so a change that stops reading an older line's output raises
+that floor. A manifest the runtime refuses is `appIncompatible` too, also at open; an
+installed package is not refused for its line alone, so its update can replace it. The CLI builds only for lines in
 `[build-target floor, CLI line]` and refuses others with the CLI to use instead.
 `lingxia dev` and `lingxia build` use that window for a standalone lxapp and for
 a host project: SDK pins must agree and sit in the window, each embedded lxapp's

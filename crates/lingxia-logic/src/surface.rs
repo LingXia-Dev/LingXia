@@ -876,6 +876,7 @@ pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down; `reason` is `'appUnderMaintenance'` or `'appSuspended'`.
 /// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
 /// @throws {E_NOT_FOUND} The app is not installed and no update provider can install it.
+/// @throws {E_NOT_SUPPORTED} The app's package is built for an older runtime line, or has a manifest this runtime refuses, and must be republished; `reason` is `'appIncompatible'`.
 /// @throws {E_SURFACE_ROLE_LOCKED} The app is the root main surface and cannot change role.
 /// @throws {E_SURFACE_CONFLICT} The app is already open in the other role; `reason` is `'appOpenInOtherRole'`.
 pub(crate) async fn open_app(

@@ -406,8 +406,33 @@ impl UpdateManager {
         let manifest_json: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| {
             lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
         })?;
-        LxAppConfig::from_value(manifest_json).map_err(|e| {
-            lingxia_error::Error::invalid_data(format!("{}: {}", manifest_path.display(), e))
+        let version = manifest_json
+            .get("version")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        let appid = manifest_json
+            .get("appId")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_string();
+        Self::read_package_manifest(manifest_json, &appid, &version)
+    }
+
+    /// A package's manifest, refused as `appIncompatible` when it is built for a line this runtime
+    /// no longer reads or has a field it refuses: either way only republishing fixes it.
+    fn read_package_manifest(
+        manifest: serde_json::Value,
+        lxappid: &str,
+        version: &str,
+    ) -> Result<LxAppConfig, lingxia_error::Error> {
+        let min_runtime = manifest
+            .get("minRuntime")
+            .and_then(serde_json::Value::as_str);
+        lingxia_update::ensure_package_line_readable(min_runtime, lxappid, version)
+            .map_err(lingxia_error::Error::from)?;
+        LxAppConfig::from_value(manifest).map_err(|e| {
+            crate::error::app_incompatible(format!("{lxappid}@{version} lxapp.json: {e}"))
         })
     }
 
@@ -544,12 +569,7 @@ impl UpdateManager {
                         lxappid, e
                     ))
                 })?;
-            let config = LxAppConfig::from_value(manifest_val).map_err(|e| {
-                lingxia_error::Error::invalid_arg(format!(
-                    "downloaded {} lxapp.json: {}",
-                    lxappid, e
-                ))
-            })?;
+            let config = Self::read_package_manifest(manifest_val, lxappid, version)?;
             crate::plugin::ensure_plugins_staged_for_lxapp_update(
                 &self.lxapp.runtime,
                 lxappid,
@@ -674,5 +694,30 @@ mod tests {
         assert!(
             UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.1.0", dir.path()).is_err()
         );
+    }
+
+    #[test]
+    fn a_package_this_runtime_cannot_read_is_incompatible() {
+        let pages = r#""pages":[{"name":"home","path":"pages/home/index"}]"#;
+        let (major, minor) = lingxia_update::OLDEST_READABLE_PACKAGE_LINE;
+        let older = format!("{major}.{}.0", minor - 1);
+        for manifest in [
+            format!(r#"{{"appId":"shop","version":"1.2.0","minRuntime":"{older}",{pages}}}"#),
+            format!(
+                r#"{{"appId":"shop","version":"1.2.0",{pages},"tabBar":{{"style":{{}},"list":[]}}}}"#
+            ),
+        ] {
+            let dir = install_dir(&manifest);
+            let error =
+                UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path())
+                    .unwrap_err();
+            assert!(
+                crate::error::is_app_incompatible(&error),
+                "{manifest}: {error:?}"
+            );
+            assert!(crate::error::is_app_incompatible(
+                &lingxia_error::Error::from(super::error_bridge::update_error(error))
+            ));
+        }
     }
 }

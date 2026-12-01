@@ -1,5 +1,8 @@
 use thiserror::Error;
 
+/// The `reason` of a package this runtime refuses to read; Logic lists it in `LxErrorReason`.
+pub const APP_INCOMPATIBLE_REASON: &str = "appIncompatible";
+
 #[derive(Debug, Clone, Error)]
 pub enum UpdateError {
     #[error("invalid parameter: {0}")]
@@ -8,6 +11,9 @@ pub enum UpdateError {
     UnsupportedOperation(String),
     #[error("{0}")]
     RequiresRuntimeUpgrade(String),
+    /// The package is built for a line this runtime no longer reads; it must be republished.
+    #[error("{0}")]
+    Incompatible(String),
     #[error("resource not found: {0}")]
     ResourceNotFound(String),
     #[error("I/O error: {0}")]
@@ -27,6 +33,10 @@ impl UpdateError {
 
     pub fn requires_runtime_upgrade(detail: impl Into<String>) -> Self {
         Self::RequiresRuntimeUpgrade(detail.into())
+    }
+
+    pub fn incompatible(detail: impl Into<String>) -> Self {
+        Self::Incompatible(detail.into())
     }
 
     pub fn not_found(detail: impl Into<String>) -> Self {
@@ -91,6 +101,9 @@ impl From<UpdateError> for lingxia_error::Error {
             UpdateError::InvalidParameter(detail) => Error::invalid_arg(detail),
             UpdateError::UnsupportedOperation(detail) => Error::not_supported(detail),
             UpdateError::RequiresRuntimeUpgrade(detail) => Error::business(6002, detail),
+            UpdateError::Incompatible(detail) => {
+                Error::not_supported(detail).with_reason(APP_INCOMPATIBLE_REASON)
+            }
             UpdateError::ResourceNotFound(detail) => Error::not_found(detail),
             UpdateError::Io(detail) => Error::new(lingxia_error::code::IO, detail),
             UpdateError::Runtime(detail) => Error::internal(detail),

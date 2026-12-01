@@ -2875,8 +2875,10 @@ impl LxApp {
         );
 
         let app_json = self.read_json("lxapp.json")?;
+        // An installed package from a line that wrote fields this runtime refuses: only
+        // republishing it fixes that, so the caller can say so instead of "unavailable".
         let config = LxAppConfig::from_value(app_json)
-            .map_err(|e| lingxia_error::Error::invalid_data(format!("lxapp.json: {}", e)))?;
+            .map_err(|e| crate::error::app_incompatible(format!("lxapp.json: {}", e)))?;
 
         // An absent `appId` is not a claim to be another app, and failing
         // the load would leave an installed package with no way back: the

@@ -110,6 +110,15 @@ pub fn is_requires_runtime_upgrade(error: &lingxia_error::Error) -> bool {
     error.reason() == Some("hostUpgradeRequired")
 }
 
+/// A downloaded package this runtime cannot read: built for an older line, or a manifest it refuses.
+pub fn app_incompatible(detail: impl Into<String>) -> lingxia_error::Error {
+    lingxia_error::Error::not_supported(detail).with_reason(lingxia_update::APP_INCOMPATIBLE_REASON)
+}
+
+pub fn is_app_incompatible(error: &lingxia_error::Error) -> bool {
+    error.reason() == Some(lingxia_update::APP_INCOMPATIBLE_REASON)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{host_error, is_requires_runtime_upgrade, requires_runtime_upgrade};

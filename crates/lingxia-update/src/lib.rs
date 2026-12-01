@@ -16,7 +16,7 @@ pub use app::{
     ensure_app_update_candidate_version, send_app_update_event, send_app_update_failed,
     subscribe_app_update_events,
 };
-pub use error::UpdateError;
+pub use error::{APP_INCOMPATIBLE_REASON, UpdateError};
 pub use lxapp::{
     LxAppUpdateHost, ensure_first_install as ensure_lxapp_first_install,
     ensure_target_version_ready as ensure_lxapp_target_version_ready, lxapp_update_scope_key,
@@ -463,6 +463,33 @@ pub fn ensure_runtime_satisfies(
     Ok(())
 }
 
+/// Oldest major.minor line whose lxapp packages this runtime still reads. Raise it in the change
+/// that stops reading what that line's CLI emits: the runtime keeps no shims for older packages.
+pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 31);
+
+/// Refuses an lxapp package whose `minRuntime` is below [`OLDEST_READABLE_PACKAGE_LINE`], before
+/// its manifest is read field by field. One that names no valid `minRuntime` is left to that.
+pub fn ensure_package_line_readable(
+    min_runtime: Option<&str>,
+    target_name: &str,
+    version: &str,
+) -> Result<(), UpdateError> {
+    let Some(required) = min_runtime
+        .map(str::trim)
+        .and_then(|value| Version::parse(value).ok())
+    else {
+        return Ok(());
+    };
+    let (major, minor) = OLDEST_READABLE_PACKAGE_LINE;
+    if (required.major, required.minor) < (major, minor) {
+        return Err(UpdateError::incompatible(format!(
+            "{target_name}@{version} is built for runtime {}.{}; this runtime reads packages from {major}.{minor} on, so it must be republished",
+            required.major, required.minor
+        )));
+    }
+    Ok(())
+}
+
 fn normalize_checksum(value: &str) -> Option<&str> {
     let value = value.trim();
     if value.is_empty() { None } else { Some(value) }
@@ -655,5 +682,21 @@ mod tests {
                 "expected {rejected:?} to fail"
             );
         }
+    }
+
+    #[test]
+    fn a_package_below_the_readable_line_is_incompatible() {
+        let (major, minor) = super::OLDEST_READABLE_PACKAGE_LINE;
+        let current = format!("{major}.{minor}.0");
+        let older = format!("{major}.{}.9", minor - 1);
+        let error = super::ensure_package_line_readable(Some(&older), "muke", "2.0.0").unwrap_err();
+        assert!(
+            matches!(error, super::UpdateError::Incompatible(_)),
+            "{error:?}"
+        );
+        let error: lingxia_error::Error = error.into();
+        assert_eq!(error.reason(), Some(super::APP_INCOMPATIBLE_REASON));
+        assert!(super::ensure_package_line_readable(Some(&current), "muke", "2.0.0").is_ok());
+        assert!(super::ensure_package_line_readable(None, "muke", "2.0.0").is_ok());
     }
 }
