@@ -34,14 +34,16 @@ function Page() {
   void actions.save(draft);
 
   const host: LxHost = useLxHost();
-  const workspace = host.sizeClass === "regular" && host.formFactor === "desktop";
+  const workspace = host.sizeClass === "regular";
   const language: string = host.language;
   // @ts-expect-error folded into `language`, the narrowed tag
   void host.languagePreference;
   // @ts-expect-error the size class is `compact` or `regular`, nothing wider
   const wide = host.sizeClass === "wide";
-  // @ts-expect-error form factor is a word, not a boolean pair
-  void host.isDesktop;
+  // @ts-expect-error the machine is Logic's: lx.host.info.formFactor
+  void host.formFactor;
+  // @ts-expect-error the OS is Logic's: lx.host.info.os
+  void host.os;
   return <div data-workspace={workspace} data-lang={language} data-wide={wide} />;
 }
 void Page;

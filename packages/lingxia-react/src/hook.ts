@@ -66,7 +66,7 @@ export type LxPage<TData, TActions extends ActionMap> = PageOf<TData, TActions>;
 
 /**
  * What the host decided for this page: `sizeClass`, `canDock`, `language`,
- * `formFactor`, `os`, `runner`. Re-renders only when one
+ * `runner`. Re-renders only when one
  * of them changes — never while a window is dragged. Geometry is CSS:
  * `--lx-page-chrome-*` and container queries.
  */

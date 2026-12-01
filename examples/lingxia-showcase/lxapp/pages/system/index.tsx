@@ -30,11 +30,10 @@ const targets = () => [
 ].map(target => ({ ...target, label: target.value === 'page' ? `page → ${t('system.thisPage')}` : target.label }));
 const backgrounds = ['system', 'light', 'dark', '#f4f5f7', '#1c1c1e'].map(value => ({ value, label: value }));
 
-export function render({ data, actions, env }: View) {
+export function render({ data, actions }: View) {
   const type = String(data.currentType || 'appBaseInfo');
   const base = (data.appBaseInfo || {}) as Record<string, unknown>;
   const setting = (data.systemSetting || {}) as Record<string, unknown>;
-  const desktop = env.os === 'macos' || env.os === 'windows';
   return (
     <Page testId="system-page" data={{ 'data-mode': type }}>
       <text data-testid="system-mode-title" className="text-2xl font-light text-center">
@@ -166,7 +165,7 @@ export function render({ data, actions, env }: View) {
           </view>
         </Section>
       )}
-      {type === 'banner' && desktop && (
+      {type === 'banner' && data.desktop && (
         <Section
           testId="system-banner-panel"
           title={t('system.desktopBanner')}

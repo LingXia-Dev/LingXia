@@ -26,7 +26,6 @@ async function wellFormed(t: Fixture): Promise<{ capsule: string; safeTop: numbe
   if (page) expect(Math.abs(page.width - vw) <= 1, `viewport width ${vw} is the page's ${page.width}`).toBe(true);
   expect(Number(await state(t, 'lab-env-keyboard')) >= 0).toBe(true);
   expect(['fine', 'coarse']).toContain(await state(t, 'lab-env-pointer'));
-  expect(await state(t, 'lab-env-os')).not.toBe('');
   expect(['ltr', 'rtl']).toContain(await state(t, 'lab-env-direction'));
   expect(['h12', 'h23']).toContain(await state(t, 'lab-env-hour-cycle'));
   expect(['gpu', 'driver']).toContain(await state(t, 'lab-env-renderer'));

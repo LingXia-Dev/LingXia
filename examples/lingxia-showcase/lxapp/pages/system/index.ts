@@ -11,6 +11,7 @@ import { failure, type Failure } from "../../shared/lib/errors";
 export default definePage({
   data: {
     currentType: 'appBaseInfo',
+    desktop: lx.host.info.formFactor === 'desktop',
     appBaseInfo: null as HostInfo | null,
     displayLanguage: '',
     systemSetting: null as SystemSettingInfo | null,

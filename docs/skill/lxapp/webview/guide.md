@@ -44,10 +44,10 @@ import type page from './index.ts';
 
 export default function HomePage() {
   const { data, actions } = useLxPage<typeof page>();
-  const { formFactor } = useLxHost();
+  const { sizeClass } = useLxHost();
 
   return (
-    <div data-form-factor={formFactor}>
+    <div data-size-class={sizeClass}>
       <p>Count: {data.count}</p>
       <p>{data.message}</p>
       <button onClick={() => actions.increment()}>+1</button>
@@ -83,7 +83,7 @@ Read `useLxPage()` during component setup/render; pass its actions into helpers.
 ### Host facts
 
 ```ts
-const { sizeClass, canDock, language, formFactor, os, runner } = useLxHost();
+const { sizeClass, canDock, language, runner } = useLxHost();
 ```
 
 `getHost()` / `subscribeHost(cb)` in `@lingxia/html`;
@@ -92,18 +92,12 @@ nothing. It never changes while a window is dragged.
 
 - `sizeClass` (`compact` | `regular`) and `canDock` — how much room:
   [Adaptive UI](../adaptive-ui.md). CSS reads the class as `<html data-size-class>`.
-- `formFactor` (`mobile` | `desktop`) — which machine. Branch on it for what a
-  phone must not show. A narrow desktop window is `desktop`; a tablet or
-  unfolded fold is `mobile`.
-- `os` — `'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unknown'` (Logic's `HostOs`), for
-  OS-specific features only. `runner` is `true` in the dev Runner.
+- `runner` is `true` in the dev Runner.
 - `language` — the product language narrowed to lxapp.json `languages`; it sets
   `<html lang>` and `<html dir>`. See [Product settings](../core.md#product-settings).
 
-`formFactor`, `os`, and `runner` are fixed for a page's life. A Runner phone
-frame reports `mobile` while `os` names the desktop; switching form factor
-re-serves the page. Logic reads the OS lower-case (`'macos'`, `'ios'`, …) from
-`lx.host.info.os`.
+The View has no device facts: what a phone or desktop offers comes from Logic
+in `data` ([Adaptive UI](../adaptive-ui.md)).
 
 ## Events
 

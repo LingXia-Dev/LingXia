@@ -36,7 +36,6 @@ export interface LxViewEnv {
   readonly animatorDurationScale: number;
   readonly language: string;
   readonly hourCycle: 12 | 24;
-  readonly platform: "apple" | "android" | "harmony" | "windows" | "web";
 }
 
 const SizeClassContext = React.createContext<SizeClass | null>(null);
@@ -61,14 +60,6 @@ export function SizeClassScope({
   );
 }
 
-function normalizePlatform(os: string | undefined): LxViewEnv["platform"] {
-  const lower = (os ?? "").toLowerCase();
-  if (lower.includes("ios") || lower.includes("mac") || lower.includes("apple")) return "apple";
-  if (lower.includes("android")) return "android";
-  if (lower.includes("harmony") || lower.includes("ohos")) return "harmony";
-  if (lower.includes("win")) return "windows";
-  return "web";
-}
 
 function resolveHysteresisSizeClass(prev: SizeClass | null, width: number): SizeClass {
   const raw: SizeClass = width < 600 ? "compact" : "regular";
@@ -164,7 +155,6 @@ function readSnapshot(scoped: SizeClass | null, prevHostClass: SizeClass | null)
     animatorDurationScale: reducedMotion ? 0 : 1,
     language: host.language || "en",
     hourCycle: readHourCycle(host.language || "en"),
-    platform: normalizePlatform(host.os),
   });
 }
 

@@ -140,7 +140,7 @@ export function defaultEnv(overrides = {}) {
   const insets = toLogical(overrides.insets ?? baseEdges);
   const safeArea = toLogical(overrides.safeArea ?? baseEdges);
   return {
-    appearance: 'light', viewport, capsule: null, keyboard: { height: 0 }, pointer: 'coarse', os: 'unknown',
+    appearance: 'light', viewport, capsule: null, keyboard: { height: 0 }, pointer: 'coarse',
     sizeClass: viewport.width < 600 ? 'compact' : 'regular', language: 'en-US',
     reducedMotion: false, highContrast: false, animatorDurationScale: 1, hourCycle: 'h12', timeZone: 'UTC', firstWeekday: 7,
     direction, canDock: false, hinge: null, ...overrides, insets, safeArea,

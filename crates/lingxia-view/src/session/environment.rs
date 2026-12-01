@@ -76,6 +76,10 @@ impl ViewSession {
         }
         let typed: crate::protocol::env::Environment = serde_json::from_value(value.clone())
             .map_err(|error| format!("UI_ENVIRONMENT: {error}"))?;
+        // Which machine this is decides what an lxapp offers, and that is Logic's call.
+        if let Some(object) = value.as_object_mut() {
+            object.remove("os");
+        }
         // Platforms that cannot report the setting leave motion on.
         if value.get("reducedMotion").is_none() {
             value["reducedMotion"] = serde_json::json!(false);

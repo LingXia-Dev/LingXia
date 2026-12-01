@@ -23,8 +23,6 @@ assert.deepEqual(first, {
   sizeClass: 'regular',
   canDock: true,
   language: 'en-US',
-  formFactor: 'desktop',
-  os: 'macos',
   runner: false,
 });
 assert.equal(getHost(), first, 'one object until a field changes');

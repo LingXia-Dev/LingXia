@@ -379,9 +379,9 @@ function ToolsMenu({
 export default function ChatPage() {
   // The Tools menu is for desktop hosts; its dockable terminal is a
   // host-declared surface the LingXia Runner does not provide.
-  const { os, runner } = useLxHost();
-  const desktopHost = os === 'macos' || os === 'windows';
+  const { runner } = useLxHost();
   const { data, actions } = useLxPage<typeof page>();
+  const { desktopHost } = data;
 
   const { messages } = data;
   const [inputText, setInputText] = useState('');

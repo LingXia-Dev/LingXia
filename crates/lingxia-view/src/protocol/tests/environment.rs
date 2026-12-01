@@ -60,13 +60,17 @@ fn the_session_fills_the_session_keys() {
     let keys: Vec<&str> = shown.split(',').collect();
     for (key, _) in ENVIRONMENT_KEYS
         .iter()
-        .filter(|(key, kind)| *key != "textScale" && *kind != "push")
+        .filter(|(key, kind)| !matches!(*key, "textScale" | "os") && *kind != "push")
     {
         assert!(keys.contains(key), "{key} missing from env: {shown}");
     }
     assert!(
         !keys.contains(&"palette"),
         "pages never see colours: {shown}"
+    );
+    assert!(
+        !keys.contains(&"os"),
+        "the machine is Logic's, not the page's: {shown}"
     );
 }
 

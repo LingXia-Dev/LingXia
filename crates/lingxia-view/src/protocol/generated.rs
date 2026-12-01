@@ -824,7 +824,7 @@ pub mod env {
         /// `fine` pointers (mouse, trackpad) hover; `coarse` ones (touch) do not.
         #[serde(default)]
         pub pointer: Pointer,
-        /// The host OS, the same value as Logic's `lx.host.info.os` and `lx.device.info.osName`.
+        /// The host OS, for the platform's touch target; the page never sees it. Logic reads it as `lx.host.info.os`, and the machine as `lx.host.info.formFactor`.
         pub os: Os,
         /// `compact` below 600 logical pixels of page width, else `regular`, with 24 pixels of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type.
         #[serde(default, skip_serializing_if = "Option::is_none")]

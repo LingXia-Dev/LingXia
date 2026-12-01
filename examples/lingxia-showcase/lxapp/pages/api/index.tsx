@@ -127,9 +127,8 @@ function EntryRow({ item, actions, children }: { item: Entry; actions: View['act
   );
 }
 
-export function render({ data, actions, env }: View) {
+export function render({ data, actions }: View) {
   const expanded = useLocal<Record<string, boolean>>('api-sections', {});
-  const desktop = env.os === 'macos' || env.os === 'windows';
   const toggle = (id: string) => expanded.set({ ...expanded.value, [id]: !expanded.value[id] });
   return (
     <Page testId="api-page">
@@ -155,7 +154,7 @@ export function render({ data, actions, env }: View) {
             {expanded.value[group.id] && (
               <view className="divide-y divide-line border-t border-line">
                 {group.entries
-                  .filter(item => !item.desktopOnly || desktop)
+                  .filter(item => !item.desktopOnly || data.desktop)
                   .map(item => (
                     <EntryRow key={item.id} item={item} actions={actions}>
                       <view className="flex-row items-center gap-3">

@@ -4,7 +4,7 @@ import { openFeedback } from '../../shared/lib/feedback';
 import { definePage, lx } from '@lingxia/logic';
 
 export default definePage({
-  data: { cloudAvailable: false, loadCount: 0 },
+  data: { cloudAvailable: false, loadCount: 0, desktop: lx.host.info.formFactor === 'desktop' },
   setup(page) {
     const actions = {
       async openOtherApp() {

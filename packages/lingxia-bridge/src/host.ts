@@ -1,11 +1,4 @@
-import {
-  BRIDGE_CONFIG,
-  getLanguage,
-  getPlatformOS,
-  isDesktop,
-  subscribeLanguage,
-  type PlatformOS,
-} from './runtime-env';
+import { BRIDGE_CONFIG, getLanguage, subscribeLanguage } from './runtime-env';
 import { getSurfaceContext, subscribeSurfaceContext } from './surface-context';
 
 /**
@@ -22,10 +15,6 @@ export interface LxHost {
   readonly canDock: boolean;
   /** The language the page's text is in: the host's display language narrowed to the `languages` in lxapp.json. */
   readonly language: string;
-  /** Which kind of machine this is; fixed for the document. A narrowed desktop window is still `desktop`. */
-  readonly formFactor: 'mobile' | 'desktop';
-  /** The operating system, for the rare OS-specific feature; not a layout fact. */
-  readonly os: PlatformOS;
   /** Whether the page runs in the LingXia Runner (the `lingxia dev` simulator). */
   readonly runner: boolean;
 }
@@ -38,8 +27,6 @@ function read(): LxHost {
     sizeClass: surface.sizeClass,
     canDock: surface.canDock,
     language: getLanguage(),
-    formFactor: isDesktop() ? 'desktop' : 'mobile',
-    os: getPlatformOS(),
     runner: BRIDGE_CONFIG.runner === true,
   };
 }
@@ -48,8 +35,6 @@ function same(a: LxHost, b: LxHost): boolean {
   return a.sizeClass === b.sizeClass
     && a.canDock === b.canDock
     && a.language === b.language
-    && a.formFactor === b.formFactor
-    && a.os === b.os
     && a.runner === b.runner;
 }
 

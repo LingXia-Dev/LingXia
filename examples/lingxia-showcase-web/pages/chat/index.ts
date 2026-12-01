@@ -17,7 +17,7 @@ type ChatChunk =
   | { type: 'token'; token: string }
   | { type: 'artifact'; chart: ChartData };
 
-interface ChatData { messages: Message[]; isStreaming: boolean }
+interface ChatData { messages: Message[]; isStreaming: boolean; desktopHost: boolean }
 
 interface MockScenario {
   text: string;
@@ -141,7 +141,11 @@ async function* mockChatStream(): AsyncGenerator<ChatChunk, void> {
   }
 }
 
-const initialData: ChatData = { messages: [], isStreaming: false };
+const initialData: ChatData = {
+  messages: [],
+  isStreaming: false,
+  desktopHost: lx.host.info.formFactor === 'desktop',
+};
 
 export default definePage({
   data: initialData,
