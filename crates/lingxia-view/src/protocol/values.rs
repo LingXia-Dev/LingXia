@@ -623,6 +623,38 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             value.as_i64().is_some_and(|v| v.abs() <= 10_000),
             "UI_STYLE: invalid z-index",
         ),
+        field::ANCHOR_TRY => {
+            let valid = super::options("anchor-area").unwrap_or(&[]);
+            ensure(
+                value.as_str().is_some_and(|s| {
+                    !s.is_empty()
+                        && s.len() <= 256
+                        && s.split(',').all(|part| {
+                            let trimmed = part.trim();
+                            !trimmed.is_empty() && valid.contains(&trimmed)
+                        })
+                }),
+                "UI_STYLE: invalid position-try fallback",
+            )
+        }
+        field::COLOR
+        | field::BACKGROUND
+        | field::BORDER_COLOR
+        | field::PLACEHOLDER_COLOR
+        | field::TEXT_DECORATION_COLOR => {
+            let value = value.as_str().ok_or("UI_STYLE: expected color")?;
+            if !matches!(
+                id,
+                field::COLOR
+                    | field::BORDER_COLOR
+                    | field::BACKGROUND
+                    | field::TEXT_DECORATION_COLOR
+            ) || value != "currentColor"
+            {
+                crate::theme::parse(value)?;
+            }
+            Ok(())
+        }
         _ => match FIELDS[id].1 {
             "dimension-percent" => ensure(
                 value
@@ -664,20 +696,10 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                     || value.as_str().is_some_and(|s| s.starts_with("--"))),
                 "UI_FIELD: invalid anchor",
             ),
-            _ => {
-                let value = value.as_str().ok_or("UI_STYLE: expected color")?;
-                if !matches!(
-                    id,
-                    field::COLOR
-                        | field::BORDER_COLOR
-                        | field::BACKGROUND
-                        | field::TEXT_DECORATION_COLOR
-                ) || value != "currentColor"
-                {
-                    crate::theme::parse(value)?;
-                }
-                Ok(())
-            }
+            other => Err(format!(
+                "UI_FIELD: unhandled field `{}` (kind `{other}`)",
+                FIELDS[id].0
+            )),
         },
     }
 }

@@ -106,9 +106,9 @@ export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Pro
  */
 export type View<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>> =
   A extends { readonly __lxPage: unknown; readonly data: infer PD; readonly actions: infer PA } ? PageView<PA, PD> : PageView<A, D>;
-/** The View of the page being rendered; components needing typed data take it as props. */
 /** The page's environment alone: a component that reads only this re-runs when a field it read changes, not when `view.data` does. */
 export declare function useEnv(): Env;
+/** The View of the page being rendered; components needing typed data take it as props. */
 export declare function useView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>>(): View<A, D>;
 
 declare const localCell: unique symbol;
@@ -283,13 +283,13 @@ export declare function useChannel<P, T, S>(
 ): ChannelResource<S>;
 
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
-/** Says what to do in `message`; `recoverable` errors resume with `retry()`. */
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }
 /** A press of a button or link. */
 export type PressEvent = TimeStamped;
 /** Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it). */
 export interface FocusEvent extends TimeStamped { readonly focusVisible: boolean }
+/** Says what to do in `message`; `recoverable` errors resume with `retry()`. */
 export interface VideoError { readonly code: VideoErrorCode; readonly message: string; readonly recoverable: boolean }
 export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
 export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
@@ -342,14 +342,6 @@ export interface Video {
 }
 export declare function useVideo(name?: string): Video;
 
-/**
- * Where a pointer is over an `onPointer` element: points from the top-left of its content box
- * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
- * `leave` come from a mouse with no button down; `cancel` when a scroll takes the gesture. An element
- * that also gives `aria-valuenow` is a keyboard stop: arrows on its axis and a screen reader's
- * adjust send `increment` or `decrement` with `pointer: "keyboard"` and no position.
- */
-/** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 /** Where a `<link to>` goes: a target of `lx.nav.go`, or `{ back: n }`. Logic navigates. */
 export type LinkTarget =
   | LinkPageTarget
@@ -379,6 +371,7 @@ declare global {
   interface LxAppPageTypes {}
 }
 
+/** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent {
   /** The point in page coordinates; the element's centre from the keyboard. */
   readonly x: number;
@@ -386,6 +379,13 @@ export interface ContextMenuEvent {
   readonly pointer: "touch" | "mouse" | "keyboard";
 }
 
+/**
+ * Where a pointer is over an `onPointer` element: points from the top-left of its content box
+ * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
+ * `leave` come from a mouse with no button down; `cancel` when a scroll takes the gesture. An element
+ * that also gives `aria-valuenow` is a keyboard stop: arrows on its axis and a screen reader's
+ * adjust send `increment` or `decrement` with `pointer: "keyboard"` and no position.
+ */
 export interface PointerEvent {
   readonly phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
@@ -430,7 +430,6 @@ export interface EditorSelection {
 }
 /** A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the edges its content starts at: both when the content fits. */
 export interface ScrollEdgeEvent { readonly edge: "start" | "end"; readonly at: boolean }
-/** A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown. */
 /** A paste into an editor, before anything is inserted. `files` and `omitted` list what a later version copies in or leaves out; today `files` is always empty. */
 export interface PasteEvent extends TimeStamped {
   readonly text: string;
@@ -446,6 +445,7 @@ export interface PasteEvent extends TimeStamped {
   preventDefault(): void;
 }
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
+/** A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown. */
 export interface VisibleItem { readonly id: string; readonly index?: number; readonly ratio: number; readonly top: number }
 /** The children on screen in order; `current` is the last that reached the top, else the first. */
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }

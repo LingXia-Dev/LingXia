@@ -409,8 +409,11 @@ fn reuse(
         }
         depths.push(depth);
         for (id, value) in &record.fields {
-            if *id == field::ANIMATION {
-                page.animation(value)?;
+            match *id {
+                field::ANIMATION => page.animation(value)?,
+                field::LIST_ID => page.list(value)?,
+                field::LIST_ITEM_KEYS => page.item_keys(base + i, value)?,
+                _ => {}
             }
         }
         let mut copy = record.clone();
