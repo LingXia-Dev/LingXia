@@ -18,7 +18,7 @@ fn a_named_list_says_its_name_to_assistive_tech() {
         .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"thread\"]"}))
         .unwrap();
     assert_eq!(list["ariaLabel"], "Messages", "{list}");
-    // It stays the scrolling container it is to assistive tech, now with a name.
+    // A `<list>` projects as `Role::List` with its accessible name while staying scrollable.
     let named = host.semantics(|projection, _| {
         let projection = projection.unwrap();
         projection
@@ -28,8 +28,9 @@ fn a_named_list_says_its_name_to_assistive_tech() {
             .enumerate()
             .filter_map(|(index, _)| projection.ids.id(index).and_then(|id| projection.node(id)))
             .any(|node| {
-                node.role == crate::semantics::projection::Role::ScrollView
+                node.role == crate::semantics::projection::Role::List
                     && node.name == "Messages"
+                    && node.scroll.is_some()
             })
     });
     assert!(named);
