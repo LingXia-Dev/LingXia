@@ -680,6 +680,10 @@ impl crate::traits::share::ShareService for Platform {
         &self,
         request: crate::traits::share::ShareRequest,
     ) -> Result<crate::traits::share::ShareResult, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to serialize share files: {e}")))?;
 

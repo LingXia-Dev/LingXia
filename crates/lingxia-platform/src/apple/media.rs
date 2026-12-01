@@ -99,10 +99,18 @@ impl MediaInteraction for Platform {
     }
 
     async fn pick_media(&self, request: PickMediaRequest) -> Result<String, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_pick_media(&request) {
+            return result;
+        }
         crate::rt::native_call(|callback_id| pick_media_impl(request, callback_id)).await
     }
 
     async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_scan_code(&request) {
+            return result;
+        }
         #[cfg(target_os = "ios")]
         {
             crate::rt::native_call(|callback_id| ios::scan_code_impl(request, callback_id)).await

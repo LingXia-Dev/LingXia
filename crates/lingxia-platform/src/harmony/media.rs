@@ -113,6 +113,11 @@ impl MediaInteraction for Platform {
             ));
         }
 
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_pick_media(&request) {
+            return result;
+        }
+
         crate::rt::native_call(|callback_id| {
             let mode_str = match request.mode {
                 PickMediaMode::Images => "images",

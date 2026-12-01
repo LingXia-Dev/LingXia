@@ -45,6 +45,10 @@ impl MediaInteraction for Platform {
     }
 
     async fn pick_media(&self, request: PickMediaRequest) -> Result<String, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_pick_media(&request) {
+            return result;
+        }
         crate::rt::native_call(|callback_id| {
             pick_media_impl(request, callback_id)
                 .map_err(|e| Error::internal(format!("Failed to choose media: {}", e)))
@@ -53,6 +57,10 @@ impl MediaInteraction for Platform {
     }
 
     async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_scan_code(&request) {
+            return result;
+        }
         crate::rt::native_call(|callback_id| {
             scan_code_impl(request, callback_id)
                 .map_err(|e| Error::internal(format!("Failed to start scanCode: {}", e)))

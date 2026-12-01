@@ -108,3 +108,172 @@ pub fn clear() {
     reg.booked.clear();
     reg.recorded.clear();
 }
+
+/// Platform-edge hook for `pick_file`.
+pub fn try_pick_file(
+    request: &crate::traits::file::PickFileRequest,
+) -> Option<Result<crate::traits::file::FileDialogResult, lingxia_error::Error>> {
+    let answer = take("pick.file")?;
+    record(
+        "pick.file",
+        serde_json::json!({
+            "title": request.title,
+            "multiple": request.multiple,
+            "defaultPath": request.default_path,
+            "filters": request.filters.iter().map(|f| serde_json::json!({
+                "name": f.name,
+                "extensions": f.extensions,
+            })).collect::<Vec<_>>(),
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "pick.file permission denied",
+        )));
+    }
+    if answer.over_limit {
+        return Some(Err(lingxia_error::Error::invalid_arg(
+            "selected files exceed limit",
+        )));
+    }
+    if answer.cancel {
+        return Some(Ok(crate::traits::file::FileDialogResult::canceled()));
+    }
+    Some(Ok(crate::traits::file::FileDialogResult {
+        canceled: false,
+        entries: answer
+            .files
+            .into_iter()
+            .map(|path| crate::traits::file::PickedPath {
+                name: std::path::Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_owned),
+                path,
+                size: None,
+            })
+            .collect(),
+    }))
+}
+
+/// Platform-edge hook for `openFile` (`FileService::open_external`).
+pub fn try_open_file(
+    request: &crate::traits::file::OpenFileRequest,
+) -> Option<Result<(), lingxia_error::Error>> {
+    let answer = take("openFile")?;
+    record(
+        "openFile",
+        serde_json::json!({
+            "path": request.path,
+            "mimeType": request.mime_type,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "openFile permission denied",
+        )));
+    }
+    Some(Ok(()))
+}
+
+/// Platform-edge hook for `share` (`ShareService::share`).
+pub fn try_share(
+    request: &crate::traits::share::ShareRequest,
+) -> Option<Result<crate::traits::share::ShareResult, lingxia_error::Error>> {
+    let answer = take("share")?;
+    record(
+        "share",
+        serde_json::json!({
+            "title": request.title,
+            "text": request.text,
+            "url": request.url,
+            "files": request.files,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "share permission denied",
+        )));
+    }
+    Some(Ok(crate::traits::share::ShareResult {
+        completed: Some(!answer.cancel),
+    }))
+}
+
+/// Platform-edge hook for `pick.media` and `pick.capture` (`MediaService::pick_media`).
+pub fn try_pick_media(
+    request: &crate::traits::media::PickMediaRequest,
+) -> Option<Result<String, lingxia_error::Error>> {
+    let is_capture = request.source_types.len() == 1
+        && request
+            .source_types
+            .first()
+            .is_some_and(|s| s.eq_ignore_ascii_case("camera"));
+    let kind = if is_capture {
+        "pick.capture"
+    } else {
+        "pick.media"
+    };
+    let answer = take(kind).or_else(|| if is_capture { take("pick.media") } else { None })?;
+    record(
+        kind,
+        serde_json::json!({
+            "maxCount": request.max_count,
+            "sourceTypes": request.source_types,
+            "camera": request.camera,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            format!("{kind} permission denied"),
+        )));
+    }
+    if answer.over_limit {
+        return Some(Err(lingxia_error::Error::invalid_arg(
+            "selected media exceeds maxCount",
+        )));
+    }
+    if answer.cancel {
+        return Some(Ok(serde_json::json!({ "canceled": true, "files": [] }).to_string()));
+    }
+    let files: Vec<Value> = answer
+        .files
+        .into_iter()
+        .map(|path| serde_json::json!({ "path": path, "tempFilePath": path }))
+        .collect();
+    Some(Ok(serde_json::json!({ "canceled": false, "files": files }).to_string()))
+}
+
+/// Platform-edge hook for `pick.code` (`MediaService::scan_code`).
+pub fn try_scan_code(
+    request: &crate::traits::media::ScanCodeRequest,
+) -> Option<Result<String, lingxia_error::Error>> {
+    let answer = take("pick.code")?;
+    record(
+        "pick.code",
+        serde_json::json!({
+            "onlyFromCamera": request.only_from_camera,
+            "scanTypes": request.scan_types,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "pick.code permission denied",
+        )));
+    }
+    if answer.cancel {
+        return Some(Ok(serde_json::json!({ "canceled": true }).to_string()));
+    }
+    let result = answer.text.unwrap_or_default();
+    Some(Ok(serde_json::json!({
+        "canceled": false,
+        "result": result,
+        "scanType": "qr_code",
+    })
+    .to_string()))
+}

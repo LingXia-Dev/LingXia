@@ -469,6 +469,10 @@ impl AppRuntime for Platform {
 
 impl ShareService for Platform {
     async fn share(&self, request: ShareRequest) -> Result<ShareResult, Error> {
+        #[cfg(feature = "system-answer")]
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to encode share files: {}", e)))?;
 
