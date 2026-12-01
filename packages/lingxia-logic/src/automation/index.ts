@@ -784,6 +784,8 @@ export interface SystemDialogAnswer {
   denied?: boolean;
   overLimit?: boolean;
   text?: string;
+  /** Inline fixture payload for pickers (`'empty'` stages a 0-byte temp file). */
+  data?: 'empty';
 }
 
 /** Normalized native request captured right before presenting a system UI dialog. */

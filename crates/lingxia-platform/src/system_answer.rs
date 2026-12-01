@@ -35,6 +35,19 @@ pub struct SystemDialogAnswer {
     /// Optional decoded/text payload (e.g. for `pick.code` when bypassing image decode).
     #[serde(default)]
     pub text: Option<String>,
+    /// Inline test fixture payload for pickers (`"empty"` materializes a 0-byte temp file).
+    #[serde(default)]
+    pub data: Option<String>,
+}
+
+fn resolve_booked_files(mut files: Vec<String>, data: Option<&str>, default_name: &str) -> Vec<String> {
+    if files.is_empty() && data == Some("empty") {
+        let path = std::env::temp_dir().join(default_name);
+        if std::fs::write(&path, []).is_ok() {
+            files.push(path.to_string_lossy().into_owned());
+        }
+    }
+    files
 }
 
 /// A normalized snapshot of the native request a platform constructed right
@@ -140,10 +153,14 @@ pub fn try_pick_file(
     if answer.cancel {
         return Some(Ok(crate::traits::file::FileDialogResult::canceled()));
     }
+    let files = resolve_booked_files(
+        answer.files,
+        answer.data.as_deref(),
+        "lingxia-system-answer-empty.bin",
+    );
     Some(Ok(crate::traits::file::FileDialogResult {
         canceled: false,
-        entries: answer
-            .files
+        entries: files
             .into_iter()
             .map(|path| crate::traits::file::PickedPath {
                 name: std::path::Path::new(&path)
@@ -260,8 +277,12 @@ pub fn try_pick_media(
         )
         .with_reason("userCanceled")));
     }
-    let files: Vec<Value> = answer
-        .files
+    let booked_files = resolve_booked_files(
+        answer.files,
+        answer.data.as_deref(),
+        "lingxia-system-answer-empty.png",
+    );
+    let files: Vec<Value> = booked_files
         .into_iter()
         .map(|path| {
             let ext = std::path::Path::new(&path)
@@ -357,4 +378,36 @@ pub fn try_open_external(
         .with_reason("userCanceled")));
     }
     Some(Ok(()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_data_materializes_zero_byte_file_for_pick_file() {
+        clear();
+        book(
+            "pick.file",
+            SystemDialogAnswer {
+                data: Some("empty".to_string()),
+                ..Default::default()
+            },
+        );
+        let req = crate::traits::file::PickFileRequest {
+            title: None,
+            multiple: false,
+            default_path: None,
+            filters: vec![],
+            owner: None,
+        };
+        let res = try_pick_file(&req)
+            .expect("booked answer")
+            .expect("non-error result");
+        assert!(!res.canceled);
+        assert_eq!(res.entries.len(), 1);
+        let meta = std::fs::metadata(&res.entries[0].path).expect("staged empty file exists");
+        assert_eq!(meta.len(), 0);
+        clear();
+    }
 }
