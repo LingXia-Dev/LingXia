@@ -926,6 +926,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   // Set once, when a spec is about to start on a locked screen: every page is
   // hidden until someone unlocks it, which the run cannot do.
   let screenLocked: { after: number } | undefined;
+  let lastAndroidPortraitFile: string | undefined;
   const executed = () => new Set(cases.map((done) => executionKey(done.id, done.repeat ?? 1))).size;
   for (const planned of queue) {
     const { item, repeat } = planned;
@@ -989,6 +990,18 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       cases.push(record);
       await finishCase(host, record);
       continue;
+    }
+
+    // SystemUI on foldables occasionally resets `accelerometer_rotation` mid-session;
+    // re-assert portrait lock before each spec file when the Android device fixture is present.
+    const androidDeviceUrl = args.androidDevice;
+    if (androidDeviceUrl && source.file !== lastAndroidPortraitFile) {
+      lastAndroidPortraitFile = source.file;
+      await fetch(`${androidDeviceUrl}/rotate`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orientation: "portrait" }),
+      }).catch(() => undefined);
     }
 
     // One spec that leaves the app under test closed (a crash, a dev reload,
