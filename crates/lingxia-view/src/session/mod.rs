@@ -302,16 +302,23 @@ fn seed_lowered(context: &crate::engine::JSContext, module: &crate::engine::byte
 /// Frames of garbage a page builds before the host collects it between frames.
 const FRAMES_PER_COLLECTION: u32 = 8;
 
+/// JIT compiling per idle point between frames: at least one queued function, then until this
+/// has passed, so a burst of hot functions compiles over the next few idle points.
+const JIT_BETWEEN_FRAMES: std::time::Duration = std::time::Duration::from_millis(4);
+
 impl ViewSession {
     /// Timings and counters of the last prepared frame.
-    /// Collects garbage when enough frames have built up since the last collection; returns
-    /// whether it did. The host calls it on the worker between frames.
+    /// Compiles what the JIT queued, and collects garbage when enough frames have built up
+    /// since the last collection; returns whether it did either. The host calls it on the
+    /// worker between frames.
     pub fn collect_between_frames(&self) -> bool {
         if self.lowered_due.replace(false) && !self.lowered_taken.replace(true) {
             self.persist_lowered();
         }
+        let compiled = !self.poisoned.get()
+            && crate::engine::compile_between_frames(&self.context, JIT_BETWEEN_FRAMES);
         if self.uncollected.get() < FRAMES_PER_COLLECTION {
-            return false;
+            return compiled;
         }
         self.uncollected.set(0);
         crate::engine::collect_between_frames(&self.context);

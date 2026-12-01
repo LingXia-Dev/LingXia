@@ -50,6 +50,10 @@ pub(crate) trait Engine {
     fn defer_collections(_context: &JSContext) {}
     /// Runs a between-frames collection where the engine defers GC to the host.
     fn collect_between_frames(_context: &JSContext) {}
+    /// Compiles what the JIT queued since the last frame, within `budget`; whether it did any.
+    fn compile_between_frames(_context: &JSContext, _budget: std::time::Duration) -> bool {
+        false
+    }
     /// Returns the module's cache key, which also names what the module persists beside its bytecode.
     fn evaluate_module(
         context: &JSContext,
@@ -155,6 +159,11 @@ pub(crate) fn defer_collections(context: &JSContext) {
 /// Runs a between-frames collection where the engine defers GC to the host.
 pub(crate) fn collect_between_frames(context: &JSContext) {
     <Active as Engine>::collect_between_frames(context);
+}
+
+/// Compiles what the JIT queued, within `budget`; whether it did any.
+pub(crate) fn compile_between_frames(context: &JSContext, budget: std::time::Duration) -> bool {
+    <Active as Engine>::compile_between_frames(context, budget)
 }
 
 static DEV_GLOBALS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
