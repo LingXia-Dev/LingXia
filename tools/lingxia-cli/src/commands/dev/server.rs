@@ -652,6 +652,19 @@ impl DevServerState {
         self.push_theme(None, &pack, "host theme");
     }
 
+    /// A standalone lxapp's template names the host its apps run in: the Runner takes that
+    /// host's theme as its own, so pages look as they will there. A host project ships its own.
+    pub(crate) fn push_template_host_theme(&self) {
+        if self.project_root.join("lingxia.yaml").is_file() {
+            return;
+        }
+        match crate::commands::template_provider::project_host_theme(&self.project_root) {
+            Ok(Some(pack)) => self.push_theme(None, &pack, "host theme from the template"),
+            Ok(None) => {}
+            Err(error) => eprintln!("  ✗ host theme from the template: {error:#}"),
+        }
+    }
+
     /// The type-check's report for `app_id`, shown over its pages (`None`: clean, cleared).
     /// Best effort: the terminal already has it, and an app not connected yet gets the next one.
     pub(crate) fn show_problems(&self, app_id: &str, report: Option<&str>) {
@@ -2449,6 +2462,7 @@ fn handle_devtool_connection(
     // this thread, which routes the answers.
     let pushing = Arc::clone(state);
     thread::spawn(move || {
+        pushing.push_template_host_theme();
         pushing.push_all_mocks();
         pushing.catch_up(runtime_id);
     });

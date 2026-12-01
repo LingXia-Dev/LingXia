@@ -23,6 +23,8 @@
   is derived to pass its contrast pairs.
 - Without a `theme.json`, pages use the host's theme ([`theme`](../../app/project.md#theme)), else the
   LingXia default. `"extends": "<id>"` starts from a theme file beside it.
+- An app for another product's host ships no `theme.json`: its own replaces the host's whole theme.
+  `lingxia dev` takes the host's from the [template](../../cli/lingxia.md#template-host).
 - `lingxia build` checks every role pair in light, dark and high contrast and fails listing each pair that misses.
 - App-owned colours go in `colors` (≤32): `{"trend-up":{"light":"#…","dark":"#…","use":"text|graphic|fill","on":["surface"]}}`;
   classes are role-shaped (`text-trend-up`, a fill's label `text-on-<name>`), style values and plot series `app.<name>`.

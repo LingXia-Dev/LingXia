@@ -72,6 +72,11 @@ directory with `LINGXIA_TEMPLATE_ROOT` set (`.js`/`.mjs`/`.cjs` through `node`).
 `companion` runs for the dev session and must keep generated inputs current:
 dev rebuilds never rerun `lingxia:prepare`.
 
+### Template host
+
+`"host": { "theme": "<path>" }` in `lingxia-template.json` is the host's theme
+under `lingxia dev`, for apps without a `theme.json`. Builds ignore it.
+
 ## `lingxia dev`
 
 Starts a dev session. In a host project it builds, installs, launches, and

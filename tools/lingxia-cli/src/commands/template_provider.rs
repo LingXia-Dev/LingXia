@@ -49,6 +49,18 @@ pub struct TemplateManifest {
     pub companion: Option<TemplateLifecycle>,
     #[serde(default)]
     pub defaults: TemplateDefaults,
+    /// The host the template's apps run in, as `lingxia dev` stands in for it.
+    #[serde(default)]
+    pub host: TemplateHost,
+}
+
+/// What a template says about the host its apps run in. Development only: a
+/// build never reads it, so a shipped app follows whichever host runs it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct TemplateHost {
+    /// The host's theme, which the Runner takes as its own under `lingxia dev`.
+    pub theme: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -412,6 +424,25 @@ fn resolve_project_from(home: &Path, project_root: &Path) -> Result<Option<Insta
     }
     load_from(home, &slug)
         .with_context(|| format!("Run `lingxia template update {slug}` and retry"))
+        .map(Some)
+}
+
+/// The host theme of the template `project_root` was created from, checked;
+/// `None` when the project names no template or its template no host theme.
+pub fn project_host_theme(project_root: &Path) -> Result<Option<lingxia_theme::Pack>> {
+    match resolve_project(project_root)? {
+        Some(template) => host_theme_of(&template),
+        None => Ok(None),
+    }
+}
+
+fn host_theme_of(template: &InstalledTemplate) -> Result<Option<lingxia_theme::Pack>> {
+    let Some(theme) = &template.manifest.host.theme else {
+        return Ok(None);
+    };
+    let path = resolve_owned_path(&template.root, theme, "host theme")?;
+    crate::theme::load(Some(&path))
+        .with_context(|| format!("Host theme of template `{}`", template.slug))
         .map(Some)
 }
 
@@ -780,6 +811,11 @@ fn validate_manifest(root: &Path, manifest: &TemplateManifest) -> Result<()> {
                 skill.join("SKILL.md").display()
             );
         }
+    }
+    if let Some(theme) = &manifest.host.theme {
+        let path = resolve_owned_path(root, theme, "host theme")?;
+        crate::theme::load(Some(&path))
+            .with_context(|| format!("Template host theme {}", path.display()))?;
     }
     if let Some(app_id) = &manifest.defaults.app_id
         && !app_id.contains("{{PROJECT_NAME}}")
@@ -1538,6 +1574,57 @@ mod tests {
         .unwrap();
     }
 
+    fn installed(root: &Path) -> InstalledTemplate {
+        InstalledTemplate {
+            slug: "example-kit".to_string(),
+            root: root.to_path_buf(),
+            manifest: load_manifest(root).unwrap(),
+            source: root.display().to_string(),
+            commit: String::new(),
+        }
+    }
+
+    fn write_host_manifest(root: &Path, theme: &str) {
+        write_manifest(root);
+        fs::create_dir_all(root.join("host")).unwrap();
+        fs::write(root.join("host/theme.json"), theme).unwrap();
+        fs::write(
+            root.join(MANIFEST_FILE),
+            r#"{
+  "name": "Example Kit",
+  "template": "template",
+  "host": { "theme": "host/theme.json" }
+}"#,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_template_names_the_host_theme_its_apps_run_under() {
+        let root = tempdir().unwrap();
+        write_host_manifest(
+            root.path(),
+            r##"{"name":"harbor","version":1,"accent":{"seed":"#0067DF","derive":true}}"##,
+        );
+        let pack = host_theme_of(&installed(root.path())).unwrap().unwrap();
+        assert_eq!(pack.name, "harbor");
+
+        let root = tempdir().unwrap();
+        write_manifest(root.path());
+        assert!(host_theme_of(&installed(root.path())).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_host_theme_that_fails_its_checks_is_refused_with_the_template() {
+        let root = tempdir().unwrap();
+        write_host_manifest(
+            root.path(),
+            r##"{"name":"faint","version":1,"appearance":{"light":{"text":"#f0f0f0"}}}"##,
+        );
+        let error = load_manifest(root.path()).unwrap_err();
+        assert!(format!("{error:#}").contains("host theme"), "{error:#}");
+    }
+
     #[test]
     fn validates_minimal_manifest() {
         let root = tempdir().unwrap();
@@ -1576,6 +1663,7 @@ mod tests {
             create: None,
             companion: None,
             defaults: TemplateDefaults::default(),
+            host: TemplateHost::default(),
         };
         assert!(validate_manifest(root.path(), &manifest).is_err());
     }
