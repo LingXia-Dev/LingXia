@@ -1,6 +1,6 @@
 [package]
 name = "lingxia-devtools-cli"
-version = "0.31.0-preview.1"
+version.workspace = true
 edition.workspace = true
 # Distributed with the lingxia CLI GitHub Release, not through crates.io.
 publish = false

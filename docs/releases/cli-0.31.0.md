@@ -1,33 +1,41 @@
-# LingXia 0.31.0-preview.1
+# LingXia 0.31.0 (preview)
 
-A preview of the 0.31 line: the CLI, the Runner and the npm packages, for
-building standalone lxapps and moving 0.30 WebView lxapps onto the new line.
-Some features are unfinished. The 0.31 crates and SDKs are not published, so
+**This is a preview release.** It ships the CLI, the Runner and the npm
+packages of the 0.31 line, for building standalone lxapps and moving 0.30
+WebView lxapps onto the new line. Some features are unfinished. The 0.31 crates and SDKs are not published, so
 host-app projects (`lingxia.yaml`) keep building with the 0.30.1 CLI.
 
 ## Install
 
-A preview installs only by name; the installers and `lingxia upgrade` on a
-stable CLI never pick it.
+It is marked as a pre-release, so it installs only by name; the installers and
+`lingxia upgrade` on a 0.30 CLI never pick it.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.sh | LINGXIA_VERSION=0.31.0-preview.1 sh
+curl -fsSL https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.sh | LINGXIA_VERSION=0.31.0 sh
 ```
 
 ```powershell
-$env:LINGXIA_VERSION = "0.31.0-preview.1"; irm https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.ps1 | iex
+$env:LINGXIA_VERSION = "0.31.0"; irm https://raw.githubusercontent.com/LingXia-Dev/LingXia/main/install.ps1 | iex
 ```
 
-On the preview, `lingxia upgrade` follows later previews and the stable 0.31.0.
+The installers also write the agent skill to `~/.agents/skills/lingxia` (linked
+for Claude Code), or bring an existing copy up to date; one you edited or linked
+is kept. `LINGXIA_NO_SKILL=1` leaves it alone.
 
 ## What a new project gets
 
 - GPU View pages by default; React or HTML in a WebView at the prompt.
-- `@lingxia/*` packages at `~0.31.0-preview.1`, published under the npm
-  dist-tag `preview`. `@lingxia/view` and `@lingxia/logic` are new packages.
-- Liuli, LingXia's GPU component library, as `@liulidesign/core` and
-  `@liulidesign/charts` (`0.1.0-preview.1`). `lingxia ui search` finds their parts
-  once they are installed.
+- `@lingxia/*` packages at `~0.31.0`. `@lingxia/view` and `@lingxia/logic` are
+  new packages.
+- Liuli, LingXia's GPU component library, as `@liulidesign/core`,
+  `@liulidesign/charts` and the `@liulidesign/jinshu` editor (`0.1.0-preview.1`).
+  `lingxia ui search` finds their parts once they are installed.
+- `lx.host.info.formFactor` (`mobile` or `desktop`, as tab-bar `showOn`; a tablet
+  is `mobile`) for what a page offers only on phones or only on desktops. Logic
+  decides and passes a flag in page data; Views have no device facts.
+- Templates: `lingxia template add` on an installed template updates it, and a
+  template can name its host's theme (`"host": { "theme": … }`), which
+  `lingxia dev` uses for apps without their own `theme.json`.
 
 ## Moving a 0.30 lxapp
 
@@ -115,6 +123,9 @@ file list`. Change:
   with `replace`, `reset` and `placement` props.
 - `LxPicker` is gone: use `<select>` and `<input type="date|time">`.
 - `createVideoContext`: drive HTML `<video>` in the View.
+- `useLxHost().os` / `.formFactor` and `useLxViewEnvironment().platform` are gone:
+  read `lx.host.info.formFactor` or `lx.host.info.os` in Logic and pass the result
+  in page data.
 
 Done when `lingxia check` reports no problems and the pages work under `lingxia dev`.
 

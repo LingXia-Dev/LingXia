@@ -2,7 +2,7 @@
   "generated": "Generated from the declarations by scripts/emit-api-json.mjs; do not edit.",
   "schema": 1,
   "package": "@lingxia/types",
-  "version": "0.31.0-preview.1",
+  "version": "0.31.0",
   "exports": {
     "@lingxia/types": [
       "ActionSheetOptions",
