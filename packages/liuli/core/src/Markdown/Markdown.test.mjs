@@ -90,3 +90,13 @@ test('a task mark is centred on its item\'s first line, in a line box of the ite
     assert.equal(mark.props.borderTopWidth, 2);
   }
 });
+
+test('each block reads in its own direction: English stays left-to-right on a Hebrew page', async () => {
+  const screen = await renderPage(`
+    import { Markdown } from '@liulidesign/core/Markdown';
+    export function render() { return <page dir="rtl"><Markdown source={'# 1. License\\n\\nYou are granted a licence.\\n\\nשלום עולם.'} /></page>; }
+  `);
+  assert.equal(screen.getByText('1. License').props.direction, 'ltr');
+  assert.equal(screen.getByText('You are granted a licence.').props.direction, 'ltr');
+  assert.equal(screen.getByText('שלום עולם.').props.direction, 'rtl');
+});

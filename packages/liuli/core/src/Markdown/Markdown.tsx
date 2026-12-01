@@ -52,9 +52,11 @@ export function Markdown({
   const block = (each: MarkdownBlock, key: string): Child => {
     if (each.type === 'heading') {
       const level = Math.min(6, topHeadingLevel + each.level - 1) as 1 | 2 | 3 | 4 | 5 | 6;
-      return <text key={key} role="heading" headingLevel={level} className={cx(r.heading.base, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
+      return <text key={key} dir="auto" role="heading" headingLevel={level} className={cx(r.heading.base, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
     }
-    if (each.type === 'paragraph') return <text key={key} className={cx(r.paragraph.base, r.paragraph.size[size])}>{inline(each.runs)}</text>;
+    // Each block reads in its own text's direction: an English agreement on a Hebrew
+    // page keeps its full stops at the end, as the Web's `dir="auto"` does.
+    if (each.type === 'paragraph') return <text key={key} dir="auto" className={cx(r.paragraph.base, r.paragraph.size[size])}>{inline(each.runs)}</text>;
     if (each.type === 'rule') return <view key={key} aria-hidden className={r.rule.base} />;
     if (each.type === 'quote') return <view key={key} className={r.quote.base}>{each.blocks.map((inner, index) => block(inner, String(index)))}</view>;
     if (each.type === 'code') {
@@ -90,7 +92,7 @@ export function Markdown({
       field: `c${column}`,
       header: plainText(cell),
       align: each.align[column] === 'end' ? 'end' : 'start',
-      cell: row => <text className={cx(r.paragraph.base, r.cell.base)}>{inline(each.rows[Number(row.row)]?.[column] ?? [])}</text>,
+      cell: row => <text dir="auto" className={cx(r.paragraph.base, r.cell.base)}>{inline(each.rows[Number(row.row)]?.[column] ?? [])}</text>,
     }));
     const rows = each.rows.map((row, index) => ({ row: index, ...Object.fromEntries(each.header.map((_, column) => [`c${column}`, plainText(row[column] ?? [])])) }));
     return <Table key={key} label={columns.map(column => column.header).join(', ')} columns={columns} rows={rows} keyField="row" density="compact" />;
