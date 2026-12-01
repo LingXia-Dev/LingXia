@@ -113,6 +113,31 @@ extension GpuPageView: GpuImeHost, UITextInput {
         set {}
     }
 
+    // Number, decimal and phone pads have no Return key: a bar above them carries it.
+    override var inputAccessoryView: UIView? {
+        guard [.numberPad, .decimalPad, .phonePad].contains(keyboardType) else { return nil }
+        let key = UIBarButtonItem(
+            title: Self.returnKeyTitle(returnKeyType), style: .done, target: self, action: #selector(returnKeyTapped))
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: bounds.width, height: 44))
+        bar.items = [UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil), key]
+        bar.sizeToFit()
+        return bar
+    }
+
+    @objc private func returnKeyTapped() {
+        insertText("\n")
+    }
+
+    private static func returnKeyTitle(_ key: UIReturnKeyType) -> String {
+        switch key {
+        case .go: L10n.string("lx_gpu_key_go")
+        case .next: L10n.string("lx_gpu_key_next")
+        case .search: L10n.string("lx_gpu_key_search")
+        case .send: L10n.string("lx_gpu_key_send")
+        default: L10n.string("lx_common_done")
+        }
+    }
+
     var returnKeyType: UIReturnKeyType {
         get {
             switch ime.ime.flatMap({ GpuFrameReturnKey(rawValue: $0.returnKey) }) {
