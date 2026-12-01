@@ -157,11 +157,11 @@ impl SceneRenderer {
             .map_err(|error| error.to_string())?;
         crate::renderer::gpu::timing::end(&mut encoder, span);
         let commands = encoder.finish();
-        let encode_us = crate::session::metrics::micros(started);
+        let encode_us = crate::renderer::micros(started);
         let started = Instant::now();
         // Vello reuses buffers uploaded via queue.write_*. A later render call
         // must not replace those uploads before this scene has been submitted.
         queue.submit([commands]);
-        Ok([encode_us, crate::session::metrics::micros(started)])
+        Ok([encode_us, crate::renderer::micros(started)])
     }
 }

@@ -290,7 +290,7 @@ impl Compositor {
         let started = std::time::Instant::now();
         let (plan, flattened) = self.fit(display.composition_plan()?);
         let backdrops = crate::renderer::gpu::backdrop_cache::keys(&plan, display);
-        let plan_us = crate::session::metrics::micros(started);
+        let plan_us = crate::renderer::micros(started);
         // Move caches out for the callback's lifetime; restore them on errors too.
         let mut images = std::mem::take(&mut self.images);
         let mut glyph_cache = std::mem::take(&mut self.glyph_cache);
@@ -354,7 +354,7 @@ impl Compositor {
         glyph_cache.maintain();
         self.images = images;
         self.glyph_cache = glyph_cache;
-        self.stats.total_us = crate::session::metrics::micros(started);
+        self.stats.total_us = crate::renderer::micros(started);
         result
     }
 }
@@ -478,7 +478,7 @@ impl<F> Gpu<'_, F> {
         }));
         let started = std::time::Instant::now();
         self.queue.submit([encoder.finish()]);
-        self.resources.stats.other_submit_us += crate::session::metrics::micros(started);
+        self.resources.stats.other_submit_us += crate::renderer::micros(started);
         self.resources.stats.clears += 1;
         self.resources.stats.submits += 1;
         Ok(())
@@ -635,7 +635,7 @@ where
         for _ in clips {
             pending.scene.pop_clip();
         }
-        self.resources.stats.content_scene_us += crate::session::metrics::micros(started);
+        self.resources.stats.content_scene_us += crate::renderer::micros(started);
         Ok(())
     }
 
@@ -651,7 +651,7 @@ where
         );
         let started = std::time::Instant::now();
         self.queue.submit([encoder.finish()]);
-        self.resources.stats.other_submit_us += crate::session::metrics::micros(started);
+        self.resources.stats.other_submit_us += crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.copies += 1;
         stats.submits += 1;
@@ -699,7 +699,7 @@ where
             for _ in clips {
                 scene.pop_clip();
             }
-            self.resources.stats.composite_scene_us += crate::session::metrics::micros(started);
+            self.resources.stats.composite_scene_us += crate::renderer::micros(started);
             return Ok(());
         }
         let id = pending.place(source);
@@ -734,7 +734,7 @@ where
         for _ in clips {
             scene.pop_clip();
         }
-        self.resources.stats.composite_scene_us += crate::session::metrics::micros(started);
+        self.resources.stats.composite_scene_us += crate::renderer::micros(started);
         Ok(())
     }
 
@@ -805,7 +805,7 @@ where
             .backdrops
             .front()
             .and_then(|key| self.resources.backdrops.get(key));
-        self.resources.stats.lookup_us += crate::session::metrics::micros(started);
+        self.resources.stats.lookup_us += crate::renderer::micros(started);
         let Some(filtered) = filtered else {
             return Ok(None);
         };
@@ -849,7 +849,7 @@ impl<F> Gpu<'_, F> {
         let cached = key
             .as_ref()
             .and_then(|key| self.resources.backdrops.get(key));
-        self.resources.stats.lookup_us += crate::session::metrics::micros(started);
+        self.resources.stats.lookup_us += crate::renderer::micros(started);
         if let Some(filtered) = cached {
             self.resources.stats.backdrop_hits += 1;
             return Ok(Some((filtered, region)));
@@ -866,7 +866,7 @@ impl<F> Gpu<'_, F> {
             self.resources
                 .backdrops
                 .insert(key, filtered.clone(), bytes, budget);
-            self.resources.stats.lookup_us += crate::session::metrics::micros(started);
+            self.resources.stats.lookup_us += crate::renderer::micros(started);
         }
         Ok(Some((filtered, region)))
     }
@@ -889,7 +889,7 @@ impl<F> Gpu<'_, F> {
         scene.set_paint_transform(region.placement());
         scene.fill_rect(&region.bounds());
         scene.pop_clip();
-        self.resources.stats.composite_scene_us += crate::session::metrics::micros(started);
+        self.resources.stats.composite_scene_us += crate::renderer::micros(started);
         self.render(
             &scene,
             &bindings,
@@ -960,7 +960,7 @@ impl<F> Gpu<'_, F> {
         }
         let started = std::time::Instant::now();
         self.queue.submit([encoder.finish()]);
-        self.resources.stats.other_submit_us += crate::session::metrics::micros(started);
+        self.resources.stats.other_submit_us += crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.submits += 1;
         stats.capture_pixels += u64::from(region.width) * u64::from(region.height);
@@ -997,7 +997,7 @@ impl<F> Gpu<'_, F> {
             )?;
         let started = std::time::Instant::now();
         self.queue.submit([encoder.finish()]);
-        self.resources.stats.other_submit_us += crate::session::metrics::micros(started);
+        self.resources.stats.other_submit_us += crate::renderer::micros(started);
         let stats = &mut self.resources.stats;
         stats.submits += 1;
         stats.filter_pixels += u64::from(width) * u64::from(height);

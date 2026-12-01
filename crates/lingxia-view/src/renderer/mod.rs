@@ -3,12 +3,26 @@ pub mod cpu;
 pub(crate) mod cpu_paint;
 #[cfg(feature = "gpu")]
 pub mod gpu;
+pub(crate) mod paint_common;
 pub mod pool;
 #[cfg(feature = "gpu")]
 pub mod render_thread;
 pub mod sentinel;
 #[cfg(feature = "gpu")]
 pub mod surfaces;
+
+/// What drawing and presenting a deferred frame took, as the adapter that drew it measured.
+#[derive(Clone, Debug, Default)]
+pub struct DrawStats {
+    /// Scene, encode, submit and present µs.
+    pub gpu_us: [u64; 4],
+    /// The presenter's counters for the draw: `composite`, `backdropCache`, `passes`.
+    pub presenter: Option<serde_json::Value>,
+}
+
+pub(crate) fn micros(start: std::time::Instant) -> u64 {
+    start.elapsed().as_micros().min(u64::MAX as u128) as u64
+}
 
 #[cfg(test)]
 pub(crate) mod backdrop_tests;

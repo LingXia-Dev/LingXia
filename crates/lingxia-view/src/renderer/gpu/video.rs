@@ -1751,7 +1751,7 @@ pub(crate) fn import_frames(
                     view: texture.create_view(&Default::default()),
                     size,
                 });
-                let us = crate::session::metrics::micros(started);
+                let us = crate::renderer::micros(started);
                 entry.imported = Some(Instant::now());
                 entry.frames += 1;
                 entry.frame_errors = 0;
@@ -1813,7 +1813,7 @@ pub(crate) fn presented(display: &crate::DisplayList) {
         };
         let shown = *entry.shown_at.get_or_insert(now);
         if let Some(imported) = entry.unshown.take() {
-            entry.first_present_us = Some(crate::session::metrics::micros(imported));
+            entry.first_present_us = Some(crate::renderer::micros(imported));
             entry.after_shown_ms = Some(ms(now.saturating_duration_since(shown)));
         }
     }

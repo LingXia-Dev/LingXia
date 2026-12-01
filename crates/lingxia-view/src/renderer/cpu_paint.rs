@@ -1,10 +1,13 @@
 //! CPU reference rasterization of a display list.
+use crate::renderer::paint_common::{
+    blur_filter, image_geometry, pixel_snapped, snapped_clip, text_clip_blend,
+};
 use crate::scene::display::*;
 use crate::scene::node::*;
 use crate::scene::paint::*;
 use std::sync::Arc;
 use vello_cpu::color::{AlphaColor, Srgb};
-use vello_cpu::kurbo::{Affine, Rect as PaintRect, RoundedRect, Shape};
+use vello_cpu::kurbo::{Affine, Rect as PaintRect, Shape};
 use vello_cpu::{Pixmap, RenderContext, Resources};
 
 impl DisplayList {
@@ -40,87 +43,6 @@ impl DisplayList {
             pixels,
             nodes: self.nodes,
         })
-    }
-
-    pub fn requires_composition(&self) -> bool {
-        self.commands
-            .iter()
-            .any(|p| matches!(p, Paint::Backdrop { .. }))
-    }
-
-    pub fn draws_webview(&self) -> bool {
-        self.commands
-            .iter()
-            .any(|p| matches!(p, Paint::WebHole { .. }))
-    }
-
-    /// Draw no frame fill: what the page leaves clear shows the window beneath.
-    pub fn set_see_through(&mut self) {
-        self.see_through = true;
-    }
-
-    /// Whether the surface must composite with alpha: a see-through page or a live web hole.
-    pub fn composites_with_alpha(&self) -> bool {
-        self.see_through || self.has_web_hole()
-    }
-
-    pub fn has_web_hole(&self) -> bool {
-        self.commands.iter().any(|p| match p {
-            Paint::WebHole {
-                degraded: false, ..
-            } => true,
-            Paint::WebHole { key, picture, .. } => self.held_live(key, picture),
-            _ => false,
-        })
-    }
-
-    /// A degraded web view with no picture yet: held live and still rather than left empty.
-    pub(crate) fn held_live(&self, key: &str, picture: &str) -> bool {
-        !self.web_pictures
-            && crate::scene::webview::is_ready_key(key)
-            && !self.images.contains_key(picture)
-    }
-
-    /// Where a held-live web view's hole is cut a second time: just before the outermost
-    /// opacity, blur or mask around it opens, which would otherwise fill the hole with the
-    /// page behind. Each entry is that effect's index, the transform at the hole, and its shape.
-    pub(crate) fn early_holes(
-        &self,
-        initial_transform: Affine,
-        commands: &[Paint],
-    ) -> Vec<(usize, Affine, ClipSnapshot)> {
-        let (mut effects, mut logical, mut holes) = (Vec::new(), initial_transform, Vec::new());
-        for (index, command) in commands.iter().enumerate() {
-            match command {
-                Paint::Transform(matrix) => logical = *matrix,
-                Paint::Opacity { .. } | Paint::Blur { .. } | Paint::Mask { .. } => {
-                    effects.push(index)
-                }
-                Paint::PopOpacity | Paint::PopBlur | Paint::PopMask(_) => {
-                    effects.pop();
-                }
-                Paint::WebHole {
-                    key,
-                    picture,
-                    bounds,
-                    radius,
-                    corners,
-                    degraded: true,
-                } if self.held_live(key, picture) => {
-                    if let Some(&outer) = effects.first() {
-                        let shape = ClipSnapshot {
-                            bounds: *bounds,
-                            radius: *radius,
-                            radii: *corners,
-                            transform: None,
-                        };
-                        holes.push((outer, logical, shape));
-                    }
-                }
-                _ => {}
-            }
-        }
-        holes
     }
 
     pub fn rasterize(mut self) -> Result<Frame, String> {
@@ -487,98 +409,4 @@ fn cut_hole(context: &mut RenderContext, shape: &vello_cpu::kurbo::BezPath) {
     context.set_paint(AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 255));
     context.fill_path(shape);
     context.pop_layer();
-}
-
-pub(crate) fn pixel_snapped(bounds: [f32; 4], transform: Affine) -> [f32; 4] {
-    let [sx, ky, kx, sy, tx, ty] = transform.as_coeffs();
-    let [x, y, w, h] = bounds.map(f64::from);
-    if ky != 0.0 || kx != 0.0 || sx <= 0.0 || sy <= 0.0 || !(w > 0.0 && h > 0.0) {
-        return bounds;
-    }
-    let snap = |v: f64, scale: f64, offset: f64| ((v * scale + offset).round() - offset) / scale;
-    let (left, top) = (snap(x, sx, tx), snap(y, sy, ty));
-    // A visible sliver keeps at least one device pixel.
-    let right = snap(x + w, sx, tx).max(left + 1.0 / sx);
-    let bottom = snap(y + h, sy, ty).max(top + 1.0 / sy);
-    [left, top, right - left, bottom - top].map(|v| v as f32)
-}
-
-/// `shape` with its box on device pixels, as the fills it cuts are; a clip with its own
-/// affine is left as is.
-pub(crate) fn snapped_clip(shape: &ClipSnapshot, transform: Affine) -> ClipSnapshot {
-    if shape.transform.is_some() {
-        return *shape;
-    }
-    ClipSnapshot {
-        bounds: pixel_snapped(shape.bounds, transform),
-        ..*shape
-    }
-}
-
-pub(crate) fn image_geometry(
-    bitmap: &crate::scene::image::Bitmap,
-    bounds: [f32; 4],
-    radius: f32,
-    fit: crate::scene::image::Fit,
-    position: [f32; 2],
-) -> Result<(PaintRect, Affine, vello_cpu::kurbo::BezPath), String> {
-    let pixels = bitmap.pixels();
-    sized_image_geometry(
-        [pixels.width(), pixels.height()],
-        bounds,
-        radius,
-        fit,
-        position,
-    )
-}
-
-/// [`image_geometry`] for a source of `size` texels.
-pub(crate) fn sized_image_geometry(
-    size: [u16; 2],
-    bounds: [f32; 4],
-    radius: f32,
-    fit: crate::scene::image::Fit,
-    position: [f32; 2],
-) -> Result<(PaintRect, Affine, vello_cpu::kurbo::BezPath), String> {
-    texel_image_geometry(size, bounds, radius, fit, position, 1.0)
-}
-
-/// [`sized_image_geometry`] where `texels` source pixels make one unit of `bounds`.
-pub(crate) fn texel_image_geometry(
-    size: [u16; 2],
-    bounds: [f32; 4],
-    radius: f32,
-    fit: crate::scene::image::Fit,
-    position: [f32; 2],
-    texels: f32,
-) -> Result<(PaintRect, Affine, vello_cpu::kurbo::BezPath), String> {
-    let [x, y, w, h] = crate::scene::image::placement_at(size, bounds, fit, position, texels)?;
-    let rect = PaintRect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64);
-    let transform = Affine::translate((x as f64, y as f64))
-        * Affine::scale_non_uniform(w as f64 / f64::from(size[0]), h as f64 / f64::from(size[1]));
-    let [x, y, w, h] = bounds;
-    let clip = RoundedRect::new(
-        x as f64,
-        y as f64,
-        (x + w) as f64,
-        (y + h) as f64,
-        radius as f64,
-    )
-    .to_path(0.1);
-    Ok((rect, transform, clip))
-}
-
-/// Keeps what is drawn next only where the glyphs below it have coverage.
-pub(crate) fn text_clip_blend() -> vello_cpu::peniko::BlendMode {
-    vello_cpu::peniko::BlendMode::new(
-        vello_cpu::peniko::Mix::Normal,
-        vello_cpu::peniko::Compose::SrcIn,
-    )
-}
-
-/// A Gaussian blur whose standard deviation is `radius` in the layer's own units.
-pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
-    vello_common::filter_effects::Filter::from_function(
-        vello_common::filter_effects::FilterFunction::Blur { radius },
-    )
 }

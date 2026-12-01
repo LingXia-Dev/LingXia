@@ -285,7 +285,7 @@ impl PrepareJob {
             self.pass_us.clear();
             self.scenes.clear();
             self.images.clear();
-            self.preparation_us = [0, 0, crate::session::metrics::micros(started), 0];
+            self.preparation_us = [0, 0, crate::renderer::micros(started), 0];
             self.scene_cache_hit = false;
             return Ok(());
         }
@@ -362,7 +362,7 @@ impl PrepareJob {
             )??;
         }
         self.glyph_cache.maintain();
-        let scene_us = crate::session::metrics::micros(started);
+        let scene_us = crate::renderer::micros(started);
         let started = Instant::now();
         let pixels = display
             .bitmaps()
@@ -372,7 +372,7 @@ impl PrepareJob {
         if has_video {
             video::bind(display, &mut bindings);
         }
-        let images_us = crate::session::metrics::micros(started);
+        let images_us = crate::renderer::micros(started);
         let [mut encode_us, mut submit_us] = [0, 0];
         self.pass_us.clear();
         let mut scenes = self.scenes.scenes();
@@ -1331,7 +1331,7 @@ impl Presenter {
         };
         let started = Instant::now();
         let (_, imported) = video::import_frames(&device, &queue, display);
-        let import_us = crate::session::metrics::micros(started);
+        let import_us = crate::renderer::micros(started);
         let started = Instant::now();
         if !self
             .video_plan
@@ -1350,10 +1350,10 @@ impl Presenter {
             };
             self.video_plan = video_quad::plan(&mut draw, pipelines, display, revision, slot)?;
             if self.video_plan.is_some() {
-                video::note_plan(crate::session::metrics::micros(started));
+                video::note_plan(crate::renderer::micros(started));
             }
         }
-        let plan_us = crate::session::metrics::micros(started);
+        let plan_us = crate::renderer::micros(started);
         let Some(plan) = &self.video_plan else {
             return Ok(None);
         };
@@ -1365,12 +1365,7 @@ impl Presenter {
         if !video_quad::redraw(plan, pipelines, &device, &queue, &target) {
             return Ok(None);
         }
-        self.preparation_us = [
-            plan_us,
-            import_us,
-            crate::session::metrics::micros(started),
-            0,
-        ];
+        self.preparation_us = [plan_us, import_us, crate::renderer::micros(started), 0];
         Ok(Some(true))
     }
 

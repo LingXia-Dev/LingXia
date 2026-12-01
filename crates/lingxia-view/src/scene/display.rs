@@ -344,6 +344,87 @@ impl DisplayList {
         self.push_overlay(identity, paints);
     }
 
+    pub fn requires_composition(&self) -> bool {
+        self.commands
+            .iter()
+            .any(|p| matches!(p, Paint::Backdrop { .. }))
+    }
+
+    pub fn draws_webview(&self) -> bool {
+        self.commands
+            .iter()
+            .any(|p| matches!(p, Paint::WebHole { .. }))
+    }
+
+    /// Draw no frame fill: what the page leaves clear shows the window beneath.
+    pub fn set_see_through(&mut self) {
+        self.see_through = true;
+    }
+
+    /// Whether the surface must composite with alpha: a see-through page or a live web hole.
+    pub fn composites_with_alpha(&self) -> bool {
+        self.see_through || self.has_web_hole()
+    }
+
+    pub fn has_web_hole(&self) -> bool {
+        self.commands.iter().any(|p| match p {
+            Paint::WebHole {
+                degraded: false, ..
+            } => true,
+            Paint::WebHole { key, picture, .. } => self.held_live(key, picture),
+            _ => false,
+        })
+    }
+
+    /// A degraded web view with no picture yet: held live and still rather than left empty.
+    pub(crate) fn held_live(&self, key: &str, picture: &str) -> bool {
+        !self.web_pictures
+            && crate::scene::webview::is_ready_key(key)
+            && !self.images.contains_key(picture)
+    }
+
+    /// Where a held-live web view's hole is cut a second time: just before the outermost
+    /// opacity, blur or mask around it opens, which would otherwise fill the hole with the
+    /// page behind. Each entry is that effect's index, the transform at the hole, and its shape.
+    pub(crate) fn early_holes(
+        &self,
+        initial_transform: Affine,
+        commands: &[Paint],
+    ) -> Vec<(usize, Affine, ClipSnapshot)> {
+        let (mut effects, mut logical, mut holes) = (Vec::new(), initial_transform, Vec::new());
+        for (index, command) in commands.iter().enumerate() {
+            match command {
+                Paint::Transform(matrix) => logical = *matrix,
+                Paint::Opacity { .. } | Paint::Blur { .. } | Paint::Mask { .. } => {
+                    effects.push(index)
+                }
+                Paint::PopOpacity | Paint::PopBlur | Paint::PopMask(_) => {
+                    effects.pop();
+                }
+                Paint::WebHole {
+                    key,
+                    picture,
+                    bounds,
+                    radius,
+                    corners,
+                    degraded: true,
+                } if self.held_live(key, picture) => {
+                    if let Some(&outer) = effects.first() {
+                        let shape = ClipSnapshot {
+                            bounds: *bounds,
+                            radius: *radius,
+                            radii: *corners,
+                            transform: None,
+                        };
+                        holes.push((outer, logical, shape));
+                    }
+                }
+                _ => {}
+            }
+        }
+        holes
+    }
+
     /// The caret blink's off phase.
     pub(crate) fn hide_caret(&mut self) {
         if let Some(index) = self.caret_paint.take() {

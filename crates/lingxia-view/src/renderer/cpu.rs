@@ -100,7 +100,7 @@ where
                 None,
                 None,
                 None,
-                Some(crate::renderer::cpu_paint::blur_filter(*radius)),
+                Some(crate::renderer::paint_common::blur_filter(*radius)),
             ),
         }
         image(&mut context, source);

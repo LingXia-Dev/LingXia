@@ -69,9 +69,7 @@ fn is_zero_u64(value: &u64) -> bool {
     *value == 0
 }
 
-pub(crate) fn micros(start: std::time::Instant) -> u64 {
-    start.elapsed().as_micros().min(u64::MAX as u128) as u64
-}
+pub(crate) use crate::renderer::micros;
 
 #[derive(Default)]
 pub(crate) struct ViewTimings {

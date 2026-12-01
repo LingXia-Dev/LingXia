@@ -222,7 +222,7 @@ pub fn present(
     revision: u64,
     drawn: Arc<Drawn>,
     present: bool,
-    report: impl FnOnce(Result<bool, String>, crate::session::host::DrawStats) + Send + 'static,
+    report: impl FnOnce(Result<bool, String>, crate::renderer::DrawStats) + Send + 'static,
 ) {
     let target = drawn.clone();
     let task: Task = Box::new(move || {
@@ -273,7 +273,7 @@ pub fn present(
                 });
                 report(
                     Ok(timings.is_some()),
-                    crate::session::host::DrawStats {
+                    crate::renderer::DrawStats {
                         gpu_us: [us("sceneUs"), us("encodeUs"), us("submitUs"), present],
                         presenter,
                     },

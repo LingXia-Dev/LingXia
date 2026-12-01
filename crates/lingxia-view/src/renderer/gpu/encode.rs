@@ -1,5 +1,5 @@
 //! GPU scene encoding of a display list.
-use crate::renderer::cpu_paint::{image_geometry, pixel_snapped, snapped_clip};
+use crate::renderer::paint_common::{image_geometry, pixel_snapped, snapped_clip};
 use crate::scene::display::*;
 use crate::scene::node::*;
 use crate::scene::paint::*;
@@ -352,7 +352,7 @@ impl DisplayList {
                     None,
                     None,
                     None,
-                    Some(crate::renderer::cpu_paint::blur_filter(*radius)),
+                    Some(crate::renderer::paint_common::blur_filter(*radius)),
                 ),
                 Paint::PopBlur => context.pop_layer(),
                 Paint::PopMask(mask) => {
@@ -496,7 +496,7 @@ impl DisplayList {
                     // Nothing shows until the player's first frame gives its size.
                     if let Some(size) = crate::renderer::gpu::video::frame_size(player) {
                         let (rect, transform, clip) =
-                            crate::renderer::cpu_paint::texel_image_geometry(
+                            crate::renderer::paint_common::texel_image_geometry(
                                 size, *bounds, *radius, *fit, *position, self.scale,
                             )?;
                         context.push_clip_path(&clip);
@@ -632,7 +632,7 @@ impl DisplayList {
                     if let Some((brush, [x, y, w, h])) = clipped {
                         context.push_layer(
                             None,
-                            Some(crate::renderer::cpu_paint::text_clip_blend()),
+                            Some(crate::renderer::paint_common::text_clip_blend()),
                             None,
                             None,
                             None,

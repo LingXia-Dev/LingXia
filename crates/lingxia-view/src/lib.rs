@@ -1,7 +1,7 @@
 //! Experimental UI language core. No page-stack or host authority dependencies.
 pub(crate) mod animation;
 pub mod engine;
-pub mod error;
+pub(crate) mod error;
 pub mod interaction;
 pub(crate) mod layout;
 pub mod platform;

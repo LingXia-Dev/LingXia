@@ -579,7 +579,7 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
         }
         Err(error) => Err(error),
     };
-    let render = crate::session::metrics::micros(started);
+    let render = crate::renderer::micros(started);
     let presenting = std::time::Instant::now();
     let (outcome, timings) = {
         let mut held = lock(&presenter)?;
@@ -598,7 +598,7 @@ pub(crate) fn rebind(id: u64) -> Result<(), String> {
     match outcome? {
         super::gpu::PresentOutcome::Presented => {
             let [scene, images, encode, submit] = timings;
-            let present = crate::session::metrics::micros(presenting);
+            let present = crate::renderer::micros(presenting);
             super::gpu::video::note_rebind(Some([render, present, scene, images, encode, submit]));
         }
         super::gpu::PresentOutcome::Refused => {}
