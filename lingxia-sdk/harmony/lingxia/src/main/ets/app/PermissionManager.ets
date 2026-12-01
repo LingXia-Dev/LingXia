@@ -19,6 +19,11 @@ function permissionGrantedCode(): number {
   return 0;
 }
 
+interface DevicePermissionSpec {
+  perms: Permissions[];
+  anyIsEnough: boolean;
+}
+
 export class PermissionManager {
   private static context: common.UIAbilityContext | null = null;
   private static granted: Set<Permissions> = new Set();
@@ -288,5 +293,58 @@ export class PermissionManager {
       LxLog.e(TAG, `requestPermissionsFromUser failed: ${String(error)}`);
       return PermissionOutcome.DENIED;
     }
+  }
+
+  private static askedDeviceNames: Set<string> = new Set();
+
+  private static devicePermissionSpec(name: string): DevicePermissionSpec | null {
+    if (name === 'camera') {
+      return { perms: ['ohos.permission.CAMERA'], anyIsEnough: false };
+    }
+    if (name === 'location') {
+      return {
+        perms: ['ohos.permission.APPROXIMATELY_LOCATION', 'ohos.permission.LOCATION'],
+        anyIsEnough: true
+      };
+    }
+    if (name === 'photos') {
+      return { perms: ['ohos.permission.WRITE_IMAGEVIDEO'], anyIsEnough: false };
+    }
+    return null;
+  }
+
+  public static async getDevicePermissionState(name: string): Promise<string> {
+    const spec = PermissionManager.devicePermissionSpec(name);
+    if (!spec) {
+      return 'denied';
+    }
+    const missing = await PermissionManager.findMissingPermissions(spec.perms);
+    const granted = spec.anyIsEnough
+      ? missing.length < spec.perms.length
+      : missing.length === 0;
+    if (granted) {
+      return 'granted';
+    }
+    return PermissionManager.askedDeviceNames.has(name) ? 'denied' : 'default';
+  }
+
+  public static async requestDevicePermissionState(
+    context: common.UIAbilityContext | null,
+    name: string
+  ): Promise<string> {
+    const spec = PermissionManager.devicePermissionSpec(name);
+    if (!spec) {
+      return 'denied';
+    }
+    const current = await PermissionManager.getDevicePermissionState(name);
+    if (current === 'granted') {
+      return 'granted';
+    }
+    if (!context) {
+      return 'denied';
+    }
+    const outcome = await PermissionManager.requestPermissions(context, spec.perms, spec.anyIsEnough);
+    PermissionManager.askedDeviceNames.add(name);
+    return outcome === PermissionOutcome.GRANTED ? 'granted' : 'denied';
   }
 }

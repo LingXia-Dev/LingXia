@@ -1540,7 +1540,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4505"
+      "source": "src/generated/logic.ts:4511"
     },
     {
       "path": "lx.app.update",
@@ -2214,6 +2214,9 @@
       ],
       "tags": {
         "supports": [
+          "permission.location",
+          "permission.camera",
+          "permission.photos",
           "host.notification"
         ],
         "throws": [
@@ -2223,14 +2226,14 @@
           },
           {
             "code": "E_NOT_SUPPORTED",
-            "when": "`location`, `camera` or `photos`, which no host reports yet; `notifications` where the host does not declare them."
+            "when": "A permission the current host does not expose."
           }
         ]
       },
       "examples": [
         "if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();"
       ],
-      "source": "src/generated/logic.ts:4366"
+      "source": "src/generated/logic.ts:4369"
     },
     {
       "path": "lx.device.permission.request",
@@ -2259,6 +2262,9 @@
           "notifications"
         ],
         "supports": [
+          "permission.location",
+          "permission.camera",
+          "permission.photos",
           "host.notification"
         ],
         "throws": [
@@ -2272,12 +2278,12 @@
           },
           {
             "code": "E_NOT_SUPPORTED",
-            "when": "`location`, `camera` or `photos`, which no host asks for yet; `notifications` where the host does not declare them."
+            "when": "A permission the current host does not expose."
           }
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4377"
+      "source": "src/generated/logic.ts:4383"
     },
     {
       "path": "lx.device.screen",
@@ -4515,7 +4521,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4537"
+      "source": "src/generated/logic.ts:4543"
     },
     {
       "path": "lx.host.tray.onClick",
@@ -4556,7 +4562,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4525"
+      "source": "src/generated/logic.ts:4531"
     },
     {
       "path": "lx.host.tray.update",
@@ -4592,7 +4598,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4518"
+      "source": "src/generated/logic.ts:4524"
     },
     {
       "path": "lx.host.update",
@@ -6014,7 +6020,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4607"
+      "source": "src/generated/logic.ts:4613"
     },
     {
       "path": "lx.network.wifi.current",
@@ -6045,7 +6051,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4620"
+      "source": "src/generated/logic.ts:4626"
     },
     {
       "path": "lx.network.wifi.list",
@@ -6087,7 +6093,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4614"
+      "source": "src/generated/logic.ts:4620"
     },
     {
       "path": "lx.network.wifi.onConnected",
@@ -6120,7 +6126,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4622"
+      "source": "src/generated/logic.ts:4628"
     },
     {
       "path": "lx.openExternal",
@@ -6272,7 +6278,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4441"
+      "source": "src/generated/logic.ts:4447"
     },
     {
       "path": "lx.pick.code",
@@ -6316,7 +6322,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4451"
+      "source": "src/generated/logic.ts:4457"
     },
     {
       "path": "lx.pick.directory",
@@ -6363,7 +6369,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4414"
+      "source": "src/generated/logic.ts:4420"
     },
     {
       "path": "lx.pick.file",
@@ -6411,7 +6417,7 @@
       "examples": [
         "const picked = await lx.pick.file({ filters: [{ extensions: ['pdf'] }] });\nif (picked.status === 'ok') await attach(picked.file.path);"
       ],
-      "source": "src/generated/logic.ts:4395"
+      "source": "src/generated/logic.ts:4401"
     },
     {
       "path": "lx.pick.files",
@@ -6457,7 +6463,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4403"
+      "source": "src/generated/logic.ts:4409"
     },
     {
       "path": "lx.pick.media",
@@ -6511,7 +6517,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4429"
+      "source": "src/generated/logic.ts:4435"
     },
     {
       "path": "lx.share",
@@ -6585,7 +6591,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:4458"
+      "source": "src/generated/logic.ts:4464"
     },
     {
       "path": "lx.shell.appDisplay",
@@ -6704,7 +6710,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4492"
+      "source": "src/generated/logic.ts:4498"
     },
     {
       "path": "lx.shell.sidebarActions.replace",
@@ -6741,7 +6747,7 @@
       "examples": [
         "await lx.shell.sidebarActions.replace([\n{ id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },\n]);"
       ],
-      "source": "src/generated/logic.ts:4479"
+      "source": "src/generated/logic.ts:4485"
     },
     {
       "path": "lx.shell.sidebarActions.update",
@@ -6783,7 +6789,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4487"
+      "source": "src/generated/logic.ts:4493"
     },
     {
       "path": "lx.storage",
@@ -7158,7 +7164,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4552"
+      "source": "src/generated/logic.ts:4558"
     },
     {
       "path": "lx.ui.alert",
@@ -7206,7 +7212,7 @@
       "examples": [
         "try {\nawait lx.clipboard.writeText('https://example.com');\n} catch (e) {\nawait lx.ui.alert({ error: e, fallback: \"Couldn't copy the link\" });\n}"
       ],
-      "source": "src/generated/logic.ts:4571"
+      "source": "src/generated/logic.ts:4577"
     },
     {
       "path": "lx.ui.confirm",
@@ -7251,7 +7257,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4581"
+      "source": "src/generated/logic.ts:4587"
     },
     {
       "path": "lx.ui.toast",
@@ -12135,9 +12141,9 @@
       "name": "LxFeature",
       "summary": "Feature contracts generated from the runtime registry.",
       "description": "Feature contracts generated from the runtime registry.",
-      "text": "\"app.appUse\" | \"app.browser\" | \"app.browserUse\" | \"app.computerUse\" | \"app.mediaCapture\" | \"app.proxy\" | \"automation\" | \"device.haptics\" | \"host.autostart\" | \"host.badge\" | \"host.banner\" | \"host.notification\" | \"host.selfUpdate\" | \"host.terminal\" | \"host.terminal.conpty\" | \"host.tray\" | \"media.saveToLibrary\" | \"pick.camera\" | \"pick.directory\" | \"surface.tab\" | \"surface.window\" | \"surface.window.fullChrome\"",
+      "text": "\"app.appUse\" | \"app.browser\" | \"app.browserUse\" | \"app.computerUse\" | \"app.mediaCapture\" | \"app.proxy\" | \"automation\" | \"device.haptics\" | \"host.autostart\" | \"host.badge\" | \"host.banner\" | \"host.notification\" | \"host.selfUpdate\" | \"host.terminal\" | \"host.terminal.conpty\" | \"host.tray\" | \"media.saveToLibrary\" | \"permission.camera\" | \"permission.location\" | \"permission.photos\" | \"pick.camera\" | \"pick.directory\" | \"surface.tab\" | \"surface.window\" | \"surface.window.fullChrome\"",
       "fields": [],
-      "source": "src/generated/logic.ts:4629"
+      "source": "src/generated/logic.ts:4635"
     },
     {
       "name": "LxFile",

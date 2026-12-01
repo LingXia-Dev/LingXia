@@ -4359,9 +4359,12 @@ declare global {
      * ```ts
      * if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();
      * ```
+     * @supports permission.location
+     * @supports permission.camera
+     * @supports permission.photos
      * @supports host.notification
      * @throws {E_INVALID_ARG} A name outside `PermissionName`.
-     * @throws {E_NOT_SUPPORTED} `location`, `camera` or `photos`, which no host reports yet; `notifications` where the host does not declare them.
+     * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
      */
     get(name: PermissionName): Promise<PermissionState>;
     /**
@@ -4369,10 +4372,13 @@ declare global {
      * not answered; otherwise resolves the current setting. Rejects when the
      * prompt is left unanswered.
      * @permission notifications
+     * @supports permission.location
+     * @supports permission.camera
+     * @supports permission.photos
      * @supports host.notification
      * @throws {E_INVALID_ARG} A name outside `PermissionName`.
      * @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.
-     * @throws {E_NOT_SUPPORTED} `location`, `camera` or `photos`, which no host asks for yet; `notifications` where the host does not declare them.
+     * @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
      */
     request(name: PermissionName): Promise<'granted' | 'denied'>;
   }
@@ -4626,4 +4632,4 @@ declare global {
 export {};
 
 /** Feature contracts generated from the runtime registry. */
-export type LxFeature = 'app.appUse' | 'app.browser' | 'app.browserUse' | 'app.computerUse' | 'app.mediaCapture' | 'app.proxy' | 'automation' | 'device.haptics' | 'host.autostart' | 'host.badge' | 'host.banner' | 'host.notification' | 'host.selfUpdate' | 'host.terminal' | 'host.terminal.conpty' | 'host.tray' | 'media.saveToLibrary' | 'pick.camera' | 'pick.directory' | 'surface.tab' | 'surface.window' | 'surface.window.fullChrome';
+export type LxFeature = 'app.appUse' | 'app.browser' | 'app.browserUse' | 'app.computerUse' | 'app.mediaCapture' | 'app.proxy' | 'automation' | 'device.haptics' | 'host.autostart' | 'host.badge' | 'host.banner' | 'host.notification' | 'host.selfUpdate' | 'host.terminal' | 'host.terminal.conpty' | 'host.tray' | 'media.saveToLibrary' | 'permission.camera' | 'permission.location' | 'permission.photos' | 'pick.camera' | 'pick.directory' | 'surface.tab' | 'surface.window' | 'surface.window.fullChrome';

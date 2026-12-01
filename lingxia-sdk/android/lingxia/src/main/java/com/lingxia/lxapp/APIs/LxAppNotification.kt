@@ -101,6 +101,76 @@ internal object LxAppNotification {
         return if (granted || notificationsEnabled(context)) "granted" else "denied"
     }
 
+    private fun devicePermissionSpec(name: String): Pair<PermissionFeature, Array<String>>? = when (name) {
+        "location" -> PermissionFeature.LOCATION to arrayOf(
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION
+        )
+        "camera" -> PermissionFeature.CAMERA to arrayOf(android.Manifest.permission.CAMERA)
+        "photos" -> PermissionFeature.MEDIA_LIBRARY to if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                android.Manifest.permission.READ_MEDIA_IMAGES,
+                android.Manifest.permission.READ_MEDIA_VIDEO
+            )
+        } else {
+            arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        else -> null
+    }
+
+    private fun hasDevicePermission(context: Context, name: String, perms: Array<String>): Boolean {
+        val granted = android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (name == "location") {
+            return perms.any {
+                androidx.core.content.ContextCompat.checkSelfPermission(context, it) == granted
+            }
+        }
+        if (name == "photos" && Build.VERSION.SDK_INT >= 34) {
+            if (androidx.core.content.ContextCompat.checkSelfPermission(
+                    context,
+                    android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+                ) == granted
+            ) {
+                return true
+            }
+        }
+        return perms.any {
+            androidx.core.content.ContextCompat.checkSelfPermission(context, it) == granted
+        }
+    }
+
+    /** `granted` / `denied` / `default`, never prompting. */
+    @JvmStatic
+    fun devicePermission(name: String): String {
+        val context = appContext() ?: return "denied"
+        val (_, perms) = devicePermissionSpec(name) ?: return "denied"
+        if (hasDevicePermission(context, name, perms)) return "granted"
+        val asked = prefs(context).getBoolean("perm_asked_$name", false)
+        return if (asked) "denied" else "default"
+    }
+
+    /** `granted` / `denied`; empty when the prompt was left unanswered. */
+    @JvmStatic
+    fun deviceRequestPermission(name: String): String {
+        val context = appContext() ?: return "denied"
+        val (feature, perms) = devicePermissionSpec(name) ?: return "denied"
+        if (hasDevicePermission(context, name, perms)) return "granted"
+        val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
+            ?: return "denied"
+        val latch = CountDownLatch(1)
+        var granted = false
+        PermissionManager.ensurePermissions(activity, feature, perms) { ok ->
+            granted = ok
+            latch.countDown()
+        }
+        if (!latch.await(PROMPT_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            lastError = "$name permission prompt was not answered"
+            return ""
+        }
+        prefs(context).edit().putBoolean("perm_asked_$name", true).apply()
+        return if (granted || hasDevicePermission(context, name, perms)) "granted" else "denied"
+    }
+
     /** `posted` / `scheduled` / `suppressed`; empty on failure. */
     @JvmStatic
     fun show(

@@ -473,6 +473,18 @@ pub trait AppRuntime:
         Err(Error::not_supported("notification".to_string()))
     }
 
+    /// Current OS permission without prompting for `"location"`, `"camera"`, or
+    /// `"photos"`: `"granted"`, `"denied"`, or `"default"` (not yet asked).
+    fn device_permission(&self, name: &str) -> Result<String, Error> {
+        Err(Error::not_supported(format!("permission.{name}")))
+    }
+
+    /// Prompt where the OS has a prompt for `"location"`, `"camera"`, or
+    /// `"photos"`. Returns `"granted"` or `"denied"`.
+    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
+        Err(Error::not_supported(format!("permission.{name}")))
+    }
+
     /// Upsert a local notification: anything pending or delivered under `id`
     /// is replaced first, on every path. `deliver_at_ms` is epoch
     /// milliseconds; `None` or a time that is not in the future means now.

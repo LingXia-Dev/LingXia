@@ -1,6 +1,9 @@
 import Foundation
+import AVFoundation
+import CoreLocation
 import Darwin
 import OSLog
+import Photos
 import WebKit
 import CLingXiaRustAPI
 import CLingXiaSwiftAPI
@@ -641,6 +644,102 @@ extension LxApp {
 
     nonisolated static func notificationRequestPermission() -> String {
         MacLocalNotification.requestPermission()
+    }
+
+    nonisolated static func devicePermission(name: RustStr) -> String {
+        switch name.toString() {
+        case "camera":
+            switch AVCaptureDevice.authorizationStatus(for: .video) {
+            case .authorized: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
+        case "photos":
+            let status: PHAuthorizationStatus
+            if #available(iOS 14, macOS 11, *) {
+                status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            } else {
+                status = PHPhotoLibrary.authorizationStatus()
+            }
+            switch status {
+            case .authorized, .limited: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
+        case "location":
+            let status = CLLocationManager().authorizationStatus
+            switch status {
+            case .authorizedAlways, .authorizedWhenInUse: return "granted"
+            case .notDetermined: return "default"
+            default: return "denied"
+            }
+        default:
+            return "denied"
+        }
+    }
+
+    nonisolated static func deviceRequestPermission(name: RustStr) -> String {
+        let perm = name.toString()
+        switch perm {
+        case "camera":
+            let status = AVCaptureDevice.authorizationStatus(for: .video)
+            if status == .authorized { return "granted" }
+            if status != .notDetermined { return "denied" }
+            let sem = DispatchSemaphore(value: 0)
+            var granted = false
+            AVCaptureDevice.requestAccess(for: .video) { ok in
+                granted = ok
+                sem.signal()
+            }
+            let _ = sem.wait(timeout: .now() + 60)
+            return granted ? "granted" : "denied"
+        case "photos":
+            let current: PHAuthorizationStatus
+            if #available(iOS 14, macOS 11, *) {
+                current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+            } else {
+                current = PHPhotoLibrary.authorizationStatus()
+            }
+            if current == .authorized || current == .limited { return "granted" }
+            if current != .notDetermined { return "denied" }
+            let sem = DispatchSemaphore(value: 0)
+            var granted = false
+            if #available(iOS 14, macOS 11, *) {
+                PHPhotoLibrary.requestAuthorization(for: .readWrite) { next in
+                    granted = (next == .authorized || next == .limited)
+                    sem.signal()
+                }
+            } else {
+                PHPhotoLibrary.requestAuthorization { next in
+                    granted = (next == .authorized)
+                    sem.signal()
+                }
+            }
+            let _ = sem.wait(timeout: .now() + 60)
+            return granted ? "granted" : "denied"
+        case "location":
+            #if os(iOS)
+            let ok = PermissionGates.blocking { done in
+                PermissionManager.ensureLocationWhenInUseAccess(for: .location, completion: done)
+            } ?? false
+            return ok ? "granted" : "denied"
+            #elseif os(macOS)
+            let sem = DispatchSemaphore(value: 0)
+            var granted = false
+            Task { @MainActor in
+                PermissionManager.ensureLocationWhenInUseAccess { ok in
+                    granted = ok
+                    sem.signal()
+                }
+            }
+            let _ = sem.wait(timeout: .now() + 60)
+            return granted ? "granted" : "denied"
+            #else
+            return "denied"
+            #endif
+        default:
+            return "denied"
+        }
     }
 
     /// Runs the host permission gate and the add-only Photos prompt; blocks a

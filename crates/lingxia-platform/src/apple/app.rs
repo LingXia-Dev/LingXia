@@ -284,6 +284,14 @@ impl AppRuntime for Platform {
         notification_word(ffi::notification_request_permission())
     }
 
+    fn device_permission(&self, name: &str) -> Result<String, Error> {
+        notification_word(ffi::device_permission(name))
+    }
+
+    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
+        notification_word(ffi::device_request_permission(name))
+    }
+
     fn notification_show(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,

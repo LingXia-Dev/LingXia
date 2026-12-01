@@ -185,6 +185,12 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.notificationRequestPermission")]
         fn notification_request_permission() -> String;
 
+        #[swift_bridge(swift_name = "LxApp.devicePermission")]
+        fn device_permission(name: &str) -> String;
+
+        #[swift_bridge(swift_name = "LxApp.deviceRequestPermission")]
+        fn device_request_permission(name: &str) -> String;
+
         // Host permission gate plus system prompt; blocks, so call off the main thread.
         #[swift_bridge(swift_name = "LxApp.requestPhotoAddAccess")]
         fn request_photo_add_access() -> bool;
@@ -494,6 +500,7 @@ pub use bridge::{
     close_browser_tab, close_lxapp, close_surface, destroy_managed_surface, exit_app, hide_surface,
     host_appearance_dark, navigate, notification_cancel, notification_cancel_all,
     notification_last_error, notification_permission, notification_request_permission,
+    device_permission, device_request_permission,
     notification_show, on_home_first_ready, open_document_external, open_external, open_lxapp,
     open_managed_native_surface, open_url, present_layout, present_surface, preview_media,
     request_lxapp_main_activation, review_document, set_app_badge, set_host_color_mode,

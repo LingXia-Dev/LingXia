@@ -590,6 +590,20 @@ impl AppRuntime for Platform {
         super::notification::permission(self)
     }
 
+    fn device_permission(&self, name: &str) -> Result<String, Error> {
+        if name != "location" {
+            return Err(Error::not_supported(format!("permission.{name}")));
+        }
+        windows_location_permission(false)
+    }
+
+    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
+        if name != "location" {
+            return Err(Error::not_supported(format!("permission.{name}")));
+        }
+        windows_location_permission(true)
+    }
+
     fn notification_show(
         &self,
         request: &LocalNotificationShow,
@@ -1055,6 +1069,24 @@ impl GeneratedAppConfig {
                 .map(str::to_string),
         }
     }
+}
+
+fn windows_location_permission(prompt: bool) -> Result<String, Error> {
+    use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator};
+
+    let status = crate::rt::block_on(async {
+        let op = Geolocator::RequestAccessAsync()
+            .map_err(|err| Error::internal(format!("Geolocator::RequestAccessAsync: {err}")))?;
+        op.await
+            .map_err(|err| Error::internal(format!("Geolocator::RequestAccessAsync await: {err}")))
+    })?;
+    let word = match status {
+        GeolocationAccessStatus::Allowed => "granted",
+        GeolocationAccessStatus::Denied => "denied",
+        _ if prompt => "denied",
+        _ => "default",
+    };
+    Ok(word.to_string())
 }
 
 #[cfg(test)]

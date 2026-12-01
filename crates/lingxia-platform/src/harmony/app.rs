@@ -568,6 +568,14 @@ impl AppRuntime for Platform {
         notification_call("notificationRequestPermission", &[])
     }
 
+    fn device_permission(&self, name: &str) -> Result<String, Error> {
+        notification_call("devicePermission", &[name])
+    }
+
+    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
+        notification_call("deviceRequestPermission", &[name])
+    }
+
     fn notification_show(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,

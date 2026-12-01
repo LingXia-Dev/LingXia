@@ -36,6 +36,9 @@ enum Predicate {
     Tray,
     Badge,
     Haptics,
+    PermissionLocation,
+    PermissionCamera,
+    PermissionPhotos,
     PickDirectory,
     PickCamera,
     SaveToLibrary,
@@ -167,6 +170,23 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
                 cfg!(any(
                     target_os = "android",
                     target_os = "ios",
+                    target_env = "ohos"
+                ))
+            }
+            Predicate::PermissionLocation => {
+                cfg!(any(
+                    target_os = "android",
+                    target_os = "ios",
+                    target_os = "macos",
+                    target_env = "ohos",
+                    target_os = "windows"
+                ))
+            }
+            Predicate::PermissionCamera | Predicate::PermissionPhotos => {
+                cfg!(any(
+                    target_os = "android",
+                    target_os = "ios",
+                    target_os = "macos",
                     target_env = "ohos"
                 ))
             }

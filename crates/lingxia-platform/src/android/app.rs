@@ -644,6 +644,14 @@ impl AppRuntime for Platform {
         notification_word_call(true)
     }
 
+    fn device_permission(&self, name: &str) -> Result<String, Error> {
+        device_permission_word_call(name, false)
+    }
+
+    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
+        device_permission_word_call(name, true)
+    }
+
     fn notification_show(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
@@ -906,6 +914,31 @@ fn notification_word_call(prompt: bool) -> Result<String, Error> {
         Ok(word)
     })
     .map_err(|e| Error::internal(format!("Failed to read notification permission: {e}")))
+}
+
+fn device_permission_word_call(name: &str, prompt: bool) -> Result<String, Error> {
+    with_env(|env| -> Result<String, Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let name_jstring = env.new_string(name)?;
+        let method = if prompt {
+            jni_str!("deviceRequestPermission")
+        } else {
+            jni_str!("devicePermission")
+        };
+        let result = env.call_static_method(
+            class,
+            method,
+            jni_sig!("(Ljava/lang/String;)Ljava/lang/String;"),
+            &[JValue::Object(&name_jstring)],
+        )?;
+        let word = jstring_from_result(env, result)?;
+        if word.is_empty() {
+            return Err(Error::internal(notification_last_error(env, class)));
+        }
+        Ok(word)
+    })
+    .map_err(|e| Error::internal(format!("Failed to read device permission '{name}': {e}")))
 }
 
 fn notification_last_error(env: &mut Env, class: &JClass) -> String {

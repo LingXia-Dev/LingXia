@@ -492,6 +492,22 @@ class NativeBridge {
       LxAppNotification.requestPermission(callbackId);
     });
 
+    this.register('devicePermission', (callbackId: string, name: string): void => {
+      PermissionManager.getDevicePermissionState(name).then((state: string) => {
+        onCallback(callbackId, true, state);
+      }).catch((error: Object) => {
+        onCallback(callbackId, false, String(error));
+      });
+    });
+
+    this.register('deviceRequestPermission', (callbackId: string, name: string): void => {
+      PermissionManager.requestDevicePermissionState(Lingxia.context, name).then((state: string) => {
+        onCallback(callbackId, true, state);
+      }).catch((error: Object) => {
+        onCallback(callbackId, false, String(error));
+      });
+    });
+
     this.register('notificationShow', (
       callbackId: string,
       id: string,
