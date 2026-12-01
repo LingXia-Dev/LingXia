@@ -1204,6 +1204,19 @@ internal class LxAppPane(
         }
     }
 
+    fun getImmersiveTabBarInsetDp(requestingAppId: String): String {
+        if (requestingAppId != appId) {
+            return "null"
+        }
+        val bar = tabBar ?: return "null"
+        if (!bar.isShown || bar.height <= 0 || bar.config?.position?.value != com.lingxia.lxapp.chrome.TabBarState.POSITION_BOTTOM) {
+            return "null"
+        }
+        val density = activity.resources.displayMetrics.density
+        if (density <= 0f) return "null"
+        return String.format(java.util.Locale.US, "%.2f", bar.height / density.toDouble())
+    }
+
     fun getCapsuleRectJSON(requestingAppId: String): String {
         if (requestingAppId != appId) {
             return "null"

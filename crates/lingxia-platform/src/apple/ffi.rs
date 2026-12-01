@@ -105,6 +105,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppCapsuleButtons.getCapsuleRect")]
         fn get_capsule_rect(appid: &str, callback_id: u64);
 
+        #[swift_bridge(swift_name = "LxAppCapsuleButtons.getImmersiveTabBarInset")]
+        fn get_immersive_tabbar_inset(appid: &str, callback_id: u64);
+
         // Orientation UI update callback
         #[swift_bridge(swift_name = "LxApp.updateOrientationUI")]
         fn update_orientation_ui(appid: &str) -> bool;
@@ -482,6 +485,7 @@ mod bridge {
 #[cfg(target_os = "macos")]
 pub use bridge::autostart_is_supported;
 pub use bridge::get_capsule_rect;
+pub use bridge::get_immersive_tabbar_inset;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use bridge::notify_app_update_ready;
 pub use bridge::{

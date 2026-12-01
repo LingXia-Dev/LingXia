@@ -123,6 +123,32 @@ impl UIUpdate for Platform {
         Ok((payload != "null").then_some(payload))
     }
 
+    async fn measure_page_chrome_tabbar_inset(&self, appid: String) -> Result<Option<f64>, Error> {
+        let payload = crate::rt::native_call_with(
+            |callback_id| {
+                let capsule_class: &JClass =
+                    super::get_cached_class(super::CachedClass::LxAppCapsule)
+                        .map_err(|error| Error::internal(error.to_string()))?;
+                super::with_env(|env| -> Result<(), Error> {
+                    let appid = env.new_string(&appid)?;
+                    env.call_static_method(
+                        capsule_class,
+                        jni_str!("getImmersiveTabBarInset"),
+                        jni_sig!("(JLjava/lang/String;)V"),
+                        &[JValue::Long(callback_id as jlong), JValue::Object(&appid)],
+                    )?;
+                    Ok(())
+                })
+            },
+            chrome_callback_error,
+        )
+        .await?;
+        if payload == "null" {
+            return Ok(None);
+        }
+        Ok(payload.trim().parse::<f64>().ok())
+    }
+
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
         let lxapp_class: &JClass = super::get_cached_class(super::CachedClass::LxApp)
             .map_err(|e| Error::internal(e.to_string()))?;

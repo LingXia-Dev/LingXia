@@ -45,4 +45,28 @@ internal object LxAppCapsule {
         }
     }
 
+    @JvmStatic
+    fun getImmersiveTabBarInset(callbackId: Long, appId: String) {
+        val activity = LxApp.getCurrentActivity()
+        if (activity == null) {
+            NativeApi.onCallback(callbackId, false, LxApp.PRESENTER_UNAVAILABLE)
+            return
+        }
+        activity.runOnUiThread {
+            try {
+                val inset = activity.getImmersiveTabBarInsetDp(appId)
+                if (inset == "null") {
+                    activity.window?.decorView?.post {
+                        NativeApi.onCallback(callbackId, true, activity.getImmersiveTabBarInsetDp(appId))
+                    } ?: NativeApi.onCallback(callbackId, true, "null")
+                } else {
+                    NativeApi.onCallback(callbackId, true, inset)
+                }
+            } catch (e: Exception) {
+                LxLog.e(TAG, "getImmersiveTabBarInset error", e)
+                NativeApi.onCallback(callbackId, false, "2001")
+            }
+        }
+    }
+
 }

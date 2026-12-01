@@ -2,7 +2,7 @@ import hilog from '@ohos.hilog';
 import { LxLog } from '../../app/LxLog';
 import { LxApp } from '../LxApp';
 import liblingxia, { getCurrentLxapp, type CurrentLxApp } from 'liblingxia.so';
-import { measuredCapsuleRectJson } from '../capsuleGeometry';
+import { measuredCapsuleRectJson, measuredTabBarInset } from '../capsuleGeometry';
 
 const DOMAIN = 0xFF00;
 const TAG = 'LingXia.Capsule';
@@ -37,6 +37,22 @@ export class LxAppCapsule {
           message: 'Failed to get capsule rect'
         });
         liblingxia.onCallback(callbackId, false, errorData);
+      }
+    })();
+  }
+
+  public static getImmersiveTabBarInset(callbackId: string, appId: string): void {
+    (async () => {
+      try {
+        let inset = measuredTabBarInset(appId);
+        for (let attempt = 0; attempt < 8 && inset === 'null'; attempt++) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 16));
+          inset = measuredTabBarInset(appId);
+        }
+        liblingxia.onCallback(callbackId, true, inset);
+      } catch (error) {
+        LxLog.e(TAG, `Failed to get immersive tab bar inset: ${error}`);
+        liblingxia.onCallback(callbackId, false, String(error));
       }
     })();
   }

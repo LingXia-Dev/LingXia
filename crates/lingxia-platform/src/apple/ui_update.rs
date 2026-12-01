@@ -50,6 +50,18 @@ impl UIUpdate for Platform {
         Ok((payload != "null").then_some(payload))
     }
 
+    async fn measure_page_chrome_tabbar_inset(&self, appid: String) -> Result<Option<f64>, Error> {
+        let payload = crate::rt::native_call(|callback_id| {
+            ffi::get_immersive_tabbar_inset(&appid, callback_id);
+            Ok(())
+        })
+        .await?;
+        if payload == "null" {
+            return Ok(None);
+        }
+        Ok(payload.trim().parse::<f64>().ok())
+    }
+
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
         // Use existing updateNavBarUI API (it will get current path internally)
         let success = ffi::update_navbar_ui(&appid);

@@ -436,6 +436,9 @@ class NativeBridge {
     this.register('getCapsuleRect', (callbackId: string, appId: string): void => {
       LxAppCapsule.getCapsuleRect(callbackId, appId);
     });
+    this.register('getImmersiveTabBarInset', (callbackId: string, appId: string): void => {
+      LxAppCapsule.getImmersiveTabBarInset(callbackId, appId);
+    });
 
     this.register('chooseFile', (
       callbackId: string,

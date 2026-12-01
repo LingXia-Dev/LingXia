@@ -1099,6 +1099,7 @@ class LxAppActivity : AppCompatActivity() {
         mainPane.preserveGpuPageBeforeDisposal(page, release)
     internal fun applyCanvasBackground() = mainPane.applyCanvasBackground()
     fun getCapsuleRectJSON(requestingAppId: String): String = mainPane.getCapsuleRectJSON(requestingAppId)
+    fun getImmersiveTabBarInsetDp(requestingAppId: String): String = mainPane.getImmersiveTabBarInsetDp(requestingAppId)
 
     override fun onDestroy() {
         isDestroyed = true

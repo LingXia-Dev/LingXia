@@ -166,9 +166,44 @@ class LxAppCapsuleButtons {
             let _ = onCallback(callback_id, true, jsonString)
         }
     }
+    /// Currently mounted iOS tab bar, kept weak so `getImmersiveTabBarInset` can read its laid-out height.
+    @MainActor
+    static weak var activeTabBarView: LingXiaTabBar?
+
+    /// Get measured immersive bottom tab bar height (including bottom safe area) in points.
+    nonisolated public static func getImmersiveTabBarInset(appid: RustStr, callback_id: UInt64) {
+        let appId = appid.toString()
+        Task { @MainActor in
+            guard LxAppCore.currentAppId == appId,
+                  let tabBar = activeTabBarView,
+                  tabBar.appId == appId,
+                  !tabBar.isHidden,
+                  tabBar.window != nil,
+                  tabBar.bounds.height > 0,
+                  tabBar.bounds.width > tabBar.bounds.height else {
+                let _ = onCallback(callback_id, true, "null")
+                return
+            }
+            let _ = onCallback(callback_id, true, String(format: "%.2f", Double(tabBar.bounds.height)))
+        }
+    }
     #endif
 
     #if os(macOS)
+    /// Host-registered immersive bottom tab bar inset, in CSS points (nil on plain macOS hosts).
+    @MainActor
+    public static var immersiveTabBarInsetProvider: ((String) -> Double?)?
+
+    nonisolated public static func getImmersiveTabBarInset(appid: RustStr, callback_id: UInt64) {
+        let appId = appid.toString()
+        Task { @MainActor in
+            guard let inset = immersiveTabBarInsetProvider?(appId), inset.isFinite, inset >= 0 else {
+                let _ = onCallback(callback_id, true, "null")
+                return
+            }
+            let _ = onCallback(callback_id, true, String(format: "%.2f", inset))
+        }
+    }
     /// Host-registered capsule geometry, in the lxapp page's CSS pixel space.
     /// A plain macOS host draws no capsule and leaves this nil; the Runner's
     /// simulated phone chrome registers its floating pill here.

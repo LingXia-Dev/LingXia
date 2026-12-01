@@ -50,7 +50,11 @@ final class LxAppViewController: UIViewController, ObservableObject {
     nonisolated(unsafe) private var gpuChromeObserver: NSObjectProtocol?
     private var globalCapsuleButton: UIView?
     var globalNavigationBar: LingXiaNavigationBar?
-    var currentTabBar: LingXiaTabBar?
+    var currentTabBar: LingXiaTabBar? {
+        didSet {
+            LxAppCapsuleButtons.activeTabBarView = currentTabBar
+        }
+    }
     private var cancellables = Set<AnyCancellable>()
     private var backEdgePanGesture: UIScreenEdgePanGestureRecognizer?
     private var pullToRefreshHelper: PullToRefreshHelper?

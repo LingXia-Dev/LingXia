@@ -59,6 +59,29 @@ export function notePageOrigin(x: number, y: number): void {
   }
 }
 
+let tabBarAppId: string | null = null;
+let tabBarHeightVp = 0;
+
+export function noteTabBarHeight(appId: string, heightVp: number): void {
+  const h = roundVp(heightVp);
+  tabBarAppId = h > 0 ? appId : null;
+  tabBarHeightVp = h > 0 ? h : 0;
+}
+
+export function clearTabBarHeight(appId?: string): void {
+  if (!appId || tabBarAppId === appId) {
+    tabBarAppId = null;
+    tabBarHeightVp = 0;
+  }
+}
+
+export function measuredTabBarInset(appId: string): string {
+  if (tabBarAppId !== appId || tabBarHeightVp <= 0) {
+    return 'null';
+  }
+  return tabBarHeightVp.toFixed(2);
+}
+
 export function clearCapsuleGeometry(): void {
   capsuleReady = false;
   pageReady = false;

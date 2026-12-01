@@ -59,6 +59,22 @@ impl UIUpdate for Platform {
         Ok((payload != "null").then_some(payload))
     }
 
+    async fn measure_page_chrome_tabbar_inset(&self, appid: String) -> Result<Option<f64>, Error> {
+        let payload = crate::rt::native_call(|callback_id| {
+            let callback_id = callback_id.to_string();
+            lingxia_webview::platform::harmony::tsfn::call_arkts(
+                "getImmersiveTabBarInset",
+                &[&callback_id, &appid],
+            )
+            .map_err(|error| Error::internal(error.to_string()))
+        })
+        .await?;
+        if payload == "null" {
+            return Ok(None);
+        }
+        Ok(payload.trim().parse::<f64>().ok())
+    }
+
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
         // Use existing refreshNavBar function via TSFN (it will get current path internally)
         lingxia_webview::platform::harmony::tsfn::call_arkts("refreshNavBar", &[&appid]).map_err(
