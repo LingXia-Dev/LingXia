@@ -271,6 +271,21 @@ pub mod methods {
             /// Delete a retained profile or a staged snapshot now.
             pub const DISCARD: &str = "session.profile.discard";
         }
+
+        /// Dev-only system dialog answer booking and native request recording
+        /// (`t.app.system.answer` / `requests` / `clear`). Release builds do not
+        /// register these handlers.
+        pub mod system {
+            /// Book an answer for the next system dialog of `kind` (`pick.file`,
+            /// `openFile`, `pick.media`, `pick.capture`, `pick.code`, `share`,
+            /// `openExternal`). Args: `{ kind, answer }`.
+            pub const ANSWER: &str = "session.system.answer";
+            /// Read (and optionally clear) normalized native requests recorded at
+            /// the platform edge. Args: `{ kind?, clear? }`.
+            pub const REQUESTS: &str = "session.system.requests";
+            /// Clear all booked system dialog answers and recorded requests.
+            pub const CLEAR: &str = "session.system.clear";
+        }
     }
 
     pub mod browser {
@@ -381,10 +396,16 @@ pub mod methods {
         pub const KEYBOARD: &str = "app.keyboard";
 
         /// Inject a real pointer gesture. Args: `{op?, appid?, page?,
-        /// window?, shape, end?, input?, finger?, edge?}`; `op` is `perform`
-        /// (default), `indicator` (the page's pull-to-refresh state) or
-        /// `edge_back`. Page points are page CSS pixels.
+        /// window?, shape?, end?, input?, finger?, edge?, selector?, index?,
+        /// scroll?, at?}`; `op` is `perform` (default), `tap` (resolve node
+        /// bounds or page CSS point and inject a real down/up tap), `indicator`
+        /// (the page's pull-to-refresh state), `chrome` or `edge_back`. Page
+        /// points are page CSS pixels.
         pub const GESTURE: &str = "app.gesture";
+
+        /// Read the window feedback layer's state (`toast`, `dialog`,
+        /// `blocksInput`, `focused`). Args: `{ appid? }`.
+        pub const FEEDBACK_STATE: &str = "app.feedback.state";
 
         /// Inject an App Link. Args: `{url}`.
         pub const APPLINK: &str = "app.applink";
