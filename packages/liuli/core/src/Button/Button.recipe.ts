@@ -10,7 +10,7 @@ export const buttonParts = { root: 'button', glyph: 'vector', icon: 'view', spin
 export const buttonRecipe = {
   root: {
     // Neighbours never squeeze a button into wrapping its label; only a button wider than its whole row wraps it.
-    base: 'flex-row items-center justify-center-safe shrink-0 max-w-full rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+    base: 'flex-row items-center justify-center-safe shrink-0 rounded-control transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     variant: {
       primary: 'bg-accent-solid text-on-accent-solid border border-transparent shadow-control-solid hover:bg-accent-solid-hover active:bg-accent-solid-pressed',
       secondary: 'bg-surface text-text border border-line shadow-control hover:bg-text/5 active:bg-text/8',
@@ -53,6 +53,11 @@ export const buttonRecipe = {
       content: 'self-start',
       fill: 'self-stretch',
     } satisfies Record<ButtonWidth, string>,
+    /**
+     * A button wider than its row wraps its label. Not with an edge: the row is measured without the
+     * hanging padding, so 100% of it is narrower than the label and a short label would wrap.
+     */
+    fit: 'max-w-full',
     // Padding plus the 1 pt border hang past the edge; an icon adds its drawing's inset (5/24 of its box). A square hangs its
     // inset around the glyph: (square − glyph) / 2 plus that drawing inset.
     edge: {

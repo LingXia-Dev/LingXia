@@ -143,6 +143,9 @@ test('edge: a ghost button at the end of a row hangs its padding past the edge, 
   assert.deepEqual(margins('back'), [-16.33, undefined]);
   assert.deepEqual(margins('plain'), [undefined, undefined]);
   assert.deepEqual(margins('square'), [undefined, -11.33], 'a square hangs its inset around the glyph, plus the drawing\'s');
+  // A row is measured without the hang, so capping an edge button at 100% of it would wrap a short label.
+  for (const id of ['menu', 'edit', 'back', 'square']) assert.equal(screen.getByTestId(id).props.maxWidthPercent, undefined, id);
+  assert.equal(screen.getByTestId('plain').props.maxWidthPercent, 100);
 });
 
 test('secondary: the page\'s surface on a page, the overlay\'s in a dialog\'s footer, where the page\'s would read as a hole', async () => {
