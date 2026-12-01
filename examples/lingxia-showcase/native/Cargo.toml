@@ -52,9 +52,9 @@ webview-input = ["lingxia/webview-input"]
 cloud = []
 
 [dependencies]
-lingxia = { version = "0.31.0", default-features = false }
-lingxia-control-runtime = { version = "0.31.0", optional = true, default-features = false }
-lingxia-device-io = { version = "0.31.0", optional = true, default-features = false }
+lingxia = { version = "0.31.1", default-features = false }
+lingxia-control-runtime = { version = "0.31.1", optional = true, default-features = false }
+lingxia-device-io = { version = "0.31.1", optional = true, default-features = false }
 log = "0.4.34"
 serde = { version = "1", features = ["derive"] }
 
@@ -63,7 +63,7 @@ lingxia-native-codegen = "0.31.0"
 
 # `lingxia::test_host!` for `cargo test`; never part of the app build.
 [dev-dependencies]
-lingxia = { version = "0.31.0", default-features = false, features = ["testing"] }
+lingxia = { version = "0.31.1", default-features = false, features = ["testing"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
