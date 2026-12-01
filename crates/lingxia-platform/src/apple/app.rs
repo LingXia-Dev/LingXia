@@ -469,7 +469,7 @@ impl AppRuntime for Platform {
 
 impl ShareService for Platform {
     async fn share(&self, request: ShareRequest) -> Result<ShareResult, Error> {
-        #[cfg(feature = "system-answer")]
+        #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_share(&request) {
             return result;
         }

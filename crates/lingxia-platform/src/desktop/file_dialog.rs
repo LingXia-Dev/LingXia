@@ -20,7 +20,7 @@ pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogRes
         &request.filters,
     );
 
-    #[cfg(feature = "system-answer")]
+    #[cfg(feature = "dev")]
     if let Some(answer) = crate::system_answer::take("pick.file") {
         crate::system_answer::record(
             "pick.file",
@@ -51,7 +51,7 @@ pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogRes
     }
 }
 
-#[cfg(feature = "system-answer")]
+#[cfg(feature = "dev")]
 fn booked_file_result(
     answer: crate::system_answer::SystemDialogAnswer,
 ) -> Result<FileDialogResult, Error> {

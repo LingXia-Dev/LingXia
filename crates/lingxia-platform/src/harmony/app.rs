@@ -680,7 +680,7 @@ impl crate::traits::share::ShareService for Platform {
         &self,
         request: crate::traits::share::ShareRequest,
     ) -> Result<crate::traits::share::ShareResult, Error> {
-        #[cfg(feature = "system-answer")]
+        #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_share(&request) {
             return result;
         }

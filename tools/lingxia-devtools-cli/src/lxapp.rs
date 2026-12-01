@@ -2,10 +2,9 @@ use crate::client;
 use crate::project::SessionInfo;
 use crate::screenshot;
 use anyhow::{Context, Result};
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, Subcommand, ValueEnum};
 use lingxia_control_protocol::methods;
 use serde_json::{Value, json};
-use std::path::Path;
 
 #[derive(Args, Clone)]
 pub struct AppOptions {
@@ -1065,17 +1064,6 @@ fn execute_page_screenshot(
     screenshot::write_png(output, format!("{app}-{page}-{ts}.png"), &bytes)
 }
 
-fn is_top_level_help(args: &[String]) -> bool {
-    matches!(args, [arg] if arg == "--help" || arg == "-h" || arg == "help")
-}
-
-fn parse_lxapp_cli(args: Vec<String>) -> Result<LxAppCli> {
-    let mut argv = Vec::with_capacity(args.len() + 1);
-    argv.push("lxdev lxapp".to_string());
-    argv.extend(args);
-    LxAppCli::try_parse_from(argv).map_err(Into::into)
-}
-
 fn parse_query_pairs(pairs: &[String]) -> Result<Option<Value>> {
     if pairs.is_empty() {
         return Ok(None);
@@ -1094,63 +1082,6 @@ fn parse_query_pairs(pairs: &[String]) -> Result<Option<Value>> {
     }
 
     Ok(Some(Value::Object(query)))
-}
-
-fn commands_for_project(project_root: &Path) -> &'static [&'static str] {
-    if project_root.join("lxapp.json").exists() && !project_root.join("lingxia.yaml").exists() {
-        &["doctor", "info", "pages", "page", "nav", "eval"]
-    } else {
-        &[
-            "list",
-            "current",
-            "doctor",
-            "info",
-            "pages",
-            "page",
-            "nav",
-            "eval",
-            "open",
-            "close",
-            "restart",
-            "uninstall",
-        ]
-    }
-}
-
-fn print_dynamic_help(commands: &[&str]) {
-    println!("Inspect and drive the running app's lxapps and pages");
-    println!();
-    println!("Usage: lxdev lxapp <COMMAND>");
-    println!();
-    println!("Commands:");
-    for command in commands {
-        println!("  {:<12}{}", command, command_description(command));
-    }
-    println!("  help        Print this message or the help of the given command(s)");
-    println!();
-    println!("Options:");
-    println!("      --session <SESSION>  Select the session (see `lxdev session`)");
-    println!("  -h, --help               Print help");
-    println!();
-    println!("The simulated device, orientation and appearance are `lxdev runner`.");
-}
-
-fn command_description(command: &str) -> &'static str {
-    match command {
-        "list" => "List open lxapps",
-        "current" => "Print the current lxapp",
-        "doctor" => "Report the session's automation capabilities",
-        "info" => "Print lxapp runtime summary",
-        "pages" => "Print configured lxapp pages",
-        "page" => "Inspect and automate lxapp pages",
-        "nav" => "Navigate the lxapp runtime by page name",
-        "eval" => "Evaluate JavaScript in the lxapp logic runtime",
-        "open" => "Open an lxapp",
-        "close" => "Close an lxapp",
-        "restart" => "Restart an lxapp (without rebuilding)",
-        "uninstall" => "Uninstall an lxapp and its data",
-        _ => "",
-    }
 }
 
 fn print_optional_json(data: Option<Value>, json: bool) -> Result<()> {

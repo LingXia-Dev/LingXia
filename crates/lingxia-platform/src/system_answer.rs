@@ -1,6 +1,6 @@
 //! Dev-only system dialog answer booking and normalized native request recording.
 //!
-//! Compiled only when the `system-answer` feature is enabled (development / test
+//! Compiled only when the `dev` feature is enabled (development / test
 //! runtime builds). Release builds omit this module entirely so no production
 //! binary contains a bypass around OS dialogs.
 //!
@@ -205,25 +205,41 @@ pub fn try_share(
 
 /// Platform-edge hook for `pick.media` and `pick.capture` (`MediaService::pick_media`).
 pub fn try_pick_media(
-    request: &crate::traits::media::PickMediaRequest,
+    request: &crate::traits::media_interaction::PickMediaRequest,
 ) -> Option<Result<String, lingxia_error::Error>> {
-    let is_capture = request.source_types.len() == 1
-        && request
-            .source_types
-            .first()
-            .is_some_and(|s| s.eq_ignore_ascii_case("camera"));
+    use crate::traits::media_interaction::{CameraFacing, MediaSource, PickMediaMode};
+    let is_capture = request.source_types.as_slice() == [MediaSource::Camera];
     let kind = if is_capture {
         "pick.capture"
     } else {
         "pick.media"
     };
     let answer = take(kind).or_else(|| if is_capture { take("pick.media") } else { None })?;
+    let mode = match request.mode {
+        PickMediaMode::Images => "images",
+        PickMediaMode::Videos => "videos",
+        PickMediaMode::Mix => "mix",
+    };
+    let sources: Vec<&str> = request
+        .source_types
+        .iter()
+        .map(|s| match s {
+            MediaSource::Album => "album",
+            MediaSource::Camera => "camera",
+        })
+        .collect();
+    let camera = request.camera_facing.map(|c| match c {
+        CameraFacing::Front => "front",
+        CameraFacing::Back => "back",
+    });
     record(
         kind,
         serde_json::json!({
             "maxCount": request.max_count,
-            "sourceTypes": request.source_types,
-            "camera": request.camera,
+            "mode": mode,
+            "sourceTypes": sources,
+            "maxDurationSeconds": request.max_duration_seconds,
+            "cameraFacing": camera,
         }),
     );
     if answer.denied {
@@ -250,14 +266,25 @@ pub fn try_pick_media(
 
 /// Platform-edge hook for `pick.code` (`MediaService::scan_code`).
 pub fn try_scan_code(
-    request: &crate::traits::media::ScanCodeRequest,
+    request: &crate::traits::media_interaction::ScanCodeRequest,
 ) -> Option<Result<String, lingxia_error::Error>> {
+    use crate::traits::media_interaction::ScanType;
     let answer = take("pick.code")?;
+    let scan_types: Vec<&str> = request
+        .scan_types
+        .iter()
+        .map(|t| match t {
+            ScanType::BarCode => "bar_code",
+            ScanType::QrCode => "qr_code",
+            ScanType::DataMatrix => "datamatrix",
+            ScanType::Pdf417 => "pdf417",
+        })
+        .collect();
     record(
         "pick.code",
         serde_json::json!({
             "onlyFromCamera": request.only_from_camera,
-            "scanTypes": request.scan_types,
+            "scanTypes": scan_types,
         }),
     );
     if answer.denied {

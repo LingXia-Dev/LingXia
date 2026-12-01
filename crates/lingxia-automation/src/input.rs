@@ -419,7 +419,7 @@ impl JSPageKey {
             key: o.key.clone(),
             modifiers: modifiers.clone(),
         };
-        if let Some(app) = lxapp::try_get(self.appid.as_ref()) {
+        if let Some(app) = self.lxapp.upgrade() {
             let target_overlay = o.window.as_deref() == Some("overlay")
                 || (matches!(o.window.as_deref(), None | Some("focused"))
                     && lxapp::automation::feedback_state(&app)

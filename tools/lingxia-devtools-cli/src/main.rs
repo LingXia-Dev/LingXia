@@ -1,5 +1,6 @@
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
+use lingxia_control_commands::transport::Transport;
 
 mod client;
 mod logs;

@@ -21,9 +21,9 @@ apple-capture-provider = ["capture-contract"]
 harmony-capture-provider = ["capture-contract"]
 # Link-only Swift host substitutes for Rust test binaries; never in an app build.
 testing = []
-# Dev/test-only system dialog answer booking and native request recording.
-# Enabled only by development hosts (`lingxia-control-runtime/test-runtime`).
-system-answer = []
+# Dev/test-only hooks (e.g. system dialog answer booking and native request recording).
+# Enabled only by development/test hosts (`lingxia-control-runtime/test-runtime`, `lingxia-automation/runtime`).
+dev = []
 
 [dependencies]
 lingxia-error = { workspace = true }

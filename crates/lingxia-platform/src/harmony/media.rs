@@ -113,7 +113,7 @@ impl MediaInteraction for Platform {
             ));
         }
 
-        #[cfg(feature = "system-answer")]
+        #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_pick_media(&request) {
             return result;
         }

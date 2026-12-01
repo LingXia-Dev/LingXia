@@ -10,11 +10,11 @@ fn illegal_ctor() -> rong::RongJSError {
 }
 
 #[js_class(clone)]
-pub(crate) struct JSSystemDriver;
+pub(crate) struct JSSystemDriver {}
 
 impl JSSystemDriver {
     pub(crate) fn new() -> Self {
-        Self
+        Self {}
     }
 }
 

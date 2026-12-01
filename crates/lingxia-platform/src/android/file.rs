@@ -14,7 +14,7 @@ impl FileService for Platform {
     }
 
     async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
-        #[cfg(feature = "system-answer")]
+        #[cfg(feature = "dev")]
         if let Some(answer) = crate::system_answer::take("openFile") {
             crate::system_answer::record(
                 "openFile",
@@ -35,7 +35,7 @@ impl FileService for Platform {
     }
 
     async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
-        #[cfg(feature = "system-answer")]
+        #[cfg(feature = "dev")]
         if let Some(answer) = crate::system_answer::take("pick.file") {
             crate::system_answer::record(
                 "pick.file",
