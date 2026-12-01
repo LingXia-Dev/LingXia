@@ -31,5 +31,6 @@ pub use scene::slider::SliderSnapshot;
 pub use scene::webview::{WebViewInbound, WebViewMount, WebViewNode};
 pub use session::ViewSession;
 pub use session::app::{ViewApp, ViewPageId};
+pub use session::host::{ViewHost, ViewWorker};
 pub use session::image_requests::{ImageRequest, ImageRequests, ImageSource};
 pub use session::metrics::{FrameMetrics, ViewPhases};

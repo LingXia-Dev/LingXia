@@ -328,7 +328,7 @@ impl Timeline {
         endless: bool,
     ) -> Result<Wakeup, String> {
         let active_time = self.time_at(now)?;
-        if !self.visible {
+        if !self.visible || (self.instances.is_empty() && self.transitions.is_empty()) {
             return Ok(Wakeup::None);
         }
         let mut next = Wakeup::None;

@@ -11,8 +11,9 @@ pub struct PresentedFrame {
     /// Frames with an equal key share one laid-out View: the same nodes at the same
     /// indices, differing only in presented (animated, scrolled, decorated) geometry.
     pub layout: Option<(u64, u64)>,
-    /// A hash of the serialized nodes: frames with equal content compare as one integer.
-    pub content: Option<u64>,
+    /// A hash of the serialized nodes: computed lazily on demand so 60-120Hz scroll/animation
+    /// frames that never compare content skip serializing the full node tree.
+    content: std::sync::OnceLock<u64>,
     hit_order: std::sync::OnceLock<Vec<usize>>,
 }
 
@@ -23,24 +24,25 @@ impl PresentedFrame {
             scale,
             nodes,
             layout: None,
-            content: None,
+            content: std::sync::OnceLock::new(),
             hit_order: std::sync::OnceLock::new(),
         }
     }
 
-    pub fn with_content(mut self, content: u64) -> Self {
-        self.content = Some(content);
+    pub fn with_content(self, content: u64) -> Self {
+        let _ = self.content.set(content);
         self
     }
 
-    /// The same nodes with the same fields; a frame without a content hash compares in full.
+    pub fn content_hash(&self) -> u64 {
+        *self
+            .content
+            .get_or_init(|| crate::interaction::content_hash::hash(&self.nodes))
+    }
+
+    /// The same nodes with the same fields.
     pub(crate) fn same_content(&self, other: &Self) -> bool {
-        match (self.content, other.content) {
-            (Some(a), Some(b)) => a == b,
-            _ => {
-                serde_json::to_string(&self.nodes).ok() == serde_json::to_string(&other.nodes).ok()
-            }
-        }
+        self.content_hash() == other.content_hash()
     }
 
     pub fn with_layout(mut self, layout: (u64, u64)) -> Self {

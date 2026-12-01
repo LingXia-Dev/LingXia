@@ -1512,14 +1512,18 @@ impl RetainedLayout {
                             coordinates: coordinates.clone(),
                             skew: *skew,
                             ink,
-                            glyphs: glyphs
-                                .iter()
-                                .map(|g| Glyph {
-                                    id: g.id,
-                                    x: g.x - translation[0],
-                                    y: g.y - translation[1],
-                                })
-                                .collect(),
+                            glyphs: if translation == [0.0, 0.0] {
+                                glyphs.clone()
+                            } else {
+                                glyphs
+                                    .iter()
+                                    .map(|g| Glyph {
+                                        id: g.id,
+                                        x: g.x - translation[0],
+                                        y: g.y - translation[1],
+                                    })
+                                    .collect()
+                            },
                         });
                     }
                     _ => unreachable!("retained paint has no clipping commands"),

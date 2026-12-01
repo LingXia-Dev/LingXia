@@ -778,6 +778,10 @@ pub(crate) struct Policy {
 pub(crate) struct Transitions(BTreeMap<crate::scene::node::Identity, Node>);
 
 impl Transitions {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// `now` is the timeline's active time. Inputs are the frame's nodes with a transition.
     pub(crate) fn reconcile<I: Into<Input>>(
         &self,

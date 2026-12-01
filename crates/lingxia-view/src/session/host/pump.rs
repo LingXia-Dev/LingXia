@@ -811,8 +811,6 @@ impl<A: PlatformAdapter> Inner<A> {
             &session.renderer.palette,
             session.renderer.dark,
         );
-        // The main thread compares frames as this one integer instead of two trees.
-        let content = crate::interaction::content_hash::hash(&nodes);
         let snapshot = Arc::new(FrameSnapshot {
             metrics: session.frame_metrics().clone(),
             data_revision: session.state.revision(),
@@ -824,8 +822,7 @@ impl<A: PlatformAdapter> Inner<A> {
             loaded_images,
             frame: Arc::new(
                 PresentedFrame::new(generation, scale, nodes)
-                    .with_layout((page.get(), session.layout_revision()))
-                    .with_content(content),
+                    .with_layout((page.get(), session.layout_revision())),
             ),
             images,
             image_buckets,

@@ -93,6 +93,8 @@ struct State {
 pub struct Sentinel {
     store: Box<dyn SentinelStore>,
     state: Mutex<State>,
+    /// Lock-free fast path for the primary adapter once its first GPU frame has presented.
+    first_proven: OnceLock<String>,
 }
 
 impl Sentinel {
@@ -139,6 +141,7 @@ impl Sentinel {
                 inherited,
                 refused: false,
             }),
+            first_proven: OnceLock::new(),
         }
     }
 
@@ -186,17 +189,31 @@ impl Sentinel {
 
     /// A GPU frame from `adapter` reached the screen; its strikes are forgiven.
     pub fn presented(&self, adapter: &str) {
-        let adapter = &one_line(adapter);
-        let mut state = self.state();
-        if !state.proven.insert(adapter.into()) {
+        if self.first_proven.get().is_some_and(|a| a == adapter) {
             return;
         }
-        state.record.strikes.retain(|(_, struck)| struck != adapter);
-        if state.record.probation.as_deref() == Some(adapter.as_str()) {
-            self.end(&mut state, adapter);
+        let adapter_line = one_line(adapter);
+        if self
+            .first_proven
+            .get()
+            .is_some_and(|a| a == adapter_line.as_str())
+        {
+            return;
+        }
+        let mut state = self.state();
+        if !state.proven.insert(adapter_line.clone()) {
+            return;
+        }
+        state
+            .record
+            .strikes
+            .retain(|(_, struck)| struck != adapter_line.as_str());
+        if state.record.probation.as_deref() == Some(adapter_line.as_str()) {
+            self.end(&mut state, &adapter_line);
         } else {
             self.persist(&state);
         }
+        let _ = self.first_proven.set(adapter_line);
     }
 
     /// The platform stopped GPU work on a normal path before a first present: a
