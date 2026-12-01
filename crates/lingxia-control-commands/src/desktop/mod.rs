@@ -500,7 +500,7 @@ pub enum PointerAction {
         at: String,
         #[arg(long, value_enum, default_value = "left")]
         button: CliButton,
-        #[arg(long, default_value_t = 1)]
+        #[arg(long = "click-count", default_value_t = 1)]
         count: u32,
         #[arg(long)]
         json: bool,

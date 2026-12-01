@@ -27,6 +27,8 @@ use crate::{app, browser, extra};
     about = "Drive this product from the command line"
 )]
 struct Cli {
+    #[command(flatten)]
+    output: crate::output::OutputFlags,
     #[command(subcommand)]
     command: Command,
 }
@@ -37,14 +39,14 @@ struct Cli {
 /// `myapp app screenshot` asks the user to name the thing they already typed.
 #[derive(clap::Subcommand)]
 enum Command {
-    /// This product's own windows: screenshot, windows, mouse, key
+    /// This product's own windows: screenshot, windows, pointer, key
     #[command(flatten)]
     Own(app::AppCommand),
     /// Drive the in-app browser: tabs, navigation, page content
     Browser(browser::BrowserOptions),
-    /// Automate the machine: windows, capture, input, accessibility, clipboard
+    /// Automate the local desktop OS: windows, capture, input, accessibility, clipboard
     #[cfg(feature = "desktop")]
-    Computer(desktop::DesktopOptions),
+    Desktop(desktop::DesktopOptions),
 }
 
 /// Run the command line and return its exit code, or `None` to become the app.
@@ -99,7 +101,7 @@ fn run_if_invoked_here(app_data_dir: &Path) -> Option<i32> {
             report(browser::execute(&context, options))
         }
         #[cfg(feature = "desktop")]
-        Command::Computer(options) => desktop::execute(&desktop::Backend::App(&transport), options),
+        Command::Desktop(options) => desktop::execute(&desktop::Backend::App(&transport), options),
         Command::Own(command) => {
             let context = app::AppContext {
                 transport: &transport,
@@ -133,11 +135,11 @@ fn report(outcome: anyhow::Result<()>) -> i32 {
 const COMMANDS: &[&str] = &[
     "browser",
     #[cfg(feature = "desktop")]
-    "computer",
+    "desktop",
     "doctor",
     "screenshot",
     "windows",
-    "mouse",
+    "pointer",
     "key",
     "help",
     "--help",

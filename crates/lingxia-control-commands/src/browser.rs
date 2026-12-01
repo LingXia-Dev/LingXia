@@ -471,10 +471,10 @@ pub enum BrowserCommand {
         #[arg(long, conflicts_with = "full_page")]
         annotate: bool,
         /// Output path. Use `-` to write the PNG bytes to stdout.
-        /// Defaults to `.lingxia/screenshots/<tab>-<ts>.png` under the project root.
+        /// Defaults to `.lingxia/screenshots/<tab>-<ts>.png` in the current working directory.
         #[arg(long, short = 'o')]
         output: Option<String>,
-        /// Print the JSON envelope (tab_id, size_bytes, data_base64) instead of writing a file
+        /// Print the JSON envelope (`image.data`, `tab_id`, `size_bytes`) instead of writing a file
         #[arg(long)]
         json: bool,
     },
@@ -1378,11 +1378,7 @@ fn execute_network(context: &BrowserContext, options: NetworkOptions) -> Result<
                 .flatten()
                 .find(|entry| entry.get("request_id").and_then(Value::as_str) == Some(id.as_str()))
                 .ok_or_else(|| anyhow!("no captured request with id {id}"))?;
-            if json {
-                print_json(entry, false)?;
-            } else {
-                print_json(entry, true)?;
-            }
+            print_json(entry, !json)?;
         }
     }
     Ok(())
