@@ -38,6 +38,9 @@ page instance. They advance independently.
   ```
 
   The first frame is not held: the page paints its initial `data` meanwhile.
+  Mark a loading skeleton `<page aria-busy>`: on a first visit the previous
+  page stays on screen for up to 500 ms while the page is busy, so data that
+  comes fast opens straight on the content.
   An `onLaunch` that never settles leaves every `onLoad` waiting. `App.onShow`
   does not wait for `onLaunch`.
 - **Page hooks of one page run in order, each awaited.** An `async onLoad`

@@ -1341,7 +1341,13 @@ impl<A: PlatformAdapter> Inner<A> {
             self.uncover_by_frame(snapshot.width, snapshot.height);
         }
         self.sync_webviews_on_present(&snapshot);
-        self.revealed_by_frame();
+        // A skeleton (`aria-busy` on the root) is not what a first visit opens on.
+        let busy = snapshot
+            .frame
+            .nodes
+            .first()
+            .is_some_and(|root| root.states[3] == Some(true));
+        self.revealed_by_frame(busy);
         self.update_text_menu();
         self.edits_presented();
     }

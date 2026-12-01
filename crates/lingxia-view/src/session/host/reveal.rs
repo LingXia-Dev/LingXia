@@ -11,6 +11,10 @@ use std::time::Duration;
 pub const REVEAL_DEADLINE: Duration = Duration::from_millis(300);
 /// A first visit waits for its first frame; this only catches one that never comes.
 pub const FIRST_FRAME_WATCHDOG: Duration = Duration::from_secs(2);
+/// A first visit whose frames are busy (`aria-busy` on the page root, a skeleton) waits this
+/// long, from the reveal, for one that is not: a page whose data comes fast opens on its
+/// content, as a WebView page opens on its loaded document, not on a skeleton for a moment.
+pub const BUSY_HOLD: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Default)]
 pub(super) struct Reveal {
@@ -18,6 +22,10 @@ pub(super) struct Reveal {
     pending: Option<Duration>,
     /// Bumped to revoke a pending deadline.
     epoch: u64,
+    /// When a pending first visit began, while busy frames may still be held back.
+    first_visit: Option<Duration>,
+    /// A busy first frame was held: its deadline is set.
+    busy_held: bool,
     ever_presented: bool,
     /// Revealed without a current frame; showing the surface waits for one.
     holding: bool,
@@ -45,6 +53,7 @@ impl Reveal {
     /// Drops the pending wait, so its deadline finds nothing to do.
     pub(super) fn cancel(&mut self) {
         self.pending = None;
+        self.first_visit = None;
     }
 
     /// `{deadlines, watchdogs, windowCovered, covers, snapshotShown, lastCoverMs, lastReveal:
@@ -88,6 +97,8 @@ impl<A: PlatformAdapter> Inner<A> {
             };
             reveal.epoch += 1;
             reveal.pending = Some(delay);
+            reveal.first_visit = (!reveal.ever_presented).then_some(at);
+            reveal.busy_held = false;
             (reveal.epoch, delay)
         };
         self.reveal_after(epoch, delay);
@@ -137,6 +148,7 @@ impl<A: PlatformAdapter> Inner<A> {
         let at = self.adapter.now();
         {
             let mut main = self.main();
+            main.reveal.first_visit = None;
             main.reveal.holding = hold;
             main.reveal.last = Some((reason, at));
         }
@@ -252,8 +264,32 @@ impl<A: PlatformAdapter> Inner<A> {
         self.main().reveal.window_covered
     }
 
-    /// A frame reached the screen: a waiting or held reveal completes.
-    pub(super) fn revealed_by_frame(self: &Arc<Self>) {
+    /// A frame reached the screen: a waiting or held reveal completes, unless it is a first
+    /// visit's busy frame within [`BUSY_HOLD`].
+    pub(super) fn revealed_by_frame(self: &Arc<Self>, busy: bool) {
+        let now = self.adapter.now();
+        let busy_wait = {
+            let mut main = self.main();
+            let reveal = &mut main.reveal;
+            let until = reveal
+                .first_visit
+                .filter(|_| busy && reveal.pending.is_some())
+                .map(|began| began + BUSY_HOLD)
+                .filter(|until| now < *until);
+            until.map(|until| {
+                reveal.ever_presented = true;
+                let first = !std::mem::replace(&mut reveal.busy_held, true);
+                (first, reveal.epoch, until - now)
+            })
+        };
+        if let Some((first, epoch, left)) = busy_wait {
+            if first {
+                let host = self.clone();
+                self.adapter
+                    .post_after(left, Box::new(move || host.busy_deadline(epoch)));
+            }
+            return;
+        }
         let waiting = {
             let mut main = self.main();
             let reveal = &mut main.reveal;
@@ -265,6 +301,18 @@ impl<A: PlatformAdapter> Inner<A> {
         if waiting {
             self.finish_reveal(false, "frame");
         }
+    }
+
+    /// A first visit still busy at [`BUSY_HOLD`] is shown on its busy frame.
+    fn busy_deadline(self: &Arc<Self>, epoch: u64) {
+        {
+            let mut main = self.main();
+            let reveal = &mut main.reveal;
+            if reveal.epoch != epoch || reveal.pending.take().is_none() {
+                return;
+            }
+        }
+        self.finish_reveal(false, "busy");
     }
 
     /// The host shows its snapshot of the page's last frame over the surface, which may hold

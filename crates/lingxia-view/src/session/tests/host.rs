@@ -2623,6 +2623,82 @@ fn a_first_visit_reveals_with_its_first_frame_and_a_current_page_at_once() {
     );
 }
 
+/// A page whose root is `aria-busy` until its data says `ready`.
+fn skeleton_page(
+    platform: &Platform,
+    worker: &Arc<ViewWorker>,
+) -> (ViewHost<Fake>, ConnectionTicket) {
+    let host = platform.host(
+        worker,
+        &(source(
+            "function render({data}){return data.ready ? h('page',{},h('text',{},'content')) : h('page',{'aria-busy':true},h('text',{},'skeleton'))}",
+        ) + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        true,
+    );
+    host.set_visible(true);
+    let connection = ConnectionTicket::new(1);
+    host.connect(connection);
+    deliver(
+        &host,
+        connection,
+        serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"ready":false}}),
+    );
+    (host, connection)
+}
+
+#[test]
+fn a_first_visit_opens_on_its_content_not_on_a_skeleton_that_its_data_soon_replaces() {
+    if !bounded_jobs() {
+        return;
+    }
+    let worker = ViewWorker::spawn("test-reveal-busy").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let (host, connection) = skeleton_page(&platform, &worker);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["skeleton"]);
+    assert!(
+        revealed(&host).is_empty(),
+        "the skeleton stays behind the outgoing page"
+    );
+    platform.advance(Duration::from_millis(100));
+    deliver(
+        &host,
+        connection,
+        serde_json::json!({"v":2,"kind":"state.snapshot","rev":1,"state":{"ready":true}}),
+    );
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["content"]);
+    assert_eq!(revealed(&host), [false], "revealed on its content");
+    platform.advance(crate::session::host::BUSY_HOLD);
+    assert_eq!(revealed(&host), [false], "the busy deadline is spent");
+}
+
+#[test]
+fn a_first_visit_whose_data_is_slow_shows_its_skeleton_at_the_busy_hold() {
+    if !bounded_jobs() {
+        return;
+    }
+    let worker = ViewWorker::spawn("test-reveal-busy-slow").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let (host, _) = skeleton_page(&platform, &worker);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    let hold = crate::session::host::BUSY_HOLD;
+    platform.advance(hold - Duration::from_millis(1));
+    assert!(revealed(&host).is_empty());
+    platform.advance(Duration::from_millis(1));
+    assert_eq!(revealed(&host), [false], "a slow load shows its skeleton");
+    let reveal = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap()["reveal"]
+        .clone();
+    assert_eq!(reveal["lastReveal"]["reason"], "busy");
+    // A return to the page is not a first visit: a busy frame shows at once.
+    host.reveal(true);
+    assert_eq!(revealed(&host), [false, false]);
+}
+
 #[test]
 fn a_returning_page_with_a_stale_frame_is_shown_held_at_the_deadline_then_released() {
     let worker = ViewWorker::spawn("test-reveal-stale").unwrap();

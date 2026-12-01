@@ -337,6 +337,11 @@ background work. Otherwise the outgoing page stays on screen, frozen, until
 the incoming one presents: at most 300 ms when its surface still holds a stale
 frame; a first visit or a recreated surface waits for its first frame (a 2 s
 watchdog, paused while the window is hidden, logs one that never does).
+A first visit's frame whose root is `aria-busy` (a skeleton) does not reveal
+it: it waits for one that is not, up to `BUSY_HOLD` (500 ms) from the reveal,
+then shows the skeleton (`lastReveal.reason` `busy`). Without it a page whose
+data comes in a few hundred milliseconds flashes its skeleton; only a first
+visit holds, since a returning page's busy frame is what it last showed.
 
 Returning to a kept page shows its last frame at once, then the new one, never
 black or the bare canvas:
