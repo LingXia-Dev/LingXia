@@ -30,7 +30,7 @@ let viewportSized = false;
 export const classesReadViewport = () => viewportSized;
 
 const NO_FIELDS = Object.freeze([]);
-export const VIEWPORT_FIELDS = Object.freeze(['viewport', 'insets', 'safeArea', 'keyboard']);
+export const VIEWPORT_FIELDS = Object.freeze(['viewport', 'insets', 'safeArea', 'keyboard', 'hinge']);
 const viewportUnit = /\d(?:vw|vh)\b/;
 /** Whether a style object holds a `vw`/`vh` length, which lowers against the viewport, insets and keyboard. */
 // Styles nest a few levels (shadows, transitions); a cyclic one is refused later, not here.

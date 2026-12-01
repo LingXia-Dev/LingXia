@@ -581,3 +581,42 @@ test('a panel docked to an edge runs to it and pads its content by the inset; el
   assert.equal(plain.props.background, '#00000000', 'without backdrop: a popover\'s backdrop stays clear');
   configureClasses([]);
 });
+
+test('on a dual-screen device a dialog keeps to one screen: the start one across a vertical hinge, the lower half across a horizontal one', async () => {
+  configureClasses(await compileUtilities(new Set(['mt-auto', 'mb-0', 'w-full', 'h-full', 'max-w-160', 'px-5', 'pb-5', 'w-[90vw]'])));
+  const open = (env, className = 'mt-auto mb-0 w-full max-w-160 px-5 pb-5', tag = 'dialog') => {
+    reset();
+    const nodes = render(() => h('page', {}, tag === 'dialog'
+      ? h('dialog', { open: true, 'aria-label': 'Sheet', 'data-testid': 'p', className }, h('view', { 'data-testid': 'body', className: 'w-[90vw]' }))
+      : h('popover', { id: 'm', mode: 'manual', open: true, 'data-testid': 'p', className }, h('text', {}, 'x'))), env);
+    const p = byId(nodes, 'p');
+    const layer = nodes.find(node => node.children.includes(p));
+    return { p, layer, body: byId(nodes, 'body'), backdrop: byId(nodes, 'p-backdrop') };
+  };
+  // A Duo, flat: two 540 dp screens either side of a 28 dp hinge.
+  const duo = { insets: { top: 0, right: 0, bottom: 0, left: 0 }, keyboard: { height: 0 }, viewport: { width: 1108, height: 720 },
+    hinge: { x: 540, y: 0, width: 28, height: 720, orientation: 'vertical', posture: 'flat' } };
+
+  let { p, layer, body, backdrop } = open(duo);
+  assert.equal(layer.props.paddingRight, 1108 - 540, 'the layer stops at the hinge: the sheet is on the start screen');
+  assert.equal(layer.props.paddingLeft, 0);
+  assert.deepEqual([backdrop.props.insetLeft, backdrop.props.insetRight], [0, 0], 'the scrim still covers both screens');
+  assert.equal(body.props.width, 0.9 * 540, 'vw inside it is that screen\'s width');
+  assert.equal(p.props.marginTop, 'auto', 'its own placement is untouched: still a bottom sheet');
+
+  ({ layer } = open({ ...duo, direction: 'rtl' }));
+  assert.deepEqual([layer.props.paddingLeft, layer.props.paddingRight], [540 + 28, 0], 'right to left, the start screen is the right one');
+
+  ({ layer, p } = open(duo, 'w-full h-full'));
+  assert.equal(layer.props.paddingRight, 1108 - 540, 'a dialog that spans its layer still stops at the hinge');
+  assert.equal(p.props.paddingRight, undefined, 'and is not padded across it');
+
+  // Half-opened like a laptop: the hinge runs across, 24 dp at y 380.
+  const tabletop = { ...duo, viewport: { width: 868, height: 784 },
+    hinge: { x: 0, y: 380, width: 868, height: 24, orientation: 'horizontal', posture: 'half-opened' } };
+  ({ layer } = open(tabletop));
+  assert.equal(layer.props.paddingTop, 380 + 24, 'across a horizontal hinge it sits on the lower half');
+
+  ({ layer } = open(duo, undefined, 'popover'));
+  assert.equal(layer.props.paddingRight ?? 0, 0, 'a popover stays where its classes put it');
+});

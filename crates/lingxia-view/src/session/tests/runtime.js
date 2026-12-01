@@ -267,6 +267,22 @@
   var scaleDefaults = [12, 13, 15, 17, 20, 24, 28, 34, 16, 18, 22, 24, 28, 32, 34, 40, 6, 8, 8, 10, 14, 20, 28, 4, 150, 200, 300, [0, 0, 0.2, 1], [0, 0, 0.2, 1], [0.4, 0, 1, 1], null];
   var scaledFields = { "type": ["fontSize", "lineHeight", "letterSpacing"], "leading": ["lineHeight"], "radius": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft", "radiusStartStart", "radiusStartEnd", "radiusEndStart", "radiusEndEnd"], "space": ["lineHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "insetTop", "insetRight", "insetBottom", "insetLeft", "insetInlineStart", "insetInlineEnd", "flexBasis", "width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight"], "em": ["width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "insetTop", "insetRight", "insetBottom", "insetLeft", "insetInlineStart", "insetInlineEnd"], "duration": ["transition"], "ease": ["transition"] };
 
+  // src/runtime/fold.js
+  function foldInsets(env, rtl) {
+    const hinge = env?.hinge, viewport = env?.viewport;
+    if (!hinge || !viewport) return null;
+    if (hinge.orientation === "vertical") {
+      return rtl ? { top: 0, right: 0, bottom: 0, left: Math.max(0, hinge.x + hinge.width) } : { top: 0, right: Math.max(0, viewport.width - hinge.x), bottom: 0, left: 0 };
+    }
+    return { top: Math.max(0, hinge.y + hinge.height), right: 0, bottom: 0, left: 0 };
+  }
+  function clearOfFold(insets, fold2, rtl) {
+    if (!fold2) return insets;
+    const edge = (side) => Math.max(insets?.[side] ?? 0, fold2[side]);
+    const grown = { top: edge("top"), right: edge("right"), bottom: edge("bottom"), left: edge("left") };
+    return { ...grown, inlineStart: rtl ? grown.right : grown.left, inlineEnd: rtl ? grown.left : grown.right };
+  }
+
   // src/runtime/fonts.js
   var declared = [];
   var pageFamily;
@@ -1142,7 +1158,7 @@
   var viewportSized = false;
   var classesReadViewport = () => viewportSized;
   var NO_FIELDS = Object.freeze([]);
-  var VIEWPORT_FIELDS = Object.freeze(["viewport", "insets", "safeArea", "keyboard"]);
+  var VIEWPORT_FIELDS = Object.freeze(["viewport", "insets", "safeArea", "keyboard", "hinge"]);
   var viewportUnit = /\d(?:vw|vh)\b/;
   function usesViewportUnits(style2, depth = 0) {
     if (!style2 || typeof style2 !== "object" || depth > 4) return false;
@@ -2626,8 +2642,9 @@
     return h("view", { style: { position: "absolute", top: 0, left: 0, right: 0, bottom: env?.keyboard?.height ?? 0, zIndex: layerZ + opened.get(identity2) % 1e3, ...style2 } }, ...children);
   }
   var sides2 = ["Top", "Right", "Bottom", "Left"];
-  function barInsets(env, modal) {
-    const insets = modal && env?.safeArea || env?.insets;
+  function barInsets(env, modal, rtl) {
+    const fold2 = modal ? foldInsets(env, rtl) : null;
+    const insets = fold2 ? clearOfFold(modal && env?.safeArea || env?.insets, fold2, rtl) : modal && env?.safeArea || env?.insets;
     if (!insets) return null;
     return {
       Top: insets.top ?? 0,
@@ -2658,13 +2675,14 @@
     return new Set(sides2.filter((side) => reaches[side] || meets(side) && spans2(side)));
   }
   function dock(props, env, rtl, modal) {
-    const insets = barInsets(env, modal);
+    const insets = barInsets(env, modal, rtl);
     if (!insets) return { layer: {}, panel: {} };
+    const fold2 = modal ? foldInsets(env, rtl) : null;
     const set = { ...resolveClasses(props.className, { ...env, direction: rtl ? "rtl" : "ltr" })?.base, ...props.style };
     const edges = docked(set, env, rtl);
     const layer = {}, panel = {};
     for (const side of sides2) {
-      if (!edges.has(side)) {
+      if (!edges.has(side) || fold2?.[side.toLowerCase()]) {
         layer[`padding${side}`] = insets[side];
         continue;
       }
@@ -5682,11 +5700,13 @@
   var loweredClasses = classGeneration;
   var fresh = /* @__PURE__ */ new Set();
   var seeded = null;
-  var loweringFields = ["appearance", "viewport", "pointer", "reducedMotion", "highContrast", "insets", "safeArea", "keyboard", "sizeClass"];
-  var loweringEnv = (env, scoped, modal) => {
+  var loweringFields = ["appearance", "viewport", "pointer", "reducedMotion", "highContrast", "insets", "safeArea", "keyboard", "sizeClass", "hinge"];
+  var loweringEnv = (env, scoped, modal, direction) => {
     const base = Object.fromEntries(loweringFields.map((name) => [name, env?.[name]]));
     if (scoped) base.sizeClass = scoped;
     if (modal && base.safeArea) base.insets = base.safeArea;
+    const fold2 = modal ? foldInsets(base, direction === "rtl") : null;
+    if (fold2) base.insets = clearOfFold(base.insets, fold2, direction === "rtl");
     return base;
   };
   var keyedEnv = {};
@@ -5819,7 +5839,7 @@
     return key;
   }
   function lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {
-    const env = { ...loweringEnv(envOf(render.view), sizeClass, modal), direction, structure: structure2, data, indeterminate: mixedCheckbox(tag, props) };
+    const env = { ...loweringEnv(envOf(render.view), sizeClass, modal, direction), direction, structure: structure2, data, indeterminate: mixedCheckbox(tag, props) };
     const classes = resolveClasses(props.className, env);
     if (classes?.pairedLeading && runTags.has(tag)) delete classes.base.lineHeight;
     const disabled = props.disabled === true;

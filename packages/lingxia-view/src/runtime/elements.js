@@ -1,5 +1,6 @@
 import { pressChange, changeEnd, pressEnd } from './press.js';
 import { elements, kindOf, admission, limits, commonProps, authoringRules } from '../generated/contract.js';
+import { foldInsets, clearOfFold } from './fold.js';
 import { resolveClasses, classGeneration, classesUseSizeClass, classEnvFields, classNodeReads, usesViewportUnits, VIEWPORT_FIELDS } from '../style/classes.js';
 import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style/hints.js';
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
@@ -168,12 +169,15 @@ let loweredEnv = null, loweredClasses = classGeneration;
 const fresh = new Set();
 let seeded = null;
 // The only env fields lowering may read: each is in the key, so a seed from another isolate holds.
-const loweringFields = ['appearance', 'viewport', 'pointer', 'reducedMotion', 'highContrast', 'insets', 'safeArea', 'keyboard', 'sizeClass'];
-// A dialog is raised above the host's bars, so inside it `vh` and the insets are the device's safe area.
-const loweringEnv = (env, scoped, modal) => {
+const loweringFields = ['appearance', 'viewport', 'pointer', 'reducedMotion', 'highContrast', 'insets', 'safeArea', 'keyboard', 'sizeClass', 'hinge'];
+// A dialog is raised above the host's bars, so inside it `vh` and the insets are the device's safe
+// area, and it keeps to one screen of a dual-screen device.
+const loweringEnv = (env, scoped, modal, direction) => {
   const base = Object.fromEntries(loweringFields.map(name => [name, env?.[name]]));
   if (scoped) base.sizeClass = scoped;
   if (modal && base.safeArea) base.insets = base.safeArea;
+  const fold = modal ? foldInsets(base, direction === 'rtl') : null;
+  if (fold) base.insets = clearOfFold(base.insets, fold, direction === 'rtl');
   return base;
 };
 // A view's environment is frozen, so its key is computed once per environment, not per node.
@@ -329,7 +333,7 @@ function flatStyleKey(style) {
 }
 
 function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal) {
-  const env = { ...loweringEnv(envOf(render.view), sizeClass, modal), direction, structure, data, indeterminate: mixedCheckbox(tag, props) };
+  const env = { ...loweringEnv(envOf(render.view), sizeClass, modal, direction), direction, structure, data, indeterminate: mixedCheckbox(tag, props) };
   const classes = resolveClasses(props.className, env);
   // A run takes the size of `text-sm` but not the line height paired with it.
   if (classes?.pairedLeading && runTags.has(tag)) delete classes.base.lineHeight;

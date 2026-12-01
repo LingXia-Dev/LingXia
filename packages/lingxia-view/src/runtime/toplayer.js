@@ -7,6 +7,7 @@ import { noteEnv } from './memo.js';
 import { resolveClasses } from '../style/classes.js';
 import { limits } from '../generated/contract.js';
 import { report } from './actions.js';
+import { foldInsets, clearOfFold } from './fold.js';
 
 /** Marks the panel a <dialog> or popover expands to, so resolution does not expand it again. */
 export const panelMark = Symbol('top-layer panel');
@@ -75,9 +76,11 @@ function layerWith(style, identity, env, ...children) {
 const sides = ['Top', 'Right', 'Bottom', 'Left'];
 
 // The safe inset on each side of the layer; over an open keyboard the bottom is the keyboard's. A
-// dialog is raised above the host's bars, so it keeps clear of the device's safe area only.
-function barInsets(env, modal) {
-  const insets = (modal && env?.safeArea) || env?.insets;
+// dialog is raised above the host's bars, so it keeps clear of the device's safe area only, and of
+// the fold: it sits on one screen.
+function barInsets(env, modal, rtl) {
+  const fold = modal ? foldInsets(env, rtl) : null;
+  const insets = fold ? clearOfFold((modal && env?.safeArea) || env?.insets, fold, rtl) : (modal && env?.safeArea) || env?.insets;
   if (!insets) return null;
   return { Top: insets.top ?? 0, Right: insets.right ?? 0, Left: insets.left ?? 0,
     Bottom: Math.max(0, (insets.bottom ?? 0) - (env.keyboard?.height ?? 0)) };
@@ -115,13 +118,15 @@ function docked(set, env, rtl) {
 // on the edges it is docked to: there its surface runs to the screen's edge and its content is
 // padded by the inset, as a native sheet's is. Its backdrop, absolutely placed, covers the whole layer.
 function dock(props, env, rtl, modal) {
-  const insets = barInsets(env, modal);
+  const insets = barInsets(env, modal, rtl);
   if (!insets) return { layer: {}, panel: {} };
+  const fold = modal ? foldInsets(env, rtl) : null;
   const set = { ...resolveClasses(props.className, { ...env, direction: rtl ? 'rtl' : 'ltr' })?.base, ...props.style };
   const edges = docked(set, env, rtl);
   const layer = {}, panel = {};
   for (const side of sides) {
-    if (!edges.has(side)) { layer[`padding${side}`] = insets[side]; continue; }
+    // A panel never runs across the fold to the far screen, even one that spans the layer.
+    if (!edges.has(side) || fold?.[side.toLowerCase()]) { layer[`padding${side}`] = insets[side]; continue; }
     if (!insets[side]) continue;
     const field = side === 'Left' || side === 'Right' ? inlineField(set, 'padding', side, rtl) : `padding${side}`;
     const own = set[field] ?? set.padding ?? 0;

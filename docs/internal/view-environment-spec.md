@@ -531,7 +531,9 @@ it as `env.insets`. One rule on every page and platform:
   - `hinge`: `{ x, y, width, height, orientation: 'vertical' | 'horizontal', posture: 'flat' | 'half-opened' } | null`
     in page-local logical coordinates, clipped to each page; `null` where the
     hinge does not cross the page. A `half-opened` posture reaches the page
-    as is: the host does not crop the page to one half.
+    as is: the host does not crop the page to one half. A modal `<dialog>`'s
+    layer, insets and `vw`/`vh` keep to one screen: the start one across a
+    vertical hinge, the lower half across a horizontal one. Its scrim covers both.
   - `os`: `'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unknown'`
     (shortcut glyphs only; never for layout branching). WebView pages expose
     `platform` (`'apple' | 'android' | 'harmony' | 'windows' | 'web'`) via
