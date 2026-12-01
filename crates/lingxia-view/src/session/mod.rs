@@ -379,8 +379,8 @@ impl ViewSession {
         Self::with_runtime(runtime, budget, source, logic, None, None)
     }
 
-    #[cfg(test)]
-    pub(crate) fn new_with_chunks(
+    /// A page whose module imports `lx:view/*` chunks, served by `chunks`.
+    pub fn new_with_chunks(
         source: &str,
         logic: bool,
         chunks: crate::engine::chunks::ChunkLoader,

@@ -1,5 +1,6 @@
 //! Times a compiled View page's first frame in fresh sessions, as a page open does on a device.
 //!   cargo run --release -p lingxia-view --example first_render -- page.js [runs] [state-json]
+//! A page from an lxapp's `dist/` loads its `_view/` chunks from there.
 
 fn median(values: &mut [u64]) -> f64 {
     values.sort_unstable();
@@ -13,6 +14,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state: serde_json::Value = args
         .get(3)
         .map_or(Ok(serde_json::json!({})), |s| serde_json::from_str(s))?;
+    let dist = std::path::Path::new(&args[1])
+        .ancestors()
+        .find(|dir| dir.join("_view").is_dir())
+        .map(std::path::Path::to_path_buf);
+    let chunks: Option<lingxia_view::ChunkLoader> = dist.map(|dist| {
+        std::sync::Arc::new(move |path: &str| {
+            std::fs::read_to_string(dist.join(path))
+                .map_err(|_| lingxia_view::ChunkLoadError::NotFound)
+        }) as lingxia_view::ChunkLoader
+    });
     let (width, height, scale) = (414u16, 896u16, 2.0f32);
     lingxia_view::engine::enable_dev_globals();
     let names = [
@@ -22,7 +33,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut nodes = 0;
     for _ in 0..runs {
         let created = std::time::Instant::now();
-        let mut page = lingxia_view::ViewSession::new(&source)?;
+        let mut page = match &chunks {
+            Some(chunks) => {
+                lingxia_view::ViewSession::new_with_chunks(&source, false, chunks.clone())?
+            }
+            None => lingxia_view::ViewSession::new(&source)?,
+        };
         let create_us = created.elapsed().as_micros() as u64;
         page.enable_eval_phases()?;
         let facts = lingxia_view::platform::DeviceFacts {
