@@ -18,6 +18,7 @@ test('Exchange: a bubble takes at most four fifths of the row and 520 px, and a 
   const bubble = bubbleOf(row);
   assert.deepEqual([lineOf(row).children.at(-1).props.maxWidthPercent, bubble.props.maxWidth], [80, 520]);
   assert.equal(bubble.children[0].props.overflowWrap, 'anywhere');
+  assert.equal(bubble.children[0].props.userSelect, 'text', 'its words can be selected and copied');
 });
 
 test('States: a failed message says so in words with an error mark, and offers another try', async () => {

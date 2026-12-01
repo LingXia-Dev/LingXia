@@ -63,7 +63,8 @@ export const messageBubbleRecipe = {
   },
   /** Long words and addresses break rather than push the bubble past the row. */
   text: {
-    base: 'text-body wrap-anywhere',
+    // A conversation is copied from: the words select, as they would on the Web.
+    base: 'text-body wrap-anywhere select-text',
   },
   meta: {
     base: 'flex-row items-center gap-1 px-1',
