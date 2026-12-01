@@ -60,7 +60,7 @@ enum CaptureCommand {
     Stop {
         /// `*.har` gets HAR 1.2 for a network viewer; any other name gets the
         /// request JSON for an agent. Give one of each to write both
-        #[arg(value_name = "FILE", num_args = 1..=2)]
+        #[arg(value_name = "FILE", num_args = 1..=2, required = true)]
         files: Vec<PathBuf>,
         /// Replace this value with `***` wherever it appears (repeatable)
         #[arg(long = "redact", value_name = "VALUE")]

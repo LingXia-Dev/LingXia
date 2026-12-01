@@ -1194,19 +1194,42 @@ mod tests {
         values.iter().map(|value| value.to_string()).collect()
     }
 
+    #[derive(clap::Parser)]
+    struct TestAppCli {
+        #[command(subcommand)]
+        command: AppCommand,
+    }
+
+    #[derive(clap::Parser)]
+    struct TestPageCli {
+        #[command(subcommand)]
+        command: PageCommand,
+    }
+
+    fn parse_app_cli(argv: &[&str]) -> Result<AppCommand, clap::Error> {
+        use clap::Parser;
+        let mut full = vec!["lxdev"];
+        full.extend_from_slice(argv);
+        TestAppCli::try_parse_from(full).map(|cli| cli.command)
+    }
+
+    fn parse_page_cli(argv: &[&str]) -> Result<PageCommand, clap::Error> {
+        use clap::Parser;
+        let mut full = vec!["lxdev"];
+        full.extend_from_slice(argv);
+        TestPageCli::try_parse_from(full).map(|cli| cli.command)
+    }
+
     #[test]
     fn app_selectors_use_the_named_option() {
-        assert!(parse_lxapp_cli(args(&["info", "--app", "home"])).is_ok());
-        assert!(parse_lxapp_cli(args(&["info", "home"])).is_err());
+        assert!(parse_app_cli(&["info", "--app", "home"]).is_ok());
+        assert!(parse_app_cli(&["info", "home"]).is_err());
     }
 
     #[test]
     fn nav_go_takes_a_page_or_a_tab_but_not_both() {
-        let cli = parse_lxapp_cli(args(&[
-            "nav", "go", "--tab", "profile", "--app", "demo", "--json",
-        ]))
-        .unwrap();
-        let LxAppCommand::Nav(options) = cli.command else {
+        let command = parse_app_cli(&["nav", "go", "--tab", "profile", "--app", "demo"]).unwrap();
+        let AppCommand::Nav(options) = command else {
             panic!("expected nav command");
         };
         let NavCommand::Go(options) = options.command else {
@@ -1214,17 +1237,15 @@ mod tests {
         };
         assert_eq!(options.tab.as_deref(), Some("profile"));
         assert_eq!(options.app, "demo");
-        assert!(options.json);
 
-        assert!(parse_lxapp_cli(args(&["nav", "go", "home", "--tab", "profile"])).is_err());
-        assert!(parse_lxapp_cli(args(&["nav", "go", "--tab", "profile", "--replace"])).is_err());
-        assert!(parse_lxapp_cli(args(&["nav", "go"])).is_err());
+        assert!(parse_app_cli(&["nav", "go", "home", "--tab", "profile"]).is_err());
+        assert!(parse_app_cli(&["nav", "go", "--tab", "profile", "--replace"]).is_err());
+        assert!(parse_app_cli(&["nav", "go"]).is_err());
     }
 
     #[test]
     fn parses_page_wait_for_visible_element() {
-        let cli = parse_lxapp_cli(args(&[
-            "page",
+        let command = parse_page_cli(&[
             "wait",
             "#ready",
             "--state",
@@ -1235,12 +1256,9 @@ mod tests {
             "home",
             "--timeout-ms",
             "9000",
-        ]))
+        ])
         .unwrap();
 
-        let LxAppCommand::Page(options) = cli.command else {
-            panic!("expected page command");
-        };
         let PageCommand::Wait {
             selector,
             state,
@@ -1248,7 +1266,7 @@ mod tests {
             page,
             timeout_ms,
             ..
-        } = options.command
+        } = command
         else {
             panic!("expected page wait command");
         };
@@ -1261,16 +1279,13 @@ mod tests {
 
     #[test]
     fn page_wait_defaults_are_resolved_by_runtime() {
-        let cli = parse_lxapp_cli(args(&["page", "wait"])).unwrap();
-        let LxAppCommand::Page(options) = cli.command else {
-            panic!("expected page command");
-        };
+        let command = parse_page_cli(&["wait"]).unwrap();
         let PageCommand::Wait {
             selector,
             state,
             timeout_ms,
             ..
-        } = options.command
+        } = command
         else {
             panic!("expected page wait command");
         };
@@ -1281,141 +1296,111 @@ mod tests {
 
     #[test]
     fn page_type_accepts_leading_hyphen_text() {
-        let cli = parse_lxapp_cli(args(&["page", "type", "input", "-typed"])).unwrap();
-        let LxAppCommand::Page(options) = cli.command else {
-            panic!("expected page command");
-        };
+        let command = parse_page_cli(&["type", "input", "-typed"]).unwrap();
         assert!(matches!(
-            options.command,
+            command,
             PageCommand::Type { selector, text, .. } if selector == "input" && text == "-typed"
         ));
     }
 
     fn page_command(argv: &[&str]) -> PageCommand {
-        let cli = parse_lxapp_cli(args(argv)).unwrap();
-        let LxAppCommand::Page(options) = cli.command else {
-            panic!("expected page command");
-        };
-        options.command
+        parse_page_cli(argv).unwrap()
     }
 
     #[test]
     fn page_selectors_are_positional() {
         assert!(matches!(
-            page_command(&["page", "click", "[data-testid=x]", "--index", "1"]),
+            page_command(&["click", "[data-testid=x]", "--index", "1"]),
             PageCommand::Click { selector, index: Some(1), .. } if selector == "[data-testid=x]"
         ));
         assert!(matches!(
-            page_command(&["page", "fill", "input[type=\"email\"]", "a@b.c"]),
+            page_command(&["fill", "input[type=\"email\"]", "a@b.c"]),
             PageCommand::Fill { selector, text, .. }
                 if selector == "input[type=\"email\"]" && text == "a@b.c"
         ));
         assert!(matches!(
-            page_command(&["page", "query", "li", "--all"]),
+            page_command(&["query", "li", "--all"]),
             PageCommand::Query { selector, all: true, .. } if selector == "li"
         ));
         assert!(matches!(
-            page_command(&["page", "tree", "--pretty"]),
-            PageCommand::Tree { pretty: true, .. }
+            page_command(&["tree"]),
+            PageCommand::Tree { .. }
         ));
         assert!(matches!(
-            page_command(&["page", "frame", "--page", "home"]),
+            page_command(&["frame", "--page", "home"]),
             PageCommand::Frame { page: Some(page), .. } if page == "home"
         ));
         assert!(matches!(
-            page_command(&["page", "frame", "--window-ms", "2000"]),
+            page_command(&["frame", "--window-ms", "2000"]),
             PageCommand::Frame {
                 window_ms: Some(2000),
                 ..
             }
         ));
         assert!(matches!(
-            page_command(&["page", "hud", "on"]),
+            page_command(&["hud", "on"]),
             PageCommand::Hud {
                 state: HudState::On,
                 ..
             }
         ));
         assert!(matches!(
-            page_command(&["page", "find", "button", "--name", "Pay"]),
+            page_command(&["find", "button", "--name", "Pay"]),
             PageCommand::Find { role, name: Some(name), .. } if role == "button" && name == "Pay"
         ));
         assert!(matches!(
-            page_command(&["page", "scroll-to", "#end"]),
+            page_command(&["scroll-to", "#end"]),
             PageCommand::ScrollTo { selector, .. } if selector == "#end"
         ));
         assert!(matches!(
-            page_command(&["page", "press", "Enter", "input", "--index", "0"]),
+            page_command(&["press", "Enter", "input", "--index", "0"]),
             PageCommand::Press { key, selector: Some(selector), index: Some(0), .. }
                 if key == "Enter" && selector == "input"
         ));
         assert!(matches!(
-            page_command(&["page", "press", "Escape"]),
+            page_command(&["press", "Escape"]),
             PageCommand::Press { selector: None, .. }
         ));
         // The feedback layer is no page: `--feedback` stands in for `--page`.
         assert!(matches!(
-            page_command(&["page", "press", "Escape", "--feedback"]),
+            page_command(&["press", "Escape", "--feedback"]),
             PageCommand::Press { feedback: true, .. }
         ));
-        assert!(
-            parse_lxapp_cli(args(&["page", "click", "x", "--feedback", "--page", "ui"])).is_err()
-        );
+        assert!(parse_page_cli(&["click", "x", "--feedback", "--page", "ui"]).is_err());
         // `--index` picks among a selector's matches, so it needs one.
-        assert!(parse_lxapp_cli(args(&["page", "press", "Enter", "--index", "1"])).is_err());
+        assert!(parse_page_cli(&["press", "Enter", "--index", "1"]).is_err());
     }
 
     #[test]
     fn a_wrong_page_command_shows_its_usage() {
-        for argv in [
-            &["page", "click"][..],
-            &["page", "fill", "input"],
-            &["page", "click", "--css", "a"],
-        ] {
-            let Err(error) = parse_lxapp_cli(args(argv)) else {
+        for argv in [&["click"][..], &["fill", "input"], &["click", "--css", "a"]] {
+            let Err(error) = parse_page_cli(argv) else {
                 panic!("{argv:?} should be refused");
             };
-            let clap = error.downcast_ref::<clap::Error>().expect("a usage error");
-            let text = clap.render().to_string();
-            assert!(text.contains("Usage: lxdev lxapp page "), "{text}");
+            let text = error.render().to_string();
+            assert!(text.contains("Usage: lxdev "), "{text}");
             assert!(text.contains("<SELECTOR>"), "{text}");
         }
     }
 
     #[test]
-    fn a_session_after_lxapp_selects_the_session() {
-        let mut options = LxAppOptions {
-            args: args(&["page", "--session", "macos", "query", "a"]),
-        };
-        assert_eq!(options.take_session().as_deref(), Some("macos"));
-        assert_eq!(options.args, args(&["page", "query", "a"]));
-        let mut options = LxAppOptions {
-            args: args(&["eval", "--session=demo", "1"]),
-        };
-        assert_eq!(options.take_session().as_deref(), Some("demo"));
-        assert_eq!(options.args, args(&["eval", "1"]));
-        assert!(parse_lxapp_cli(args(&["eval", "--session", "x", "1"])).is_ok());
-    }
-
-    #[test]
     fn rejects_host_surface_commands() {
-        assert!(parse_lxapp_cli(args(&["windows"])).is_err());
-        assert!(parse_lxapp_cli(args(&["screenshot"])).is_err());
-        assert!(parse_lxapp_cli(args(&["device"])).is_err());
-        assert!(parse_lxapp_cli(args(&["page", "pointer"])).is_err());
-        assert!(parse_lxapp_cli(args(&["page", "key"])).is_err());
+        assert!(parse_app_cli(&["windows"]).is_err());
+        assert!(parse_app_cli(&["screenshot"]).is_err());
+        assert!(parse_app_cli(&["device"]).is_err());
+        assert!(parse_page_cli(&["pointer"]).is_err());
+        assert!(parse_page_cli(&["key"]).is_err());
     }
 
     #[test]
     fn parses_restart() {
-        let cli = parse_lxapp_cli(args(&["restart", "--app", "demo", "--json"])).unwrap();
+        let command = parse_app_cli(&["restart", "--app", "demo"]).unwrap();
 
-        let LxAppCommand::Restart { app, json } = cli.command else {
+        let AppCommand::Restart { app, .. } = command else {
             panic!("expected restart command");
         };
 
         assert_eq!(app, "demo");
-        assert!(json);
     }
 
     #[test]

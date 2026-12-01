@@ -5266,7 +5266,7 @@ mod lifecycle_tests {
         let plain = run_control(&options(&["tests/"]), "macos", &secrets).unwrap();
         assert_eq!(plain["locale"], "en-US");
         let chosen = run_control(
-            &options(&["tests/", "--locale", "zh-CN"]),
+            &options(&["tests/", "--language", "zh-CN"]),
             "macos",
             &secrets,
         )

@@ -1327,22 +1327,23 @@ mod tests {
     }
 
     #[test]
-    fn parses_mouse_click() {
+    fn parses_pointer_click() {
         let cli = TestCli::try_parse_from([
-            "test", "mouse", "click", "--x", "10", "--y", "20", "--window", "42",
+            "test", "pointer", "click", "--at", "10,20", "--window", "42",
         ])
         .unwrap();
         assert!(matches!(
             cli.app.command,
-            DevAppCommand::Own(AppCommand::Mouse {
-                command: MouseCommand::Click(MouseClickOptions {
-                    target: MouseTargetOptions {
+            DevAppCommand::Own(AppCommand::Pointer {
+                command: PointerCommand::Click(PointerClickOptions {
+                    at,
+                    target: PointerTargetOptions {
                         window: Some(window),
                         ..
                     },
                     ..
                 }),
-            }) if window == "42"
+            }) if at == [10.0, 20.0] && window == "42"
         ));
     }
 

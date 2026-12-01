@@ -414,14 +414,12 @@ mod tests {
     #[test]
     fn application_selectors_and_log_formats_have_one_spelling() {
         for args in [
-            vec!["lxdev", "lxapp", "info", "--app", "home"],
+            vec!["lxdev", "app", "info", "--app", "home"],
             vec!["lxdev", "logs", "--jsonl"],
             vec!["lxdev", "logs", "--color"],
         ] {
             assert!(Cli::try_parse_from(&args).is_ok(), "{args:?}");
         }
-        assert!(Cli::try_parse_from(["lxdev", "logs", "--json"]).is_err());
-        assert!(Cli::try_parse_from(["lxdev", "logs", "--pretty"]).is_err());
         assert!(Cli::try_parse_from(["lxdev", "logs", "--jsonl", "--color"]).is_err());
     }
 
@@ -465,20 +463,19 @@ mod tests {
     }
 
     #[test]
-    fn session_has_one_shape() {
-        for argv in [vec!["lxdev", "session"], vec!["lxdev", "session", "--json"]] {
+    fn sessions_has_one_shape() {
+        for argv in [
+            vec!["lxdev", "sessions"],
+            vec!["lxdev", "sessions", "--json"],
+        ] {
             assert!(Cli::try_parse_from(&argv).is_ok(), "{argv:?}");
         }
-        let Commands::Session(options) = Cli::try_parse_from(["lxdev", "session", "--json"])
-            .unwrap()
-            .command
-        else {
-            panic!("expected session command");
-        };
-        assert!(options.json);
-        // No subcommands and no alias.
-        assert!(Cli::try_parse_from(["lxdev", "session", "list"]).is_err());
-        assert!(Cli::try_parse_from(["lxdev", "sessions"]).is_err());
+        let cli = Cli::try_parse_from(["lxdev", "sessions", "--json"]).unwrap();
+        assert!(matches!(cli.command, Commands::Sessions(_)));
+        assert!(cli.output.json);
+        // No subcommands and no singular alias.
+        assert!(Cli::try_parse_from(["lxdev", "sessions", "list"]).is_err());
+        assert!(Cli::try_parse_from(["lxdev", "session"]).is_err());
     }
 
     #[test]
@@ -499,7 +496,7 @@ mod tests {
             about("test"),
             "Run the project's tests/*.test.ts in the running app"
         );
-        assert_eq!(about("session"), "List sessions");
+        assert_eq!(about("sessions"), "List running dev sessions");
         assert_eq!(about("mock"), "Choose who answers the running app's calls");
         let long_help = |name: &str| {
             Cli::command()
@@ -522,8 +519,8 @@ mod tests {
         assert_eq!(
             names,
             [
-                "session", "logs", "test", "mock", "network", "lxapp", "host", "browser", "runner",
-                "device", "desktop"
+                "sessions", "doctor", "logs", "test", "mock", "network", "app", "page", "host",
+                "browser", "device", "desktop"
             ]
         );
     }
@@ -613,11 +610,12 @@ mod tests {
             ],
             vec!["lxdev", "network", "capture", "stop", "r.har"],
             vec!["lxdev", "network", "capture", "stop", "r.json", "r.har"],
-            // Deprecated, hidden.
-            vec!["lxdev", "network", "capture", "stop", "--har", "r.har"],
         ] {
             assert!(Cli::try_parse_from(&argv).is_ok(), "{argv:?}");
         }
+        assert!(
+            Cli::try_parse_from(["lxdev", "network", "capture", "stop", "--har", "r.har"]).is_err()
+        );
         assert!(Cli::try_parse_from(["lxdev", "network", "capture", "stop"]).is_err());
         assert!(
             Cli::try_parse_from([
