@@ -1716,12 +1716,13 @@ export class LiveFixture implements Fixture {
             count: frame.pacing.reveals, ...frame.reveal, windowCovered: frame.reveal.windowCovered ?? false,
             covers: frame.reveal.covers ?? 0, snapshotShown: frame.reveal.snapshotShown ?? false, lastCoverMs: frame.reveal.lastCoverMs ?? null,
           },
-          images: frame.images,
-          queue: frame.queue,
-          eval: frame.eval,
-          layout: frame.layout,
-          scene: frame.scene,
-        };
+          budget: frame.budget ?? { overruns: 0 },
+          composite: frame.composite ?? null,
+          backdropCache: frame.backdropCache ?? null,
+          stagesMs: frame.stagesMs ?? null,
+          transition: frame.transition ?? null,
+          content: frame.content ?? null,
+        } satisfies TestMetrics;
       }),
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
         await input.hud({ ...target, on });

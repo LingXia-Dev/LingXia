@@ -229,7 +229,7 @@ const AUTOMATION_API = [
 ] as const;
 const SHELL_DRIVER_API = ['pins', 'setPin', 'reorderPins'] as const;
 const TERMINAL_DRIVER_API = ['input', 'newTab', 'setMaximized', 'snapshot', 'split'] as const;
-const LXAPP_DRIVER_API = ['clock', 'dialogs', 'eval', 'feedback', 'info', 'mock', 'nav', 'network', 'page', 'pages', 'profile', 'setAsideCollapsed', 'surfaceLayout'] as const;
+const LXAPP_DRIVER_API = ['clock', 'dialogs', 'eval', 'feedback', 'info', 'mock', 'nav', 'network', 'page', 'pages', 'profile', 'setAsideCollapsed', 'surfaceLayout', 'system'] as const;
 const MOCK_DRIVER_API = ['reset', 'use'] as const;
 const CLOCK_DRIVER_API = ['install', 'runAll', 'setSystemTime', 'tick', 'uninstall'] as const;
 const DIALOG_DRIVER_API = [
@@ -295,6 +295,7 @@ const FEEDBACK_DRIVER_API = [
   'scrollTo',
   'selectOption',
   'semanticAction',
+  'state',
   'tree',
   'type',
   'uiFrame',
