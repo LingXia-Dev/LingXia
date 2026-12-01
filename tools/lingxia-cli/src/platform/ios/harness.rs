@@ -23,20 +23,21 @@ pub fn ensure_built(
     cache_root: &Path,
     team_id: &str,
     bundle_id: &str,
-    destination: &str,
+    _destination: &str,
 ) -> Result<PathBuf> {
     let mut hasher = DefaultHasher::new();
     HARNESS_SWIFT.hash(&mut hasher);
     PBXPROJ_TMPL.hash(&mut hasher);
     team_id.hash(&mut hasher);
     bundle_id.hash(&mut hasher);
-    destination.hash(&mut hasher);
     let key = format!("{:016x}", hasher.finish());
 
     let work_dir = cache_root.join("ios-harness").join(&key);
-    let derived = work_dir.join("derived");
-    if let Some(existing) = find_xctestrun(&derived) {
-        return Ok(existing);
+    let build_dir = work_dir.join("build");
+    let products_dir = build_dir.join("Debug-iphoneos");
+    let xctestrun = products_dir.join("LingXiaHarness.xctestrun");
+    if xctestrun.is_file() && products_dir.join("LingXiaHarnessUITests-Runner.app").is_dir() {
+        return Ok(xctestrun);
     }
 
     let proj_dir = work_dir.join("LingXiaHarness.xcodeproj");
@@ -48,27 +49,73 @@ pub fn ensure_built(
         .replace("{{BUNDLE_ID}}", bundle_id);
     fs::write(proj_dir.join("project.pbxproj"), pbxproj)?;
 
+    // Build with `-target` + `-sdk iphoneos` so Xcode uses the bundled iPhoneOS SDK
+    // without requiring the multi-gigabyte downloadable Simulator runtime.
     let status = Command::new("xcodebuild")
-        .arg("build-for-testing")
         .arg("-project")
         .arg(&proj_dir)
         .arg("-target")
         .arg("LingXiaHarnessUITests")
         .arg("-configuration")
         .arg("Debug")
-        .arg("-destination")
-        .arg(destination)
-        .arg("-derivedDataPath")
-        .arg(&derived)
+        .arg("-sdk")
+        .arg("iphoneos")
+        .arg(format!("SYMROOT={}", build_dir.display()))
         .arg("-allowProvisioningUpdates")
+        .arg("build")
         .status()
-        .context("failed to invoke xcodebuild build-for-testing")?;
+        .context("failed to invoke xcodebuild for iOS XCUITest harness")?;
     if !status.success() {
-        bail!("xcodebuild build-for-testing failed with status {status}");
+        bail!("xcodebuild failed for iOS XCUITest harness with status {status}");
     }
 
-    find_xctestrun(&derived)
-        .context("xcodebuild build-for-testing succeeded but produced no .xctestrun file")
+    let runner_app = products_dir.join("LingXiaHarnessUITests-Runner.app");
+    if !runner_app.is_dir() {
+        bail!(
+            "xcodebuild succeeded but {} was not produced",
+            runner_app.display()
+        );
+    }
+
+    let xctestrun_plist = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>LingXiaHarnessUITests</key>
+  <dict>
+    <key>BlueprintName</key>
+    <string>LingXiaHarnessUITests</string>
+    <key>IsUITestBundle</key>
+    <true/>
+    <key>ProductModuleName</key>
+    <string>LingXiaHarnessUITests</string>
+    <key>RunOrder</key>
+    <integer>0</integer>
+    <key>SystemAttachmentLifetime</key>
+    <string>deleteOnSuccess</string>
+    <key>TestBundlePath</key>
+    <string>__TESTHOST__/PlugIns/LingXiaHarnessUITests.xctest</string>
+    <key>TestHostBundleIdentifier</key>
+    <string>{bundle_id}.xctrunner</string>
+    <key>TestHostPath</key>
+    <string>__TESTROOT__/LingXiaHarnessUITests-Runner.app</string>
+    <key>TestingEnvironmentVariables</key>
+    <dict>
+      <key>LINGXIA_HARNESS_PORT</key>
+      <string>8100</string>
+    </dict>
+    <key>UseUITargetAppProvidedByTests</key>
+    <true/>
+    <key>UserAttachmentLifetime</key>
+    <string>deleteOnSuccess</string>
+  </dict>
+</dict>
+</plist>
+"#
+    );
+    fs::write(&xctestrun, xctestrun_plist)?;
+    Ok(xctestrun)
 }
 
 /// Launch the cached XCUITest companion runner on `udid` without rebuilding.
@@ -103,13 +150,4 @@ pub fn focus_app(udid: &str, bundle_id: &str) -> Result<()> {
         bail!("xcrun devicectl process launch failed for {bundle_id} on {udid}");
     }
     Ok(())
-}
-
-fn find_xctestrun(derived: &Path) -> Option<PathBuf> {
-    let products = derived.join("Build").join("Products");
-    let entries = fs::read_dir(products).ok()?;
-    entries.flatten().find_map(|entry| {
-        let path = entry.path();
-        (path.extension().and_then(|e| e.to_str()) == Some("xctestrun")).then_some(path)
-    })
 }

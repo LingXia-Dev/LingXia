@@ -42,8 +42,8 @@ final class LingXiaHarnessUITests: XCTestCase {
     private func handle(connection: NWConnection, queue: DispatchQueue) {
         connection.start(queue: queue)
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, _, error in
-            defer { connection.cancel() }
             guard let self, error == nil, let data, let raw = String(data: data, encoding: .utf8) else {
+                connection.cancel()
                 return
             }
             let (status, body) = self.route(rawHttp: raw)
@@ -53,7 +53,9 @@ final class LingXiaHarnessUITests: XCTestCase {
                 "Content-Length: \(body.utf8.count)\r\n" +
                 "Connection: close\r\n\r\n" +
                 body
-            connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in })
+            connection.send(content: response.data(using: .utf8), completion: .contentProcessed { _ in
+                connection.cancel()
+            })
         }
     }
 
@@ -117,9 +119,22 @@ final class LingXiaHarnessUITests: XCTestCase {
                 }
                 let timeout = (payload["timeoutMs"] as? Double ?? 3000) / 1000.0
                 let predicate = NSPredicate(format: "label == %@ OR title == %@", text, text)
-                let element = springboard.descendants(matching: .any).matching(predicate).firstMatch
+                let targetApp: XCUIApplication
+                if let bid = payload["bundleId"] as? String, !bid.isEmpty {
+                    targetApp = XCUIApplication(bundleIdentifier: bid)
+                } else {
+                    targetApp = springboard
+                }
+                let element = targetApp.descendants(matching: .any).matching(predicate).firstMatch
                 if element.waitForExistence(timeout: timeout) {
                     element.tap()
+                } else if targetApp !== springboard {
+                    let fallback = springboard.descendants(matching: .any).matching(predicate).firstMatch
+                    if fallback.waitForExistence(timeout: 1.0) {
+                        fallback.tap()
+                    } else {
+                        failure = "element with text '\(text)' not found within \(Int(timeout * 1000))ms"
+                    }
                 } else {
                     failure = "element with text '\(text)' not found within \(Int(timeout * 1000))ms"
                 }
