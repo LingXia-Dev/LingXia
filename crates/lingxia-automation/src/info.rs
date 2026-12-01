@@ -168,6 +168,13 @@ impl JSLxAppDriver {
             .instance(page::JSFeedbackDriver::new(self.lxapp.clone())))
     }
 
+    /// Dev-only system dialog answer booking and normalized native request recording.
+    #[js_method(getter, enumerable)]
+    fn system(&self, ctx: JSContext) -> JSResult<JSObject> {
+        Ok(Class::lookup::<crate::system::JSSystemDriver>(&ctx)?
+            .instance(crate::system::JSSystemDriver::new()))
+    }
+
     #[js_method(getter, enumerable)]
     fn nav(&self, ctx: JSContext) -> JSResult<JSObject> {
         Ok(Class::lookup::<nav::JSNavDriver>(&ctx)?

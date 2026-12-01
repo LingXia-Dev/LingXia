@@ -37,6 +37,8 @@ mod session_network;
 #[cfg(feature = "test-runtime")]
 mod session_profile;
 #[cfg(feature = "test-runtime")]
+mod session_system;
+#[cfg(feature = "test-runtime")]
 mod session_test;
 mod util;
 
@@ -63,6 +65,11 @@ pub fn dispatch(request: ControlRequest) -> ControlResponse {
     #[cfg(feature = "test-runtime")]
     if method.starts_with("session.network.") {
         return command_result(id, session_network::handle(&method, params));
+    }
+
+    #[cfg(feature = "test-runtime")]
+    if method.starts_with("session.system.") {
+        return command_result(id, session_system::handle(&method, params));
     }
 
     #[cfg(feature = "computer-use")]

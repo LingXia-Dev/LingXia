@@ -154,6 +154,22 @@ impl WindowFeedback {
             "dialog": self.dialogs.front().map(dialog_data),
         })
     }
+
+    /// Automation-facing snapshot of the feedback layer's state, including input-blocking and focus flags.
+    pub fn state(&self) -> Value {
+        json!({
+            "toast": self.toast.as_ref().map(|toast| {
+                let mut value = toast_data(toast);
+                if let Some(obj) = value.as_object_mut() {
+                    obj.insert("modal".to_string(), json!(toast.request.modal));
+                }
+                value
+            }),
+            "dialog": self.dialogs.front().map(dialog_data),
+            "blocksInput": self.blocks_input(),
+            "focused": self.modal(),
+        })
+    }
 }
 
 /// How a dialog closed by anything but its own buttons answers.

@@ -28,6 +28,40 @@ pub fn feedback(app: &Arc<LxApp>) -> Result<Arc<dyn gpu::GpuPageAutomation>, Str
         .ok_or_else(|| "E_PAGE_NOT_READY: no feedback layer is open over the app's window".into())
 }
 
+/// Model state of the feedback layer over `app`'s window (`toast`, `dialog`, `blocksInput`, `focused`).
+pub fn feedback_state(app: &Arc<LxApp>) -> Value {
+    crate::feedback::feedback_layer()
+        .map(|layer| layer.state(&app.appid))
+        .unwrap_or_else(|| {
+            serde_json::json!({
+                "toast": Value::Null,
+                "dialog": Value::Null,
+                "blocksInput": false,
+                "focused": false,
+            })
+        })
+}
+
+/// Dispatch a window-level keyboard action to the focused feedback layer over `app`'s window.
+pub async fn feedback_keyboard(
+    app: &Arc<LxApp>,
+    action: &lingxia_platform::traits::keyboard::AppKeyboardAction,
+) -> Result<(), String> {
+    use lingxia_platform::traits::keyboard::AppKeyboardAction;
+    let layer = feedback(app)?;
+    match action {
+        AppKeyboardAction::Press { key, modifiers } => {
+            let key = gpu_key_name(key, modifiers)?;
+            layer.act("", None, gpu::GpuAction::Press { key }).await
+        }
+        AppKeyboardAction::Type { text, .. } => {
+            layer
+                .act("", None, gpu::GpuAction::Type { text: text.clone() })
+                .await
+        }
+    }
+}
+
 /// Query the feedback layer. With none open nothing matches, so absence reads as absence while
 /// actions on it wait.
 pub async fn feedback_query(

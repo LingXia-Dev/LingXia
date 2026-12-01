@@ -1069,6 +1069,14 @@ impl JSFeedbackDriver {
         Err(HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.automation()").into())
     }
 
+    /// Model state of the feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`).
+    #[js_method]
+    async fn state(&self, ctx: JSContext) -> JSResult<JSValue> {
+        let app = self.app(&ctx, &None)?;
+        let value = auto::feedback_state(&app);
+        json_to_js(&ctx, &value)
+    }
+
     #[js_method]
     async fn query(&self, ctx: JSContext, options: JSQueryOptions) -> JSResult<JSValue> {
         let app = self.app(&ctx, &options.page)?;

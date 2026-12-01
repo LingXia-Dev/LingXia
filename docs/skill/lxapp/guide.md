@@ -446,7 +446,7 @@ translation, an argument a translation adds or drops, and a catalogue for an und
 - A dev session also builds `en-XA`: the source accented, ~40% longer and bracketed, to find
   clipped or untranslated text; and `ar-XB`: the source forced right-to-left on a right-to-left
   page, to check mirroring. Pick one by setting the host language preference to `ar-XB`
-  ([Product settings](./core.md#product-settings)) from the Control app (`lxdev lxapp eval`);
+  ([Product settings](./core.md#product-settings)) from the Control app (`lxdev app eval`);
   neither ships.
 - Keys and arguments are typed from the source catalogue: an unknown key, or a missing or wrong-kind
   argument, fails `tsc`, and a literal key the catalogue lacks fails the build. A key built at run

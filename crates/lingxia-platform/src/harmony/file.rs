@@ -17,10 +17,18 @@ impl FileService for Platform {
     }
 
     async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file(&request) {
+            return result;
+        }
         crate::rt::blocking(move || open_external_sync(request)).await
     }
 
     async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_pick_file(&request) {
+            return result;
+        }
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();
             let multiple = if request.multiple { "1" } else { "0" };

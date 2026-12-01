@@ -1,0 +1,360 @@
+//! Dev-only system dialog answer booking and normalized native request recording.
+//!
+//! Compiled only when the `dev` feature is enabled (development / test
+//! runtime builds). Release builds omit this module entirely so no production
+//! binary contains a bypass around OS dialogs.
+//!
+//! Platform implementations construct their real native request (Android Intent
+//! extras, iOS `PHPickerConfiguration`, macOS `NSOpenPanel`, `rfd::AsyncFileDialog`,
+//! Harmony picker options) first, call [`record`] with the normalized view of
+//! what would be sent to the OS, and then call [`take`] immediately before
+//! presenting the OS UI.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+use std::sync::{LazyLock, Mutex};
+
+/// A booked response for a system UI dialog (`pick.file`, `openFile`,
+/// `pick.media`, `pick.capture`, `pick.code`, `share`, `openExternal`).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemDialogAnswer {
+    /// Paths (typically staged into the app's managed storage) returned by a picker.
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// User cancelled / dismissed the system UI.
+    #[serde(default)]
+    pub cancel: bool,
+    /// OS permission was denied (`E_PERMISSION_DENIED`).
+    #[serde(default)]
+    pub denied: bool,
+    /// Selection exceeded the caller's count/size limit (`E_INVALID_ARG`).
+    #[serde(default)]
+    pub over_limit: bool,
+    /// Optional decoded/text payload (e.g. for `pick.code` when bypassing image decode).
+    #[serde(default)]
+    pub text: Option<String>,
+}
+
+/// A normalized snapshot of the native request a platform constructed right
+/// before presenting a system dialog.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecordedSystemRequest {
+    pub kind: String,
+    pub platform: String,
+    pub request: Value,
+}
+
+#[derive(Default)]
+struct Registry {
+    booked: HashMap<String, VecDeque<SystemDialogAnswer>>,
+    recorded: Vec<RecordedSystemRequest>,
+}
+
+static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(Mutex::default);
+
+/// Queue `answer` for the next system dialog of `kind`.
+pub fn book(kind: impl Into<String>, answer: SystemDialogAnswer) {
+    let mut reg = REGISTRY.lock().unwrap();
+    reg.booked.entry(kind.into()).or_default().push_back(answer);
+}
+
+/// Pop the next booked answer for `kind`, if any.
+pub fn take(kind: &str) -> Option<SystemDialogAnswer> {
+    let mut reg = REGISTRY.lock().unwrap();
+    let queue = reg.booked.get_mut(kind)?;
+    let answer = queue.pop_front();
+    if queue.is_empty() {
+        reg.booked.remove(kind);
+    }
+    answer
+}
+
+/// Record the normalized native request constructed by the platform immediately
+/// before presenting the OS UI.
+pub fn record(kind: impl Into<String>, request: Value) {
+    let mut reg = REGISTRY.lock().unwrap();
+    reg.recorded.push(RecordedSystemRequest {
+        kind: kind.into(),
+        platform: crate::os_id().to_string(),
+        request,
+    });
+}
+
+/// Read recorded requests (optionally filtered by `kind`), optionally clearing them.
+pub fn requests(kind: Option<&str>, clear: bool) -> Vec<RecordedSystemRequest> {
+    let mut reg = REGISTRY.lock().unwrap();
+    let out: Vec<RecordedSystemRequest> = reg
+        .recorded
+        .iter()
+        .filter(|entry| kind.is_none_or(|k| entry.kind == k))
+        .cloned()
+        .collect();
+    if clear {
+        if let Some(k) = kind {
+            reg.recorded.retain(|entry| entry.kind != k);
+        } else {
+            reg.recorded.clear();
+        }
+    }
+    out
+}
+
+/// Clear all booked answers and recorded requests.
+pub fn clear() {
+    let mut reg = REGISTRY.lock().unwrap();
+    reg.booked.clear();
+    reg.recorded.clear();
+}
+
+/// Platform-edge hook for `pick_file`.
+pub fn try_pick_file(
+    request: &crate::traits::file::PickFileRequest,
+) -> Option<Result<crate::traits::file::FileDialogResult, lingxia_error::Error>> {
+    let answer = take("pick.file")?;
+    record(
+        "pick.file",
+        serde_json::json!({
+            "title": request.title,
+            "multiple": request.multiple,
+            "defaultPath": request.default_path,
+            "filters": request.filters.iter().map(|f| serde_json::json!({
+                "name": f.name,
+                "extensions": f.extensions,
+            })).collect::<Vec<_>>(),
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "pick.file permission denied",
+        )));
+    }
+    if answer.over_limit {
+        return Some(Err(lingxia_error::Error::invalid_arg(
+            "selected files exceed limit",
+        )));
+    }
+    if answer.cancel {
+        return Some(Ok(crate::traits::file::FileDialogResult::canceled()));
+    }
+    Some(Ok(crate::traits::file::FileDialogResult {
+        canceled: false,
+        entries: answer
+            .files
+            .into_iter()
+            .map(|path| crate::traits::file::PickedPath {
+                name: std::path::Path::new(&path)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .map(str::to_owned),
+                path,
+                size: None,
+            })
+            .collect(),
+    }))
+}
+
+/// Platform-edge hook for `openFile` (`FileService::open_external`).
+pub fn try_open_file(
+    request: &crate::traits::file::OpenFileRequest,
+) -> Option<Result<(), lingxia_error::Error>> {
+    let answer = take("openFile")?;
+    record(
+        "openFile",
+        serde_json::json!({
+            "path": request.path,
+            "mimeType": request.mime_type,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "openFile permission denied",
+        )));
+    }
+    Some(Ok(()))
+}
+
+/// Platform-edge hook for `share` (`ShareService::share`).
+pub fn try_share(
+    request: &crate::traits::share::ShareRequest,
+) -> Option<Result<crate::traits::share::ShareResult, lingxia_error::Error>> {
+    let answer = take("share")?;
+    record(
+        "share",
+        serde_json::json!({
+            "title": request.title,
+            "text": request.text,
+            "url": request.url,
+            "files": request.files,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "share permission denied",
+        )));
+    }
+    Some(Ok(crate::traits::share::ShareResult {
+        completed: Some(!answer.cancel),
+    }))
+}
+
+/// Platform-edge hook for `pick.media` and `pick.capture` (`MediaService::pick_media`).
+pub fn try_pick_media(
+    request: &crate::traits::media_interaction::PickMediaRequest,
+) -> Option<Result<String, lingxia_error::Error>> {
+    use crate::traits::media_interaction::{CameraFacing, MediaSource, PickMediaMode};
+    let is_capture = request.source_types.as_slice() == [MediaSource::Camera];
+    let kind = if is_capture {
+        "pick.capture"
+    } else {
+        "pick.media"
+    };
+    let answer = take(kind).or_else(|| if is_capture { take("pick.media") } else { None })?;
+    let mode = match request.mode {
+        PickMediaMode::Images => "images",
+        PickMediaMode::Videos => "videos",
+        PickMediaMode::Mix => "mix",
+    };
+    let sources: Vec<&str> = request
+        .source_types
+        .iter()
+        .map(|s| match s {
+            MediaSource::Album => "album",
+            MediaSource::Camera => "camera",
+        })
+        .collect();
+    let camera = request.camera_facing.map(|c| match c {
+        CameraFacing::Front => "front",
+        CameraFacing::Back => "back",
+    });
+    record(
+        kind,
+        serde_json::json!({
+            "maxCount": request.max_count,
+            "mode": mode,
+            "sourceTypes": sources,
+            "maxDurationSeconds": request.max_duration_seconds,
+            "cameraFacing": camera,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            format!("{kind} permission denied"),
+        )));
+    }
+    if answer.over_limit {
+        return Some(Err(lingxia_error::Error::invalid_arg(
+            "selected media exceeds maxCount",
+        )));
+    }
+    if answer.cancel {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::ABORT,
+            format!("{kind} canceled"),
+        )
+        .with_reason("userCanceled")));
+    }
+    let files: Vec<Value> = answer
+        .files
+        .into_iter()
+        .map(|path| {
+            let ext = std::path::Path::new(&path)
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase());
+            let file_type = match ext.as_deref() {
+                Some("mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v") => "video",
+                _ => "image",
+            };
+            let file_name = std::path::Path::new(&path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(ToString::to_string);
+            serde_json::json!({
+                "uri": path,
+                "fileType": file_type,
+                "isOriginal": true,
+                "fileExt": ext,
+                "fileName": file_name,
+            })
+        })
+        .collect();
+    Some(Ok(Value::Array(files).to_string()))
+}
+
+/// Platform-edge hook for `pick.code` (`MediaService::scan_code`).
+pub fn try_scan_code(
+    request: &crate::traits::media_interaction::ScanCodeRequest,
+) -> Option<Result<String, lingxia_error::Error>> {
+    use crate::traits::media_interaction::ScanType;
+    let answer = take("pick.code")?;
+    let scan_types: Vec<&str> = request
+        .scan_types
+        .iter()
+        .map(|t| match t {
+            ScanType::BarCode => "bar_code",
+            ScanType::QrCode => "qr_code",
+            ScanType::DataMatrix => "datamatrix",
+            ScanType::Pdf417 => "pdf417",
+        })
+        .collect();
+    record(
+        "pick.code",
+        serde_json::json!({
+            "onlyFromCamera": request.only_from_camera,
+            "scanTypes": scan_types,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "pick.code permission denied",
+        )));
+    }
+    if answer.cancel {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::ABORT,
+            "pick.code canceled",
+        )
+        .with_reason("userCanceled")));
+    }
+    let result = answer.text.unwrap_or_default();
+    Some(Ok(serde_json::json!({
+        "scanResult": result,
+        "scanType": "qr_code",
+    })
+    .to_string()))
+}
+
+/// Platform-edge hook for `openExternal` (`AppRuntime::open_external`).
+pub fn try_open_external(
+    req: &crate::traits::app_runtime::OpenUrlRequest,
+) -> Option<Result<(), lingxia_error::Error>> {
+    let answer = take("openExternal")?;
+    record(
+        "openExternal",
+        serde_json::json!({
+            "url": req.url,
+        }),
+    );
+    if answer.denied {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::PERMISSION_DENIED,
+            "openExternal permission denied",
+        )));
+    }
+    if answer.cancel {
+        return Some(Err(lingxia_error::Error::new(
+            lingxia_error::code::ABORT,
+            "openExternal canceled",
+        )
+        .with_reason("userCanceled")));
+    }
+    Some(Ok(()))
+}

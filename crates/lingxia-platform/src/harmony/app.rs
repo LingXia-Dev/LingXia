@@ -624,8 +624,12 @@ impl AppRuntime for Platform {
         &self,
         req: crate::traits::app_runtime::OpenUrlRequest,
     ) -> crate::traits::PlatformFuture {
-        let url = req.url;
         Box::pin(async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_external(&req) {
+                return result;
+            }
+            let url = req.url;
             crate::rt::native_call(|callback_id| {
                 lingxia_webview::platform::harmony::tsfn::call_arkts(
                     "openExternal",
@@ -680,6 +684,10 @@ impl crate::traits::share::ShareService for Platform {
         &self,
         request: crate::traits::share::ShareRequest,
     ) -> Result<crate::traits::share::ShareResult, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to serialize share files: {e}")))?;
 

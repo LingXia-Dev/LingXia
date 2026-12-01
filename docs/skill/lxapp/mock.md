@@ -123,7 +123,7 @@ lxdev mock reset                          # the selection the session started wi
 ```
 
 A partial reset fails and reports the unfinished phases. Every change applies to later calls: pages already loaded keep their data,
-and `lxdev lxapp restart` reloads them. `lingxia dev` and `lxdev mock` print
+and `lxdev app restart` reloads them. `lingxia dev` and `lxdev mock` print
 the effective selection and its source:
 
 ```text

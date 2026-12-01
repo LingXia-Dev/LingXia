@@ -87,6 +87,10 @@ fn handle_lxapp_page_command_impl(
         }
         methods::lxapp_page::TREE => {
             let args: PageTargetArgs = parse_args(handler, args)?;
+            if args.feedback {
+                let (_, layer) = feedback_layer(args.appid.as_deref(), args.page.as_deref())?;
+                return run_async(layer.tree()).map(Some);
+            }
             run_async(crate::devtool::lxapp_dev_page_tree(
                 args.appid.as_deref(),
                 args.page.as_deref(),
@@ -172,6 +176,15 @@ fn handle_lxapp_page_command_impl(
         }
         methods::lxapp_page::FILL => {
             let args: TextActionArgs = parse_args(handler, args)?;
+            if args.feedback {
+                let (appid, layer) = feedback_layer(args.appid.as_deref(), args.page.as_deref())?;
+                let fill = GpuAction::Fill {
+                    text: args.text,
+                    force: false,
+                };
+                run_async(layer.act(&args.selector, args.index, fill))?;
+                return Ok(Some(feedback_action_response("fill", appid)));
+            }
             let info =
                 crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
             run_async(crate::devtool::lxapp_dev_page_fill(

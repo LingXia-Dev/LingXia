@@ -24,6 +24,41 @@ fn point(at: &[f64], flag: &str) -> JSResult<(f64, f64)> {
     }
 }
 
+async fn resolve_window_id(
+    platform: &lingxia_platform::Platform,
+    window: Option<String>,
+    default_to_main: bool,
+) -> JSResult<Option<String>> {
+    use lingxia_platform::traits::screenshot::AppScreenshot;
+    match window.as_deref() {
+        None if default_to_main => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(main) = windows.into_iter().find(|w| w.main)
+            {
+                return Ok(Some(main.id));
+            }
+            Ok(None)
+        }
+        Some("main") => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(main) = windows.into_iter().find(|w| w.main)
+            {
+                return Ok(Some(main.id));
+            }
+            Ok(None)
+        }
+        Some("focused") => {
+            if let Ok(windows) = platform.list_app_windows().await
+                && let Some(focused) = windows.into_iter().find(|w| w.focused)
+            {
+                return Ok(Some(focused.id));
+            }
+            Ok(None)
+        }
+        _ => Ok(window),
+    }
+}
+
 async fn app_mouse(
     ctx: &JSContext,
     window: Option<String>,
@@ -32,11 +67,9 @@ async fn app_mouse(
     require_host_context(ctx)?;
     use lingxia_platform::traits::mouse::AppMouse;
     let platform = lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+    let window_id = resolve_window_id(&platform, window, true).await?;
     let result = platform
-        .perform_app_mouse(mouse::AppMouseRequest {
-            window_id: window,
-            action,
-        })
+        .perform_app_mouse(mouse::AppMouseRequest { window_id, action })
         .await
         .map_err(|err| auto_err(err.to_string()))?;
     let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
@@ -382,7 +415,33 @@ impl JSPageKey {
             o.to_rust::<KeyPress>()?
         };
         let modifiers = keyboard_modifiers(&o.modifiers)?;
-        if let Some(app) = self.gpu_app() {
+        let action = keyboard::AppKeyboardAction::Press {
+            key: o.key.clone(),
+            modifiers: modifiers.clone(),
+        };
+        if let Some(app) = self.lxapp.upgrade() {
+            let target_overlay = o.window.as_deref() == Some("overlay")
+                || (matches!(o.window.as_deref(), None | Some("focused"))
+                    && lxapp::automation::feedback_state(&app)
+                        .get("focused")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(false));
+            if target_overlay {
+                require_host_context(&ctx)?;
+                lxapp::automation::feedback_keyboard(&app, &action)
+                    .await
+                    .map_err(auto_err)?;
+                return json_to_js(
+                    &ctx,
+                    &serde_json::json!({ "window_id": "overlay", "action": "press" }),
+                );
+            }
+        }
+        if matches!(
+            o.window.as_deref(),
+            None | Some("focused") | Some("main")
+        ) && let Some(app) = self.gpu_app()
+        {
             require_host_context(&ctx)?;
             let key = lxapp::automation::gpu_key_name(&o.key, &modifiers).map_err(auto_err)?;
             lxapp::automation::page_press(&app, None, &key, None, None)
@@ -391,8 +450,9 @@ impl JSPageKey {
             use lingxia_platform::traits::screenshot::AppScreenshot;
             let platform =
                 lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+            let resolved = resolve_window_id(&platform, o.window, false).await?;
             let window = platform
-                .resolve_app_window(o.window.as_deref())
+                .resolve_app_window(resolved.as_deref())
                 .await
                 .map_err(|err| auto_err(err.to_string()))?;
             return json_to_js(
@@ -400,14 +460,9 @@ impl JSPageKey {
                 &serde_json::json!({ "window_id": window.id, "action": "press" }),
             );
         }
-        app_keyboard(
-            &ctx,
-            o.window,
-            keyboard::AppKeyboardAction::Press {
-                key: o.key,
-                modifiers,
-            },
-        )
-        .await
+        let platform =
+            lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
+        let resolved = resolve_window_id(&platform, o.window, false).await?;
+        app_keyboard(&ctx, resolved, action).await
     }
 }

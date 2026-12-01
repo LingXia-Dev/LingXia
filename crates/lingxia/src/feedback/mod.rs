@@ -74,6 +74,9 @@ impl FeedbackLayer for Installed {
     ) -> Option<Arc<dyn lingxia_automation::gpu::GpuPageAutomation>> {
         self.0.automation(appid)
     }
+    fn state(&self, appid: &str) -> serde_json::Value {
+        self.0.state(appid)
+    }
 }
 
 #[cfg(feature = "automation")]
@@ -197,6 +200,28 @@ impl Feedback {
         Some(Arc::new(crate::gpu_page::automation::GpuAutomation {
             native: Arc::downgrade(&surface),
         }))
+    }
+
+    /// Model state of the feedback layer over `appid`'s window (`toast`, `dialog`, `blocksInput`, `focused`).
+    pub(crate) fn state(&self, appid: &str) -> serde_json::Value {
+        let Some(window) = self.overlays.window_of(Some(appid)) else {
+            return serde_json::json!({
+                "toast": serde_json::Value::Null,
+                "dialog": serde_json::Value::Null,
+                "blocksInput": false,
+                "focused": false,
+            });
+        };
+        let windows = self.windows.lock().unwrap();
+        match windows.get(&window).filter(|layer| !layer.hidden) {
+            Some(layer) => layer.model.state(),
+            None => serde_json::json!({
+                "toast": serde_json::Value::Null,
+                "dialog": serde_json::Value::Null,
+                "blocksInput": false,
+                "focused": false,
+            }),
+        }
     }
 
     /// `lx.ui.dismissDialog`: `appid`'s dialogs, shown or queued, settle as dismissed.

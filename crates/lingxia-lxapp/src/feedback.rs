@@ -88,6 +88,16 @@ pub trait FeedbackLayer: Send + Sync {
         let _ = appid;
         None
     }
+    /// Snapshot of the window feedback layer's model state (`toast`, `dialog`, `blocksInput`, `focused`).
+    fn state(&self, appid: &str) -> serde_json::Value {
+        let _ = appid;
+        serde_json::json!({
+            "toast": serde_json::Value::Null,
+            "dialog": serde_json::Value::Null,
+            "blocksInput": false,
+            "focused": false,
+        })
+    }
 }
 
 static LAYER_IMPL: OnceLock<Box<dyn FeedbackLayer>> = OnceLock::new();

@@ -18,6 +18,8 @@ use std::process::Command;
 use tempfile::TempDir;
 
 mod doctor;
+#[allow(dead_code)]
+pub mod harness;
 pub use doctor::doctor_checks;
 
 /// iOS platform implementation

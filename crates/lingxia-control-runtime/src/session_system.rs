@@ -1,0 +1,51 @@
+//! Dev-only control handlers for `session.system.*` (`t.app.system.answer` /
+//! `requests` / `clear`).
+
+use lingxia_control_protocol::methods::session::system as method;
+use lingxia_platform::system_answer::{self, SystemDialogAnswer};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+#[derive(Deserialize)]
+struct BookArgs {
+    kind: String,
+    #[serde(default)]
+    answer: SystemDialogAnswer,
+}
+
+#[derive(Default, Deserialize)]
+struct RequestsArgs {
+    #[serde(default)]
+    kind: Option<String>,
+    #[serde(default)]
+    clear: bool,
+}
+
+pub(crate) fn handle(handler: &str, args: Option<Value>) -> Result<Option<Value>, String> {
+    match handler {
+        method::ANSWER => {
+            let parsed: BookArgs = serde_json::from_value(args.unwrap_or_else(|| json!({})))
+                .map_err(|e| format!("invalid args for {handler}: {e}"))?;
+            let kind = parsed.kind.trim();
+            if kind.is_empty() {
+                return Err("usage: kind must not be empty".into());
+            }
+            system_answer::book(kind.to_string(), parsed.answer);
+            Ok(Some(json!({ "ok": true, "kind": kind })))
+        }
+        method::REQUESTS => {
+            let parsed: RequestsArgs = match args {
+                Some(value) => serde_json::from_value(value)
+                    .map_err(|e| format!("invalid args for {handler}: {e}"))?,
+                None => RequestsArgs::default(),
+            };
+            let list = system_answer::requests(parsed.kind.as_deref(), parsed.clear);
+            Ok(Some(json!({ "requests": list })))
+        }
+        method::CLEAR => {
+            system_answer::clear();
+            Ok(Some(json!({ "ok": true })))
+        }
+        other => Err(format!("unknown session system handler: {other}")),
+    }
+}

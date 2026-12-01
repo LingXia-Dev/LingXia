@@ -47,17 +47,16 @@ pub enum AppCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Capture a PNG screenshot of the host app's window
+    /// Capture a PNG screenshot of the host app's window (defaults to main window)
     Screenshot {
-        /// Specific window id (from the `windows` command); defaults to the
-        /// platform's focused/main window.
+        /// Window target: `main` (default), `focused`, `overlay`, or a window id from `windows`
         #[arg(long)]
         window: Option<String>,
         /// Output path; use `-` for stdout. Default:
         /// `.lingxia/screenshots/app-<target>-<ts>.png`
         #[arg(long, short = 'o')]
         output: Option<String>,
-        /// Print the JSON envelope (format, size_bytes, data_base64)
+        /// Print the JSON envelope (`image.data`, `width`, `height`, `size_bytes`)
         #[arg(long)]
         json: bool,
     },
@@ -67,12 +66,12 @@ pub enum AppCommand {
         #[arg(long)]
         json: bool,
     },
-    /// Send mouse input to the host app window
-    Mouse {
+    /// Send pointer input to the host app window (defaults to main window)
+    Pointer {
         #[command(subcommand)]
-        command: MouseCommand,
+        command: PointerCommand,
     },
-    /// Send keyboard input to the host app window's focused control
+    /// Send keyboard input to the host app's focused window (including a focused feedback overlay)
     Key {
         #[command(subcommand)]
         command: KeyCommand,
@@ -90,16 +89,37 @@ pub enum DevAppCommand {
     /// own window, so no Accessibility permission is needed
     Focus {
         /// Specific window id (from the `windows` command); defaults to the
-        /// focused/main window
+        /// main window
         #[arg(long)]
         window: Option<String>,
         /// Print JSON output
         #[arg(long)]
         json: bool,
     },
-    /// Inject a real pointer gesture (touch on Android, trackpad or mouse on
-    /// macOS) at page CSS pixels of the current page, or window points with
-    /// `--window`
+    /// Inspect and drive the window feedback overlay (toast and dialogs)
+    Feedback {
+        #[command(subcommand)]
+        command: FeedbackCommand,
+    },
+    /// List host chrome elements (tabBar, navigationBar, capsule, sidebar) or tap one by label
+    Chrome {
+        /// Only this area: tabBar, navigationBar, capsule, sidebar
+        #[arg(long)]
+        scope: Option<String>,
+        /// Tap the one element with this label
+        #[arg(long)]
+        tap: Option<String>,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Collapse or restore a host shell aside slot
+    Aside {
+        #[command(subcommand)]
+        command: AsideCommand,
+    },
+    /// Inject a real OS pointer gesture (touch on Android/iOS, mouse/trackpad
+    /// on macOS, SendInput on Windows) at page CSS pixels or window points
     Gesture {
         #[command(subcommand)]
         command: GestureCommand,
@@ -116,7 +136,142 @@ pub enum DevAppCommand {
 }
 
 #[derive(Subcommand, Clone)]
+pub enum AsideCommand {
+    /// Collapse the aside slot to its tongue
+    Collapse {
+        /// Slot name (default: panel)
+        #[arg(long, default_value = "panel")]
+        slot: String,
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Restore a collapsed aside slot
+    Restore {
+        /// Slot name (default: panel)
+        #[arg(long, default_value = "panel")]
+        slot: String,
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Clone)]
+pub enum FeedbackCommand {
+    /// Read the feedback layer's state (`toast`, `dialog`, `blocksInput`, `focused`)
+    State {
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Print the feedback layer's accessibility tree
+    Tree {
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Query elements in the feedback layer
+    Query {
+        selector: String,
+        #[arg(long, conflicts_with = "index")]
+        all: bool,
+        #[arg(long, conflicts_with = "all")]
+        index: Option<usize>,
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        pretty: bool,
+    },
+    /// Click an element in the feedback layer
+    Click {
+        selector: String,
+        #[arg(long)]
+        index: Option<usize>,
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Type text into an element in the feedback layer
+    Type {
+        selector: String,
+        #[arg(allow_hyphen_values = true)]
+        text: String,
+        #[arg(long)]
+        index: Option<usize>,
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Replace an element's value in the feedback layer
+    Fill {
+        selector: String,
+        #[arg(allow_hyphen_values = true)]
+        text: String,
+        #[arg(long)]
+        index: Option<usize>,
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Press a key in the feedback layer
+    Press {
+        key: String,
+        selector: Option<String>,
+        #[arg(long, requires = "selector")]
+        index: Option<usize>,
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Capture a PNG screenshot of the feedback layer
+    Screenshot {
+        #[arg(long, default_value = "current")]
+        app: String,
+        #[arg(long, short = 'o')]
+        output: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand, Clone)]
 pub enum GestureCommand {
+    /// Tap a page node or coordinate through the real OS input path
+    Tap {
+        /// CSS selector of the node to tap (mutually exclusive with `--at`)
+        #[arg(value_name = "SELECTOR", required_unless_present = "at", conflicts_with = "at")]
+        selector: Option<String>,
+        /// Explicit point `x,y` in page CSS pixels (or window points with `--window`)
+        #[arg(long, value_parser = parse_point, allow_hyphen_values = true, conflicts_with = "selector")]
+        at: Option<[f64; 2]>,
+        /// 0-based match index when `selector` matches multiple nodes
+        #[arg(long, requires = "selector")]
+        index: Option<usize>,
+        /// Scroll the matched node into view and wait for settle before tapping
+        #[arg(long, requires = "selector")]
+        scroll: bool,
+        #[arg(long, value_enum)]
+        input: Option<GestureInputArg>,
+        #[command(flatten)]
+        target: GestureTargetOptions,
+    },
     /// Move from one point to another at real speed, then lift
     Swipe {
         /// Start point `x,y`
@@ -167,31 +322,19 @@ pub enum GestureCommand {
         #[command(flatten)]
         target: GestureTargetOptions,
     },
-    /// Read the current page's pull-to-refresh indicator
-    Indicator {
-        #[command(flatten)]
-        target: GestureTargetOptions,
-    },
-    /// List the host chrome a user can press (tab items, navigation bar
-    /// buttons, sidebar rows) with their window-point bounds, or tap one
-    Chrome {
-        /// Only this area: tabBar, navigationBar, capsule, sidebar
-        #[arg(long)]
-        scope: Option<String>,
-        /// Tap the one element with this label
-        #[arg(long)]
-        tap: Option<String>,
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
-    },
-    /// The system back swipe from a window edge
+    /// The system back swipe from a window edge (`left` or `right`)
     EdgeBack {
         #[arg(long, value_enum, default_value = "left")]
-        edge: GestureDirectionArg,
+        edge: EdgeSideArg,
         #[command(flatten)]
         target: GestureTargetOptions,
     },
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum EdgeSideArg {
+    Left,
+    Right,
 }
 
 #[derive(Args, Clone)]
@@ -202,9 +345,12 @@ pub struct GestureTargetOptions {
     /// Target the host window in window points instead of a page
     #[arg(long)]
     window: bool,
-    /// Print JSON output
+    /// Print compact JSON output
     #[arg(long)]
     json: bool,
+    /// Pretty-print JSON output
+    #[arg(long)]
+    pretty: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -253,6 +399,34 @@ fn execute_gesture(context: &AppContext, command: GestureCommand) -> Result<()> 
             .map(|data| data.unwrap_or(Value::Null))
     };
     let (target, data) = match command {
+        GestureCommand::Tap {
+            selector,
+            at,
+            index,
+            scroll,
+            input,
+            target,
+        } => {
+            let mut args = base(&target);
+            args.insert("op".into(), json!("tap"));
+            if let Some(selector) = selector {
+                args.insert("selector".into(), json!(selector));
+            }
+            if let Some(at) = at {
+                args.insert("at".into(), json!(at));
+            }
+            if let Some(index) = index {
+                args.insert("index".into(), json!(index));
+            }
+            if scroll {
+                args.insert("scroll".into(), json!(true));
+            }
+            if let Some(input) = input {
+                args.insert("input".into(), json!(snake(input)));
+            }
+            let data = send(args)?;
+            (target, data)
+        }
         GestureCommand::Swipe {
             from,
             to,
@@ -317,56 +491,6 @@ fn execute_gesture(context: &AppContext, command: GestureCommand) -> Result<()> 
                 json!({ "gesture": gesture, "indicator": indicator }),
             )
         }
-        GestureCommand::Indicator { target } => {
-            let mut args = base(&target);
-            args.insert("op".into(), json!("indicator"));
-            let data = send(args)?;
-            (target, data)
-        }
-        GestureCommand::Chrome { scope, tap, json } => {
-            let mut args = Map::new();
-            args.insert("op".into(), json!("chrome"));
-            if let Some(scope) = &scope {
-                args.insert("scope".into(), json!(scope));
-            }
-            let elements = send(args)?;
-            let data = match tap {
-                None => elements,
-                Some(label) => {
-                    let matches: Vec<&Value> = elements
-                        .as_array()
-                        .map(|all| {
-                            all.iter()
-                                .filter(|e| e["label"] == label.as_str())
-                                .collect()
-                        })
-                        .unwrap_or_default();
-                    let [element] = matches.as_slice() else {
-                        bail!("{} chrome elements are labelled {label:?}", matches.len());
-                    };
-                    let b = &element["bounds"];
-                    let at = [
-                        b[0].as_f64().unwrap_or(0.0) + b[2].as_f64().unwrap_or(0.0) / 2.0,
-                        b[1].as_f64().unwrap_or(0.0) + b[3].as_f64().unwrap_or(0.0) / 2.0,
-                    ];
-                    let mut tap = Map::new();
-                    tap.insert("window".into(), json!(true));
-                    tap.insert("shape".into(), json!({
-                        "kind": "line", "from": at, "to": at, "duration_ms": 50.0, "hold_ms": 0.0,
-                    }));
-                    if context.target == "macos" {
-                        tap.insert("input".into(), json!("mouse"));
-                    }
-                    send(tap)?
-                }
-            };
-            let target = GestureTargetOptions {
-                page: None,
-                window: true,
-                json,
-            };
-            (target, data)
-        }
         GestureCommand::EdgeBack { edge, target } => {
             let mut args = base(&target);
             args.insert("op".into(), json!("edge_back"));
@@ -375,12 +499,256 @@ fn execute_gesture(context: &AppContext, command: GestureCommand) -> Result<()> 
             (target, data)
         }
     };
-    if target.json {
-        println!("{}", encode_machine_json(&data)?);
+    output::print_json(&data, target.pretty)?;
+    Ok(())
+}
+
+fn execute_chrome(
+    context: &AppContext,
+    scope: Option<String>,
+    tap: Option<String>,
+    json_output: bool,
+) -> Result<()> {
+    let send = |args: Map<String, Value>| {
+        context
+            .transport
+            .request(methods::app::GESTURE, Some(Value::Object(args)))
+            .map(|data| data.unwrap_or(Value::Null))
+    };
+    let mut args = Map::new();
+    args.insert("op".into(), json!("chrome"));
+    if let Some(scope) = &scope {
+        args.insert("scope".into(), json!(scope));
+    }
+    let elements = send(args)?;
+    let data = match tap {
+        None => elements,
+        Some(label) => {
+            let matches: Vec<&Value> = elements
+                .as_array()
+                .map(|all| {
+                    all.iter()
+                        .filter(|e| e["label"] == label.as_str())
+                        .collect()
+                })
+                .unwrap_or_default();
+            let [element] = matches.as_slice() else {
+                bail!("{} chrome elements are labelled {label:?}", matches.len());
+            };
+            let b = &element["bounds"];
+            let at = [
+                b[0].as_f64().unwrap_or(0.0) + b[2].as_f64().unwrap_or(0.0) / 2.0,
+                b[1].as_f64().unwrap_or(0.0) + b[3].as_f64().unwrap_or(0.0) / 2.0,
+            ];
+            let mut tap = Map::new();
+            tap.insert("window".into(), json!(true));
+            tap.insert(
+                "shape".into(),
+                json!({
+                    "kind": "hold", "at": at, "duration_ms": 0.0,
+                }),
+            );
+            if context.target == "macos" {
+                tap.insert("input".into(), json!("mouse"));
+            }
+            send(tap)?
+        }
+    };
+    output::print_json(&data, !json_output)?;
+    Ok(())
+}
+
+fn execute_aside(context: &AppContext, command: AsideCommand) -> Result<()> {
+    let (slot, app, collapsed, json_output) = match command {
+        AsideCommand::Collapse { slot, app, json } => (slot, app, true, json),
+        AsideCommand::Restore { slot, app, json } => (slot, app, false, json),
+    };
+    let mut args = Map::new();
+    if app != "current" {
+        args.insert("appid".into(), json!(app));
+    }
+    args.insert("slot".into(), json!(slot));
+    args.insert("collapsed".into(), json!(collapsed));
+    let data = context
+        .transport
+        .request(methods::lxapp::ASIDE, Some(Value::Object(args)))?
+        .unwrap_or_else(|| json!({ "ok": true, "collapsed": collapsed }));
+    if json_output {
+        output::print_json(&data, false)?;
     } else {
-        println!("{}", serde_json::to_string_pretty(&data)?);
+        println!("{}", if collapsed { "collapsed" } else { "restored" });
     }
     Ok(())
+}
+
+fn execute_feedback(context: &AppContext, command: FeedbackCommand) -> Result<()> {
+    match command {
+        FeedbackCommand::State { app, pretty, .. } => {
+            let args = (app != "current").then(|| json!({ "appid": app }));
+            let data = context
+                .transport
+                .request(methods::app::FEEDBACK_STATE, args)?
+                .unwrap_or(Value::Null);
+            output::print_json(&data, pretty)
+        }
+        FeedbackCommand::Tree { app, pretty, .. } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::TREE, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            output::print_json(&data, pretty)
+        }
+        FeedbackCommand::Query {
+            selector,
+            all,
+            index,
+            app,
+            pretty,
+            ..
+        } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            args.insert("selector".into(), json!(selector));
+            args.insert("all".into(), json!(all));
+            if let Some(index) = index {
+                args.insert("index".into(), json!(index));
+            }
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::QUERY, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            output::print_json(&data, pretty)
+        }
+        FeedbackCommand::Click {
+            selector,
+            index,
+            app,
+            json,
+        } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            args.insert("selector".into(), json!(selector));
+            if let Some(index) = index {
+                args.insert("index".into(), json!(index));
+            }
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::CLICK, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            if json {
+                output::print_json(&data, false)?;
+            }
+            Ok(())
+        }
+        FeedbackCommand::Type {
+            selector,
+            text,
+            index,
+            app,
+            json,
+        } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            args.insert("selector".into(), json!(selector));
+            args.insert("text".into(), json!(text));
+            if let Some(index) = index {
+                args.insert("index".into(), json!(index));
+            }
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::TYPE, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            if json {
+                output::print_json(&data, false)?;
+            }
+            Ok(())
+        }
+        FeedbackCommand::Fill {
+            selector,
+            text,
+            index,
+            app,
+            json,
+        } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            args.insert("selector".into(), json!(selector));
+            args.insert("text".into(), json!(text));
+            if let Some(index) = index {
+                args.insert("index".into(), json!(index));
+            }
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::FILL, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            if json {
+                output::print_json(&data, false)?;
+            }
+            Ok(())
+        }
+        FeedbackCommand::Press {
+            key,
+            selector,
+            index,
+            app,
+            json,
+        } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            args.insert("key".into(), json!(key));
+            if let Some(selector) = selector {
+                args.insert("selector".into(), json!(selector));
+            }
+            if let Some(index) = index {
+                args.insert("index".into(), json!(index));
+            }
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::PRESS, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            if json {
+                output::print_json(&data, false)?;
+            }
+            Ok(())
+        }
+        FeedbackCommand::Screenshot { app, output, json } => {
+            let mut args = Map::new();
+            args.insert("feedback".into(), json!(true));
+            if app != "current" {
+                args.insert("appid".into(), json!(app));
+            }
+            let data = context
+                .transport
+                .request(methods::lxapp_page::SCREENSHOT, Some(Value::Object(args)))?
+                .unwrap_or(Value::Null);
+            if json {
+                return output::print_json(&data, false);
+            }
+            let bytes = output::decode_png_payload(&data, methods::lxapp_page::SCREENSHOT)?;
+            let ts = chrono::Local::now().format("%Y%m%d-%H%M%S");
+            output::write_png(output, format!("feedback-{ts}.png"), &bytes)
+        }
+    }
 }
 
 #[derive(Subcommand, Clone)]
@@ -407,8 +775,8 @@ pub struct KeyTypeOptions {
 pub struct KeyPressOptions {
     /// Key name: return, tab, escape, delete, space, left, right, up, down
     key: String,
-    /// Modifier keys held during the press (repeatable)
-    #[arg(long, value_enum)]
+    /// Modifier keys held during the press (repeatable: ctrl, shift, alt, meta)
+    #[arg(long = "modifier", value_enum)]
     modifiers: Vec<KeyModifierArg>,
     #[command(flatten)]
     target: KeyTargetOptions,
@@ -416,8 +784,8 @@ pub struct KeyPressOptions {
 
 #[derive(Args, Clone)]
 pub struct KeyTargetOptions {
-    /// Specific window id (from the `windows` command); defaults to the
-    /// platform's focused/main window.
+    /// Target window: `focused` (default, including a focused feedback overlay),
+    /// `main`, `overlay`, or a window id from `windows`.
     #[arg(long)]
     window: Option<String>,
     /// Print JSON output
@@ -427,43 +795,42 @@ pub struct KeyTargetOptions {
 
 #[derive(Clone, Copy, ValueEnum)]
 pub enum KeyModifierArg {
-    Command,
+    Ctrl,
     Shift,
-    Option,
-    Control,
+    Alt,
+    Meta,
 }
 
 impl KeyModifierArg {
     fn as_protocol_str(self) -> &'static str {
         match self {
-            Self::Command => "command",
+            Self::Ctrl => "control",
             Self::Shift => "shift",
-            Self::Option => "option",
-            Self::Control => "control",
+            Self::Alt => "option",
+            Self::Meta => "command",
         }
     }
 }
 
 #[derive(Subcommand, Clone)]
-pub enum MouseCommand {
-    /// Move the mouse pointer to a window content coordinate
-    Move(MousePointOptions),
-    /// Press a mouse button at a window content coordinate
-    Down(MouseButtonPointOptions),
-    /// Release a mouse button at a window content coordinate
-    Up(MouseButtonPointOptions),
+pub enum PointerCommand {
+    /// Move the pointer to a window content coordinate
+    Move(PointerPointOptions),
+    /// Press a pointer button at a window content coordinate
+    Down(PointerButtonPointOptions),
+    /// Release a pointer button at a window content coordinate
+    Up(PointerButtonPointOptions),
     /// Click at a window content coordinate
-    Click(MouseClickOptions),
+    Click(PointerClickOptions),
     /// Drag between two window content coordinates
-    Drag(MouseDragOptions),
+    Drag(PointerDragOptions),
     /// Scroll at a window content coordinate
-    Scroll(MouseScrollOptions),
+    Scroll(PointerScrollOptions),
 }
 
 #[derive(Args, Clone)]
-pub struct MouseTargetOptions {
-    /// Specific window id (from the `windows` command); defaults to the
-    /// platform's focused/main window.
+pub struct PointerTargetOptions {
+    /// Target window: `main` (default), `focused`, `overlay`, or a window id from `windows`.
     #[arg(long)]
     window: Option<String>,
     /// Print JSON output
@@ -472,79 +839,61 @@ pub struct MouseTargetOptions {
 }
 
 #[derive(Args, Clone)]
-pub struct MousePointOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
+pub struct PointerPointOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseButtonPointOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
-    /// Mouse button
+pub struct PointerButtonPointOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
+    /// Pointer button
     #[arg(long, value_enum, default_value = "left")]
     button: MouseButtonArg,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseClickOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
-    /// Mouse button
+pub struct PointerClickOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
+    /// Pointer button
     #[arg(long, value_enum, default_value = "left")]
     button: MouseButtonArg,
     /// Number of clicks to report in the event
     #[arg(long, default_value_t = 1)]
     click_count: u8,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseDragOptions {
-    /// Starting X coordinate in platform window-content units
-    #[arg(long)]
-    from_x: f64,
-    /// Starting Y coordinate in platform window-content units
-    #[arg(long)]
-    from_y: f64,
-    /// Ending X coordinate in platform window-content units
-    #[arg(long)]
-    to_x: f64,
-    /// Ending Y coordinate in platform window-content units
-    #[arg(long)]
-    to_y: f64,
-    /// Mouse button
+pub struct PointerDragOptions {
+    /// Starting point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    from: [f64; 2],
+    /// Ending point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    to: [f64; 2],
+    /// Pointer button
     #[arg(long, value_enum, default_value = "left")]
     button: MouseButtonArg,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Args, Clone)]
-pub struct MouseScrollOptions {
-    /// X coordinate in platform window-content units
-    #[arg(long)]
-    x: f64,
-    /// Y coordinate in platform window-content units
-    #[arg(long)]
-    y: f64,
+pub struct PointerScrollOptions {
+    /// Target point `x,y` in platform window-content units
+    #[arg(long, value_parser = parse_point, allow_hyphen_values = true)]
+    at: [f64; 2],
     /// Horizontal scroll delta in platform window-content units
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     dx: f64,
@@ -552,7 +901,7 @@ pub struct MouseScrollOptions {
     #[arg(long, default_value_t = 0.0, allow_hyphen_values = true)]
     dy: f64,
     #[command(flatten)]
-    target: MouseTargetOptions,
+    target: PointerTargetOptions,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -576,6 +925,9 @@ pub fn execute(context: &AppContext, options: AppOptions) -> Result<()> {
     match options.command {
         DevAppCommand::Own(command) => execute_own(context, command),
         DevAppCommand::Focus { window, json } => execute_focus(context, window, json),
+        DevAppCommand::Feedback { command } => execute_feedback(context, command),
+        DevAppCommand::Chrome { scope, tap, json } => execute_chrome(context, scope, tap, json),
+        DevAppCommand::Aside { command } => execute_aside(context, command),
         DevAppCommand::Gesture { command } => execute_gesture(context, command),
         DevAppCommand::Applink { url, json } => execute_applink(context, url, json),
     }
@@ -616,9 +968,9 @@ pub fn execute_own(context: &AppContext, command: AppCommand) -> Result<()> {
             json,
         } => execute_screenshot(context, window, output, json),
         AppCommand::Windows { json } => execute_windows(context, json),
-        AppCommand::Mouse { command } => {
-            require_desktop_input(context, "mouse")?;
-            execute_mouse(context, command)
+        AppCommand::Pointer { command } => {
+            require_desktop_input(context, "pointer")?;
+            execute_pointer(context, command)
         }
         AppCommand::Key { command } => {
             require_desktop_input(context, "key")?;
@@ -689,7 +1041,7 @@ fn require_desktop_input(context: &AppContext, what: &str) -> Result<()> {
         "android" => "`adb shell input`",
         "harmony" => "`hdc shell uitest uiInput`",
         // Named without a binary: this table is mounted by more than one.
-        _ => "the `lxapp page click/type` commands (web content)",
+        _ => "the `page click/type` commands",
     };
     bail!(
         "app {what} is desktop-only; on {} use {hint}",
@@ -764,65 +1116,65 @@ fn execute_screenshot(
     output::write_png(output, format!("app-{target}-{ts}.png"), &bytes)
 }
 
-fn execute_mouse(context: &AppContext, command: MouseCommand) -> Result<()> {
-    let (target, actions): (MouseTargetOptions, Vec<Value>) = match command {
-        MouseCommand::Move(options) => (
+fn execute_pointer(context: &AppContext, command: PointerCommand) -> Result<()> {
+    let (target, actions): (PointerTargetOptions, Vec<Value>) = match command {
+        PointerCommand::Move(options) => (
             options.target,
-            vec![json!({ "kind": "move", "x": options.x, "y": options.y })],
+            vec![json!({ "kind": "move", "x": options.at[0], "y": options.at[1] })],
         ),
-        MouseCommand::Down(options) => (
+        PointerCommand::Down(options) => (
             options.target,
             vec![json!({
                 "kind": "down",
-                "x": options.x,
-                "y": options.y,
+                "x": options.at[0],
+                "y": options.at[1],
                 "button": options.button.as_protocol_str(),
             })],
         ),
-        MouseCommand::Up(options) => (
+        PointerCommand::Up(options) => (
             options.target,
             vec![json!({
                 "kind": "up",
-                "x": options.x,
-                "y": options.y,
+                "x": options.at[0],
+                "y": options.at[1],
                 "button": options.button.as_protocol_str(),
             })],
         ),
-        MouseCommand::Click(options) => {
+        PointerCommand::Click(options) => {
             if options.click_count == 0 {
                 bail!("--click-count must be greater than zero");
             }
             (
                 options.target,
                 vec![
-                    json!({ "kind": "move", "x": options.x, "y": options.y }),
+                    json!({ "kind": "move", "x": options.at[0], "y": options.at[1] }),
                     json!({
                         "kind": "click",
-                        "x": options.x,
-                        "y": options.y,
+                        "x": options.at[0],
+                        "y": options.at[1],
                         "button": options.button.as_protocol_str(),
                         "click_count": options.click_count,
                     }),
                 ],
             )
         }
-        MouseCommand::Drag(options) => (
+        PointerCommand::Drag(options) => (
             options.target,
             vec![json!({
                 "kind": "drag",
-                "from_x": options.from_x,
-                "from_y": options.from_y,
-                "to_x": options.to_x,
-                "to_y": options.to_y,
+                "from_x": options.from[0],
+                "from_y": options.from[1],
+                "to_x": options.to[0],
+                "to_y": options.to[1],
                 "button": options.button.as_protocol_str(),
             })],
         ),
-        MouseCommand::Scroll(options) => (
+        PointerCommand::Scroll(options) => (
             options.target,
             vec![json!({
                 "kind": "scroll",
-                "x": options.x,
-                "y": options.y,
+                "x": options.at[0],
+                "y": options.at[1],
                 "dx": options.dx,
                 "dy": options.dy,
             })],
@@ -975,22 +1327,23 @@ mod tests {
     }
 
     #[test]
-    fn parses_mouse_click() {
+    fn parses_pointer_click() {
         let cli = TestCli::try_parse_from([
-            "test", "mouse", "click", "--x", "10", "--y", "20", "--window", "42",
+            "test", "pointer", "click", "--at", "10,20", "--window", "42",
         ])
         .unwrap();
         assert!(matches!(
             cli.app.command,
-            DevAppCommand::Own(AppCommand::Mouse {
-                command: MouseCommand::Click(MouseClickOptions {
-                    target: MouseTargetOptions {
+            DevAppCommand::Own(AppCommand::Pointer {
+                command: PointerCommand::Click(PointerClickOptions {
+                    at,
+                    target: PointerTargetOptions {
                         window: Some(window),
                         ..
                     },
                     ..
                 }),
-            }) if window == "42"
+            }) if at == [10.0, 20.0] && window == "42"
         ));
     }
 

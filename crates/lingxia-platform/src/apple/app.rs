@@ -437,6 +437,10 @@ impl AppRuntime for Platform {
         req: crate::traits::app_runtime::OpenUrlRequest,
     ) -> crate::traits::PlatformFuture {
         Box::pin(async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_external(&req) {
+                return result;
+            }
             crate::rt::native_call(|callback_id| {
                 if ffi::open_external(
                     &req.owner_appid,
@@ -469,6 +473,10 @@ impl AppRuntime for Platform {
 
 impl ShareService for Platform {
     async fn share(&self, request: ShareRequest) -> Result<ShareResult, Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_share(&request) {
+            return result;
+        }
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to encode share files: {}", e)))?;
 

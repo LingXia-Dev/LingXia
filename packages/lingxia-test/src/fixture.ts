@@ -91,7 +91,7 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageTarget } from "@lingxia/types/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef } from "@lingxia/types/automation";
 
 export { TimeoutError };
 
@@ -1216,7 +1216,34 @@ export class LiveFixture implements Fixture {
       feedback: (() => {
         const { testId, getByRole, css, screenshot, settled } =
           this.wrapView(() => driver().feedback as unknown as PageDriver, undefined);
-        return { view: { testId, getByRole, css, screenshot, settled } };
+        return {
+          view: { testId, getByRole, css, screenshot, settled },
+          state: () => this.act("feedback.state", "", () => driver().feedback.state()),
+        };
+      })(),
+      system: (() => {
+        let registeredCleanup = false;
+        return {
+          answer: (kind, answer) => this.act("system.answer", kind, async () => {
+            const sys = driver().system;
+            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!registeredCleanup) {
+              registeredCleanup = true;
+              this.defer(async () => { await driver().system?.clear(); });
+            }
+            await sys.answer(kind, answer);
+          }),
+          requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
+            const sys = driver().system;
+            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            return sys.requests(kind, options);
+          }),
+          clear: () => this.act("system.clear", "", async () => {
+            const sys = driver().system;
+            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            await sys.clear();
+          }),
+        };
       })(),
       window: {
         get pointer() { return input.pointer; },
@@ -1282,11 +1309,11 @@ export class LiveFixture implements Fixture {
       pages: () => this.act("app.pages", "", () => this.readRetrying(() => driver().pages())),
       surfaceLayout: () => this.act("app.surfaceLayout", "", () => this.readRetrying(() => driver().surfaceLayout())),
       aside: {
-        collapse: (options?: { slot?: string }) => {
+        collapse: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
           return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, true));
         },
-        restore: (options?: { slot?: string }) => {
+        restore: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
           return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, false));
         },
@@ -1355,7 +1382,7 @@ export class LiveFixture implements Fixture {
         this.act("nav.press", summarise({ button, ...options }), () =>
           nav().press(button, this.navOptions(options ?? {}, "t.app.nav.press"))),
       current: () => read("current", () => nav().current()),
-      info: (options?: PageTarget) => read("info", () => nav().info(options), options),
+      info: (options?: PageRef) => read("info", () => nav().info(options), options),
       stack: () => read("stack", () => nav().stack()),
     };
   }
@@ -1672,6 +1699,35 @@ export class LiveFixture implements Fixture {
         }
         return input.scroll({ ...options, ...target });
       },
+      metrics: (options?: { windowMs?: number }) => this.act("view.metrics", summarise(options), async () => {
+        if (options?.windowMs !== undefined && !(Number.isFinite(options.windowMs) && options.windowMs > 0)) {
+          throw new TypeError("view.metrics({ windowMs }) takes a positive number of ms");
+        }
+        const query = { ...target, ...(options?.windowMs !== undefined ? { windowMs: options.windowMs } : {}) };
+        const frame = await this.readRetrying(() => Object.keys(query).length ? input.uiFrame(query) : input.uiFrame());
+        return {
+          ...frame.pacing,
+          profile: frame.profile ?? null,
+          firstPresentAt: frame.firstPresentAt,
+          lastPresentAt: frame.lastPresentAt,
+          framesTotal: frame.frames,
+          nodes: frame.nodes,
+          reveal: {
+            count: frame.pacing.reveals, ...frame.reveal, windowCovered: frame.reveal.windowCovered ?? false,
+            covers: frame.reveal.covers ?? 0, snapshotShown: frame.reveal.snapshotShown ?? false, lastCoverMs: frame.reveal.lastCoverMs ?? null,
+          },
+          budget: frame.budget ?? { overruns: 0 },
+          composite: frame.composite ?? null,
+          backdropCache: frame.backdropCache ?? null,
+          stagesMs: frame.stagesMs ?? null,
+          transition: frame.transition ?? null,
+          content: frame.content ?? null,
+        } satisfies TestMetrics;
+      }),
+      hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
+        await input.hud({ ...target, on });
+      }),
+      tap: (at, options) => gestures.tap(at, options),
       swipe: (options) => gestures.swipe(options),
       drag: (locator, options) => gestures.drag(locator, options),
       scrub: (locator, options) => gestures.scrub(locator, options),

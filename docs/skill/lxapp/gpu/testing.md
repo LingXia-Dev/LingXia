@@ -25,13 +25,13 @@ assert.equal(textOf(screen.getByTestId('value')), 'Taps: 1');
 ## On the running page
 
 ```bash
-lxdev lxapp page tree                          # role, name, test id, state, bounds in reading order
-lxdev lxapp page find button --name "Save"     # nodes by role and whole name
-lxdev lxapp page click '[data-testid="save"]'  # selectors match test ids, roles, labels, data-* props
-lxdev lxapp page screenshot                    # only for a visual change
+lxdev page tree                          # role, name, test id, state, bounds in reading order
+lxdev page find button --name "Save"     # nodes by role and whole name
+lxdev page click '[data-testid="save"]'  # selectors match test ids, roles, labels, data-* props
+lxdev page screenshot                    # only for a visual change
 ```
 
-There is no DOM: `lxdev lxapp page eval` is for WebView pages. Logic state is `lxdev lxapp eval`.
+There is no DOM: `lxdev page eval` is for WebView pages. Logic state is `lxdev app eval`.
 
 ## Locators
 

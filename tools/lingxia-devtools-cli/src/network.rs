@@ -60,11 +60,8 @@ enum CaptureCommand {
     Stop {
         /// `*.har` gets HAR 1.2 for a network viewer; any other name gets the
         /// request JSON for an agent. Give one of each to write both
-        #[arg(value_name = "FILE", num_args = 1..=2, required_unless_present = "har")]
+        #[arg(value_name = "FILE", num_args = 1..=2, required = true)]
         files: Vec<PathBuf>,
-        /// Deprecated: pass the `.har` file as FILE
-        #[arg(long, value_name = "FILE", hide = true)]
-        har: Option<PathBuf>,
         /// Replace this value with `***` wherever it appears (repeatable)
         #[arg(long = "redact", value_name = "VALUE")]
         redact: Vec<String>,
@@ -121,20 +118,13 @@ pub fn execute(info: &SessionInfo, options: NetworkOptions) -> Result<()> {
         }
         NetworkCommand::Capture(CaptureCommand::Stop {
             files,
-            har: har_flag,
             redact,
             json,
         }) => {
-            if har_flag.is_some() {
-                eprintln!(
-                    "{} `--har FILE` is deprecated; pass the `.har` file as FILE",
-                    "warning".yellow().bold()
-                );
-            }
             let CaptureOutputs {
                 json: json_file,
                 har,
-            } = CaptureOutputs::from_args(files, har_flag)?;
+            } = CaptureOutputs::from_args(files, None)?;
             // Make sure the files can be written before the capture is taken
             // from the host: stopping it is not undoable.
             let json_sink = json_file

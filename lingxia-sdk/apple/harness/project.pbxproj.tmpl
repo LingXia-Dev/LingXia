@@ -1,0 +1,81 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		100000000000000000000001 /* HarnessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HarnessUITests.swift; sourceTree = "<group>"; };
+		100000000000000000000002 /* LingXiaHarnessUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = LingXiaHarnessUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		100000000000000000000003 /* HarnessUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 100000000000000000000001; };
+		100000000000000000000004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				100000000000000000000003 /* HarnessUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		100000000000000000000005 /* Main Group */ = {
+			isa = PBXGroup;
+			children = (
+				100000000000000000000001 /* HarnessUITests.swift */,
+				100000000000000000000002 /* LingXiaHarnessUITests.xctest */,
+			);
+			sourceTree = "<group>";
+		};
+		100000000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = "{{DEVELOPMENT_TEAM}}";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "{{BUNDLE_ID}}";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				USES_XCTRUNNER = YES;
+			};
+			name = Debug;
+		};
+		100000000000000000000007 /* ConfigurationList */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				100000000000000000000006 /* Debug */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		100000000000000000000008 /* LingXiaHarnessUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 100000000000000000000007;
+			buildPhases = (
+				100000000000000000000004 /* Sources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = LingXiaHarnessUITests;
+			productName = LingXiaHarnessUITests;
+			productReference = 100000000000000000000002;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		100000000000000000000009 /* Project */ = {
+			isa = PBXProject;
+			buildConfigurationList = 100000000000000000000007;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			mainGroup = 100000000000000000000005;
+			productRefGroup = 100000000000000000000005;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				100000000000000000000008 /* LingXiaHarnessUITests */,
+			);
+		};
+	};
+	rootObject = 100000000000000000000009 /* Project */;
+}
