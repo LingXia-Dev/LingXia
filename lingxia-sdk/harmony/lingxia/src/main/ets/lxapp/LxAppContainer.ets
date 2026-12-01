@@ -28,7 +28,7 @@ import { NavigationButton, CapsuleButton, CAPSULE_ID, CAPSULE_ROW_ID } from './L
 import { TabBar, tabBarExtraBottomHeight } from './TabBar';
 import { TabBarPosition, TabBarItem, UiEventType } from 'liblingxia.so';
 import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPageCloseRequest, gpuPageScrollsRightAt, tabBarVisibleOn, gpuPageTransitionStart, gpuPageTransitionFrame, gpuPageTransitionEnd, TabBarState, getNavigationBarState, isPullDownRefreshEnabled, reportPullRefreshIndicator, onPageShow, onLxappEvent, setSurfaceViewport, setSurfaceWidth, themeRole, syncLxappHostUI } from 'liblingxia.so';
-import { notePageOrigin, setCapsuleGeometryListener } from './capsuleGeometry';
+import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
 import { LxNativeVideoPlayer } from './APIs/media/player/LxNativeVideoPlayer';
@@ -227,6 +227,9 @@ export struct LxAppContainer {
     this.gpuChangeKey++;
     if (repainted && page.webTag === this.currentWebTag) {
       this.applyStatusBarContentColor();
+      if (this.barPage === page) {
+        this.barsRedrawn();
+      }
     }
   };
   @State presentationOverlayWebTag: string = '' // WebView tag currently displayed in presentation (may include #instance suffix)
@@ -1153,6 +1156,13 @@ export struct LxAppContainer {
           // Above the left-edge swipe strip so the first tab stays tappable.
           .zIndex(11)
           .id(this.barId(BAR_BOTTOM))
+          .onAreaChange((_oldArea: Area, newArea: Area): void => {
+            if (!this.isTabBarVertical()) {
+              noteTabBarHeight(this.appId, Number(newArea.height));
+            } else {
+              clearTabBarHeight(this.appId);
+            }
+          })
           .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
       }, (key: number) => `lx-tabbar-${this.appId}-${key}`)
     }
@@ -2218,6 +2228,12 @@ export struct LxAppContainer {
     }
   }
 
+  private hasHandoffBars(): boolean {
+    const hasTop = this.pageConfig?.showNavbar === true;
+    const hasBottom = this.shouldShowTabBar() && !this.isTabBarVertical();
+    return hasTop || hasBottom;
+  }
+
   private applyBarHandoff(page: GpuPageModel): void {
     if (!page.topLayer) {
       this.dropBarSnapshots();
@@ -2231,8 +2247,11 @@ export struct LxAppContainer {
     this.barPage = page;
     if (this.captureBars(page)) {
       this.armRaise();
-    } else {
+    } else if (!this.hasHandoffBars()) {
       this.raiseGpuPage();
+    } else {
+      // A visible bar failed to snapshot (e.g. still laying out); keep the real bar visible and retry.
+      this.barsRedrawn();
     }
   }
 
