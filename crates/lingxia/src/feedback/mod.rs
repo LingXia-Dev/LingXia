@@ -13,11 +13,14 @@ use lingxia_view_harmony::lingxia_view;
 use lingxia_view_windows::lingxia_view;
 
 mod model;
+pub(crate) mod overlay;
 #[cfg(test)]
 mod tests;
 mod words;
 
-use lingxia_view::platform::{OverlayInput, OverlaySurface, WindowId, WindowOverlays};
+pub(crate) use overlay::{
+    OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, WindowId, WindowOverlays,
+};
 use lingxia_view::session::logic::{BridgeError, ToLogic, ToView};
 use lingxia_view::session::state::StateWrite;
 use lxapp::feedback::{FeedbackAnswer, FeedbackDialog, FeedbackLayer, FeedbackToast};

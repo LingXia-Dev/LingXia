@@ -3,13 +3,13 @@
 //! which is window 1. Java makes only the window and the page's host; Rust loads the module and
 //! connects it, then sends what it held meanwhile, in order.
 use super::with_env;
-use crate::feedback::Feedback;
-use jni::objects::{Global, JClass};
-use jni::{Env, EnvUnowned, jni_sig, jni_str};
-use lingxia_view_android::lingxia_view::platform::{
-    OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, Task, WindowId,
+use crate::feedback::{
+    Feedback, OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, WindowId,
     WindowOverlays,
 };
+use jni::objects::{Global, JClass};
+use jni::{Env, EnvUnowned, jni_sig, jni_str};
+use lingxia_view_android::lingxia_view::platform::Task;
 use lingxia_view_android::lingxia_view::session::logic::ToView;
 use lingxia_view_android::lingxia_view::session::state::StateWrite;
 use std::collections::HashMap;

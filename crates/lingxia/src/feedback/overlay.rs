@@ -1,9 +1,9 @@
 //! The window overlay surface: a transparent View surface over one window, above every LingXia
 //! surface in it and below the system viewers. It knows nothing of what its page shows; its Logic
 //! is whoever opened it.
-use super::Task;
-use crate::session::logic::{ToLogic, ToView};
-use crate::session::state::StateWrite;
+use super::lingxia_view::platform::Task;
+use super::lingxia_view::session::logic::{ToLogic, ToView};
+use super::lingxia_view::session::state::StateWrite;
 use std::sync::Arc;
 use std::time::Duration;
 

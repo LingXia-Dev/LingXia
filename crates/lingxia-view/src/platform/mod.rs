@@ -14,14 +14,10 @@ use std::time::Duration;
 pub(crate) mod calendar;
 mod chrome;
 mod environment;
-mod overlay;
 pub use chrome::HostChrome;
 #[cfg(test)]
 pub(crate) use environment::test_environment;
 pub use environment::{DeviceFacts, obscured, touch_target};
-pub use overlay::{
-    OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, WindowId, WindowOverlays,
-};
 
 pub type Task = Box<dyn FnOnce() + Send>;
 
