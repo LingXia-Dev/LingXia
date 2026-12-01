@@ -1156,7 +1156,10 @@ fn a_shrink_to_fit_row_is_as_wide_as_its_grow_basis_0_text() {
     // Wider than one word plus the icon: the text has room for several words.
     assert!(text[2] > 150.0, "text {text:?} in row {row:?}");
     // The row holds its text: nothing spills past its padding.
-    assert!(text[0] + text[2] <= row[0] + row[2] - 12.0 + 0.5, "text {text:?} spills out of row {row:?}");
+    assert!(
+        text[0] + text[2] <= row[0] + row[2] - 12.0 + 0.5,
+        "text {text:?} spills out of row {row:?}"
+    );
 }
 
 mod bleed {
