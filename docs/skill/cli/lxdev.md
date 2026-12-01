@@ -17,9 +17,10 @@ the tray or closing a mobile app does not.
 `lxdev` works from any directory. Without a selector it uses the live session
 whose project contains the current directory; inside a project it never falls
 back to another project's session. Outside any project it uses the only live
-session; otherwise it refuses to guess and prints the candidates. `lxdev session` lists
+session; otherwise it refuses to guess and prints the candidates. `lxdev sessions` lists
 them (`#`, id, name, target, state, host version, start time, content, and the session's build directory; `--json` for scripts).
 The host version ends with its View wire (`view 1/231`): GPU pages need its ABI and at most its newest field.
+`lxdev doctor` reports combined session, host, and app readiness.
 Pick one with `--session` (before the subcommand) or `LXDEV_SESSION`:
 
 ```bash
@@ -27,40 +28,39 @@ lingxia dev --background --name demo   # name a session when you start it
 lxdev --session demo ...         # its name
 lxdev --session ios ...          # target name, when unique
 lxdev --session macos@my-app ... # target in a project (dir name or path)
-lxdev --session 2 ...            # the # column of `lxdev session`
+lxdev --session 2 ...            # the # column of `lxdev sessions`
 lxdev --session a1b2 ...         # session-id prefix
 ```
 
 Only sessions of the same user on the same machine are reachable.
 
-## `lxdev lxapp`
+## `lxdev app` and `lxdev page`
 
-The lxapps and pages in the session. Commands target the current lxapp
-(`--app` for another) and the current page (`--page` takes a page name or an
-`instance_id` from `page current|list|info`).
+`lxdev app` manages lxapp lifecycle, Logic eval, and navigation; `lxdev page`
+inspects and drives the current page (GPU View or WebView). Both default to the
+current lxapp (`--app` for another) and `lxdev page` defaults to the current
+page (`--page` takes a page name or an `instance_id` from `page current|list|info`).
 
-- `list` / `current` / `info` / `pages` — what is running, and configured pages;
-  `doctor` — what automation the session supports
-- `open` / `close` / `restart` / `uninstall` — lifecycle (`restart` relaunches
-  without rebuilding)
+`lxdev app`:
+- `list` / `current` / `info` / `doctor` — running lxapps and capabilities
+- `open` / `close` / `restart` / `uninstall --allow-destructive` — lifecycle
+  (`restart` relaunches without rebuilding; destructive actions require `--allow-destructive` or `LXDEV_ALLOW_DESTRUCTIVE=1`)
 - `nav go <page> [--param K=V] [--replace]` / `nav go --tab <tab>` / `nav reset <page>` / `nav back` — navigate by page name
-- `eval` — JS in the Logic runtime; `page eval` — JS in the page WebView
-  ([JS contexts](#js-contexts))
-- `page current|list|info` — page instances, including surface pages and
-  unopened routes
-- `page wait [SELECTOR]` — for `ready`, or for the selector to be attached,
+- `eval` — JS in the Logic runtime ([JS contexts](#js-contexts))
+
+`lxdev page` (works on both GPU View and WebView pages):
+- `current|list|info` — page instances, including surface pages and unopened routes
+- `wait [SELECTOR]` — for `ready`, or for the selector to be attached,
   detached, visible, hidden, enabled, or editable
-- `page query|click|scroll-to SELECTOR`, `page type|fill SELECTOR TEXT`,
-  `page press KEY [SELECTOR]`, `page scroll|back`
-- `page query|click|type|press|screenshot --feedback` — the toast and dialogs over the app's window, in place of `--page`
-- `page tree`, `page find ROLE [--name NAME]` — the accessibility tree (role, name, test id,
-  state, bounds); every page command reaches GPU pages too
-- `page frame` — a GPU page's presentation counters and frame pacing; `failure` and `stalled`
-  say when it stopped rendering. `page hud on|off` draws the counters over the page
-- `page screenshot` — PNG of one page. On a Runner a GPU page's is the simulated device's pixels,
+- `query|click|scroll-to SELECTOR`, `type|fill SELECTOR TEXT`,
+  `press KEY [SELECTOR]`, `scroll`, `indicator` (pull-to-refresh state)
+- `tree`, `find ROLE [--name NAME]` — the accessibility tree (role, name, test id, state, bounds)
+- `eval` — JS in the page (WebView only; use `lxdev app eval` for Logic)
+- `frame` (GPU only) — presentation counters and frame pacing; `hud on|off` (GPU only) draws the counters over the page
+- `screenshot` — PNG of one page. On a Runner a GPU page's is the simulated device's pixels,
   viewport × the preset's pixel ratio (iPhone 15 Pro: 1179 × 2556), on any Mac screen
 
-## `lxdev runner`
+## `lxdev device`
 
 The simulated device and display language (Runner sessions only).
 
@@ -74,7 +74,7 @@ The simulated device and display language (Runner sessions only).
   and contrast, which GPU pages read as `env`'s.
 - `set --preset phone|fold|trifold|pad|desktop [--posture outer|open|dual|tabletop]` — pick a
   device by form factor instead of `--id`; a posture the device lacks is an error. Folding
-  devices are on the macOS and Windows Runners. `lxdev device …` is the same command.
+  devices are on the macOS and Windows Runners.
 
 `--language` shadows the product's display language until the session ends and
 is not saved.
@@ -84,19 +84,22 @@ resets.
 
 ## `lxdev host`
 
-The selected session's native host window, when the target is not a page.
+The selected session's native host windows, chrome, feedback overlay, and real OS gestures.
 
 - `doctor` — screenshot/input support and coordinate units
 - `windows` — host windows; the id feeds `--window`
 - `focus` — bring the host window to the front and make it key; the app
   raises its own window, so no Accessibility grant is needed
-- `screenshot` — the full host surface, native controls included
-- `mouse move|down|up|click|drag|scroll`, `key type|press`
-  — on a GPU page `key` goes to the focused element without raising the window;
-  only Shift chords exist there, and `--window` takes the native path
+- `screenshot` — the full host surface, native controls included (defaults to `main` window; `--window overlay|focused|<id>`)
+- `feedback state|tree|query|click|type|fill|press|screenshot` — inspect and drive the window feedback overlay (toast and dialogs)
+- `chrome [--scope ...] [--tap LABEL]` — list or tap host chrome (`tabBar`, `navigationBar`, `capsule`, `sidebar`)
+- `aside collapse|restore [--slot panel]` — collapse or restore a host shell aside slot
+- `pointer move|down|up|click|drag|scroll` (`--at x,y` / `--from x,y --to x,y`, defaults to `main` window)
+- `key type|press [--modifier ctrl|shift|alt|meta]` — defaults to the app's focused window (including a focused feedback overlay)
+- `gesture tap|swipe|fling|pull|edge-back` — real OS pointer gestures (`tap <SELECTOR> [--scroll]` or `--at x,y`)
 - `applink <url>` — inject an inbound link ([App links](../app/applinks.md#testing))
 
-Screenshot JSON returns `window_id`, content size, and pixel scale. Mouse
+Screenshot JSON returns `window_id`, content size, and pixel scale. Pointer
 coordinates are content pixels on Windows and content points on macOS; divide
 Retina screenshot positions by the scale.
 
