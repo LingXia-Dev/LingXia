@@ -259,8 +259,7 @@ export type LxAppMessageCall = keyof LxAppMessages extends never
       [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]>
         ? readonly [key: K, args?: LogicMessageArgs<LxAppMessages[K]>]
         : readonly [key: K, args: LogicMessageArgs<LxAppMessages[K]>];
-    }[keyof LxAppMessages & string]
-    | readonly [key: LxAppMessageKey, args?: Readonly<Record<string, unknown>>];
+    }[keyof LxAppMessages & string];
 
 declare global {
   /**

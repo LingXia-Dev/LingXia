@@ -838,7 +838,7 @@ export const LX_RETURNED_OBJECT_SURFACES = [
   {
     name: 'HostAppUpdateInfo',
     members: HOST_UPDATE_INFO_API,
-    properties: ['channel', 'releaseNotes', 'size', 'version'],
+    properties: ['via', 'releaseNotes', 'size', 'version'],
     optionalProperties: ['releaseNotes', 'size'],
     fixture: 'external-service',
     factory: 'lx.host.update.check()',

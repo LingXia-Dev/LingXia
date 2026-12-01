@@ -155,7 +155,8 @@ export interface Format {
    * format.date({ hour: 21, minute: 0 }, 'time');           // "9:00 PM" in any zone
    * ```
    */
-  date(at: Date | number | WallTime, shape: DateShape, options?: DateOptions): string;
+  date(at: Date | number, shape: DateShape, options?: DateOptions): string;
+  date(at: WallTime, shape: DateShape): string;
   date(at: TimeOfDay, shape: TimeShape): string;
   /** Items joined as the language joins them: "a, b, and c", Spanish "padre e hijo". */
   list(items: readonly string[], options?: ListOptions): string;

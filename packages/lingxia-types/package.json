@@ -52,6 +52,11 @@
       "import": "./dist/esm/page.js",
       "require": "./dist/page.js"
     },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "import": "./dist/esm/store.js",
+      "require": "./dist/store.js"
+    },
     "./api.json": "./dist/api.json"
   },
   "files": [
