@@ -60,3 +60,15 @@ for #1425: the same stale list survives under a hidden ancestor; `0006` also cle
 `TaffyView`'s `PerformHiddenLayout` branch. Test:
 `removing_a_hoisted_box_leaves_no_stale_hoisted_child` (leaf, hidden, hidden ancestor; each case
 panics in `round_layout` without the fix).
+
+## 0007 A fit-content flex container sums its bases
+
+A row with no width, under a column with `align-items: flex-start` (definite available width),
+sizes itself in `determine_container_main_size`'s `Definite` branch as the sum of its items'
+flex bases. CSS sizes it fit-content, `min(max-content, available)`, and Chrome and Firefox do.
+An item with `flex: 1 1 0` (a label beside an icon) contributes 0, so the row collapses to its
+padding and icon, and the label wraps a word per line and overflows. Repro: a 300px column
+(`align-items: flex-start`) holding a row (16px icon, gap 8, then text with `flex: 1 1 0;
+min-width: 0`); the row comes out 48px wide and the text 0. Fix: `0007` takes the max-content
+size, capped by the space, for a single line holding an item that grows from a definite basis.
+Test (LingXia): `a_shrink_to_fit_row_is_as_wide_as_its_grow_basis_0_text`.

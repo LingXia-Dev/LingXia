@@ -1134,6 +1134,31 @@ fn row_items_never_shrink_below_their_min_content_width() {
     assert_eq!(image.bounds[2], 40.0);
 }
 
+#[test]
+fn a_shrink_to_fit_row_is_as_wide_as_its_grow_basis_0_text() {
+    // A notice bubble: a row (icon, then `grow basis-0` text) in a column that
+    // sizes its children to their content. As on the Web, the row takes the
+    // text's max-content width; the text must not collapse to a word a line.
+    let source = crate::session::tests::source(
+        "function render(){return h('view',{style:{width:300,alignItems:'flex-start'}},h('view',{'data-testid':'row',style:{flexDirection:'row',gap:8,paddingLeft:12,paddingRight:12}},h('view',{style:{width:16,height:16}}),h('text',{'data-testid':'text',style:{flexGrow:1,flexBasis:0,minWidth:0}},'I could not get your message through.')))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    let display = page.layout(400, 400, 1.0).unwrap();
+    let bounds = |id: &str| {
+        display
+            .nodes
+            .iter()
+            .find(|node| node.test_id == id)
+            .unwrap()
+            .bounds
+    };
+    let (row, text) = (bounds("row"), bounds("text"));
+    // Wider than one word plus the icon: the text has room for several words.
+    assert!(text[2] > 150.0, "text {text:?} in row {row:?}");
+    // The row holds its text: nothing spills past its padding.
+    assert!(text[0] + text[2] <= row[0] + row[2] - 12.0 + 0.5, "text {text:?} spills out of row {row:?}");
+}
+
 mod bleed {
     use crate::layout::style::SafeArea;
     use crate::protocol::{field, tag};
