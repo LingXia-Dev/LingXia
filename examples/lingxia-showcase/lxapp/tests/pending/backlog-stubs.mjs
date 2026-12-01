@@ -28,25 +28,11 @@ export default [
     reason: "lx.host.exit exits the whole host (proven: calling it inside the bundled chat lxapp killed the dev session), so it needs an outer lane that owns the process, not an in-suite spec",
   },
   {
-    id: "PEND-SHARE-001",
-    title: "share text, page, and files through the OS share sheet",
-    mode: "external-ui",
-    covers: ["lx.share"],
-    reason: "OS share sheet cannot be driven without a device-lab UI helper",
-  },
-  {
     id: "PEND-LOCATION-001",
     title: "getLocation through the Android / iOS permission sheet",
     mode: "external-ui",
     covers: ["lx.device.location"],
     reason: "macOS is proven by MACOS-LOCATION-001 over AX; the mobile permission sheet still needs a device-lab UI driver",
-  },
-  {
-    id: "PEND-MEDIA-PICK-001",
-    title: "pick.media, pick.capture and pick.code pick a real file through the OS panel",
-    mode: "external-ui",
-    covers: ["lx.pick.media", "lx.pick.capture", "lx.pick.code"],
-    reason: "the desktop file panel starves the in-process driver and hides its file rows from AX; media.preview is DESKTOP-PREVIEW-MEDIA-001",
   },
   {
     id: "PEND-PHOTOS-001",
@@ -64,13 +50,6 @@ export default [
     reason: "ANDROID-ORIENTATION-001 observes the real Android viewport rotate; other hosts still need a rotation contract",
   },
   {
-    id: "PEND-EXTERNAL-001",
-    title: "openExternal launches the system browser",
-    mode: "external-ui",
-    covers: ["lx.openExternal"],
-    reason: "system browser handoff cannot be asserted in-process",
-  },
-  {
     id: "PEND-DEVICE-FB-001",
     title: "vibrate and makePhoneCall on a phone",
     mode: "external-ui",
@@ -83,13 +62,6 @@ export default [
     mode: "external-ui",
     covers: ["lx.app.moreActions.replace"],
     reason: "host chrome overflow menu is not exposed as a Logic contract yet",
-  },
-  {
-    id: "PEND-FILE-PICK-001",
-    title: "openFile and pick.file cancel/error codes, and the picked name and copy behavior per host",
-    mode: "external-ui",
-    covers: ["lx.openFile", "lx.pick.file", "lx.pick.files"],
-    reason: "OS file picker and viewer stay external-ui; a device run must check name (Android content:// DISPLAY_NAME, Harmony decoded tail, iOS copy) and that desktop grants the live original",
   },
   {
     id: "PEND-VIDEO-CONTEXT-001",
