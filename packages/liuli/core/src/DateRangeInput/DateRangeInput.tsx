@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useFocus, useId, useLocal, useView, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -147,6 +147,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
     </>
   );
   const dock = useClearDock(16);
+  const field = useFocus('field');
   const trigger = (control: FieldControl, clearable: boolean) => (
     <button
       popoverTarget={isSheet ? undefined : panelId}
@@ -156,6 +157,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
       aria-describedby={control['aria-describedby'] ? `${valueId} ${control['aria-describedby']}` : valueId}
       aria-expanded={isSheet ? open.value : undefined}
       disabled={control.disabled}
+      focusHandle={field}
       data-testid={testId} {...dataOf(props)}
       className={cx(c.trigger.base, c.trigger.size[size], c.trigger.pressable, status && c.trigger.status[status.type])}
     >
@@ -185,7 +187,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
               {trigger(control, true)}
               {!isEmpty && !isDisabled && (
                 <view className={cx(c.clear.dock, !dock && c.clear.dockEnd.calendar)} style={dock}>
-                  <ClearButton label={label} clearLabel={clearLabel} onClear={() => onRangeChange({ start: null, end: null })} testId={testId} className={c.clear.base} iconClassName={c.clear.icon} />
+                  <ClearButton label={label} clearLabel={clearLabel} onClear={() => onRangeChange({ start: null, end: null })} field={field} testId={testId} className={c.clear.base} iconClassName={c.clear.icon} />
                 </view>
               )}
             </view>

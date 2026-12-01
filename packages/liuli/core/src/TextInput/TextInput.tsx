@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, type AutoComplete, type Child, type LocalText } from '@lingxia/view';
+import { cx, useFocus, useId, useLocal, type AutoComplete, type Child, type LocalText } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -102,7 +102,13 @@ export function TextInput(props: TextInputProps) {
   // The icon lane and its marks grow with the text, as a Button's icon does.
   const mark = useTextGrowth(16, glyphGrowth);
   const leading = startContent ?? (startIcon !== undefined || isSearch ? <Glyph name={startIcon ?? 'search'} side={16} className={r.searchIcon.base} /> : undefined);
-  const clear = () => (props.bind ? props.bind.set('') : props.onChange(''));
+  // Clearing hides the clear button; focus moves to the editor rather than falling to the page.
+  const field = useFocus('field');
+  const clear = () => {
+    if (props.bind) props.bind.set('');
+    else props.onChange('');
+    field.focus();
+  };
   const inputClass = cx(r.input.base, r.input.size[size]);
   const id = useId();
   const [prefixId, suffixId] = [`${id}-prefix`, `${id}-suffix`];
@@ -145,6 +151,7 @@ export function TextInput(props: TextInputProps) {
               readOnly={isReadOnly || undefined}
               aria-busy={isLoading || undefined}
               disabled={control.disabled}
+              focusHandle={field}
               onSubmit={onSubmit}
               onFocus={onFocus}
               onBlur={onBlur}
@@ -171,6 +178,7 @@ export function TextInput(props: TextInputProps) {
               readOnly={isReadOnly || undefined}
               aria-busy={isLoading || undefined}
               disabled={control.disabled}
+              focusHandle={field}
               onSubmit={onSubmit}
               onFocus={onFocus}
               onBlur={onBlur}

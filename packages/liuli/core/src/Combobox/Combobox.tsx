@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useBox, useFocus, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -223,6 +223,7 @@ function ComboboxTypeahead({
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
   const box = useBox('field');
+  const field = useFocus('field');
   const open = useLocal('open', false);
   // What was typed since the list opened; `null` while the box still shows the choice, when the list shows every option.
   const query = useLocal<string | null>('query', null);
@@ -279,11 +280,12 @@ function ComboboxTypeahead({
           onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== '') onChange(''); close(); }}
           onKeyDown={keys}
           disabled={control.disabled}
+          focusHandle={field}
           data-testid={testId} {...data}
           className={cx(r.editor.base, r.value.size[size])}
         />
         {hasClear && current !== '' && !isDisabled && (
-          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose('')} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose('')} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         )}
         <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, isDisabled && r.chevron.disabled)} />
       </view>
@@ -333,12 +335,13 @@ export function Combobox(props: ComboboxProps) {
   };
   // The sheet's trigger is a button, so the clear button lies over it, in the lane its value keeps free.
   const dock = useClearDock(20);
+  const field = useFocus('field');
   const withClear = (trigger: Child) => !hasClear ? trigger : (
     <view className={r.clear.wrap}>
       {trigger}
       {current !== '' && !isDisabled && (
         <view className={cx(r.clear.dock, !dock && r.clear.dockEnd.chevron)} style={dock}>
-          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose('')} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose('')} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         </view>
       )}
     </view>
@@ -388,6 +391,7 @@ export function Combobox(props: ComboboxProps) {
               aria-describedby={control['aria-describedby'] ? `${valueId} ${control['aria-describedby']}` : valueId}
               aria-expanded={open.value}
               disabled={control.disabled}
+              focusHandle={field}
               data-testid={testId} {...dataOf(props)}
               className={cx(r.trigger.base, r.trigger.size[size], r.trigger.pressable, status && r.trigger.status[status.type])}
             >
