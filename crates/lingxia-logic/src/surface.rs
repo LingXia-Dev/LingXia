@@ -1618,6 +1618,7 @@ async fn open_declared_surface_spec(
         ));
     }
     let edge = read_validated_edge(spec)?;
+    let requested_role = read_optional_managed_role(spec)?;
     let lxapp = LxApp::from_ctx(ctx)?;
     let id = id.trim();
     if id.is_empty() {
@@ -1636,7 +1637,6 @@ async fn open_declared_surface_spec(
             format!("lingxia.yaml declares no surface {id}"),
         ));
     }
-    let requested_role = read_optional_managed_role(spec)?;
     let has_orchestration_override = has_declared_surface_orchestration_override(
         key.as_deref(),
         requested_role,
