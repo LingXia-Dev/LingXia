@@ -1,4 +1,4 @@
-import type { LxAppMessageKey } from '@lingxia/types';
+import type { PlainMessageKey } from '@lingxia/types';
 import { failure } from "../../shared/lib/errors";
 import {
   definePage,
@@ -302,7 +302,7 @@ export default definePage({
       // Choose toast style via action sheet
       async chooseToastStyle() {
         const result = await lx.ui.actionSheet({
-          items: thisPage.data.toastStyleOptions.map((option, index) => ({ id: String(index), label: lx.app.t(option.label as LxAppMessageKey) })),
+          items: thisPage.data.toastStyleOptions.map((option, index) => ({ id: String(index), label: lx.app.t(option.label as PlainMessageKey) })),
         });
         if (result.status === 'canceled') {
           return;
@@ -316,7 +316,7 @@ export default definePage({
       // Choose toast position via action sheet
       async chooseToastPosition() {
         const result = await lx.ui.actionSheet({
-          items: thisPage.data.toastPositionOptions.map((option, index) => ({ id: String(index), label: lx.app.t(option.label as LxAppMessageKey) })),
+          items: thisPage.data.toastPositionOptions.map((option, index) => ({ id: String(index), label: lx.app.t(option.label as PlainMessageKey) })),
         });
         if (result.status === 'canceled') {
           return;

@@ -1,4 +1,4 @@
-import type { LxAppMessageKey } from '@lingxia/types';
+import type { PlainMessageKey } from '@lingxia/types';
 import { failureText } from "../../shared/lib/errors";
 import {
   definePage,
@@ -306,7 +306,7 @@ async function enrichVideoItemsWithMetadata(items: ChosenMedia[]): Promise<Chose
 
 async function pickOption(options: MediaOption[], currentKey?: string) {
   const result = await lx.ui.actionSheet({
-    items: options.map((option, index) => ({ id: String(index), label: option.label.startsWith('media.') ? lx.app.t(option.label as LxAppMessageKey) : option.label })),
+    items: options.map((option, index) => ({ id: String(index), label: option.label.startsWith('media.') ? lx.app.t(option.label as PlainMessageKey) : option.label })),
   });
   return (result.status === 'canceled') ? null : options[Number(result.id)] || null;
 }

@@ -249,14 +249,23 @@ export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAp
 /** Alias for {@link MessageKey}. */
 export type LxAppMessageKey = MessageKey;
 
+/** A key from `LxAppMessages` that takes no required ICU arguments (safe for dynamic 1-arg `lx.app.t(key)`). */
+export type PlainMessageKey = keyof LxAppMessages extends never
+  ? string
+  : {
+      [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]> ? K : never;
+    }[keyof LxAppMessages & string];
+
 /** `lx.app.t`'s key and arguments, checked against `LxAppMessages` once the build generates it. */
 export type LxAppMessageCall = keyof LxAppMessages extends never
   ? readonly [key: string, args?: Readonly<Record<string, unknown>>]
-  : {
-      [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]>
-        ? readonly [key: K, args?: LogicMessageArgs<LxAppMessages[K]>]
-        : readonly [key: K, args: LogicMessageArgs<LxAppMessages[K]>];
-    }[keyof LxAppMessages & string];
+  :
+      | {
+          [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]>
+            ? readonly [key: K, args?: LogicMessageArgs<LxAppMessages[K]>]
+            : readonly [key: K, args: LogicMessageArgs<LxAppMessages[K]>];
+        }[keyof LxAppMessages & string]
+      | readonly [key: PlainMessageKey];
 
 declare global {
   /**
