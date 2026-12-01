@@ -1,4 +1,4 @@
-import { cx, type Local } from '@lingxia/view';
+import { cx, useFocus, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize, type FieldStatusType } from '../Field/Field';
 import type { IconRef } from '../Icon/Icon';
@@ -59,6 +59,7 @@ export function PickerField(props: PickerFieldProps) {
   const value = props.bind ? props.bind.value : props.value;
   const clear = () => (props.bind ? props.bind.set('') : props.onChange(''));
   const size = useControlSize(ownSize);
+  const field = useFocus('field');
   const inputClass = cx(r.input.base, r.input.size[size]);
   return (
     <Field
@@ -90,6 +91,7 @@ export function PickerField(props: PickerFieldProps) {
           step,
           disabled: control.disabled,
           onSubmit,
+          focusHandle: field,
           className: inputClass,
         };
         return (
@@ -97,9 +99,9 @@ export function PickerField(props: PickerFieldProps) {
             <Glyph name={icon} side={pickerMark} className={r.icon.base} />
             {props.bind ? <input bind={props.bind} {...shared} /> : <input value={props.value} onInput={props.onChange} {...shared} />}
             {clearsGroup ? clearsGroup.isShown && (
-              <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
+              <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} field={field} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
             ) : hasClear && value !== '' && !isDisabled && (
-              <ClearButton label={label} clearLabel={clearLabel} onClear={clear} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+              <ClearButton label={label} clearLabel={clearLabel} onClear={clear} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
             )}
           </view>
         );

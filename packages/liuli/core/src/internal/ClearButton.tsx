@@ -1,17 +1,22 @@
+import type { FocusHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { Glyph, glyphGrowth, useTextGrowth } from './Glyph';
 
-/** A field's clear button, named "Clear" and the field's label unless the app names it. */
-export function ClearButton({ label, clearLabel, onClear, testId, className, iconClassName }: {
+/**
+ * A field's clear button, named "Clear" and the field's label unless the app names it. Clearing hides it,
+ * so focus moves to `field` rather than falling to the page.
+ */
+export function ClearButton({ label, clearLabel, onClear, field, testId, className, iconClassName }: {
   label: string;
   clearLabel?: string;
   onClear: () => void;
+  field: FocusHandle;
   testId?: string;
   className: string;
   iconClassName: string;
 }) {
   return (
-    <button aria-label={clearLabel ?? liuliText('@liuli.clearField', { label })} onClick={onClear} data-testid={testId && `${testId}-clear`} className={className}>
+    <button aria-label={clearLabel ?? liuliText('@liuli.clearField', { label })} onClick={() => { onClear(); field.focus(); }} data-testid={testId && `${testId}-clear`} className={className}>
       <Glyph name="close" side={16} className={iconClassName} />
     </button>
   );
