@@ -1163,7 +1163,7 @@ export struct LxAppContainer {
               clearTabBarHeight(this.appId);
             }
           })
-          .onDisappear((): void => {
+          .onDisAppear((): void => {
             clearTabBarHeight(this.appId);
           })
           .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')

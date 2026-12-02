@@ -322,20 +322,25 @@ export class PermissionManager {
     if (!ctx || !ctx.abilityInfo) {
       return 'denied';
     }
-    const tokenId: number = (ctx.abilityInfo as AbilityInfoWithTokenId).tokenId;
+    const appInfo = ctx.applicationInfo;
+    const tokenId: number | undefined = appInfo && typeof appInfo.accessTokenId === 'number'
+      ? appInfo.accessTokenId
+      : (ctx.abilityInfo as AbilityInfoWithTokenId).tokenId;
     const atManager = abilityAccessCtrl.createAtManager();
     const grantedCode = permissionGrantedCode();
     let grantedCount = 0;
-    for (const perm of spec.perms) {
-      try {
-        const status = await atManager.checkAccessToken(tokenId, perm);
-        if (status === grantedCode) {
-          grantedCount++;
-        } else {
+    if (typeof tokenId === 'number') {
+      for (const perm of spec.perms) {
+        try {
+          const status = await atManager.checkAccessToken(tokenId, perm);
+          if (status === grantedCode) {
+            grantedCount++;
+          } else {
+            PermissionManager.granted.delete(perm);
+          }
+        } catch {
           PermissionManager.granted.delete(perm);
         }
-      } catch {
-        PermissionManager.granted.delete(perm);
       }
     }
     const granted = spec.anyIsEnough
