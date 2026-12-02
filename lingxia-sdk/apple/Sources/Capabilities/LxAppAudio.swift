@@ -567,8 +567,12 @@ private final class SoundBank {
             emit("sound.error", ["req": req, "code": "source_not_found", "message": "no file at \(path)"])
             return
         }
+        struct DecodeError: Error, Sendable {
+            let code: String
+            let message: String
+        }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let outcome: Result<AVAudioPCMBuffer, (String, String)> = {
+            let outcome: Result<AVAudioPCMBuffer, DecodeError> = {
                 do {
                     let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
                     guard file.length > 0, file.length <= Int64(UInt32.max),
@@ -577,15 +581,15 @@ private final class SoundBank {
                               frameCapacity: AVAudioFrameCount(file.length)
                           )
                     else {
-                        return .failure(("decode_failed", "empty or oversized audio file"))
+                        return .failure(DecodeError(code: "decode_failed", message: "empty or oversized audio file"))
                     }
                     try file.read(into: pcm)
                     guard pcm.frameLength > 0 else {
-                        return .failure(("decode_failed", "empty audio file"))
+                        return .failure(DecodeError(code: "decode_failed", message: "empty audio file"))
                     }
                     return .success(pcm)
                 } catch {
-                    return .failure(("unsupported_format", error.localizedDescription))
+                    return .failure(DecodeError(code: "unsupported_format", message: error.localizedDescription))
                 }
             }()
             onMain {
@@ -595,8 +599,8 @@ private final class SoundBank {
                     self.buffer = pcm
                     let durationMs = Int64(Double(pcm.frameLength) / pcm.format.sampleRate * 1000)
                     self.emit("sound.loaded", ["req": req, "durationMs": durationMs])
-                case .failure(let (code, message)):
-                    self.emit("sound.error", ["req": req, "code": code, "message": message])
+                case .failure(let error):
+                    self.emit("sound.error", ["req": req, "code": error.code, "message": error.message])
                 }
             }
         }
@@ -652,7 +656,8 @@ private final class SoundBank {
         _ bank: SoundBank, voice: UInt64, generation: Int
     ) -> AVAudioPlayerNodeCompletionHandler {
         { [weak bank] _ in
-            onMain { bank?.finished(voice: voice, generation: generation) }
+            guard let target = bank else { return }
+            onMain { target.finished(voice: voice, generation: generation) }
         }
     }
 
