@@ -36,7 +36,11 @@ pub fn ensure_built(
     let build_dir = work_dir.join("build");
     let products_dir = build_dir.join("Debug-iphoneos");
     let xctestrun = products_dir.join("LingXiaHarness.xctestrun");
-    if xctestrun.is_file() && products_dir.join("LingXiaHarnessUITests-Runner.app").is_dir() {
+    if xctestrun.is_file()
+        && products_dir
+            .join("LingXiaHarnessUITests-Runner.app")
+            .is_dir()
+    {
         return Ok(xctestrun);
     }
 

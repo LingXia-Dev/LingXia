@@ -17,6 +17,7 @@ pub fn execute(
     output: Option<String>,
     size: Option<u32>,
     check: bool,
+    yes: bool,
 ) -> Result<()> {
     println!("{}", "Generate/Update App Icons".bold());
     println!();
@@ -110,15 +111,15 @@ pub fn execute(
     println!();
 
     // Icons are brand assets — confirm before overwriting project resources.
-    // `--check` renders a preview without touching anything.
-    if std::io::stdin().is_terminal() {
+    // `--preview` renders a preview without touching anything.
+    if !yes && std::io::stdin().is_terminal() {
         let confirmed = dialoguer::Confirm::new()
             .with_prompt(format!("Write icons for {}?", platforms.join(", ")))
             .default(true)
             .interact()
             .unwrap_or(true);
         if !confirmed {
-            println!("Aborted — nothing written. Tip: `--check` renders a preview first.");
+            println!("Aborted — nothing written. Tip: `--preview` renders a preview first.");
             return Ok(());
         }
         println!();

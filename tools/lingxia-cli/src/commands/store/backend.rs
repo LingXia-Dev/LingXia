@@ -21,7 +21,7 @@ pub enum StorePlatform {
 impl StorePlatform {
     pub fn parse(s: &str) -> Result<Self> {
         Ok(match s.to_ascii_lowercase().as_str() {
-            "windows" => Self::Windows,
+            "windows" | "msstore" => Self::Windows,
             "ios" => Self::Ios,
             "macos" => Self::Macos,
             "harmony" => Self::Harmony,

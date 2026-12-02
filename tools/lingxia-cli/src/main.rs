@@ -42,10 +42,14 @@ mod wallet;
 #[derive(Parser)]
 #[command(name = "lingxia", version = env!("LINGXIA_BUILD_VERSION"))]
 #[command(about = "LingXia CLI - Build cross-platform apps with ease", long_about = None)]
-#[command(
-    after_help = "Run the app with `lingxia dev`; work on the running app (logs, UI, tests, \
-                  mocks) with `lxdev`."
-)]
+#[command(after_help = "Command groups:\n  \
+                  Lifecycle:            new, dev, build, package, publish, check, clean\n  \
+                  Authoring & lookups:  api, ui, theme, i18n, icon, template\n  \
+                  Devices (host):       devices, install, uninstall, launch\n  \
+                  Release & accounts:   auth, store, ds\n  \
+                  Toolchain:            doctor, pin, upgrade, skill, version\n\n\
+                  Run the app with `lingxia dev`; work on the running app (logs, UI, tests, \
+                  mocks) with `lxdev`.")]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -55,7 +59,7 @@ struct Cli {
 #[derive(clap::Args, Clone)]
 struct BuildOptions {
     /// Release build (debug is the default)
-    #[arg(long, global = true)]
+    #[arg(long)]
     release: bool,
 
     /// LxApp progress output mode
@@ -123,11 +127,11 @@ struct DevOptions {
 
     /// Target platform (android, ios, macos, harmony, windows), or `runner`
     /// for an lxapp in the desktop Runner. Auto-detected if not specified.
-    #[arg(short = 'p', long, global = true)]
+    #[arg(short = 'p', long)]
     platform: Option<String>,
 
     /// Device ID (required if multiple devices connected)
-    #[arg(short = 'd', long, global = true)]
+    #[arg(short = 'd', long)]
     device: Option<String>,
 
     /// Reinstall app by uninstalling existing one first (best effort)
@@ -152,7 +156,7 @@ struct DevOptions {
     /// Return once the session is ready and leave it running (scripts, CI).
     /// If it fails or is not ready in time, what it started is stopped and
     /// the command fails with the end of its log
-    #[arg(long, global = true)]
+    #[arg(long)]
     background: bool,
 
     /// With --background: print the ready session as JSON
@@ -161,7 +165,7 @@ struct DevOptions {
 
     /// Name the session: `lxdev --session NAME` and `lingxia dev stop NAME`
     /// select it by name, and printed hints use it
-    #[arg(long, value_name = "NAME", global = true)]
+    #[arg(long, value_name = "NAME")]
     name: Option<String>,
 
     /// Answer every call with mocks (`all`) or the real backend (`none`)
@@ -192,6 +196,18 @@ enum DevAction {
         lingxia dev listen -p ios --port 39231   be the session the app dials\n  \
         lingxia dev listen                       join a running host session")]
     Listen {
+        /// Target platform (android, ios, macos, harmony, windows). Auto-detected if omitted.
+        #[arg(short = 'p', long)]
+        platform: Option<String>,
+        /// Device ID (required if multiple devices connected)
+        #[arg(short = 'd', long)]
+        device: Option<String>,
+        /// Release build of the lxapp (debug is the default)
+        #[arg(long)]
+        release: bool,
+        /// Name the session: `lxdev --session NAME` and `lingxia dev stop NAME` select it by name
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
         /// The port on the host app's dev tab. This command is then the
         /// session that app dials; `-p` says how it gets here. Omit it to
         /// attach to a `lingxia dev` session that is already running.
@@ -250,7 +266,7 @@ enum Commands {
         /// Project name; `.` creates the project in the current directory
         name: Option<String>,
 
-        /// Project type: native-app, lxapp
+        /// Project type: native-app, lxapp, lxplugin
         #[arg(short = 't', long)]
         project_type: Option<String>,
 
@@ -315,7 +331,7 @@ Examples:
 `lingxia dev` starts and stops the app session; `lxdev` works on the running
 app (logs, UI automation, tests, mocks) and never starts one. There is one
 session per project and target: starting another takes over the old one.
-`lxdev session` lists the running sessions.")]
+`lxdev sessions` lists the running sessions.")]
     Dev {
         #[command(flatten)]
         dev_options: DevOptions,
@@ -334,7 +350,7 @@ session per project and target: starting another takes over the old one.
             long,
             short = 'p',
             value_delimiter = ',',
-            long_help = "Platforms to build (comma-separated).\n\nSupported values:\n  - android\n  - ios\n  - macos (aliases: mac, osx, macosx)\n  - harmony (alias: harmonyos)"
+            long_help = "Platforms to build (comma-separated).\n\nSupported values:\n  - android\n  - ios\n  - macos (aliases: mac, osx, macosx)\n  - harmony (alias: harmonyos)\n  - windows"
         )]
         platform: Vec<String>,
 
@@ -458,7 +474,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         /// into a project. The extension picks the format — `.ico` (multi-size
         /// Windows icon) or `.png`. Used to (re)generate committed design assets
         /// (e.g. the dev-runner icon, the appicon masters).
-        #[arg(long)]
+        #[arg(short = 'o', long, alias = "out")]
         output: Option<String>,
 
         /// Output size in px for `--output *.png` (default 1024). Ignored for `.ico`.
@@ -468,8 +484,12 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         /// Preview only: analyze the source, render every platform treatment
         /// (masks, safe zones, small sizes) into icon-preview.html, and write
         /// nothing into the project.
-        #[arg(long)]
-        check: bool,
+        #[arg(long, alias = "check")]
+        preview: bool,
+
+        /// Write icons without interactive confirmation
+        #[arg(short = 'y', long)]
+        yes: bool,
     },
 
     /// List connected devices
@@ -620,7 +640,7 @@ Data goes to stdout; messages go to stderr."
         /// Upgrade project pins and SDKs without prompting
         #[arg(short = 'y', long)]
         yes: bool,
-        /// Update only lingxia; skip lxdev, Runner, project changes, and skill sync.
+        /// Update only lingxia; skip lxdev, Runner, and project changes.
         #[arg(long)]
         cli_only: bool,
     },
@@ -774,7 +794,7 @@ enum AuthAction {
     /// Drop this checkout's automatic credential selection for a channel
     Forget {
         /// Channel to re-resolve next time
-        #[arg(long, value_parser = ["ios", "macos", "harmony", "googleplay", "xiaomi", "oppo", "honor", "msstore"])]
+        #[arg(short = 'p', long, value_parser = ["ios", "macos", "harmony", "googleplay", "xiaomi", "oppo", "honor", "msstore", "windows"])]
         platform: String,
     },
 }
@@ -1097,7 +1117,8 @@ fn run() -> Result<()> {
             foreground,
             output,
             size,
-            check,
+            preview,
+            yes,
         } => {
             commands::icon::execute(
                 icon_path,
@@ -1107,7 +1128,8 @@ fn run() -> Result<()> {
                 foreground,
                 output,
                 size,
-                check,
+                preview,
+                yes,
             )?;
         }
         Commands::Build {
@@ -1234,12 +1256,42 @@ fn run() -> Result<()> {
             commands::device::launch(bundle_id.as_deref(), device, platform, restart)?;
         }
         Commands::Dev { dev_options } => {
+            let (action, listen_platform, listen_device, listen_release, listen_name) =
+                match dev_options.action {
+                    Some(DevAction::Stop { session }) => (
+                        Some(commands::dev::DevSessionAction::Stop { session }),
+                        None,
+                        None,
+                        false,
+                        None,
+                    ),
+                    Some(DevAction::Listen {
+                        platform,
+                        device,
+                        release,
+                        name,
+                        port,
+                        session,
+                        no_open,
+                    }) => (
+                        Some(commands::dev::DevSessionAction::Listen {
+                            port,
+                            session,
+                            open: !no_open,
+                        }),
+                        platform,
+                        device,
+                        release,
+                        name,
+                    ),
+                    None => (None, None, None, false, None),
+                };
             commands::dev::execute(commands::dev::DevExecuteOptions {
                 target: dev_options.target,
-                release: dev_options.build_options.release,
+                release: dev_options.build_options.release || listen_release,
                 progress: dev_options.build_options.progress,
-                device: dev_options.device,
-                platform_arg: dev_options.platform,
+                device: listen_device.or(dev_options.device),
+                platform_arg: listen_platform.or(dev_options.platform),
                 reinstall: dev_options.reinstall,
                 installed: (dev_options.installed || dev_options.no_launch).then_some(
                     commands::dev::InstalledHost {
@@ -1253,25 +1305,12 @@ fn run() -> Result<()> {
                 headless: dev_options.headless,
                 background: dev_options.background,
                 json: dev_options.json,
-                name: dev_options.name,
+                name: listen_name.or(dev_options.name),
                 mock: dev_options
                     .mock
                     .as_deref()
                     .and_then(lingxia_control_protocol::mock::MockMode::parse),
-                action: dev_options.action.map(|action| match action {
-                    DevAction::Stop { session } => {
-                        commands::dev::DevSessionAction::Stop { session }
-                    }
-                    DevAction::Listen {
-                        port,
-                        session,
-                        no_open,
-                    } => commands::dev::DevSessionAction::Listen {
-                        port,
-                        session,
-                        open: !no_open,
-                    },
-                }),
+                action,
             })?;
         }
         Commands::DevBroker => {
@@ -1484,7 +1523,12 @@ fn run() -> Result<()> {
                 }
             }
             AuthAction::Forget { platform } => {
-                commands::auth::auth_forget(&platform)?;
+                let channel = if platform == "windows" {
+                    "msstore"
+                } else {
+                    platform.as_str()
+                };
+                commands::auth::auth_forget(channel)?;
             }
         },
         Commands::Ds { platform } => {
@@ -1800,17 +1844,40 @@ mod cli_tests {
         let Commands::Dev { dev_options } = cli.command else {
             panic!("expected dev command");
         };
-        assert_eq!(dev_options.platform.as_deref(), Some("android"));
-        assert!(dev_options.build_options.release);
         assert!(Cli::try_parse_from(["lingxia", "dev", "--framework", "react"]).is_err());
         assert!(matches!(
             dev_options.action,
             Some(DevAction::Listen {
+                ref platform,
+                device: None,
+                release: true,
+                name: None,
                 port: Some(39447),
                 session: None,
                 no_open: false,
-            })
+            }) if platform.as_deref() == Some("android")
         ));
+    }
+
+    #[test]
+    fn dev_stop_rejects_leaked_global_flags_and_dx_aliases_parse() {
+        assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--background"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--name", "demo"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "dev", "listen", "--background"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "auth", "forget", "-p", "windows"]).is_ok());
+        assert!(
+            Cli::try_parse_from([
+                "lingxia",
+                "icon",
+                "a.png",
+                "--preview",
+                "-o",
+                "out.ico",
+                "-y"
+            ])
+            .is_ok()
+        );
+        assert!(Cli::try_parse_from(["lingxia", "icon", "a.png", "--check"]).is_ok());
     }
 
     #[test]
@@ -1838,6 +1905,7 @@ mod cli_tests {
                 port: None,
                 session: Some(session),
                 no_open: false,
+                ..
             }) if session == "mark-win"
         ));
     }

@@ -30,8 +30,15 @@ pub enum HarmonyCommand {
 pub fn execute(command: HarmonyCommand) -> Result<()> {
     with_client(|client, token| match command {
         HarmonyCommand::Appids { package_name } => {
-            let Some(package_name) = package_name.as_deref() else {
-                return Err(anyhow!("AGC `appid-list` API requires `--package-name`.\n"));
+            let inferred = package_name.or_else(|| {
+                let cwd = std::env::current_dir().ok()?;
+                let cfg = crate::config::LingXiaConfig::load(&cwd).ok()?;
+                cfg.harmony.and_then(|h| h.bundle_name)
+            });
+            let Some(package_name) = inferred.as_deref() else {
+                return Err(anyhow!(
+                    "AGC `appid-list` API requires `--package-name` (or run inside a project with `harmony.bundleName` in lingxia.yaml).\n"
+                ));
             };
 
             let appids = client.list_app_ids(token, Some(package_name))?;

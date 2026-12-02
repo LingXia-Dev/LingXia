@@ -23,6 +23,7 @@ Scaffold a project, interactively or scripted:
 
 ```bash
 lingxia new my-lxapp -t lxapp -y                                   # standalone lxapp
+lingxia new my-plugin -t lxplugin -y                               # standalone lxplugin
 lingxia new my-app -t native-app -p macos,windows --package-id com.example.myapp -y
 lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
@@ -187,8 +188,8 @@ writes `theme/tokens.css` for Web pages and editor completion.
 ## `lingxia clean`
 
 Removes generated artifacts (host outputs and platform build directories, or
-an lxapp's `dist/` and caches). Use it when a `lingxia.yaml` change seems
-ignored after a rebuild.
+an lxapp's `dist/`, `node_modules/`, and caches). Use it when a `lingxia.yaml`
+change seems ignored after a rebuild.
 
 ## `lingxia package`
 
@@ -200,7 +201,7 @@ macOS update zip, Windows installers.
 lingxia package -p windows                         # NSIS + update ZIP
 lingxia package -p windows --format nsis,portable,zip
 lingxia package -p windows --format msix             # OS-managed distribution
-lingxia package -p windows --msix --self-signed      # local MSIX testing
+lingxia package -p windows --format msix --self-signed  # local MSIX testing
 ```
 
 Windows needs NSIS 3 (or `LINGXIA_MAKENSIS`) for Setup, the Windows SDK for
@@ -247,9 +248,10 @@ declares a catalogue; `--json` for tools.
 ## `lingxia skill install`
 
 Writes the skill to `~/.agents/skills/lingxia/`; with Claude Code installed,
-`~/.claude/skills/lingxia/` links to it. The installers, `lingxia new` and
-`lingxia upgrade` write it too; every other `lingxia` command keeps an existing copy in step and
-never creates `~/.agents/skills`. A copy you linked, copied in by hand, or
+`~/.claude/skills/lingxia/` links to it. The installers and `lingxia new` write
+it too (`lingxia upgrade` prompts you to run `lingxia skill install`); every
+other `lingxia` command keeps an existing copy in step and never creates
+`~/.agents/skills`. A copy you linked, copied in by hand, or
 edited is kept and reported; `--force` replaces it. A stale `AGENTS.md`
 pointer is reported with its replacement block (only `lingxia new` writes the
 pointer).

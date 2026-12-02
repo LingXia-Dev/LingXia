@@ -71,14 +71,16 @@ pub fn execute(platforms: Vec<String>) -> Result<()> {
     );
     if failed == 0 {
         println!("{}", "✅ Doctor finished with no blocking issues.".green());
+        Ok(())
     } else {
         println!(
             "{}",
             "⚠️  Doctor found blocking issues. Fix failed checks first.".yellow()
         );
+        Err(anyhow::anyhow!(
+            "Doctor found {failed} blocking issue(s). Fix failed checks first."
+        ))
     }
-
-    Ok(())
 }
 
 /// Which LingXia source the project builds against, and whether each
