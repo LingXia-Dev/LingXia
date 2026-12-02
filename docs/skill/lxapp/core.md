@@ -106,8 +106,9 @@ No lxapp keeps its own copy or offers its own picker.
 ## Audio
 
 `lx.audio` plays audio from Logic (`lx.supports('audio')` reports host support;
-without it calls fail `E_NOT_SUPPORTED`). A GPU View cannot play standalone
-audio on its own.
+without it calls fail `E_NOT_SUPPORTED`). A GPU View has no `<audio>`: Logic
+plays, the View draws `player.state`. A reusable View component that shows
+audio takes that state and the play/pause actions as props.
 
 ```ts
 // shared/player.ts — no signal: one player for every page

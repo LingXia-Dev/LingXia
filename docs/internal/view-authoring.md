@@ -52,6 +52,28 @@ noninteractive content; inline text among element children becomes text
 nodes. A button or checkbox holding only another control fails with
 `UI_BUTTON`: it would be a second target for one action.
 
+### No `<audio>`
+
+The View has `<video>` and no `<audio>`, on purpose. A video is a picture the
+page lays out, so it is an element. Audio has no picture: what the View would
+own is only *when sound plays*, and that is app behaviour, which lives in
+Logic. `lx.audio` covers it: a player, a queue, sounds, focus, route, earpiece
+and proximity, with one `state` the View `follow`s to draw a player.
+
+An element would be a second control path to the same coordinator, with its
+own units (seconds against `positionMs`), errors (`AUDIO_*` against `E_*`) and
+lifetime (resuming when the page shows, which `lx.audio` never does), so every
+author would first have to choose between them. It also could not serve the
+common cases: one voice message at a time with earpiece and proximity, a
+queue that outlives a page, a sound that mixes with the user's music. A tried
+`<audio>` derived its events from status polled on frames, which kept every
+GPU page drawing while anything played and still lost `ended`.
+
+A reusable View component that shows audio (a document's audio block, a
+voice message) takes the player's state and play/pause actions as props from
+the page; it does not play by itself. Revisit only for a component that must
+play with no Logic of its own behind it, and design it from that case.
+
 ### Rich text
 
 `<text>`, `<span>` and `<link>` take runs: strings, `<span>` and
