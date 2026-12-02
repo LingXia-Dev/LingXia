@@ -337,8 +337,14 @@ text = path.read_text()
 # versioned dependency and a two-entry list silently left it behind, which
 # then failed to resolve against the freshly bumped crates.
 # Path dependencies carry no `version`, so they are skipped by construction.
-pattern = r'(^(?:lingxia[\w-]*|lxapp)\s*=\s*\{[^}\n]*version\s*=\s*")[^"]+(")'
-text, count = re.subn(pattern, rf"\g<1>{version}\2", text, flags=re.MULTILINE)
+# Both the table form and the bare string (`lingxia-native-codegen = "0.31.0"`).
+count = 0
+for pattern in (
+    r'(^(?:lingxia[\w-]*|lxapp)\s*=\s*\{[^}\n]*version\s*=\s*")[^"]+(")',
+    r'(^(?:lingxia[\w-]*|lxapp)\s*=\s*")[^"]+(")',
+):
+    text, n = re.subn(pattern, rf"\g<1>{version}\2", text, flags=re.MULTILINE)
+    count += n
 
 if dry_run:
     print(f"would update {path}")
