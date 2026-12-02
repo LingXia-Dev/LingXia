@@ -32,13 +32,22 @@ vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text", "al
 glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
-# The View isolate runs on QuickJS everywhere, beside the platform's Logic engine: it is
-# preemptible, so the budget watchdog can stop a runaway page. `quickjs-jit`: the Cranelift
-# baseline JIT where the target allows it. `intl`: rong's `Intl`, zones from the system tz database.
-rong = { workspace = true, features = ["quickjs", "quickjs-jit", "intl"] }
 rong_core = { workspace = true }
-rong_quickjs_sys = { workspace = true }
 sha2 = "0.10"
+
+# The View engine follows the system, as Logic's does. A runaway page is stopped by the
+# checkpoints its compiler inserted; QuickJS can also be preempted natively.
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+rong = { workspace = true, features = ["jscore"] }
+
+# JSVM has no `Intl`: rong's, zones from the system tz database.
+[target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]
+rong = { workspace = true, features = ["jsvm", "intl"] }
+
+# `quickjs-jit`: the Cranelift baseline JIT where the target allows it. `intl`: rong's `Intl`.
+[target.'cfg(not(any(target_os = "ios", target_os = "macos", all(target_os = "linux", target_env = "ohos"))))'.dependencies]
+rong = { workspace = true, features = ["quickjs", "quickjs-jit", "intl"] }
+rong_quickjs_sys = { workspace = true }
 
 # OHOS reports `target_os = "linux"`, where parley's system fonts mean fontconfig, which OHOS
 # lacks; its adapter registers system faces from the OHOS font configuration instead.

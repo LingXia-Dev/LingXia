@@ -149,7 +149,7 @@ fn a_hot_swap_measures_every_box_again() {
     let worker = ViewWorker::spawn("test-box-swap").unwrap();
     let platform = Platform::new(&[&worker]);
     let render = "function render(){const box=useBox('m'),log=useLocal('log','');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+';')},style:{width:40,height:20}}),h('text',{'data-testid':'box-'+(b?b.width:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'))}";
-    let module = source(render) + "\nenableHotSwap();";
+    let module = source(&(String::from(render) + "\nenableHotSwap();"));
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);
     platform.settle(&[&host]);

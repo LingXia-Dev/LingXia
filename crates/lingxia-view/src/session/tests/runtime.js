@@ -89,14 +89,14 @@
   // src/runtime/profile.js
   var spans = null;
   function clock() {
-    const read = globalThis.__lingxiaClock;
-    return read && read.phases === true ? read : null;
+    const read2 = globalThis.__lingxiaClock;
+    return read2 && read2.phases === true ? read2 : null;
   }
   function now() {
-    const read = clock();
-    if (!read) return 0;
+    const read2 = clock();
+    if (!read2) return 0;
     spans ?? (spans = {});
-    return read();
+    return read2();
   }
   function spent(name, since) {
     if (spans && since) spans[name] = (spans[name] ?? 0) + globalThis.__lingxiaClock() - since;
@@ -352,46 +352,46 @@
   var COLOR_FORMS = "'currentColor', #RRGGBB/#RRGGBBAA or a theme role";
   function normalizeShadows(value) {
     if (value === "none") return value;
-    const invalid2 = () => {
+    const invalid3 = () => {
       throw Error(`UI_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`);
     };
-    if (!Array.isArray(value) || value.length > 8) invalid2();
+    if (!Array.isArray(value) || value.length > 8) invalid3();
     return value.map((shadow) => {
-      if (!shadow || typeof shadow !== "object" || Array.isArray(shadow) || Object.keys(shadow).some((key) => !["offsetX", "offsetY", "blur", "spread", "color"].includes(key))) invalid2();
+      if (!shadow || typeof shadow !== "object" || Array.isArray(shadow) || Object.keys(shadow).some((key) => !["offsetX", "offsetY", "blur", "spread", "color"].includes(key))) invalid3();
       const result = {};
       for (const key of ["offsetX", "offsetY", "blur", "spread"]) {
         const number = shadow[key] === void 0 ? 0 : shadow[key];
-        if (typeof number !== "number" || !Number.isFinite(number) || (key === "blur" ? number < 0 || number > 256 : Math.abs(number) > 1024)) invalid2();
+        if (typeof number !== "number" || !Number.isFinite(number) || (key === "blur" ? number < 0 || number > 256 : Math.abs(number) > 1024)) invalid3();
         result[key] = number;
       }
       result.color = shadow.color === void 0 ? "currentColor" : shadow.color;
-      if (result.color !== "currentColor" && !isPaintColor(result.color)) invalid2();
+      if (result.color !== "currentColor" && !isPaintColor(result.color)) invalid3();
       return result;
     });
   }
-  var ringColor = (value, invalid2) => {
+  var ringColor = (value, invalid3) => {
     const color = value === void 0 ? "currentColor" : value;
-    if (color !== "currentColor" && !isPaintColor(color)) invalid2();
+    if (color !== "currentColor" && !isPaintColor(color)) invalid3();
     return color;
   };
   function normalizeRing(value) {
     if (value === "none") return value;
-    const invalid2 = () => {
+    const invalid3 = () => {
       throw Error(`UI_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`);
     };
     const plain3 = (object, keys2) => object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => keys2.includes(key));
     const size = (number) => typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1024;
-    if (!plain3(value, ["outer", "inner"])) invalid2();
+    if (!plain3(value, ["outer", "inner"])) invalid3();
     const result = {};
     if (value.outer !== void 0) {
       const { width, offset = 0, color, offsetColor } = value.outer;
-      if (!plain3(value.outer, ["width", "offset", "color", "offsetColor"]) || !size(width) || !size(offset)) invalid2();
-      result.outer = { width, offset, color: ringColor(color, invalid2) };
-      if (offsetColor !== void 0) result.outer.offsetColor = ringColor(offsetColor, invalid2);
+      if (!plain3(value.outer, ["width", "offset", "color", "offsetColor"]) || !size(width) || !size(offset)) invalid3();
+      result.outer = { width, offset, color: ringColor(color, invalid3) };
+      if (offsetColor !== void 0) result.outer.offsetColor = ringColor(offsetColor, invalid3);
     }
     if (value.inner !== void 0) {
-      if (!plain3(value.inner, ["width", "color"]) || !size(value.inner.width)) invalid2();
-      result.inner = { width: value.inner.width, color: ringColor(value.inner.color, invalid2) };
+      if (!plain3(value.inner, ["width", "color"]) || !size(value.inner.width)) invalid3();
+      result.inner = { width: value.inner.width, color: ringColor(value.inner.color, invalid3) };
     }
     return result;
   }
@@ -460,18 +460,18 @@
   var angle = (value) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 36e3;
   function normalizeGradient(value) {
     if (value === "none") return value;
-    const invalid2 = () => {
+    const invalid3 = () => {
       throw Error("UI_GRADIENT: invalid gradient");
     };
-    if (!value || typeof value !== "object" || Array.isArray(value)) invalid2();
+    if (!value || typeof value !== "object" || Array.isArray(value)) invalid3();
     const kind = value.kind ?? "linear";
-    const keys2 = geometry[kind] ?? invalid2();
+    const keys2 = geometry[kind] ?? invalid3();
     const pair = (v, low2, high2) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n) && n > low2 && n <= high2);
-    if (Object.keys(value).some((key) => !["kind", "colorSpace", "stops", "layerSize", "layerPosition", ...keys2].includes(key)) || value.layerSize !== void 0 && !pair(value.layerSize, 0, 16) || value.layerPosition !== void 0 && !pair(value.layerPosition, -16.0001, 16) || value.direction !== void 0 && !directions.includes(value.direction) || value.angle !== void 0 && !angle(value.angle) || value.direction !== void 0 && value.angle !== void 0 || value.from !== void 0 && !angle(value.from) || value.shape !== void 0 && !["circle", "ellipse"].includes(value.shape) || value.size !== void 0 && !sizes.includes(value.size) || value.radii !== void 0 && (value.size !== void 0 || value.shape !== void 0 || !Array.isArray(value.radii) || value.radii.length !== 2 || value.radii.some((v) => typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 16)) || value.at !== void 0 && (!Array.isArray(value.at) || value.at.length !== 2 || value.at.some((v) => typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 16)) || value.colorSpace !== void 0 && !["srgb", "oklab"].includes(value.colorSpace) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 16) invalid2();
+    if (Object.keys(value).some((key) => !["kind", "colorSpace", "stops", "layerSize", "layerPosition", ...keys2].includes(key)) || value.layerSize !== void 0 && !pair(value.layerSize, 0, 16) || value.layerPosition !== void 0 && !pair(value.layerPosition, -16.0001, 16) || value.direction !== void 0 && !directions.includes(value.direction) || value.angle !== void 0 && !angle(value.angle) || value.direction !== void 0 && value.angle !== void 0 || value.from !== void 0 && !angle(value.from) || value.shape !== void 0 && !["circle", "ellipse"].includes(value.shape) || value.size !== void 0 && !sizes.includes(value.size) || value.radii !== void 0 && (value.size !== void 0 || value.shape !== void 0 || !Array.isArray(value.radii) || value.radii.length !== 2 || value.radii.some((v) => typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 16)) || value.at !== void 0 && (!Array.isArray(value.at) || value.at.length !== 2 || value.at.some((v) => typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 16)) || value.colorSpace !== void 0 && !["srgb", "oklab"].includes(value.colorSpace) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 16) invalid3();
     const [low, high] = kind === "linear" ? [-16, 16] : kind === "radial" ? [0, 16] : [0, 1];
     let previous = -Infinity;
     const stops = value.stops.map((stop) => {
-      if (!stop || typeof stop !== "object" || Array.isArray(stop) || Object.keys(stop).some((key) => key !== "offset" && key !== "color") || typeof stop.offset !== "number" || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous || typeof stop.color !== "string" || !(hex2.test(stop.color) || isColorName(stop.color))) invalid2();
+      if (!stop || typeof stop !== "object" || Array.isArray(stop) || Object.keys(stop).some((key) => key !== "offset" && key !== "color") || typeof stop.offset !== "number" || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous || typeof stop.color !== "string" || !(hex2.test(stop.color) || isColorName(stop.color))) invalid3();
       previous = stop.offset;
       return { offset: stop.offset, color: stop.color };
     });
@@ -1567,9 +1567,9 @@
         bytes = 0;
         reject(value);
       }
-      for (const read of reads.splice(0)) {
-        if (ok) read.resolve({ done: true, value });
-        else read.reject(value);
+      for (const read2 of reads.splice(0)) {
+        if (ok) read2.resolve({ done: true, value });
+        else read2.reject(value);
       }
       emit(ok ? "end" : "error", value);
       for (const bucket of Object.values(listeners)) bucket.clear();
@@ -1653,9 +1653,9 @@
         queue.length = 0;
         bytes = 0;
       }
-      for (const read of reads.splice(0)) {
-        if (cause) read.reject(cause);
-        else read.resolve({ done: true, value: void 0 });
+      for (const read2 of reads.splice(0)) {
+        if (cause) read2.reject(cause);
+        else read2.resolve({ done: true, value: void 0 });
       }
       if (cause) for (const fn of [...listeners.error]) invoke(fn, cause);
       const event = Object.freeze(failed === void 0 ? {} : { error: failed });
@@ -2444,9 +2444,9 @@
     return same(a.typography, b.typography, old, budget) && same(a.extra, b.extra, old, budget) && same(a.every, b.every, old, budget) && same(a.sibling, b.sibling, old, budget) && same(a.popovers, b.popovers, old, budget);
   }
   function sameContexts(reads, chain, old, budget) {
-    for (const [id, read] of reads) {
+    for (const [id, read2] of reads) {
       const entry = lookup(chain, id);
-      if (!same(entry ? entry.value : read.context.defaultValue, read.value, old, budget)) return false;
+      if (!same(entry ? entry.value : read2.context.defaultValue, read2.value, old, budget)) return false;
     }
     return true;
   }
@@ -2455,7 +2455,7 @@
     return true;
   }
   function passContexts(reads, chain, outer) {
-    for (const [id, read] of reads) if (!outer.contextReads.has(id) && lookup(chain, id) === lookup(outer.contexts, id)) outer.contextReads.set(id, read);
+    for (const [id, read2] of reads) if (!outer.contextReads.has(id) && lookup(chain, id) === lookup(outer.contexts, id)) outer.contextReads.set(id, read2);
   }
   var topLayerSize = () => {
     const top = render.candidate.topLayer;
@@ -4228,10 +4228,10 @@
     }
   };
   function vectorGradient(id, gradient) {
-    const invalid2 = () => {
+    const invalid3 = () => {
       throw Error(`UI_VECTOR: invalid gradient ${id}`);
     };
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient) || Object.keys(gradient).some((k) => !gradientKeys.includes(k)) || !["linear", "radial", "conic"].includes(gradient.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient.type].some((k) => gradient[k] !== void 0) || gradient.from !== void 0 && !finiteWithin(gradient.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => gradient[k] !== void 0 && !finiteWithin(gradient[k], 16384)) || ["r", "fr"].some((k) => gradient[k] !== void 0 && (!finiteWithin(gradient[k], 16384) || gradient[k] < 0)) || gradient.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient.units) || gradient.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient.spread) || !Array.isArray(gradient.stops) || !gradient.stops.length || gradient.stops.length > 16 || gradient.stops.some((stop) => !plain2(stop) || Object.keys(stop).some((k) => !["offset", "color", "opacity"].includes(k)) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0))) invalid2();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient) || Object.keys(gradient).some((k) => !gradientKeys.includes(k)) || !["linear", "radial", "conic"].includes(gradient.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient.type].some((k) => gradient[k] !== void 0) || gradient.from !== void 0 && !finiteWithin(gradient.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => gradient[k] !== void 0 && !finiteWithin(gradient[k], 16384)) || ["r", "fr"].some((k) => gradient[k] !== void 0 && (!finiteWithin(gradient[k], 16384) || gradient[k] < 0)) || gradient.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient.units) || gradient.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient.spread) || !Array.isArray(gradient.stops) || !gradient.stops.length || gradient.stops.length > 16 || gradient.stops.some((stop) => !plain2(stop) || Object.keys(stop).some((k) => !["offset", "color", "opacity"].includes(k)) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0))) invalid3();
   }
   function vector(props, fit) {
     const box = props.viewBox ?? [0, 0, 24, 24];
@@ -4987,10 +4987,10 @@
     resolvedCatalogues.clear();
     warnedMissing.clear();
   }
-  function registerLanguageCatalogue(tag, messages, formatter2, source3, declared2) {
-    catalogues ?? (catalogues = { source: source3, declared: declared2, languages: {}, formatter: formatter2 });
+  function registerLanguageCatalogue(tag, messages, formatter3, source3, declared2) {
+    catalogues ?? (catalogues = { source: source3, declared: declared2, languages: {}, formatter: formatter3 });
     catalogues.languages[tag] = messages;
-    formatters.delete(tag);
+    formatters.clear();
     resolvedCatalogues.clear();
   }
   function effectiveScript(tag) {
@@ -5105,16 +5105,18 @@
     return found;
   }
   var join = (text) => Array.isArray(text) ? text.join("") : String(text);
-  function lxappText(key, language, args) {
+  function lxappText(key, language, args, timeZone) {
     if (!catalogues) return void 0;
     const { tag, messages } = catalogueFor(language);
     const message = messages?.[key];
-    return message ? join(message(args ?? {}, formatter(tag))) : void 0;
+    return message ? join(message(args ?? {}, formatter(tag, timeZone))) : void 0;
   }
+  var zone = (timeZone) => timeZone || "UTC";
   var formatters = /* @__PURE__ */ new Map();
-  function formatter(tag) {
-    let f = formatters.get(tag);
-    if (!f) formatters.set(tag, f = catalogues.formatter(tag));
+  function formatter(tag, timeZone) {
+    const key = `${tag}\0${zone(timeZone)}`;
+    let f = formatters.get(key);
+    if (!f) formatters.set(key, f = catalogues.formatter(tag, zone(timeZone)));
     return f;
   }
 
@@ -6891,22 +6893,117 @@
     pending2 = [];
   }
 
+  // ../lingxia-logic/dist/error.js
+  var LxError = globalThis[Symbol.for("lingxia.LxError")] ?? class LxError2 extends Error {
+    // The host builds its errors as `new LxError(message)` and sets the fields after, so the
+    // options are optional at run time though the type requires them.
+    constructor(message, options2) {
+      super(message);
+      if (!options2)
+        return;
+      const self = this;
+      self.code = options2.code;
+      if (options2.reason !== void 0)
+        self.reason = options2.reason;
+      if (options2.data !== void 0)
+        self.data = options2.data;
+      if ("cause" in options2)
+        self.cause = options2.cause;
+    }
+  };
+
+  // ../lingxia-logic/dist/time.js
+  var DAY_MS = 864e5;
+  var WEEKDAYS = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+  var formatters2 = /* @__PURE__ */ new Map();
+  function formatter2(timeZone) {
+    let found = formatters2.get(timeZone);
+    if (found)
+      return found;
+    if (typeof Intl === "undefined" || typeof Intl.DateTimeFormat?.prototype?.formatToParts !== "function") {
+      throw new LxError("Intl.DateTimeFormat with time zones is not available in this engine", { code: "E_NOT_SUPPORTED" });
+    }
+    try {
+      found = new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        weekday: "short",
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        hour: "numeric",
+        minute: "numeric",
+        second: "numeric"
+      });
+    } catch {
+      return null;
+    }
+    formatters2.set(timeZone, found);
+    return found;
+  }
+  function invalid2(argument, expected, got) {
+    return new LxError(`${argument}: expected ${expected}, got ${JSON.stringify(got)}`, {
+      code: "E_INVALID_ARG",
+      data: { argument, expected, got }
+    });
+  }
+  function zone2(options2) {
+    const timeZone = options2?.timeZone;
+    const found = typeof timeZone === "string" ? formatter2(timeZone) : null;
+    if (!found)
+      throw invalid2("timeZone", "an IANA time zone name", timeZone);
+    return found;
+  }
+  function read(ms, format) {
+    const field2 = {};
+    for (const part of format.formatToParts(ms))
+      field2[part.type] = part.value;
+    const year = Number(field2.year), month = Number(field2.month), day = Number(field2.day);
+    const hour = Number(field2.hour) % 24, minute = Number(field2.minute), second = Number(field2.second);
+    return {
+      year,
+      month,
+      day,
+      hour,
+      minute,
+      second,
+      dayOfWeek: WEEKDAYS[field2.weekday],
+      minuteOfDay: hour * 60 + minute,
+      dayNumber: Math.floor(Date.UTC(year, month - 1, day) / DAY_MS)
+    };
+  }
+  function dateParts(at, options2) {
+    const format = zone2(options2);
+    const ms = at instanceof Date ? at.getTime() : at;
+    if (typeof ms !== "number" || !Number.isFinite(ms))
+      throw invalid2("at", "a Date or epoch milliseconds", at);
+    return read(ms, format);
+  }
+
   // src/runtime/picker.js
   var picker = null;
   var results = [];
   var nextKey = 1;
   var fixedToday = null;
+  var wallNow = () => {
+    const view = render.active ? render.view : page.committed?.view;
+    try {
+      return dateParts(Date.now(), { timeZone: envOf(view)?.timeZone || "UTC" });
+    } catch {
+      return dateParts(Date.now(), { timeZone: "UTC" });
+    }
+  };
   var today = () => {
     if (fixedToday) return fixedToday;
-    const now3 = /* @__PURE__ */ new Date();
-    return { year: now3.getFullYear(), month: now3.getMonth() + 1, day: now3.getDate() };
+    const { year, month, day } = wallNow();
+    return { year, month, day };
   };
   var nearest = (values, target) => values.reduce((best, value) => Math.abs(value - target) < Math.abs(best - target) ? value : best, values[0]);
   var snappedNow = () => {
-    const now3 = /* @__PURE__ */ new Date();
-    const hour = now3.getHours();
-    const minute = nearest(picker.minutes, now3.getMinutes());
-    return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now3.getSeconds()) } : { hour, minute };
+    const now3 = wallNow();
+    const hour = now3.hour;
+    const minute = nearest(picker.minutes, now3.minute);
+    return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now3.second) } : { hour, minute };
   };
   function openPicker({ identity: identity2, kind, value, min, max, step, today: day, options: options2, selected, label: label2, anchorWidth } = {}) {
     if (typeof identity2 !== "string" || !["date", "time", "select"].includes(kind)) return false;
@@ -7853,8 +7950,9 @@
       __lingxiaTakeLowered: takeLowered,
       __lingxiaSeedLowered: seedLowered,
       __lingxiaFieldText: unboundFieldText,
-      // Cleared when a render completes, so it names only a render that never returned.
-      __lingxiaSite: () => render.site || "",
+      // Read as `__lingxiaRendering.site`, a property: after an abort every guest function throws at
+      // its checkpoint. Cleared when a render completes, so it names only a render that never returned.
+      __lingxiaRendering: render,
       __lingxiaThrown: takeThrown
     });
     if (catalog2 !== void 0) globalThis.__lingxiaActionCatalog = catalog2;

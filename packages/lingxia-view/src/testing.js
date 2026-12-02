@@ -35,11 +35,12 @@ export function points(value) {
 /** Loads a compiled page module into its own context, announcing what a current native host does. */
 export function installHost(source) {
   const host = createContext({
-    __lingxiaViewHost: { uiAbi, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
+    __lingxiaViewHost: { uiAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] },
     console, setTimeout, clearTimeout, queueMicrotask,
   });
-  // The module's one export list is for the native loader; a script context cannot hold it.
-  runInContext(source.replace(/^export\s*\{[^}]*\};?[ \t]*$/m, ''), host);
+  const module = { exports: {} }, load = Atomics.load;
+  const require = specifier => { throw Error(`installHost loads a page built without chunks, not ${specifier}`); };
+  runInContext(source, host)(require, module, module.exports, new Uint32Array(1), load);
   if (typeof host.__lingxiaRender !== 'function') throw Error('installHost: the module is not a compiled GPU page');
   return host;
 }

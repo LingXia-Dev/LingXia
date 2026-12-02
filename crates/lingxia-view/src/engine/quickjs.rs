@@ -1,4 +1,4 @@
-//! QuickJS adapter: native ESM evaluation, Cranelift baseline JIT, bounded microtask draining
+//! QuickJS adapter: script bytecode cache, Cranelift baseline JIT, bounded microtask draining
 //! and preemption.
 use super::{Engine, Feature};
 
@@ -12,7 +12,7 @@ pub(crate) struct QuickJs;
 /// below this frame (matching `rong_quickjs`), so `ViewWorker`'s 8 MiB stack yields ~4 MiB for
 /// deep JSX trees in debug builds while smaller test threads stay safely bounded.
 #[inline(never)]
-pub(crate) fn refresh_stack(context: &super::JSContext) {
+fn refresh_stack(context: &super::JSContext) {
     use rong_core::engine::JSContextImpl;
     use rong_quickjs_sys as qjs;
     unsafe {
@@ -92,8 +92,17 @@ impl Engine for QuickJs {
         Feature::CandidateTransactions,
         Feature::BoundedJobs,
         Feature::ViewChunks,
+        Feature::ScriptModules,
     ];
     const PREEMPTIBLE: bool = true;
+    #[cfg(test)]
+    const CODE_CACHE: bool = true;
+    #[cfg(test)]
+    const PAGE_INTL: bool = true;
+
+    fn refresh_stack(context: &super::JSContext) {
+        refresh_stack(context)
+    }
 
     fn init_context(context: &super::JSContext) {
         // rong builds the JIT out where a platform forbids writable code (iOS); elsewhere a
@@ -139,20 +148,12 @@ impl Engine for QuickJs {
         }
     }
 
-    fn evaluate_module(
+    fn evaluate_script(
         context: &super::JSContext,
+        name: &str,
         source: &str,
-        chunks: Option<super::chunks::ChunkLoader>,
-        expected_dev_build_id: Option<String>,
-    ) -> Result<super::bytecode::Key, String> {
-        evaluate(context, "page.js", source, chunks, expected_dev_build_id)
-    }
-    fn evaluate_auxiliary_module(
-        context: &super::JSContext,
-        specifier: &str,
-        source: &str,
-    ) -> Result<super::bytecode::Key, String> {
-        evaluate(context, specifier, source, None, None)
+    ) -> Result<(super::JSValue, super::bytecode::Key), String> {
+        evaluate(context, name, source)
     }
     fn drain_jobs(context: &super::JSContext) -> Result<(), String> {
         drain_jobs(context)
@@ -219,236 +220,85 @@ fn discard_jobs(context: &super::JSContext) {
 
 fn evaluate(
     context: &super::JSContext,
-    filename: &str,
+    name: &str,
     source: &str,
-    chunks: Option<super::chunks::ChunkLoader>,
-    expected_dev_build_id: Option<String>,
-) -> Result<super::bytecode::Key, String> {
+) -> Result<(super::JSValue, super::bytecode::Key), String> {
     use super::bytecode::{self, Outcome};
+    use rong_core::JSValueImpl;
     use rong_core::engine::JSContextImpl;
     use rong_quickjs_sys as qjs;
 
     let ctx = *context.as_ref().as_raw();
-    let runtime = unsafe { qjs::JS_GetRuntime(ctx) };
     // The caller confines this context to its View worker and scopes the interrupt budget.
-    // This isolate is renderer-owned; cleanup restores this same stack limit.
-    unsafe {
-        refresh_runtime_stack(runtime);
-        qjs::JS_SetModuleLoaderFunc(
-            runtime,
-            Some(normalize_module),
-            Some(load_module),
-            std::ptr::null_mut(),
-        );
-    };
-    let (result, chunk_error) = super::chunks::with_loader(chunks, expected_dev_build_id, || {
-        let started = std::time::Instant::now();
-        let key = bytecode::key_for(filename, source);
-        let cached = bytecode::load(&key).and_then(|(bytes, outcome)| {
-            let module = unsafe { read(ctx, &bytes) };
-            // Do not evict valid page bytecode when resolution failed inside the chunk loader.
-            if module.is_none() && !super::chunks::has_error() {
-                bytecode::forget(&key);
-            }
-            Some((module?, outcome, bytes.len()))
-        });
-        if super::chunks::has_error() {
-            return Err("UI_MODULE: chunk resolution failed".into());
+    unsafe { refresh_runtime_stack(qjs::JS_GetRuntime(ctx)) };
+    let started = std::time::Instant::now();
+    let key = bytecode::key_for(name, source);
+    let cached = bytecode::load(&key).and_then(|(bytes, outcome)| {
+        let function = unsafe { read(ctx, &bytes) };
+        if function.is_none() {
+            bytecode::forget(&key);
         }
-        let (module, outcome, size) = match cached {
-            Some(cached) => cached,
-            None => {
-                let module = unsafe { compile(ctx, filename, source)? };
-                let bytes = unsafe { write(ctx, module) };
-                let size = bytes.as_ref().map_or(0, Vec::len);
-                if let Some(bytes) = bytes {
-                    bytecode::store(key, bytes);
-                }
-                (module, Outcome::Miss, size)
-            }
-        };
-        bytecode::report(outcome, size, started.elapsed());
-        unsafe { run(ctx, module) }.map(|()| key)
+        Some((function?, outcome, bytes.len()))
     });
-    match (result, chunk_error) {
-        (Ok(key), _) => Ok(key),
-        (Err(_), Some(err)) => Err(err),
-        (Err(err), None) => Err(err),
-    }
+    let (function, outcome, size) = match cached {
+        Some(cached) => cached,
+        None => {
+            let function = unsafe { compile(ctx, name, source)? };
+            let bytes = unsafe { write(ctx, function) };
+            let size = bytes.as_ref().map_or(0, Vec::len);
+            if let Some(bytes) = bytes {
+                bytecode::store(key, bytes);
+            }
+            (function, Outcome::Miss, size)
+        }
+    };
+    bytecode::report(outcome, size, started.elapsed());
+    let value = unsafe { run(ctx, function)? };
+    let value = super::JSEngineValue::from_owned_raw(ctx, value);
+    Ok((super::JSValue::from_raw(context, value), key))
 }
 
 unsafe extern "C" {
     // Frees what `JS_WriteObject` allocated; the generated bindings leave it out.
     fn js_free(ctx: *mut rong_quickjs_sys::JSContext, ptr: *mut std::ffi::c_void);
-    fn js_strdup(
-        ctx: *mut rong_quickjs_sys::JSContext,
-        str_: *const std::os::raw::c_char,
-    ) -> *mut std::os::raw::c_char;
 }
 
-/// Preserves the raw specifier so `load_module` enforces the exact `lx:view/*` allowlist
-/// without QuickJS rewriting relative paths against `page.js`.
-unsafe extern "C" fn normalize_module(
-    ctx: *mut rong_quickjs_sys::JSContext,
-    _base_name: *const std::os::raw::c_char,
-    module_name: *const std::os::raw::c_char,
-    _opaque: *mut std::ffi::c_void,
-) -> *mut std::os::raw::c_char {
-    unsafe { js_strdup(ctx, module_name) }
-}
-
-/// Extracts `*mut JSModuleDef` only when `val` is a module value, releasing the caller refcount
-/// (QuickJS's `ctx->loaded_modules` retains its own reference).
-unsafe fn into_module_def(
-    ctx: *mut rong_quickjs_sys::JSContext,
-    val: rong_quickjs_sys::JSValue,
-) -> Option<*mut rong_quickjs_sys::JSModuleDef> {
-    use rong_quickjs_sys as qjs;
-    #[cfg(target_pointer_width = "64")]
-    let ptr = {
-        if val.tag != qjs::JS_TAG_MODULE as i64 {
-            unsafe { qjs::JS_FreeValue(ctx, val) };
-            return None;
-        }
-        unsafe { val.u.ptr as *mut qjs::JSModuleDef }
-    };
-    #[cfg(target_pointer_width = "32")]
-    let ptr = {
-        let tag = (val >> 32) as i32;
-        if tag != qjs::JS_TAG_MODULE {
-            unsafe { qjs::JS_FreeValue(ctx, val) };
-            return None;
-        }
-        (val as usize) as *mut qjs::JSModuleDef
-    };
-    unsafe { qjs::JS_FreeValue(ctx, val) };
-    Some(ptr)
-}
-
-unsafe fn throw_loader_error(ctx: *mut rong_quickjs_sys::JSContext, message: &str) {
-    use rong_quickjs_sys as qjs;
-    let cmsg = std::ffi::CString::new(message)
-        .unwrap_or_else(|_| std::ffi::CString::new("UI_MODULE: module load failed").unwrap());
-    unsafe {
-        let _ = qjs::JS_ThrowTypeError(ctx, c"%s".as_ptr(), cmsg.as_ptr());
-    }
-}
-
-/// Resolves `lx:view/*` imports through the active chunk loader and per-module bytecode cache.
-unsafe extern "C" fn load_module(
-    ctx: *mut rong_quickjs_sys::JSContext,
-    module_name: *const std::os::raw::c_char,
-    _opaque: *mut std::ffi::c_void,
-) -> *mut rong_quickjs_sys::JSModuleDef {
-    // A panic must not unwind into QuickJS: the host's chunk loader runs in here.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe {
-        load_module_inner(ctx, module_name)
-    }))
-    .unwrap_or_else(|_| {
-        let err = "UI_MODULE: the chunk loader panicked".to_string();
-        unsafe { throw_loader_error(ctx, &err) };
-        super::chunks::record_error(err);
-        std::ptr::null_mut()
-    })
-}
-
-unsafe fn load_module_inner(
-    ctx: *mut rong_quickjs_sys::JSContext,
-    module_name: *const std::os::raw::c_char,
-) -> *mut rong_quickjs_sys::JSModuleDef {
-    use super::bytecode::{self, Outcome};
-    use rong_quickjs_sys as qjs;
-
-    let specifier = unsafe { std::ffi::CStr::from_ptr(module_name) }
-        .to_string_lossy()
-        .into_owned();
-    let source = match super::chunks::load_active(&specifier) {
-        Ok(source) => source,
-        Err(err) => {
-            unsafe { throw_loader_error(ctx, &err) };
-            super::chunks::record_error(err);
-            return std::ptr::null_mut();
-        }
-    };
-    let started = std::time::Instant::now();
-    let key = bytecode::key_for(&specifier, &source);
-    if let Some((bytes, outcome)) = bytecode::load(&key) {
-        let val = unsafe {
-            qjs::JS_ReadObject(
-                ctx,
-                bytes.as_ptr(),
-                bytes.len(),
-                qjs::JS_READ_OBJ_BYTECODE as i32,
-            )
-        };
-        if !unsafe { qjs::QJS_IsException(ctx, val) } {
-            if let Some(ptr) = unsafe { into_module_def(ctx, val) } {
-                bytecode::report(outcome, bytes.len(), started.elapsed());
-                return ptr;
-            }
-        } else {
-            unsafe { qjs::JS_FreeValue(ctx, qjs::JS_GetException(ctx)) };
-        }
-        bytecode::forget(&key);
-    }
-    let val = match unsafe { compile(ctx, &specifier, &source) } {
-        Ok(val) => val,
-        Err(err) => {
-            unsafe { throw_loader_error(ctx, &err) };
-            super::chunks::record_error(err);
-            return std::ptr::null_mut();
-        }
-    };
-    let bytes = unsafe { write(ctx, val) };
-    let size = bytes.as_ref().map_or(0, Vec::len);
-    if let Some(bytes) = bytes {
-        bytecode::store(key, bytes);
-    }
-    let Some(ptr) = (unsafe { into_module_def(ctx, val) }) else {
-        let err = "UI_MODULE: compiled chunk is not a module".to_string();
-        unsafe { throw_loader_error(ctx, &err) };
-        super::chunks::record_error(err);
-        return std::ptr::null_mut();
-    };
-    bytecode::report(Outcome::Miss, size, started.elapsed());
-    ptr
-}
-
-/// Parse and resolve without running; `run` evaluates the returned module.
+/// Parse without running; `run` evaluates the returned script.
 unsafe fn compile(
     ctx: *mut rong_quickjs_sys::JSContext,
-    filename: &str,
+    name: &str,
     source: &str,
 ) -> Result<rong_quickjs_sys::JSValue, String> {
     use rong_quickjs_sys as qjs;
     let mut code = source.as_bytes().to_vec();
     // QuickJS requires a trailing NUL even when an explicit source length is supplied.
     code.push(0);
-    let fname = std::ffi::CString::new(filename)
-        .unwrap_or_else(|_| std::ffi::CString::new("page.js").unwrap());
+    let fname =
+        std::ffi::CString::new(name).unwrap_or_else(|_| std::ffi::CString::new("page.js").unwrap());
     unsafe {
-        let module = qjs::JS_Eval(
+        let function = qjs::JS_Eval(
             ctx,
             code.as_ptr().cast(),
             source.len(),
             fname.as_ptr(),
-            (qjs::JS_EVAL_TYPE_MODULE | qjs::JS_EVAL_FLAG_COMPILE_ONLY) as i32,
+            (qjs::JS_EVAL_TYPE_GLOBAL | qjs::JS_EVAL_FLAG_COMPILE_ONLY) as i32,
         );
-        if qjs::QJS_IsException(ctx, module) {
+        if qjs::QJS_IsException(ctx, function) {
             return Err(message(ctx, qjs::JS_GetException(ctx)));
         }
-        Ok(module)
+        Ok(function)
     }
 }
 
 unsafe fn write(
     ctx: *mut rong_quickjs_sys::JSContext,
-    module: rong_quickjs_sys::JSValue,
+    function: rong_quickjs_sys::JSValue,
 ) -> Option<Vec<u8>> {
     use rong_quickjs_sys as qjs;
     unsafe {
         let mut size = 0usize;
-        let buffer = qjs::JS_WriteObject(ctx, &mut size, module, qjs::JS_WRITE_OBJ_BYTECODE as i32);
+        let buffer =
+            qjs::JS_WriteObject(ctx, &mut size, function, qjs::JS_WRITE_OBJ_BYTECODE as i32);
         if buffer.is_null() {
             qjs::JS_FreeValue(ctx, qjs::JS_GetException(ctx));
             return None;
@@ -459,59 +309,40 @@ unsafe fn write(
     }
 }
 
-/// A module from bytecode this build wrote; `None` when QuickJS refuses it.
+/// A script from bytecode this build wrote; `None` when QuickJS refuses it.
 unsafe fn read(
     ctx: *mut rong_quickjs_sys::JSContext,
     bytes: &[u8],
 ) -> Option<rong_quickjs_sys::JSValue> {
     use rong_quickjs_sys as qjs;
     unsafe {
-        let module = qjs::JS_ReadObject(
+        let function = qjs::JS_ReadObject(
             ctx,
             bytes.as_ptr(),
             bytes.len(),
             qjs::JS_READ_OBJ_BYTECODE as i32,
         );
-        if qjs::QJS_IsException(ctx, module) {
+        if qjs::QJS_IsException(ctx, function) {
             qjs::JS_FreeValue(ctx, qjs::JS_GetException(ctx));
             return None;
         }
-        if qjs::JS_ResolveModule(ctx, module) < 0 {
-            qjs::JS_FreeValue(ctx, qjs::JS_GetException(ctx));
-            qjs::JS_FreeValue(ctx, module);
-            return None;
-        }
-        Some(module)
+        Some(function)
     }
 }
 
-/// Link and evaluate a compiled module; it must settle synchronously.
+/// Run a compiled script (consumed); its completion value.
 unsafe fn run(
     ctx: *mut rong_quickjs_sys::JSContext,
-    module: rong_quickjs_sys::JSValue,
-) -> Result<(), String> {
+    function: rong_quickjs_sys::JSValue,
+) -> Result<rong_quickjs_sys::JSValue, String> {
     use rong_quickjs_sys as qjs;
     unsafe {
-        let result = qjs::JS_EvalFunction(ctx, module);
-        let error = if qjs::QJS_IsException(ctx, result) {
-            Some(qjs::JS_GetException(ctx))
-        } else if qjs::JS_PromiseState(ctx, result) == qjs::JSPromiseStateEnum_JS_PROMISE_REJECTED {
-            Some(qjs::JS_PromiseResult(ctx, result))
-        } else {
-            None
-        };
-        if let Some(error) = error {
-            qjs::JS_FreeValue(ctx, result);
-            return Err(message(ctx, error));
+        let result = qjs::JS_EvalFunction(ctx, function);
+        if qjs::QJS_IsException(ctx, result) {
+            return Err(message(ctx, qjs::JS_GetException(ctx)));
         }
-        let pending =
-            qjs::JS_PromiseState(ctx, result) == qjs::JSPromiseStateEnum_JS_PROMISE_PENDING;
-        qjs::JS_FreeValue(ctx, result);
-        if pending {
-            return Err("UI_MODULE: asynchronous module initialization is unsupported".into());
-        }
+        Ok(result)
     }
-    Ok(())
 }
 
 /// QuickJS aborts on an interrupt with an uncatchable error; report it as rong does.
@@ -578,25 +409,9 @@ mod tests {
     use crate::{ViewApp, session::tests::source};
 
     #[test]
-    fn esm_exports_and_module_locals_work_in_isolated_pages() {
-        let mut app = ViewApp::new(2).unwrap();
-        let module =
-            source("function render(){return h('text',{},'ESM hello')}") + "\nexport { render };";
-        let first = app.create(&module, false).unwrap();
-        let second = app.create(&module, false).unwrap();
-        for id in [first, second] {
-            assert_eq!(
-                app.page(id).unwrap().layout(320, 640, 1.0).unwrap().nodes[0].text,
-                "ESM hello"
-            );
-        }
-    }
-
-    #[test]
     fn unreadable_bytecode_falls_back_to_the_source() {
         use crate::engine::bytecode;
-        let module =
-            source("function render(){return h('text',{},'from source')}") + "\nexport { render };";
+        let module = source("function render(){return h('text',{},'from source')}");
         let key = bytecode::key(&module);
         bytecode::remember(key, vec![1, 2, 3].into());
         let mut app = ViewApp::new(1).unwrap();
@@ -609,60 +424,7 @@ mod tests {
         assert_ne!(
             &cached[..],
             &[1, 2, 3][..],
-            "the compiled module replaced it"
-        );
-    }
-
-    #[test]
-    fn failed_or_async_modules_do_not_admit_a_page_or_poison_siblings() {
-        let mut app = ViewApp::new(1).unwrap();
-        for module in [
-            "export const broken = ;",
-            "throw Error('module rejected'); export {};",
-            "await new Promise(()=>{}); export {};",
-            "import 'unbundled-package';",
-            "export const render = 42;",
-        ] {
-            let error = app.create(module, false).unwrap_err();
-            assert!(error.contains("UI_MODULE"), "{error}");
-        }
-        let id = app
-            .create(
-                &(source("function render(){return h('text',{},'healthy')}")
-                    + "\nexport {render};"),
-                false,
-            )
-            .unwrap();
-        assert_eq!(
-            app.page(id).unwrap().layout(320, 640, 1.0).unwrap().nodes[0].text,
-            "healthy"
-        );
-    }
-
-    #[test]
-    fn deep_component_tree_with_select_renders_within_stack_budget() {
-        let worker = crate::session::host::ViewWorker::spawn("stack-budget-test").unwrap();
-        let (tx, rx) = std::sync::mpsc::channel();
-        worker.run(move |app| {
-            let module = source(
-                "function Layer({depth,children}){return depth<=0?children:h('view',{style:{padding:1}},h(Layer,{depth:depth-1},children));}\
-                 function Field({children}){return h('view',{style:{gap:4}},children({'aria-label':'Font'}));}\
-                 function Select({items,value}){return h(Field,{},c=>h('select',{value,options:items,'aria-label':c['aria-label'],style:{minHeight:32,paddingLeft:12,paddingRight:12,borderWidth:1,borderColor:'line-strong',backgroundColor:'surface',color:'text'}}));}\
-                 const ITEMS=Array.from({length:64},(_,i)=>({value:`Font-${i}`,label:`Font Family ${i}`}));\
-                 function render(){return h('page',{},h('scroll',{},h(Layer,{depth:24},h(Select,{items:ITEMS,value:'Font-0'}))));}",
-            ) + "\nexport { render };";
-            let result = app
-                .create(&module, false)
-                .and_then(|page| app.page(page)?.layout(480, 640, 1.0));
-            let _ = tx.send(result);
-        });
-        let display = rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap()
-            .unwrap();
-        assert!(
-            display.nodes.iter().any(|n| n.text == "Font Family 0"),
-            "deeply nested <select> on ViewWorker must render without exhausting QuickJS stack"
+            "the compiled script replaced it"
         );
     }
 }

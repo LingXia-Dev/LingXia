@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -53,10 +54,62 @@ impl Evaluating {
     }
 }
 
+/// One page's abort flag: script reads it at its checkpoints with `Atomics.load`. Only the
+/// watchdog sets it, and never clears it: the page is failed.
+#[derive(Clone)]
+pub(crate) struct Abort(Arc<AbortState>);
+
+struct AbortState {
+    shared: Option<rong::SharedBytes>,
+    /// The host's own record; script can write the shared word, not this.
+    fired: AtomicBool,
+}
+
+impl Abort {
+    /// A flag for `context`, and the `Uint32Array(1)` script sees it through.
+    pub(crate) fn install(context: &super::JSContext) -> Result<(Self, super::JSValue), String> {
+        let (buffer, shared) =
+            super::JSArrayBuffer::new_shared(context, 4).map_err(|e| e.to_string())?;
+        let view = super::JSTypedArray::<u32>::from_array_buffer(context, buffer, 0, Some(1))
+            .map_err(|e| e.to_string())?;
+        let abort = Self(Arc::new(AbortState {
+            shared: Some(shared),
+            fired: AtomicBool::new(false),
+        }));
+        Ok((abort, rong::IntoJSValue::into_js_value(view, context)))
+    }
+
+    /// A flag no script reads, for budget users without a page.
+    #[cfg(test)]
+    pub(crate) fn detached() -> Self {
+        Self(Arc::new(AbortState {
+            shared: None,
+            fired: AtomicBool::new(false),
+        }))
+    }
+
+    fn fire(&self) {
+        self.0.fired.store(true, Ordering::SeqCst);
+        if let Some(shared) = &self.0.shared {
+            shared.u32_at(0).store(1, Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn is_set(&self) -> bool {
+        self.0.fired.load(Ordering::SeqCst)
+    }
+}
+
 #[derive(Default)]
 struct State {
     evaluating: Option<Evaluating>,
+    /// The page of the armed evaluation, which an expiry fails.
+    abort: Option<Abort>,
+    fired: bool,
     interrupt: Option<rong::InterruptGuard>,
+    /// Expiry sets the page's flag only, as on an engine without native preemption.
+    #[cfg(test)]
+    flag_only: bool,
     stopped: bool,
 }
 
@@ -69,8 +122,9 @@ pub(crate) struct Budget {
 impl Budget {
     pub(crate) fn new(runtime: &super::JSRuntime) -> Arc<Self> {
         let shared = Arc::new((Mutex::new(State::default()), Condvar::new()));
-        let enabled = <super::Active as super::Engine>::PREEMPTIBLE;
-        let thread = enabled.then(|| {
+        // Without native preemption the watchdog still sets the page's flag for its checkpoints.
+        let preemptible = <super::Active as super::Engine>::PREEMPTIBLE;
+        let thread = Some({
             let shared = shared.clone();
             let handle = runtime.interrupt_handle();
             std::thread::Builder::new()
@@ -83,10 +137,21 @@ impl Budget {
                             break;
                         }
                         match state.evaluating {
-                            Some(evaluating) if state.interrupt.is_none() => {
+                            Some(evaluating) if !state.fired => {
                                 if evaluating.expired() {
-                                    // Arm and disarm share this lock, so an expired frame cannot interrupt its successor.
-                                    state.interrupt = Some(handle.interrupt_scoped());
+                                    // Arm and disarm share this lock, so an expired frame cannot
+                                    // interrupt its successor or fail another page.
+                                    state.fired = true;
+                                    if let Some(abort) = &state.abort {
+                                        abort.fire();
+                                    }
+                                    #[cfg(test)]
+                                    let native = preemptible && !state.flag_only;
+                                    #[cfg(not(test))]
+                                    let native = preemptible;
+                                    if native {
+                                        state.interrupt = Some(handle.interrupt_scoped());
+                                    }
                                 } else {
                                     let remaining =
                                         evaluating.remaining().max(Duration::from_millis(1));
@@ -110,16 +175,33 @@ impl Budget {
         Arc::new(Self { shared, thread })
     }
 
-    /// Run `work`, interrupting it once it passes `limit`; an evaluation that finished past
-    /// `budget` but within `limit` is reported as an [`Overrun`] beside its result. An error
-    /// `work` returns is its own unless the engine reports it interrupted, however late.
+    #[cfg(test)]
+    pub(crate) fn set_flag_only(&self, flag_only: bool) {
+        self.shared
+            .0
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .flag_only = flag_only;
+    }
+
+    /// Run `work` for the page `abort` belongs to, interrupting it and setting the page's flag
+    /// once it passes `limit`; an evaluation that finished past `budget` but within `limit` is
+    /// reported as an [`Overrun`] beside its result. An error `work` returns is its own unless
+    /// the engine reports it interrupted, however late. Once the flag is set, every run is a
+    /// timeout whatever `work` returned: script may have swallowed the abort.
     pub(crate) fn run<T>(
         &self,
+        abort: &Abort,
         budget: Duration,
         limit: Duration,
         work: impl FnOnce() -> Result<T, String>,
     ) -> (Result<T, String>, Option<Overrun>) {
-        // Without preemption there is no watchdog, but the clock still reports an overrun.
+        if abort.is_set() {
+            return (
+                Err("UI_TIMEOUT: this page was interrupted; discard it".into()),
+                None,
+            );
+        }
         // Read on the worker: the watchdog thread charges this thread's clock.
         let evaluating = Evaluating {
             started: Instant::now(),
@@ -131,6 +213,7 @@ impl Budget {
             let nested = state.evaluating.is_some();
             if !nested {
                 state.evaluating = Some(evaluating);
+                state.abort = Some(abort.clone());
                 self.shared.1.notify_one();
             }
             nested
@@ -143,23 +226,25 @@ impl Budget {
         // Combine reading interrupt status and disarming into one lock on normal exit.
         let (interrupted, evaluating) = {
             let mut state = self.shared.0.lock().unwrap_or_else(|p| p.into_inner());
-            let interrupted = state.interrupt.take().is_some();
+            let interrupted = std::mem::take(&mut state.fired);
+            state.interrupt = None;
+            state.abort = None;
             let evaluating = state.evaluating.take().unwrap_or(evaluating);
             guard.budget = None;
             self.shared.1.notify_one();
             (interrupted, evaluating)
         };
         let (cpu, wall) = evaluating.used();
-        // An engine without preemption never reports one, so there only the clock times out a value.
         let own_error = result
             .as_ref()
             .is_err_and(|error| !error.contains(rong::error::E_INTERRUPTED));
-        let expired = !own_error
-            && (interrupted
-                || match cpu {
-                    Some(cpu) => cpu >= limit,
-                    None => wall >= limit,
-                });
+        let expired = abort.is_set()
+            || !own_error
+                && (interrupted
+                    || match cpu {
+                        Some(cpu) => cpu >= limit,
+                        None => wall >= limit,
+                    });
         if expired {
             let used = cpu.map_or("n/a".to_owned(), |cpu| format!("{}ms", cpu.as_millis()));
             return (
@@ -204,6 +289,8 @@ impl Drop for Evaluation<'_> {
         };
         let mut state = budget.shared.0.lock().unwrap_or_else(|p| p.into_inner());
         state.evaluating = None;
+        state.abort = None;
+        state.fired = false;
         state.interrupt = None;
         budget.shared.1.notify_one();
     }
@@ -229,20 +316,18 @@ mod tests {
     /// A nested evaluation is refused by a panic that leaves the budget usable, not an abort.
     #[test]
     fn a_nested_evaluation_panics_without_poisoning_the_budget() {
-        if !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
-            return;
-        }
         let runtime = crate::engine::RongJS::runtime();
         let budget = Budget::new(&runtime);
+        let abort = Abort::detached();
         let limit = Duration::from_secs(5);
         let nested = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            budget.run(limit, limit, || {
-                let _ = budget.run(limit, limit, || Ok(()));
+            budget.run(&abort, limit, limit, || {
+                let _ = budget.run(&abort, limit, limit, || Ok(()));
                 Ok(())
             })
         }));
         assert!(nested.is_err());
-        let (after, _) = budget.run(limit, limit, || Ok(7));
+        let (after, _) = budget.run(&abort, limit, limit, || Ok(7));
         assert_eq!(after, Ok(7));
     }
 
@@ -250,13 +335,12 @@ mod tests {
     /// computes is, and a hang that computes nothing still ends at ten times the budget.
     #[test]
     fn the_budget_charges_the_workers_cpu_time_not_the_hosts_load() {
-        if !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE
-            || ThreadClock::current().is_none()
-        {
+        if ThreadClock::current().is_none() {
             return;
         }
         let runtime = crate::engine::RongJS::runtime();
         let budget = Budget::new(&runtime);
+        let abort = Abort::detached();
         let limit = Duration::from_millis(40);
         // Load: spinning threads on every core while the worker waits off-CPU for 3× the budget.
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -270,7 +354,7 @@ mod tests {
                 })
             })
             .collect();
-        let (waited, overrun) = budget.run(limit, limit, || {
+        let (waited, overrun) = budget.run(&abort, limit, limit, || {
             std::thread::sleep(limit * 3);
             Ok(())
         });
@@ -288,7 +372,7 @@ mod tests {
             }
         };
         // Computing past the limit fails, naming both clocks.
-        let (burned, _) = budget.run(limit, limit, || {
+        let (burned, _) = budget.run(&Abort::detached(), limit, limit, || {
             burn(limit * 3);
             Ok(())
         });
@@ -298,30 +382,35 @@ mod tests {
             "{error}"
         );
         // Past the budget but within the limit, the work finishes and is reported as an overrun.
-        let (over, overrun) = budget.run(limit, limit * 4, || {
+        let (over, overrun) = budget.run(&Abort::detached(), limit, limit * 4, || {
             burn(limit * 2);
             Ok(())
         });
         assert!(over.is_ok() && overrun.is_some(), "{over:?}");
         // A hang that computes nothing ends at ten times the limit.
-        let (hung, _) = budget.run(Duration::from_millis(10), Duration::from_millis(10), || {
-            std::thread::sleep(Duration::from_millis(150));
-            Ok(())
-        });
+        let hung_page = Abort::detached();
+        let (hung, _) = budget.run(
+            &hung_page,
+            Duration::from_millis(10),
+            Duration::from_millis(10),
+            || {
+                std::thread::sleep(Duration::from_millis(150));
+                Ok(())
+            },
+        );
         assert!(hung.is_err());
     }
 
-    /// Work that runs no JavaScript cannot be interrupted, as on an engine without preemption:
-    /// its error stands past the limit, and only the engine's interruption is a timeout.
+    /// An expiry fails the page whatever the work returned (script may have swallowed the
+    /// abort), and every later run of that page; an error the watchdog left alone stands.
     #[test]
-    fn an_error_past_the_limit_is_the_works_own_unless_the_engine_interrupted() {
-        if !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE
-            || ThreadClock::current().is_none()
-        {
+    fn an_expired_page_is_a_timeout_whatever_the_work_returned() {
+        if ThreadClock::current().is_none() {
             return;
         }
         let runtime = crate::engine::RongJS::runtime();
         let budget = Budget::new(&runtime);
+        let page = Abort::detached();
         let limit = Duration::from_millis(20);
         // Burn by this thread's CPU clock, which the budget charges: wall time under load may not be.
         let burn = || {
@@ -331,20 +420,25 @@ mod tests {
                 std::hint::black_box(0u64);
             }
         };
-        let (own, _) = budget.run(limit, limit, || -> Result<(), String> {
-            burn();
+        let (own, _) = budget.run(&page, limit, limit, || -> Result<(), String> {
             Err("UI_KEY: duplicate sibling".into())
         });
         assert_eq!(own.unwrap_err(), "UI_KEY: duplicate sibling");
-        let (aborted, _) = budget.run(limit, limit, || -> Result<(), String> {
+        let (swallowed, _) = budget.run(&page, limit, limit, || -> Result<(), String> {
             burn();
-            Err(format!(
-                "{}: JavaScript execution was interrupted",
-                rong::error::E_INTERRUPTED
-            ))
+            Err("UI_KEY: duplicate sibling".into())
         });
-        let error = aborted.unwrap_err();
+        let error = swallowed.unwrap_err();
         assert!(error.starts_with("UI_TIMEOUT:"), "{error}");
+        assert!(page.is_set());
+        let (refused, _) = budget.run(&page, limit, limit, || -> Result<(), String> {
+            panic!("a failed page runs no more work")
+        });
+        assert!(refused.unwrap_err().starts_with("UI_TIMEOUT:"));
+        let sibling = Abort::detached();
+        let (fine, _) = budget.run(&sibling, limit, limit, || Ok(1));
+        assert_eq!(fine, Ok(1));
+        assert!(!sibling.is_set());
     }
 
     #[test]

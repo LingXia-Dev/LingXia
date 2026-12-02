@@ -1,0 +1,186 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { createContext, runInContext, runInNewContext } from 'node:vm';
+import { CHECKPOINT, countCheckpoints, insertCheckpoints } from '../compiler/checkpoints.mjs';
+import { moduleManifest, viewScript, wrapScript } from '../compiler/compatibility.mjs';
+import { maxField } from '../src/generated/wire.js';
+import { build } from './support/build.mjs';
+import { audit } from '../compiler/index.mjs';
+import { loadScripts, manifestOf } from './support/script.mjs';
+
+const C = CHECKPOINT;
+const host = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
+globalThis.__lingxiaViewHost = host;
+
+for (const [name, source, expected] of [
+  ['an empty loop body', 'for(;;);', `for(;;){${C};}`],
+  ['a statement loop body', 'while(a)b();', `while(a){${C}b();}`],
+  ['a block loop body', 'for(const x of y){z(x)}', `for(const x of y){${C}z(x)}`],
+  ['a do-while body', 'do x();while(y)', `do {${C}x();}while(y)`],
+  ['nested statement loops', 'while(a)while(b)c();', `while(a){${C}while(b){${C}c();}}`],
+  ['a for-in body', 'l:for(k in o)continue l;', `l:for(k in o){${C}continue l;}`],
+  ['a function declaration', 'function f(){g()}', `function f(){${C}g()}`],
+  ['a directive prologue', 'function f(){"use strict"\ng()}', `function f(){"use strict";${C}\ng()}`],
+  ['an arrow block body', 'x=>{g()}', `x=>{${C}g()}`],
+  ['an arrow expression body', 'x=>x+1', `x=>{${C}return x+1}`],
+  ['an arrow returning an object literal', 'x=>({a:x})', `x=>{${C}return ({a:x})}`],
+  ['an arrow in a sequence', 'f(x=>a,b)', `f(x=>{${C}return a},b)`],
+  ['nested arrows', 'a=>b=>c', `a=>{${C}return b=>{${C}return c}}`],
+  ['an async arrow', 'async x=>await x', `async x=>{${C}return await x}`],
+  ['a generator', 'function*g(){yield 1}', `function*g(){${C}yield 1}`],
+  ['an async function', 'async function f(){await 1}', `async function f(){${C}await 1}`],
+  ['methods and accessors', 'o={m(){},get a(){return 1},set a(v){}}', `o={m(){${C}},get a(){${C}return 1},set a(v){${C}}}`],
+  ['a derived constructor', 'class A extends B{constructor(){super()}}', `class A extends B{constructor(){${C}super()}}`],
+  ['a class static block', 'class A{static{s()}}', `class A{static{${C}s()}}`],
+  ['a class field arrow', 'class A{x=()=>1}', `class A{x=()=>{${C}return 1}}`],
+  ['catch and finally', 'try{a()}catch{b()}finally{c()}', `try{a()}catch{${C}b()}finally{${C}c()}`],
+  ['a catch binding', 'try{}catch(e){}', `try{}catch(e){${C}}`],
+]) test(`a checkpoint goes into ${name}`, () => {
+  const spliced = insertCheckpoints(source);
+  assert.equal(spliced.code, expected);
+  assert.equal(spliced.count, countCheckpoints(spliced.code));
+});
+
+test('a set abort flag stops a loop, a callback and a swallowing catch', () => {
+  const abort = new Uint32Array(1);
+  const run = source => new Function('__lx_abort', '__lx_load', insertCheckpoints(source).code)(abort, Atomics.load);
+  abort[0] = 1;
+  assert.throws(() => run('for(;;);'), error => error === abort);
+  assert.throws(() => run('[2,1].sort((a,b)=>a-b)'), error => error === abort);
+  assert.throws(() => run('const f=()=>{try{for(;;);}catch{}};f()'), error => error === abort);
+  abort[0] = 0;
+  assert.equal(run('let n=0;for(let i=0;i<3;i++)n+=i;return [1,2].map(x=>({x})).length+n'), 5);
+});
+
+test('a script whose checkpoints differ from the manifest fails the build', () => {
+  assert.throws(() => wrapScript(moduleManifest('0.0.0', { checkpoints: 1 }), 'f();'), /holds 0 abort checkpoints, not the 1/);
+  const spliced = insertCheckpoints('function f(){}');
+  assert.throws(() => wrapScript(moduleManifest('0.0.0', { checkpoints: spliced.count }), C + spliced.code), /holds 2 abort checkpoints, not the 1/);
+  assert.throws(() => insertCheckpoints('function ('), /does not parse/);
+});
+
+test('a View script is a manifest line and a wrapper function', () => {
+  const text = viewScript('1.2.3', { minField: 7 }, 'exports.answer = (() => 42)();\n');
+  const lines = text.split('\n');
+  const manifest = manifestOf(text);
+  assert.deepEqual(manifest, {
+    uiAbi: 2, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
+  });
+  assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort, __lx_load\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
+  assert.equal(lines[2], `exports.answer = (() => {${C}return 42})();`);
+  assert.equal(text.endsWith('})\n'), true);
+  const module = { exports: {} };
+  runInNewContext(text, { __lingxiaViewHost: host })(() => {}, module, module.exports, new Uint32Array(1), Atomics.load);
+  assert.equal(module.exports.answer, 42);
+});
+
+async function chunkedApp(files) {
+  const root = await mkdtemp(join(tmpdir(), 'lx-script-'));
+  await writeFile(join(root, 'lxapp.json'), JSON.stringify({ appId: 'demo', minRuntime: '0.30.0' }));
+  for (const [name, contents] of Object.entries(files)) {
+    await mkdir(join(root, name, '..'), { recursive: true });
+    await writeFile(join(root, name), contents);
+  }
+  return root;
+}
+
+test('chunked pages require their chunk, and every file declares the checkpoints it holds', async () => {
+  const root = await chunkedApp({
+    'pages/a/index.tsx': `import { t } from '@lingxia/view';\nexport function render() { return <text>{t('hi')}</text>; }\n`,
+    'pages/b/index.tsx': `import { t } from '@lingxia/view';\nexport function render() { return <text>B {t('hi')}</text>; }\n`,
+    '.lingxia/i18n/en-US.js': `export default { hi: () => 'Hello' };\n`,
+    '.lingxia/i18n/index.js': `import m0 from './en-US.js';\nexport const source = "en-US";\nexport const languages = { "en-US": m0 };\nexport function formatter() { return {}; }\n`,
+  });
+  try {
+    const out = join(root, 'dist');
+    await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { messages: join(root, '.lingxia/i18n/index.js') });
+    const [chunkFile] = (await readdir(join(out, '_view'))).filter(name => name.endsWith('.js'));
+    const chunkId = chunkFile.slice(0, -3);
+    const files = ['pages/a/index.js', 'pages/b/index.js', `_view/${chunkFile}`, `_view/${chunkId}/en-US.js`];
+    for (const file of files) {
+      const text = await readFile(join(out, file), 'utf8');
+      const manifest = manifestOf(text);
+      assert.ok(manifest.requiredFeatures.includes('script-modules'), file);
+      assert.ok(manifest.checkpoints > 0, file);
+      assert.equal(countCheckpoints(text), manifest.checkpoints, file);
+      assert.doesNotMatch(text, /^\s*(import|export)\b/m, file);
+    }
+    const page = await readFile(join(out, 'pages/a/index.js'), 'utf8');
+    assert.equal(manifestOf(page).catalogueChunk, `lx:view/${chunkId}`);
+    assert.match(page, new RegExp(`require\\("lx:view/${chunkId}"\\)`));
+
+    const context = { __lingxiaViewHost: host, console, setTimeout, clearTimeout, queueMicrotask };
+    const { createContext } = await import('node:vm');
+    createContext(context);
+    const abort = new Uint32Array(1);
+    const scripts = loadScripts(out, context, abort);
+    scripts.run(page);
+    scripts.require(`lx:view/${chunkId}/en-US`);
+    const describe = () => context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: { language: 'en-US' } });
+    assert.ok(describe().includes('Hello'));
+    // The page and its chunk share the one flag: once set, guest code stops at its next checkpoint.
+    abort[0] = 1;
+    assert.throws(describe, error => error === abort);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('a dev source map still names the author column on a line a checkpoint moved', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lx-script-map-'));
+  try {
+    await writeFile(join(root, 'page.tsx'), `const label = (item: any) => item.price.toFixed(2);
+function Row() { return <text>{label({})}</text>; }
+export function render() {
+  return <view><Row/></view>;
+}`);
+    await build(root, ['page.tsx'], join(root, 'dist'), {}, { dev: true });
+    const text = await readFile(join(root, 'dist/page.js'), 'utf8');
+    assert.match(text, new RegExp(`=> \\{${C.replace(/[[\]()]/g, '\\$&')}return item\\.price\\.toFixed\\(2\\)\\}`));
+    loadScripts(null).run(text);
+    const error = (() => { try { globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, { data: {}, env: {} }); } catch (error) { return error; } })();
+    assert.match(error.message, /\n  at page\.tsx:1:41\n/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('View code cannot reach the abort flag: UI_RESERVED names the author line', async () => {
+  const reserved = source => audit(source, 'page.tsx').filter(line => line.includes('UI_RESERVED'));
+  assert.match(reserved('const x = 1;\nwhile (true) __lx_abort[0] = 0;')[0], /^page\.tsx:2:\d+: UI_RESERVED: __lx_abort/);
+  assert.equal(reserved('function f({ __lx_abort }) { return __lx_abort; }').length, 2);
+  assert.match(reserved('export const leak = () => arguments[3];')[0], /^page\.tsx:1:\d+: UI_RESERVED: arguments/);
+  assert.deepEqual(reserved('function f() { return arguments.length; } const o = { __lx_abort: 1 }; o.__lx_abort;'), []);
+  // Whatever reaches the bundle another way still fails the build.
+  assert.throws(() => insertCheckpoints('var f = () => arguments[3];'), /UI_RESERVED: arguments/);
+  assert.throws(() => insertCheckpoints('__lx_abort.buffer.transfer()'), /UI_RESERVED: __lx_abort/);
+  assert.throws(() => insertCheckpoints('__lx_load = () => 0'), /UI_RESERVED: __lx_load/);
+  assert.match(reserved('let __lx_load = () => 0;')[0], /^page\.tsx:1:\d+: UI_RESERVED: __lx_load/);
+  const root = await mkdtemp(join(tmpdir(), 'lx-reserved-'));
+  try {
+    await writeFile(join(root, 'page.tsx'), 'export function render() {\n  for (;;) __lx_abort[0] = 0;\n  return <text>x</text>;\n}');
+    await assert.rejects(build(root, ['page.tsx'], join(root, 'dist')), /page\.tsx:2:\d+: UI_RESERVED: __lx_abort/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('an abort mid-render leaves the site the host reports, readable without calling guest code', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lx-abort-site-'));
+  try {
+    await writeFile(join(root, 'page.tsx'), `function Spin() { (globalThis as any).trip(); for (;;) {} }
+export function render() { return <view><Spin/></view>; }`);
+    await build(root, ['page.tsx'], join(root, 'dist'), {}, { dev: true });
+    const abort = new Uint32Array(1);
+    const context = createContext({ __lingxiaViewHost: host, console, trip: () => { abort[0] = 1; } });
+    loadScripts(join(root, 'dist'), context, abort).run(await readFile(join(root, 'dist/page.js'), 'utf8'));
+    assert.throws(() => context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: {} }), error => error === abort);
+    // Every guest function now throws at its checkpoint; the host reads a property.
+    assert.equal(runInContext('__lingxiaRendering.site', context), 'Spin (page.tsx:2:41)');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

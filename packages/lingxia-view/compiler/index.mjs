@@ -11,7 +11,8 @@ import { moduleJsxProblems } from './module-jsx.mjs';
 import { vectorPathProblems } from './vector-paths.mjs';
 import { transformedHolderProblems } from './transformed-holders.mjs';
 import { sourceChecker, moduleChecker, parseSource, scriptModule, scriptLoader } from './source.mjs';
-import { moduleBanner } from './compatibility.mjs';
+import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
+import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { fieldFloor } from './field-floor.mjs';
 import { resolveChunkPolicy, discoverSharedPackages, buildSharedChunk, packageProxySource } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
@@ -261,6 +262,7 @@ export function audit(source, filename, { literalColors = false, appColors } = {
     ts.forEachChild(node, visit);
   };
   visit(file);
+  for (const { node, message } of reservedNames(file)) report(node, message);
   return problems;
 }
 
@@ -582,9 +584,9 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * pixels; app builds never set it. Required: `messages`, the compiled i18n `index.js` to bundle
  * (`null` without catalogues), and `inputsRecord`, the file a dev build records its inputs in.
  * `looks`, the theme's four resolved looks as wire colour names to hex, lets text on a gradient
- * be measured against its stops.
+ * be measured against its stops. `minify` defaults to release builds with a shared chunk.
  */
-export async function buildPages(root, pages, output, catalogs = {}, { dev = false, literalColors = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks } = {}) {
+export async function buildPages(root, pages, output, catalogs = {}, { dev = false, literalColors = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -652,23 +654,13 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const pageEntry = chunk
       ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
       : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`;
-    // The floor is known only after analysis; the banner keeps its lines when it is filled in.
-    const unknownFloor = 2 ** 31 - 1;
-    const pageBanner = chunk
-      ? moduleBanner(version, { minField: unknownFloor,
-          requiredFeatures: ['view-chunks'],
-          ...(chunk.chunkBuildId ? { chunkBuildId: chunk.chunkBuildId } : {}),
-          ...(chunk.catalogueChunk ? { catalogueChunk: chunk.catalogueChunk } : {}),
-          ...(chunk.catalogueSource ? { catalogueSource: chunk.catalogueSource } : {}),
-          ...(chunk.catalogueLanguages?.length ? { catalogueLanguages: chunk.catalogueLanguages } : {}),
-        })
-      : moduleBanner(version, { minField: unknownFloor });
     try {
       bundled = await build({
         stdin: { contents: pageEntry, resolveDir: root },
-        bundle: true, write: false, format: 'esm', target: 'es2020', jsxFactory: 'h', jsxFragment: 'Fragment',
+        bundle: true, write: false, format: 'cjs', target: 'es2020', jsxFactory: 'h', jsxFragment: 'Fragment',
         inject: [chunk ? chunk.jsxShim : jsx],
-        ...(chunk ? { external: ['lx:view/*'], minify: !dev } : {}),
+        ...(chunk ? { external: ['lx:view/*'] } : {}),
+        minify: minify ?? (!!chunk && !dev),
         logLevel: 'silent',
         tsconfigRaw: tsconfig,
         // Dev builds keep a source map so runtime errors name the author's line.
@@ -746,7 +738,6 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             return { contents: analysed.annotated, loader, resolveDir: dirname(path) };
           });
         } }],
-        banner: { js: pageBanner },
       });
     } catch (error) {
       if (!problems.length) throw error;
@@ -830,26 +821,35 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     await mkdir(dirname(dest), { recursive: true });
     const code = bundled.outputFiles.find(file => !file.path.endsWith('.map'));
     const map = bundled.outputFiles.find(file => file.path.endsWith('.map'));
-    // A chunked page reaches these through the chunk: esbuild drops the entry's unused imports of them.
-    const view = chunk ? '__lxView.' : '';
-    const floor = fieldFloor(sourceFiles, usages, rulesByName);
-    let module = code.text.replace(/\n\/\/# sourceMappingURL=.*\n?$/, '\n').replaceAll(`"minField":${unknownFloor}`, `"minField":${floor}`) +
-      (chunk ? `import * as __lxView from ${JSON.stringify(chunk.specifier)};\n` : '') +
-      `\n${view}configureClasses(${JSON.stringify(classes)});\n` +
-      (fonts.length || pageFamily ? `${view}configureFonts(${JSON.stringify(fonts)}${pageFamily ? `, ${JSON.stringify(pageFamily)}` : ''});\n` : '');
+    const spliced = insertCheckpoints(code.text.replace(/\n\/\/# sourceMappingURL=.*\n?$/, '\n'));
+    // Reached through the chunk's exports or the page's own: esbuild drops the entry's unused imports, and minifying renames locals.
+    let module = spliced.code +
+      `var __lxView = ${chunk ? `require(${JSON.stringify(chunk.specifier)})` : 'module.exports'};\n` +
+      `__lxView.configureClasses(${JSON.stringify(classes)});\n` +
+      (fonts.length || pageFamily ? `__lxView.configureFonts(${JSON.stringify(fonts)}${pageFamily ? `, ${JSON.stringify(pageFamily)}` : ''});\n` : '');
     if (map) {
-      const { sources, mappings } = JSON.parse(map.text);
+      const { sources, mappings: built } = JSON.parse(map.text);
+      const mappings = spliced.remap(built, PREFIX_LINES);
       // The lxapp's files and other packages' are named as in build problems; the View runtime stays anonymous.
       const named = sources.map(path => {
         const file = resolve(root, path);
         return path === '<stdin>' || file.toLowerCase().startsWith(runtimeRoot) ? null : sourceLabel(root, file);
       });
-      module += `${view}configureSourceMap(${JSON.stringify({ sources: named, mappings })});\n`;
-      module += `${view}enableHotSwap();\n`;
+      module += `__lxView.configureSourceMap(${JSON.stringify({ sources: named, mappings })});\n`;
+      module += `__lxView.enableHotSwap();\n`;
     } else if (!dev) {
-      module += `${view}configureI18n(false);\n`;
+      module += `__lxView.configureI18n(false);\n`;
     }
-    await writeAtomic(dest, module);
+    const manifest = moduleManifest(version, {
+      minField: fieldFloor(sourceFiles, usages, rulesByName),
+      checkpoints: spliced.count,
+      ...(chunk ? {
+        requiredFeatures: ['view-chunks'],
+        chunkBuildId: chunk.chunkBuildId, catalogueChunk: chunk.catalogueChunk,
+        catalogueSource: chunk.catalogueSource, catalogueLanguages: chunk.catalogueLanguages,
+      } : {}),
+    });
+    await writeAtomic(dest, wrapScript(manifest, module));
     // Dev builds record each page's inputs so `lingxia dev` can rebuild only the pages an edit touches:
     // the lxapp's files, a linked package's sources and token file (`../kit/src/x.tsx`), and a linked
     // View runtime's. Installed packages, the View included, do not change under a session.

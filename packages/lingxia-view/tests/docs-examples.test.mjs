@@ -11,10 +11,11 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { build } from './support/build.mjs';
 import { maxField } from '../src/generated/wire.js';
+import { loadScripts } from './support/script.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = join(packageRoot, '../../docs/view');
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] };
+globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 const env = {
   appearance: 'light', viewport: { width: 390, height: 844 }, insets: { top: 47, right: 0, bottom: 34, left: 0 },
@@ -85,7 +86,7 @@ export const formatter = () => ({ j: parts => parts.join('') });
 
 async function renderCompiled(root, data) {
   const source = await readFile(join(root, 'dist/page.js'), 'utf8');
-  await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  loadScripts(null).run(source);
   const view = globalThis.__lingxiaCreateView(data, env);
   return globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, view);
 }

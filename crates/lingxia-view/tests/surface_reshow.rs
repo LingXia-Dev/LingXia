@@ -63,7 +63,7 @@ fn show(id: u64, revision: u64, display: &lingxia_view::DisplayList) -> bool {
 
 fn stat_page() -> lingxia_view::DisplayList {
     let module = format!(
-        "{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#f1f5f9',padding:10}}}},h('view',{{style:{{height:40,backgroundColor:'#3b82f6'}}}}),h('text',{{style:{{fontSize:20,color:'text'}}}},'Stat page'))}}\n__lingxiaPublish(render);",
+        "// LingXia UI module; {{\"uiAbi\":2,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#f1f5f9',padding:10}}}},h('view',{{style:{{height:40,backgroundColor:'#3b82f6'}}}}),h('text',{{style:{{fontSize:20,color:'text'}}}},'Stat page'))}}\n__lingxiaPublish(render);\n}})",
         include_str!("../src/session/tests/runtime.js")
     );
     let mut page = ViewSession::new(&module).unwrap();

@@ -160,11 +160,36 @@ Runtime errors carry the JSX chain (`at <tag> (file:line:col)`,
 
 ## Module compatibility
 
-A compiled module starts with a `// LingXia UI module; {…}` banner declaring
-`uiAbi`, `minField`, the required engine features and the compiler version.
-Native (`lingxia-view`) validates it against its own `uiAbi`,
-`maxField` and features before running author code, so an old host refuses a
-newer page up front instead of failing mid-render.
+Every compiled file (page, shared chunk `_view/<id>.js`, catalogue
+`_view/<id>/<lang>.js`) is a classic script, not an ES module, because
+JavaScriptCore's C API and JSVM cannot load modules:
+
+```js
+// LingXia UI module; {"uiAbi":2,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
+(function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {/* compatibility check */}
+/* esbuild format:'cjs' output; lx:view/* imports are require("lx:view/…") */
+})
+```
+
+The host evaluates it, calls the function with `(require, module,
+module.exports, abort, Atomics.load)` and caches each `lx:view/*` chunk's `module.exports`
+per page context. The manifest line declares `uiAbi`, `minField`, the required
+engine features and the compiler version; the check inside the wrapper refuses
+an older host before author code runs, so an old host refuses a newer page up
+front instead of failing mid-render.
+
+- `__lx_abort` is the page's abort flag (`Uint32Array(1)`), read through
+  `__lx_load`, the host's `Atomics.load` captured before guest code runs, so a
+  JIT cannot hoist the read out of a loop. After esbuild
+  (minification included) the compiler splices
+  `if(__lx_load(__lx_abort,0))throw __lx_abort;` at the top of every loop body, the
+  entry of every function body (an arrow expression body becomes a block), the
+  first line of every `catch`/`finally` block and every class static block.
+  It re-parses the script and fails the build unless it holds exactly
+  `checkpoints` of them. Anything that rewrites the script afterwards (a
+  release minifier) voids that count, so it must not.
+- Dev source maps are shifted for the inserted text, so runtime errors still
+  name the author's column.
 
 - `minField` is a lower bound: the highest non-ignorable field the page's JSX
   props, literal style keys and class rules name on an element that takes it,

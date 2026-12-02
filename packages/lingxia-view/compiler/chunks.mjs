@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
-import { moduleBanner } from './compatibility.mjs';
+import { viewScript } from './compatibility.mjs';
 import { authored, packageOf, sourceLabel } from './packages.mjs';
 import { scriptModule, scriptLoader } from './source.mjs';
 
@@ -246,7 +246,7 @@ export async function buildSharedChunk(root, output, {
     bundle: true,
     write: false,
     metafile: true,
-    format: 'esm',
+    format: 'cjs',
     target: 'es2020',
     minify: !dev,
     jsxFactory: 'h',
@@ -311,9 +311,8 @@ export async function buildSharedChunk(root, output, {
 
   const viewDir = join(output, '_view');
   await mkdir(viewDir, { recursive: true });
-  const banner = moduleBanner(version, dev ? { chunkBuildId } : {});
   const chunkOut = join(viewDir, `${chunkId}.js`);
-  const chunkContent = `${banner}\n${rawBody}`;
+  const chunkContent = viewScript(version, dev ? { chunkBuildId } : {}, rawBody);
   const existingChunk = existsSync(chunkOut) ? await readFile(chunkOut, 'utf8').catch(() => null) : null;
   // A dev chunk that moved invalidates every page built against the one it replaces.
   const replacedBuildId = dev && existingChunk && existingChunk !== chunkContent
@@ -361,14 +360,13 @@ export async function buildSharedChunk(root, output, {
         },
         bundle: true,
         write: false,
-        format: 'esm',
+        format: 'cjs',
         target: 'es2020',
         charset: 'utf8',
         minify: !dev,
         logLevel: 'silent',
       });
-      const langBanner = moduleBanner(version, dev ? { chunkBuildId } : {});
-      await writeAtomic(join(langOutDir, `${tag}.js`), `${langBanner}\n${langBundle.outputFiles[0].text}`);
+      await writeAtomic(join(langOutDir, `${tag}.js`), viewScript(version, dev ? { chunkBuildId } : {}, langBundle.outputFiles[0].text));
     }
   }
 

@@ -1,9 +1,8 @@
 //! Per-lxapp View chunk loading and specifier validation (`lx:view/<id>` and `lx:view/<id>/<lang>`).
 //!
-//! Only `lx:view/*` specifiers are accepted by the QuickJS module loader. Every other specifier
-//! (relative paths, `..`, absolute paths, bare packages) is rejected before any file is touched.
+//! Only `lx:view/*` specifiers are accepted by `require`. Every other specifier (relative paths,
+//! `..`, absolute paths, bare packages) is rejected before any file is touched.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -42,85 +41,6 @@ pub(crate) fn app_chunks(worker_key: &str) -> Option<ChunkLoader> {
         .unwrap_or_else(|p| p.into_inner())
         .get(worker_key)
         .cloned()
-}
-
-struct ActiveScope {
-    loader: Option<ChunkLoader>,
-    expected_dev_build_id: Option<String>,
-    last_error: Option<String>,
-}
-
-thread_local! {
-    static ACTIVE: RefCell<Option<ActiveScope>> = const { RefCell::new(None) };
-}
-
-struct ScopeGuard {
-    previous: Option<ActiveScope>,
-    taken: bool,
-}
-
-impl ScopeGuard {
-    fn finish(mut self) -> Option<String> {
-        self.taken = true;
-        ACTIVE.with(|slot| {
-            let current = slot.borrow_mut().take();
-            *slot.borrow_mut() = self.previous.take();
-            current.and_then(|scope| scope.last_error)
-        })
-    }
-}
-
-impl Drop for ScopeGuard {
-    fn drop(&mut self) {
-        if !self.taken {
-            ACTIVE.with(|slot| {
-                *slot.borrow_mut() = self.previous.take();
-            });
-        }
-    }
-}
-
-/// Runs `f` with `loader` and optional dev `expected_dev_build_id` active for QuickJS's module
-/// loader callback on the current thread. Restores TLS even if `f` panics.
-pub(crate) fn with_loader<R>(
-    loader: Option<ChunkLoader>,
-    expected_dev_build_id: Option<String>,
-    f: impl FnOnce() -> R,
-) -> (R, Option<String>) {
-    let previous = ACTIVE.with(|slot| {
-        slot.borrow_mut().replace(ActiveScope {
-            loader,
-            expected_dev_build_id,
-            last_error: None,
-        })
-    });
-    let guard = ScopeGuard {
-        previous,
-        taken: false,
-    };
-    let result = f();
-    let error = guard.finish();
-    (result, error)
-}
-
-/// Records the exact `UI_MODULE:` error from inside the QuickJS module loader callback.
-pub(crate) fn record_error(message: String) {
-    ACTIVE.with(|slot| {
-        if let Some(scope) = slot.borrow_mut().as_mut()
-            && scope.last_error.is_none()
-        {
-            scope.last_error = Some(message);
-        }
-    });
-}
-
-/// True when the active module loader already recorded a chunk resolution failure.
-pub(crate) fn has_error() -> bool {
-    ACTIVE.with(|slot| {
-        slot.borrow()
-            .as_ref()
-            .is_some_and(|scope| scope.last_error.is_some())
-    })
 }
 
 fn valid_segment(seg: &str) -> bool {
@@ -201,18 +121,6 @@ pub(crate) fn load_chunk(
     Ok(source)
 }
 
-/// Resolves and loads `specifier` using the current thread's active chunk scope.
-pub(crate) fn load_active(specifier: &str) -> Result<String, String> {
-    let (loader, expected) = ACTIVE.with(|slot| {
-        let guard = slot.borrow();
-        match guard.as_ref() {
-            Some(scope) => (scope.loader.clone(), scope.expected_dev_build_id.clone()),
-            None => (None, None),
-        }
-    });
-    load_chunk(specifier, loader.as_ref(), expected.as_deref())
-}
-
 /// Matches `language` against `declared` tags as `i18n.js` (`catalogueFor`) does:
 /// case-insensitive exact match, then primary subtag, then `source`.
 pub(crate) fn resolve_catalogue_tag(
@@ -235,38 +143,36 @@ pub(crate) fn resolve_catalogue_tag(
     source.map(str::to_owned)
 }
 
-/// Loads one per-language catalogue module (`<prefix>/<tag>`); every declared tag was built.
-pub(crate) fn load_language_module(
-    prefix: &str,
-    tag: &str,
-    loader: &ChunkLoader,
-    expected_dev_build_id: Option<&str>,
-) -> Result<(String, String), String> {
-    let specifier = format!("{prefix}/{tag}");
-    let source = load_chunk(&specifier, Some(loader), expected_dev_build_id)?;
-    Ok((specifier, source))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ViewApp, ViewSession, engine::bytecode, session::tests::source};
+    use crate::{
+        ViewApp, ViewSession,
+        engine::bytecode,
+        session::tests::{page, script_module},
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    fn chunk_with_runtime(extra: &str, build_id: Option<&str>) -> String {
-        let mut manifest = serde_json::json!({
+    fn manifest(features: &[&str]) -> serde_json::Value {
+        serde_json::json!({
             "uiAbi": crate::protocol::UI_ABI,
             "minField": 102,
-            "requiredFeatures": ["candidate-transactions", "bounded-jobs"],
+            "requiredFeatures": features,
             "compiler": "0.30.0",
-        });
+        })
+    }
+
+    fn chunk_with_runtime(extra: &str, build_id: Option<&str>) -> String {
+        let mut manifest = manifest(&["candidate-transactions", "bounded-jobs"]);
         if let Some(id) = build_id {
             manifest["chunkBuildId"] = serde_json::json!(id);
         }
-        format!(
-            "// LingXia UI module; {manifest}\n{}\n{extra}\nexport const runtimeReady = true;\n",
-            source("function render(){return h('text',{},'unused')}")
-                .replace("globalThis.__lingxiaRender = render;", "")
+        script_module(
+            &format!(
+                "{}\nfunction render(){{return h('text',{{}},'unused')}}\n__lingxiaPublish(render);\n{extra}\nexports.runtimeReady = true;",
+                include_str!("../session/tests/runtime.js")
+            ),
+            manifest,
         )
     }
 
@@ -276,20 +182,25 @@ mod tests {
         build_id: Option<&str>,
         catalogue_chunk: Option<&str>,
     ) -> String {
-        let mut manifest = serde_json::json!({
-            "uiAbi": crate::protocol::UI_ABI,
-            "minField": 102,
-            "requiredFeatures": ["candidate-transactions", "bounded-jobs", "view-chunks"],
-            "compiler": "0.30.0",
-        });
+        let mut manifest = manifest(&["candidate-transactions", "bounded-jobs", "view-chunks"]);
         if let Some(id) = build_id {
             manifest["chunkBuildId"] = serde_json::json!(id);
         }
         if let Some(cat) = catalogue_chunk {
             manifest["catalogueChunk"] = serde_json::json!(cat);
         }
-        format!(
-            "// LingXia UI module; {manifest}\nimport {{ runtimeReady }} from '{specifier}';\nif (!runtimeReady) throw Error('missing chunk');\n{body}\n"
+        script_module(
+            &format!(
+                "const {{ runtimeReady }} = require('{specifier}');\nif (!runtimeReady) throw Error('missing chunk');\n{body}"
+            ),
+            manifest,
+        )
+    }
+
+    fn catalogue(tag: &str, messages: &str) -> String {
+        script_module(
+            &format!("globalThis.__lingxiaRegisterCatalogue('{tag}', {messages});"),
+            manifest(&["candidate-transactions", "bounded-jobs"]),
         )
     }
 
@@ -306,7 +217,7 @@ mod tests {
             "lx:view/abc/../def",
             "lx:view/a/b/c",
         ] {
-            let page = format!("import '{bad}';\n");
+            let page = page(&format!("require('{bad}');"));
             let err = ViewSession::new_with_chunks(&page, false, loader.clone())
                 .err()
                 .expect(bad);
@@ -386,7 +297,7 @@ mod tests {
 
     #[test]
     fn shared_chunk_caches_bytecode_per_module_across_pages_and_edits() {
-        let chunk = chunk_with_runtime("export const tag = 'shared-cache-v1';", None);
+        let chunk = chunk_with_runtime("exports.tag = 'shared-cache-v1';", None);
         let chunk_key = bytecode::key_for("lx:view/cachetest1", &chunk);
         bytecode::forget(&chunk_key);
         let loads = Arc::new(AtomicUsize::new(0));
@@ -421,8 +332,9 @@ mod tests {
         let mut app = ViewApp::new(2).unwrap();
         app.set_chunks(Some(loader));
         let a = app.create(&page_a, false).unwrap();
-        assert!(
+        assert_eq!(
             bytecode::load(&chunk_key).is_some(),
+            <crate::engine::Active as crate::engine::Engine>::CODE_CACHE,
             "chunk cached after page A"
         );
         let b = app.create(&page_b, false).unwrap();
@@ -443,12 +355,12 @@ mod tests {
             "globalThis.__cat = {}; globalThis.__lingxiaRegisterCatalogue = (tag, msgs) => { globalThis.__cat[tag] = msgs; };",
             None,
         );
-        let en = "// LingXia UI module; {\"uiAbi\":2,\"minField\":102,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\"],\"compiler\":\"0.30.0\"}\nglobalThis.__lingxiaRegisterCatalogue('en-US', { greet: 'Hello' });\n";
-        let zh = "// LingXia UI module; {\"uiAbi\":2,\"minField\":102,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\"],\"compiler\":\"0.30.0\"}\nglobalThis.__lingxiaRegisterCatalogue('zh-CN', { greet: '你好' });\n";
+        let en = catalogue("en-US", "{ greet: 'Hello' }");
+        let zh = catalogue("zh-CN", "{ greet: '你好' }");
         let loader: ChunkLoader = Arc::new(move |path| match path {
             "_view/i18ntest.js" => Ok(chunk.clone()),
-            "_view/i18ntest/en-US.js" => Ok(en.to_owned()),
-            "_view/i18ntest/zh-CN.js" => Ok(zh.to_owned()),
+            "_view/i18ntest/en-US.js" => Ok(en.clone()),
+            "_view/i18ntest/zh-CN.js" => Ok(zh.clone()),
             _ => Err(ChunkLoadError::NotFound),
         });
         let manifest = serde_json::json!({
@@ -460,12 +372,11 @@ mod tests {
             "catalogueSource": "en-US",
             "catalogueLanguages": ["en-US", "zh-CN"],
         });
-        let page = format!(
-            "// LingXia UI module; {manifest}
-import {{ runtimeReady }} from 'lx:view/i18ntest';
+        let page = script_module(
+            "const { runtimeReady } = require('lx:view/i18ntest');
 if (!runtimeReady) throw Error('missing');
-globalThis.__lingxiaRender = ({{ env }}) => h('text', {{}}, (globalThis.__cat[env.language]?.greet) || 'missing');
-"
+globalThis.__lingxiaRender = ({ env }) => h('text', {}, (globalThis.__cat[env.language]?.greet) || 'missing');",
+            manifest,
         );
 
         let mut session = ViewSession::new_with_chunks(&page, false, loader).unwrap();
@@ -495,16 +406,12 @@ globalThis.__lingxiaRender = ({{ env }}) => h('text', {{}}, (globalThis.__cat[en
             "globalThis.__cat = {}; globalThis.__lingxiaRegisterCatalogue = (tag, msgs) => { globalThis.__cat[tag] = msgs; };",
             None,
         );
-        let en = r#"// LingXia UI module; {"uiAbi":2,"minField":102,"requiredFeatures":["candidate-transactions","bounded-jobs"],"compiler":"0.30.0"}
-globalThis.__lingxiaRegisterCatalogue('en-US', { greet: 'Hello', onlyEn: 'Fallback' });
-"#;
-        let zh = r#"// LingXia UI module; {"uiAbi":2,"minField":102,"requiredFeatures":["candidate-transactions","bounded-jobs"],"compiler":"0.30.0"}
-globalThis.__lingxiaRegisterCatalogue('zh-CN', { greet: '你好' });
-"#;
+        let en = catalogue("en-US", "{ greet: 'Hello', onlyEn: 'Fallback' }");
+        let zh = catalogue("zh-CN", "{ greet: '你好' }");
         let loader: ChunkLoader = Arc::new(move |path| match path {
             "_view/i18nbcp.js" => Ok(chunk.clone()),
-            "_view/i18nbcp/en-US.js" => Ok(en.to_owned()),
-            "_view/i18nbcp/zh-CN.js" => Ok(zh.to_owned()),
+            "_view/i18nbcp/en-US.js" => Ok(en.clone()),
+            "_view/i18nbcp/zh-CN.js" => Ok(zh.clone()),
             _ => Err(ChunkLoadError::NotFound),
         });
         let manifest = serde_json::json!({
@@ -516,12 +423,11 @@ globalThis.__lingxiaRegisterCatalogue('zh-CN', { greet: '你好' });
             "catalogueSource": "en-US",
             "catalogueLanguages": ["en-US", "zh-CN"],
         });
-        let page = format!(
-            "// LingXia UI module; {manifest}
-import {{ runtimeReady }} from 'lx:view/i18nbcp';
+        let page = script_module(
+            "const { runtimeReady } = require('lx:view/i18nbcp');
 if (!runtimeReady) throw Error('missing');
-globalThis.__lingxiaRender = () => h('text', {{}}, (globalThis.__cat['zh-CN']?.greet || '') + '|' + (globalThis.__cat['en-US']?.onlyEn || ''));
-"
+globalThis.__lingxiaRender = () => h('text', {}, (globalThis.__cat['zh-CN']?.greet || '') + '|' + (globalThis.__cat['en-US']?.onlyEn || ''));",
+            manifest,
         );
         let mut session = ViewSession::new_with_chunks(&page, false, loader).unwrap();
         let env = |lang: &str| {
@@ -546,5 +452,62 @@ globalThis.__lingxiaRender = () => h('text', {{}}, (globalThis.__cat['zh-CN']?.g
             session.layout(320, 640, 1.0).unwrap().nodes[0].text,
             "你好|Fallback"
         );
+    }
+
+    #[test]
+    fn require_runs_a_chunk_once_per_page_and_refuses_cycles_and_old_bundles() {
+        let counted = chunk_with_runtime(
+            "globalThis.__runs = (globalThis.__runs || 0) + 1; exports.same = {};",
+            None,
+        );
+        let cycle_a = script_module(
+            "exports.a = require('lx:view/cycleb');",
+            manifest(&["view-chunks"]),
+        );
+        let cycle_b = script_module(
+            "exports.b = require('lx:view/cyclea');",
+            manifest(&["view-chunks"]),
+        );
+        let esm = format!(
+            "// LingXia UI module; {}\nexport const runtimeReady = true;",
+            manifest(&[])
+        );
+        let loader: ChunkLoader = Arc::new(move |path| match path {
+            "_view/counted.js" => Ok(counted.clone()),
+            "_view/cyclea.js" => Ok(cycle_a.clone()),
+            "_view/cycleb.js" => Ok(cycle_b.clone()),
+            "_view/esm.js" => Ok(esm.clone()),
+            _ => Err(ChunkLoadError::NotFound),
+        });
+        let page = page_importing_chunk(
+            "lx:view/counted",
+            "if (require('lx:view/counted').same !== require('lx:view/counted').same) throw Error('exports not cached');\
+             globalThis.__lingxiaRender = () => h('text', {}, 'runs ' + globalThis.__runs);",
+            None,
+            None,
+        );
+        let mut app = ViewApp::new(2).unwrap();
+        app.set_chunks(Some(loader.clone()));
+        for _ in 0..2 {
+            let id = app.create(&page, false).unwrap();
+            assert_eq!(
+                app.page(id).unwrap().layout(320, 640, 1.0).unwrap().nodes[0].text,
+                "runs 1",
+                "each page runs the chunk once, into its own context"
+            );
+        }
+        let cycle = page_importing_chunk("lx:view/cyclea", "", None, None);
+        let error = ViewSession::new_with_chunks(&cycle, false, loader.clone())
+            .err()
+            .unwrap();
+        assert!(
+            error.starts_with("UI_MODULE:") && error.contains("lx:view/cyclea"),
+            "{error}"
+        );
+        let old = page_importing_chunk("lx:view/esm", "", None, None);
+        let error = ViewSession::new_with_chunks(&old, false, loader)
+            .err()
+            .unwrap();
+        assert!(error.starts_with("UI_COMPAT:"), "{error}");
     }
 }

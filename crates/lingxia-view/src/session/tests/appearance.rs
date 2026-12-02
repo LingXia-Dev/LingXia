@@ -178,13 +178,21 @@ fn a_hot_swap_changes_whether_a_theme_change_runs_the_view() {
             "return h('page',{{}},{BOX},h('text',{{'data-testid':'look'}},'look -'),h('text',{{'data-testid':'runs'}},'runs '+globalThis.runs))"
         ),
         "[]",
-    ) + dev;
+    )
+    .replace(
+        "__lingxiaPublish(render);",
+        &format!("{dev}__lingxiaPublish(render);"),
+    );
     let reading = page_source(
         &format!(
             "return h('page',{{}},{BOX},h('text',{{'data-testid':'look'}},'look '+env.appearance),h('text',{{'data-testid':'runs'}},'runs '+globalThis.runs))"
         ),
         "[]",
-    ) + dev;
+    )
+    .replace(
+        "__lingxiaPublish(render);",
+        &format!("{dev}__lingxiaPublish(render);"),
+    );
     let host = shown(&platform, &worker, &plain);
     let look = |host: &ViewHost<Fake>| {
         host.automation_request(

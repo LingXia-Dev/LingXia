@@ -199,8 +199,7 @@ impl ViewSession {
     /// Synchronously evaluates the active and source-fallback per-language catalogue modules
     /// (`lx:view/<id>/<tag>`) into this isolate between frames when the page uses split catalogues.
     pub(super) fn ensure_language_catalogue(&mut self, language: &str) -> Result<(), String> {
-        let (Some(prefix), Some(loader)) = (self.catalogue_chunk.clone(), self.chunks.clone())
-        else {
+        let (Some(prefix), Some(_)) = (self.catalogue_chunk.clone(), self.chunks.as_ref()) else {
             return Ok(());
         };
         let mut tags_to_load: Vec<String> = Vec::with_capacity(2);
@@ -219,22 +218,16 @@ impl ViewSession {
             if self.loaded_languages.contains(&tag) {
                 continue;
             }
-            let (specifier, source) = crate::engine::chunks::load_language_module(
-                &prefix,
-                &tag,
-                &loader,
-                self.chunk_build_id.as_deref(),
-            )?;
-            let (outcome, _) =
-                self.budget
-                    .run(Duration::from_secs(1), Duration::from_secs(1), || {
-                        <crate::engine::Active as crate::engine::Engine>::evaluate_auxiliary_module(
-                        &self.context,
-                        &specifier,
-                        &source,
-                    )?;
-                        <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)
-                    });
+            let specifier = format!("{prefix}/{tag}");
+            let (outcome, _) = self.budget.run(
+                &self.abort,
+                Duration::from_secs(1),
+                Duration::from_secs(1),
+                || {
+                    self.modules.require(&self.context, &specifier)?;
+                    <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)
+                },
+            );
             outcome?;
             self.loaded_languages.insert(tag);
         }

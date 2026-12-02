@@ -6,13 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { audit, buildPages, identify, literalAliasHints } from '../compiler/index.mjs';
 import { build } from './support/build.mjs';
-import { moduleBanner } from '../compiler/compatibility.mjs';
+import { viewScript } from '../compiler/compatibility.mjs';
 import { stabilizeClosures } from '../compiler/stable-closures.mjs';
 import { runInNewContext } from 'node:vm';
 import { maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
+import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] };
+globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -25,22 +26,24 @@ async function project(files, run) {
 }
 async function load(root, name = 'page') {
   const source = await readFile(join(root, `dist/${name}.js`), 'utf8');
-  await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  loadScripts(null).run(source);
   return source;
 }
 const describePage = (view = { data: {}, env: {} }) => globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, view);
 
 test('compiled entry refuses old native and missing capabilities before author code runs', () => {
-  const source = moduleBanner('0.25.1', { minField: 200 }) + '\nglobalThis.didRender = true;';
-  for (const host of [undefined, { uiAbi: 3, maxField, features: [] }, { uiAbi: 2, features: ['candidate-transactions', 'bounded-jobs'] },
-    { uiAbi: 2, maxField: 199, features: ['candidate-transactions', 'bounded-jobs'] }, { uiAbi: 2, maxField, features: ['candidate-transactions'] }]) {
+  const source = viewScript('0.25.1', { minField: 200 }, 'globalThis.didRender = true;');
+  const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
+  const features = ['candidate-transactions', 'bounded-jobs', 'script-modules'];
+  for (const host of [undefined, { uiAbi: 3, maxField, features: [] }, { uiAbi: 2, features }, { uiAbi: 2, maxField: 199, features },
+    { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] }]) {
     const context = { __lingxiaViewHost: host };
-    assert.throws(() => runInNewContext(source, context), /UI_COMPAT/);
+    assert.throws(() => run(context), /UI_COMPAT/);
     assert.equal(context.didRender, undefined);
   }
   for (const host of [globalThis.__lingxiaViewHost, { ...globalThis.__lingxiaViewHost, maxField: 200 }]) {
     const context = { __lingxiaViewHost: host };
-    runInNewContext(source, context);
+    run(context);
     assert.equal(context.didRender, true);
   }
 });
@@ -560,7 +563,7 @@ test('page builds reject invalid keyframes and inline animation before installin
   });
 });
 
-test('compiler emits executable ESM UI, carries the action catalog and preserves page config', async () => {
+test('compiler emits an executable UI script, carries the action catalog and preserves page config', async () => {
   await project({
     'page.json': '{"title":"Hello"}',
     'page.tsx': `export function render() { return <view>
@@ -801,11 +804,11 @@ export function render() {
     const inputs = JSON.parse(await readFile(join(root, '.lingxia/gpu-inputs.json'), 'utf8'));
     // Besides the page, only this workspace View's own sources.
     assert.deepEqual(inputs['page.tsx'].filter(path => !path.includes('/lingxia-view/src/')), ['page.tsx']);
-    assert.match(source, /\nconfigureSourceMap\(\{/);
+    assert.match(source, /\n__lxView\.configureSourceMap\(\{/);
     const error = (() => { try { describePage(); } catch (error) { return error; } })();
     assert.match(error.message, /\n  at page.tsx:3:\d+\n  at Total \(page.tsx:8:5\)/);
     await build(root, ['page.tsx'], join(root, 'dist'));
-    assert.doesNotMatch(await readFile(join(root, 'dist/page.js'), 'utf8'), /\nconfigureSourceMap\(\{/);
+    assert.doesNotMatch(await readFile(join(root, 'dist/page.js'), 'utf8'), /\n__lxView\.configureSourceMap\(\{/);
     // A page deleted since its last dev build leaves the record, so no later edit plans it.
     await writeFile(join(root, 'gone.tsx'), 'export function render() { return <view />; }');
     await build(root, ['gone.tsx'], join(root, 'dist'), {}, { dev: true });

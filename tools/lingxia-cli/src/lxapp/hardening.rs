@@ -24,18 +24,19 @@ pub(crate) fn harden_release_output(project: &Project) -> Result<()> {
 }
 
 fn harden_javascript_source(path: &Path, source: &str) -> Result<String> {
-    let allocator = Allocator::default();
-    let output = minify_javascript_with_source_type(&allocator, path, source, source_type(path)?)?;
-    // The native UI loader reads this declaration before executing the module.
-    // Ordinary comments can be stripped; this one is part of the artifact ABI.
-    if let Some(header) = source
+    // A View script module ships as built: its completion value is an otherwise unused
+    // function, and its checkpoints are counted in the manifest. It still has to parse.
+    if source
         .lines()
         .next()
-        .filter(|line| line.starts_with(crate::lxapp::framework::UI_MODULE_HEADER))
+        .is_some_and(|line| line.starts_with(crate::lxapp::framework::UI_MODULE_HEADER))
     {
-        return Ok(format!("{header}\n{output}"));
+        let allocator = Allocator::default();
+        parse_javascript(&allocator, path, source, SourceType::script())?;
+        return Ok(source.to_owned());
     }
-    Ok(output)
+    let allocator = Allocator::default();
+    minify_javascript_with_source_type(&allocator, path, source, source_type(path)?)
 }
 
 /// Oxc can undo the target a plugin View build chose, so that output
@@ -605,17 +606,20 @@ mod tests {
         );
     }
 
+    const VIEW_SCRIPT: &str = "// LingXia UI module; {\"uiAbi\":2,\"minField\":110,\"requiredFeatures\":[\"candidate-transactions\",\"bounded-jobs\",\"script-modules\",\"view-chunks\"],\"compiler\":\"0.32.0\",\"checkpoints\":2}\n(function (require, module, exports, __lx_abort, __lx_load) {\"use strict\";\n// kept comment\nfunction unused() {if(__lx_load(__lx_abort,0))throw __lx_abort; console.log(1); }\nfor (;;) {if(__lx_load(__lx_abort,0))throw __lx_abort; break; }\n})\n";
+
     #[test]
-    fn gpu_release_keeps_compatibility_manifest_before_minified_code() {
-        let header = r#"// LingXia UI module; {"uiAbi":1,"minField":102,"requiredFeatures":["bounded-jobs"],"compiler":"0.25.1"}"#;
-        let source =
-            format!("{header}\n// discard this comment\nexport function render() {{ return 1; }}");
-        let output = harden_javascript_source(Path::new("pages/home/index.js"), &source).unwrap();
-        assert_eq!(output.lines().next(), Some(header));
-        assert!(!output.contains("discard this comment"));
-        assert_eq!(
-            harden_javascript_source(Path::new("pages/home/index.js"), &output).unwrap(),
-            output
+    fn gpu_release_ships_view_script_modules_as_built() {
+        let output =
+            harden_javascript_source(Path::new("pages/home/index.js"), VIEW_SCRIPT).unwrap();
+        assert_eq!(output, VIEW_SCRIPT);
+        let broken = VIEW_SCRIPT.replace("})\n", "}\n");
+        let error = harden_javascript_source(Path::new("pages/home/index.js"), &broken)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("Failed to parse release JavaScript"),
+            "{error}"
         );
         let plain = "// ordinary comment\nexport const logic = 1;";
         assert!(

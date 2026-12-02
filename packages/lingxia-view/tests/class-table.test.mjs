@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from './support/build.mjs';
 import { maxField } from '../src/generated/wire.js';
+import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] };
+globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // Builds `files`, renders the page with `data.on` set, and returns the page's class names.
 async function built(files) {
@@ -15,8 +16,8 @@ async function built(files) {
     for (const [name, contents] of Object.entries(files)) await writeFile(join(root, name), contents);
     await build(root, ['page.tsx'], join(root, 'dist'));
     const source = await readFile(join(root, 'dist/page.js'), 'utf8');
-    const table = JSON.parse(source.match(/\nconfigureClasses\((.*)\);\n/)[1]).map(rule => rule.name);
-    await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+    const table = JSON.parse(source.match(/\n__lxView\.configureClasses\((.*)\);\n/)[1]).map(rule => rule.name);
+    loadScripts(null).run(source);
     globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, { data: { on: true }, env: {} });
     return table;
   } finally { await rm(root, { recursive: true, force: true }); }

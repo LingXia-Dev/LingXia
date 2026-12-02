@@ -2,9 +2,11 @@
 use crate::ViewSession;
 
 fn module(label: &str) -> String {
-    super::source(&format!(
-        "function render(){{const n=useLocal('n',0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
-    )) + "\nenableHotSwap();"
+    super::source(
+        &(String::from(format!(
+            "function render(){{const n=useLocal('n',0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
+        )) + "\nenableHotSwap();"),
+    )
 }
 
 fn text(page: &mut ViewSession) -> String {
@@ -58,11 +60,11 @@ fn a_swapped_module_drives_the_pages_own_players() {
 fn component_locals_survive_a_swap_whatever_order_components_first_rendered_in() {
     // Two tab components; the page shows Paint first, then Inputs, whose local is set.
     let module = |label: &str| {
-        super::source(&format!(
+        super::source(&(String::from(format!(
             "function Paint(){{const p=useLocal('p','paint');return h('text',{{}},p.value)}}
              function Inputs(){{const plan=useLocal('plan','initial');return h('button',{{'data-testid':'plan',onClick(){{plan.set('yearly')}}}},'{label} '+plan.value)}}
              function render(){{const tab=useLocal('tab','paint');return h('view',{{}},h('button',{{'data-testid':'tab',onClick(){{tab.set('inputs')}}}},'tab'),tab.value==='paint'?h(Paint,{{}}):h(Inputs,{{}}))}}"
-        )) + "\nenableHotSwap();"
+        )) + "\nenableHotSwap();"))
     };
     let mut page = ViewSession::new(&module("Plan")).unwrap();
     let press = |page: &mut ViewSession, id: &str| {
@@ -193,14 +195,16 @@ fn compiled_messages(lab: &std::path::Path, out: &std::path::Path) -> std::path:
 /// without function names kept.
 fn minified(module: &str, keep_names: bool) -> String {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let (header, script) = module.split_once('\n').unwrap();
+    // Assigned, so the minifier keeps the module function the script completes to.
     let input = std::env::temp_dir().join(format!(
         "lingxia-minify-{}-{keep_names}.js",
         std::process::id()
     ));
-    std::fs::write(&input, module).unwrap();
+    std::fs::write(&input, format!("globalThis.__m={script}")).unwrap();
     let script = format!(
         "const {{ build }} = await import('{root}/packages/node_modules/esbuild/lib/main.js'); \
-         const out = await build({{ entryPoints: [{:?}], write: false, minify: true, keepNames: {keep_names}, format: 'esm', bundle: false }}); \
+         const out = await build({{ entryPoints: [{:?}], write: false, minify: true, keepNames: {keep_names}, bundle: false }}); \
          process.stdout.write(out.outputFiles[0].text);",
         input
     );
@@ -214,8 +218,15 @@ fn minified(module: &str, keep_names: bool) -> String {
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let header = module.lines().next().unwrap();
-    format!("{header}\n{}", String::from_utf8(out.stdout).unwrap())
+    let text = String::from_utf8(out.stdout).unwrap();
+    // `keepNames` adds helpers ahead of the assignment; they move into the module function.
+    let (helpers, function) = text.trim_end().split_once("globalThis.__m=").unwrap();
+    let function = function.trim_end_matches(';');
+    if helpers.is_empty() {
+        format!("{header}\n({function})")
+    } else {
+        format!("{header}\n(function(r,m,e,a){{{helpers}return({function})(r,m,e,a)}})")
+    }
 }
 
 /// The whole Controls page; its progress spinner animates, so the frame is scheduled on a shown
@@ -328,11 +339,13 @@ fn a_showcase_select_keeps_a_chosen_plan_across_a_swap() {
 
 /// A page whose `Card` component, declared as `name`, carries the compile-time id `id`.
 fn identified(name: &str, id: &str) -> String {
-    super::source(&format!(
-        "function {name}(){{const n=useLocal('n',0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
+    super::source(
+        &(String::from(format!(
+            "function {name}(){{const n=useLocal('n',0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
          {name}.__lxid={id:?};\n\
          function render(){{return h('view',{{}},h({name},{{}}))}}"
-    )) + "\nenableHotSwap();"
+        )) + "\nenableHotSwap();"),
+    )
 }
 
 #[test]
@@ -377,9 +390,11 @@ fn a_page_with_keyframe_animations_swaps_in_place() {
     .unwrap();
     let payload = fixture["chart-in"].to_string();
     let module = |label: &str| {
-        super::source(&format!(
-            "function render(){{return h('view',{{}},h('view',{{style:{{width:40,height:40,animation:{payload}}}}}),h('text',{{'data-testid':'t'}},'{label}'))}}"
-        )) + "\nenableHotSwap();"
+        super::source(
+            &(String::from(format!(
+                "function render(){{return h('view',{{}},h('view',{{style:{{width:40,height:40,animation:{payload}}}}}),h('text',{{'data-testid':'t'}},'{label}'))}}"
+            )) + "\nenableHotSwap();"),
+        )
     };
     let mut page = ViewSession::new(&module("before")).unwrap();
     page.set_animation_surface(Some(SurfaceTicket::new(1)), Duration::ZERO)
@@ -413,10 +428,8 @@ fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped(
     // Render reads its action, as a page that binds a handler does.
     let page = |action: &str| {
         super::source(&format!(
-            "function render({{actions}}){{const go=actions.{action};return h('button',{{onClick(){{go()}}}},'{action}')}}"
-        )) + &format!(
-            "\nenableHotSwap();\nglobalThis.__lingxiaActionCatalog={{__names:['{action}'],__modes:{{{action}:'call'}}}};"
-        )
+            "function render({{actions}}){{const go=actions.{action};return h('button',{{onClick(){{go()}}}},'{action}')}}\nenableHotSwap();\nglobalThis.__lingxiaActionCatalog={{__names:['{action}'],__modes:{{{action}:'call'}}}};"
+        ))
     };
     let snapshot = json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}});
     let mut app = crate::ViewApp::new(4).unwrap();

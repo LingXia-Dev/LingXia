@@ -74,23 +74,25 @@ hand-written buffer in the isolate cannot corrupt layout or paint.
 
 Module compatibility (the banner, `minField`, `maxField`) is specified in
 [view-authoring.md](view-authoring.md#module-compatibility). Release hardening
-must preserve the banner line.
+must ship View scripts as built: a minifier would drop the unused wrapper
+expression and rewrite the counted checkpoints.
 
 ## Engines
 
-View isolates run on QuickJS on every platform, with the Cranelift baseline
-JIT where the target allows it (a function is queued after 3000 calls and
-compiled on the worker between frames, never inside one: compiling costs as
-much as thousands of interpreted runs), candidate transactions and bounded jobs
-(preemption), linked beside the platform's Logic
-engine (JavaScriptCore on Apple, JSVM on HarmonyOS) through rong's per-engine
-types. The Logic engine stays rong's primary:
-`lingxia` pins `primary-jscore` on Apple, so linking QuickJS cannot flip it.
-A page that needs bounded jobs (all compiled modules do) cannot load on an
-engine without them. The engine adapter's capability list is the only source of these flags.
-Neither Logic engine can stand in: JavaScriptCore needs private SPI to interrupt
-a running script and JSVM has no terminate API, so a runaway page could not be
-stopped. `engine/mod.rs` names the View engine in one place.
+View runs on the platform's engine, as Logic does: JavaScriptCore on Apple,
+JSVM on HarmonyOS, and QuickJS elsewhere, with the Cranelift baseline JIT where
+the target allows it (a function is queued after 3000 calls and compiled on the
+worker between frames, never inside one: compiling costs as much as thousands
+of interpreted runs). `engine/mod.rs` names the engine in one place; the engine
+adapter's capability list is the only source of its flags.
+
+Neither system engine loads ES modules or stops running script through public
+API, so every View file is a classic script
+([view-authoring.md](view-authoring.md)) whose compiler-inserted checkpoints
+read the page's abort flag. The budget watchdog sets the flag, and QuickJS also
+interrupts natively; once it is set, every run of that page is `UI_TIMEOUT`.
+JavaScriptCore has no public code cache, so every open compiles the source;
+QuickJS keeps compiled scripts by source hash.
 
 ## Lifecycle and transactions
 

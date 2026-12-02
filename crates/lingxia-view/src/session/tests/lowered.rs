@@ -24,6 +24,9 @@ fn eval(session: &ViewSession, source: &str) -> i32 {
 
 #[test]
 fn a_between_frames_take_runs_none_of_the_pages_jobs() {
+    if !<crate::engine::Active as crate::engine::Engine>::HOST_DRAINS_JOBS {
+        return;
+    }
     let mut session = page();
     session.layout(200, 100, 1.0).unwrap();
     eval(

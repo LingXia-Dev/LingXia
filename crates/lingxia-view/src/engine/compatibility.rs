@@ -75,6 +75,17 @@ pub(crate) fn validate(source: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// A page, chunk or catalogue must be a script module; an older bundle is rebuilt, never run.
+pub(crate) fn script_module(manifest: Option<&Manifest>) -> Result<(), String> {
+    let feature = super::Feature::ScriptModules.name();
+    match manifest {
+        Some(manifest) if manifest.required_features.iter().any(|f| f == feature) => Ok(()),
+        _ => Err(format!(
+            "UI_COMPAT: this View bundle predates {feature}; rebuild the lxapp"
+        )),
+    }
+}
+
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
     let features: Vec<&str> = super::features()
         .iter()
@@ -127,9 +138,12 @@ mod tests {
     #[test]
     fn a_manifest_field_this_host_does_not_know_still_loads() {
         let manifest = serde_json::json!({"uiAbi":ABI,"minField":0,"requiredFeatures":[],"compiler":"9.0.0","laterField":{"any":1}});
-        let module = format!(
-            "{PREFIX}{manifest}\n{}",
-            crate::session::tests::source("function render(){return h('text',{},'hi')}")
+        let module = crate::session::tests::script_module(
+            &format!(
+                "{}\nfunction render(){{return h('text',{{}},'hi')}}\n__lingxiaPublish(render);",
+                include_str!("../session/tests/runtime.js")
+            ),
+            manifest,
         );
         let mut page = crate::ViewSession::new(&module).unwrap();
         assert!(page.layout(200, 100, 1.0).is_ok());

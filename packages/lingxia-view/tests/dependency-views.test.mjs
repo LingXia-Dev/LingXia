@@ -8,8 +8,9 @@ import { fileURLToPath } from 'node:url';
 import { build } from './support/build.mjs';
 import { maxField } from '../src/generated/wire.js';
 import { decode } from './support/wire.mjs';
+import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs'] };
+globalThis.__lingxiaViewHost = { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // A workspace package linked into the lxapp's node_modules (esbuild reads tsconfigs of linked
 // packages, not of installed ones), with its own tsconfig asking for the automatic JSX runtime,
@@ -41,7 +42,7 @@ async function project(files, run, { install = 'link' } = {}) {
 }
 async function load(root) {
   const source = await readFile(join(root, 'dist/page.js'), 'utf8');
-  await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
+  loadScripts(null).run(source);
   return source;
 }
 const records = () => decode(globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, { data: {}, env: {} }));
@@ -110,7 +111,7 @@ const tokenKit = {
   '../kit/tokens.css': '@theme {\n  --radius-control: 0.75rem;\n  --spacing-control: 2.5rem;\n}\n',
   '../kit/src/chip.tsx': 'export function Chip() { return <view className="rounded-control min-h-control" />; }\n',
 };
-const rule = (source, name) => JSON.parse(/\nconfigureClasses\((.*)\);\n/.exec(source)[1]).find(rule => rule.name === name)?.style;
+const rule = (source, name) => JSON.parse(/\n__lxView\.configureClasses\((.*)\);\n/.exec(source)[1]).find(rule => rule.name === name)?.style;
 
 test("a dependency's declared tokens reach the pages that bundle it, below the app's own", async () => {
   for (const install of ['link', 'copy']) {

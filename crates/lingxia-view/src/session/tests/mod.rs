@@ -731,6 +731,28 @@ pub(crate) fn state_write(frame: &serde_json::Value) -> crate::session::state::S
     }
 }
 
+/// Runs a spec that only the page interrupt ends on its own thread, so a broken interrupt
+/// fails it instead of hanging the run.
+pub(crate) fn hard_deadline(spec: impl FnOnce() + Send + 'static) {
+    let (done, finished) = std::sync::mpsc::channel();
+    let worker = std::thread::Builder::new()
+        .stack_size(16 << 20)
+        .spawn(move || {
+            spec();
+            let _ = done.send(());
+        })
+        .unwrap();
+    match finished.recv_timeout(std::time::Duration::from_secs(30)) {
+        Ok(()) => worker.join().unwrap(),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+            std::panic::resume_unwind(worker.join().unwrap_err())
+        }
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+            panic!("the guest outlived its interrupt by 30 s")
+        }
+    }
+}
+
 pub(crate) fn bounded_jobs() -> bool {
     crate::engine::supports(crate::engine::Feature::BoundedJobs)
 }
@@ -753,9 +775,39 @@ fn engines_without_bounded_jobs_refuse_page_actions() {
 
 /// The bundled runtime the page compiler links, published with `render` as the page.
 pub(crate) fn source(render: &str) -> String {
-    format!(
+    page(&format!(
         "{}\n{render}\n__lingxiaPublish(render);",
         include_str!("runtime.js")
+    ))
+}
+
+/// The checkpoint the compiler inserts at loop and function entries; specs that rely on
+/// interruption without native preemption write it where the compiler would.
+pub(crate) const CHECK: &str = "if(__lx_load(__lx_abort,0))throw __lx_abort;";
+
+/// A page file as the compiler emits it, around the cjs `body`.
+pub(crate) fn page(body: &str) -> String {
+    script_module(
+        body,
+        serde_json::json!({
+            "uiAbi": crate::protocol::UI_ABI,
+            "minField": 0,
+            "requiredFeatures": ["script-modules"],
+            "compiler": "test",
+        }),
+    )
+}
+
+/// `body` wrapped into a module function under `manifest`, which gains `script-modules` and
+/// the checkpoint count.
+pub(crate) fn script_module(body: &str, mut manifest: serde_json::Value) -> String {
+    let features = manifest["requiredFeatures"].as_array_mut().unwrap();
+    if !features.iter().any(|f| f == "script-modules") {
+        features.push("script-modules".into());
+    }
+    manifest["checkpoints"] = body.matches(CHECK).count().into();
+    format!(
+        "// LingXia UI module; {manifest}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{body}\n}})"
     )
 }
 
@@ -766,8 +818,10 @@ fn committed_channel_resource_opens_without_input_and_quiesces_after_redraw() {
     }
     use serde_json::json;
     let module = source(
-        "function render(view){const last=useLocal('last','waiting');const feed=useChannel('feed',view.actions.ticker,{params:{},onData:v=>last.set(v)});return h('view',{},h('text',{},feed.connected?'connected':'waiting'),h('text',{},last.value));}",
-    ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};";
+        &(String::from(
+            "function render(view){const last=useLocal('last','waiting');const feed=useChannel('feed',view.actions.ticker,{params:{},onData:v=>last.set(v)});return h('view',{},h('text',{},feed.connected?'connected':'waiting'),h('text',{},last.value));}",
+        ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
+    );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
     page.begin_bridge().unwrap();
     page.write_state(state_write(
@@ -803,8 +857,10 @@ fn stream_bridge_events_render_and_cancel_through_the_page_endpoint() {
     }
     use serde_json::json;
     let module = source(
-        "let stream;function render({actions}){const value=useLocal('value','');return h('view',{},h('button',{onClick:()=>{stream=actions.watch();stream.on('data',v=>value.set(v));}},'Start'),h('text',{},value.value),h('button',{onClick:()=>stream.cancel()},'Stop'))}",
-    ) + "\nglobalThis.__lingxiaActionCatalog={__names:['watch'],__modes:{watch:'stream'}};";
+        &(String::from(
+            "let stream;function render({actions}){const value=useLocal('value','');return h('view',{},h('button',{onClick:()=>{stream=actions.watch();stream.on('data',v=>value.set(v));}},'Start'),h('text',{},value.value),h('button',{onClick:()=>stream.cancel()},'Stop'))}",
+        ) + "\nglobalThis.__lingxiaActionCatalog={__names:['watch'],__modes:{watch:'stream'}};"),
+    );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
     page.begin_bridge().unwrap();
     page.write_state(state_write(
@@ -833,8 +889,10 @@ fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
     }
     use serde_json::json;
     let module = source(
-        "let channel;function render({channels}){const value=useLocal('value','');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.on('data',v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
-    ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};";
+        &(String::from(
+            "let channel;function render({channels}){const value=useLocal('value','');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.on('data',v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
+        ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
+    );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
     page.begin_bridge().unwrap();
     page.write_state(state_write(
@@ -1670,8 +1728,10 @@ fn bridge_needs_a_connection_and_state_then_roundtrips_actions() {
     }
     use serde_json::json;
     let source = source(
-        "function render({data,actions}){const result=useLocal('result','');return h('button',{onClick:async()=>{result.set(await actions.increment({step:1}))}},`${data.count}/${result.value}`)}",
-    ) + "\nglobalThis.__lingxiaActionCatalog={__names:['increment'],__modes:{increment:'call'}};";
+        &(String::from(
+            "function render({data,actions}){const result=useLocal('result','');return h('button',{onClick:async()=>{result.set(await actions.increment({step:1}))}},`${data.count}/${result.value}`)}",
+        ) + "\nglobalThis.__lingxiaActionCatalog={__names:['increment'],__modes:{increment:'call'}};"),
+    );
     let mut page = ViewSession::new_with_logic(&source, true).unwrap();
     let early = json!({"v":2,"kind":"res","id":"x","ok":true,"result":1});
     assert!(page.receive_frame(&early).is_err());
@@ -2005,19 +2065,26 @@ fn the_eval_budget_scales_only_in_debug_builds() {
 
 #[test]
 fn a_render_that_runs_out_of_time_names_the_element_it_was_building() {
-    if !bounded_jobs() {
-        return;
-    }
-    let module = source(
-        "function Spin(){for(;;){}}\nfunction render(){return h('view',{__loc:'page.tsx:2:10'},h(Spin,{__loc:'page.tsx:3:5'}))}",
-    );
-    let mut page = ViewSession::new(&module).unwrap();
-    let error = page.layout(100, 100, 1.0).err().unwrap();
-    assert!(error.starts_with("UI_TIMEOUT"), "{error}");
-    assert!(
-        error.ends_with("while rendering Spin (page.tsx:3:5)"),
-        "{error}"
-    );
+    hard_deadline(|| {
+        short_limit();
+        if !bounded_jobs() {
+            return;
+        }
+        let module = source(
+            "function Spin(){if(__lx_load(__lx_abort,0))throw __lx_abort;for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}}\nfunction render(){return h('view',{__loc:'page.tsx:2:10'},h(Spin,{__loc:'page.tsx:3:5'}))}",
+        );
+        let mut page = ViewSession::new(&module).unwrap();
+        let error = page.layout(100, 100, 1.0).err().unwrap();
+        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
+        // This runtime carries no checkpoints, so on an engine without a native interrupt its
+        // `finally` clears the site; a built runtime throws at that cleanup's first checkpoint.
+        if <crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
+            assert!(
+                error.ends_with("while rendering Spin (page.tsx:3:5)"),
+                "{error}"
+            );
+        }
+    });
 }
 
 #[test]
@@ -2081,20 +2148,23 @@ fn console_lines_from_module_code_and_handlers_reach_the_host() {
 
 #[test]
 fn a_handler_that_runs_out_of_time_names_no_element() {
-    if !bounded_jobs() {
-        return;
-    }
-    // List rows resolve while encoding, after the page's own elements: the last of them must
-    // not be blamed for a handler that spins later.
-    let module = source(
-        "function render(){return h('view',{},h('button',{onClick:()=>{for(;;){}},style:{height:40}},'spin'),h(List,{style:{height:120},items:[1,2,3],getKey:i=>String(i),renderItem:i=>h('text',{__loc:'page.tsx:4:7',style:{height:40}},String(i))}))}",
-    );
-    let mut page = ViewSession::new(&module).unwrap();
-    let frame = page.layout(200, 200, 1.0).unwrap();
-    let spin = frame.nodes.iter().find_map(|n| n.on_click).unwrap();
-    let error = page.click(page.generation(), spin).unwrap_err();
-    assert!(error.starts_with("UI_TIMEOUT"), "{error}");
-    assert!(!error.contains("while rendering"), "{error}");
+    hard_deadline(|| {
+        short_limit();
+        if !bounded_jobs() {
+            return;
+        }
+        // List rows resolve while encoding, after the page's own elements: the last of them must
+        // not be blamed for a handler that spins later.
+        let module = source(
+            "function render(){return h('view',{},h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:40}},'spin'),h(List,{style:{height:120},items:[1,2,3],getKey:i=>String(i),renderItem:i=>h('text',{__loc:'page.tsx:4:7',style:{height:40}},String(i))}))}",
+        );
+        let mut page = ViewSession::new(&module).unwrap();
+        let frame = page.layout(200, 200, 1.0).unwrap();
+        let spin = frame.nodes.iter().find_map(|n| n.on_click).unwrap();
+        let error = page.click(page.generation(), spin).unwrap_err();
+        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
+        assert!(!error.contains("while rendering"), "{error}");
+    });
 }
 
 #[test]
@@ -2404,7 +2474,7 @@ fn composed_text_reaches_the_page_and_survives_blur_through_input_requests() {
     );
 }
 
-const BURNING: &str = "function render({data}){__burn(data.burn);if(data.hang)for(;;){}return h('text',{},String(data.label))}";
+const BURNING: &str = "function render({data}){__burn(data.burn);if(data.hang)for(;;){if(__lx_load(__lx_abort,0))throw __lx_abort;}return h('text',{},String(data.label))}";
 
 /// A page whose render burns `{data.burn}` ms of this thread's CPU time in a native call, so
 /// a target is exact whatever the engine's speed (the JIT tiering up mid-spec, a loaded host),
@@ -2445,6 +2515,11 @@ thread_local! {
 thread_local! {
     /// This thread's frame budget, so a spec can make every render overrun.
     pub(crate) static FRAME_BUDGET: std::cell::Cell<Option<std::time::Duration>> = const { std::cell::Cell::new(None) };
+}
+
+/// Interrupts this thread's runs at one budget, for specs that spin to the limit many times.
+pub(crate) fn one_budget_limit() {
+    LIMIT.set(Some(super::eval_budget()));
 }
 
 /// Interrupts this thread's runs at four budgets, the scale the interrupt specs spin to.
@@ -2502,28 +2577,30 @@ fn a_frame_past_its_budget_is_kept_and_warned_about_however_often() {
 
 #[test]
 fn a_run_past_the_limit_is_interrupted_at_once_and_a_first_render_gets_the_warm_up_budget() {
-    use crate::protocol::limits::{EVAL_LIMIT_MS, EVAL_WARMUP_MULTIPLIER};
-    assert_eq!((EVAL_WARMUP_MULTIPLIER, EVAL_LIMIT_MS), (2, 3000));
-    short_limit();
-    // First render of a fresh module: past one budget, within the warm-up budget.
-    let Some(mut fresh) = burning_page() else {
-        return;
-    };
-    let ms = super::eval_budget().as_secs_f64() * 1000.0 * 1.3;
-    fresh.write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"burn":ms,"label":"warm"}}))).unwrap();
-    assert_eq!(fresh.render(300, 500, 1.0).unwrap().nodes[0].text, "warm");
-    // Steady state, one run past four budgets: interrupted, no second chance.
-    fresh
-        .write_state(state_write(
-            &serde_json::json!({"v":2,"kind":"state.patch","baseRev":0,"rev":1,"ops":[
+    hard_deadline(|| {
+        use crate::protocol::limits::{EVAL_LIMIT_MS, EVAL_WARMUP_MULTIPLIER};
+        assert_eq!((EVAL_WARMUP_MULTIPLIER, EVAL_LIMIT_MS), (2, 3000));
+        short_limit();
+        // First render of a fresh module: past one budget, within the warm-up budget.
+        let Some(mut fresh) = burning_page() else {
+            return;
+        };
+        let ms = super::eval_budget().as_secs_f64() * 1000.0 * 1.3;
+        fresh.write_state(state_write(&serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{"burn":ms,"label":"warm"}}))).unwrap();
+        assert_eq!(fresh.render(300, 500, 1.0).unwrap().nodes[0].text, "warm");
+        // Steady state, one run past four budgets: interrupted, no second chance.
+        fresh
+            .write_state(state_write(
+                &serde_json::json!({"v":2,"kind":"state.patch","baseRev":0,"rev":1,"ops":[
             {"op":"replace","path":"/burn","value":0},{"op":"add","path":"/hang","value":true}]}),
-        ))
-        .unwrap();
-    let error = fresh.render(300, 500, 1.0).map(|_| ()).unwrap_err();
-    assert!(
-        error.starts_with("UI_TIMEOUT:") && error.contains("execution limit"),
-        "{error}"
-    );
+            ))
+            .unwrap();
+        let error = fresh.render(300, 500, 1.0).map(|_| ()).unwrap_err();
+        assert!(
+            error.starts_with("UI_TIMEOUT:") && error.contains("execution limit"),
+            "{error}"
+        );
+    });
 }
 
 #[test]
@@ -2572,12 +2649,12 @@ fn a_render_an_environment_change_caused_gets_the_warm_up_budget_once() {
 }
 
 #[test]
-fn a_render_that_throws_and_then_passes_the_limit_reports_its_own_error() {
+fn a_render_that_throws_and_then_passes_the_limit_fails_the_page() {
     short_limit();
     let Some(clock) = crate::engine::thread_clock::ThreadClock::current() else {
         return;
     };
-    if !bounded_jobs() || !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
+    if !bounded_jobs() {
         return;
     }
     let module = source(
@@ -2591,7 +2668,8 @@ fn a_render_that_throws_and_then_passes_the_limit_reports_its_own_error() {
         .unwrap();
     let ordinary = session.render(300, 500, 1.0).err().unwrap();
     assert!(ordinary.starts_with("UI_KEY"), "{ordinary}");
-    // The same throw, with the time limit passing while it unwinds outside the render.
+    // The same throw, with the time limit passing while it unwinds outside the render: the
+    // watchdog set the page's flag, which script may have swallowed, so the page is failed.
     let limit = super::eval_limit();
     let late = session
         .execute_frame(|| {
@@ -2608,8 +2686,8 @@ fn a_render_that_throws_and_then_passes_the_limit_reports_its_own_error() {
             thrown
         })
         .unwrap_err();
-    assert_eq!(late, ordinary);
-    assert!(!session.poisoned.get(), "a render error is not a hang");
+    assert!(late.starts_with("UI_TIMEOUT:"), "{late}");
+    assert!(session.poisoned.get());
 }
 
 #[test]

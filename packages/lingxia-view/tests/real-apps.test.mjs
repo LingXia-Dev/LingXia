@@ -69,7 +69,7 @@ for (const app of APPS) for (const chunks of [false, true]) {
       for (const page of pages) {
         const jsPath = join(outDir, page.replace(/\.tsx$/, '.js'));
         assert.ok(existsSync(jsPath), `${app.name} ${page} output exists`);
-        if (chunks) assert.match(readFileSync(jsPath, 'utf8'), /from\s*"lx:view\//, `${app.name} ${page} imports the shared chunk`);
+        if (chunks) assert.match(readFileSync(jsPath, 'utf8'), /require\("lx:view\//, `${app.name} ${page} requires the shared chunk`);
         const actual = extractPageTables(readFileSync(jsPath, 'utf8'));
         const expected = expectedApp.pages[page];
         assert.deepEqual(actual.fonts, expected.fonts, `${app.name} ${page} theme/fonts differ from base`);

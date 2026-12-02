@@ -53,7 +53,7 @@ fn a_trimmed_page_draws_again_at_the_size_it_returns_to() {
     // Metal has nothing to free; parked anyway, the same park and unpark run here.
     PARK_EVERY_BACKEND.store(true, std::sync::atomic::Ordering::Relaxed);
     let module = format!(
-        "{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}})}}\n__lingxiaPublish(render);",
+        "// LingXia UI module; {{\"uiAbi\":2,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}})}}\n__lingxiaPublish(render);\n}})",
         include_str!("../src/session/tests/runtime.js")
     );
     let mut page = ViewSession::new(&module).unwrap();

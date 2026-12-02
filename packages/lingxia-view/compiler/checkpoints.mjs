@@ -1,0 +1,166 @@
+// Abort checkpoints spliced into built View code, after esbuild so no minifier rewrites them.
+import ts from 'typescript';
+
+// `__lx_load` is the host's `Atomics.load`: a plain index read can be hoisted out of a loop by a JIT.
+export const CHECKPOINT = 'if(__lx_load(__lx_abort,0))throw __lx_abort;';
+
+function parse(code) {
+  const file = ts.createSourceFile('view.js', code, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const problem = file.parseDiagnostics?.[0];
+  if (problem) {
+    const { line, character } = file.getLineAndCharacterOfPosition(problem.start);
+    throw Error(`View compiler: built code does not parse at ${line + 1}:${character + 1}: ${ts.flattenDiagnosticMessageText(problem.messageText, '\n')}`);
+  }
+  return file;
+}
+
+const isFunction = node => ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node) || ts.isArrowFunction(node)
+  || ts.isMethodDeclaration(node) || ts.isConstructorDeclaration(node) || ts.isGetAccessorDeclaration(node) || ts.isSetAccessorDeclaration(node);
+const isLoop = node => ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)
+  || ts.isWhileStatement(node) || ts.isDoStatement(node);
+
+const propertyName = (node, parent) => (ts.isPropertyAccessExpression(parent) || ts.isPropertyAssignment(parent)
+  || ts.isMethodDeclaration(parent) || ts.isPropertyDeclaration(parent) || ts.isGetAccessorDeclaration(parent)
+  || ts.isSetAccessorDeclaration(parent)) && parent.name === node;
+
+/**
+ * Each place `file` names the abort flag, or reads `arguments` where no ordinary function binds it:
+ * there it is the wrapper's, and its fourth entry is the flag. Shared with the source audit.
+ */
+export function reservedNames(file) {
+  const found = [];
+  const visit = (node, inFunction, parent) => {
+    if (ts.isIdentifier(node) && !propertyName(node, parent)) {
+      if (node.text === '__lx_abort' || node.text === '__lx_load') found.push({ node, message: `UI_RESERVED: ${node.text} belongs to the page's abort check; rename this binding` });
+      else if (node.text === 'arguments' && !inFunction) found.push({ node, message: 'UI_RESERVED: arguments outside a function reaches the host; use rest parameters' });
+    }
+    const bindsArguments = isFunction(node) && !ts.isArrowFunction(node);
+    ts.forEachChild(node, child => visit(child, inFunction || bindsArguments, node));
+  };
+  visit(file, false, undefined);
+  return found;
+}
+
+/**
+ * Splices `CHECKPOINT` at the top of every loop body, the entry of every function body, the first
+ * line of every `catch` and `finally` block and every class static block. Every edit is an
+ * insertion, so `remap` keeps a source map by shifting generated columns only.
+ */
+export function insertCheckpoints(code) {
+  const file = parse(code);
+  // The source audit names the author's line; this catches what reached the bundle another way.
+  const [reserved] = reservedNames(file);
+  if (reserved) {
+    const { line, character } = file.getLineAndCharacterOfPosition(reserved.node.getStart(file));
+    throw Error(`${reserved.message} (built code ${line + 1}:${character + 1})`);
+  }
+  const inserts = [];
+  let count = 0;
+  const add = (at, text) => inserts.push({ at, text });
+  const intoBlock = block => { add(block.getStart(file) + 1, CHECKPOINT); count++; };
+  // A function body's directive prologue stays first.
+  const intoBody = body => {
+    let at = body.getStart(file) + 1, prefix = '';
+    for (const statement of body.statements) {
+      if (!ts.isExpressionStatement(statement) || !ts.isStringLiteral(statement.expression)) break;
+      at = statement.end;
+      prefix = code[at - 1] === ';' ? '' : ';';
+    }
+    add(at, prefix + CHECKPOINT); count++;
+  };
+  const visit = node => {
+    let closer = null;
+    if (isFunction(node) && node.body) {
+      if (ts.isBlock(node.body)) intoBody(node.body);
+      else {
+        // `x=>e` becomes `x=>{…return e}`; a parenthesized object literal keeps its parentheses.
+        add(node.body.getStart(file), `{${CHECKPOINT}return `); count++;
+        closer = node.body.end;
+      }
+    } else if (isLoop(node)) {
+      if (ts.isBlock(node.statement)) intoBlock(node.statement);
+      else {
+        add(node.statement.getStart(file), `{${CHECKPOINT}`); count++;
+        closer = node.statement.end;
+      }
+    } else if (ts.isCatchClause(node)) intoBlock(node.block);
+    else if (ts.isTryStatement(node) && node.finallyBlock) intoBlock(node.finallyBlock);
+    else if (ts.isClassStaticBlockDeclaration(node)) intoBlock(node.body);
+    ts.forEachChild(node, visit);
+    if (closer !== null) add(closer, '}');
+  };
+  visit(file);
+  // Stable by offset: same-offset inserts keep visit order, which nests them correctly.
+  const ordered = inserts.map((insert, index) => ({ ...insert, index })).sort((a, b) => a.at - b.at || a.index - b.index);
+  let out = '', last = 0;
+  for (const { at, text } of ordered) { out += code.slice(last, at) + text; last = at; }
+  out += code.slice(last);
+  return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, ordered, prefixLines) };
+}
+
+const isCheckpoint = node => ts.isIfStatement(node) && !node.elseStatement
+  && ts.isCallExpression(node.expression) && ts.isIdentifier(node.expression.expression) && node.expression.expression.text === '__lx_load'
+  && node.expression.arguments.length === 2 && ts.isIdentifier(node.expression.arguments[0]) && node.expression.arguments[0].text === '__lx_abort'
+  && ts.isNumericLiteral(node.expression.arguments[1]) && node.expression.arguments[1].text === '0'
+  && ts.isThrowStatement(node.thenStatement) && ts.isIdentifier(node.thenStatement.expression) && node.thenStatement.expression.text === '__lx_abort';
+
+/** The checkpoint statements in `code`, which must parse. */
+export function countCheckpoints(code) {
+  let count = 0;
+  const visit = node => { if (isCheckpoint(node)) count++; ts.forEachChild(node, visit); };
+  visit(parse(code));
+  return count;
+}
+
+const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+function decodeSegment(text) {
+  const values = [];
+  let value = 0, shift = 0;
+  for (const char of text) {
+    const digit = BASE64.indexOf(char);
+    value += (digit & 31) << shift;
+    if (digit & 32) shift += 5;
+    else { values.push(value & 1 ? -(value >>> 1) : value >>> 1); value = 0; shift = 0; }
+  }
+  return values;
+}
+
+function encodeValue(value) {
+  let vlq = value < 0 ? (-value << 1) | 1 : value << 1, out = '';
+  do {
+    let digit = vlq & 31;
+    vlq >>>= 5;
+    if (vlq) digit |= 32;
+    out += BASE64[digit];
+  } while (vlq);
+  return out;
+}
+
+// Inserted text holds no line breaks, so only generated columns on an insert's line move.
+function remap(mappings, code, ordered, prefixLines) {
+  const byLine = new Map();
+  let line = 0, lineStart = 0, cursor = 0;
+  for (const { at, text } of ordered) {
+    for (; cursor < at; cursor++) if (code.charCodeAt(cursor) === 10) { line++; lineStart = cursor + 1; }
+    if (!byLine.has(line)) byLine.set(line, []);
+    byLine.get(line).push({ column: at - lineStart, length: text.length });
+  }
+  const lines = mappings.split(';').map((text, index) => {
+    const shifts = byLine.get(index);
+    if (!shifts || !text) return text;
+    let previous = 0, previousOut = 0, column = 0;
+    return text.split(',').map(segment => {
+      if (!segment) return segment;
+      const values = decodeSegment(segment);
+      column = previous + values[0];
+      previous = column;
+      let moved = column;
+      for (const shift of shifts) if (shift.column <= column) moved += shift.length;
+      const out = encodeValue(moved - previousOut) + values.slice(1).map(encodeValue).join('');
+      previousOut = moved;
+      return out;
+    }).join(',');
+  });
+  return ';'.repeat(prefixLines) + lines.join(';');
+}

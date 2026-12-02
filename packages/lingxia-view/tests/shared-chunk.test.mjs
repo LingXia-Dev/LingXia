@@ -32,8 +32,8 @@ test('two pages share one View chunk and neither page bundles the runtime', asyn
     const a = await readFile(join(out, 'pages', 'a', 'index.js'), 'utf8');
     const b = await readFile(join(out, 'pages', 'b', 'index.js'), 'utf8');
 
-    const matchA = a.match(/from\s*["'](lx:view\/([0-9a-f]{12}))["']/);
-    const matchB = b.match(/from\s*["'](lx:view\/([0-9a-f]{12}))["']/);
+    const matchA = a.match(/require\(["'](lx:view\/([0-9a-f]{12}))["']\)/);
+    const matchB = b.match(/require\(["'](lx:view\/([0-9a-f]{12}))["']\)/);
     assert.ok(matchA, 'page A imports lx:view/<hash>');
     assert.ok(matchB, 'page B imports lx:view/<hash>');
     assert.equal(matchA[1], matchB[1], 'both pages import the exact same chunk');
@@ -44,7 +44,8 @@ test('two pages share one View chunk and neither page bundles the runtime', asyn
     assert.ok(chunk.includes('__lingxiaRender'), 'chunk holds the View runtime');
     assert.ok(!a.includes('__lingxiaPrepareWindows'), 'page A does not bundle runtime internals');
     // Minified, the entry's own imports of these are gone; the page reaches them through the chunk.
-    assert.match(a, new RegExp(`import \\* as __lxView from "lx:view/${matchA[2]}";\\n\\n__lxView\\.configureClasses\\(`));
+    assert.match(a, new RegExp(`\\nvar __lxView = require\\("lx:view/${matchA[2]}"\\);\\n__lxView\\.configureClasses\\(`));
+    assert.doesNotMatch(a, /^\s*(import|export)\b/m, 'a classic script, not a module');
     assert.ok(!b.includes('__lingxiaPrepareWindows'), 'page B does not bundle runtime internals');
 
     const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia UI module; ', ''));
@@ -76,7 +77,7 @@ test('a third page using a @liulidesign part adds it to the shared chunk', async
     await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx', 'pages/c/index.tsx'], out);
 
     const c = await readFile(join(out, 'pages', 'c', 'index.js'), 'utf8');
-    const match = c.match(/from\s*["'](lx:view\/([0-9a-f]{12}))["']/);
+    const match = c.match(/require\(["'](lx:view\/([0-9a-f]{12}))["']\)/);
     assert.ok(match, 'page C imports the shared chunk');
     const chunk = await readFile(join(out, '_view', `${match[2]}.js`), 'utf8');
     assert.ok(chunk.includes('__lxPkg_0'), 'chunk exports the Liuli module');
@@ -100,7 +101,7 @@ test('per-language catalogues are split out of the shared chunk into _view/<hash
     await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { messages: join(root, '.lingxia', 'i18n', 'index.js') });
 
     const a = await readFile(join(out, 'pages', 'a', 'index.js'), 'utf8');
-    const match = a.match(/from\s*["'](lx:view\/([0-9a-f]{12}))["']/);
+    const match = a.match(/require\(["'](lx:view\/([0-9a-f]{12}))["']\)/);
     assert.ok(match);
     const hash = match[2];
     const chunk = await readFile(join(out, '_view', `${hash}.js`), 'utf8');
@@ -261,34 +262,29 @@ import vm from 'node:vm';
 import { maxField } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
 const [dist, page, language] = process.argv.slice(1);
 const context = vm.createContext({
-  __lingxiaViewHost: { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'view-chunks'] },
+  __lingxiaViewHost: { uiAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] },
   console, setTimeout, clearTimeout, queueMicrotask,
 });
 const source = readFileSync(join(dist, page), 'utf8');
 const manifest = JSON.parse(source.split('\\n', 1)[0].replace('// LingXia UI module; ', ''));
-const modules = new Map();
-const load = async specifier => {
+const abort = new Uint32Array(1), load = Atomics.load, modules = new Map();
+const call = (text, module) => { vm.runInContext(text, context)(require, module, module.exports, abort, load); return module.exports; };
+function require(specifier) {
   if (!modules.has(specifier)) {
-    const path = join(dist, '_view', specifier.slice('lx:view/'.length) + '.js');
-    const module = new vm.SourceTextModule(readFileSync(path, 'utf8'), { context, identifier: specifier });
+    const module = { exports: {} };
     modules.set(specifier, module);
-    await module.link(load);
+    call(readFileSync(join(dist, '_view', specifier.slice('lx:view/'.length) + '.js'), 'utf8'), module);
   }
-  return modules.get(specifier);
-};
-const pageModule = new vm.SourceTextModule(source, { context, identifier: 'page.js' });
-await pageModule.link(load);
-await pageModule.evaluate();
-for (const tag of manifest.catalogueChunk ? [manifest.catalogueSource, language] : []) {
-  const module = await load(manifest.catalogueChunk + '/' + tag);
-  await module.evaluate();
+  return modules.get(specifier).exports;
 }
+call(source, { exports: {} });
+for (const tag of manifest.catalogueChunk ? [manifest.catalogueSource, language] : []) require(manifest.catalogueChunk + '/' + tag);
 const buffer = context.__lingxiaDescribe(context.__lingxiaRender, { data: {}, env: { language } });
 process.stdout.write(JSON.stringify(buffer.filter(item => typeof item === 'string')));
 `;
 
 function renderChunked(dist, page, language = 'en-US') {
-  const run = spawnSync(process.execPath, ['--experimental-vm-modules', '--no-warnings', '--input-type=module', '-e', RUN_CHUNKED, dist, page, language], { encoding: 'utf8' });
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', RUN_CHUNKED, dist, page, language], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   return JSON.parse(run.stdout);
 }
@@ -339,7 +335,7 @@ test('lxplugin.json emits shared View chunks even when minRuntime is omitted', a
     const out = join(root, 'dist');
     await build(root, ['pages/cashier/index.tsx', 'pages/result/index.tsx'], out);
     const cashier = await readFile(join(out, 'pages', 'cashier', 'index.js'), 'utf8');
-    const match = cashier.match(/from\s*["'](lx:view\/([0-9a-f]{12}))["']/);
+    const match = cashier.match(/require\(["'](lx:view\/([0-9a-f]{12}))["']\)/);
     assert.ok(match, 'lxplugin GPU page imports shared View chunk');
     assert.ok(existsSync(join(out, '_view', `${match[2]}.js`)), 'shared chunk file exists for lxplugin');
   } finally {

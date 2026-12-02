@@ -51,6 +51,9 @@ pub struct ViewSession {
     generation: lifecycle::CommitTicket,
     state: crate::session::state::StateReplica,
     budget: Arc<crate::engine::budget::Budget>,
+    /// This page's abort flag, which the budget sets when the page runs past its limit.
+    abort: crate::engine::budget::Abort,
+    modules: crate::engine::script::Modules,
     /// Kept so a hot-swapped module logs to the same place.
     #[cfg_attr(not(feature = "hot-swap"), allow(dead_code))]
     console: Option<crate::engine::console::ConsoleSink>,
@@ -73,8 +76,6 @@ pub struct ViewSession {
     chunks: Option<crate::engine::chunks::ChunkLoader>,
     /// The language and clock this page's `Intl` defaults follow.
     intl: crate::engine::intl::Settings,
-    /// Dev build id carried in the page's compatibility manifest, when present.
-    chunk_build_id: Option<String>,
     /// Per-language catalogue specifier prefix (e.g. `lx:view/<hash>`), when split out of the chunk.
     catalogue_chunk: Option<String>,
     /// Source fallback language tag (e.g. `en-US`), preloaded for missing-key fallback.
@@ -271,6 +272,10 @@ pub(crate) fn eval_limit() -> Duration {
 /// unoptimized build does not discard a large page on a slow machine.
 fn module_limit() -> Duration {
     use crate::protocol::limits::EVAL_BUDGET_DEBUG_MULTIPLIER;
+    #[cfg(test)]
+    if let Some(limit) = tests::LIMIT.get() {
+        return limit;
+    }
     let scale = if cfg!(debug_assertions) {
         EVAL_BUDGET_DEBUG_MULTIPLIER
     } else {
@@ -333,7 +338,7 @@ impl ViewSession {
             return;
         }
         let budget = eval_budget();
-        let (taken, _) = self.budget.run(budget, budget, || {
+        let (taken, _) = self.budget.run(&self.abort, budget, budget, || {
             self.context
                 .eval::<String>(Source::from_bytes(
                     "typeof __lingxiaTakeLowered === 'function' ? __lingxiaTakeLowered() : ''",
@@ -400,6 +405,7 @@ impl ViewSession {
     ) -> Result<Self, String> {
         crate::engine::compatibility::validate(source)?;
         let manifest = crate::engine::compatibility::parse_manifest(source)?;
+        crate::engine::compatibility::script_module(manifest.as_ref())?;
         let chunk_build_id = manifest.as_ref().and_then(|m| m.chunk_build_id.clone());
         let catalogue_chunk = manifest.as_ref().and_then(|m| m.catalogue_chunk.clone());
         let catalogue_source = manifest.as_ref().and_then(|m| m.catalogue_source.clone());
@@ -412,7 +418,8 @@ impl ViewSession {
         let renderer = Renderer::default();
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
-        let (initialized, _) = budget.run(module_limit(), module_limit(), || {
+        let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
+        let (initialized, _) = budget.run(&abort, module_limit(), module_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
             crate::engine::console::install(&context, console.clone())?;
@@ -421,11 +428,13 @@ impl ViewSession {
             video::install(&context, video_scope, video_orientation)?;
             crate::engine::init_context(&context);
             crate::engine::defer_collections(&context);
-            let module = <crate::engine::Active as crate::engine::Engine>::evaluate_module(
+            crate::engine::script::harden(&context)?;
+            let (modules, module) = crate::engine::script::Modules::load_page(
                 &context,
+                abort_view,
                 source,
                 chunks.clone(),
-                chunk_build_id.clone(),
+                chunk_build_id,
             )?;
             let valid: bool = context.eval(Source::from_bytes(
                 "['Render','Prepare','Commit','Discard','Reset','Dispatch','CreateView'].every(name=>typeof globalThis['__lingxia'+name]==='function')"
@@ -440,9 +449,9 @@ impl ViewSession {
                     "globalThis.__lingxiaClock?.phases === true",
                 ))
                 .map_err(|e| e.to_string())?;
-            Ok((module, phases))
+            Ok((modules, module, phases))
         });
-        let (module, eval_phases) = match initialized {
+        let (modules, module, eval_phases) = match initialized {
             Ok(initialized) => initialized,
             Err(error) => {
                 <crate::engine::Active as crate::engine::Engine>::discard_jobs(&context);
@@ -457,6 +466,8 @@ impl ViewSession {
             renderer,
             generation: lifecycle::CommitTicket::new(0),
             budget,
+            abort,
+            modules,
             console,
             poisoned: Cell::new(false),
             warm: Cell::new(true),
@@ -466,7 +477,6 @@ impl ViewSession {
             module,
             chunks,
             intl: Default::default(),
-            chunk_build_id,
             catalogue_chunk,
             catalogue_source,
             catalogue_languages,
@@ -674,7 +684,7 @@ impl ViewSession {
     /// isolate yields nothing.
     fn recorded_throw(&self) -> Option<String> {
         let budget = eval_budget();
-        let (thrown, _) = self.budget.run(budget, budget, || {
+        let (thrown, _) = self.budget.run(&self.abort, budget, budget, || {
             crate::engine::refresh_stack(&self.context);
             self.context
                 .eval::<String>(Source::from_bytes(
@@ -691,7 +701,7 @@ impl ViewSession {
         work: impl FnOnce() -> Result<T, String>,
     ) -> Result<T, String> {
         use crate::protocol::limits::EVAL_WARMUP_MULTIPLIER;
-        if self.poisoned.get() {
+        if self.poisoned.get() || self.abort.is_set() {
             return Err("UI_TIMEOUT: discard the interrupted page before reusing it".into());
         }
         let budget = match (frame, self.warm.get()) {
@@ -700,7 +710,7 @@ impl ViewSession {
             (false, _) => eval_budget(),
         };
         let limit = eval_limit();
-        let (result, overrun) = self.budget.run(budget, limit, || {
+        let (result, overrun) = self.budget.run(&self.abort, budget, limit, || {
             crate::engine::refresh_stack(&self.context);
             let value = work()?;
             <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
@@ -737,7 +747,7 @@ impl ViewSession {
             let site = self
                 .context
                 .eval::<String>(Source::from_bytes(
-                    "typeof __lingxiaSite === 'function' ? __lingxiaSite() : ''",
+                    "typeof __lingxiaRendering === 'object' && __lingxiaRendering.site || ''",
                 ))
                 .unwrap_or_default();
             if !site.is_empty() {

@@ -760,90 +760,92 @@ fn a_module_refused_at_load_asks_for_an_update_and_a_connection_keeps_it() {
 
 #[test]
 fn removed_images_cancel_their_transport_and_failures_stop_input() {
-    let worker = ViewWorker::spawn("test-view").unwrap();
-    // The limit is per thread and the spinning callback runs on the worker; at the real limit it
-    // would spin for 24 CPU seconds, past settle's wait on a loaded host.
-    worker.run(|_| super::short_limit());
-    let platform = Platform::new(&[&worker]);
-    let host = platform.host(
+    crate::session::tests::hard_deadline(|| {
+        let worker = ViewWorker::spawn("test-view").unwrap();
+        // The limit is per thread and the spinning callback runs on the worker; at the real limit it
+        // would spin for 24 CPU seconds, past settle's wait on a loaded host.
+        worker.run(|_| super::short_limit());
+        let platform = Platform::new(&[&worker]);
+        let host = platform.host(
         &worker,
         &source(
             "function render(){const show=useLocal('show',true);return h('view',{},h('button',{onClick:()=>show.set(false),style:{height:60}},'hide'),show.value?h('image',{src:'lx://a.png',style:{width:20,height:20}}):h('text',{},'gone'))}",
         ),
         false,
     );
-    host.set_visible(true);
-    platform.settle(&[&host]);
-    let (image, _) = host.adapter().log.lock().unwrap().fetched[0].clone();
-    tap(&host, 20.0, 20.0);
-    platform.settle(&[&host]);
-    assert_eq!(host.adapter().log.lock().unwrap().cancelled, [image]);
-    assert_eq!(last(&host), ["hide", "gone"]);
-    // A failed candidate keeps the presented frame and offers a redraw.
-    host.load(source(
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        let (image, _) = host.adapter().log.lock().unwrap().fetched[0].clone();
+        tap(&host, 20.0, 20.0);
+        platform.settle(&[&host]);
+        assert_eq!(host.adapter().log.lock().unwrap().cancelled, [image]);
+        assert_eq!(last(&host), ["hide", "gone"]);
+        // A failed candidate keeps the presented frame and offers a redraw.
+        host.load(source(
         "function render(){const n=useLocal('n',0);if(globalThis.boom===1){globalThis.boom=2;throw Error('boom')}return h('button',{onClick:()=>{globalThis.boom=1;n.set(n.value+1)},style:{height:60}},`n ${n.value}`)}",
     ));
-    platform.settle(&[&host]);
-    tap(&host, 20.0, 20.0);
-    platform.settle(&[&host]);
-    let failure = host.failure().unwrap();
-    assert_eq!(
-        (failure.recovery.kind, failure.recovery.retry),
-        (FailureKind::Candidate, Retry::Redraw)
-    );
-    assert_eq!(failure.message, RecoveryMessage::UpdateFailed);
-    assert_eq!(failure.action, Some(RecoveryAction::Retry));
-    // Only a loud build (dev, or under automation) shows the error itself on the panel.
-    assert_eq!(failure.detail.is_some(), cfg!(feature = "dev"));
-    assert!(
-        failure
-            .detail
-            .as_deref()
-            .is_none_or(|detail| detail.contains("boom"))
-    );
-    assert_eq!(last(&host), ["n 0"]);
-    let frames = host.adapter().log.lock().unwrap().presented.len();
-    host.retry();
-    platform.settle(&[&host]);
-    assert!(host.failure().is_none());
-    assert_eq!(
-        host.adapter().log.lock().unwrap().presented.len(),
-        frames + 1
-    );
-    assert_eq!(
-        host.adapter().log.lock().unwrap().recovery.last(),
-        Some(&None),
-        "a rebuilt frame clears recovery chrome"
-    );
-    if !bounded_jobs() {
-        return;
-    }
-    // A timed-out View job poisons the session; the host offers a reload.
-    host.load(source(
-        "function render(){return h('button',{onClick:()=>{while(true){}},style:{height:60}},'spin')}",
+        platform.settle(&[&host]);
+        tap(&host, 20.0, 20.0);
+        platform.settle(&[&host]);
+        let failure = host.failure().unwrap();
+        assert_eq!(
+            (failure.recovery.kind, failure.recovery.retry),
+            (FailureKind::Candidate, Retry::Redraw)
+        );
+        assert_eq!(failure.message, RecoveryMessage::UpdateFailed);
+        assert_eq!(failure.action, Some(RecoveryAction::Retry));
+        // Only a loud build (dev, or under automation) shows the error itself on the panel.
+        assert_eq!(failure.detail.is_some(), cfg!(feature = "dev"));
+        assert!(
+            failure
+                .detail
+                .as_deref()
+                .is_none_or(|detail| detail.contains("boom"))
+        );
+        assert_eq!(last(&host), ["n 0"]);
+        let frames = host.adapter().log.lock().unwrap().presented.len();
+        host.retry();
+        platform.settle(&[&host]);
+        assert!(host.failure().is_none());
+        assert_eq!(
+            host.adapter().log.lock().unwrap().presented.len(),
+            frames + 1
+        );
+        assert_eq!(
+            host.adapter().log.lock().unwrap().recovery.last(),
+            Some(&None),
+            "a rebuilt frame clears recovery chrome"
+        );
+        if !bounded_jobs() {
+            return;
+        }
+        // A timed-out View job poisons the session; the host offers a reload.
+        host.load(source(
+        "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
     ));
-    platform.settle(&[&host]);
-    tap(&host, 20.0, 20.0);
-    platform.settle(&[&host]);
-    let failure = host.failure().unwrap();
-    assert_eq!(
-        (failure.recovery.kind, failure.recovery.retry),
-        (FailureKind::Session, Retry::Reload)
-    );
-    assert_eq!(failure.message, RecoveryMessage::SessionFailed);
-    assert_eq!(failure.action, Some(RecoveryAction::Reload));
-    assert!(!host.pointer(Pointer {
-        phase: PointerPhase::Down,
-        x: 20.0,
-        y: 20.0,
-        slop: 8.0,
-        velocity: [0.0; 2],
-        min_fling: 0.0
-    }));
-    host.retry();
-    platform.settle(&[&host]);
-    assert!(host.failure().is_none());
-    assert_eq!(last(&host), ["spin"]);
+        platform.settle(&[&host]);
+        tap(&host, 20.0, 20.0);
+        platform.settle(&[&host]);
+        let failure = host.failure().unwrap();
+        assert_eq!(
+            (failure.recovery.kind, failure.recovery.retry),
+            (FailureKind::Session, Retry::Reload)
+        );
+        assert_eq!(failure.message, RecoveryMessage::SessionFailed);
+        assert_eq!(failure.action, Some(RecoveryAction::Reload));
+        assert!(!host.pointer(Pointer {
+            phase: PointerPhase::Down,
+            x: 20.0,
+            y: 20.0,
+            slop: 8.0,
+            velocity: [0.0; 2],
+            min_fling: 0.0
+        }));
+        host.retry();
+        platform.settle(&[&host]);
+        assert!(host.failure().is_none());
+        assert_eq!(last(&host), ["spin"]);
+    });
 }
 
 /// A live resize renders each step anew: a page whose renders all run past their budget, as a
@@ -929,33 +931,35 @@ fn a_resize_storm_keeps_a_slow_page_and_lands_on_the_final_size() {
 /// A page discarded for a runaway script reloads when it is shown again.
 #[test]
 fn a_page_discarded_at_the_limit_reloads_when_shown_again() {
-    if !bounded_jobs() {
-        return;
-    }
-    let worker = ViewWorker::spawn("test-reload-on-show").unwrap();
-    worker.run(|_| super::short_limit());
-    let platform = Platform::new(&[&worker]);
-    let host = platform.host(
+    crate::session::tests::hard_deadline(|| {
+        if !bounded_jobs() {
+            return;
+        }
+        let worker = ViewWorker::spawn("test-reload-on-show").unwrap();
+        worker.run(|_| super::short_limit());
+        let platform = Platform::new(&[&worker]);
+        let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('button',{onClick:()=>{while(true){}},style:{height:60}},'spin')}",
+            "function render(){return h('button',{onClick:()=>{if(__lx_load(__lx_abort,0))throw __lx_abort;while(true){if(__lx_load(__lx_abort,0))throw __lx_abort;}},style:{height:60}},'spin')}",
         ),
         false,
     );
-    host.set_visible(true);
-    platform.settle(&[&host]);
-    tap(&host, 20.0, 20.0);
-    platform.settle(&[&host]);
-    assert_eq!(
-        host.failure().map(|failure| failure.recovery.retry),
-        Some(Retry::Reload)
-    );
-    host.set_visible(false);
-    platform.settle(&[&host]);
-    host.set_visible(true);
-    platform.settle(&[&host]);
-    assert!(host.failure().is_none(), "{:?}", host.failure());
-    assert_eq!(last(&host), ["spin"]);
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        tap(&host, 20.0, 20.0);
+        platform.settle(&[&host]);
+        assert_eq!(
+            host.failure().map(|failure| failure.recovery.retry),
+            Some(Retry::Reload)
+        );
+        host.set_visible(false);
+        platform.settle(&[&host]);
+        host.set_visible(true);
+        platform.settle(&[&host]);
+        assert!(host.failure().is_none(), "{:?}", host.failure());
+        assert_eq!(last(&host), ["spin"]);
+    });
 }
 
 /// A retry whose attempt fails the same way shows the panel again, its action live, never a
@@ -2111,8 +2115,10 @@ fn connections_report_connected_and_an_overdue_bootstrap() {
     let host = platform.host(
         &worker,
         // Compiled Logic pages always publish their action catalog, even an empty one.
-        &(source("function render({data}){return h('text',{},`count ${data.count}`)}")
-            + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        &(source(
+            &(String::from("function render({data}){return h('text',{},`count ${data.count}`)}")
+                + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        )),
         true,
     );
     host.set_visible(true);
@@ -2199,8 +2205,10 @@ fn the_bootstrap_clock_times_logic_not_the_views_own_startup() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source("function render({data}){return h('text',{},`count ${data.count}`)}")
-            + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        &(source(
+            &(String::from("function render({data}){return h('text',{},`count ${data.count}`)}")
+                + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        )),
         true,
     );
     host.set_visible(true);
@@ -2247,8 +2255,10 @@ fn a_state_write_is_acknowledged_once_a_frame_showing_it_is_built() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source("function render({data}){return h('text',{},`count ${data.count}`)}")
-            + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        &(source(
+            &(String::from("function render({data}){return h('text',{},`count ${data.count}`)}")
+                + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        )),
         true,
     );
     host.set_visible(true);
@@ -2630,9 +2640,7 @@ fn skeleton_page(
 ) -> (ViewHost<Fake>, ConnectionTicket) {
     let host = platform.host(
         worker,
-        &(source(
-            "function render({data}){return data.ready ? h('page',{},h('text',{},'content')) : h('page',{'aria-busy':true},h('text',{},'skeleton'))}",
-        ) + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        &(source(&(String::from("function render({data}){return data.ready ? h('page',{},h('text',{},'content')) : h('page',{'aria-busy':true},h('text',{},'skeleton'))}",) + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"))),
         true,
     );
     host.set_visible(true);
@@ -2917,34 +2925,41 @@ fn the_same_render_failure_three_times_stops_rendering_until_a_retry_or_a_new_si
 fn a_frame_past_its_budget_is_kept_without_recovery_and_counted() {
     let worker = ViewWorker::spawn("test-budget-overrun").unwrap();
     let platform = Platform::new(&[&worker]);
-    // The budget charges CPU time, so the page spins two budgets of CPU work, calibrated on this
+    // The budget charges CPU time, so the page spins four budgets of CPU work, calibrated on this
     // thread's clock: a wall-clock spin falls short of the budget under host load.
     let Some(clock) = crate::engine::thread_clock::ThreadClock::current() else {
         return;
     };
-    let probe = 200_000u64;
+    let probe = 2_000_000u64;
     let mut calibration = crate::session::ViewSession::new(&source(&format!(
-        "function render(){{let s=0;for(let i=0;i<{probe};i++)s+=i;return h('text',{{}},'probe')}}"
+        "function render(){{let s=0;for(let i=0;i<{probe};i++)s+=i;globalThis.sink=s;return h('text',{{}},'probe')}}"
     )))
     .unwrap();
-    let before = clock.elapsed().unwrap();
-    calibration.layout(300, 500, 1.0).unwrap();
-    let per_ms = probe as f64
-        / (clock
-            .elapsed()
-            .unwrap()
-            .saturating_sub(before)
-            .as_secs_f64()
-            * 1000.0)
-            .max(0.001);
+    // The fastest of several runs: a JIT that tiers up mid-render runs the page's loop faster
+    // than a cold probe, which would leave it short of the budget.
+    let per_ms = (0..8)
+        .map(|_| {
+            let before = clock.elapsed().unwrap();
+            calibration.reset().unwrap();
+            calibration.layout(300, 500, 1.0).unwrap();
+            probe as f64
+                / (clock
+                    .elapsed()
+                    .unwrap()
+                    .saturating_sub(before)
+                    .as_secs_f64()
+                    * 1000.0)
+                    .max(0.001)
+        })
+        .fold(0.0, f64::max);
     let budget_ms = crate::session::eval_budget().as_secs_f64() * 1000.0;
-    // The page's second render runs two budgets once; every other render is quick. It reads the
+    // The page's second render runs four budgets once; every other render is quick. It reads the
     // viewport, so the resize below runs it again.
     let host = platform.host(
         &worker,
         &source(&format!(
-            "let n=0;function render({{env}}){{n++;void env.viewport;if(n===2){{let s=0;for(let i=0;i<{};i++)s+=i;}}return h('text',{{}},'frame '+n)}}",
-            (per_ms * budget_ms * 2.0) as u64
+            "let n=0;function render({{env}}){{n++;void env.viewport;if(n===2){{let s=0;for(let i=0;i<{};i++)s+=i;globalThis.sink=s;}}return h('text',{{}},'frame '+n)}}",
+            (per_ms * budget_ms * 4.0) as u64
         )),
         false,
     );
@@ -3415,9 +3430,7 @@ fn automation_calls_page_actions_and_reads_data_once_the_frame_commits() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source(
-            "function render({data}){return h('text',{'data-testid':'count'},`count ${data.count}`)}",
-        ) + "\nglobalThis.__lingxiaActionCatalog={__names:['bump'],__modes:{bump:'call'}};"),
+        &(source(&(String::from("function render({data}){return h('text',{'data-testid':'count'},`count ${data.count}`)}",) + "\nglobalThis.__lingxiaActionCatalog={__names:['bump'],__modes:{bump:'call'}};"))),
         true,
     );
     host.set_visible(true);
@@ -3520,7 +3533,7 @@ fn platform_edits_and_picks_reach_the_bound_locals_after_a_hot_swap() {
 fn fill_and_pick(dev: bool, swap: bool, logic: bool) {
     let worker = ViewWorker::spawn("test-fill-select").unwrap();
     let platform = Platform::new(&[&worker]);
-    let mut page = source(
+    let mut page = String::from(
         "function render(){const name=useLocal('name',''),plan=useLocal('plan','');return h('view',{},h('input',{'data-testid':'name',bind:name,'aria-label':'Name'}),h('select',{'data-testid':'plan',bind:plan,'aria-label':'Plan',options:[{value:'a',label:'A'},{value:'b',label:'B'}]}),h('text',{'data-testid':'out'},`name=${name.value} plan=${plan.value}`))}",
     );
     if dev {
@@ -3529,6 +3542,7 @@ fn fill_and_pick(dev: bool, swap: bool, logic: bool) {
     if logic {
         page.push_str("\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};");
     }
+    let page = source(&page);
     let host = platform.host(&worker, &page, logic);
     host.adapter()
         .environment
@@ -3614,8 +3628,10 @@ fn abandoned_automation_calls_expire_instead_of_exhausting_the_slots() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source("function render({data}){return h('text',{},`n ${data.n}`)}")
-            + "\nglobalThis.__lingxiaActionCatalog={__names:['slow'],__modes:{slow:'call'}};"),
+        &(source(
+            &(String::from("function render({data}){return h('text',{},`n ${data.n}`)}")
+                + "\nglobalThis.__lingxiaActionCatalog={__names:['slow'],__modes:{slow:'call'}};"),
+        )),
         true,
     );
     host.set_visible(true);
@@ -8490,11 +8506,9 @@ fn a_burst_of_channel_messages_costs_at_most_two_renders() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source(
-            "function render(view){console.log('render');const last=useLocal('last',0);const ticks=useLocal('ticks',[]);\
+        &(source(&(String::from("function render(view){console.log('render');const last=useLocal('last',0);const ticks=useLocal('ticks',[]);\
              useChannel('feed',view.actions.ticker,{params:{},onData:v=>{last.set(v);ticks.set([...ticks.value.slice(-29),v]);}});\
-             return h('text',{},`tick ${last.value} of ${ticks.value.length}`)}",
-        ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
+             return h('text',{},`tick ${last.value} of ${ticks.value.length}`)}",) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"))),
         true,
     );
     let renders = || host.adapter().log.lock().unwrap().console.len();
@@ -8604,9 +8618,7 @@ fn a_page_title_reaches_the_host_while_its_target_declines_every_frame() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source(
-            "function render({data}){return h('page',{title:data.title},h('text',{},data.title))}",
-        ) + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"),
+        &(source(&(String::from("function render({data}){return h('page',{title:data.title},h('text',{},data.title))}",) + "\nglobalThis.__lingxiaActionCatalog={__names:[],__modes:{}};"))),
         true,
     );
     // No drawable: a locked screen or an attaching target declines every frame.

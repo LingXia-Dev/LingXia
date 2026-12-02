@@ -1,4 +1,4 @@
-//! Compiled View modules keyed by source hash, so opening a page skips the QuickJS compile.
+//! Compiled View scripts keyed by source hash, so opening a page skips the compile.
 //! Kept in memory for the process and, once a host names a directory, on disk.
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
-const MAGIC: &[u8; 8] = b"LXVBC\0\0\x01";
+const MAGIC: &[u8; 8] = b"LXVBC\0\0\x02";
 const LOWERED_MAGIC: &[u8; 8] = b"LXVLS\0\0\x01";
 /// Larger lowered-style sets are not persisted: reading them back would cost what they save.
 pub(crate) const LOWERED_BYTES: usize = 256 << 10;
@@ -37,7 +37,7 @@ pub(crate) fn key(source: &str) -> Key {
     key_for("page.js", source)
 }
 
-/// Key including the module's specifier/filename, which QuickJS serializes inside bytecode.
+/// Key including the script's specifier/filename, which QuickJS serializes inside bytecode.
 pub(crate) fn key_for(specifier: &str, source: &str) -> Key {
     use rong::JSEngine;
     static ENGINE: LazyLock<String> = LazyLock::new(|| {

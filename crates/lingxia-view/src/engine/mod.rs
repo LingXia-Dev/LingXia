@@ -1,21 +1,66 @@
 //! JavaScript engine adapters for View isolates.
 pub(crate) mod budget;
+// Only QuickJS keeps compiled scripts yet; the lowered-style cache is every engine's.
+#[cfg_attr(
+    any(
+        target_os = "ios",
+        target_os = "macos",
+        all(target_os = "linux", target_env = "ohos")
+    ),
+    allow(dead_code)
+)]
 pub(crate) mod bytecode;
 pub mod chunks;
 pub(crate) mod compatibility;
 pub(crate) mod console;
 pub mod intl;
-mod quickjs;
+pub(crate) mod script;
 pub(crate) mod thread_clock;
 
 pub use bytecode::set_bytecode_dir;
-pub(crate) use quickjs::refresh_stack;
-// The View engine, beside whatever engine Logic uses. It must be preemptible: the budget
-// watchdog stops a runaway page. The rest of the crate names engine types only through here.
-pub(crate) use rong::quickjs::{
-    JSArray, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSValue, PropertyDescriptor,
-    RongJS,
+
+// The View engine follows the system, as Logic's does; the rest of the crate names engine types
+// only through here.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+mod jscore;
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) use rong::jscore::{
+    JSArray, JSArrayBuffer, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSTypedArray,
+    JSValue, PropertyDescriptor, RongJS,
 };
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) type Active = jscore::JavaScriptCore;
+
+#[cfg(all(target_os = "linux", target_env = "ohos"))]
+mod jsvm;
+#[cfg(all(target_os = "linux", target_env = "ohos"))]
+pub(crate) use rong::jsvm::{
+    JSArray, JSArrayBuffer, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSTypedArray,
+    JSValue, PropertyDescriptor, RongJS,
+};
+#[cfg(all(target_os = "linux", target_env = "ohos"))]
+pub(crate) type Active = jsvm::Jsvm;
+
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
+mod quickjs;
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
+pub(crate) use rong::quickjs::{
+    JSArray, JSArrayBuffer, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSTypedArray,
+    JSValue, PropertyDescriptor, RongJS,
+};
+#[cfg(not(any(
+    target_os = "ios",
+    target_os = "macos",
+    all(target_os = "linux", target_env = "ohos")
+)))]
 pub(crate) type Active = quickjs::QuickJs;
 
 /// A module feature an engine adapter implements for compiled UI bundles.
@@ -27,6 +72,8 @@ pub enum Feature {
     BoundedJobs,
     /// Shared per-lxapp View chunks and per-language catalogues via `lx:view/*`.
     ViewChunks,
+    /// Files are classic scripts completing to `function (require, module, exports, __lx_abort, __lx_load)`.
+    ScriptModules,
 }
 
 impl Feature {
@@ -35,6 +82,7 @@ impl Feature {
             Self::CandidateTransactions => "candidate-transactions",
             Self::BoundedJobs => "bounded-jobs",
             Self::ViewChunks => "view-chunks",
+            Self::ScriptModules => "script-modules",
         }
     }
 }
@@ -42,8 +90,22 @@ impl Feature {
 /// The per-engine half of a View isolate. Capabilities come from the impl, never from target lists.
 pub(crate) trait Engine {
     const FEATURES: &'static [Feature];
-    /// Whether the budget watchdog can interrupt running script.
+    /// Whether the budget watchdog can interrupt running script natively; without it, only the
+    /// page's checkpoints stop it.
     const PREEMPTIBLE: bool;
+    /// Whether compiled scripts are kept by source hash (`bytecode`).
+    #[cfg(test)]
+    const CODE_CACHE: bool = false;
+    /// Whether `Intl` is rong's, whose defaults follow the page's language, zone and clock; a
+    /// native `Intl` follows the system's.
+    #[cfg(test)]
+    const PAGE_INTL: bool = false;
+    /// Whether pending jobs wait for `drain_jobs`; JavaScriptCore runs them as the outermost
+    /// call returns.
+    #[cfg(test)]
+    const HOST_DRAINS_JOBS: bool = true;
+    /// Re-reads the stack this thread has left, before a guest call.
+    fn refresh_stack(_context: &JSContext) {}
     /// Per-context / per-runtime engine initialization (e.g. enabling the QuickJS JIT).
     fn init_context(_context: &JSContext) {}
     /// Hands this isolate's collections to the host where supported.
@@ -54,20 +116,13 @@ pub(crate) trait Engine {
     fn compile_between_frames(_context: &JSContext, _budget: std::time::Duration) -> bool {
         false
     }
-    /// Returns the module's cache key, which also names what the module persists beside its bytecode.
-    fn evaluate_module(
+    /// Evaluates a classic script through the code cache: its completion value, and the cache
+    /// key, which also names what the script persists beside its code.
+    fn evaluate_script(
         context: &JSContext,
+        name: &str,
         source: &str,
-        chunks: Option<chunks::ChunkLoader>,
-        expected_dev_build_id: Option<String>,
-    ) -> Result<bytecode::Key, String>;
-    /// Evaluates an auxiliary ES module (e.g. a per-language catalogue) into an existing isolate,
-    /// using the same per-module bytecode cache.
-    fn evaluate_auxiliary_module(
-        context: &JSContext,
-        specifier: &str,
-        source: &str,
-    ) -> Result<bytecode::Key, String>;
+    ) -> Result<(JSValue, bytecode::Key), String>;
     fn drain_jobs(context: &JSContext) -> Result<(), String>;
     /// Drain under interruption before dropping a failed context or running a sibling page.
     fn discard_jobs(context: &JSContext);
@@ -144,6 +199,11 @@ fn decode_context_timed(
     String,
 > {
     decode_buffer(context, invoke, false, None)
+}
+
+/// Re-reads the stack this thread has left, before a guest call.
+pub(crate) fn refresh_stack(context: &JSContext) {
+    <Active as Engine>::refresh_stack(context);
 }
 
 /// Per-context / per-runtime engine initialization (e.g. enabling the QuickJS JIT).

@@ -60,8 +60,9 @@ export function publishHost(render, catalog, page) {
     __lingxiaCloseOrphans: (picker, ids) => { if (picker) closePicker(); closeOrphans(ids); },
     __lingxiaTakeFrameMeasures: takeFrameMeasures, __lingxiaFrameMeasured: frameMeasured, __lingxiaWireAck: wireAck, __lingxiaTakeReveals: takeReveals, __lingxiaEvalSpans: takeSpans,
     __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
-    // Cleared when a render completes, so it names only a render that never returned.
-    __lingxiaSite: () => rendering.site || '',
+    // Read as `__lingxiaRendering.site`, a property: after an abort every guest function throws at
+    // its checkpoint. Cleared when a render completes, so it names only a render that never returned.
+    __lingxiaRendering: rendering,
     __lingxiaThrown: takeThrown,
   });
   if (catalog !== undefined) globalThis.__lingxiaActionCatalog = catalog;
