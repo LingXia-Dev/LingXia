@@ -1701,6 +1701,11 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
                     appId,
                     createError
                 )
+                // Unpin the VC made for this open: left in place, the next open of this app
+                // finds it, skips creating a page and keeps a view with nothing to present.
+                if viewControllers[appId] === viewController {
+                    viewControllers.removeValue(forKey: appId)
+                }
                 return
             }
             if viewController.currentPath.isEmpty || viewController.currentPath != resolvedPath {
@@ -1727,7 +1732,12 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
             // calls back into this attach primitive; re-entering the runtime
             // here would recurse.
             LxAppLayoutReconciler.requestLxappMainActivation(appId: appId, raiseHost: false)
-            _ = setActiveMain(appId)
+            // An unchanged plan is not presented again: an app reopened while it is still the
+            // active main (a restart, a data profile switch) gets no reconcile, and its rebuilt
+            // controller would stay off screen with its page never presenting.
+            if setActiveMain(appId), attachedMainAppId != appId {
+                mountLxAppMainProvider(appId: appId)
+            }
         }
         // The sidebar highlight stays imperative: it is not part of the surface
         // graph, and the selection that originated this switch is the source of
