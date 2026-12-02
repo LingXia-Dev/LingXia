@@ -324,8 +324,8 @@ impl ProvisioningContext {
         }
     }
 
-    /// Fallback when the provisioning API is blocked (e.g. Apple has not accepted
-    /// the updated Program License Agreement, so device/profile calls 403). If a
+    /// Fallback when Apple refuses the provisioning API (an unaccepted Program
+    /// License Agreement, or a 401/403 on one endpoint). If a
     /// still-valid provisioning profile for this device already exists on disk and
     /// a signing identity is cached, reuse them to sign without touching the API.
     /// Returns `None` when no reusable profile or cached identity is available.
@@ -1730,6 +1730,12 @@ fn is_pla_blocked(err: &anyhow::Error) -> bool {
     msg.contains("PLA_NOT_ACCEPTED") || msg.contains("PLA Update")
 }
 
+/// Apple rejected the request itself (401/403), which retrying will not fix.
+fn is_api_refused(err: &anyhow::Error) -> bool {
+    let msg = format!("{err:#}");
+    msg.contains("(HTTP 401)") || msg.contains("(HTTP 403)")
+}
+
 /// Wrap a PLA-blocked error with actionable resolution steps.
 fn pla_actionable_error(err: anyhow::Error) -> anyhow::Error {
     anyhow!(
@@ -1852,28 +1858,25 @@ pub fn sign_app(
     // Create provisioning context
     let ctx = ProvisioningContext::new(&device)?;
 
-    // Run provisioning. If the API is blocked by an unaccepted Apple PLA, fall
-    // back to a still-valid profile already on disk so the build still installs.
+    // Run provisioning. If Apple refuses the API, fall back to a still-valid
+    // profile already on disk so the build still installs.
     let result = match ctx.provision(&bundle_id) {
         Ok(result) => {
             cache_profile_for_reuse(&result.profile_data);
             result
         }
-        Err(err) if is_pla_blocked(&err) => {
+        Err(err) if is_pla_blocked(&err) || is_api_refused(&err) => {
             match ctx.reuse_existing_profile(app_path, &bundle_id)? {
                 Some(reused) => {
                     println!(
-                        "  {} Apple PLA not accepted — reusing an existing valid provisioning profile to sign.",
+                        "  {} Apple refused provisioning — signing with a still-valid profile already on disk.",
                         "⚠".yellow()
                     );
-                    println!(
-                        "    {}",
-                        "Provisioning won't refresh until the Account Holder accepts the agreement at https://developer.apple.com/account."
-                            .dimmed()
-                    );
+                    println!("    {}", format!("{err:#}").dimmed());
                     reused
                 }
-                None => return Err(pla_actionable_error(err)),
+                None if is_pla_blocked(&err) => return Err(pla_actionable_error(err)),
+                None => return Err(err),
             }
         }
         Err(err) => return Err(err),
@@ -2355,6 +2358,23 @@ fn update_permission_cache(platform: PermissionPlatform, app_id: &str, permissio
 mod tests {
     use super::super::keychain::SigningIdentity;
     use super::*;
+
+    #[test]
+    fn an_apple_refusal_falls_back_to_a_cached_profile_but_a_network_failure_does_not() {
+        let refused = anyhow!(
+            "API request failed: GET /profiles (HTTP 401) [status=401, code=NOT_AUTHORIZED]"
+        );
+        assert!(is_api_refused(&refused));
+        assert!(is_api_refused(&anyhow!(
+            "API request failed: POST /devices (HTTP 403)"
+        )));
+        assert!(!is_api_refused(&anyhow!(
+            "API request failed: GET /profiles (HTTP 500)"
+        )));
+        assert!(!is_api_refused(&anyhow!(
+            "error sending request: connection reset"
+        )));
+    }
 
     fn portal_cert(id: &str, content: Option<&str>) -> developer_services::DeveloperCertificate {
         developer_services::DeveloperCertificate {
