@@ -192,16 +192,13 @@ impl InterruptionPhase {
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[serde(rename_all = "camelCase")]
 pub enum InterruptionReason {
     #[default]
     System,
     Call,
-    #[serde(alias = "otherApp")]
     OtherApp,
-    #[serde(alias = "focusTaken")]
     FocusTaken,
-    #[serde(alias = "appHidden")]
     AppHidden,
 }
 
@@ -210,9 +207,9 @@ impl InterruptionReason {
         match self {
             InterruptionReason::System => "system",
             InterruptionReason::Call => "call",
-            InterruptionReason::OtherApp => "other_app",
-            InterruptionReason::FocusTaken => "focus_taken",
-            InterruptionReason::AppHidden => "app_hidden",
+            InterruptionReason::OtherApp => "otherApp",
+            InterruptionReason::FocusTaken => "focusTaken",
+            InterruptionReason::AppHidden => "appHidden",
         }
     }
 }

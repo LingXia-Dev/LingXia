@@ -733,7 +733,7 @@ export class LxAppAudio {
         || info.hintType === audio.InterruptHint.INTERRUPT_HINT_STOP) {
         if (!LxAppAudio.interrupted) {
           LxAppAudio.interrupted = true;
-          LxAppAudio.emit({ event: 'interruption', phase: 'began', reason: 'other_app', shouldResume: false });
+          LxAppAudio.emit({ event: 'interruption', phase: 'began', reason: 'otherApp', shouldResume: false });
         }
       }
     } else if (info.eventType === audio.InterruptType.INTERRUPT_TYPE_END && LxAppAudio.interrupted) {
@@ -741,7 +741,7 @@ export class LxAppAudio {
       LxAppAudio.emit({
         event: 'interruption',
         phase: 'ended',
-        reason: 'other_app',
+        reason: 'otherApp',
         shouldResume: info.hintType === audio.InterruptHint.INTERRUPT_HINT_RESUME,
       });
     }

@@ -320,7 +320,7 @@ test('exclusive focus, mix participants, and polyphonic sounds', {
   if (!result.supported) t.skip("lx.supports('audio') is false on this host");
   const r = result as Record<string, unknown>;
   expect(r.focus).toEqual(['paused', 'playing', 'playing']);
-  expect(r.interruptions).toEqual(['began:focus_taken:false']);
+  expect(r.interruptions).toEqual(['began:focusTaken:false']);
   expect(r.soundDuration as number).toBeGreaterThan(900);
   expect(r.voiceMs as number).toBeGreaterThan(500);
   expect(r.stolen).toBe(true);

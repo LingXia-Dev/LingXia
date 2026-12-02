@@ -136,7 +136,7 @@ tap.play({ volume: 0.6 })
   playing. Events: `onItemChange`, `onError`, `onInterruption`.
 - Pass `signal: page.signal` to end a player with its page; without one it
   lives until the lxapp is destroyed. Either way it is foreground only: it
-  pauses when the lxapp hides (`onInterruption`, `reason: 'app_hidden'`),
+  pauses when the lxapp hides (`onInterruption`, `reason: 'appHidden'`),
   `play()` while hidden rejects `E_INVALID_STATE` (`'audioInterrupted'`), and
   nothing resumes on its own.
 - A command replaced by a later one (tap next twice, pause during load)

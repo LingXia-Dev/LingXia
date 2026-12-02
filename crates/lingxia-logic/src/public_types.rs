@@ -3037,7 +3037,7 @@ true
 }"###;
 
         /// Cause of an audio interruption.
-        type AudioInterruptionReason = r###"'system' | 'call' | 'other_app' | 'focus_taken' | 'app_hidden'"###;
+        type AudioInterruptionReason = r###"'system' | 'call' | 'otherApp' | 'focusTaken' | 'appHidden'"###;
 
         /// Audio interruption lifecycle event (`began` when paused, `ended` when the interruption clears).
         type AudioInterruption = r###"{

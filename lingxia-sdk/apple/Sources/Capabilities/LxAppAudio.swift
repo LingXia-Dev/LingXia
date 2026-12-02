@@ -882,9 +882,9 @@ private final class Session {
             // A suspension notice arrives late, after the app is back; the
             // hide already paused everything.
             if appWasSuspended { return }
-            emit(["event": "interruption", "phase": "began", "reason": "other_app", "shouldResume": false])
+            emit(["event": "interruption", "phase": "began", "reason": "otherApp", "shouldResume": false])
         case .ended:
-            emit(["event": "interruption", "phase": "ended", "reason": "other_app", "shouldResume": shouldResume])
+            emit(["event": "interruption", "phase": "ended", "reason": "otherApp", "shouldResume": shouldResume])
         default:
             break
         }

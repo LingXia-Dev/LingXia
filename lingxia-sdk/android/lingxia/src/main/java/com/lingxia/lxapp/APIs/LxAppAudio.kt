@@ -572,7 +572,7 @@ internal object LxAppAudio {
 
         private fun lossReason(audio: AudioManager): String = when (audio.mode) {
             AudioManager.MODE_IN_CALL, AudioManager.MODE_RINGTONE -> "call"
-            else -> "other_app"
+            else -> "otherApp"
         }
 
         override fun onAudioFocusChange(change: Int) {
@@ -589,7 +589,7 @@ internal object LxAppAudio {
                 }
                 AudioManager.AUDIOFOCUS_GAIN -> if (transientLoss) {
                     transientLoss = false
-                    emitInterruption("ended", "other_app", shouldResume = true)
+                    emitInterruption("ended", "otherApp", shouldResume = true)
                     // The resume's session command arrives later; give it time before letting go.
                     if (wantsFocus == null) {
                         main.removeCallbacks(releaseAfterRegain)

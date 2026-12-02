@@ -1136,7 +1136,7 @@ export type AudioInterruption = {
 };
 
 /** Cause of an audio interruption. */
-export type AudioInterruptionReason = 'system' | 'call' | 'other_app' | 'focus_taken' | 'app_hidden';
+export type AudioInterruptionReason = 'system' | 'call' | 'otherApp' | 'focusTaken' | 'appHidden';
 
 /** Queue item transition payload delivered to `AudioPlayer.onItemChange`. */
 export type AudioItemChange = {

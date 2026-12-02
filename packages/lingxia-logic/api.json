@@ -9534,7 +9534,7 @@
       "name": "AudioInterruptionReason",
       "summary": "Cause of an audio interruption.",
       "description": "Cause of an audio interruption.",
-      "text": "\"system\" | \"call\" | \"other_app\" | \"focus_taken\" | \"app_hidden\"",
+      "text": "\"system\" | \"call\" | \"otherApp\" | \"focusTaken\" | \"appHidden\"",
       "fields": [],
       "source": "src/generated/logic.ts:1139"
     },
