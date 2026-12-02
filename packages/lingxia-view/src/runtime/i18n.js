@@ -12,7 +12,7 @@ const warnedMissing = new Set();
 /** Dev builds throw on a missing key; release builds log once and return the key. */
 export function configureI18n(strict) { strictMissing = strict !== false; }
 
-/** `{ source, languages: { [tag]: { [key]: (args, f) => text } }, formatter(tag) }`, from the page compiler. */
+/** `{ source, languages: { [tag]: { [key]: (args, f) => text } }, formatter(tag, timeZone) }`, from the page compiler. */
 export function registerCatalogues(compiled) { catalogues = compiled; formatters.clear(); resolvedCatalogues.clear(); warnedMissing.clear(); }
 
 /** Registers one per-language catalogue module (`lx:view/<id>/<tag>`), evaluated by the host
@@ -20,7 +20,7 @@ export function registerCatalogues(compiled) { catalogues = compiled; formatters
 export function registerLanguageCatalogue(tag, messages, formatter, source, declared) {
   catalogues ??= { source, declared, languages: {}, formatter };
   catalogues.languages[tag] = messages;
-  formatters.delete(tag);
+  formatters.clear();
   resolvedCatalogues.clear();
 }
 
@@ -98,8 +98,9 @@ export function t(key, args) {
   // Elsewhere (a handler) it is a plain read in the shown page's language.
   const view = render.active ? render.view : page.committed?.view;
   if (!view) throw Error(`UI_SCOPE: t('${key}') before the page's first frame; call it in render or an event handler`);
-  if (render.active) noteEnv('language');
-  const { tag, messages } = catalogueFor(envOf(view)?.language);
+  if (render.active) { noteEnv('language'); noteEnv('timeZone'); }
+  const env = envOf(view);
+  const { tag, messages } = catalogueFor(env?.language);
   const message = messages?.[key] ?? catalogues.languages[catalogues.source]?.[key];
   if (!message) {
     if (strictMissing) throw Error(`UI_I18N: no message '${key}'`);
@@ -109,19 +110,20 @@ export function t(key, args) {
     }
     return String(key);
   }
-  return message(args ?? {}, formatter(tag));
+  return message(args ?? {}, formatter(tag, env?.timeZone));
 }
 
 export function packageText(words, key, args) {
   if (!render.active) throw Error('UI_SCOPE: packageText outside render');
   noteEnv('language');
-  const language = envOf(render.view)?.language;
-  const own = lxappText(key, language, args);
+  noteEnv('timeZone');
+  const { language, timeZone } = envOf(render.view) ?? {};
+  const own = lxappText(key, language, args, timeZone);
   if (own !== undefined) return own;
   const tag = narrowTag(language, Object.keys(words.languages), words.source);
   const message = words.languages[tag][key] ?? words.languages[words.source][key];
   if (!message) throw Error(`UI_I18N: no package word '${key}'`);
-  const text = join(message(args ?? {}, words.formatter(tag)));
+  const text = join(message(args ?? {}, words.formatter(tag, zone(timeZone))));
   return isPseudoEnXA(language) ? pseudoText(text) : text;
 }
 
@@ -129,16 +131,20 @@ const join = text => Array.isArray(text) ? text.join('') : String(text);
 
 /** The lxapp's own `@view.*` word in the page's catalogue. Only that catalogue's: an override in
  *  the source language must not replace the View's word in another. */
-export function lxappText(key, language, args) {
+export function lxappText(key, language, args, timeZone) {
   if (!catalogues) return undefined;
   const { tag, messages } = catalogueFor(language);
   const message = messages?.[key];
-  return message ? join(message(args ?? {}, formatter(tag))) : undefined;
+  return message ? join(message(args ?? {}, formatter(tag, timeZone))) : undefined;
 }
 
+// The page's zone, as `format` reads it.
+const zone = timeZone => timeZone || 'UTC';
+
 const formatters = new Map();
-function formatter(tag) {
-  let f = formatters.get(tag);
-  if (!f) formatters.set(tag, f = catalogues.formatter(tag));
+function formatter(tag, timeZone) {
+  const key = `${tag}\u0000${zone(timeZone)}`;
+  let f = formatters.get(key);
+  if (!f) formatters.set(key, f = catalogues.formatter(tag, zone(timeZone)));
   return f;
 }

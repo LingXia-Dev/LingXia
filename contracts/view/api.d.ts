@@ -183,7 +183,7 @@ export declare function t<K extends MessageKey>(key: K, ...args: MessageArgs<K>)
 export interface PackageWords {
   readonly source: string;
   readonly languages: Readonly<Record<string, Readonly<Record<string, (args: any, formatter: any) => unknown>>>>;
-  formatter(tag: string): unknown;
+  formatter(tag: string, timeZone?: string): unknown;
 }
 /**
  * A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own

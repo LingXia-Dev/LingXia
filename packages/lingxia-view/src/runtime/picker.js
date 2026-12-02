@@ -3,6 +3,9 @@
 // activated, forwards the picker keys while it is open, and applies the result through the control's
 // own path (the editor's pick, the select's choice).
 import { h } from './nodes.js';
+import { dateParts } from '@lingxia/logic/time';
+import { render, page } from './state.js';
+import { envOf } from './hooks.js';
 import { listTag } from './elements.js';
 import { monthGrid, weekday, weekdayOrder, moveDate, within, clampDate, compare, addMonths, parseDate, parseTime, iso, timeIso,
   hourValues, minuteValues, secondValues, wordsFor, clockText } from './calendar.js';
@@ -10,20 +13,26 @@ import { monthGrid, weekday, weekdayOrder, moveDate, within, clampDate, compare,
 let picker = null, results = [], nextKey = 1;
 
 let fixedToday = null;
+// The page's clock, not the engine's: `Date`'s local fields follow the system zone on some engines.
+const wallNow = () => {
+  const view = render.active ? render.view : page.committed?.view;
+  try { return dateParts(Date.now(), { timeZone: envOf(view)?.timeZone || 'UTC' }); }
+  catch { return dateParts(Date.now(), { timeZone: 'UTC' }); }
+};
 const today = () => {
   if (fixedToday) return fixedToday;
-  const now = new Date();
-  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+  const { year, month, day } = wallNow();
+  return { year, month, day };
 };
 
 const nearest = (values, target) => values.reduce((best, value) =>
   Math.abs(value - target) < Math.abs(best - target) ? value : best, values[0]);
 
 const snappedNow = () => {
-  const now = new Date();
-  const hour = now.getHours();
-  const minute = nearest(picker.minutes, now.getMinutes());
-  return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now.getSeconds()) } : { hour, minute };
+  const now = wallNow();
+  const hour = now.hour;
+  const minute = nearest(picker.minutes, now.minute);
+  return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now.second) } : { hour, minute };
 };
 
 /**

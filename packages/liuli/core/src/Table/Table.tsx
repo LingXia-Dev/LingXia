@@ -141,12 +141,19 @@ function isCramped(columns: readonly TableColumn[], width: number, char: number,
 }
 
 const isEmpty = (value: TableValue) => value === null || value === undefined || value === '';
-const compareValues = (a: TableValue, b: TableValue) => (typeof a === 'number' && typeof b === 'number'
+// The page's language, not the engine's default, so every engine sorts alike.
+const collators = new Map<string, Intl.Collator>();
+const collator = (language: string) => {
+  let found = collators.get(language);
+  if (!found) collators.set(language, found = new Intl.Collator(language, { numeric: true, sensitivity: 'base' }));
+  return found;
+};
+const compareValues = (a: TableValue, b: TableValue, language: string) => (typeof a === 'number' && typeof b === 'number'
   ? a - b
-  : String(a).localeCompare(String(b), undefined, { numeric: true, sensitivity: 'base' }));
+  : collator(language).compare(String(a), String(b)));
 
 /** `rows` in `sort`'s order, stable, with empty values last both ways; as given while nothing sorts them. */
-function sorted(rows: readonly TableRow[], columns: readonly TableColumn[], sort: TableSort | null | undefined): readonly TableRow[] {
+function sorted(rows: readonly TableRow[], columns: readonly TableColumn[], sort: TableSort | null | undefined, language: string): readonly TableRow[] {
   const column = sort ? columns.find(each => each.field === sort.field && each.isSortable) : undefined;
   if (!sort || !column) return rows;
   const way = sort.direction === 'ascending' ? 1 : -1;
@@ -154,7 +161,7 @@ function sorted(rows: readonly TableRow[], columns: readonly TableColumn[], sort
     if (column.compare) return way * column.compare(a, b);
     const [x, y] = [a[column.field], b[column.field]];
     if (isEmpty(x) || isEmpty(y)) return Number(isEmpty(x)) - Number(isEmpty(y));
-    return way * compareValues(x, y);
+    return way * compareValues(x, y, language);
   };
   return rows.map((row, at) => ({ row, at })).sort((a, b) => order(a.row, b.row) || a.at - b.at).map(each => each.row);
 }
@@ -208,7 +215,7 @@ export function Table({
   const keyOf = (row: TableRow, index: number) => String(row[keyField ?? columns[0]?.field ?? ''] ?? index);
   const sides = isMulti ? r.inset.afterSelect : r.inset.full;
   const line = cx(r.row.base, sides, r.row.density[density]);
-  const ordered = sorted(rows, columns, sort);
+  const ordered = sorted(rows, columns, sort, env.language);
   const keys = ordered.map((row, index) => keyOf(row, index));
   const checkedCount = keys.filter(key => checked.has(key)).length;
   const toggle = (key: string, isOn: boolean) => onCheckedRowsChange?.(keys.filter(each => (each === key ? isOn : checked.has(each))));

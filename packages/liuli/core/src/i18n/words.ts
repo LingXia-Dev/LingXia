@@ -264,9 +264,7 @@ function group(n, digits) {
   return (n < 0 ? '-' : '') + grouped + (fraction ? `.${fraction}` : '');
 }
 
-const pad = n => String(n).padStart(2, '0');
-
-function formatter(tag) {
+function formatter(tag, timeZone) {
   const rtl = rightToLeft(tag);
   const isolate = (text, open) => (rtl || RTL_TEXT.test(text) ? `${open}${text}\u2069` : text);
   const hasIntl = typeof Intl !== 'undefined';
@@ -289,47 +287,15 @@ function formatter(tag) {
     }
     return style === 'percent' ? `${group(value * 100, 0)}%` : group(value, style === 'integer' ? 0 : undefined);
   };
-  const language = tag.toLowerCase().split('-')[0];
-  const zh = language === 'zh' || language === 'ja';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const date = (value, style) => {
-    const d = value instanceof Date ? value : new Date(value);
-    const key = style || 'medium';
-    if (hasIntl && typeof Intl.DateTimeFormat === 'function') {
-      try {
-        let df = dateCache[key];
-        if (!df) {
-          const opts = style === 'short' ? { year: '2-digit', month: 'numeric', day: 'numeric' }
-            : style === 'long' ? { year: 'numeric', month: 'long', day: 'numeric' }
-            : { year: 'numeric', month: 'short', day: 'numeric' };
-          df = dateCache[key] = new Intl.DateTimeFormat(tag, opts);
-        }
-        return df.format(d);
-      } catch (_) {}
-    }
-    const [y, m, day] = [d.getFullYear(), d.getMonth() + 1, d.getDate()];
-    if (zh) return style === 'short' ? `${y}/${m}/${day}` : `${y}年${m}月${day}日`;
-    return style === 'short' ? `${m}/${day}/${String(y).slice(2)}` : style === 'long'
-      ? `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${day}, ${y}`
-      : `${months[m - 1]} ${day}, ${y}`;
-  };
-  const time = (value, style) => {
-    const d = value instanceof Date ? value : new Date(value);
-    const key = style || 'medium';
-    if (hasIntl && typeof Intl.DateTimeFormat === 'function') {
-      try {
-        let tf = timeCache[key];
-        if (!tf) {
-          const opts = style === 'short' ? { hour: '2-digit', minute: '2-digit' }
-            : { hour: '2-digit', minute: '2-digit', second: '2-digit' };
-          tf = timeCache[key] = new Intl.DateTimeFormat(tag, opts);
-        }
-        return tf.format(d);
-      } catch (_) {}
-    }
-    const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return style === 'short' ? clock : `${clock}:${pad(d.getSeconds())}`;
-  };
+  // In the page's zone: a default zone is the system's on engines with native `Intl`.
+  const dateTime = (cache, key, opts) => cache[key] || (cache[key] = new Intl.DateTimeFormat(tag, { ...opts, timeZone }));
+  const date = (value, style) => dateTime(dateCache, style || 'medium', style === 'short'
+    ? { year: '2-digit', month: 'numeric', day: 'numeric' }
+    : style === 'long' ? { year: 'numeric', month: 'long', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' }).format(value instanceof Date ? value : new Date(value));
+  const time = (value, style) => dateTime(timeCache, style || 'medium', style === 'short'
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(value instanceof Date ? value : new Date(value));
   return {
     j: parts => (parts.every(part => typeof part === 'string' || typeof part === 'number') ? parts.join('') : parts),
     n: (value, style) => isolate(formatNumber(value, style), '\u2066'),

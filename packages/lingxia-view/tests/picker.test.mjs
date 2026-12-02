@@ -341,3 +341,20 @@ test('date and time pickers expose Clear and Today/Now actions', () => {
   dispatch(nodes.find(n => n.testId === 'lx-picker-clear').props.onClick);
   assert.deepEqual(JSON.parse(takePickerResults()), [{ identity: '/i:0:0/i:0:0', value: '' }]);
 });
+
+test("Now reads the page's time zone, not the engine's", async () => {
+  const { dateParts } = await import('@lingxia/logic/time');
+  const pad = n => String(n).padStart(2, '0');
+  const wall = () => { const p = dateParts(Date.now(), { timeZone: 'Asia/Kathmandu' }); return `${pad(p.hour)}:${pad(p.minute)}`; };
+  reset();
+  const view = () => h('view', {});
+  open({ kind: 'time', value: '09:00' });
+  const env = { pointer: 'fine', language: 'en', timeZone: 'Asia/Kathmandu' };
+  const before = wall();
+  const nodes = render(view, env);
+  dispatch(nodes.find(n => n.testId === 'lx-picker-now').props.onClick);
+  render(view, env);
+  assert.equal(pickerKey('Enter'), true);
+  const [{ value }] = JSON.parse(takePickerResults());
+  assert.ok([before, wall()].includes(value), `${value} is the wall time in Asia/Kathmandu`);
+});

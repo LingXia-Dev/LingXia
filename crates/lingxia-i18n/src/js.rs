@@ -1,7 +1,7 @@
 //! A catalogue compiled to a JS module: one function per message, `(args, f) => text`.
 //!
-//! The functions do no formatting of their own. `f` is the runtime's `formatter(tag)` (backed by
-//! `Intl` on every engine — QuickJS, JavaScriptCore, ArkJS/JSVM, and WebViews):
+//! The functions do no formatting of their own. `f` is the runtime's `formatter(tag, timeZone)`
+//! (backed by `Intl` on every engine — QuickJS, JavaScriptCore, ArkJS/JSVM, and WebViews):
 //! - `f.j(parts)` joins parts: a string, or an array when a tag returned something else;
 //! - `f.n(value, style)`, `f.d(value, style)`, `f.t(value, style)` format a number, date, time;
 //! - `f.p(value, offset, ordinal, cases)` calls the case for `=value`, else for the plural
@@ -15,8 +15,9 @@ use crate::catalogue::Catalogue;
 use crate::message::{Arg, DateStyle, NumberStyle, Part, PluralCategory, Selector};
 use std::fmt::Write;
 
-/// `formatter(tag)`: the `f` each compiled message is called with, as the compiled index exports it,
-/// with the CLDR plural rules of `languages` (the catalogue's tags) and `Intl`-backed number/date/time formatting.
+/// `formatter(tag, timeZone)`: the `f` each compiled message is called with, as the compiled index
+/// exports it, with the CLDR plural rules of `languages` (the catalogue's tags) and `Intl`-backed
+/// number/date/time formatting; dates and times read in `timeZone`.
 pub fn formatter(languages: &[&str]) -> String {
     format!("{}{}{FORMATTER}", crate::plural::js(languages), direction())
 }
@@ -56,9 +57,7 @@ function group(n, digits) {
   return (n < 0 ? '-' : '') + grouped + (fraction ? `.${fraction}` : '');
 }
 
-const pad = n => String(n).padStart(2, '0');
-
-export function formatter(tag) {
+export function formatter(tag, timeZone) {
   const rtl = rightToLeft(tag);
   const isolate = (text, open) => (rtl || RTL_TEXT.test(text) ? `${open}${text}\u2069` : text);
   const hasIntl = typeof Intl !== 'undefined';
@@ -81,47 +80,15 @@ export function formatter(tag) {
     }
     return style === 'percent' ? `${group(value * 100, 0)}%` : group(value, style === 'integer' ? 0 : undefined);
   };
-  const language = tag.toLowerCase().split('-')[0];
-  const zh = language === 'zh' || language === 'ja';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const date = (value, style) => {
-    const d = value instanceof Date ? value : new Date(value);
-    const key = style || 'medium';
-    if (hasIntl && typeof Intl.DateTimeFormat === 'function') {
-      try {
-        let df = dateCache[key];
-        if (!df) {
-          const opts = style === 'short' ? { year: '2-digit', month: 'numeric', day: 'numeric' }
-            : style === 'long' ? { year: 'numeric', month: 'long', day: 'numeric' }
-            : { year: 'numeric', month: 'short', day: 'numeric' };
-          df = dateCache[key] = new Intl.DateTimeFormat(tag, opts);
-        }
-        return df.format(d);
-      } catch (_) {}
-    }
-    const [y, m, day] = [d.getFullYear(), d.getMonth() + 1, d.getDate()];
-    if (zh) return style === 'short' ? `${y}/${m}/${day}` : `${y}年${m}月${day}日`;
-    return style === 'short' ? `${m}/${day}/${String(y).slice(2)}` : style === 'long'
-      ? `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][m - 1]} ${day}, ${y}`
-      : `${months[m - 1]} ${day}, ${y}`;
-  };
-  const time = (value, style) => {
-    const d = value instanceof Date ? value : new Date(value);
-    const key = style || 'medium';
-    if (hasIntl && typeof Intl.DateTimeFormat === 'function') {
-      try {
-        let tf = timeCache[key];
-        if (!tf) {
-          const opts = style === 'short' ? { hour: '2-digit', minute: '2-digit' }
-            : { hour: '2-digit', minute: '2-digit', second: '2-digit' };
-          tf = timeCache[key] = new Intl.DateTimeFormat(tag, opts);
-        }
-        return tf.format(d);
-      } catch (_) {}
-    }
-    const clock = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    return style === 'short' ? clock : `${clock}:${pad(d.getSeconds())}`;
-  };
+  // In the page's zone: a default zone is the system's on engines with native `Intl`.
+  const dateTime = (cache, key, opts) => cache[key] || (cache[key] = new Intl.DateTimeFormat(tag, { ...opts, timeZone }));
+  const date = (value, style) => dateTime(dateCache, style || 'medium', style === 'short'
+    ? { year: '2-digit', month: 'numeric', day: 'numeric' }
+    : style === 'long' ? { year: 'numeric', month: 'long', day: 'numeric' }
+    : { year: 'numeric', month: 'short', day: 'numeric' }).format(value instanceof Date ? value : new Date(value));
+  const time = (value, style) => dateTime(timeCache, style || 'medium', style === 'short'
+    ? { hour: '2-digit', minute: '2-digit' }
+    : { hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(value instanceof Date ? value : new Date(value));
   return {
     j: parts => (parts.every(part => typeof part === 'string' || typeof part === 'number') ? parts.join('') : parts),
     n: (value, style) => isolate(formatNumber(value, style), '\u2066'),
@@ -412,6 +379,53 @@ if (failures.length) { console.error(failures.join('\n')); process.exit(1); }
         );
         let js: Vec<String> = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(js, rust);
+    }
+
+    /// Message dates and times read in the zone the page gives, not the system's.
+    #[test]
+    fn message_dates_and_times_format_in_the_given_zone() {
+        let catalogue = Catalogue::parse(
+            r#"{ "a.at": { "defaultMessage": "{when, date, long} {when, time, short}", "description": "d" } }"#,
+            true,
+        )
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("lingxia-i18n-zone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("m.mjs"), module(&catalogue)).unwrap();
+        std::fs::write(dir.join("formatter.mjs"), formatter(&["en-US"])).unwrap();
+        std::fs::write(
+            dir.join("check.mjs"),
+            "import m from './m.mjs';\nimport { formatter } from './formatter.mjs';\n\
+             const when = Date.UTC(2026, 0, 31, 23, 30);\n\
+             const text = zone => m['a.at']({ when }, formatter('en-US', zone)).replace(/[\\u2066-\\u2069]/g, '');\n\
+             console.log(JSON.stringify([text('UTC'), text('Asia/Tokyo')]));\n",
+        )
+        .unwrap();
+        let output = match std::process::Command::new("node")
+            .arg(dir.join("check.mjs"))
+            .output()
+        {
+            Ok(output) => output,
+            Err(error)
+                if error.kind() == std::io::ErrorKind::NotFound
+                    && std::env::var_os("CI").is_none() =>
+            {
+                eprintln!("skipping the JS zone check: node is not on PATH");
+                return;
+            }
+            Err(error) => panic!("the JS zone check needs Node.js: {error}"),
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let js: Vec<String> = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(
+            js,
+            ["January 31, 2026 11:30 PM", "February 1, 2026 08:30 AM"]
+        );
     }
 
     #[test]

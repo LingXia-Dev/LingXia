@@ -29,7 +29,7 @@ export declare function requirePlugin<Alias extends PluginAlias>(
 export interface PackageWords {
   readonly source: string;
   readonly languages: Readonly<Record<string, Readonly<Record<string, (args: any, formatter: any) => unknown>>>>;
-  formatter(tag: string): unknown;
+  formatter(tag: string, timeZone?: string): unknown;
 }
 /**
  * A component library's word `key` (`@jinshu.agent.edit`) in `language`, for Logic (an agent tool's
