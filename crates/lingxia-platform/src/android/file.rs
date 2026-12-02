@@ -10,26 +10,17 @@ use serde::Deserialize;
 
 impl FileService for Platform {
     async fn review_file(&self, request: OpenFileRequest) -> Result<(), Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file(&request) {
+            return result;
+        }
         crate::rt::blocking(move || review_file_sync(request)).await
     }
 
     async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
         #[cfg(feature = "dev")]
-        if let Some(answer) = crate::system_answer::take("openFile") {
-            crate::system_answer::record(
-                "openFile",
-                serde_json::json!({
-                    "path": request.path,
-                    "mimeType": request.mime_type,
-                }),
-            );
-            if answer.denied {
-                return Err(Error::new(
-                    lingxia_error::code::PERMISSION_DENIED,
-                    "openFile permission denied",
-                ));
-            }
-            return Ok(());
+        if let Some(result) = crate::system_answer::try_open_file(&request) {
+            return result;
         }
         crate::rt::blocking(move || open_external_sync(request)).await
     }

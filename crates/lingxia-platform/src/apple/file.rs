@@ -122,6 +122,10 @@ async fn pick_directory_ios(request: PickDirectoryRequest) -> Result<FileDialogR
 
 impl FileService for Platform {
     async fn review_file(&self, request: OpenFileRequest) -> Result<(), Error> {
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file(&request) {
+            return result;
+        }
         crate::rt::blocking(move || review_file_sync(request)).await
     }
 

@@ -82,14 +82,26 @@ impl FileService for Platform {
         &self,
         request: OpenFileRequest,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        async move { crate::rt::blocking(move || open_with_shell(&request.path)).await }
+        async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_file(&request) {
+                return result;
+            }
+            crate::rt::blocking(move || open_with_shell(&request.path)).await
+        }
     }
 
     fn open_external(
         &self,
         request: OpenFileRequest,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        async move { crate::rt::blocking(move || open_with_shell(&request.path)).await }
+        async move {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_file(&request) {
+                return result;
+            }
+            crate::rt::blocking(move || open_with_shell(&request.path)).await
+        }
     }
 
     fn reveal_in_file_manager(

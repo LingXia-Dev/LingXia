@@ -13,6 +13,10 @@ impl FileService for Platform {
                 "review_file is only supported for PDF and images on HarmonyOS".to_string(),
             ));
         }
+        #[cfg(feature = "dev")]
+        if let Some(result) = crate::system_answer::try_open_file(&request) {
+            return result;
+        }
         crate::rt::blocking(move || review_file_sync(request)).await
     }
 
