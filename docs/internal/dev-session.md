@@ -150,7 +150,7 @@ Init adopts the pre-init outcome without fetching again. Syncing on the main
 thread can hold it past Android's 5 s input timeout, and the ANR dialog then
 takes focus from every spec.
 
-A dev restart (`lxdev lxapp restart`, a rebuild) is in place: Logic and the
+A dev restart (`lxdev app restart`, a rebuild) is in place: Logic and the
 manifest restart and every page reloads its module in a fresh page context,
 while the app session, its page instances and the View worker's isolate are
 reused.
@@ -239,7 +239,7 @@ installs into the user's Runners.
   command-line-tools `bin` on `PATH`, and a Java runtime on `PATH` (DevEco's
   `jbr/Contents/Home/bin`), or hvigor's PackageHap fails with "Unable to
   locate a Java Runtime".
-- `lxdev lxapp info` carries `logic_features`: a read-only snapshot keyed by
+- `lxdev app info` carries `logic_features`: a read-only snapshot keyed by
   Logic context id. Desktop/handheld preset changes recreate Logic contexts;
   rotation and resizing keep the feature set.
 - Windows `desktop` input uses foreground-only `SendInput`; `--pid` needs
