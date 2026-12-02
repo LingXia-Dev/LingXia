@@ -580,7 +580,10 @@ final class GpuPageView: UIView {
             guard !rect.isNull, rect.width >= bounds.width / 2, rect.height < bounds.height / 2 else { continue }
             let edge: UInt8
             if rect.minY <= bounds.minY { edge = 0 } else if rect.maxY >= bounds.maxY { edge = 1 } else { continue }
-            guard let image = Self.pixels(of: bar, scale: scale, afterUpdates: afterUpdates) else { continue }
+            let overlayCapsule: UIView? = (edge == 0)
+                ? LxAppCapsuleButtons.capsuleButtonView.flatMap { (!$0.isHidden && $0.window != nil) ? $0 : nil }
+                : nil
+            guard let image = Self.pixels(of: bar, overlay: overlayCapsule, scale: scale, afterUpdates: afterUpdates) else { continue }
             let generation = image.data.withUnsafeBytes { raw in
                 gpuPageChromeSnapshot(
                     token, edge, UInt(bitPattern: raw.baseAddress), UInt(raw.count),
@@ -596,7 +599,8 @@ final class GpuPageView: UIView {
     }
 
     /// `bar` drawn as premultiplied RGBA8 rows, top first, at `scale`.
-    private static func pixels(of bar: UIView, scale: CGFloat, afterUpdates: Bool) -> (data: Data, width: Int, height: Int)? {
+    /// When `overlay` (the floating capsule) overlaps `bar`, it is composited on top so the modal scrim dims both together.
+    private static func pixels(of bar: UIView, overlay: UIView?, scale: CGFloat, afterUpdates: Bool) -> (data: Data, width: Int, height: Int)? {
         let width = Int((bar.bounds.width * scale).rounded())
         let height = Int((bar.bounds.height * scale).rounded())
         guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
@@ -612,7 +616,14 @@ final class GpuPageView: UIView {
             context.scaleBy(x: scale, y: -scale)
             UIGraphicsPushContext(context)
             defer { UIGraphicsPopContext() }
-            return bar.drawHierarchy(in: bar.bounds, afterScreenUpdates: afterUpdates)
+            guard bar.drawHierarchy(in: bar.bounds, afterScreenUpdates: afterUpdates) else { return false }
+            if let overlay {
+                let frameInBar = bar.convert(overlay.bounds, from: overlay)
+                if frameInBar.intersects(bar.bounds) {
+                    _ = overlay.drawHierarchy(in: frameInBar, afterScreenUpdates: afterUpdates)
+                }
+            }
+            return true
         }
         return drawn ? (data, width, height) : nil
     }
