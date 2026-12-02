@@ -631,10 +631,13 @@ declare global {
      * try { await save(); } catch (e) { lx.ui.toast(e); }
      * ```
      */
-    toast(error: unknown, options?: ToastOptions & {
-      /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
-      fallback?: string;
-    }): ToastHandle;
+    toast<E>(
+      error: unknown extends E ? E : E extends Error | { readonly code: string } ? E : never,
+      options?: ToastOptions & {
+        /** The words when the failure's code has none of its own, such as "Couldn't save the note". */
+        fallback?: string;
+      },
+    ): ToastHandle;
   }
 
   interface Lx {

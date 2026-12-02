@@ -10,6 +10,15 @@ lx.fs.write('test.bin', { data: new Uint8Array([1]), ...binaryOptions });
 declare const downloadsPath: SystemDownloadsPath;
 // @ts-expect-error system Downloads is outside the managed filesystem
 lx.fs.write(downloadsPath, { data: 'x' });
+// @ts-expect-error plain object is not a toast message or error
+lx.ui.toast({ title: 'Saved' });
+// @ts-expect-error number is not a toast message or error
+lx.ui.toast(123);
+try {
+  // catch binding is `unknown` and still works with `lx.ui.toast(e)`
+} catch (caught) {
+  lx.ui.toast(caught);
+}
 
 declare const driver: PageDriver;
 declare const options: PageQueryOptions;
