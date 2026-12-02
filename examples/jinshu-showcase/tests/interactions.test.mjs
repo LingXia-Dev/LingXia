@@ -229,12 +229,13 @@ test('reader: a closed details block holds its body until opened', async () => {
   assert.equal(hiddenBody().length, 0, 'opens on press');
 });
 
-test('sticky ribbon: pinned at top and inserts a 3x4 table from the visual grid picker', async () => {
+test('bottom toolbar: docked sticky at the bottom and inserts a 3x4 table from the visual grid picker', async () => {
   const doc = createDocument({ blocks: [heading(2, '第一章', 'h1'), paragraph('正文', 'p1')] });
   const { screen, state } = await mountEditor(doc);
   const toolbar = byLabel(screen, '文档编辑工具栏');
-  // The document bar is pinned together with the agent and review bars under it.
-  assert.equal(toolbar.parent.props.position, 'sticky', 'top bar is pinned');
+  const footer = toolbar.parent.parent;
+  assert.equal(footer.props.position, 'sticky', 'bottom dock is sticky');
+  assert.equal(footer.props.insetBottom ?? footer.props.bottom, 0, 'pinned at the bottom');
   screen.press(screen.getByTestId('editor-toolbar-add'));
   screen.press(byLabel(screen, '插入 3 行 4 列表格'));
   await flush();

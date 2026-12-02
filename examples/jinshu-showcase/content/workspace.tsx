@@ -139,7 +139,7 @@ export function Workspace(props: WorkspaceProps) {
       <view className="grow" />
     ) : props.mode === 'edit' ? (
       <scroll className="grow basis-0 min-h-0">
-        <view className={cx('w-full', isWide ? 'px-8 pb-24' : 'px-4 pb-24')}>
+        <view className={cx('w-full', isWide ? 'px-8 pt-6 pb-4' : 'px-4 pt-4 pb-3')}>
           <JinshuEditor
             channel={props.syncDoc}
             docKey={props.docKey}
