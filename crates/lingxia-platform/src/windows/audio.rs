@@ -6,9 +6,9 @@
 //! earpiece, or silent switch, so `session` commands are accepted and ignored.
 
 use super::app::Platform;
-use crate::error::PlatformError;
 use crate::traits::audio::{AudioBackend, emit_audio_event};
 use crate::traits::video_player::VideoPlayerCommand;
+use lingxia_error::Error;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -63,15 +63,15 @@ fn worker() -> &'static Sender<Msg> {
 }
 
 impl AudioBackend for Platform {
-    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), PlatformError> {
+    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), Error> {
         worker();
         Ok(())
     }
 
-    fn audio_send(&self, command_json: &str) -> Result<(), PlatformError> {
+    fn audio_send(&self, command_json: &str) -> Result<(), Error> {
         worker()
             .send(Msg::Command(command_json.to_string()))
-            .map_err(|_| PlatformError::Platform("audio worker is gone".into()))
+            .map_err(|_| Error::internal("audio worker is gone"))
     }
 }
 

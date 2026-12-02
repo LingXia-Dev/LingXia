@@ -1,11 +1,11 @@
 use super::app::Platform;
-use crate::error::PlatformError;
 use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use crate::traits::video_player::VideoPlayerCommand;
+use lingxia_error::Error;
 
-fn call(name: &str, args: &[&str]) -> Result<(), PlatformError> {
+fn call(name: &str, args: &[&str]) -> Result<(), Error> {
     lingxia_webview::platform::harmony::tsfn::call_arkts(name, args)
-        .map_err(|e| PlatformError::Platform(format!("{name} failed: {e}")))
+        .map_err(|e| Error::internal(format!("{name} failed: {e}")))
 }
 
 impl AudioBackend for Platform {
@@ -18,11 +18,11 @@ impl AudioBackend for Platform {
         }
     }
 
-    fn audio_attach(&self, event_callback_id: u64) -> Result<(), PlatformError> {
+    fn audio_attach(&self, event_callback_id: u64) -> Result<(), Error> {
         call("audioAttach", &[&event_callback_id.to_string()])
     }
 
-    fn audio_send(&self, command_json: &str) -> Result<(), PlatformError> {
+    fn audio_send(&self, command_json: &str) -> Result<(), Error> {
         // Video playback lives in Rust (OH_AVPlayer), so its pause never visits ArkTS.
         if let Ok(command) = serde_json::from_str::<serde_json::Value>(command_json)
             && command["op"] == "video.pause"

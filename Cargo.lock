@@ -4602,9 +4602,12 @@ name = "lingxia-media"
 version = "0.31.1"
 dependencies = [
  "lingxia-error",
+ "lingxia-messaging",
  "lingxia-platform",
  "log",
+ "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]

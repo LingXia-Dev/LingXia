@@ -1,4 +1,4 @@
-use crate::error::PlatformError;
+use lingxia_error::Error;
 
 /// Output hardware the device has, read once per Logic context for
 /// `lx.supports`.
@@ -21,16 +21,16 @@ pub trait AudioBackend: Send + Sync + 'static {
 
     /// Hand native the persistent callback that receives every audio event.
     /// Native answers with an initial `route` event.
-    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "audio is not supported on this platform".to_string(),
+    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "audio is not supported on this platform",
         ))
     }
 
     /// Deliver one command, in order, without waiting for its effect.
-    fn audio_send(&self, _command_json: &str) -> Result<(), PlatformError> {
-        Err(PlatformError::NotSupported(
-            "audio is not supported on this platform".to_string(),
+    fn audio_send(&self, _command_json: &str) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "audio is not supported on this platform",
         ))
     }
 }

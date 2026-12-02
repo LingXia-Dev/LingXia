@@ -2,8 +2,9 @@
 //! and network rules as every other `lx` media API.
 
 use crate::url::{is_http_url, split_url_scheme_host, text_of};
+use lingxia_error::code;
 use lingxia_media::audio::{AudioError, AudioErrorCode, QueueEntry};
-use lxapp::{LxApp, LxAppError};
+use lxapp::LxApp;
 use rong::{AnyJSTypedArray, JSArrayBuffer, JSObject, JSValue};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -92,9 +93,12 @@ fn resolve_local(app: &LxApp, uri: &str) -> Result<PathBuf, AudioError> {
     }
     let path = app
         .resolve_accessible_path(&package_uri(app, uri))
-        .map_err(|error| match error {
-            LxAppError::InvalidParameter(message) => invalid_source(message),
-            other => AudioError::new(AudioErrorCode::SourceNotFound, other.to_string()),
+        .map_err(|error| {
+            if error.is(code::INVALID_ARG) {
+                invalid_source(error.message().to_string())
+            } else {
+                AudioError::new(AudioErrorCode::SourceNotFound, error.to_string())
+            }
         })?;
     if !path.is_file() {
         return Err(AudioError::new(

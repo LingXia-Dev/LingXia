@@ -664,7 +664,7 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
         if c.disposed.get() {
             return rejected(&ctx, AudioError::disposed());
         }
-        let gen = c.bump_load_gen();
+        let generation = c.bump_load_gen();
         if request.remote_urls.is_empty() {
             let (req, rx) = c.send_req(PlayerCommand::SetQueue {
                 items: request.entries,
@@ -691,7 +691,7 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
             if core.disposed.get() {
                 return Err(audio_js_error(&AudioError::disposed()));
             }
-            if core.load_gen.get() != gen {
+            if core.load_gen.get() != generation {
                 return Err(audio_js_error(&AudioError::superseded(
                     "superseded by a new load",
                 )));
