@@ -1,9 +1,10 @@
 name: Release / 2. Publish Workspace Component
 run-name: Publish ${{ inputs.component == 'npm' && format('npm/{0}', inputs.npm_package) || inputs.component }} at workspace v${{ inputs.version }}
 
-# Public release entrypoint. Run AFTER the unified version bump PR has merged
-# to main. Components may publish independently, but never at independent
-# versions: every path verifies the requested version against the workspace.
+# Public release entrypoint. Run it on the branch being released, after its
+# version bump has landed there. Components may publish independently, but never
+# at independent versions: every path verifies the requested version against the
+# workspace.
 
 on:
   workflow_dispatch:
@@ -260,7 +261,9 @@ jobs:
             dispatch_after="$(date -u +%s)"
 
             echo "Dispatching $label..."
-            output="$(gh workflow run "$workflow" --ref main "$@")"
+            # The executor runs its workflow from the branch being released, so the
+            # package lists and steps match the code the tag points at.
+            output="$(gh workflow run "$workflow" --ref "$GITHUB_REF_NAME" "$@")"
             printf '%s\n' "$output"
 
             run_url="$(printf '%s\n' "$output" | awk '/actions\/runs\// {print $0; exit}')"
