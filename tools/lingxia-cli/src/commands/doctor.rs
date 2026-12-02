@@ -12,56 +12,109 @@ use std::env;
 /// If `platforms` is empty:
 /// - Prefer platforms from `lingxia.yaml` when available.
 /// - Otherwise, check all supported platforms.
-pub fn execute(platforms: Vec<String>) -> Result<()> {
-    println!("{}", "🔍 LingXia Doctor".bold().cyan());
-    if let Ok((id_path, id_src, st_path, st_src)) = crate::state_root::describe_homes() {
-        println!("  identity: {} ({})", id_path.display(), id_src);
-        println!("  state:    {} ({})", st_path.display(), st_src);
+pub fn execute(platforms: Vec<String>, json: bool) -> Result<()> {
+    if !json {
+        println!("{}", "🔍 LingXia Doctor".bold().cyan());
+        if let Ok((id_path, id_src, st_path, st_src)) = crate::state_root::describe_homes() {
+            println!("  identity: {} ({})", id_path.display(), id_src);
+            println!("  state:    {} ({})", st_path.display(), st_src);
+        }
+        println!();
     }
-    println!();
 
-    let mut all_checks = Vec::new();
+    let mut all_checks: Vec<(String, CheckResult)> = Vec::new();
 
-    println!("{}", "[common]".bold().cyan());
+    if !json {
+        println!("{}", "[common]".bold().cyan());
+    }
     for check in common_checks() {
-        print_check(&check);
-        all_checks.push(check);
+        if !json {
+            print_check(&check);
+        }
+        all_checks.push(("common".to_string(), check));
     }
-    println!();
+    if !json {
+        println!();
+    }
 
     let target_platforms = resolve_target_platforms(platforms)?;
 
     if let Some(root) = crate::commands::project_upgrade::find_project_root() {
-        println!("{}", "[source]".bold().cyan());
-        for check in source_checks(&root, &target_platforms) {
-            print_check(&check);
-            all_checks.push(check);
+        if !json {
+            println!("{}", "[source]".bold().cyan());
         }
-        println!();
+        for check in source_checks(&root, &target_platforms) {
+            if !json {
+                print_check(&check);
+            }
+            all_checks.push(("source".to_string(), check));
+        }
+        if !json {
+            println!();
+        }
     }
 
     for platform in target_platforms {
-        println!("{}", format!("[{}]", platform.as_str()).bold().cyan());
+        if !json {
+            println!("{}", format!("[{}]", platform.as_str()).bold().cyan());
+        }
         let checks = platform_checks(&platform);
         for check in checks {
-            print_check(&check);
-            all_checks.push(check);
+            if !json {
+                print_check(&check);
+            }
+            all_checks.push((platform.as_str().to_string(), check));
         }
-        println!();
+        if !json {
+            println!();
+        }
     }
 
     let failed = all_checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Fail)
+        .filter(|(_, c)| c.status == CheckStatus::Fail)
         .count();
     let warned = all_checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Warn)
+        .filter(|(_, c)| c.status == CheckStatus::Warn)
         .count();
     let passed = all_checks
         .iter()
-        .filter(|c| c.status == CheckStatus::Pass)
+        .filter(|(_, c)| c.status == CheckStatus::Pass)
         .count();
+
+    if json {
+        let checks_json: Vec<serde_json::Value> = all_checks
+            .iter()
+            .map(|(section, c)| {
+                serde_json::json!({
+                    "section": section,
+                    "name": c.name,
+                    "status": match c.status {
+                        CheckStatus::Pass => "pass",
+                        CheckStatus::Warn => "warn",
+                        CheckStatus::Fail => "fail",
+                    },
+                    "detail": c.detail,
+                    "hint": c.hint,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "ok": failed == 0,
+                "summary": { "passed": passed, "warned": warned, "failed": failed },
+                "checks": checks_json,
+            })
+        );
+        if failed == 0 {
+            return Ok(());
+        }
+        return Err(anyhow::anyhow!(
+            "Doctor found {failed} blocking issue(s). Fix failed checks first."
+        ));
+    }
 
     println!(
         "{} passed, {} warnings, {} failed",

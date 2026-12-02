@@ -708,7 +708,7 @@ impl Platform for AndroidPlatform {
         .ok_or_else(|| {
             anyhow!(
                 "No installed package matching {base_id} (or {base_id}.<env>) on device. \
-                     Run `lingxia install` first."
+                     Run `lingxia device install` first."
             )
         })?;
 

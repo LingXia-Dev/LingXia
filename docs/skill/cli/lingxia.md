@@ -209,14 +209,14 @@ MSIX. Build every direct format you ship in one run; `*-windows.zip` is the
 update payload for `lingxia publish` (MSIX-only builds have none). More:
 [Windows](./distribution.md#windows).
 
-## Devices: `devices`, `install`, `uninstall`, `launch`
+## Devices: `lingxia device`
 
-- `lingxia devices` lists devices; pass the id when more than one is connected.
-- `lingxia install` installs onto an Android, iOS, or HarmonyOS device: the
+- `lingxia device list [--json]` lists devices; pass the id when more than one is connected.
+- `lingxia device install` installs onto an Android, iOS, or HarmonyOS device: the
   latest build, an `.apk`/`.app`/`.ipa`/`.hap`, or a `lingxia package`
   `dist/<platform>` directory. iOS and HarmonyOS sign a copy for the device.
-- `lingxia uninstall` removes the app (id from `lingxia.yaml` by default).
-- `lingxia launch` starts it; `--restart` stops a running instance first (Android, iOS, Windows).
+- `lingxia device uninstall` removes the app (id from `lingxia.yaml` by default).
+- `lingxia device launch` starts it; `--restart` stops a running instance first (Android, iOS, Windows).
 
 ## `lingxia icon`
 

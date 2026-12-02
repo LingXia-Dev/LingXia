@@ -109,7 +109,7 @@ impl HarmonyPlatform {
     pub(super) fn run_impl(&self, config: &RunConfig) -> Result<()> {
         if config.restart {
             bail!(
-                "Restart is not supported for HarmonyOS yet. Use 'lingxia uninstall' + 'lingxia launch', or plain 'lingxia launch'."
+                "Restart is not supported for HarmonyOS yet. Use 'lingxia device uninstall' + 'lingxia device launch', or plain 'lingxia device launch'."
             );
         }
 
@@ -133,7 +133,7 @@ impl HarmonyPlatform {
             Ok(None) => {
                 return Err(anyhow!(
                     "No installed Harmony bundle matching {} (or {}.<env>) on device. \
-                     Run `lingxia install` first.",
+                     Run `lingxia device install` first.",
                     config.package_id,
                     config.package_id
                 ));

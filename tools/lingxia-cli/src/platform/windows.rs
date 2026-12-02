@@ -132,7 +132,7 @@ impl Platform for WindowsPlatform {
 
     fn install(&self, _config: &InstallConfig) -> Result<()> {
         Err(anyhow!(
-            "`lingxia install` installs onto Android, iOS, and HarmonyOS devices; run the Windows installer or .exe directly"
+            "`lingxia device install` installs onto Android, iOS, and HarmonyOS devices; run the Windows installer or .exe directly"
         ))
     }
 

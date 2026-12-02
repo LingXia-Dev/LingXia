@@ -362,7 +362,7 @@ pub fn launch_app(bundle_id: &str, device_id: Option<&str>, restart: bool) -> Re
         resolve_installed_bundle_id(bundle_id, &device_identifier)?.ok_or_else(|| {
             anyhow!(
                 "No installed app matching {bundle_id} (or {bundle_id}.<env>) on device. \
-                 Run `lingxia install` first."
+                 Run `lingxia device install` first."
             )
         })?;
     DeviceCtl::launch_app(&installed_id, &device_identifier, restart)

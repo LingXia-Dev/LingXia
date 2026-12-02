@@ -10,8 +10,48 @@ use std::env;
 use std::path::PathBuf;
 
 /// List connected devices
-pub fn list_devices(platform_arg: Option<String>) -> Result<()> {
+pub fn list_devices(platform_arg: Option<String>, json: bool) -> Result<()> {
     let platforms = resolve_platforms(platform_arg)?;
+
+    if json {
+        let mut entries = Vec::new();
+        for platform_type in platforms {
+            match platform::detector::create_platform(&platform_type) {
+                Ok(p) => match p.list_devices() {
+                    Ok(devices) => {
+                        let list: Vec<serde_json::Value> = devices
+                            .into_iter()
+                            .map(|d| serde_json::json!({ "id": d.id, "name": d.name }))
+                            .collect();
+                        entries.push(serde_json::json!({
+                            "platform": platform_type.as_str(),
+                            "available": true,
+                            "devices": list,
+                            "error": serde_json::Value::Null,
+                        }));
+                    }
+                    Err(e) => {
+                        entries.push(serde_json::json!({
+                            "platform": platform_type.as_str(),
+                            "available": true,
+                            "devices": [],
+                            "error": e.to_string(),
+                        }));
+                    }
+                },
+                Err(_) => {
+                    entries.push(serde_json::json!({
+                        "platform": platform_type.as_str(),
+                        "available": false,
+                        "devices": [],
+                        "error": serde_json::Value::Null,
+                    }));
+                }
+            }
+        }
+        println!("{}", serde_json::json!({ "platforms": entries }));
+        return Ok(());
+    }
 
     let mut found_any = false;
     let mut first = true;

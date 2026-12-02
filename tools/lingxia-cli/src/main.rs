@@ -45,7 +45,7 @@ mod wallet;
 #[command(after_help = "Command groups:\n  \
                   Lifecycle:            new, dev, build, package, publish, check, clean\n  \
                   Authoring & lookups:  api, ui, theme, i18n, icon, template\n  \
-                  Devices (host):       devices, install, uninstall, launch\n  \
+                  Devices (host):       device <list|install|uninstall|launch>\n  \
                   Release & accounts:   auth, store, ds\n  \
                   Toolchain:            doctor, pin, upgrade, skill, version\n\n\
                   Run the app with `lingxia dev`; work on the running app (logs, UI, tests, \
@@ -235,6 +235,73 @@ enum SkillAction {
         /// Replace the installed copy even if you linked, edited or copied it in yourself
         #[arg(long)]
         force: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum DeviceAction {
+    /// List connected devices
+    List {
+        /// Target platform (android, ios, harmony, windows). Auto-detected if not specified.
+        #[arg(short = 'p', long)]
+        platform: Option<String>,
+
+        /// Machine-readable JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Install the built app to a device
+    Install {
+        /// An .apk, .app, .ipa, or .hap, or a `lingxia package`
+        /// dist/<platform> directory (default: the latest build)
+        #[arg(short = 'a', long)]
+        artifact: Option<String>,
+
+        /// Device ID (required if multiple devices connected)
+        #[arg(short = 'd', long)]
+        device: Option<String>,
+
+        /// Target platform (android, ios, harmony). Auto-detected if not specified.
+        #[arg(short = 'p', long)]
+        platform: Option<String>,
+
+        /// Reinstall app by uninstalling existing one first (best effort)
+        #[arg(long)]
+        reinstall: bool,
+
+        /// Suppress progress UI output (useful for automation)
+        #[arg(long)]
+        quiet: bool,
+    },
+    /// Uninstall an app from a device
+    Uninstall {
+        /// Bundle ID / Package ID to uninstall. If omitted, LingXia will try to infer it from lingxia.yaml.
+        bundle_id: Option<String>,
+
+        /// Device ID (required if multiple devices connected)
+        #[arg(short = 'd', long)]
+        device: Option<String>,
+
+        /// Target platform (android, ios, harmony). Auto-detected if not specified.
+        #[arg(short = 'p', long)]
+        platform: Option<String>,
+    },
+    /// Launch an installed app on a device
+    Launch {
+        /// Bundle ID / Package ID to launch. If omitted, LingXia will try to infer it from lingxia.yaml.
+        bundle_id: Option<String>,
+
+        /// Device ID (required if multiple devices connected)
+        #[arg(short = 'd', long)]
+        device: Option<String>,
+
+        /// Target platform (android, ios, harmony, windows). Auto-detected if not specified.
+        #[arg(short = 'p', long)]
+        platform: Option<String>,
+
+        /// Restart the app by terminating an existing instance before launch (best effort)
+        #[arg(long)]
+        restart: bool,
     },
 }
 
@@ -431,6 +498,10 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
     Check {
         /// The lxapp directory (default: the current one)
         dir: Option<std::path::PathBuf>,
+
+        /// Machine-readable JSON output
+        #[arg(long)]
+        json: bool,
     },
 
     /// An lxapp's message catalogues
@@ -474,7 +545,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         /// into a project. The extension picks the format — `.ico` (multi-size
         /// Windows icon) or `.png`. Used to (re)generate committed design assets
         /// (e.g. the dev-runner icon, the appicon masters).
-        #[arg(short = 'o', long, alias = "out")]
+        #[arg(short = 'o', long)]
         output: Option<String>,
 
         /// Output size in px for `--output *.png` (default 1024). Ignored for `.ico`.
@@ -484,7 +555,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         /// Preview only: analyze the source, render every platform treatment
         /// (masks, safe zones, small sizes) into icon-preview.html, and write
         /// nothing into the project.
-        #[arg(long, alias = "check")]
+        #[arg(long)]
         preview: bool,
 
         /// Write icons without interactive confirmation
@@ -492,67 +563,10 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         yes: bool,
     },
 
-    /// List connected devices
-    Devices {
-        /// Target platform (android, ios, harmony, windows). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
-        platform: Option<String>,
-    },
-
-    /// Install the built app to a device
-    Install {
-        /// An .apk, .app, .ipa, or .hap, or a `lingxia package`
-        /// dist/<platform> directory (default: the latest build)
-        #[arg(short = 'a', long)]
-        artifact: Option<String>,
-
-        /// Device ID (required if multiple devices connected)
-        #[arg(short = 'd', long)]
-        device: Option<String>,
-
-        /// Target platform (android, ios, harmony). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
-        platform: Option<String>,
-
-        /// Reinstall app by uninstalling existing one first (best effort)
-        #[arg(long)]
-        reinstall: bool,
-
-        /// Suppress progress UI output (useful for automation)
-        #[arg(long)]
-        quiet: bool,
-    },
-
-    /// Uninstall an app from a device
-    Uninstall {
-        /// Bundle ID / Package ID to uninstall. If omitted, LingXia will try to infer it from lingxia.yaml.
-        bundle_id: Option<String>,
-
-        /// Device ID (required if multiple devices connected)
-        #[arg(short = 'd', long)]
-        device: Option<String>,
-
-        /// Target platform (android, ios, harmony). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
-        platform: Option<String>,
-    },
-
-    /// Launch an installed app on a device
-    Launch {
-        /// Bundle ID / Package ID to launch. If omitted, LingXia will try to infer it from lingxia.yaml.
-        bundle_id: Option<String>,
-
-        /// Device ID (required if multiple devices connected)
-        #[arg(short = 'd', long)]
-        device: Option<String>,
-
-        /// Target platform (android, ios, harmony, windows). Auto-detected if not specified.
-        #[arg(short = 'p', long)]
-        platform: Option<String>,
-
-        /// Restart the app by terminating an existing instance before launch (best effort)
-        #[arg(long)]
-        restart: bool,
+    /// Manage connected host devices (list, install, uninstall, launch)
+    Device {
+        #[command(subcommand)]
+        action: DeviceAction,
     },
 
     /// Check development environment setup
@@ -566,6 +580,10 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         /// `lxdev test` refuse to start without)
         #[arg(long, conflicts_with = "platform")]
         project: bool,
+
+        /// Machine-readable JSON output
+        #[arg(long)]
+        json: bool,
     },
 
     /// Developer credentials: log in once, commands pick automatically
@@ -671,6 +689,10 @@ Data goes to stdout; messages go to stderr."
         /// Print build, host, toolchain, and LingXia component versions
         #[arg(long)]
         verbose: bool,
+
+        /// Machine-readable JSON output
+        #[arg(long)]
+        json: bool,
     },
 
     /// Write this binary's agent skill over the installed copy. Run through a
@@ -1061,8 +1083,8 @@ fn run() -> Result<()> {
 
     match cli.command {
         Commands::Api { query, json } => commands::api::execute(&query, json)?,
-        Commands::Version { verbose } => {
-            commands::version::execute(verbose);
+        Commands::Version { verbose, json } => {
+            commands::version::execute(verbose, json);
         }
         Commands::New {
             name,
@@ -1169,7 +1191,7 @@ fn run() -> Result<()> {
                 provider_path: build_options.provider_path,
             })?;
         }
-        Commands::Check { dir } => {
+        Commands::Check { dir, json } => {
             let dir = match dir {
                 Some(dir) => dir,
                 None => std::env::current_dir()?,
@@ -1184,7 +1206,27 @@ fn run() -> Result<()> {
             } else {
                 dir
             };
-            lxapp::check_in_dir(&dir, host_problems)?;
+            if json {
+                match lxapp::check_in_dir(&dir, host_problems) {
+                    Ok(()) => {
+                        println!("{}", serde_json::json!({ "ok": true, "problems": [] }));
+                    }
+                    Err(err) => {
+                        let problems: Vec<String> = format!("{err:#}")
+                            .lines()
+                            .filter(|l| !l.trim().is_empty())
+                            .map(str::to_owned)
+                            .collect();
+                        println!(
+                            "{}",
+                            serde_json::json!({ "ok": false, "problems": problems })
+                        );
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                lxapp::check_in_dir(&dir, host_problems)?;
+            }
         }
         Commands::I18n {
             command: I18nCommand::Add { tag, dir },
@@ -1224,37 +1266,39 @@ fn run() -> Result<()> {
                 provider_path: package_options.provider_path,
                 android_dist: package_options.dist,
                 formats: package_options.formats,
-                msix: package_options.msix,
+                msix: false,
                 self_signed: package_options.self_signed,
             })?;
         }
-        Commands::Devices { platform } => {
-            commands::device::list_devices(platform)?;
-        }
-        Commands::Install {
-            artifact,
-            device,
-            platform,
-            reinstall,
-            quiet,
-        } => {
-            commands::install::execute(artifact, device, platform, reinstall, quiet)?;
-        }
-        Commands::Uninstall {
-            bundle_id,
-            device,
-            platform,
-        } => {
-            commands::device::uninstall(bundle_id.as_deref(), device, platform)?;
-        }
-        Commands::Launch {
-            bundle_id,
-            device,
-            platform,
-            restart,
-        } => {
-            commands::device::launch(bundle_id.as_deref(), device, platform, restart)?;
-        }
+        Commands::Device { action } => match action {
+            DeviceAction::List { platform, json } => {
+                commands::device::list_devices(platform, json)?;
+            }
+            DeviceAction::Install {
+                artifact,
+                device,
+                platform,
+                reinstall,
+                quiet,
+            } => {
+                commands::install::execute(artifact, device, platform, reinstall, quiet)?;
+            }
+            DeviceAction::Uninstall {
+                bundle_id,
+                device,
+                platform,
+            } => {
+                commands::device::uninstall(bundle_id.as_deref(), device, platform)?;
+            }
+            DeviceAction::Launch {
+                bundle_id,
+                device,
+                platform,
+                restart,
+            } => {
+                commands::device::launch(bundle_id.as_deref(), device, platform, restart)?;
+            }
+        },
         Commands::Dev { dev_options } => {
             let (action, listen_platform, listen_device, listen_release, listen_name) =
                 match dev_options.action {
@@ -1326,13 +1370,33 @@ fn run() -> Result<()> {
         } => {
             commands::dev::focus_windows_launch(std::path::Path::new(&executable), &excluded_pids)?;
         }
-        Commands::Doctor { platform, project } => {
+        Commands::Doctor {
+            platform,
+            project,
+            json,
+        } => {
             if project {
-                if !compat::print_project_report(&std::env::current_dir()?) {
+                if json {
+                    match compat::ensure_project(&std::env::current_dir()?) {
+                        Ok(()) => {
+                            println!(
+                                "{}",
+                                serde_json::json!({ "ok": true, "error": serde_json::Value::Null })
+                            );
+                        }
+                        Err(err) => {
+                            println!(
+                                "{}",
+                                serde_json::json!({ "ok": false, "error": format!("{err:#}") })
+                            );
+                            std::process::exit(1);
+                        }
+                    }
+                } else if !compat::print_project_report(&std::env::current_dir()?) {
                     std::process::exit(1);
                 }
             } else {
-                commands::doctor::execute(platform)?;
+                commands::doctor::execute(platform, json)?;
             }
         }
         Commands::SyncSkill { create } => {
@@ -1877,7 +1941,20 @@ mod cli_tests {
             ])
             .is_ok()
         );
-        assert!(Cli::try_parse_from(["lingxia", "icon", "a.png", "--check"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "icon", "a.png", "--check"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "device", "list", "--json"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "device", "install", "-p", "ios"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "device", "uninstall", "-p", "android"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "device", "launch", "--restart"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "devices"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "install"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "uninstall"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "launch"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "package", "-p", "windows", "--msix"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "doctor", "--json"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "doctor", "--project", "--json"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "check", "--json"]).is_ok());
+        assert!(Cli::try_parse_from(["lingxia", "version", "--verbose", "--json"]).is_ok());
     }
 
     #[test]
@@ -1979,7 +2056,7 @@ mod cli_tests {
     #[test]
     fn version_command_accepts_verbose_flag() {
         let cli = Cli::try_parse_from(["lingxia", "version", "--verbose"]).unwrap();
-        let Commands::Version { verbose } = cli.command else {
+        let Commands::Version { verbose, .. } = cli.command else {
             panic!("expected version command");
         };
         assert!(verbose);

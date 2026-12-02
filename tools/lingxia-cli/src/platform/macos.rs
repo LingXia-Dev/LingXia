@@ -743,7 +743,7 @@ impl Platform for MacosPlatform {
 
     fn install(&self, _config: &InstallConfig) -> Result<()> {
         Err(anyhow!(
-            "`lingxia install` installs onto Android, iOS, and HarmonyOS devices; open the macOS .app or .dmg directly"
+            "`lingxia device install` installs onto Android, iOS, and HarmonyOS devices; open the macOS .app or .dmg directly"
         ))
     }
 

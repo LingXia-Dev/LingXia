@@ -48,7 +48,7 @@ fn check_devicectl() -> CheckResult {
         Some(path) => CheckResult::pass("devicectl", format!("Found: {}", path)),
         None => CheckResult::fail(
             "devicectl",
-            "Not found; `lingxia install` cannot reach iOS devices".to_string(),
+            "Not found; `lingxia device install` cannot reach iOS devices".to_string(),
             Some(apple::select_xcode_hint()),
         ),
     }

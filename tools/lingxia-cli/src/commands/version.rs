@@ -2,8 +2,44 @@ use crate::commands::rust::cargo_version_line;
 use crate::platform::doctor::command_version_line;
 use sysinfo::System;
 
-pub fn execute(verbose: bool) {
-    print!("{}", render(verbose));
+pub fn execute(verbose: bool, json: bool) {
+    if json {
+        println!("{}", render_json(verbose));
+    } else {
+        print!("{}", render(verbose));
+    }
+}
+
+pub(crate) fn render_json(verbose: bool) -> String {
+    if !verbose {
+        return serde_json::json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "buildVersion": env!("LINGXIA_BUILD_VERSION"),
+        })
+        .to_string();
+    }
+    let os = os_line();
+    let rustc = command_version_line("rustc", &["--version"], false)
+        .unwrap_or_else(|| "not found".to_string());
+    let cargo = cargo_version_line().unwrap_or_else(|| "not found".to_string());
+    serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "buildVersion": env!("LINGXIA_BUILD_VERSION"),
+        "commitHash": env!("LINGXIA_COMMIT_HASH"),
+        "commitDate": env!("LINGXIA_COMMIT_DATE"),
+        "commitDirty": !env!("LINGXIA_COMMIT_DIRTY").is_empty(),
+        "host": env!("LINGXIA_BUILD_HOST"),
+        "os": os,
+        "rustc": rustc,
+        "cargo": cargo,
+        "sdk": env!("LINGXIA_SDK_VERSION"),
+        "lingxiaCrate": env!("LINGXIA_RUST_CRATE_VERSION"),
+        "runner": env!("CARGO_PKG_VERSION"),
+        "bridge": env!("LINGXIA_BRIDGE_VERSION"),
+        "rong": env!("LINGXIA_RONG_VERSION"),
+        "skill": crate::commands::skill::install_summary(),
+    })
+    .to_string()
 }
 
 pub(crate) fn render(verbose: bool) -> String {

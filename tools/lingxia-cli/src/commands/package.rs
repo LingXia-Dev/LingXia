@@ -57,11 +57,7 @@ pub struct PackageOptions {
     #[arg(long = "format", value_enum, value_delimiter = ',')]
     pub formats: Vec<WindowsPackageFormat>,
 
-    /// Package Windows build as an (unsigned) MSIX installer (alias for `--format msix`).
-    #[arg(long, hide = true)]
-    pub msix: bool,
-
-    /// Self-sign the Windows MSIX for local installation. Implies --msix.
+    /// Self-sign the Windows MSIX for local installation. Implies `--format msix`.
     #[arg(long)]
     pub self_signed: bool,
 }
