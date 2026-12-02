@@ -379,7 +379,7 @@ presenter that mounts MUST be initialized from the latest revision.
 | Package | Responsibility |
 |---|---|
 | `@lingxia/page-runtime` | `window.lxPageChrome`, the apply function, CSS-variable projection, the `lxpagechromechange` event |
-| `@lingxia/react` | `useLxViewEnvironment()`, whose `insets` and `safeArea` come from the page chrome layout |
+| `@lingxia/react` | `useEnv()`, whose `insets` and `safeArea` come from the page chrome layout |
 | `@lingxia/view` | `view.env` for GPU View pages (§8.4) |
 
 The page chrome types MUST NOT be generated into `@lingxia/logic`, which is
@@ -390,10 +390,10 @@ the Logic-side declaration surface.
 React:
 
 ```tsx
-import { useLxViewEnvironment } from '@lingxia/react'
+import { useEnv } from '@lingxia/react'
 
 function PageHeader() {
-  const environment = useLxViewEnvironment()
+  const env = useEnv()
   // ...
 }
 ```
@@ -534,10 +534,8 @@ it as `env.insets`. One rule on every page and platform:
     as is: the host does not crop the page to one half. A modal `<dialog>`'s
     layer, insets and `vw`/`vh` keep to one screen: the start one across a
     vertical hinge, the lower half across a horizontal one. Its scrim covers both.
-  - `os`: `'ios' | 'macos' | 'android' | 'windows' | 'harmony' | 'unknown'`
-    (shortcut glyphs only; never for layout branching). WebView pages expose
-    `platform` (`'apple' | 'android' | 'harmony' | 'windows' | 'web'`) via
-    `useLxViewEnvironment()` instead.
+  - `os` is internal: the host uses it for the platform's touch target and the
+    page never sees it, on GPU and WebView alike. Logic reads `lx.host.info.os`.
 - Logic's `page.env` carries only `sizeClass` and `canDock`.
   `page.env.watch` fires only when one of them flips, never on a resize.
 - Declarative `<page title>` owns the page navigation bar title; direct

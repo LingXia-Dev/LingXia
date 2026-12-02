@@ -1,6 +1,6 @@
 ---
 name: lingxia
-description: Build apps on the LingXia cross-platform framework — standalone lxapps (page-based mini-apps with a View+Logic split), native host apps (Android/iOS/macOS/Harmony/Windows shells embedding an lxapp), and Rust native extensions. TRIGGER on `lxapp.json`, `lingxia.yaml`, the `lingxia` / `lxdev` CLIs, `#[lingxia::native]`, `HostAddon`, `useLxPage`, or the user naming LingXia. Not on `Page({})` alone — other runtimes share it. **Always read §"Step 0" before generating any file.**
+description: Build apps on the LingXia cross-platform framework — standalone lxapps (page-based mini-apps with a View+Logic split), native host apps (Android/iOS/macOS/Harmony/Windows shells embedding an lxapp), and Rust native extensions. TRIGGER on `lxapp.json`, `lingxia.yaml`, the `lingxia` / `lxdev` CLIs, `#[lingxia::native]`, `HostAddon`, `useView`, or the user naming LingXia. Not on `Page({})` alone — other runtimes share it. **Always read §"Step 0" before generating any file.**
 license: MIT
 allowed-tools: Read, Grep, Glob, Edit, Write, Bash(lingxia:*), Bash(lxdev:*), Bash(npm:*), Bash(npx:*), Bash(test:*), Bash(ls:*), Bash(cat:*), Bash(cargo:*)
 ---
@@ -116,8 +116,8 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `@lingxia/view` | GPU View primitives' types, hooks and helpers | lxapp View (GPU) | `useLocal`, `useAction`, `useRequest`, `useStream`, `List`, `t`; tests: `@lingxia/view/testing` |
 | `@liulidesign/core` | Liuli: accessible GPU components (buttons, fields, rows, sheets, icons) | lxapp View (GPU) | `import { Button } from '@liulidesign/core/Button'`; find a part with `lingxia ui search`, read it with `lingxia ui info <Part>`; its own skill installs into the project |
 | `@liulidesign/charts` | Liuli charts and stats | lxapp View (GPU) | `import { LineChart } from '@liulidesign/charts/LineChart'`; `lingxia ui` covers it too |
-| `@lingxia/react` | React hooks | lxapp View (React) | `useLxPage`, `useLxHost`, `useLxStream` |
-| `@lingxia/html` | DOM helpers for HTML-only views | lxapp View (HTML) | `pageReady`, `getPage`, `subscribePage`, `getHost`, `subscribeHost` |
+| `@lingxia/react` | React hooks, named and shaped as the GPU View's | lxapp View (React) | `useView`, `useEnv`, `useAction`, `useStream`, `useChannel` |
+| `@lingxia/html` | DOM helpers for HTML-only views | lxapp View (HTML) | `pageReady`, `getView`, `subscribeView`, `getEnv`, `subscribeEnv` |
 | `@lingxia/logic` | Logic's `lx`, `defineApp`, `definePage`, `type`, `LxError` and every API type; `/mocks`, `/automation` and `/testing` for tests | lxapp Logic, tsconfig `types`, mocks, tests | [Install typing](./lxapp/core.md#install-typing) |
 | `@lingxia/test` | Test authoring SDK for `lxdev test` | lxapp tests | `import { test } from '@lingxia/test'` |
 | `@lingxia/bridge` | Bridge runtime + low-level helpers | rarely direct | types such as `LxStream`, `LxChannel` |

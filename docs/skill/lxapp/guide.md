@@ -167,7 +167,7 @@ Never keep per-entry state in module scope.
 
 A GPU View takes its types from its Logic: `import type { View } from './$types'`
 (see [GPU View authoring](./gpu/authoring.md)). React, HTML and tests read the page type itself:
-`useLxPage<typeof page>()`, `getPage<typeof page>()` and `t.app.page<typeof page>()` with
+`useView<typeof page>()`, `getView<typeof page>()` and `t.app.page<typeof page>()` with
 `import type page from './index.ts'`.
 
 ## Subscriptions
@@ -198,8 +198,8 @@ plain `setTimeout` is for module work that outlives a page.
 | Action shape | Use from View | Typical use |
 | --- | --- | --- |
 | function / async function | `actions.foo(...)` | buttons, navigation, one-shot work |
-| async generator | `useStream` (GPU), `useLxStream` (React) | progress, streaming output |
-| channel handler | `useChannel` (GPU), `useLxChannel` (React) | long-lived two-way sessions |
+| async generator | `useStream` | progress, streaming output |
+| channel handler | `useChannel` | long-lived two-way sessions |
 
 The runtime routes by shape. Details: [Bridge](./bridge.md).
 
@@ -388,8 +388,8 @@ A handle is not a promise: await `.opened`. Its methods can be called at once;
 `close()` before `opened` settles stops the open (`opened` rejects `E_ABORT`,
 `result` is `canceled`).
 
-A page with unsaved changes holds the user's Back and Home with `useLeaveGuard` (GPU) or
-[`useLxLeaveGuard`](./webview/guide.md#leaving-a-page-with-unsaved-changes) (WebView); moves the
+A page with unsaved changes holds the user's Back and Home with `useLeaveGuard`
+([WebView](./webview/guide.md#leaving-a-page-with-unsaved-changes)); moves the
 page makes itself (`lx.nav.go`, `back`, `reset`) are not guarded.
 
 ### Navigation bar

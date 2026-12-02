@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-// The host facts a View reads through useLxHost(): one object until a field
+// The host facts a View reads through useEnv(): one object until a field
 // changes, and a change never comes from the viewport's size alone.
 globalThis.window = {
   __LX_BRIDGE_CFG: {

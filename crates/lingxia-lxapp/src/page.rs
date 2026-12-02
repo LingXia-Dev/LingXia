@@ -1576,7 +1576,7 @@ impl PageInstance {
         self.fire_lifecycle_events(events_to_fire);
     }
 
-    /// Hand this page's View its adaptive context, for `useLxHost()`.
+    /// Hand this page's View its adaptive context, for `useEnv()`.
     pub(crate) fn push_surface_context(&self) {
         if let Some((context, revision)) =
             crate::lxapp::view_surface_context_snapshot(&self.appid())
