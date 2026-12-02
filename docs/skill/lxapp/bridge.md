@@ -36,7 +36,7 @@ export default definePage({
   A helper in `logic/` takes `PageLike<Data>` (`data`, `set`, `update`) from `@lingxia/logic`.
 - The call is synchronous; replication is asynchronous. `await page.flush()`
   waits until the View has everything written so far.
-- `useLxPage().data` follows it reactively.
+- `useView().data` follows it reactively.
 
 ## Stream
 
@@ -73,30 +73,23 @@ export default definePage({
 });
 ```
 
-### `useLxStream`
+### `useStream`
+
+The same hook in a GPU View and in React:
 
 ```tsx
-import { useLxPage, useLxStream } from '@lingxia/react';
-import type { LxStream } from '@lingxia/bridge';
-
-const { actions } = useLxPage<PageData, {
-  onSend: (params: { text: string }) => LxStream<ChatChunk, void>;
-}>();
-
-const chat = useLxStream<typeof actions.onSend, { text: string }>(actions.onSend, {
-  params: () => ({ text: input }),
-  manual: true,                 // start with chat.start(); default starts on mount
-  initial: { text: '' },
-  reduce: (acc, chunk) =>
-    chunk.type === 'token' ? { text: acc.text + chunk.token } : acc,
+const { actions } = useView<typeof page>();
+const [reply, setReply] = useState('');
+const chat = useStream(actions.onSend, {
+  onData: (chunk) => { if (chunk.type === 'token') setReply((text) => text + chunk.token); },
 });
 
-// chat.data, chat.result, chat.error, chat.streaming, chat.start(), chat.cancel()
+chat.start({ text: input }); // payload at start
+// chat.status: 'idle' | 'streaming' | 'completed' | 'canceled' | 'failed'
+// chat.data (latest chunk), chat.result, chat.error, chat.cancel()
 ```
 
-Without `reduce`, `data` is the latest chunk. A thrown generator ends the
-stream with `chat.error`; `chat.cancel()` stops it with `streaming` false and
-no `error`.
+A thrown generator ends with `status: 'failed'` and `error`; `cancel()` ends with `'canceled'`.
 
 ## Channel
 
@@ -119,27 +112,21 @@ actions: {
 
 Carry several message types over one channel as a discriminated union.
 
-### `useLxChannel`
+### `useChannel`
 
 ```tsx
-import { useLxChannel } from '@lingxia/react';
-
-const session = useLxChannel(actions.syncSession, {
-  params: () => ({ sessionId: 'doc-123' }),
+const session = useChannel(actions.syncSession, {
+  params: { sessionId: 'doc-123' },
+  onData: (msg) => { if (msg.type === 'update') applyUpdate(msg.update); },
 });
 
-useEffect(() => {
-  if (session.last?.type === 'update') applyUpdate(session.last.update);
-}, [session.last]);
-
-// session.send(msg), session.close(), session.reopen(),
+// session.send(msg), session.close(), session.connect(),
 // session.connecting, session.connected, session.error
 ```
 
-The channel reopens when `params` changes; `{ manual: true }` leaves opening
-to `reopen()`. `send` returns `false`, sending nothing, while no channel is
-open. A method whose payload is required needs `params` (a type error
-otherwise), for `useLxStream` too.
+It opens on mount and reopens when `params` change; `connect()` opens it again
+after `close()` or a failure. `send` throws while disconnected. A handler whose
+payload is required needs `params` (a type error otherwise).
 
 ## Errors
 
@@ -156,5 +143,5 @@ branch on `code` and `reason`, never on `message` (English, for a log).
 | `E_INTERNAL` | unexpected error in Logic or Bridge |
 | any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` |
 
-Check `chat.error` once `streaming` is false, and `session.error` once
-`connected` is false.
+The hooks report them as `{ code, message }` in `error`: check `chat.error` once
+`status` is `'failed'`, and `session.error` once `connected` is false.

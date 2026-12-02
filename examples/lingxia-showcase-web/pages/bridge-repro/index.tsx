@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLxPage, useLxStream } from '@lingxia/react';
+import { useStream, useView } from '@lingxia/react';
 import type page from './index.ts';
 import type { BootstrapProbe } from './index.ts';
 import '../../tailwind.css';
@@ -40,7 +40,7 @@ function forceReconnect(): boolean {
 
 export default function BridgeReproPage() {
   const viewStartedAt = useRef(Date.now()).current;
-  const { data, actions } = useLxPage<typeof page>();
+  const { data, actions } = useView<typeof page>();
 
   const [bridgeReady, setBridgeReady] = useState(isBridgeReady);
   const [probe, setProbe] = useState<BootstrapProbe | null>(null);
@@ -51,22 +51,22 @@ export default function BridgeReproPage() {
   const [echoLog, setEchoLog] = useState<string>('');
   const echoSeq = useRef(0);
 
-  const ticks = useLxStream<typeof actions.onTicks, AuditState>(actions.onTicks, {
-    manual: true,
-    initial: INITIAL_AUDIT,
-    reduce: (acc, tick) => {
-      const gaps = [...acc.gaps];
-      // A restarted generator begins at 1 again; only flag intra-run gaps.
-      if (acc.last > 0 && tick.seq > acc.last + 1) {
-        gaps.push(`${acc.last + 1}..${tick.seq - 1}`);
-      }
-      return {
-        last: tick.seq,
-        received: acc.received + 1,
-        gaps,
-        firstAtMs: acc.firstAtMs ?? Date.now() - viewStartedAt,
-      };
-    },
+  const [audit, setAudit] = useState<AuditState>(INITIAL_AUDIT);
+  const ticks = useStream(actions.onTicks, {
+    onData: (tick) =>
+      setAudit((acc) => {
+        const gaps = [...acc.gaps];
+        // A restarted generator begins at 1 again; only flag intra-run gaps.
+        if (acc.last > 0 && tick.seq > acc.last + 1) {
+          gaps.push(`${acc.last + 1}..${tick.seq - 1}`);
+        }
+        return {
+          last: tick.seq,
+          received: acc.received + 1,
+          gaps,
+          firstAtMs: acc.firstAtMs ?? Date.now() - viewStartedAt,
+        };
+      }),
   });
 
   useEffect(() => {
@@ -96,7 +96,7 @@ export default function BridgeReproPage() {
     };
   }, [actions]);
 
-  // Watch for stream death: LxStream surfaces errors via the hook's error field.
+  // Watch for stream death: the hook reports it in `error`.
   useEffect(() => {
     if (ticks.error) setStreamError(errorText(ticks.error));
   }, [ticks.error]);
@@ -123,7 +123,6 @@ export default function BridgeReproPage() {
     }
   };
 
-  const audit = ticks.data ?? INITIAL_AUDIT;
   const snapshotReady = data.bootstrapMarker === 'initial logic snapshot received';
   const bootstrapPassed = bridgeReady && snapshotReady && probe !== null;
   const bootstrapFailed = probeError !== null || (deadlineReached && !bootstrapPassed);
@@ -219,6 +218,7 @@ export default function BridgeReproPage() {
           id="btn-restart" data-testid="btn-restart"
           onClick={() => {
             setStreamError(null);
+            setAudit(INITIAL_AUDIT);
             ticks.start();
           }}
           className="flex-1 bg-surface-700 text-white rounded-lg py-3 font-semibold active:opacity-70"

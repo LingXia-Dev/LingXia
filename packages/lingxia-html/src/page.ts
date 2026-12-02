@@ -5,29 +5,30 @@ import {
   whenPageReady,
   waitForPageState,
   type ActionMap,
-  type PageOf,
   type Snapshot,
+  type View,
 } from "@lingxia/page-runtime";
 
 /**
  * Resolves once the first state arrives. By default a delayed startup shows
  * a fault panel and keeps waiting, just like React. An explicit timeout
- * rejects instead; `null` waits without the panel. Await before `getPage()`.
+ * rejects instead; `null` waits without the panel. Await before `getView()`.
  */
 export function pageReady(options?: { timeoutMs?: number | null }): Promise<void> {
   return options?.timeoutMs === undefined ? waitForPageState() : whenPageReady(options);
 }
 
 /**
- * This page's Logic state and actions — `this.data` and the page's methods.
- * `getPage<typeof page>()` with `import type page from './index.ts'` types both from the Logic.
- * `data` is readonly: Logic owns it (in a dev session a write throws).
+ * This page's Logic state and actions, as React's `useView`:
+ * `getView<typeof page>()` with `import type page from './index.ts'`, or
+ * `getView<Actions, Data>()`. `data` is readonly: Logic owns it (in a dev
+ * session a write throws).
  */
-export function getPage<TData = Snapshot, TActions extends ActionMap = ActionMap>(): PageOf<TData, TActions> {
-  return { data: getPageSnapshot(), actions: getPageActions() } as PageOf<TData, TActions>;
+export function getView<A = ActionMap, D = Snapshot>(): View<A, D> {
+  return { data: getPageSnapshot(), actions: getPageActions() } as View<A, D>;
 }
 
-/** Follow the page's state. Change-only; read it with `getPage()`. Returns an unsubscribe. */
-export function subscribePage(listener: () => void): () => void {
+/** Follow the page's state. Change-only; read it with `getView()`. Returns an unsubscribe. */
+export function subscribeView(listener: () => void): () => void {
   return subscribePageSnapshot(listener);
 }

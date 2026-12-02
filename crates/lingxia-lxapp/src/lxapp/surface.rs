@@ -1471,7 +1471,7 @@ pub fn next_surface_context_revision() -> u64 {
 }
 
 /// The script that hands a page's View this lxapp's adaptive context, read by
-/// `useLxHost()`. `None` before the Logic runtime can describe it.
+/// `useEnv()`. `None` before the Logic runtime can describe it.
 #[cfg(test)]
 fn view_surface_context_script(appid: &str) -> Option<String> {
     let (payload, revision) = view_surface_context_snapshot(appid)?;

@@ -169,7 +169,7 @@ impl LxApp {
         bridge_nonce: Option<&str>,
         content_language: &str,
     ) -> Vec<u8> {
-        // Seed the page's adaptive context, so `useLxHost()` has a
+        // Seed the page's adaptive context, so `useEnv()` has a
         // value from the first frame; the host pushes changes after that.
         let seed = super::surface::view_surface_context_seed(&self.appid);
         inject_bridge_config_into(

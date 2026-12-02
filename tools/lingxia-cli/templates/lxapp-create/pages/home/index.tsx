@@ -1,10 +1,10 @@
 import React from 'react';
-import { useLxPage } from '@lingxia/react';
+import { useView } from '@lingxia/react';
 import '../../app.css';
 import type page from './index.ts';
 
 export default function HomePage() {
-  const { data, actions } = useLxPage<typeof page>();
+  const { data, actions } = useView<typeof page>();
   const [name, setName] = React.useState('');
   const submit = () => name.trim() && actions.greet({ name: name.trim() });
 

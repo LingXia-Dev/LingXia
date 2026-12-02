@@ -186,8 +186,8 @@ export default definePage({
           });
         }
       },
-      async onOpenAbout() {
-        await lx.nav.go({ page: 'about' });
+      onOpenAbout() {
+        lx.nav.go({ page: 'about' });
       },
       onClear() {
         if (page.data.isStreaming) return;

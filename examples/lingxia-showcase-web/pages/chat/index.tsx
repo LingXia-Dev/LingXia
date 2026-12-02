@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import * as echarts from 'echarts';
-import { useLxHost, useLxPage, useLxStream, type DeepReadonly } from '@lingxia/react';
+import { useEnv, useStream, useView, type DeepReadonly } from '@lingxia/react';
 import type page from './index.ts';
 import type { ChartData, Message } from './index.ts';
 import {
@@ -379,41 +379,38 @@ function ToolsMenu({
 export default function ChatPage() {
   // The Tools menu is for desktop hosts; its dockable terminal is a
   // host-declared surface the LingXia Runner does not provide.
-  const { runner } = useLxHost();
-  const { data, actions } = useLxPage<typeof page>();
+  const { runner } = useEnv();
+  const { data, actions } = useView<typeof page>();
   const { desktopHost } = data;
 
   const { messages } = data;
   const [inputText, setInputText] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const chat = useLxStream<typeof actions.onSend, StreamState>(
-    actions.onSend,
-    {
-      params: () => ({ text: inputText }),
-      manual: true,
-      initial: { text: '' },
-      reduce: (acc, chunk) => {
+  const [streamState, setStreamState] = useState<StreamState>({ text: '' });
+  const chat = useStream(actions.onSend, {
+    onData: (chunk) =>
+      setStreamState((acc) => {
         if (chunk.type === 'token')    return { ...acc, text: acc.text + chunk.token };
         if (chunk.type === 'artifact') return { ...acc, chart: chunk.chart };
         return acc;
-      },
-    },
-  );
+      }),
+  });
+  const streaming = chat.status === 'streaming';
 
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [messages, chat.data]);
+  }, [messages, streamState]);
 
   const handleSend = () => {
     const text = inputText.trim();
-    if (!text || chat.streaming) return;
+    if (!text || streaming) return;
     setInputText('');
-    chat.start();
+    setStreamState({ text: '' });
+    chat.start({ text });
   };
 
-  const streamState = chat.data ?? { text: '' };
 
   return (
     <div className="flex flex-col bg-surface-100" style={{ height: '100vh' }} data-testid="stream-page">
@@ -424,7 +421,7 @@ export default function ChatPage() {
         >
           About
         </button>
-        {messages.length > 0 && !chat.streaming && (
+        {messages.length > 0 && !streaming && (
           <button
             onClick={() => actions.onClear()}
             className="text-xs text-blue-600 dark:text-blue-400 px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
@@ -442,14 +439,14 @@ export default function ChatPage() {
       </div>
 
       <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4">
-        {messages.length === 0 && !chat.streaming ? (
+        {messages.length === 0 && !streaming ? (
           <EmptyState />
         ) : (
           <div className="flex flex-col gap-3">
             {messages.map((msg) => (
               <MessageBubble key={msg.id} message={msg} />
             ))}
-            {chat.streaming && <StreamingBubble state={streamState} />}
+            {streaming && <StreamingBubble state={streamState} />}
           </div>
         )}
       </div>
@@ -459,7 +456,7 @@ export default function ChatPage() {
         onChange={setInputText}
         onSend={handleSend}
         onStop={() => chat.cancel()}
-        streaming={chat.streaming}
+        streaming={streaming}
       />
     </div>
   );

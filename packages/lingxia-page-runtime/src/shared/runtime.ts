@@ -17,17 +17,18 @@ export type PageActions<A extends ActionMap> = {
     : never;
 };
 /**
- * A page's View side from its `definePage` type (`typeof page`, imported with
- * `import type page from './index.ts'`), or from separate data and action types.
+ * A page's View side, as the GPU View's `View`: from its `definePage` type
+ * (`View<typeof page>`, with `import type page from './index.ts'`), or from
+ * separate action and data types (`View<Actions, Data>`).
  */
-export type PageOf<TData, TActions extends ActionMap> = TData extends {
+export type View<A = ActionMap, D = Snapshot> = A extends {
   readonly __lxPage: unknown;
-  readonly data: infer D;
-  readonly actions: infer A extends ActionMap;
+  readonly data: infer PD;
+  readonly actions: infer PA extends ActionMap;
 }
-  ? { data: DeepReadonly<D>; actions: PageActions<A> }
-  : { data: DeepReadonly<TData>; actions: PageActions<TActions> };
-/** The Logic end of a channel (`PageChannel`): such an action opens with `useLxChannel`. */
+  ? { readonly data: DeepReadonly<PD>; readonly actions: PageActions<PA> }
+  : { readonly data: DeepReadonly<D>; readonly actions: PageActions<A extends ActionMap ? A : ActionMap> };
+/** The Logic end of a channel (`PageChannel`): such an action opens with `useChannel`. */
 type PageChannelLike = { send(payload: never): void; close(error?: never): void };
 type ViewActionResult<R> =
   R extends LxStream<any, any>
@@ -220,7 +221,7 @@ export function getPageActions<TActions extends ActionMap>(): PageActions<TActio
   if (actions) return actions as PageActions<TActions>;
   const bridge = window.__pageBridge as PageBridgeMetadata | undefined;
   if (!bridge?.__names) {
-    throw new Error("Page actions are not ready. Read useLxPage() during component setup/render, or getPage() after pageReady(); pass actions into shared helpers.");
+    throw new Error("Page actions are not ready. Read useView() during render, or getView() after pageReady(); pass actions into shared helpers.");
   }
   const built: ActionMap = {};
   for (const name of bridge.__names) {

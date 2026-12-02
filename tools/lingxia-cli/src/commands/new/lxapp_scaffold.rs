@@ -1003,7 +1003,7 @@ mod tests {
         )
         .unwrap();
         let view = fs::read_to_string(app.join("pages/home/index.tsx")).unwrap();
-        assert!(view.contains("useLxPage<typeof page>()"), "{view}");
+        assert!(view.contains("useView<typeof page>()"), "{view}");
         assert!(!app.join("pages/home/contract.ts").exists());
         let config = fs::read_to_string(app.join("tsconfig.view.json")).unwrap();
         assert!(
@@ -1029,7 +1029,7 @@ mod tests {
         )
         .unwrap();
         let entry = fs::read_to_string(app.join("pages/home/entry.ts")).unwrap();
-        assert!(entry.contains("getPage<typeof page>()"), "{entry}");
+        assert!(entry.contains("getView<typeof page>()"), "{entry}");
         assert!(!app.join("pages/home/contract.ts").exists());
         let config = fs::read_to_string(app.join("tsconfig.view.json")).unwrap();
         assert!(

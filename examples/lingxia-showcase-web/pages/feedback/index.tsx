@@ -1,5 +1,5 @@
 import React from 'react';
-import { useLxPage } from '@lingxia/react';
+import { useView } from '@lingxia/react';
 import '../../tailwind.css';
 import './feedback.css';
 import type page from './index.ts';
@@ -9,7 +9,7 @@ type FeedbackCategory = 'Product' | 'Bug' | 'Idea';
 const categories: FeedbackCategory[] = ['Product', 'Bug', 'Idea'];
 
 export default function FeedbackPage() {
-  const { actions } = useLxPage<typeof page>();
+  const { actions } = useView<typeof page>();
   const [category, setCategory] = React.useState<FeedbackCategory>('Product');
   const [message, setMessage] = React.useState('');
   const [email, setEmail] = React.useState('');

@@ -97,8 +97,8 @@ export function render({ data, env }: View) {
 - Logic reads `page.env.get()` (`{ sizeClass, canDock }`) and calls `page.env.watch(cb)` only
   when Logic itself acts on a change; `cb` runs at once, then only when the class or `canDock`
   flips (never on a plain resize), and stops when the page unloads. Never forward the class to the View with `page.update`.
-- A WebView page reads `useLxHost().sizeClass` and `.canDock`
-  ([host facts](./webview/guide.md#host-facts)); size spacing and columns with CSS and container
+- A WebView page reads `useEnv().sizeClass` and `.canDock`
+  ([environment](./webview/guide.md#environment)); size spacing and columns with CSS and container
   queries. Until the host reports, it reads `compact` and `canDock: false`.
 
 ## Edge-to-edge windows

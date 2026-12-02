@@ -14,7 +14,7 @@ lxapp 是有明确 View / Logic 边界的页面式应用。View 在 WebView 中�
 ```text
 pages/home/
 ├── index.ts      # Logic：definePage({ data, setup })
-├── index.tsx     # View：React + useLxPage()
+├── index.tsx     # View：React + useView()
 └── index.json    # 页面配置
 ```
 
@@ -43,11 +43,11 @@ export default page
 ## View 订阅并派发动作
 
 ```tsx
-import { useLxPage } from '@lingxia/react'
+import { useView } from '@lingxia/react'
 import type page from './index'
 
 export default function Home() {
-  const { data, actions } = useLxPage<typeof page>()
+  const { data, actions } = useView<typeof page>()
 
   return <button onClick={() => actions.increment()}>{data.count}</button>
 }

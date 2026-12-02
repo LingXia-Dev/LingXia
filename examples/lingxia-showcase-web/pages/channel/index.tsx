@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useLxChannel, useLxPage } from '@lingxia/react';
+import { useState } from 'react';
+import { useChannel, useView } from '@lingxia/react';
 import type page from './index.ts';
 import '../../tailwind.css';
 
@@ -11,34 +11,33 @@ interface TickerSnapshot {
 }
 
 export default function ChannelPage() {
-  const { actions } = useLxPage<typeof page>();
-  const session = useLxChannel(actions.tickerSession);
+  const { actions } = useView<typeof page>();
 
   const [symbols, setSymbols] = useState<string[]>([]);
   const [active, setActive] = useState('');
   const [history, setHistory] = useState<TickerSnapshot[]>([]);
   const [latest, setLatest] = useState<TickerSnapshot | null>(null);
 
-  useEffect(() => {
-    if (!session.last) return;
-    const msg = session.last;
-    if (msg.type === 'init') {
-      setSymbols(msg.symbols);
-      setActive(msg.active);
-      setHistory([]);
-      setLatest(null);
-    }
-    if (msg.type === 'tick') {
-      const snap: TickerSnapshot = {
-        symbol: msg.symbol,
-        price: msg.price,
-        change: msg.change,
-        timestamp: msg.timestamp,
-      };
-      setLatest(snap);
-      setHistory((prev) => [...prev.slice(-29), snap]);
-    }
-  }, [session.last]);
+  const session = useChannel(actions.tickerSession, {
+    onData: (msg) => {
+      if (msg.type === 'init') {
+        setSymbols([...msg.symbols]);
+        setActive(msg.active);
+        setHistory([]);
+        setLatest(null);
+      }
+      if (msg.type === 'tick') {
+        const snap: TickerSnapshot = {
+          symbol: msg.symbol,
+          price: msg.price,
+          change: msg.change,
+          timestamp: msg.timestamp,
+        };
+        setLatest(snap);
+        setHistory((prev) => [...prev.slice(-29), snap]);
+      }
+    },
+  });
 
   const switchSymbol = (symbol: string) => {
     if (symbol === active || !session.connected) return;
@@ -156,7 +155,7 @@ export default function ChannelPage() {
         </button>
         <button
           data-testid="channel-reconnect"
-          onClick={() => session.reopen()}
+          onClick={() => void session.connect()}
           disabled={session.connected || session.connecting}
           className="flex-1 py-3 rounded-xl text-sm font-medium bg-blue-600 text-white disabled:opacity-40"
         >

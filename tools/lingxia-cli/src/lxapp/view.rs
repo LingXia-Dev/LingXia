@@ -217,7 +217,7 @@ impl ViewBindingAnalyzer {
 
     fn register_binding_from_init(&mut self, pattern: &BindingPattern<'_>, init: &Expression<'_>) {
         let init = unwrap_expression(init);
-        if is_use_lx_page_call(init) {
+        if is_use_view_call(init) {
             self.register_use_lx_page_pattern(pattern);
             return;
         }
@@ -664,14 +664,14 @@ fn collect_binding_names(pattern: &BindingPattern<'_>, output: &mut Vec<String>)
     }
 }
 
-fn is_use_lx_page_call(expression: &Expression<'_>) -> bool {
+fn is_use_view_call(expression: &Expression<'_>) -> bool {
     let Expression::CallExpression(call_expr) = expression else {
         return false;
     };
     let Expression::Identifier(identifier) = unwrap_expression(&call_expr.callee) else {
         return false;
     };
-    identifier.name.as_str() == "useLxPage"
+    identifier.name.as_str() == "useView"
 }
 
 /// Each page's actions, by page path: read from its source when the source spells them out,
@@ -1415,10 +1415,10 @@ mod tests {
         fs::write(
             &full_path,
             r#"
-            import { useLxPage } from "@lingxia/sdk";
+            import { useView } from "@lingxia/sdk";
 
             export default function ApiPage() {
-              const { actions } = useLxPage();
+              const { actions } = useView();
               return <button onClick={() => actions.navigateToUIPage()}>go</button>;
             }
             "#,
@@ -1448,11 +1448,11 @@ mod tests {
             &full_path,
             format!(
                 r#"
-            import {{ useLxPage }} from "@lingxia/sdk";
+            import {{ useView }} from "@lingxia/sdk";
             import ChildView from "./views/child-view";
 
             export default function Page() {{
-              const {{ data, actions }} = useLxPage();
+              const {{ data, actions }} = useView();
               const page = {{
                 data,
                 actions: {{
@@ -1534,9 +1534,9 @@ mod tests {
         fs::write(
             entry.parent().unwrap().join("views/child-view.tsx"),
             r#"
-            import { useLxPage } from "@lingxia/sdk";
+            import { useView } from "@lingxia/sdk";
             export default function ChildView() {
-              const { actions } = useLxPage();
+              const { actions } = useView();
               return <button onClick={() => actions.greet()}>go</button>;
             }
             "#,
@@ -1593,10 +1593,10 @@ mod tests {
         fs::write(
             &full_path,
             r#"
-            import { useLxPage } from "@lingxia/sdk";
+            import { useView } from "@lingxia/sdk";
 
             export default function ApiPage() {
-              const { actions: pageActions } = useLxPage();
+              const { actions: pageActions } = useView();
               const { navigateToUIPage } = pageActions;
               return (
                 <>
@@ -1646,11 +1646,11 @@ mod tests {
     }
 
     const COMPOSITION_ROOT: &str = r#"
-        import { useLxPage } from "@lingxia/react";
+        import { useView } from "@lingxia/react";
         import CompactView from "./views/compact-view";
 
         export default function Page() {
-          const { data, actions } = useLxPage();
+          const { data, actions } = useView();
           const page = { data, actions };
           return <CompactView page={page} />;
         }
@@ -1757,10 +1757,10 @@ mod tests {
             temp.path(),
             page_path,
             r#"
-            import { useLxPage } from "@lingxia/react";
+            import { useView } from "@lingxia/react";
 
             export default function Page() {
-              const { actions } = useLxPage();
+              const { actions } = useView();
               return <button onClick={() => actions.run()}>run</button>;
             }
             "#,

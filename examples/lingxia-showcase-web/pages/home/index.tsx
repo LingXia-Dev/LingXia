@@ -1,4 +1,4 @@
-import { useLxPage } from '@lingxia/react';
+import { useView } from '@lingxia/react';
 import type page from './index.ts';
 import type { DemoPage } from './index.ts';
 import '../../tailwind.css';
@@ -33,7 +33,7 @@ const GROUPS: { title: string; demos: Demo[] }[] = [
 ];
 
 export default function HomePage() {
-  const { actions } = useLxPage<typeof page>();
+  const { actions } = useView<typeof page>();
   return (
     <div className="min-h-screen bg-background" data-testid="home-page">
       <div className="px-4 py-5 pb-12 space-y-5">

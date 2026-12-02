@@ -1,16 +1,17 @@
 import * as React from "react";
 import * as LxReact from "../dist/index.js";
-import { useLxHost, useLxPage, type LxHost } from "../dist/index.js";
+import { useEnv, useView, type Env } from "../dist/index.js";
 
 type PageData = { title: string; items: { id: string }[]; profile: { name: string } };
 type PageActions = { save: (value: string) => Promise<void> };
 
 // The page mounts once its first state arrived: `data` is whole, no gate.
 function Page() {
-  const { data, actions } = useLxPage<PageData, PageActions>();
+  // As the GPU View: actions first, then data.
+  const { data, actions } = useView<PageActions, PageData>();
   const title: string = data.title;
   void actions.save(title);
-  const syncActions = useLxPage<PageData, { count(): number; update(): void }>().actions;
+  const syncActions = useView<{ count(): number; update(): void }, PageData>().actions;
   const completion: Promise<number> = syncActions.count();
   const updated: Promise<void> = syncActions.update();
   void completion; void updated;
@@ -33,28 +34,32 @@ function Page() {
   void setDraft;
   void actions.save(draft);
 
-  const host: LxHost = useLxHost();
-  const workspace = host.sizeClass === "regular";
-  const language: string = host.language;
-  // @ts-expect-error folded into `language`, the narrowed tag
-  void host.languagePreference;
+  const env: Env = useEnv();
+  const workspace = env.sizeClass === "regular";
+  const language: string = env.language;
+  const appearance: "light" | "dark" = env.appearance;
+  const cycle: "h12" | "h23" = env.hourCycle;
   // @ts-expect-error the size class is `compact` or `regular`, nothing wider
-  const wide = host.sizeClass === "wide";
+  const wide = env.sizeClass === "wide";
   // @ts-expect-error the machine is Logic's: lx.host.info.formFactor
-  void host.formFactor;
-  // @ts-expect-error the OS is Logic's: lx.host.info.os
-  void host.os;
-  return <div data-workspace={workspace} data-lang={language} data-wide={wide} />;
+  void env.formFactor;
+  // @ts-expect-error `appearance`, as the GPU View names it
+  void env.theme;
+  return <div data-workspace={workspace} data-lang={language} data-theme={appearance} data-cycle={cycle} data-wide={wide} />;
 }
 void Page;
 
-// The page-level hooks are these two; the ones they replace are gone.
-// @ts-expect-error folded into useLxHost().language
-void LxReact.useDisplayLanguage;
-// @ts-expect-error folded into useLxHost()
-void LxReact.usePlatform;
-// @ts-expect-error folded into useLxHost().sizeClass and CSS
-void LxReact.useSurfaceContext;
-// @ts-expect-error chrome geometry is CSS (--lx-page-chrome-*)
-void LxReact.useLxPageChrome;
+// The page-level hooks are named as the GPU View's; the old ones are gone.
+// @ts-expect-error renamed useView
+void LxReact.useLxPage;
+// @ts-expect-error folded into useEnv
+void LxReact.useLxHost;
+// @ts-expect-error folded into useEnv
+void LxReact.useLxViewEnvironment;
+// @ts-expect-error renamed useStream
+void LxReact.useLxStream;
+// @ts-expect-error renamed useChannel
+void LxReact.useLxChannel;
+// @ts-expect-error renamed useLeaveGuard
+void LxReact.useLxLeaveGuard;
 void React;

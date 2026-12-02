@@ -14,7 +14,7 @@ A React page typically contains:
 ```text
 pages/home/
 ├── index.ts      # Logic: definePage({ data, setup })
-├── index.tsx     # View: React + useLxPage()
+├── index.tsx     # View: React + useView()
 └── index.json    # page configuration
 ```
 
@@ -43,11 +43,11 @@ Only what `setup` returns under `actions` is View-callable; lifecycle hooks and 
 ## The View subscribes and dispatches
 
 ```tsx
-import { useLxPage } from '@lingxia/react'
+import { useView } from '@lingxia/react'
 import type page from './index'
 
 export default function Home() {
-  const { data, actions } = useLxPage<typeof page>()
+  const { data, actions } = useView<typeof page>()
 
   return <button onClick={() => actions.increment()}>{data.count}</button>
 }

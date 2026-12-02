@@ -15,46 +15,46 @@ fields as **required**; use `?:` only for a field filled later.
 Never write `actions.foo?.()`. If Logic fails to deliver state, the page shows
 a panel naming itself.
 
-| Hook | Returns | Changes |
+| Hook | Returns | Re-renders |
 |---|---|---|
-| `useLxPage<typeof page>()` | `{ data, actions }` — this page's Logic state and actions | on every update |
-| `useLxHost()` | [host facts](#host-facts) | only when a field changes |
-| `useLxLeaveGuard(dirty, onRequest)` | nothing — [guards leaving](#leaving-a-page-with-unsaved-changes) while `dirty` | — |
+| `useView<typeof page>()` | `{ data, actions }` — this page's Logic state and actions | on every update |
+| `useEnv()` | the [environment](#environment) | when a field it read changes |
+| `useAction(actions.x)` | `{ pending, error, run }`; `run` never rejects: `{ ok, value }` or `{ ok: false, error }` | per call |
+| `useRequest(actions.x, payload?)` | `{ pending, stale, value, error, reload }`; loads on mount and when the payload changes; `null` pauses | per load |
+| `useLeaveGuard(enabled)` | a [leave guard](#leaving-a-page-with-unsaved-changes) | per request |
 
-Any component may call them. Streams and channels: `useLxStream` / `useLxChannel`
+Names and shapes are the GPU View's ([GPU authoring](../gpu/authoring.md)), minus the
+`name` overloads React does not need. Streams and channels: `useStream` / `useChannel`
 ([Bridge](../bridge.md)); catalogue text: `useText` ([text in several languages](../guide.md#text-in-several-languages)).
-Geometry is CSS, not a hook: [page chrome CSS](#page-chrome-css).
+Errors are `{ code, message }`.
 
 `data` is deeply read-only. In a dev session a write throws.
 Keep what the user edits as View state and submit it with an action; Logic's
 `page.update` brings the result back:
 
 ```tsx
-const { data, actions } = useLxPage<typeof page>();
+const { data, actions } = useView<typeof page>();
 const [draft, setDraft] = useState(data.message);
+const save = useAction(actions.updateMessage);
 <input value={draft} onChange={(e) => setDraft(e.target.value)} />
-<button onClick={() => actions.updateMessage({ text: draft })}>Save</button>
+<button disabled={save.pending} onClick={() => save.run({ text: draft })}>Save</button>
 ```
 
 ### React
 
 ```tsx
 // pages/home/index.tsx
-import { useLxHost, useLxPage } from '@lingxia/react';
+import { useEnv, useView } from '@lingxia/react';
 import type page from './index.ts';
 
 export default function HomePage() {
-  const { data, actions } = useLxPage<typeof page>();
-  const { sizeClass } = useLxHost();
+  const { data, actions } = useView<typeof page>();
+  const { sizeClass } = useEnv();
 
   return (
     <div data-size-class={sizeClass}>
       <p>Count: {data.count}</p>
-      <p>{data.message}</p>
       <button onClick={() => actions.increment()}>+1</button>
-      <button onClick={() => actions.updateMessage({ text: 'World' })}>
-        Update
-      </button>
     </div>
   );
 }
@@ -64,38 +64,40 @@ export default function HomePage() {
 
 ```ts
 // pages/home/entry.ts — index.html loads it with <script type="module">
-import { getPage, pageReady, subscribePage } from '@lingxia/html';
+import { getView, pageReady, subscribeView } from '@lingxia/html';
 import type page from './index.ts';
 
-const render = () => draw(getPage<typeof page>().data);
-document.getElementById('inc-btn')?.addEventListener('click', () => getPage<typeof page>().actions.increment());
+const render = () => draw(getView<typeof page>().data);
+document.getElementById('inc-btn')?.addEventListener('click', () => getView<typeof page>().actions.increment());
 
 // Plain HTML has no mount to gate: wait for the first state, then follow it.
 void pageReady().then(() => {
   render();
-  subscribePage(render);
+  subscribeView(render);
 });
 ```
 
 `pageReady()` shows a startup fault after 10 seconds and still mounts when
 state arrives. Pass `{ timeoutMs }` only when the caller handles rejection.
-Read `useLxPage()` during component setup/render; pass its actions into helpers.
+Read `useView()` during render; pass its actions into helpers.
 
-### Host facts
+### Environment
 
 ```ts
-const { sizeClass, canDock, language, runner } = useLxHost();
+const { sizeClass, canDock, language, appearance, keyboard, capsule } = useEnv();
 ```
 
-`getHost()` / `subscribeHost(cb)` in `@lingxia/html`;
-`window.LingXiaBridge.host.get()` / `.subscribe(cb)` in a page that bundles
-nothing. It never changes while a window is dragged.
+The GPU View's `env` fields where a WebView knows them (`hinge` is always `null`),
+plus `runner`, `true` in the dev Runner. `getEnv()` / `subscribeEnv(cb)` in
+`@lingxia/html`. A component re-renders only for fields it read, so one reading
+`sizeClass` does not re-render while a window is dragged. `<SizeClassScope value>`
+overrides `sizeClass` for a pane.
 
 - `sizeClass` (`compact` | `regular`) and `canDock` — how much room:
   [Adaptive UI](../adaptive-ui.md). CSS reads the class as `<html data-size-class>`.
-- `runner` is `true` in the dev Runner.
 - `language` — the product language narrowed to lxapp.json `languages`; it sets
   `<html lang>` and `<html dir>`. See [Product settings](../core.md#product-settings).
+- Geometry is also CSS: [page chrome CSS](#page-chrome-css).
 
 The View has no device facts: what a phone or desktop offers comes from Logic
 in `data` ([Adaptive UI](../adaptive-ui.md)).
@@ -129,15 +131,19 @@ Video and audio are plain HTML `<video>` / `<audio>`.
 
 A pushed page can hold itself while it has unsaved changes. When the user
 then tries to leave — navigation bar back or home, Android/Harmony system
-back, the edge swipe — the page stays and your handler is asked. Return
-`true` to let the user go (the host then does what they asked), `false` to
-stay. Works without Logic.
+back, the edge swipe — the page stays and the guard's `pending` turns to
+`'back'` or `'home'`. Answer `true` to let the user go (the host then does
+what they asked), `false` to stay. Works without Logic.
 
 ```tsx
-import { useLxLeaveGuard } from '@lingxia/react';
+import { useLeaveGuard } from '@lingxia/react';
 
-useLxLeaveGuard(dirty, () => confirmDiscard()); // boolean | Promise<boolean>
+const guard = useLeaveGuard(dirty);
+{guard.pending && <ConfirmDiscard onDone={(leave) => guard.answer(leave)} />}
 ```
+
+`guard.request('back')` asks as the user's back would (a custom back button).
+`useBackHandler(enabled, onBack)` takes Back alone, as in a GPU View.
 
 Without a framework, hold while dirty and release when clean:
 

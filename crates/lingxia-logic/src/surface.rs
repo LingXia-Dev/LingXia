@@ -461,7 +461,7 @@ pub(crate) fn notify_surface_context_changed(appid: &str) {
     let context = surface_context_for(&lxapp);
     let flipped = surface_context_flipped(appid, &context);
     let context = context_value_json(&context);
-    // Views read the very same JSON through `useLxHost()`.
+    // Views read the very same JSON through `useEnv()`.
     lxapp.push_surface_context_to_views(&context, revision);
     if flipped {
         publish_app_event(appid, SURFACE_CONTEXT_EVENT, Some(context));

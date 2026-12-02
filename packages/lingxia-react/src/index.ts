@@ -1,25 +1,19 @@
+export { useView, useText } from "./view.js";
+export { useEnv, SizeClassScope, useBackHandler } from "./env.js";
 export {
-  useLxPage,
-  type LxPage,
-  useLxHost,
-  useText,
-  useLxLeaveGuard,
-  useLxStream,
-  useLxChannel,
-  type LxStreamOptions,
-  type LxReducedStreamOptions,
-  type LxStreamState,
-  type LxChannelOptions,
-  type LxChannelState,
-} from "./hook.js";
-export type { LxHost, LxLeaveHandler, LxLeaveReason, LxLeaveRequest, MessageKey } from "@lingxia/bridge";
-export type { DeepReadonly } from "@lingxia/page-runtime";
-export {
-  SizeClassScope,
-  useLxViewEnvironment,
-  useBackHandler,
-  type SizeClass,
-  type Edges,
-  type HingeRect,
-  type LxViewEnv,
-} from "./adaptive.js";
+  useAction,
+  useRequest,
+  useStream,
+  useChannel,
+  useLeaveGuard,
+  type ActionOutcome,
+  type ActionResource,
+  type RequestResource,
+  type StreamResource,
+  type ChannelResource,
+  type LeaveGuard,
+  type LeaveReason,
+  type ResourceError,
+} from "./resources.js";
+export type { MessageKey } from "@lingxia/bridge";
+export type { DeepReadonly, Edges, Env, HingeRect, SizeClass, View } from "@lingxia/page-runtime";

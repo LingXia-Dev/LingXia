@@ -4,8 +4,8 @@ export type DemoPage = 'video' | 'chat' | 'channel' | 'bridge-repro' | 'pullToRe
 
 export default definePage({
   actions: {
-    async open({ page }: { page: DemoPage }) {
-      await lx.nav.go({ page });
+    open({ page }: { page: DemoPage }) {
+      lx.nav.go({ page });
     },
   },
 });

@@ -90,7 +90,7 @@ lx.surface.open({ page: 'editor' }, { as: 'window', chrome: 'full' })
 page.env.watch(({ sizeClass }) => { /* … */ })
 ```
 
-A View reads the same size class with `useLxHost().sizeClass` from
+A View reads the same size class with `useEnv().sizeClass` from
 `@lingxia/react` — no subscription, no `setData`. It changes
 only when the size class does; exact widths are CSS and container queries.
 

@@ -1,4 +1,4 @@
-import { useLxPage } from '@lingxia/react';
+import { useView } from '@lingxia/react';
 import type page from './index.ts';
 import '../../tailwind.css';
 
@@ -6,7 +6,7 @@ import '../../tailwind.css';
 const ROWS = Array.from({ length: 24 }, (_, i) => i + 1);
 
 export default function PullDownRefreshPage() {
-  const { data, actions } = useLxPage<typeof page>();
+  const { data, actions } = useView<typeof page>();
   const { startRefresh, stopRefresh } = actions;
   const { refreshCount, lastRefreshTime, isRefreshing } = data;
 
