@@ -718,7 +718,7 @@ fn prepared_page_handle(
     let appid = LxApp::from_ctx(ctx)?.appid.clone();
     let name = page.to_string();
     crate::ui::router::report_failed_open(ctx, &surface, move |reason| {
-        lxapp::error!("lx.nav.go({{ page: '{name}' }}) did not open: {reason}")
+        lxapp::error!("lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
             .with_appid(appid.clone());
     })?;
     finish_handle(ctx, &surface, "page", Some(realized), key, None)

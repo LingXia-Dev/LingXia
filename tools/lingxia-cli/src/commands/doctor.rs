@@ -111,9 +111,7 @@ pub fn execute(platforms: Vec<String>, json: bool) -> Result<()> {
         if failed == 0 {
             return Ok(());
         }
-        return Err(anyhow::anyhow!(
-            "Doctor found {failed} blocking issue(s). Fix failed checks first."
-        ));
+        std::process::exit(1);
     }
 
     println!(

@@ -234,9 +234,13 @@ export class PermissionManager {
 
     const ctx = PermissionManager.context;
     let tokenId: number | undefined;
-    if (ctx && (ctx as common.UIAbilityContext).abilityInfo) {
-      const abilityInfo = (ctx as common.UIAbilityContext).abilityInfo as AbilityInfoWithTokenId;
-      tokenId = abilityInfo.tokenId;
+    if (ctx) {
+      const uiCtx = ctx as common.UIAbilityContext;
+      if (uiCtx.applicationInfo && typeof uiCtx.applicationInfo.accessTokenId === 'number') {
+        tokenId = uiCtx.applicationInfo.accessTokenId;
+      } else if (uiCtx.abilityInfo) {
+        tokenId = (uiCtx.abilityInfo as AbilityInfoWithTokenId).tokenId;
+      }
     }
 
     const grantedCode = permissionGrantedCode();
@@ -319,13 +323,15 @@ export class PermissionManager {
       return 'denied';
     }
     const ctx = PermissionManager.context as common.UIAbilityContext | null;
-    if (!ctx || !ctx.abilityInfo) {
+    if (!ctx) {
       return 'denied';
     }
     const appInfo = ctx.applicationInfo;
     const tokenId: number | undefined = appInfo && typeof appInfo.accessTokenId === 'number'
       ? appInfo.accessTokenId
-      : (ctx.abilityInfo as AbilityInfoWithTokenId).tokenId;
+      : ctx.abilityInfo
+        ? (ctx.abilityInfo as AbilityInfoWithTokenId).tokenId
+        : undefined;
     const atManager = abilityAccessCtrl.createAtManager();
     const grantedCode = permissionGrantedCode();
     let grantedCount = 0;

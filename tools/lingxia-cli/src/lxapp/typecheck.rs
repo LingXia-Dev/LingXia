@@ -55,7 +55,7 @@ fn announce(checker: &Path, name: &str, version: impl FnOnce() -> String) {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .insert(checker.to_path_buf());
     if first {
-        println!(
+        eprintln!(
             "{} {name} {} {}",
             console::style("Type check").cyan(),
             version(),

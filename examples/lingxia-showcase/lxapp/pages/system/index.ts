@@ -32,7 +32,7 @@ export default definePage({
     bannerLast: '',
     bannerError: "" as string | Failure,
     bannerBusy: false,
-    bannerBackground: 'system',
+    bannerBackground: 'auto',
     bannerActiveId: '',
   },
   setup(page) {

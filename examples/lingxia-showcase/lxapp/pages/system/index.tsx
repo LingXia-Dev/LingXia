@@ -28,7 +28,7 @@ const targets = () => [
   { value: 'native', label: 'route → native' },
   { value: 'page', label: 'page → this page' },
 ].map(target => ({ ...target, label: target.value === 'page' ? `page → ${t('system.thisPage')}` : target.label }));
-const backgrounds = ['system', 'light', 'dark', '#f4f5f7', '#1c1c1e'].map(value => ({ value, label: value }));
+const backgrounds = ['auto', 'light', 'dark', '#f4f5f7', '#1c1c1e'].map(value => ({ value, label: value }));
 
 export function render({ data, actions }: View) {
   const type = String(data.currentType || 'appBaseInfo');

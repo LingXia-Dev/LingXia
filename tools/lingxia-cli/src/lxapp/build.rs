@@ -98,17 +98,19 @@ fn run_with_context(
 /// `lingxia check`: everything a build refuses and every type error, in one report; the
 /// output is built aside and thrown away.
 /// `host_problems` come from the host project around the lxapp, reported with its own.
-pub fn check(cwd: &Path, host_problems: Vec<String>) -> Result<()> {
+pub fn check(cwd: &Path, host_problems: Vec<String>, quiet: bool) -> Result<()> {
     let _preparation = crate::build_prepare::Scope::enter();
     let _ts_session = super::ts_worker::keep_alive();
     let project = Project::discover(cwd)?;
     crate::build_prepare::prepare(&project.root)?;
-    println!();
-    println!(
-        "  {} {}",
-        style("LingXia Check").bold().cyan(),
-        style(project.root.display()).dim()
-    );
+    if !quiet {
+        println!();
+        println!(
+            "  {} {}",
+            style("LingXia Check").bold().cyan(),
+            style(project.root.display()).dim()
+        );
+    }
     // Wiring that `tsc -b` cannot follow makes its errors misleading: report it instead of them.
     let wiring = crate::lxapp::generate_types(&project);
     let options = BuildOptions {
@@ -128,7 +130,12 @@ pub fn check(cwd: &Path, host_problems: Vec<String>) -> Result<()> {
         output_dir: staging.clone(),
         ..project.clone()
     };
-    let built = build_output(&checked, &options, &Reporter::new(ProgressMode::Plain));
+    let reporter = if quiet {
+        Reporter::Silent
+    } else {
+        Reporter::new(ProgressMode::Plain)
+    };
+    let built = build_output(&checked, &options, &reporter);
     let _ = fs::remove_dir_all(&staging);
     let failures: Vec<String> = host_problems
         .into_iter()
@@ -142,7 +149,9 @@ pub fn check(cwd: &Path, host_problems: Vec<String>) -> Result<()> {
     if !failures.is_empty() {
         return Err(anyhow!(failures.join("\n\n")));
     }
-    println!("  {} no problems", style("✓").green());
+    if !quiet {
+        println!("  {} no problems", style("✓").green());
+    }
     Ok(())
 }
 
@@ -382,6 +391,7 @@ fn build_dev_local_plugins(project: &Project, options: &BuildOptions) -> Result<
 enum Reporter {
     Task(TaskReporter),
     Plain,
+    Silent,
 }
 
 impl Reporter {
@@ -396,20 +406,21 @@ impl Reporter {
         match self {
             Self::Task(reporter) => reporter.start(),
             Self::Plain => println!("  {} running logic and view in parallel", style("▸").dim()),
+            Self::Silent => {}
         }
     }
 
     fn logic_progress(&self) -> Option<ProgressBar> {
         match self {
             Self::Task(reporter) => Some(reporter.logic.clone()),
-            Self::Plain => None,
+            Self::Plain | Self::Silent => None,
         }
     }
 
     fn view_progress(&self) -> Option<ViewProgress> {
         match self {
             Self::Task(reporter) => Some(ViewProgress::new(reporter.view.clone())),
-            Self::Plain => None,
+            Self::Plain | Self::Silent => None,
         }
     }
 
@@ -423,6 +434,7 @@ impl Reporter {
         match self {
             Self::Task(reporter) => reporter.logic_done(&msg),
             Self::Plain => println!("  {} {}", style("✓").green(), msg),
+            Self::Silent => {}
         }
     }
 
@@ -435,6 +447,7 @@ impl Reporter {
         match self {
             Self::Task(reporter) => reporter.logic_done(&msg),
             Self::Plain => println!("  {} {}", style("–").dim(), msg),
+            Self::Silent => {}
         }
     }
 
@@ -447,6 +460,7 @@ impl Reporter {
         match self {
             Self::Task(reporter) => reporter.logic_done(&msg),
             Self::Plain => println!("  {} {}", style("–").dim(), msg),
+            Self::Silent => {}
         }
     }
 
@@ -485,6 +499,7 @@ impl Reporter {
         match self {
             Self::Task(reporter) => reporter.view_done(&msg),
             Self::Plain => println!("  {} {}", style("✓").green(), msg),
+            Self::Silent => {}
         }
     }
 
@@ -498,6 +513,7 @@ impl Reporter {
         match self {
             Self::Task(reporter) => reporter.package_done(&msg),
             Self::Plain => println!("  {} {}", style("✓").green(), msg),
+            Self::Silent => {}
         }
     }
 
@@ -512,6 +528,7 @@ impl Reporter {
                 println!();
                 println!("  {} {}", style("✓").green().bold(), style(msg).bold());
             }
+            Self::Silent => {}
         }
     }
 }

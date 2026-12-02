@@ -135,8 +135,7 @@ function callOnOpen(appInstance, appConfig, link) {
 }
 
 function navigateTo(target, hook) {
-  const opened = lx.nav.go(target);
-  if (opened && opened.opened) opened.opened.catch((error) => console.error(`App.${hook} target failed:`, error));
+  Promise.resolve(lx.nav.go(target)).catch((error) => console.error(`App.${hook} target failed:`, error));
 }
 
 // Settles at the first `onShow`, when the first page is on screen.

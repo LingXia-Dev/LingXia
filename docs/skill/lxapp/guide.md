@@ -107,7 +107,7 @@ export default definePage({
 | `params`, `name` | This instance's params, its page name. |
 | `visible` | `Live<boolean>` of `onShow`/`onHide`; already `true` in `setup` for a page that opens showing. |
 | `signal` | `AbortSignal` aborted as the page unloads, before `onUnload`. Pass it to work the page starts: `fetch(url, { signal: page.signal })`. |
-| `setResult(value)` / `close(value?)` | Return a JSON result to the opener. `close` also leaves: a pushed page goes back (top page only), a surface page closes its surface; it throws for a root or tab page. The opener reads it from the handle's `result` (`lx.nav.go({ page })`): `{ status: 'ok', value }`, or `{ status: 'canceled', reason }` when the page left without one. It settles when the page is closed: a `setResult` in `onUnload` is ignored. |
+| `setResult(value)` / `close(value?)` | Return a JSON result to the opener. `close` also leaves: a pushed page goes back (top page only), a surface page closes its surface; it throws for a root or tab page. The opener reads it from the handle's `result` (`lx.nav.open({ page })`): `{ status: 'ok', value }`, or `{ status: 'canceled', reason }` when the page left without one. It settles when the page is closed: a `setResult` in `onUnload` is ignored. |
 | `opener`, `surface` | The page that opened this one, or this page's surface; absent otherwise. |
 | `after`, `every` | Page timers: [Subscriptions](#subscriptions). |
 | `navigationBar`, `orientation`, `refresh()` | [Navigation bar](#navigation-bar) and its [updates](#runtime-updates); `refresh()` runs [`onRefresh`](#lifecycle). |
@@ -272,7 +272,7 @@ export default definePage({
   state is not reactive; share what pages show through a store.
 - Hook order across `App` and pages: [Lifecycle](./lifecycle.md).
 - There is no `getCurrentPages()`; a page reaches itself through `page`, and
-  another page through the handle `lx.nav.go` returned.
+  another page through the handle `lx.nav.open` returned.
 
 ## Tab bar and page chrome
 
@@ -344,12 +344,18 @@ Items are keyed by tab page name; `icon: null` restores the declared icon, `badg
 
 ### Navigating
 
+Rule: `lx.nav.go` is always awaited (returns a `Promise` settling once you've
+arrived); `lx.nav.open` always returns a handle synchronously (when you want
+the page's `.result`, messages, or a float/window placement).
+
 `lx.nav.go` takes a target naming one destination: `{ page, params? }`,
 `{ tab, params? }`, `{ app, page?, params? }` or `{ url }`. Names come from
 `lxapp.json`; `params` is checked against what the page declares.
 
 ```ts
-const order = lx.nav.go({ page: 'order', params: { id } }); // handle, at once
+await lx.nav.go({ page: 'order', params: { id } }); // plain navigation (Promise)
+
+const order = lx.nav.open({ page: 'order', params: { id } }); // handle, synchronously
 await order.opened;                          // on screen; rejects if it could not open
 const r = await order.result;                // { status: 'ok', value } | { status: 'canceled', reason }
 
@@ -372,12 +378,12 @@ Moves run one at a time in the order issued; past 8 waiting, another throws `E_I
 does not join the stack; `await lx.openExternal(url)` hands a URL to the system and rejects
 `E_NOT_FOUND` (`reason: 'noAppForUrl'`) when no app on the device opens it.
 
-`lx.nav.go({ page: 'detail', params }, { placement: 'float' })` returns the same
-handle, plus `show`/`hide`, `visible`, `alive` and `onClose`; the floated page reaches its opener
+`lx.nav.open({ page: 'detail', params }, { placement: 'float' })` returns a `PageSurface`
+handle, with `show`/`hide`, `visible`, `alive` and `onClose`; the floated page reaches its opener
 through `page.opener` and its surface through `surface`.
 A single `placement` is required: `'window'` where the host has no windows fails `E_NOT_SUPPORTED`,
 so pass `['window', 'float']` to fall back and read `handle.placement`. Surface options (`key`,
-`size`, `position`, …) need a `placement`; without one, `go` refuses them rather than pushing.
+`size`, `position`, …) need a `placement`; without one, `open` refuses them rather than pushing.
 A handle is not a promise: await `.opened`. Its methods can be called at once;
 `close()` before `opened` settles stops the open (`opened` rejects `E_ABORT`,
 `result` is `canceled`).

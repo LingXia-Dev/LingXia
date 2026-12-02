@@ -1207,7 +1207,7 @@ fn run() -> Result<()> {
                 dir
             };
             if json {
-                match lxapp::check_in_dir(&dir, host_problems) {
+                match lxapp::check_in_dir(&dir, host_problems, true) {
                     Ok(()) => {
                         println!("{}", serde_json::json!({ "ok": true, "problems": [] }));
                     }
@@ -1225,7 +1225,7 @@ fn run() -> Result<()> {
                     }
                 }
             } else {
-                lxapp::check_in_dir(&dir, host_problems)?;
+                lxapp::check_in_dir(&dir, host_problems, false)?;
             }
         }
         Commands::I18n {

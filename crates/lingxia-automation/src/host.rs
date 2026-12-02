@@ -109,7 +109,8 @@ impl JSLxAppManager {
             .map(|info| serde_json::to_value(info).map(crate::js_payload::runtime_info))
             .collect::<Result<Vec<_>, _>>()
             .map_err(|err| auto_err(err.to_string()))?;
-        to_js(&ctx, &apps)
+        // `runtime_info` already renamed fixed struct fields while preserving `logicFeatures` dictionary keys.
+        json_to_js(&ctx, &serde_json::Value::Array(apps))
     }
 
     #[js_method]

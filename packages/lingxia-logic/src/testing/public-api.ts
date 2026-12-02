@@ -865,7 +865,7 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     properties: ['alive', 'key', 'kind', 'opened', 'placement', 'result', 'visible'],
     optionalProperties: ['key'],
     fixture: 'surface',
-    factory: 'lx.nav.go',
+    factory: 'lx.nav.open',
   },
   {
     name: 'TabSurface',
@@ -880,7 +880,7 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     members: PAGE_HANDLE_API,
     properties: ['opened', 'result'],
     fixture: 'navigation',
-    factory: 'lx.nav.go',
+    factory: 'lx.nav.open',
   },
 ] as const;
 
