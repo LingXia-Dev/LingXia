@@ -268,6 +268,8 @@ to the CLI's major.minor line, after a prompt.
 - `--yes` applies without prompting; non-interactive runs need it.
 - `--check` reports drift without writing.
 - Exit 10 means something is still behind; re-run `lingxia upgrade`.
+- Host code a new line retired (`native/build.rs`, `native/src/lib.rs`, Android settings) is
+  listed, not rewritten; `lingxia build` refuses the host until it is changed.
 
 ## `lingxia pin`
 
