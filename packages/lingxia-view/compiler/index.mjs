@@ -855,7 +855,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // View runtime's. Installed packages, the View included, do not change under a session.
     if (bundled.metafile) {
       const tokenFiles = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => relative(root, resolve(owner.dir, owner.tokens)));
-      inputs[page] = [...Object.keys(bundled.metafile.inputs), ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])]
+      const themeFiles = [...themes.keys()].map(path => relative(root, path));
+      inputs[page] = [...new Set([...Object.keys(bundled.metafile.inputs), ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
         .filter(path => path !== '<stdin>' && !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
     }
