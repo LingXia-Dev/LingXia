@@ -440,7 +440,7 @@ impl Projection<'_> {
                 Role::TextField
             }
         } else if let Some(scroll) = &node.scroll {
-            if node.tag == "list" || node.role.as_deref() == Some("list") {
+            if (node.tag == "list" && node.role.is_none()) || node.role.as_deref() == Some("list") {
                 Role::List
             } else if scroll.axis == ScrollAxis::Horizontal {
                 Role::HorizontalScrollView

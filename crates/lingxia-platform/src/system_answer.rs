@@ -40,14 +40,35 @@ pub struct SystemDialogAnswer {
     pub data: Option<String>,
 }
 
-fn resolve_booked_files(mut files: Vec<String>, data: Option<&str>, default_name: &str) -> Vec<String> {
-    if files.is_empty() && data == Some("empty") {
-        let path = std::env::temp_dir().join(default_name);
-        if std::fs::write(&path, []).is_ok() {
+fn resolve_booked_files(
+    mut files: Vec<String>,
+    data: Option<&str>,
+    ext: &str,
+) -> Result<Vec<String>, lingxia_error::Error> {
+    if let Some(kind) = data {
+        if kind != "empty" {
+            return Err(lingxia_error::Error::invalid_arg(format!(
+                "unknown system dialog fixture data '{kind}' (expected 'empty')"
+            )));
+        }
+        if files.is_empty() {
+            static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+            let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let name = format!(
+                "lingxia-system-answer-empty-{}-{n}.{ext}",
+                std::process::id()
+            );
+            let path = std::env::temp_dir().join(name);
+            std::fs::write(&path, []).map_err(|err| {
+                lingxia_error::Error::internal(format!(
+                    "failed to materialize empty fixture file {}: {err}",
+                    path.display()
+                ))
+            })?;
             files.push(path.to_string_lossy().into_owned());
         }
     }
-    files
+    Ok(files)
 }
 
 /// A normalized snapshot of the native request a platform constructed right
@@ -153,11 +174,10 @@ pub fn try_pick_file(
     if answer.cancel {
         return Some(Ok(crate::traits::file::FileDialogResult::canceled()));
     }
-    let files = resolve_booked_files(
-        answer.files,
-        answer.data.as_deref(),
-        "lingxia-system-answer-empty.bin",
-    );
+    let files = match resolve_booked_files(answer.files, answer.data.as_deref(), "bin") {
+        Ok(files) => files,
+        Err(err) => return Some(Err(err)),
+    };
     Some(Ok(crate::traits::file::FileDialogResult {
         canceled: false,
         entries: files
@@ -277,11 +297,15 @@ pub fn try_pick_media(
         )
         .with_reason("userCanceled")));
     }
-    let booked_files = resolve_booked_files(
-        answer.files,
-        answer.data.as_deref(),
-        "lingxia-system-answer-empty.png",
-    );
+    let media_ext = if request.mode == PickMediaMode::Videos {
+        "mp4"
+    } else {
+        "png"
+    };
+    let booked_files = match resolve_booked_files(answer.files, answer.data.as_deref(), media_ext) {
+        Ok(files) => files,
+        Err(err) => return Some(Err(err)),
+    };
     let files: Vec<Value> = booked_files
         .into_iter()
         .map(|path| {

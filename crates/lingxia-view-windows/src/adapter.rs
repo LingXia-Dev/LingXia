@@ -493,9 +493,7 @@ impl ImageProvider for WindowsAdapter {
         let (shell, token) = (self.shell.clone(), self.token);
         Some(Arc::new(move |source: &str| {
             let url = shell.video_url(token, source)?;
-            if lingxia_view::hls::is_playlist(&url)
-                && !crate::video::has_manifest(&url)
-            {
+            if lingxia_view::hls::is_playlist(&url) && !crate::video::has_manifest(&url) {
                 read_manifest(&*shell, token, &url);
             }
             Ok(url)

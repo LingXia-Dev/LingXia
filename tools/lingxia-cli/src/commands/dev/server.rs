@@ -22,7 +22,6 @@ use tungstenite::{Error as WsError, WebSocket, accept_hdr};
 const DEFAULT_COMMAND_TIMEOUT: Duration = Duration::from_secs(120);
 /// A swap is one module eval; a runtime that has not answered by then never will.
 const HOT_SWAP_TIMEOUT: Duration = Duration::from_secs(10);
-const RESTART_TIMEOUT: Duration = Duration::from_secs(60);
 /// Each page after the first: a swap the View rolls back waits up to 5 s for its report.
 const HOT_SWAP_PAGE_WAIT: Duration = Duration::from_secs(5);
 const COMMAND_TIMEOUT_BUFFER: Duration = Duration::from_secs(5);
@@ -1524,7 +1523,7 @@ impl DevServerState {
             let _ = self.take_pending_result(&id);
             return Err(anyhow!("Failed to forward restart to runtime"));
         }
-        match self.await_runtime(&rx, RESTART_TIMEOUT) {
+        match self.await_runtime(&rx, DEFAULT_COMMAND_TIMEOUT) {
             RelayWait::Answered(message) => match *message {
                 DevSessionMessage::Response(response) => match response.error {
                     Some(error) if error.code == "not_open" => Ok(RestartOutcome::NotOpen),

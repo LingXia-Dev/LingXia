@@ -113,14 +113,23 @@ extension GpuPageView: GpuImeHost, UITextInput {
         set {}
     }
 
+    private static var accessoryKey: UInt8 = 0
+
     // Number, decimal and phone pads have no Return key: a bar above them carries it.
     override var inputAccessoryView: UIView? {
         guard [.numberPad, .decimalPad, .phonePad].contains(keyboardType) else { return nil }
-        let key = UIBarButtonItem(
-            title: Self.returnKeyTitle(returnKeyType), style: .done, target: self, action: #selector(returnKeyTapped))
-        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: bounds.width, height: 44))
-        bar.items = [UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil), key]
-        bar.sizeToFit()
+        let bar: UIToolbar
+        if let cached = objc_getAssociatedObject(self, &Self.accessoryKey) as? UIToolbar {
+            bar = cached
+        } else {
+            let key = UIBarButtonItem(
+                title: Self.returnKeyTitle(returnKeyType), style: .done, target: self, action: #selector(returnKeyTapped))
+            bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: bounds.width, height: 44))
+            bar.items = [UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil), key]
+            bar.sizeToFit()
+            objc_setAssociatedObject(self, &Self.accessoryKey, bar, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+        bar.items?.last?.title = Self.returnKeyTitle(returnKeyType)
         return bar
     }
 

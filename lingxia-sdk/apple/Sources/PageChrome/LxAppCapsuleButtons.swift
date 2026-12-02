@@ -17,7 +17,7 @@ class LxAppCapsuleButtons {
     static let CAPSULE_BUTTON_TAG = 9999
 
     #if os(iOS)
-    private static weak var capsuleButtonView: UIView?
+    static weak var capsuleButtonView: UIView?
     private static var capsuleTopConstraint: NSLayoutConstraint?
     private static var capsuleTrailingConstraint: NSLayoutConstraint?
     /// How far a docked side panel pushes the capsule in from the trailing edge.

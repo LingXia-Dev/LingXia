@@ -319,13 +319,28 @@ export class PermissionManager {
       return 'denied';
     }
     const ctx = PermissionManager.context as common.UIAbilityContext | null;
-    if (!ctx) {
+    if (!ctx || !ctx.abilityInfo) {
       return 'denied';
     }
-    const missing: Permissions[] = await PermissionManager.collectMissingPermissions(ctx, spec.perms);
+    const tokenId: number = (ctx.abilityInfo as AbilityInfoWithTokenId).tokenId;
+    const atManager = abilityAccessCtrl.createAtManager();
+    const grantedCode = permissionGrantedCode();
+    let grantedCount = 0;
+    for (const perm of spec.perms) {
+      try {
+        const status = await atManager.checkAccessToken(tokenId, perm);
+        if (status === grantedCode) {
+          grantedCount++;
+        } else {
+          PermissionManager.granted.delete(perm);
+        }
+      } catch {
+        PermissionManager.granted.delete(perm);
+      }
+    }
     const granted = spec.anyIsEnough
-      ? missing.length < spec.perms.length
-      : missing.length === 0;
+      ? grantedCount > 0
+      : grantedCount === spec.perms.length;
     if (granted) {
       return 'granted';
     }

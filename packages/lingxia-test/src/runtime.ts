@@ -1001,6 +1001,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ orientation: "portrait" }),
+        signal: AbortSignal.timeout(5_000),
       }).catch(() => undefined);
     }
 

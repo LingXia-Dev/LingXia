@@ -647,7 +647,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const catalog = catalogs[page] ?? { __names: [], __modes: {} };
     if (!Array.isArray(catalog.__names) || catalog.__names.some(name => typeof name !== 'string' || !['call', 'stream'].includes(catalog.__modes?.[name])))
       throw Error(`${page}: invalid GPU action metadata`);
-    const candidates = new Set(), themes = new Map(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
+    const candidates = new Set(), themes = new Map(), themeInputs = new Set(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
     let bundled;
     const pageEntry = chunk
       ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
@@ -705,7 +705,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             }
           }
           builder.onLoad({ filter: /\.css$/ }, async ({ path }) => {
-            const stylesheet = await loadStylesheet(path);
+            const stylesheet = await loadStylesheet(path, [], { files: 0 }, themeInputs);
             validateTokens(stylesheet);
             themes.set(path, stylesheet.toString());
             // Declared faces ship in the lxapp and load by their lxapp path.
@@ -855,7 +855,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // View runtime's. Installed packages, the View included, do not change under a session.
     if (bundled.metafile) {
       const tokenFiles = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => relative(root, resolve(owner.dir, owner.tokens)));
-      const themeFiles = [...themes.keys()].map(path => relative(root, path));
+      const themeFiles = [...new Set([...themes.keys(), ...themeInputs])].map(path => relative(root, path));
       inputs[page] = [...new Set([...Object.keys(bundled.metafile.inputs), ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
         .filter(path => path !== '<stdin>' && !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));

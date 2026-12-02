@@ -85,6 +85,7 @@ export function measuredTabBarInset(appId: string): string {
 export function clearCapsuleGeometry(): void {
   capsuleReady = false;
   pageReady = false;
+  clearTabBarHeight();
 }
 
 export function measuredCapsuleRectJson(): string {

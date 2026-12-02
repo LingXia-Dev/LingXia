@@ -1072,9 +1072,25 @@ impl GeneratedAppConfig {
 }
 
 fn windows_location_permission(prompt: bool) -> Result<String, Error> {
-    use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator};
+    use windows::Devices::Geolocation::{GeolocationAccessStatus, Geolocator, PositionStatus};
 
-    let status = crate::rt::block_on(async {
+    if !prompt {
+        let geolocator =
+            Geolocator::new().map_err(|err| Error::internal(format!("Geolocator::new: {err}")))?;
+        let status = geolocator
+            .LocationStatus()
+            .map_err(|err| Error::internal(format!("Geolocator::LocationStatus: {err}")))?;
+        let word = match status {
+            PositionStatus::Disabled => "denied",
+            PositionStatus::Ready | PositionStatus::Initializing | PositionStatus::NoData => {
+                "granted"
+            }
+            _ => "default",
+        };
+        return Ok(word.to_string());
+    }
+
+    let status = tokio::runtime::Handle::current().block_on(async {
         let op = Geolocator::RequestAccessAsync()
             .map_err(|err| Error::internal(format!("Geolocator::RequestAccessAsync: {err}")))?;
         op.await
@@ -1082,9 +1098,7 @@ fn windows_location_permission(prompt: bool) -> Result<String, Error> {
     })?;
     let word = match status {
         GeolocationAccessStatus::Allowed => "granted",
-        GeolocationAccessStatus::Denied => "denied",
-        _ if prompt => "denied",
-        _ => "default",
+        _ => "denied",
     };
     Ok(word.to_string())
 }

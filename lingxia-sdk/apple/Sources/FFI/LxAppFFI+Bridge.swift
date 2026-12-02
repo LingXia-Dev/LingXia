@@ -678,7 +678,12 @@ extension LxApp {
         }
     }
 
+    private final class PermBox: @unchecked Sendable {
+        var granted = false
+    }
+
     nonisolated static func deviceRequestPermission(name: RustStr) -> String {
+        guard !Thread.isMainThread else { return "denied" }
         let perm = name.toString()
         switch perm {
         case "camera":
@@ -686,13 +691,13 @@ extension LxApp {
             if status == .authorized { return "granted" }
             if status != .notDetermined { return "denied" }
             let sem = DispatchSemaphore(value: 0)
-            var granted = false
+            let box = PermBox()
             AVCaptureDevice.requestAccess(for: .video) { ok in
-                granted = ok
+                box.granted = ok
                 sem.signal()
             }
-            let _ = sem.wait(timeout: .now() + 60)
-            return granted ? "granted" : "denied"
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "" }
+            return box.granted ? "granted" : "denied"
         case "photos":
             let current: PHAuthorizationStatus
             if #available(iOS 14, macOS 11, *) {
@@ -703,37 +708,37 @@ extension LxApp {
             if current == .authorized || current == .limited { return "granted" }
             if current != .notDetermined { return "denied" }
             let sem = DispatchSemaphore(value: 0)
-            var granted = false
+            let box = PermBox()
             if #available(iOS 14, macOS 11, *) {
                 PHPhotoLibrary.requestAuthorization(for: .readWrite) { next in
-                    granted = (next == .authorized || next == .limited)
+                    box.granted = (next == .authorized || next == .limited)
                     sem.signal()
                 }
             } else {
                 PHPhotoLibrary.requestAuthorization { next in
-                    granted = (next == .authorized)
+                    box.granted = (next == .authorized)
                     sem.signal()
                 }
             }
-            let _ = sem.wait(timeout: .now() + 60)
-            return granted ? "granted" : "denied"
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "" }
+            return box.granted ? "granted" : "denied"
         case "location":
             #if os(iOS)
-            let ok = PermissionGates.blocking { done in
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
                 PermissionManager.ensureLocationWhenInUseAccess(for: .location, completion: done)
-            } ?? false
+            }) else { return "" }
             return ok ? "granted" : "denied"
             #elseif os(macOS)
             let sem = DispatchSemaphore(value: 0)
-            var granted = false
+            let box = PermBox()
             Task { @MainActor in
                 PermissionManager.ensureLocationWhenInUseAccess { ok in
-                    granted = ok
+                    box.granted = ok
                     sem.signal()
                 }
             }
-            let _ = sem.wait(timeout: .now() + 60)
-            return granted ? "granted" : "denied"
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "" }
+            return box.granted ? "granted" : "denied"
             #else
             return "denied"
             #endif

@@ -4,8 +4,9 @@ import { resolve, dirname } from 'node:path';
 
 // Expand imports in CSS source order; esbuild's parallel loader completion
 // order must never decide which design token wins.
-export async function loadStylesheet(path, chain = [], budget = { files: 0 }) {
+export async function loadStylesheet(path, chain = [], budget = { files: 0 }, loaded = null) {
   path = await realpath(resolve(path));
+  loaded?.add(path);
   if (chain.includes(path)) throw Error(`UI_CSS: cyclic import: ${[...chain, path].join(' -> ')}`);
   if (++budget.files > 128) throw Error('UI_CSS: stylesheet import limit exceeded');
   const root = postcss.parse(await readFile(path, 'utf8'), { from: path });
@@ -18,7 +19,7 @@ export async function loadStylesheet(path, chain = [], budget = { files: 0 }) {
     if (node.type !== 'atrule' || node.name !== 'import') continue;
     const match = node.params.match(/^(['"])(\.\.?\/[^'"]+)\1$/);
     if (!match || node.nodes) throw node.error('UI_CSS: use a quoted relative stylesheet import without conditions');
-    const imported = await loadStylesheet(resolve(dirname(path), match[2]), [...chain, path], budget);
+    const imported = await loadStylesheet(resolve(dirname(path), match[2]), [...chain, path], budget, loaded);
     node.replaceWith(imported.nodes);
   }
   return root;

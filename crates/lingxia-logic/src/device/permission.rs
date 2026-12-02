@@ -78,7 +78,9 @@ mod guest_prompt {
         if lxapp::open_region(&app.appid).is_none() {
             return Err(HostError::new(
                 rong::error::E_PERMISSION_DENIED,
-                format!("{route}('{name}'): a guest lxapp may ask for permission only while it is open"),
+                format!(
+                    "{route}('{name}'): a guest lxapp may ask for permission only while it is open"
+                ),
             )
             .into());
         }

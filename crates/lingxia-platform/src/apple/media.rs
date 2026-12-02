@@ -554,11 +554,7 @@ mod ios {
     }
 
     pub(super) fn scan_code_impl(request: ScanCodeRequest, callback_id: u64) -> Result<(), Error> {
-        let type_codes: Vec<i32> = request
-            .scan_types
-            .iter()
-            .map(|t| t.wire_code())
-            .collect();
+        let type_codes: Vec<i32> = request.scan_types.iter().map(|t| t.wire_code()).collect();
 
         let types_json = serde_json::to_string(&type_codes)
             .map_err(|e| Error::internal(format!("Failed to encode scan types: {}", e)))?;

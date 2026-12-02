@@ -482,12 +482,31 @@ final class GpuPageView: UIView {
                 barSnapshots.removeAll()
                 gpuPageDeclineChromeSnapshot(token)
             }
+            restoreHiddenCapsule()
             self.raised = nil
             raised.silenced.forEach { $0.accessibilityElementsHidden = false }
             parent.insertSubview(self, at: min(raised.index, parent.subviews.count - 1))
             report()
         }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
+    }
+
+    private weak var hiddenCapsule: UIView?
+
+    private func hideCapsuleUnderModal(_ capsule: UIView) {
+        if hiddenCapsule == nil {
+            hiddenCapsule = capsule
+            capsule.alpha = 0
+            capsule.accessibilityElementsHidden = true
+        }
+    }
+
+    private func restoreHiddenCapsule() {
+        if let capsule = hiddenCapsule {
+            capsule.alpha = 1
+            capsule.accessibilityElementsHidden = false
+            hiddenCapsule = nil
+        }
     }
 
     /// A video on this page is full screen: the screen's own bars hide while it is.
@@ -584,6 +603,9 @@ final class GpuPageView: UIView {
                 ? LxAppCapsuleButtons.capsuleButtonView.flatMap { (!$0.isHidden && $0.window != nil) ? $0 : nil }
                 : nil
             guard let image = Self.pixels(of: bar, overlay: overlayCapsule, scale: scale, afterUpdates: afterUpdates) else { continue }
+            if let capsule = overlayCapsule, capsule.alpha > 0.01 {
+                hideCapsuleUnderModal(capsule)
+            }
             let generation = image.data.withUnsafeBytes { raw in
                 gpuPageChromeSnapshot(
                     token, edge, UInt(bitPattern: raw.baseAddress), UInt(raw.count),

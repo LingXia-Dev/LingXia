@@ -119,14 +119,9 @@ internal object LxAppNotification {
     }
 
     private fun hasDevicePermission(context: Context, name: String, perms: Array<String>): Boolean {
-        val granted = android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (name == "location") {
-            return perms.any {
-                androidx.core.content.ContextCompat.checkSelfPermission(context, it) == granted
-            }
-        }
+        val granted = PackageManager.PERMISSION_GRANTED
         if (name == "photos" && Build.VERSION.SDK_INT >= 34) {
-            if (androidx.core.content.ContextCompat.checkSelfPermission(
+            if (ContextCompat.checkSelfPermission(
                     context,
                     android.Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
                 ) == granted
@@ -135,7 +130,7 @@ internal object LxAppNotification {
             }
         }
         return perms.any {
-            androidx.core.content.ContextCompat.checkSelfPermission(context, it) == granted
+            ContextCompat.checkSelfPermission(context, it) == granted
         }
     }
 
@@ -152,11 +147,15 @@ internal object LxAppNotification {
     /** `granted` / `denied`; empty when the prompt was left unanswered. */
     @JvmStatic
     fun deviceRequestPermission(name: String): String {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return "denied"
+        }
         val context = appContext() ?: return "denied"
         val (feature, perms) = devicePermissionSpec(name) ?: return "denied"
         if (hasDevicePermission(context, name, perms)) return "granted"
         val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
             ?: return "denied"
+        if (activity.isFinishing || activity.isDestroyed) return "denied"
         val latch = CountDownLatch(1)
         var granted = false
         PermissionManager.ensurePermissions(activity, feature, perms) { ok ->

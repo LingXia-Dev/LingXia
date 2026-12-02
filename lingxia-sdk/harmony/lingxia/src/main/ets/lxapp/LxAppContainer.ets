@@ -227,7 +227,7 @@ export struct LxAppContainer {
     this.gpuChangeKey++;
     if (repainted && page.webTag === this.currentWebTag) {
       this.applyStatusBarContentColor();
-      if (this.barPage === page) {
+      if (this.barPage === page && !this.gpuRaised) {
         this.barsRedrawn();
       }
     }
@@ -1162,6 +1162,9 @@ export struct LxAppContainer {
             } else {
               clearTabBarHeight(this.appId);
             }
+          })
+          .onDisappear((): void => {
+            clearTabBarHeight(this.appId);
           })
           .accessibilityLevel(this.isGpuTopLayer() ? 'no-hide-descendants' : 'auto')
       }, (key: number) => `lx-tabbar-${this.appId}-${key}`)
@@ -2297,8 +2300,11 @@ export struct LxAppContainer {
     }
   }
 
+  private barCaptureRetries: number = 0;
+
   private dropBarSnapshots(): void {
     this.clearRaiseFallback();
+    this.barCaptureRetries = 0;
     this.capsuleCopied = false;
     const page = this.barPage;
     this.barPage = null;
@@ -2318,8 +2324,21 @@ export struct LxAppContainer {
     setTimeout(() => {
       this.recapturePending = false;
       const page = this.barPage;
-      if (page !== null && page.webTag === this.currentWebTag && this.captureBars(page) && !this.gpuRaised) {
-        this.armRaise();
+      if (page === null || page.webTag !== this.currentWebTag) {
+        return;
+      }
+      if (this.captureBars(page)) {
+        this.barCaptureRetries = 0;
+        if (!this.gpuRaised) {
+          this.armRaise();
+        }
+      } else if (!this.gpuRaised) {
+        this.barCaptureRetries++;
+        if (this.barCaptureRetries >= 5) {
+          this.raiseGpuPage();
+        } else {
+          this.barsRedrawn();
+        }
       }
     }, 32);
   }
