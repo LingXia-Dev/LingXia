@@ -62,7 +62,7 @@ where
 fn to_js<T: serde::Serialize>(ctx: &JSContext, value: &T) -> JSResult<JSValue> {
     let json = serde_json::to_value(value)
         .map_err(|err| desktop_err(device_io::Error::Failed(err.to_string())))?;
-    json_to_js(ctx, &json)
+    json_to_js(ctx, &crate::browser::camel_keys(json))
 }
 
 /// Parse the `at: [x, y]` coordinate form (backend-native desktop pixels).

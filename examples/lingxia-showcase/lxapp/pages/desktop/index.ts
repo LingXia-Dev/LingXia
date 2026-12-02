@@ -31,13 +31,13 @@ export default definePage({
       if (existing?.kind === 'page' && existing.alive) return existing.show();
       const params = { from: 'desktop' };
       const surface: PageSurface = placement === 'window'
-        ? lx.nav.go({ page: 'surface', params }, {
+        ? lx.nav.open({ page: 'surface', params }, {
             placement: 'window',
             chrome: lx.supports('surface.window.fullChrome') ? 'full' : 'system',
             key,
             size: { width: 480, height: 640 },
           })
-        : lx.nav.go({ page: 'surface', params }, { placement: 'float', key, size: { width: '60%', height: '75%' } });
+        : lx.nav.open({ page: 'surface', params }, { placement: 'float', key, size: { width: '60%', height: '75%' } });
       offs.push(surface.onMessage((payload) => {
         const message = (payload as { message?: unknown } | null)?.message;
         page.update(d => {

@@ -237,10 +237,10 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
       describe: 'baseline home page to render',
     });
 
-    const tabsBefore = new Set((await browser.tabs()).map((tab) => tab.tab_id));
+    const tabsBefore = new Set((await browser.tabs()).map((tab) => tab.tabId));
     defer(async () => {
-      const freshTabs = (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tab_id));
-      for (const tab of freshTabs) await browser.close({ tab: tab.tab_id });
+      const freshTabs = (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tabId));
+      for (const tab of freshTabs) await browser.close({ tab: tab.tabId });
     });
     defer(async () => {
       if (await browserSystemApp(t)) await t.automation.lxapps.close({ app: BROWSER_APP_ID });
@@ -284,16 +284,16 @@ test("restore rendered home content after closing covering web tabs", { id: "DES
 
     for (let index = 0; index < 2; index += 1) await browser.open({ url: 'about:blank' });
     const opened = await eventually(
-      async () => (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tab_id)),
+      async () => (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tabId)),
       (tabs) => tabs.length >= 2,
       { describe: 'covering web tabs to open', timeoutMs: 15_000 });
 
     for (const tab of opened) {
-      await browser.close({ tab: tab.tab_id });
+      await browser.close({ tab: tab.tabId });
     }
 
     await eventually(
-      async () => (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tab_id)),
+      async () => (await browser.tabs()).filter((tab) => !tabsBefore.has(tab.tabId)),
       (tabs) => tabs.length === 0,
       { describe: 'covering web tabs to close', timeoutMs: 15_000 });
 

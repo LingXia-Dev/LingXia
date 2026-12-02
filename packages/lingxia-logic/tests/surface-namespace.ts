@@ -24,11 +24,11 @@ void oldCode;
 
 // Probe 1: an illegal placement names the legal ones.
 // @ts-expect-error a page cannot dock as an aside; `placement` offers 'float' | 'window'
-void lx.nav.go({ page: "inspector" }, { placement: "aside" });
+void lx.nav.open({ page: "inspector" }, { placement: "aside" });
 
 // Probe 2: a conditionally built call type-checks with no cast.
 async function conditionalOpenTypeChecks(): Promise<string> {
-  const surface = lx.nav.go({ page: "inspector" }, {
+  const surface = lx.nav.open({ page: "inspector" }, {
     placement: wide ? "window" : "float",
     size: { width: 480 },
   });
@@ -58,7 +58,7 @@ async function urlResultCloses(): Promise<void> {
 
 // An ordered preference keeps per-placement options.
 async function preferenceKeepsPerPlacementOptions(): Promise<"window" | "float"> {
-  const surface = lx.nav.go({ page: "editor" }, {
+  const surface = lx.nav.open({ page: "editor" }, {
     placement: ["window", "float"],
     chrome: "full",
     position: "bottom",
@@ -69,7 +69,7 @@ async function preferenceKeepsPerPlacementOptions(): Promise<"window" | "float">
 
 // A float takes a percentage size.
 async function floatTakesPercentageSize(): Promise<void> {
-  await lx.nav.go({ page: "feedback" }, {
+  await lx.nav.open({ page: "feedback" }, {
     placement: "float",
     size: { width: "100%", height: "80%" },
   }).opened;
@@ -109,7 +109,7 @@ async function workspaceAndTerminal(): Promise<boolean> {
 
 // Caller-keyed lookup lives on lx.nav.surface(key).
 async function identityReplacesCaching(): Promise<boolean> {
-  const page: PageSurface = lx.nav.go({ page: "inspector" }, { placement: "float", key: "inspector" });
+  const page: PageSurface = lx.nav.open({ page: "inspector" }, { placement: "float", key: "inspector" });
   await page.opened;
   const live = lx.nav.surface("inspector");
   return live?.alive ?? false;
@@ -128,9 +128,11 @@ async function openFileByViewer(): Promise<void> {
 // A surface option only means something with a placement, and 'window' is a page's alone.
 function placementIsExplicit(): void {
   // @ts-expect-error key needs a placement
-  lx.nav.go({ page: "inspector" }, { key: "inspector" });
+  lx.nav.open({ page: "inspector" }, { key: "inspector" });
   // @ts-expect-error a placed page is not on the main stack
-  lx.nav.go({ page: "inspector" }, { placement: "float", replace: true });
+  lx.nav.open({ page: "inspector" }, { placement: "float", replace: true });
+  // @ts-expect-error go({ page }) does not take placement; use lx.nav.open
+  void lx.nav.go({ page: "inspector" }, { placement: "float" });
   // @ts-expect-error a url opens as main or aside
   void lx.nav.go({ url: "https://example.com" }, { placement: "window" });
   // @ts-expect-error an app opens as main or aside

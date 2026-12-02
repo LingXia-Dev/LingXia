@@ -301,38 +301,26 @@ declare global {
 
   /** `lx.nav`: move this lxapp's page stack, or open pages, apps and URLs in shell placements. */
   /**
-   * Stack moves (`go` to a page or tab, `back`, `reset`, a handle's `close`) run one at a time in
-   * the order issued, each on the stack the earlier ones left. A move identical to the one waiting
-   * just before it returns that move's handle or promise; one more past 8 waiting throws
-   * `E_INVALID_STATE`. Closing a page an earlier move closed does nothing.
+   * Stack moves (`go` to a page or tab, `open` to a page, `back`, `reset`, a handle's `close`) run
+   * one at a time in the order issued, each on the stack the earlier ones left. A move identical to
+   * the one waiting just before it returns that move's handle or promise; one more past 8 waiting
+   * throws `E_INVALID_STATE`. Closing a page an earlier move closed does nothing.
+   *
+   * Rule: `go` is awaited (always returns a Promise); `open` gives you a handle back synchronously.
    */
   interface NavApi {
     /**
-     * Push a page onto the main stack. The handle is returned at once: `opened` settles when the
-     * page is on screen, `result` when it leaves.
+     * Push a page onto the main stack and settle once it is on screen.
+     * For the page's result, messages, or a float/window placement, use `lx.nav.open`.
      * @example
      * ```ts
-     * const picker = lx.nav.go({ page: 'pick-contact' });
-     * const contact = await picker.result;
+     * await lx.nav.go({ page: 'order-detail', params: { id: '42' } });
      * ```
-     * @throws {E_INVALID_ARG} An unknown key or params over 8 KB as JSON; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
+     * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON; rejects for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
      * @throws {E_NOT_FOUND} A page the app does not declare.
      * @throws {E_INVALID_STATE} 8 moves already waiting.
      */
-    go<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
-    /**
-     * Open one of this lxapp's pages as a float or a window of its own. The handle is returned
-     * at once: await `.opened`.
-     * @example
-     * ```ts
-     * const player = lx.nav.go({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
-     * ```
-     * @supports surface.window
-     * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
-     * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse` with a placement.
-     * @throws {E_NOT_FOUND} A page the app does not declare.
-     */
-    go<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
+    go<N extends ConfiguredPageName>(target: PageTarget<N>): Promise<void>;
     /** Back to the page's topmost open instance, or open it; settles once it is on screen. */
     go<N extends ConfiguredPageName>(target: PageTarget<N>, options: {
       /**
@@ -368,6 +356,32 @@ declare global {
     go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
     /** Open a URL in the in-app browser, as a main tab or docked beside the main area. */
     go(target: UrlTarget, options?: OpenUrlOptions): Promise<TabSurface>;
+    /**
+     * Push a page onto the main stack and return its handle synchronously: `opened` settles when
+     * the page is on screen, `result` when it leaves. Use `lx.nav.go` for plain navigation.
+     * @example
+     * ```ts
+     * const picker = lx.nav.open({ page: 'pick-contact' });
+     * const contact = await picker.result;
+     * ```
+     * @throws {E_INVALID_ARG} A non-`{ page }` target, `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
+     * @throws {E_NOT_FOUND} A page the app does not declare.
+     * @throws {E_INVALID_STATE} 8 moves already waiting.
+     */
+    open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
+    /**
+     * Open one of this lxapp's pages as a float or a window of its own. The handle is returned
+     * synchronously: await `.opened`.
+     * @example
+     * ```ts
+     * const player = lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
+     * ```
+     * @supports surface.window
+     * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
+     * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
+     * @throws {E_NOT_FOUND} A page the app does not declare.
+     */
+    open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
     /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
     surface(key: string): PageSurface | TabSurface | undefined;
     /**
@@ -1217,8 +1231,8 @@ export type BannerOptions = {
      * @default 5000 without buttons; with buttons, it waits for a choice
      */
     durationMs?: number;
-    /** Omit/`system` follows the OS. `light`/`dark` force chrome. `#RGB`/`#RRGGBB`/`#RRGGBBAA` is a solid fill. */
-    background?: 'system' | 'light' | 'dark' | (string & {});
+    /** Omit/`auto` follows the OS. `light`/`dark` force chrome. `#RGB`/`#RRGGBB`/`#RRGGBBAA` is a solid fill. */
+    background?: 'auto' | 'light' | 'dark' | (string & {});
 };
 
 /** Outcome of `lx.host.banner.show`. */
@@ -2879,9 +2893,9 @@ export type SurfaceInteraction = {
     closeButton?: boolean;
     /**
      * Whether a tap outside closes it.
-     * @default 'tap_outside' for floats, 'manual' for windows
+     * @default 'tapOutside' for floats, 'manual' for windows
      */
-    dismiss?: 'tap_outside' | 'manual';
+    dismiss?: 'tapOutside' | 'manual';
     /**
      * Block interaction with content below.
      * @default false

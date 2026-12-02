@@ -508,7 +508,7 @@ struct WebSurfaceOptions {
 /// Open one of this lxapp's pages as a float or a window. A page is never an
 /// aside: asides carry external content only.
 /// How errors name each surface open entry point.
-const PAGE_API: &str = "lx.nav.go({ page })";
+const PAGE_API: &str = "lx.nav.open({ page })";
 const URL_API: &str = "lx.nav.go({ url })";
 const APP_API: &str = "lx.nav.go({ app })";
 const DECLARED_API: &str = "lx.host.workspace.openDeclared";
@@ -3361,10 +3361,16 @@ pub(crate) fn parse_surface_interaction(
         .unwrap_or(if kind == SurfaceKind::Window {
             "manual"
         } else {
-            "tap_outside"
+            "tapOutside"
         }) {
-        "tap_outside" => lxapp::lingxia_surface::FloatDismiss::TapOutside,
+        "tapOutside" => lxapp::lingxia_surface::FloatDismiss::TapOutside,
         "manual" => lxapp::lingxia_surface::FloatDismiss::Manual,
+        "tap_outside" => {
+            return Err(surface_error(
+                SurfaceErrorCode::InvalidArg,
+                "interaction.dismiss 'tap_outside' was renamed to 'tapOutside'",
+            ));
+        }
         other => {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,

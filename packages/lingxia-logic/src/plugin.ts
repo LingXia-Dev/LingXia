@@ -166,8 +166,8 @@ export type PluginNavTarget<N extends ConfiguredPageName = ConfiguredPageName> =
 
 /** Scoped navigation namespace exposed at `lx.nav` inside an `lxplugin`. */
 export interface PluginNavApi {
-  /** Push a page owned by this plugin while its flow is open. */
-  go<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
+  /** Push a page owned by this plugin while its flow is open, and settle once it is on screen. */
+  go<N extends ConfiguredPageName>(target: PageTarget<N>): Promise<void>;
   /** Return to the topmost open instance of a plugin page within the active flow, or open it. */
   go<N extends ConfiguredPageName>(
     target: PageTarget<N>,
@@ -186,6 +186,8 @@ export interface PluginNavApi {
       readonly replace: true;
     },
   ): Promise<void>;
+  /** Push a page owned by this plugin and return its handle synchronously (`.opened`, `.result`, `.send`, `.onMessage`, `.close`). */
+  open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
   /** Pop `n` pages within this plugin's active flow, stopping at the flow's entry page. */
   back(n?: number): Promise<void>;
   /** Topmost active page of this plugin, or `null` when no page of this plugin is on top. */

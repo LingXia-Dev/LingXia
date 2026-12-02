@@ -48,7 +48,7 @@ test('reuse returns to the open instance and reports one landing', {
 
   await t.step('a page opened with params is visible as setup runs and gets them on its first onShow', async () => {
     await app.logic.eval(async ({ lx }) => {
-      await lx.nav.go({ page: 'nav-lab', params: { step: '1' } }).opened;
+      await lx.nav.go({ page: 'nav-lab', params: { step: '1' } });
     });
     await waitForCurrent(app, 'nav-lab');
     const lab = await eventually(() => navLab(app), (lab) => (lab?.shows.length ?? 0) === 1, {
@@ -62,8 +62,8 @@ test('reuse returns to the open instance and reports one landing', {
 
   await t.step('reuse closes the pages above, hands its params to one onShow, and lands once', async () => {
     await app.logic.eval(async ({ lx }) => {
-      await lx.nav.go({ page: 'device' }).opened;
-      await lx.nav.go({ page: 'media' }).opened;
+      await lx.nav.go({ page: 'device' });
+      await lx.nav.go({ page: 'media' });
     });
     await waitForCurrent(app, 'media');
     expect(await stackNames(app)).toEqual(['home', 'nav-lab', 'device', 'media']);
@@ -92,7 +92,7 @@ test('reuse returns to the open instance and reports one landing', {
     const order = await app.logic.eval(async ({ lx }) => {
       const log: string[] = [];
       (globalThis as { navOrder?: string[] }).navOrder = log;
-      const device = lx.nav.go({ page: 'device' });
+      const device = lx.nav.open({ page: 'device' });
       await device.opened;
       void device.result.then((result) => {
         const canceled = result as { status: string; reason?: string };
@@ -127,10 +127,10 @@ test('reuse returns to the open instance and reports one landing', {
 
   await t.step('moves run in order, and an identical waiting one joins it', async () => {
     const joined = await app.logic.eval(async ({ lx }) => {
-      const first = lx.nav.go({ page: 'device' });
-      const again = lx.nav.go({ page: 'device' });
+      const first = lx.nav.open({ page: 'device' });
+      const again = lx.nav.open({ page: 'device' });
       const back = lx.nav.back();
-      const media = lx.nav.go({ page: 'media' });
+      const media = lx.nav.open({ page: 'media' });
       await Promise.all([first.opened, back, media.opened]);
       return first === again;
     });
@@ -141,7 +141,7 @@ test('reuse returns to the open instance and reports one landing', {
 
   await t.step('closing a page an earlier move closed does nothing', async () => {
     const outcome = await app.logic.eval(async ({ lx }) => {
-      const device = lx.nav.go({ page: 'device' });
+      const device = lx.nav.open({ page: 'device' });
       await device.opened;
       const back = lx.nav.back();
       const closed = device.close().then(() => 'resolved', (error: { code?: string }) => error.code ?? 'unknown');
@@ -159,7 +159,7 @@ test('reuse returns to the open instance and reports one landing', {
       let refused = 0;
       for (let i = 0; i < 20; i += 1) {
         try {
-          waiting.push(i % 2 === 0 ? lx.nav.go({ page: 'device' }).opened : lx.nav.back());
+          waiting.push(i % 2 === 0 ? lx.nav.go({ page: 'device' }) : lx.nav.back());
         } catch (error) {
           if ((error as { code?: string }).code === 'E_INVALID_STATE') refused += 1;
           else throw error;
@@ -179,7 +179,7 @@ test('reuse returns to the open instance and reports one landing', {
 
   await t.step('with one open, replace is ignored; with none open, reuse is a plain go', async () => {
     await app.logic.eval(async ({ lx }) => {
-      await lx.nav.go({ page: 'device' }).opened;
+      await lx.nav.go({ page: 'device' });
       await lx.nav.go({ page: 'nav-lab' }, { reuse: true, replace: true });
     });
     await waitForCurrent(app, 'nav-lab');

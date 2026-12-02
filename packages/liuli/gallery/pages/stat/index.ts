@@ -14,7 +14,7 @@ export default definePage({
       },
       actions: {
         async open({ page }: { page: string }) {
-          await lx.nav.go({ page }).opened;
+          await lx.nav.go({ page });
         },
         publish,
         signIn,

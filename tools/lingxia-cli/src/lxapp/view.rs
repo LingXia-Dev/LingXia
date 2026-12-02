@@ -1129,7 +1129,7 @@ mod tests {
               setup: () => ({
                 actions: {
                   navigateToUIPage: async function (params) {
-                    await lx.nav.go({ page: "ui", params: { type: "toast" } }).opened;
+                    await lx.nav.go({ page: "ui", params: { type: "toast" } });
                   },
                 },
               }),
@@ -1318,7 +1318,7 @@ mod tests {
         let actions = extract_action_modes(
             r#"
             async function navigateToUIPage() {
-              await lx.nav.go({ page: "ui", params: { type: "toast" } }).opened;
+              await lx.nav.go({ page: "ui", params: { type: "toast" } });
             }
 
             const chooseToastIcon = async () => {

@@ -35,15 +35,15 @@ declare global {
 }
 
 async function navigation(): Promise<boolean> {
-  const handle = lx.nav.go({ page: 'detail', params: { id: 1 } });
+  const handle = lx.nav.open({ page: 'detail', params: { id: 1 } });
   handle.send({ draft: 'hi' });
   handle.onMessage((message) => { const typing: boolean = message.typing; void typing; });
   // @ts-expect-error the opener sends the page's declared `in`
   handle.send({ typing: true });
-  lx.nav.go({ page: 'settings' }).send({ anything: 1 });
+  lx.nav.open({ page: 'settings' }).send({ anything: 1 });
   await handle.opened;
   const result = await handle.result;
-  lx.nav.go({ page: 'settings' });
+  await lx.nav.go({ page: 'settings' });
   await lx.nav.go({ tab: 'home' });
   await lx.nav.reset({ tab: 'home' });
   await lx.nav.go({ tab: 'feed', params: { item: '7' } });
@@ -64,19 +64,19 @@ async function navigation(): Promise<boolean> {
   return result.status === 'ok' ? result.value.saved : false;
 }
 
-// lx.nav.go takes page targets with placement options, preserving params and handle typing.
+// lx.nav.open takes page targets with placement options, preserving params and handle typing.
 async function surfaces(): Promise<boolean> {
-  const sheet = lx.nav.go({ page: 'detail', params: { id: 1 } }, { placement: 'float' });
+  const sheet = lx.nav.open({ page: 'detail', params: { id: 1 } }, { placement: 'float' });
   sheet.send({ draft: 'hi' });
   // @ts-expect-error the opener sends the page's declared `in`
   sheet.send({ typing: true });
-  lx.nav.go({ page: 'settings' }, { placement: 'window' });
+  lx.nav.open({ page: 'settings' }, { placement: 'window' });
   // @ts-expect-error detail declares required params
-  lx.nav.go({ page: 'detail' }, { placement: 'float' });
+  lx.nav.open({ page: 'detail' }, { placement: 'float' });
   // @ts-expect-error params are checked against the page's declaration
-  lx.nav.go({ page: 'detail', params: { id: '1' } });
+  lx.nav.open({ page: 'detail', params: { id: '1' } });
   // @ts-expect-error an unknown page
-  lx.nav.go({ page: 'missing' });
+  lx.nav.open({ page: 'missing' });
   const outcome = await sheet.result;
   return outcome.status === 'ok' ? outcome.value.saved : false;
 }

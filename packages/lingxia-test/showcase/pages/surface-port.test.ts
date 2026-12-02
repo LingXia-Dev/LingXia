@@ -50,7 +50,7 @@ test('exchange messages over the port navigateTo returns', {
   await app.logic.eval(({ lx }, key, fixture) => {
     const state: PortState = { port: null, messages: [], off: null, error: null };
     (globalThis as unknown as PortStates)[key] = state;
-    const handle = lx.nav.go({ page: 'surface', params: { fixture } });
+    const handle = lx.nav.open({ page: 'surface', params: { fixture } });
     state.port = handle;
     state.off = handle.onMessage((message) => {
       state.messages.push(message as PortState['messages'][number]);

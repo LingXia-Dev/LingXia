@@ -73,7 +73,7 @@ export default definePage({
         try {
           if (scene === 'transition') {
             while (Date.now() < until) {
-              await lx.nav.go({ page: 'perf-target', params: { rows: String(count) } }).opened;
+              await lx.nav.go({ page: 'perf-target', params: { rows: String(count) } });
               await sleep(400);
               await lx.nav.back();
               await sleep(400);

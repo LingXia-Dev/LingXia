@@ -73,7 +73,7 @@ async fn app_mouse(
         .await
         .map_err(|err| auto_err(err.to_string()))?;
     let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &json)
+    json_to_js(ctx, &crate::browser::camel_keys(json))
 }
 
 async fn app_keyboard(
@@ -92,7 +92,7 @@ async fn app_keyboard(
         .await
         .map_err(|err| auto_err(err.to_string()))?;
     let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &json)
+    json_to_js(ctx, &crate::browser::camel_keys(json))
 }
 
 fn mouse_button(raw: &Option<String>) -> JSResult<mouse::AppMouseButton> {
@@ -433,14 +433,12 @@ impl JSPageKey {
                     .map_err(auto_err)?;
                 return json_to_js(
                     &ctx,
-                    &serde_json::json!({ "window_id": "overlay", "action": "press" }),
+                    &serde_json::json!({ "windowId": "overlay", "action": "press" }),
                 );
             }
         }
-        if matches!(
-            o.window.as_deref(),
-            None | Some("focused") | Some("main")
-        ) && let Some(app) = self.gpu_app()
+        if matches!(o.window.as_deref(), None | Some("focused") | Some("main"))
+            && let Some(app) = self.gpu_app()
         {
             require_host_context(&ctx)?;
             let key = lxapp::automation::gpu_key_name(&o.key, &modifiers).map_err(auto_err)?;
@@ -457,7 +455,7 @@ impl JSPageKey {
                 .map_err(|err| auto_err(err.to_string()))?;
             return json_to_js(
                 &ctx,
-                &serde_json::json!({ "window_id": window.id, "action": "press" }),
+                &serde_json::json!({ "windowId": window.id, "action": "press" }),
             );
         }
         let platform =

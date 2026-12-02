@@ -37,7 +37,7 @@ export default definePage({
       },
       actions: {
         async open({ doc, mode }: { doc: string; mode?: 'read' | 'edit' }) {
-          await lx.nav.go({ page: 'doc', params: mode ? { doc, mode } : { doc } }).opened;
+          await lx.nav.go({ page: 'doc', params: mode ? { doc, mode } : { doc } });
         },
         /** A new Markdown document from the clipboard, opened in the editor. */
         async importClipboard() {
@@ -48,7 +48,7 @@ export default definePage({
             return;
           }
           const { key } = await importMarkdown(`${text}\n`);
-          await lx.nav.go({ page: 'doc', params: { doc: key, mode: 'edit' } }).opened;
+          await lx.nav.go({ page: 'doc', params: { doc: key, mode: 'edit' } });
         },
       },
     };

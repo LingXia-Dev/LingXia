@@ -16,13 +16,16 @@
     "lx.host.terminal.open"
   ],
   "doc-length": [
-    "lx.nav.go"
+    "lx.nav.go",
+    "lx.nav.open"
   ],
   "jargon": [],
   "argument-shape": [
     "lx.host.workspace.move"
   ],
-  "literal-case": [],
+  "literal-case": [
+    "logic.ts:'tapOutside'"
+  ],
   "readonly-array-field": [],
   "url-type": [],
   "supports-key": [],

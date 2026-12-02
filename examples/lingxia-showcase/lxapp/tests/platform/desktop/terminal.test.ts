@@ -160,7 +160,7 @@ test('applies a chosen color scheme to native chrome at once', {
   const originalBounds = host ? { ...host.bounds } : undefined;
   if (host && host.bounds.w < Math.round(1_320 * host.scale)) {
     const displays = await desktop.displays().catch(() => []);
-    const workArea = displays.find((d) => d.id === host.display_id)?.work_area;
+    const workArea = displays.find((d) => d.id === host.displayId)?.workArea;
     const width = Math.min(Math.round(1_360 * host.scale), workArea?.w ?? Math.round(1_360 * host.scale));
     const height = Math.min(Math.max(host.bounds.h, Math.round(768 * host.scale)), workArea?.h ?? Math.max(host.bounds.h, Math.round(768 * host.scale)));
     if (workArea) {

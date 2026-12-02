@@ -270,10 +270,10 @@ export default definePage({
           });
         },
         async openHistory() {
-          await lx.nav.go({ page: 'history' }).opened;
+          await lx.nav.go({ page: 'history' });
         },
         async openDownloads() {
-          await lx.nav.go({ page: 'downloads' }).opened;
+          await lx.nav.go({ page: 'downloads' });
         },
       },
     };

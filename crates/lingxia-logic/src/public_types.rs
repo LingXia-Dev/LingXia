@@ -397,8 +397,8 @@ rong::js_api! {
      * @default 5000 without buttons; with buttons, it waits for a choice
      */
     durationMs?: number;
-    /** Omit/`system` follows the OS. `light`/`dark` force chrome. `#RGB`/`#RRGGBB`/`#RRGGBBAA` is a solid fill. */
-    background?: 'system' | 'light' | 'dark' | (string & {});
+    /** Omit/`auto` follows the OS. `light`/`dark` force chrome. `#RGB`/`#RRGGBB`/`#RRGGBBAA` is a solid fill. */
+    background?: 'auto' | 'light' | 'dark' | (string & {});
 }"###;
 
         /// Outcome of `lx.host.banner.show`.
@@ -1590,9 +1590,9 @@ rong::js_api! {
     closeButton?: boolean;
     /**
      * Whether a tap outside closes it.
-     * @default 'tap_outside' for floats, 'manual' for windows
+     * @default 'tapOutside' for floats, 'manual' for windows
      */
-    dismiss?: 'tap_outside' | 'manual';
+    dismiss?: 'tapOutside' | 'manual';
     /**
      * Block interaction with content below.
      * @default false

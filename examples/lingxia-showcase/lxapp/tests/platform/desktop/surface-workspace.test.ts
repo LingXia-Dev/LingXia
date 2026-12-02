@@ -856,14 +856,14 @@ async function resizeHostOnScreen(
   height: number,
 ): Promise<DesktopWindowInfo> {
   const display = (await desktop.displays()).find((candidate) => (
-    candidate.id === host.display_id
+    candidate.id === host.displayId
   ));
-  if (!display) throw new Error(`display ${host.display_id} was not found`);
-  const fittedWidth = Math.min(width, display.work_area.w);
-  const fittedHeight = Math.min(height, display.work_area.h);
+  if (!display) throw new Error(`display ${host.displayId} was not found`);
+  const fittedWidth = Math.min(width, display.workArea.w);
+  const fittedHeight = Math.min(height, display.workArea.h);
   await desktop.window.moveTo({
     window: host.id,
-    to: [display.work_area.x, display.work_area.y],
+    to: [display.workArea.x, display.workArea.y],
   });
   await desktop.window.resize({
     window: host.id,
@@ -1206,14 +1206,14 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   expect(doctor.capabilities.pixel).toBeTruthy();
   expect(doctor.capabilities.pointer).toBeTruthy();
   expect(doctor.capabilities.key).toBeTruthy();
-  expect(doctor.capabilities.window_management).toBeTruthy();
-  expect(doctor.capabilities.ax_tree).toBeTruthy();
+  expect(doctor.capabilities.windowManagement).toBeTruthy();
+  expect(doctor.capabilities.axTree).toBeTruthy();
   expect(doctor.permissions.accessibility).toBeTruthy();
   // macOS can capture a specific app window without global screen-recording
   // permission; the screenshot and pixel assertions below still verify it.
   expect(
-    doctor.permissions.screen_recording
-      || doctor.capabilities.window_screenshot_occlusion_independent,
+    doctor.permissions.screenRecording
+      || doctor.capabilities.windowScreenshotOcclusionIndependent,
   ).toBeTruthy();
   expect(doctor.permissions.input).toBeTruthy();
   await t.step('desktop doctor and host window', async () => undefined);
@@ -1223,7 +1223,7 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   const originalBounds = { ...host.bounds };
   const originalPage = await app.nav.current();
   const browser = automation.browser;
-  const browserTabsBefore = new Set((await browser.tabs()).map((tab) => tab.tab_id));
+  const browserTabsBefore = new Set((await browser.tabs()).map((tab) => tab.tabId));
   // Both regular: below the 820 DIP sidebar budget the sidebar is an icon rail, above it full.
   const railWindowWidth = nativeWindowExtent(platform, host, 800);
   const compactWidth = nativeWindowExtent(platform, host, 520);
@@ -1413,12 +1413,12 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
     browserTabId = (await browser.open({ url: 'about:blank' })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
-      return current?.tab_id === browserTabId ? current : undefined;
+      return current?.tabId === browserTabId ? current : undefined;
     }, `${platform} first browser main`);
     secondaryBrowserTabId = (await browser.open({ url: 'about:blank' })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
-      return current?.tab_id === secondaryBrowserTabId ? current : undefined;
+      return current?.tabId === secondaryBrowserTabId ? current : undefined;
     }, `${platform} second browser main`);
 
     const sidebarBrowserInset = await waitForValue(async () => {
@@ -1495,9 +1495,9 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
 
     // The registry lists tabs in creation order; the website opened first.
     const compactBrowserTabs = (await browser.tabs()).filter((tab) => (
-      tab.tab_id === browserTabId || tab.tab_id === secondaryBrowserTabId
+      tab.tabId === browserTabId || tab.tabId === secondaryBrowserTabId
     ));
-    expect(compactBrowserTabs.map((tab) => tab.tab_id)).toEqual([
+    expect(compactBrowserTabs.map((tab) => tab.tabId)).toEqual([
       browserTabId,
       secondaryBrowserTabId,
     ]);
@@ -1507,7 +1507,7 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
     await browser.activate({ tab: browserTabId });
     await waitForValue(async () => {
       const current = await browser.current();
-      return current?.tab_id === browserTabId ? current : undefined;
+      return current?.tabId === browserTabId ? current : undefined;
     }, `${platform} compact browser switcher activates the first Web tab`);
 
     // Leave one browser main so closing it below must reveal the lxapp root.
@@ -1538,8 +1538,8 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   } finally {
     if (chatOpened) await closeChatSurface(t, app).catch(() => undefined);
     for (const tab of await browser.tabs().catch(() => [])) {
-      if (!browserTabsBefore.has(tab.tab_id)) {
-        await browser.close({ tab: tab.tab_id }).catch(() => undefined);
+      if (!browserTabsBefore.has(tab.tabId)) {
+        await browser.close({ tab: tab.tabId }).catch(() => undefined);
       }
     }
     if (originalPage.name && (originalPage.name !== 'api' || browserTabId)) {
@@ -1561,7 +1561,7 @@ test('docks the footer Chat WebView physically beside the main after resize', {
   const doctor = await desktop.doctor();
   expect(doctor.capabilities.windows).toBeTruthy();
   expect(doctor.capabilities.pointer).toBeTruthy();
-  expect(doctor.capabilities.window_management).toBeTruthy();
+  expect(doctor.capabilities.windowManagement).toBeTruthy();
 
   let host = windowsHost(await desktop.windows());
   if (!host) throw new Error('visible LingXia host window was not found');
@@ -1800,7 +1800,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   const browserTabsBefore = new Set((await automationPhase(
     'snapshot browser tabs',
     () => browser.tabs(),
-  )).map((tab) => tab.tab_id));
+  )).map((tab) => tab.tabId));
   await automationPhase('remove prior Chat presentation', () => closeChatSurface(t, app));
   const before = await automationPhase('snapshot clean surface layout', () => app.surfaceLayout());
   const initialWindows = await automationPhase('snapshot desktop windows', () => desktop.windows());
@@ -1997,7 +1997,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     browserTabId = (await browser.open({ url: 'about:blank' })).tab;
     await waitForValue(async () => {
       const current = await browser.current();
-      return current?.tab_id === browserTabId ? current : undefined;
+      return current?.tabId === browserTabId ? current : undefined;
     }, `${platform} browser physically covers dynamic Chat`);
     let browserCoverMain: DesktopWindowInfo | undefined;
     if (baselineMain && chatMain) {
@@ -2111,8 +2111,8 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       await browser.close({ tab: browserTabId }).catch(() => undefined);
     }
     for (const tab of await browser.tabs().catch(() => [])) {
-      if (!browserTabsBefore.has(tab.tab_id)) {
-        await browser.close({ tab: tab.tab_id }).catch(() => undefined);
+      if (!browserTabsBefore.has(tab.tabId)) {
+        await browser.close({ tab: tab.tabId }).catch(() => undefined);
       }
     }
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
@@ -2989,7 +2989,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
     // navigateTo from the aside lxapp's Logic: the page pushes inside the aside.
     const pushFeedback = async (phase: string) => {
       await chat.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-        await lx.nav.go({ page: 'feedback' }).opened;
+        await lx.nav.go({ page: 'feedback' });
       });
       await waitForValue(async () => {
         const current = await chat.nav.current();
@@ -3074,7 +3074,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
     if (platform === 'macos') {
       const before = await desktop.windows();
       await chat.logic.eval({ timeout: 20_000 }, async ({ lx }, key) => {
-        await lx.nav.go({ page: 'feedback' }, {
+        await lx.nav.open({ page: 'feedback' }, {
           placement: 'float',
           key,
           position: 'bottom',
@@ -3938,8 +3938,8 @@ async function openBrowserAside(
 }
 
 async function closeNewBrowserTabs(browser: BrowserDriver, before: Set<string>): Promise<void> {
-  for (const tab of (await browser.tabs().catch(() => [])).filter((tab) => !before.has(tab.tab_id))) {
-    await browser.close({ tab: tab.tab_id }).catch(() => undefined);
+  for (const tab of (await browser.tabs().catch(() => [])).filter((tab) => !before.has(tab.tabId))) {
+    await browser.close({ tab: tab.tabId }).catch(() => undefined);
   }
 }
 
@@ -3957,7 +3957,7 @@ test('docks a URL aside on every edge, shows it, and closes it from the browser 
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const namespace = `aside-edges-${Date.now().toString(36)}`;
-  const tabsBefore = new Set((await browser.tabs().catch(() => [])).map((tab) => tab.tab_id));
+  const tabsBefore = new Set((await browser.tabs().catch(() => [])).map((tab) => tab.tabId));
   try {
     await closeChatSurface(t, app);
     host = await resizeHostOnScreen(
@@ -3993,12 +3993,12 @@ test('docks a URL aside on every edge, shows it, and closes it from the browser 
       // The browser knows the tab, so `browser close` can reach it.
       const tab = await waitForValue(async () => (
         (await browser.tabs()).find((candidate) => (
-          !tabsBefore.has(candidate.tab_id)
-          && (candidate.current_url ?? '').includes(key)
+          !tabsBefore.has(candidate.tabId)
+          && (candidate.currentUrl ?? '').includes(key)
         ))
       ), `browser tab for the ${edge} aside`);
 
-      await browser.close({ tab: tab.tab_id });
+      await browser.close({ tab: tab.tabId });
       await waitForValue(async () => (
         layoutHoldsSurface(await app.surfaceLayout(), opened.id) ? undefined : true
       ), `browser aside gone from the layout (${edge})`);
@@ -4034,7 +4034,7 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
   if (!host) throw new Error('visible LingXia host window was not found');
   const originalBounds = { ...host.bounds };
   const namespace = `aside-lifecycle-${Date.now().toString(36)}`;
-  const tabsBefore = new Set((await browser.tabs().catch(() => [])).map((tab) => tab.tab_id));
+  const tabsBefore = new Set((await browser.tabs().catch(() => [])).map((tab) => tab.tabId));
   try {
     await closeChatSurface(t, app);
     // Wide enough to dock Chat beside an expanded sidebar too: which one the window
@@ -4117,10 +4117,10 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
       expect({ phase, ...after }).toEqual({ phase, ...before });
       const tab = await waitForValue(async () => (
         (await browser.tabs()).find((candidate) => (
-          !tabsBefore.has(candidate.tab_id) && (candidate.current_url ?? '').includes(key)
+          !tabsBefore.has(candidate.tabId) && (candidate.currentUrl ?? '').includes(key)
         ))
       ), `browser tab (${phase})`);
-      await browser.close({ tab: tab.tab_id });
+      await browser.close({ tab: tab.tabId });
       await waitForValue(async () => (
         layoutHoldsSurface(await app.surfaceLayout(), opened.id) ? undefined : true
       ), `browser aside closed (${phase})`);
@@ -4350,7 +4350,7 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
     // The main chrome now drives Chat: a pushed page pops with the main Back.
     const chat = t.automation.lxapp('lingxia-showcase-web');
     await chat.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.nav.go({ page: 'about' }).opened;
+      await lx.nav.go({ page: 'about' });
     });
     await waitForValue(async () => {
       const current = await chat.nav.current();
@@ -4570,7 +4570,7 @@ test('moves a dragged URL aside tab into the main browser without reloading it',
   const originalBounds = { ...host.bounds };
   const namespace = `aside-promote-${Date.now().toString(36)}`;
   const key = `${namespace}-page`;
-  const tabsBefore = new Set((await browser.tabs().catch(() => [])).map((tab) => tab.tab_id));
+  const tabsBefore = new Set((await browser.tabs().catch(() => [])).map((tab) => tab.tabId));
   try {
     await closeChatSurface(t, app);
     host = await resizeHostOnScreen(
@@ -4588,16 +4588,16 @@ test('moves a dragged URL aside tab into the main browser without reloading it',
     }, 'docked right browser aside');
     const tab = await waitForValue(async () => (
       (await browser.tabs()).find((candidate) => (
-        !tabsBefore.has(candidate.tab_id) && (candidate.current_url ?? '').includes(key)
+        !tabsBefore.has(candidate.tabId) && (candidate.currentUrl ?? '').includes(key)
       ))
     ), 'browser tab behind the aside');
     // Mark the loaded fixture document, not the blank one before it.
     await browser.wait({
-      tab: tab.tab_id,
+      tab: tab.tabId,
       js: `document.readyState === 'complete' && !!document.querySelector('[data-fixture-page]')`,
       timeoutMs: 15_000,
     });
-    await browser.eval({ tab: tab.tab_id, js: `(globalThis.__asidePromoteProbe = '${key}')` });
+    await browser.eval({ tab: tab.tabId, js: `(globalThis.__asidePromoteProbe = '${key}')` });
 
     host = await ensureHostForeground(desktop, host);
     await dragAsideTabToSidebar(desktop, platform, host, { title: key, browser: true });
@@ -4608,10 +4608,10 @@ test('moves a dragged URL aside tab into the main browser without reloading it',
     // The same tab, now the main browser's active tab, with its document intact.
     const current = await waitForValue(async () => {
       const candidate = await browser.current();
-      return candidate?.tab_id === tab.tab_id ? candidate : undefined;
+      return candidate?.tabId === tab.tabId ? candidate : undefined;
     }, 'promoted tab active in the main browser');
-    expect((current.current_url ?? '').includes(key)).toBeTruthy();
-    expect(await browser.eval({ tab: tab.tab_id, js: 'globalThis.__asidePromoteProbe' })).toBe(key);
+    expect((current.currentUrl ?? '').includes(key)).toBeTruthy();
+    expect(await browser.eval({ tab: tab.tabId, js: 'globalThis.__asidePromoteProbe' })).toBe(key);
     // The Windows sidebar is painted without UIA nodes.
     if (platform === 'macos') {
       await waitForValue(

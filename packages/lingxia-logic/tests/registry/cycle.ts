@@ -7,8 +7,8 @@ export const alpha = definePage({
   setup() {
     return {
       actions: {
-        async openBeta() { await lx.nav.go({ page: 'beta', params: { name: 'x' } }).opened; },
-        async openBetaLoose(name: string) { await lx.nav.go({ page: 'beta', params: { name } }).opened; },
+        async openBeta() { await lx.nav.go({ page: 'beta', params: { name: 'x' } }); },
+        async openBetaLoose(name: string) { await lx.nav.go({ page: 'beta', params: { name } }); },
       },
     };
   },
@@ -19,9 +19,9 @@ export const beta = definePage({
   setup() {
     return {
       actions: {
-        async openAlpha() { await lx.nav.go({ page: 'alpha', params: { id: 1 } }).opened; },
+        async openAlpha() { await lx.nav.go({ page: 'alpha', params: { id: 1 } }); },
         // @ts-expect-error alpha's id is a number
-        async openAlphaWrong() { await lx.nav.go({ page: 'alpha', params: { id: '1' } }).opened; },
+        async openAlphaWrong() { await lx.nav.go({ page: 'alpha', params: { id: '1' } }); },
       },
     };
   },

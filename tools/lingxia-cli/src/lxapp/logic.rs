@@ -439,9 +439,9 @@ impl<'a> LogicBundler<'a> {
             }
             if let Some(line) = awaited_page_handle_line(&program, &source) {
                 bail!(
-                    "{}:{line}: `await lx.nav.go({{ page }})` waits for nothing: the page's handle is \
-                     returned at once. Await `.opened` to wait until it is on screen, or `.result` \
-                     for what it gives back",
+                    "{}:{line}: `await lx.nav.open({{ page }})` waits for nothing: `lx.nav.open` \
+                     returns a handle at once. Await `.opened` or `.result`, or use \
+                     `await lx.nav.go({{ page }})` for plain navigation",
                     relative_to(&path, &project_root)
                 );
             }
@@ -1222,49 +1222,20 @@ fn unimported_lx_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Opti
     Some(source[..start as usize].matches('\n').count() + 1)
 }
 
-/// The line of the first `await lx.nav.go({ page, … })` that opens a page: that call returns a
-/// handle, not a promise, so the `await` passes at once. `replace` and `reuse` do return one.
+/// The line of the first `await lx.nav.open(…)` call: `lx.nav.open` always returns a handle
+/// synchronously, not a promise, so the `await` passes at once.
 fn awaited_page_handle_line(program: &oxc_ast::ast::Program<'_>, source: &str) -> Option<usize> {
     use oxc_ast_visit::{Visit, walk};
-    fn has_key(object: &oxc_ast::ast::ObjectExpression<'_>, keys: &[&str]) -> bool {
-        object.properties.iter().any(|property| match property {
-            ObjectPropertyKind::ObjectProperty(property) => property
-                .key
-                .static_name()
-                .is_some_and(|name| keys.contains(&name.as_ref())),
-            ObjectPropertyKind::SpreadProperty(_) => false,
-        })
-    }
     fn opens_page(call: &oxc_ast::ast::CallExpression<'_>) -> bool {
-        let Expression::StaticMemberExpression(go) = unwrap_expression(&call.callee) else {
+        let Expression::StaticMemberExpression(open) = unwrap_expression(&call.callee) else {
             return false;
         };
-        let Expression::StaticMemberExpression(nav) = unwrap_expression(&go.object) else {
+        let Expression::StaticMemberExpression(nav) = unwrap_expression(&open.object) else {
             return false;
         };
         let names_lx =
             matches!(unwrap_expression(&nav.object), Expression::Identifier(id) if id.name == "lx");
-        if go.property.name != "go" || nav.property.name != "nav" || !names_lx {
-            return false;
-        }
-        let mut args = call
-            .arguments
-            .iter()
-            .map(|arg| arg.as_expression().map(unwrap_expression));
-        let Some(Some(Expression::ObjectExpression(target))) = args.next() else {
-            return false;
-        };
-        // `{ app, page }` opens a page of another lxapp, which is a Promise.
-        if !has_key(target, &["page"]) || has_key(target, &["app"]) {
-            return false;
-        }
-        match args.next() {
-            None => true,
-            Some(Some(Expression::ObjectExpression(options))) => {
-                !has_key(options, &["replace", "reuse"])
-            }
-            Some(_) => false,
-        }
+        open.property.name == "open" && nav.property.name == "nav" && names_lx
     }
     struct Awaits {
         first: Option<u32>,
@@ -1805,14 +1776,16 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let error = page_build_error(
             temp.path(),
-            "import { lx } from '@lingxia/logic';\nexport default {};\n\nexport async function f() {\n  await lx.nav.go({ page: 'detail' }, { placement: 'float' });\n}\n",
+            "import { lx } from '@lingxia/logic';\nexport default {};\n\nexport async function f() {\n  await lx.nav.open({ page: 'detail' }, { placement: 'float' });\n}\n",
         );
         assert!(
-            error.contains("pages/home/index.ts:5: `await lx.nav.go({ page })` waits for nothing"),
+            error
+                .contains("pages/home/index.ts:5: `await lx.nav.open({ page })` waits for nothing"),
             "{error}"
         );
         for fine in [
-            "await lx.nav.go({ page: 'detail' }).opened;",
+            "await lx.nav.go({ page: 'detail' });",
+            "await lx.nav.open({ page: 'detail' }).opened;",
             "await lx.nav.go({ page: 'detail' }, { replace: true });",
             "await lx.nav.go({ tab: 'home' });",
             "await lx.nav.go({ app: 'other', page: 'chat' });",

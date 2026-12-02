@@ -59,10 +59,10 @@ export default definePage({
       },
     };
     const actions = {
-      async openApi() { await lx.nav.go({ page: 'api' }).opened; },
-      async openTodo() { await lx.nav.go({ page: 'todo' }).opened; },
-      async openClipboard() { await lx.nav.go({ page: 'clipboard' }).opened; },
-      async openShare() { await lx.nav.go({ page: 'share' }).opened; },
+      async openApi() { await lx.nav.go({ page: 'api' }); },
+      async openTodo() { await lx.nav.go({ page: 'todo' }); },
+      async openClipboard() { await lx.nav.go({ page: 'clipboard' }); },
+      async openShare() { await lx.nav.go({ page: 'share' }); },
       async setAppearance(options: { preference?: AppearancePreference } = {}) {
         const preference = options.preference || "auto";
         try {

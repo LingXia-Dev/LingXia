@@ -87,7 +87,7 @@ test("reset from Logic and reject invalid navigation", {
   await t.step('unknown page rejects', async () => {
     const rejected = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.nav.go({ page: 'does-not-exist' }).opened;
+        await lx.nav.go({ page: 'does-not-exist' });
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -104,7 +104,7 @@ test("reset from Logic and reject invalid navigation", {
     await waitForCurrent(app, 'home');
     const rejected = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.nav.go({ page: 'home' }).opened;
+        await lx.nav.go({ page: 'home' });
         return { ok: true };
       } catch (error) {
         const { code, message, reason } = error as { code?: string; message?: string; reason?: string };

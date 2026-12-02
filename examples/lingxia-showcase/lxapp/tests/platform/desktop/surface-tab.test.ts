@@ -84,7 +84,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
     };
   }, stateKey, key);
 
-  const tabsBefore = new Set((await browser.tabs()).map((tab) => tab.tab_id));
+  const tabsBefore = new Set((await browser.tabs()).map((tab) => tab.tabId));
   defer(async () => {
     await app.logic.eval(async ({ lx }, stateKey, namespace) => {
       const held = globalThis as unknown as Record<string, HeldTab | undefined>;
@@ -93,8 +93,8 @@ test('open a browser tab from Logic and control it through TabSurface', {
       delete held[stateKey];
       await lx.fs.remove('lx://userdata/' + namespace, { recursive: true }).catch(() => undefined);
     }, stateKey, namespace).catch(() => undefined);
-    for (const tab of (await browser.tabs().catch(() => [])).filter((tab) => !tabsBefore.has(tab.tab_id))) {
-      await browser.close({ tab: tab.tab_id }).catch(() => undefined);
+    for (const tab of (await browser.tabs().catch(() => [])).filter((tab) => !tabsBefore.has(tab.tabId))) {
+      await browser.close({ tab: tab.tabId }).catch(() => undefined);
     }
   });
 
@@ -135,8 +135,8 @@ test('open a browser tab from Logic and control it through TabSurface', {
   // The handle describes a real browser tab, not just a registry entry.
   const tab = await eventually(
     async () => (await browser.tabs()).find((candidate) => (
-      !tabsBefore.has(candidate.tab_id)
-      && (candidate.title === title || (candidate.current_url ?? '').endsWith(encodeURI(relative)))
+      !tabsBefore.has(candidate.tabId)
+      && (candidate.title === title || (candidate.currentUrl ?? '').endsWith(encodeURI(relative)))
     )),
     (candidate) => candidate !== undefined,
     { describe: `browser tab for ${url}`, timeoutMs: 15_000 },
@@ -158,7 +158,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
       expect(state.closed).toBe(1);
       expect(state.visible).toBe(false);
       await eventually(
-        async () => (await browser.tabs()).some((candidate) => candidate.tab_id === tab.tab_id),
+        async () => (await browser.tabs()).some((candidate) => candidate.tabId === tab.tabId),
         (present) => present === false,
         { describe: 'browser tab to disappear after close()', timeoutMs: 10_000 },
       );
@@ -194,7 +194,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
         expect(rejected.reason).toBe('placementUnsupported');
       }
       expect((await readState()).alive).toBeTruthy();
-      await browser.close({ tab: tab.tab_id });
+      await browser.close({ tab: tab.tabId });
       const state = await eventually(readState, (value) => !value.alive && value.closed >= 1, {
         describe: 'chrome-owned tab close to reach the surface handle',
         timeoutMs: 10_000,

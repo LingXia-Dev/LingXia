@@ -109,7 +109,7 @@ test('handles the macOS location permission sheet when it appears', {
     const prompt = locationPrompt(await auto.desktop.windows());
     if (prompt) {
       console.info(`Detected the macOS location permission dialog (${prompt.id})`);
-      if (doctor.capabilities.screenshot && permissions.screen_recording) {
+      if (doctor.capabilities.screenshot && permissions.screenRecording) {
         const screenshot = await auto.desktop.screenshot({ window: prompt.id });
         await attachShot(t, 'macos-location-permission.png', {
           mimeType: 'image/png',

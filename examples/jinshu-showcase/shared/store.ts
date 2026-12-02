@@ -570,7 +570,7 @@ export async function openAgentPage(page: string): Promise<void> {
   if (!doc) return;
   const params: Record<string, string> = { doc };
   for (const key of ['mode', 'at']) if (query.get(key)) params[key] = query.get(key)!;
-  await lx.nav.go({ page: 'doc', params }).opened;
+  await lx.nav.go({ page: 'doc', params });
 }
 
 /** The phone's scenario picker: a system sheet, so nothing covers the document while it runs. */

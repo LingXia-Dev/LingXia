@@ -185,7 +185,7 @@ export default definePage({
           const wantsFull = cfg.chrome !== "system"
             && lx.supports('surface.window.fullChrome');
           const chrome = wantsFull ? ("full" as const) : ("system" as const);
-          const window = lx.nav.go({ page: "surface" }, {
+          const window = lx.nav.open({ page: "surface" }, {
             placement: "window",
             chrome,
             key: DEMO_PAGE_SURFACE_KEY,
@@ -194,7 +194,7 @@ export default definePage({
           await window.opened;
           return window;
         }
-        const float = lx.nav.go({ page: "surface" }, {
+        const float = lx.nav.open({ page: "surface" }, {
           placement: "float",
           position: cfg.position ?? "center",
           key: DEMO_PAGE_SURFACE_KEY,
@@ -283,7 +283,7 @@ export default definePage({
       // drills as deep as the 10-entry cap allows.
       async demoNavigateTo() {
         try {
-          await lx.nav.go({ page: "ui", params: { type: "navigation" } }).opened;
+          await lx.nav.go({ page: "ui", params: { type: "navigation" } });
         } catch (err) {
           lx.ui.toast(lx.app.t('ui.stackFull'), { tone: "danger", durationMs: 1800 });
           console.warn("[UI] navigateTo rejected", err);

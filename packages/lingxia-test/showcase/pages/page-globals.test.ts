@@ -70,7 +70,7 @@ test('inject the owning surface into a page opened as a float', {
   });
   await app.nav.reset({ page: 'home' });
   const opened = await app.logic.eval(async ({ lx }, key) => {
-    const surface = lx.nav.go({ page: 'surface', params: { fixture: key } }, { placement: 'float', key });
+    const surface = lx.nav.open({ page: 'surface', params: { fixture: key } }, { placement: 'float', key });
     await surface.opened;
     return { key: surface.key ?? null };
   }, namespace);

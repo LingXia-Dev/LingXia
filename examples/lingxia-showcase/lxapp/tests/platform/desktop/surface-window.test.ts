@@ -72,7 +72,7 @@ async function openWindow(
   key: string,
 ): Promise<OpenedWindow> {
   return await app.logic.eval({ timeout: 20_000 }, async ({ lx }, chrome, key): Promise<OpenedWindow> => {
-    const handle = lx.nav.go({ page: 'surface', params: { fixture: key, chrome } }, {
+    const handle = lx.nav.open({ page: 'surface', params: { fixture: key, chrome } }, {
       placement: 'window',
       chrome,
       key,

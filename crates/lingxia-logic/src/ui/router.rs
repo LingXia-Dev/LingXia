@@ -529,13 +529,32 @@ fn push(
     handle.set("result", result)?;
     handle.set("close", close)?;
     report_failed_open(ctx, &handle, move |reason| {
-        lxapp::error!("lx.nav.go({{ page: '{name}' }}) did not open: {reason}")
+        lxapp::error!("lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
             .with_appid(appid.clone());
     })?;
     if let Some((joins, id, started)) = published {
         Turn::publish(joins, id, &started, &handle);
     }
     Ok(handle)
+}
+
+/// Push a page on the main stack without creating a handle or opener port; settles once on screen.
+async fn push_plain(ctx: &JSContext, name: String, params: Option<JSObject>) -> JSResult<()> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    let _ = lxapp
+        .cancel_active_plugin_flow_for_host_nav()
+        .map_err(js_error)?;
+    let target_url = configured_page_url(&lxapp, &name, params.as_ref())?;
+    lxapp
+        .validate_navigation_entry(&target_url, NavigationType::Forward)
+        .map_err(js_error)?;
+    let _page_svc = lxapp
+        .create_page_for_entry_in_ctx(ctx, &target_url)
+        .await
+        .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
+    navigate_with_url(lxapp.clone(), target_url, NavigationType::Forward, true)
+        .await
+        .map_err(js_error)
 }
 
 /// A failed open is reported once, and neither promise of the handle goes
@@ -622,9 +641,8 @@ async fn switch_tab(ctx: &JSContext, name: String, params: Option<JSObject>) -> 
         .map_err(js_error)
 }
 
-/// `lx.nav.go`: a `{ page }` returns its handle at once, pushed on the main stack or, with
-/// `placement`, opened as a float or window; `{ tab }`, `{ app }` and `{ url }` return a promise.
-/// Each target takes only its own options, so a misplaced one is named rather than ignored.
+/// `lx.nav.go`: always returns a Promise that settles once navigation completes.
+/// For a synchronous handle (`PageHandle` or float/window `PageSurface`), use `lx.nav.open`.
 fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     let target = nav_target(&target_val).map_err(js_error)?;
     let options_obj = match options
@@ -660,11 +678,9 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
     let (replace_current, reuse) = (flag("replace"), flag("reuse"));
     match &target {
         NavTarget::Page { .. } if has("placement") => {
-            if let Some(stack) = ["replace", "reuse"].into_iter().find(|key| has(key)) {
-                return Err(js_invalid(format!(
-                    "{stack} moves the main stack; a page opened with placement is not on it"
-                )));
-            }
+            return Err(js_invalid(
+                "lx.nav.go({ page }) does not take placement; use lx.nav.open({ page }, { placement })",
+            ));
         }
         NavTarget::Page { .. } => {
             if let Some(key) = given
@@ -672,7 +688,7 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                 .find(|key| !matches!(key.as_str(), "replace" | "reuse"))
             {
                 return Err(js_invalid(format!(
-                    "'{key}' applies to a page opened with placement: 'float' | 'window'"
+                    "'{key}' is a surface option; use lx.nav.open({{ page }}, {{ placement, {key} }})"
                 )));
             }
         }
@@ -695,10 +711,6 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
     let task_ctx = ctx.clone();
     let lxapp = LxApp::from_ctx(&ctx)?;
     let promise = match target {
-        NavTarget::Page { name, params } if has("placement") => {
-            let params_val = params.map(|obj| obj.into_js_value());
-            return crate::surface::open_page(ctx, name, params_val, options_obj);
-        }
         NavTarget::Page { name, params } if reuse => {
             let url = configured_page_url(&lxapp, &name, params.as_ref())?;
             let key = format!("reuse:{replace_current}:{url}");
@@ -707,7 +719,11 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
             });
         }
         NavTarget::Page { name, params } if !replace_current => {
-            return push(&ctx, name, params, true);
+            let url = configured_page_url(&lxapp, &name, params.as_ref())?;
+            let key = format!("go:{url}");
+            return queued(&ctx, &key, move || async move {
+                push_plain(&task_ctx, name, params).await
+            });
         }
         NavTarget::Page { name, params } => {
             let key = format!(
@@ -749,6 +765,59 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
     Ok(promise.into_object())
 }
 
+/// `lx.nav.open`: always returns a handle synchronously for a `{ page }` target — pushed on the
+/// main stack (`PageHandle`) or, with `placement`, opened as a float or window (`PageSurface`).
+fn open(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
+    let target = nav_target(&target_val).map_err(js_error)?;
+    let (name, params) = match target {
+        NavTarget::Page { name, params } => (name, params),
+        NavTarget::Tab { .. } | NavTarget::App(_) | NavTarget::Url(_) => {
+            return Err(js_invalid(
+                "lx.nav.open only takes a { page } target; use lx.nav.go(...) for { tab }, { app }, or { url }",
+            ));
+        }
+    };
+    let options_obj = match options
+        .0
+        .filter(|value| !value.is_undefined() && !value.is_null())
+    {
+        Some(value) => Some(
+            value
+                .into_object()
+                .filter(|obj| !obj.is_array())
+                .ok_or_else(|| js_invalid("lx.nav.open options must be a plain object"))?,
+        ),
+        None => None,
+    };
+    let given: Vec<String> = match options_obj.as_ref() {
+        Some(obj) => obj
+            .keys_as::<String>()?
+            .into_iter()
+            .filter(|key| {
+                obj.get::<_, JSValue>(key.as_str())
+                    .is_ok_and(|value| !value.is_undefined())
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    let has = |key: &str| given.iter().any(|given| given == key);
+    if let Some(stack) = ["replace", "reuse"].into_iter().find(|key| has(key)) {
+        return Err(js_invalid(format!(
+            "{stack} moves the main stack; use lx.nav.go({{ page }}, {{ {stack}: true }})"
+        )));
+    }
+    if has("placement") {
+        let params_val = params.map(|obj| obj.into_js_value());
+        return crate::surface::open_page(ctx, name, params_val, options_obj);
+    }
+    if let Some(key) = given.first() {
+        return Err(js_invalid(format!(
+            "'{key}' applies to a page opened with placement: 'float' | 'window'"
+        )));
+    }
+    push(&ctx, name, params, true)
+}
+
 fn nav_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
     let trimmed = key.trim().to_string();
     if trimmed.is_empty() || trimmed.len() > 128 {
@@ -776,10 +845,7 @@ async fn go_reuse(
     if replace_current {
         return replace(ctx, name, params).await;
     }
-    let handle = push(ctx, name, params, false)?;
-    let opened = handle.get::<_, Promise>("opened")?;
-    let _: JSValue = opened.into_future().await?;
-    Ok(())
+    push_plain(ctx, name, params).await
 }
 
 pub(crate) async fn wait_top_ready(lxapp: &LxApp) -> JSResult<()> {
@@ -906,6 +972,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 fn nav_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     let namespace = JSObject::new(ctx);
     namespace.set("go", JSFunc::new(ctx, go)?.name("go")?)?;
+    namespace.set("open", JSFunc::new(ctx, open)?.name("open")?)?;
     namespace.set("surface", JSFunc::new(ctx, nav_surface)?.name("surface")?)?;
     namespace.set("back", JSFunc::new(ctx, back)?.name("back")?)?;
     namespace.set("reset", JSFunc::new(ctx, reset)?.name("reset")?)?;
@@ -1083,7 +1150,7 @@ fn plugin_push(
     handle.set("close", close)?;
     let log_plugin = plugin_id;
     report_failed_open(ctx, &handle, move |reason| {
-        lxapp::error!("plugin lx.nav.go({{ page: '{name}' }}) did not open: {reason}")
+        lxapp::error!("plugin lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
             .with_appid(appid.clone())
             .with_plugin(log_plugin.clone());
     })?;
@@ -1091,6 +1158,27 @@ fn plugin_push(
         Turn::publish(joins, id, &started, &handle);
     }
     Ok(handle)
+}
+
+async fn plugin_push_plain(
+    ctx: &JSContext,
+    plugin_id: String,
+    name: String,
+    params: Option<JSObject>,
+) -> JSResult<()> {
+    let lxapp = LxApp::from_ctx(ctx)?;
+    lxapp.plugin_flow_base_index(&plugin_id).map_err(js_error)?;
+    let target_url = plugin_page_url(&lxapp, &plugin_id, &name, params.as_ref())?;
+    lxapp
+        .validate_navigation_entry(&target_url, NavigationType::Forward)
+        .map_err(js_error)?;
+    let _page_svc = lxapp
+        .create_page_for_entry_in_ctx(ctx, &target_url)
+        .await
+        .map_err(|e| js_internal_error(format!("Failed to create the page: {e}")))?;
+    navigate_with_url(lxapp.clone(), target_url, NavigationType::Forward, true)
+        .await
+        .map_err(js_error)
 }
 
 async fn plugin_replace(
@@ -1137,10 +1225,7 @@ async fn plugin_go_reuse(
     if replace_current {
         return plugin_replace(ctx, plugin_id, name, params).await;
     }
-    let handle = plugin_push(ctx, plugin_id, name, params, false)?;
-    let opened = handle.get::<_, Promise>("opened")?;
-    let _: JSValue = opened.into_future().await?;
-    Ok(())
+    plugin_push_plain(ctx, plugin_id, name, params).await
 }
 
 async fn plugin_back_now(ctx: &JSContext, plugin_id: String, n: f64) -> JSResult<()> {
@@ -1190,7 +1275,12 @@ pub(crate) fn plugin_nav_namespace(
                 });
             }
             if !replace_current {
-                return plugin_push(&ctx, pid, name, params, true);
+                let url = plugin_page_url(&lxapp, &pid, &name, params.as_ref())?;
+                let key = format!("plugin-go:{pid}:{url}");
+                let task_ctx = ctx.clone();
+                return queued(&ctx, &key, move || async move {
+                    plugin_push_plain(&task_ctx, pid, name, params).await
+                });
             }
             let url = plugin_page_url(&lxapp, &pid, &name, params.as_ref())?;
             let key = format!("plugin-replace:{pid}:{url}");
@@ -1201,6 +1291,16 @@ pub(crate) fn plugin_nav_namespace(
         },
     )?
     .name("go")?;
+
+    let open_plugin_id = plugin_id.clone();
+    let open = JSFunc::new(
+        ctx,
+        move |ctx: JSContext, target: JSValue| -> JSResult<JSObject> {
+            let (name, params) = plugin_nav_target(&target).map_err(js_error)?;
+            plugin_push(&ctx, open_plugin_id.clone(), name, params, true)
+        },
+    )?
+    .name("open")?;
 
     let back_plugin_id = plugin_id.clone();
     let back = JSFunc::new(
@@ -1272,6 +1372,7 @@ pub(crate) fn plugin_nav_namespace(
     current.set("watch", current_watch)?;
 
     namespace.set("go", go)?;
+    namespace.set("open", open)?;
     namespace.set("back", back)?;
     namespace.set("current", current)?;
     Ok(namespace)

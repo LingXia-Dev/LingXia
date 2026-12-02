@@ -22,7 +22,7 @@ fn illegal_ctor() -> rong::RongJSError {
 
 fn to_js<T: serde::Serialize>(ctx: &JSContext, value: &T) -> JSResult<JSValue> {
     let json = serde_json::to_value(value).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &json)
+    json_to_js(ctx, &browser::camel_keys(json))
 }
 
 fn parse_open_channel(raw: Option<&str>) -> JSResult<lxapp::Channel> {
@@ -583,7 +583,12 @@ impl JSBrowserDriver {
             .await?
         {
             Some(navigation) => {
-                json_to_js(&ctx, &json!({ "value": value, "navigation": navigation }))
+                let nav_json =
+                    serde_json::to_value(&navigation).map_err(|err| auto_err(err.to_string()))?;
+                json_to_js(
+                    &ctx,
+                    &json!({ "value": value, "navigation": browser::camel_keys(nav_json) }),
+                )
             }
             None => json_to_js(&ctx, &value),
         }
@@ -626,8 +631,16 @@ impl JSBrowserDriver {
             .await
             .map_err(|err| auto_err(err.to_string()))?;
         let mut value = serde_json::to_value(result).map_err(|err| auto_err(err.to_string()))?;
-        if let Some(element) = value.get_mut("element") {
-            *element = crate::js_payload::page_query(element.take());
+        if let Some(obj) = value.as_object_mut() {
+            if let Some(elapsed) = obj.remove("elapsed_ms") {
+                obj.insert("elapsedMs".into(), elapsed);
+            }
+            if let Some(url) = obj.remove("current_url") {
+                obj.insert("currentUrl".into(), url);
+            }
+            if let Some(element) = obj.get_mut("element") {
+                *element = crate::js_payload::page_query(element.take());
+            }
         }
         json_to_js(&ctx, &value)
     }

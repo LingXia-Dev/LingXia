@@ -52,10 +52,19 @@ const backDefaultResult: Promise<void> = lx.nav.back();
 const backCountResult: Promise<void> = lx.nav.back(2);
 // @ts-expect-error back takes a page count
 lx.nav.back({ delta: 2 });
-const pushed: PageHandle = lx.nav.go({ page: "detail", params: { id: 1 } });
+const went: Promise<void> = lx.nav.go({ page: "detail", params: { id: 1 } });
+const pushed: PageHandle = lx.nav.open({ page: "detail", params: { id: 1 } });
 const replaced: Promise<void> = lx.nav.go({ page: "detail" }, { replace: true });
 const tabbed: Promise<void> = lx.nav.go({ tab: "home" });
 const otherApp: Promise<void> = lx.nav.go({ app: "lingxia-chat", params: { room: "a" } });
+// @ts-expect-error go({ page }) returns a Promise, not a PageHandle
+const wrongHandle: PageHandle = lx.nav.go({ page: "detail" });
+// @ts-expect-error open only takes a page target
+lx.nav.open({ tab: "home" });
+// @ts-expect-error open does not take replace/reuse
+lx.nav.open({ page: "detail" }, { replace: true });
+void went;
+void wrongHandle;
 // @ts-expect-error a target names one destination
 lx.nav.go({ page: "detail", tab: "home" });
 const tabbedWithParams: Promise<void> = lx.nav.go({ tab: "home", params: { item: "7" } });

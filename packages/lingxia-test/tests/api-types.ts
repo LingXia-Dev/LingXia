@@ -95,7 +95,7 @@ raw.browser.wait({loaded:false});
 async function navigationResult() {
   const result = await raw.browser.eval<number>({js:'1', waitNavigation:true});
   result.value.toFixed();
-  result.navigation.elapsed_ms.toFixed();
+  result.navigation.elapsedMs.toFixed();
 }
 void navigationResult;
 
@@ -115,7 +115,7 @@ async function browserPage() {
   snap.refCount.toFixed();
   const clicked = await raw.browser.click({ ref: 'e3', snapshot: 'diff', waitNavigation: true });
   clicked.snapshot?.navigated;
-  clicked.navigation?.elapsed_ms.toFixed();
+  clicked.navigation?.elapsedMs.toFixed();
   await raw.browser.fill({ css: 'input', index: 1, text: 'hi' });
   await raw.browser.press({ key: 'Enter' });
   await raw.browser.drag({ ref: 'e1', to: { css: '#drop' } });

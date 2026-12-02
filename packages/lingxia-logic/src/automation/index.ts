@@ -2323,8 +2323,8 @@ export interface BrowserElementInfo {
 }
 
 export interface BrowserWaitResult {
-  elapsed_ms: number;
-  current_url?: string;
+  elapsedMs: number;
+  currentUrl?: string;
   element?: BrowserElementInfo;
   value?: unknown;
 }
@@ -2335,13 +2335,13 @@ export interface BrowserEvalResult<T = unknown> {
 }
 
 export interface BrowserTab {
-  tab_id: string;
+  tabId: string;
   path: string;
-  session_id: number;
-  current_url?: string;
+  sessionId: number;
+  currentUrl?: string;
   title?: string;
-  can_go_back: boolean;
-  can_go_forward: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
 }
 
 export interface BrowserOpenResult {
@@ -2375,18 +2375,18 @@ export interface CookieListOptions extends BrowserTabRef {
   all?: boolean;
 }
 
-/** A cookie from the WebView store (raw payload, snake_case keys). */
+/** A cookie from the WebView store. */
 export interface BrowserCookie {
   name: string;
   value: string;
   domain: string;
   path: string;
-  host_only?: boolean;
+  hostOnly?: boolean;
   secure: boolean;
-  http_only: boolean;
+  httpOnly: boolean;
   session: boolean;
-  expires_unix_ms?: number;
-  same_site?: CookieSameSite;
+  expiresUnixMs?: number;
+  sameSite?: CookieSameSite;
 }
 
 export interface BrowserCookies {
@@ -2476,7 +2476,7 @@ export interface AppWindowInfo {
 
 /** Result of a dispatched input action. */
 export interface InputResult {
-  window_id: string;
+  windowId: string;
   /** The action kind that was dispatched. */
   action: string;
 }
@@ -2638,24 +2638,24 @@ export interface DesktopRect {
   h: number;
 }
 
-/** A monitor/display (raw contract payload, snake_case keys). */
+/** A monitor/display. */
 export interface DesktopDisplay {
   id: string;
   primary: boolean;
   bounds: DesktopRect;
-  work_area: DesktopRect;
+  workArea: DesktopRect;
   scale: number;
   dpi: number;
 }
 
-/** A top-level OS window (raw contract payload, snake_case keys). */
+/** A top-level OS window. */
 export interface DesktopWindowInfo {
   id: string;
   title: string;
   process: string;
   pid: number;
   bounds: DesktopRect;
-  display_id: string;
+  displayId: string;
   /**
    * Display DIP-to-physical scale. `bounds` are already backend-native; do not
    * multiply them by this value.
@@ -2666,7 +2666,7 @@ export interface DesktopWindowInfo {
   focused: boolean;
   minimized: boolean;
   maximized: boolean;
-  always_on_top: boolean;
+  alwaysOnTop: boolean;
   /** Front-to-back z index (0 = frontmost). */
   z: number;
 }
@@ -2679,7 +2679,7 @@ export interface DesktopAck {
 
 export interface DesktopPermissions {
   accessibility: boolean;
-  screen_recording: boolean;
+  screenRecording: boolean;
   input: boolean;
 }
 
@@ -2687,21 +2687,21 @@ export interface DesktopCapabilities {
   displays: boolean;
   windows: boolean;
   screenshot: boolean;
-  window_screenshot_occlusion_independent: boolean;
+  windowScreenshotOcclusionIndependent: boolean;
   pixel: boolean;
   pointer: boolean;
   key: boolean;
-  window_management: boolean;
+  windowManagement: boolean;
   clipboard: boolean;
-  ax_tree: boolean;
+  axTree: boolean;
   ocr: boolean;
-  image_match: boolean;
+  imageMatch: boolean;
 }
 
 export interface DesktopDoctor {
   backend: string;
   os: string;
-  os_version: string;
+  osVersion: string;
   capabilities: DesktopCapabilities;
   permissions: DesktopPermissions;
 }
@@ -2722,7 +2722,7 @@ export interface DesktopCapture extends Screenshot {
 }
 
 export interface DesktopClipboardContent {
-  available_formats: string[];
+  availableFormats: string[];
   text: string | null;
 }
 
@@ -2763,7 +2763,7 @@ export interface DesktopSnapshot {
 export interface DesktopLaunchResult {
   /** Durable target pid — prefer this for follow-up quit/kill. */
   pid: number;
-  launcher_pid: number;
+  launcherPid: number;
   window?: DesktopWindowInfo;
 }
 
