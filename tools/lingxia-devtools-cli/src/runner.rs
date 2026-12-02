@@ -31,7 +31,7 @@ pub enum RunnerCommand {
     },
     /// Update the simulated environment; only the given properties change
     Set {
-        /// Device preset id (see `lxdev runner presets`)
+        /// Device preset id (see `lxdev device presets`)
         #[arg(long)]
         id: Option<String>,
         /// Adaptive preset instead of an id (phone, fold, trifold, pad, desktop)
