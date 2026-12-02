@@ -557,12 +557,7 @@ mod ios {
         let type_codes: Vec<i32> = request
             .scan_types
             .iter()
-            .map(|t| match t {
-                ScanType::QrCode => 1,
-                ScanType::BarCode => 2,
-                ScanType::DataMatrix => 3,
-                ScanType::Pdf417 => 4,
-            })
+            .map(|t| t.wire_code())
             .collect();
 
         let types_json = serde_json::to_string(&type_codes)

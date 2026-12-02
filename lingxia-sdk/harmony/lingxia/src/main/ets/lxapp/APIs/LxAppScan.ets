@@ -134,21 +134,33 @@ export class LxAppScan {
     for (const raw of tokens) {
       const key = toKey(raw);
       if (key === 'all' || key === 'auto') {
-        // Only include types we support; do NOT use ScanType.ALL to avoid unsupported types sneaking in
-        result.push(scanCore.ScanType.QR_CODE);
-        result.push(scanCore.ScanType.DATAMATRIX_CODE);
-        result.push(scanCore.ScanType.PDF417_CODE);
-        result.push(scanCore.ScanType.ONE_D_CODE);
-      } else if (key === 'qrcode' || key === 'qr' || key === 'qrcodecode') {
-        result.push(scanCore.ScanType.QR_CODE);
+        result.push(scanCore.ScanType.ALL);
+      } else if (key === 'aztec') {
+        result.push(scanCore.ScanType.AZTEC_CODE);
+      } else if (key === 'code128') {
+        result.push(scanCore.ScanType.CODE128_CODE);
+      } else if (key === 'code39') {
+        result.push(scanCore.ScanType.CODE39_CODE);
+      } else if (key === 'code93') {
+        result.push(scanCore.ScanType.CODE93_CODE);
+      } else if (key === 'codabar') {
+        result.push(scanCore.ScanType.CODABAR_CODE);
       } else if (key === 'datamatrix' || key === 'datamatrixcode') {
-        // Use correct enum name per ScanKit
         result.push(scanCore.ScanType.DATAMATRIX_CODE);
+      } else if (key === 'ean13') {
+        result.push(scanCore.ScanType.EAN13_CODE);
+      } else if (key === 'ean8') {
+        result.push(scanCore.ScanType.EAN8_CODE);
+      } else if (key === 'itf' || key === 'itf14') {
+        result.push(scanCore.ScanType.ITF14_CODE);
       } else if (key === 'pdf417' || key === 'pdf417code') {
         result.push(scanCore.ScanType.PDF417_CODE);
-      } else if (key === 'barcode' || key === 'bar' || key === 'barcode1d' || key === 'barcode_1d' || key === '1d' || key === 'oned') {
-        // Restrict to 1D barcodes
-        result.push(scanCore.ScanType.ONE_D_CODE);
+      } else if (key === 'qrcode' || key === 'qr' || key === 'qrcodecode') {
+        result.push(scanCore.ScanType.QR_CODE);
+      } else if (key === 'upca') {
+        result.push(scanCore.ScanType.UPC_A_CODE);
+      } else if (key === 'upce') {
+        result.push(scanCore.ScanType.UPC_E_CODE);
       }
     }
 
@@ -206,10 +218,12 @@ export class LxAppScan {
 
   private static getScanTypeString(type: scanCore.ScanType): string {
     switch (type) {
+      case scanCore.ScanType.AZTEC_CODE:
+        return 'aztec';
       case scanCore.ScanType.QR_CODE:
         return 'qr_code';
       case scanCore.ScanType.DATAMATRIX_CODE:
-        return 'datamatrix';
+        return 'data_matrix';
       case scanCore.ScanType.PDF417_CODE:
         return 'pdf417';
       case scanCore.ScanType.CODABAR_CODE:

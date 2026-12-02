@@ -81,12 +81,12 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
     let scan_type = payload
         .get("scanType")
         .and_then(Value::as_str)
-        .ok_or_else(|| js_internal_error("pick.code payload missing string `scanType`"))?
-        .to_string();
+        .ok_or_else(|| js_internal_error("pick.code payload missing string `scanType`"))?;
+    let normalized_format = normalize_result_format(scan_type);
 
     let result = completed(&ctx)?;
     result.set("value", scan_result)?;
-    result.set("format", scan_type)?;
+    result.set("format", normalized_format)?;
     Ok(result)
 }
 
@@ -94,7 +94,7 @@ fn parse_scan_types(value: Option<Vec<String>>) -> JSResult<Vec<ScanType>> {
     let mut out: Vec<ScanType> = Vec::new();
     if let Some(list) = value {
         for token in list {
-            let t = parse_scan_type_token(token.as_str())
+            let t = ScanType::from_name(token.as_str())
                 .ok_or_else(|| js_invalid_parameter_error("invalid code format"))?;
             if !out.contains(&t) {
                 out.push(t);
@@ -104,12 +104,14 @@ fn parse_scan_types(value: Option<Vec<String>>) -> JSResult<Vec<ScanType>> {
     Ok(out)
 }
 
-fn parse_scan_type_token(value: &str) -> Option<ScanType> {
-    match value {
-        "bar_code" => Some(ScanType::BarCode),
-        "qr_code" => Some(ScanType::QrCode),
-        "datamatrix" => Some(ScanType::DataMatrix),
-        "pdf417" => Some(ScanType::Pdf417),
-        _ => None,
+fn normalize_result_format(raw: &str) -> &'static str {
+    if let Some(known) = ScanType::from_name(raw) {
+        return known.as_str();
+    }
+    match raw {
+        "datamatrix" => "data_matrix",
+        "code_39_mod_43" => "code_39",
+        "INTERLEAVED_2_OF_5" => "itf",
+        _ => "unknown",
     }
 }

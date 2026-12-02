@@ -120,11 +120,64 @@ impl Default for PickMediaRequest {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(i32)]
 pub enum ScanType {
-    BarCode,
-    QrCode,
-    DataMatrix,
-    Pdf417,
+    Aztec = 1,
+    Code128 = 2,
+    Code39 = 3,
+    Code93 = 4,
+    Codabar = 5,
+    DataMatrix = 6,
+    Ean13 = 7,
+    Ean8 = 8,
+    Itf = 9,
+    Pdf417 = 10,
+    QrCode = 11,
+    UpcA = 12,
+    UpcE = 13,
+}
+
+impl ScanType {
+    pub const fn wire_code(self) -> i32 {
+        self as i32
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Aztec => "aztec",
+            Self::Code128 => "code_128",
+            Self::Code39 => "code_39",
+            Self::Code93 => "code_93",
+            Self::Codabar => "codabar",
+            Self::DataMatrix => "data_matrix",
+            Self::Ean13 => "ean_13",
+            Self::Ean8 => "ean_8",
+            Self::Itf => "itf",
+            Self::Pdf417 => "pdf417",
+            Self::QrCode => "qr_code",
+            Self::UpcA => "upc_a",
+            Self::UpcE => "upc_e",
+        }
+    }
+
+    pub fn from_name(value: &str) -> Option<Self> {
+        match value {
+            "aztec" => Some(Self::Aztec),
+            "code_128" => Some(Self::Code128),
+            "code_39" => Some(Self::Code39),
+            "code_93" => Some(Self::Code93),
+            "codabar" => Some(Self::Codabar),
+            "data_matrix" => Some(Self::DataMatrix),
+            "ean_13" => Some(Self::Ean13),
+            "ean_8" => Some(Self::Ean8),
+            "itf" => Some(Self::Itf),
+            "pdf417" => Some(Self::Pdf417),
+            "qr_code" => Some(Self::QrCode),
+            "upc_a" => Some(Self::UpcA),
+            "upc_e" => Some(Self::UpcE),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]

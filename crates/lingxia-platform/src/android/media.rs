@@ -195,17 +195,11 @@ fn scan_code_impl(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let media_class_ref = super::get_cached_class(super::CachedClass::LxAppMedia)?;
 
-    // Group codes understood by Kotlin fragment:
-    // 1 = QR, 2 = BAR (1D), 3 = DATA_MATRIX, 4 = PDF_417
+    // Wire format codes understood by ScanCodeFragment (ScanType::wire_code 1..=13).
     let type_codes: Vec<jint> = request
         .scan_types
         .iter()
-        .map(|t| match t {
-            ScanType::QrCode => 1,
-            ScanType::BarCode => 2,
-            ScanType::DataMatrix => 3,
-            ScanType::Pdf417 => 4,
-        })
+        .map(|t| t.wire_code() as jint)
         .collect();
 
     with_env(|env| {

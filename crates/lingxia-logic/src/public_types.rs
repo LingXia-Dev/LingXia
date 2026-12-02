@@ -1835,6 +1835,9 @@ rong::js_api! {
 }"###;
 
 
+        /// Barcode symbology names aligned with the Web `BarcodeDetector` API.
+        type BarcodeFormat = r###"'aztec' | 'code_128' | 'code_39' | 'code_93' | 'codabar' | 'data_matrix' | 'ean_13' | 'ean_8' | 'itf' | 'pdf417' | 'qr_code' | 'upc_a' | 'upc_e'"###;
+
         /// Options for `lx.pick.code`.
         type PickCodeOptions = r###"{
     /**
@@ -1843,7 +1846,7 @@ rong::js_api! {
      */
     onlyFromCamera?: boolean;
     /** Symbologies to read; every one when absent. */
-    formats?: readonly ('bar_code' | 'qr_code' | 'datamatrix' | 'pdf417')[];
+    formats?: readonly BarcodeFormat[];
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
@@ -1854,8 +1857,8 @@ rong::js_api! {
     status: 'ok';
     /** Its decoded text. */
     value: string;
-    /** The symbology, in snake_case, e.g. `qr_code`. */
-    format: string;
+    /** The symbology that was read, or `'unknown'` when unrecognized. */
+    format: BarcodeFormat | 'unknown';
 } | CanceledResult"###;
 
         /// Share images, PDFs, or other files.

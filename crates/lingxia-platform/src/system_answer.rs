@@ -313,18 +313,8 @@ pub fn try_pick_media(
 pub fn try_scan_code(
     request: &crate::traits::media_interaction::ScanCodeRequest,
 ) -> Option<Result<String, lingxia_error::Error>> {
-    use crate::traits::media_interaction::ScanType;
     let answer = take("pick.code")?;
-    let scan_types: Vec<&str> = request
-        .scan_types
-        .iter()
-        .map(|t| match t {
-            ScanType::BarCode => "bar_code",
-            ScanType::QrCode => "qr_code",
-            ScanType::DataMatrix => "datamatrix",
-            ScanType::Pdf417 => "pdf417",
-        })
-        .collect();
+    let scan_types: Vec<&str> = request.scan_types.iter().map(|t| t.as_str()).collect();
     record(
         "pick.code",
         serde_json::json!({

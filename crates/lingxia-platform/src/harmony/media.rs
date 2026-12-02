@@ -168,12 +168,7 @@ impl MediaInteraction for Platform {
             let scan_types: Vec<String> = request
                 .scan_types
                 .iter()
-                .map(|scan_type| match scan_type {
-                    ScanType::QrCode => "qr_code".to_string(),
-                    ScanType::BarCode => "bar_code".to_string(),
-                    ScanType::DataMatrix => "datamatrix".to_string(),
-                    ScanType::Pdf417 => "pdf417".to_string(),
-                })
+                .map(|scan_type| scan_type.as_str().to_string())
                 .collect();
 
             let payload = ScanCodePayload {

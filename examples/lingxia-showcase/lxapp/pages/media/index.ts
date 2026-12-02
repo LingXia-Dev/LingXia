@@ -740,9 +740,9 @@ export default definePage({
       async openScanTypePicker() {
         const OPTIONS = [
           { key: "all", label: "media.all" },
-          { key: "bar_code", label: "bar_code (1D)" },
+          { key: "ean_13", label: "ean_13" },
           { key: "qr_code", label: "qr_code" },
-          { key: "datamatrix", label: "datamatrix" },
+          { key: "data_matrix", label: "data_matrix" },
           { key: "pdf417", label: "pdf417" },
         ];
         const choice = await pickOption(OPTIONS, String(page.data.scanTypeKey || "all"));

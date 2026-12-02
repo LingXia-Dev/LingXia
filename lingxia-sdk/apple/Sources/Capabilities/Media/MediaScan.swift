@@ -291,14 +291,26 @@ final class ScanCodeViewController: UIViewController {
         var types = Set<AVMetadataObject.ObjectType>()
         scanTypes.forEach { code in
             switch code {
-            case 1:
-                types.insert(.qr)
-            case 2:
-                types.formUnion(oneDimensionalTypes())
+            case 1: types.insert(.aztec)
+            case 2: types.insert(.code128)
             case 3:
-                types.insert(.dataMatrix)
-            case 4:
-                types.insert(.pdf417)
+                types.insert(.code39)
+                types.insert(.code39Mod43)
+            case 4: types.insert(.code93)
+            case 5:
+                if #available(iOS 15.4, *) {
+                    types.insert(.codabar)
+                }
+            case 6: types.insert(.dataMatrix)
+            case 7: types.insert(.ean13)
+            case 8: types.insert(.ean8)
+            case 9:
+                types.insert(.itf14)
+                types.insert(.interleaved2of5)
+            case 10: types.insert(.pdf417)
+            case 11: types.insert(.qr)
+            case 12: types.insert(.ean13)
+            case 13: types.insert(.upce)
             default:
                 break
             }
@@ -339,28 +351,31 @@ final class ScanCodeViewController: UIViewController {
 
         scanTypes.forEach { code in
             switch code {
-            case 1:
-                insert(.qr)
-            case 2:
-                insert(.code128)
+            case 1: insert(.aztec)
+            case 2: insert(.code128)
+            case 3:
                 insert(.code39)
                 insert(.code39Checksum)
                 insert(.code39FullASCII)
                 insert(.code39FullASCIIChecksum)
+            case 4:
                 insert(.code93)
                 insert(.code93i)
-                insert(.ean8)
-                insert(.ean13)
-                insert(.upce)
+            case 5:
+                if #available(iOS 15.0, *) {
+                    insert(.codabar)
+                }
+            case 6: insert(.dataMatrix)
+            case 7: insert(.ean13)
+            case 8: insert(.ean8)
+            case 9:
                 insert(.i2of5)
                 insert(.i2of5Checksum)
                 insert(.itf14)
-                insert(.pdf417)
-                insert(.aztec)
-            case 3:
-                insert(.dataMatrix)
-            case 4:
-                insert(.pdf417)
+            case 10: insert(.pdf417)
+            case 11: insert(.qr)
+            case 12: insert(.ean13)
+            case 13: insert(.upce)
             default:
                 break
             }
@@ -550,19 +565,21 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
     private func mapMetadataTypeToString(_ type: AVMetadataObject.ObjectType) -> String {
         switch type {
         case .qr: return "qr_code"
-        case .dataMatrix: return "datamatrix"
+        case .dataMatrix: return "data_matrix"
         case .pdf417: return "pdf417"
         case .aztec: return "aztec"
         case .code128: return "code_128"
-        case .code39: return "code_39"
-        case .code39Mod43: return "code_39_mod_43"
+        case .code39, .code39Mod43: return "code_39"
         case .code93: return "code_93"
         case .ean8: return "ean_8"
         case .ean13: return "ean_13"
-        case .itf14: return "itf"
+        case .itf14, .interleaved2of5: return "itf"
         case .upce: return "upc_e"
-        case .interleaved2of5: return "INTERLEAVED_2_OF_5"
-        default: return "unknown"
+        default:
+            if #available(iOS 15.4, *), type == .codabar {
+                return "codabar"
+            }
+            return "unknown"
         }
     }
 
@@ -571,7 +588,7 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
         case .qr:
             return "qr_code"
         case .dataMatrix:
-            return "datamatrix"
+            return "data_matrix"
         case .pdf417:
             return "pdf417"
         case .aztec:
@@ -588,11 +605,12 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
             return "ean_13"
         case .upce:
             return "upc_e"
-        case .i2of5, .i2of5Checksum:
-            return "INTERLEAVED_2_OF_5"
-        case .itf14:
+        case .i2of5, .i2of5Checksum, .itf14:
             return "itf"
         default:
+            if #available(iOS 15.0, *), symbology == .codabar {
+                return "codabar"
+            }
             return "unknown"
         }
     }

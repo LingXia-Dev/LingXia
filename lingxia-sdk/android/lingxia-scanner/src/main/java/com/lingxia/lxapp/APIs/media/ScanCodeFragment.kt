@@ -53,11 +53,20 @@ internal class ScanCodeFragment : Fragment() {
         private const val ARG_SCAN_TYPES = "scan_types"
         private const val ARG_CALLBACK_ID = "callback_id"
 
-        // Group codes from Rust bridge (see crates/lingxia-platform/src/android/media.rs)
-        const val TYPE_QR = 1
-        const val TYPE_BAR = 2 // 1D barcodes
-        const val TYPE_DATA_MATRIX = 3
-        const val TYPE_PDF_417 = 4
+        // Wire format codes from Rust bridge (ScanType::wire_code 1..=13)
+        const val TYPE_AZTEC = 1
+        const val TYPE_CODE_128 = 2
+        const val TYPE_CODE_39 = 3
+        const val TYPE_CODE_93 = 4
+        const val TYPE_CODABAR = 5
+        const val TYPE_DATA_MATRIX = 6
+        const val TYPE_EAN_13 = 7
+        const val TYPE_EAN_8 = 8
+        const val TYPE_ITF = 9
+        const val TYPE_PDF_417 = 10
+        const val TYPE_QR = 11
+        const val TYPE_UPC_A = 12
+        const val TYPE_UPC_E = 13
 
         // Fast camera starts should show no spinner at all; only surface it past this delay.
         private const val LOADING_APPEAR_DELAY_MS = 300L
@@ -401,20 +410,19 @@ internal class ScanCodeFragment : Fragment() {
         val formats = mutableListOf<Int>()
         scanTypes.forEach { code ->
             when (code) {
-                TYPE_QR -> formats.add(Barcode.FORMAT_QR_CODE)
+                TYPE_AZTEC -> formats.add(Barcode.FORMAT_AZTEC)
+                TYPE_CODE_128 -> formats.add(Barcode.FORMAT_CODE_128)
+                TYPE_CODE_39 -> formats.add(Barcode.FORMAT_CODE_39)
+                TYPE_CODE_93 -> formats.add(Barcode.FORMAT_CODE_93)
+                TYPE_CODABAR -> formats.add(Barcode.FORMAT_CODABAR)
                 TYPE_DATA_MATRIX -> formats.add(Barcode.FORMAT_DATA_MATRIX)
+                TYPE_EAN_13 -> formats.add(Barcode.FORMAT_EAN_13)
+                TYPE_EAN_8 -> formats.add(Barcode.FORMAT_EAN_8)
+                TYPE_ITF -> formats.add(Barcode.FORMAT_ITF)
                 TYPE_PDF_417 -> formats.add(Barcode.FORMAT_PDF417)
-                TYPE_BAR -> {
-                    formats.add(Barcode.FORMAT_CODE_128)
-                    formats.add(Barcode.FORMAT_CODE_39)
-                    formats.add(Barcode.FORMAT_CODE_93)
-                    formats.add(Barcode.FORMAT_CODABAR)
-                    formats.add(Barcode.FORMAT_EAN_8)
-                    formats.add(Barcode.FORMAT_EAN_13)
-                    formats.add(Barcode.FORMAT_ITF)
-                    formats.add(Barcode.FORMAT_UPC_A)
-                    formats.add(Barcode.FORMAT_UPC_E)
-                }
+                TYPE_QR -> formats.add(Barcode.FORMAT_QR_CODE)
+                TYPE_UPC_A -> formats.add(Barcode.FORMAT_UPC_A)
+                TYPE_UPC_E -> formats.add(Barcode.FORMAT_UPC_E)
             }
         }
         val unique = formats.distinct()
@@ -551,7 +559,7 @@ internal class ScanCodeFragment : Fragment() {
     private fun mapBarcodeFormatToType(format: Int): String {
         return when (format) {
             Barcode.FORMAT_QR_CODE -> "qr_code"
-            Barcode.FORMAT_DATA_MATRIX -> "datamatrix"
+            Barcode.FORMAT_DATA_MATRIX -> "data_matrix"
             Barcode.FORMAT_PDF417 -> "pdf417"
             Barcode.FORMAT_AZTEC -> "aztec"
             Barcode.FORMAT_CODABAR -> "codabar"

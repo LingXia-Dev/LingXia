@@ -1236,6 +1236,9 @@ export type BannerResult = | {
     reason: 'dismissed' | 'timeout' | 'replaced';
 };
 
+/** Barcode symbology names aligned with the Web `BarcodeDetector` API. */
+export type BarcodeFormat = 'aztec' | 'code_128' | 'code_39' | 'code_93' | 'codabar' | 'data_matrix' | 'ean_13' | 'ean_8' | 'itf' | 'pdf417' | 'qr_code' | 'upc_a' | 'upc_e';
+
 /** Bytes `lx.fs.write` and the clipboard accept. */
 export type BinaryFileData = ArrayBuffer | ArrayBufferView;
 
@@ -2276,7 +2279,7 @@ export type PickCodeOptions = {
      */
     onlyFromCamera?: boolean;
     /** Symbologies to read; every one when absent. */
-    formats?: readonly ('bar_code' | 'qr_code' | 'datamatrix' | 'pdf417')[];
+    formats?: readonly BarcodeFormat[];
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 };
@@ -2287,8 +2290,8 @@ export type PickCodeResult = {
     status: 'ok';
     /** Its decoded text. */
     value: string;
-    /** The symbology, in snake_case, e.g. `qr_code`. */
-    format: string;
+    /** The symbology that was read, or `'unknown'` when unrecognized. */
+    format: BarcodeFormat | 'unknown';
 } | CanceledResult;
 
 /** Options for `lx.pick.directory`. */

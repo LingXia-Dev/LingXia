@@ -57,19 +57,19 @@ fn build_hints(scan_types: &[ScanType]) -> Vec<BarcodeFormat> {
     let mut formats = Vec::new();
     for t in scan_types {
         match t {
-            ScanType::QrCode => formats.push(BarcodeFormat::QR_CODE),
-            ScanType::BarCode => {
-                formats.push(BarcodeFormat::EAN_8);
-                formats.push(BarcodeFormat::EAN_13);
-                formats.push(BarcodeFormat::CODE_39);
-                formats.push(BarcodeFormat::CODE_93);
-                formats.push(BarcodeFormat::CODE_128);
-                formats.push(BarcodeFormat::ITF);
-                formats.push(BarcodeFormat::UPC_A);
-                formats.push(BarcodeFormat::UPC_E);
-            }
+            ScanType::Aztec => formats.push(BarcodeFormat::AZTEC),
+            ScanType::Code128 => formats.push(BarcodeFormat::CODE_128),
+            ScanType::Code39 => formats.push(BarcodeFormat::CODE_39),
+            ScanType::Code93 => formats.push(BarcodeFormat::CODE_93),
+            ScanType::Codabar => formats.push(BarcodeFormat::CODABAR),
             ScanType::DataMatrix => formats.push(BarcodeFormat::DATA_MATRIX),
+            ScanType::Ean13 => formats.push(BarcodeFormat::EAN_13),
+            ScanType::Ean8 => formats.push(BarcodeFormat::EAN_8),
+            ScanType::Itf => formats.push(BarcodeFormat::ITF),
             ScanType::Pdf417 => formats.push(BarcodeFormat::PDF_417),
+            ScanType::QrCode => formats.push(BarcodeFormat::QR_CODE),
+            ScanType::UpcA => formats.push(BarcodeFormat::UPC_A),
+            ScanType::UpcE => formats.push(BarcodeFormat::UPC_E),
         }
     }
     formats
@@ -77,17 +77,19 @@ fn build_hints(scan_types: &[ScanType]) -> Vec<BarcodeFormat> {
 
 fn format_to_type_string(format: &BarcodeFormat) -> String {
     match format {
-        BarcodeFormat::QR_CODE => "qr_code",
-        BarcodeFormat::EAN_8 => "ean_8",
-        BarcodeFormat::EAN_13 => "ean_13",
+        BarcodeFormat::AZTEC => "aztec",
+        BarcodeFormat::CODE_128 => "code_128",
         BarcodeFormat::CODE_39 => "code_39",
         BarcodeFormat::CODE_93 => "code_93",
-        BarcodeFormat::CODE_128 => "code_128",
+        BarcodeFormat::CODABAR => "codabar",
+        BarcodeFormat::DATA_MATRIX => "data_matrix",
+        BarcodeFormat::EAN_13 => "ean_13",
+        BarcodeFormat::EAN_8 => "ean_8",
         BarcodeFormat::ITF => "itf",
+        BarcodeFormat::PDF_417 => "pdf417",
+        BarcodeFormat::QR_CODE => "qr_code",
         BarcodeFormat::UPC_A => "upc_a",
         BarcodeFormat::UPC_E => "upc_e",
-        BarcodeFormat::DATA_MATRIX => "datamatrix",
-        BarcodeFormat::PDF_417 => "pdf417",
         _ => "unknown",
     }
     .to_string()
