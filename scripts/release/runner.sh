@@ -414,6 +414,15 @@ for arch in "${ARCHES[@]}"; do
   fi
   echo "[runner:$arch] Verified binary arch: $built_archs"
 
+  # A hardened (Developer ID) Runner without allow-jit runs every GPU page interpreted.
+  if codesign -dv "$RAW_APP_SRC" 2>&1 | grep -q 'flags=.*runtime'; then
+    if ! codesign -d --entitlements - --xml "$RAW_APP_SRC" 2>/dev/null | grep -q 'com.apple.security.cs.allow-jit'; then
+      echo "ERROR: the hardened Runner lacks com.apple.security.cs.allow-jit" >&2
+      exit 1
+    fi
+    echo "[runner:$arch] Verified hardened runtime with allow-jit"
+  fi
+
   rm -rf "$APP_OUT"
   cp -R "$RAW_APP_SRC" "$APP_OUT"
   cp "$RAW_ZIP_SRC" "$ZIP_OUT"

@@ -473,6 +473,30 @@ fn parse_common_name(line: &str) -> Option<String> {
     Some(rest[..end].to_string())
 }
 
+/// The Developer ID signature's entitlements: what the build signed the app with, then
+/// `LINGXIA_APPLE_ENTITLEMENTS`, plus `allow-jit`. The GPU View's JIT runs only from `MAP_JIT`
+/// pages under the hardened runtime; without the entitlement it stays interpreted.
+/// `get-task-allow` (a debug build's) is dropped: notarization refuses it.
+fn signing_entitlements(built: Option<&[u8]>, extra: Option<plist::Value>) -> plist::Dictionary {
+    let mut merged = plist::Dictionary::new();
+    let built = built
+        .filter(|xml| !xml.is_empty())
+        .and_then(|xml| plist::Value::from_reader_xml(xml).ok());
+    for value in [built, extra].into_iter().flatten() {
+        if let plist::Value::Dictionary(dict) = value {
+            for (key, value) in dict {
+                merged.insert(key, value);
+            }
+        }
+    }
+    merged.remove("com.apple.security.get-task-allow");
+    merged.insert(
+        "com.apple.security.cs.allow-jit".to_owned(),
+        plist::Value::Boolean(true),
+    );
+    merged
+}
+
 /// Codesign the app bundle with a hardened runtime + secure timestamp.
 fn codesign(
     app_path: &Path,
@@ -483,16 +507,35 @@ fn codesign(
     let mut cmd = Command::new("codesign");
     cmd.args(["--force", "--deep", "--options", "runtime", "--timestamp"]);
 
-    if let Some(ent) = entitlements {
-        if !Path::new(ent).exists() {
+    let extra = match entitlements {
+        Some(ent) if !Path::new(ent).exists() => {
             return Err(anyhow!(
                 "{} does not point to an existing file: {}",
                 ENV_ENTITLEMENTS,
                 ent
             ));
         }
-        cmd.arg("--entitlements").arg(ent);
-    }
+        Some(ent) => Some(
+            plist::Value::from_file(ent)
+                .with_context(|| format!("{ENV_ENTITLEMENTS} is not a plist: {ent}"))?,
+        ),
+        None => None,
+    };
+    let built = Command::new("codesign")
+        .args(["-d", "--entitlements", "-", "--xml"])
+        .arg(app_path)
+        .output()
+        .context("Failed to read the app's entitlements")?;
+    let merged = signing_entitlements(
+        built.status.success().then_some(built.stdout.as_slice()),
+        extra,
+    );
+    let entitlements_file =
+        tempfile::NamedTempFile::new().context("Failed to create entitlements file")?;
+    plist::Value::Dictionary(merged)
+        .to_file_xml(entitlements_file.path())
+        .context("Failed to write entitlements")?;
+    cmd.arg("--entitlements").arg(entitlements_file.path());
 
     cmd.arg("--sign").arg(identity);
     // CI path passes the temporary keychain; the local path signs against the
@@ -659,4 +702,38 @@ fn staple(app_path: &Path) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signing_keeps_the_built_entitlements_and_adds_allow_jit() {
+        let built = br#"<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>com.apple.developer.associated-domains</key><array><string>applinks:example.com</string></array>
+<key>com.apple.security.get-task-allow</key><true/>
+</dict></plist>"#;
+        let mut extra = plist::Dictionary::new();
+        extra.insert(
+            "com.apple.security.device.camera".to_owned(),
+            plist::Value::Boolean(true),
+        );
+        let merged = signing_entitlements(Some(built), Some(plist::Value::Dictionary(extra)));
+        assert!(merged.contains_key("com.apple.developer.associated-domains"));
+        assert!(merged.contains_key("com.apple.security.device.camera"));
+        assert_eq!(
+            merged.get("com.apple.security.cs.allow-jit"),
+            Some(&plist::Value::Boolean(true))
+        );
+        assert!(!merged.contains_key("com.apple.security.get-task-allow"));
+    }
+
+    #[test]
+    fn an_app_without_entitlements_gets_allow_jit_alone() {
+        let merged = signing_entitlements(Some(b""), None);
+        assert_eq!(merged.len(), 1);
+        assert!(merged.contains_key("com.apple.security.cs.allow-jit"));
+    }
 }
