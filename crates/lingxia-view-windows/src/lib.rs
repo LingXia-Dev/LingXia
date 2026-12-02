@@ -381,6 +381,8 @@ pub struct Page {
     /// Frames presented while settling.
     settle_presents: Cell<u8>,
     presented_once: Cell<bool>,
+    /// A first visit settles once the core reveals it too, which waits out a busy skeleton.
+    revealing: Cell<bool>,
     /// The parent a host moved this page to while it stayed on screen for its replacement.
     /// Last observed visibility of the root host window, so showing a deferred host refreshes
     /// frames that were presented while the root was hidden.
@@ -452,6 +454,7 @@ impl Page {
             settle_epoch: Cell::new(0),
             settle_presents: Cell::new(0),
             presented_once: Cell::new(false),
+            revealing: Cell::new(false),
             root_visible: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
@@ -605,6 +608,13 @@ impl Page {
         self.settling.set(true);
         self.apply_region();
         self.show_window(true);
+        let first_visit = !self.presented_once.get();
+        self.revealing.set(first_visit);
+        if first_visit {
+            // The one-pixel clip stays until the core reveals: a busy first frame waits out the
+            // busy hold like every other host, so fast data opens straight on the content.
+            self.host.reveal(false);
+        }
         self.host.redraw();
         let wait = if self.presented_once.get() {
             std::time::Duration::from_millis(300)
@@ -644,12 +654,24 @@ impl Page {
         if current != Some((width, height, scale)) {
             return;
         }
-        let presents = self.settle_presents.get() + 1;
+        let presents = self.settle_presents.get().saturating_add(1);
         self.settle_presents.set(presents);
         if presents < 2 {
             self.host.redraw();
-        } else {
+        } else if !self.revealing.get() {
             self.settled();
+        }
+    }
+
+    /// The core revealed this page: a first visit settles once its geometry has presented too.
+    pub(crate) fn revealed(&self) {
+        if !self.revealing.replace(false) || !self.settling.get() || !self.visible.get() {
+            return;
+        }
+        if self.settle_presents.get() >= 2 {
+            self.settled();
+        } else {
+            self.host.redraw();
         }
     }
 
@@ -661,6 +683,7 @@ impl Page {
             queue.retain(|page| *page != self.hwnd);
             queue.is_empty()
         };
+        self.revealing.set(false);
         if !self.settling.replace(false) {
             return;
         }

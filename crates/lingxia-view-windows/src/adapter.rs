@@ -639,6 +639,14 @@ impl HostEvents for WindowsAdapter {
             crate::scheme_fade::shown(self.hwnd.load(Ordering::Acquire));
         }
     }
+    fn revealed(&self, _hold_surface: bool) {
+        let page = self.hwnd.load(Ordering::Acquire);
+        self.dispatcher.post(Box::new(move || {
+            if let Some(page) = crate::view::page_for(page) {
+                page.revealed();
+            }
+        }));
+    }
     fn presented(&self, frame: &FrameSnapshot, timing: &FrameTiming) {
         *self.feedback.lock().unwrap_or_else(|p| p.into_inner()) = Some(frame.feedback);
         // An exiting dialog still covers the page until its exit ends.

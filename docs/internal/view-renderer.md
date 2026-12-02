@@ -347,8 +347,8 @@ renders unseen while the outgoing one keeps the screen and the input (Android
 off screen, Apple beneath it, never at alpha 0: a layer that is not composited
 does not get its drawables back), and `revealed` retires the outgoing page. A
 host that mounts the new page at once shows its bare canvas, then its skeleton.
-Windows keeps its own one-pixel clip until a first frame, so it does not wait
-out a busy one.
+Windows keeps its one-pixel clip over the outgoing page; on a first visit it
+also waits for `revealed`, so it waits out a busy frame like the others.
 
 Returning to a kept page shows its last frame at once, then the new one, never
 black or the bare canvas:
