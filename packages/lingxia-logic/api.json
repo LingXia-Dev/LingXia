@@ -4083,11 +4083,11 @@
       "description": "Verify and install the fixed Microsoft ConPTY package from lxapp temp storage.",
       "signatures": [
         {
-          "text": "install(options: { path: string; }): Promise<ConptyStatus>",
+          "text": "install(options: { path: ManagedPath; }): Promise<ConptyStatus>",
           "parameters": [
             {
               "name": "options",
-              "type": "{ path: string; }",
+              "type": "{ path: ManagedPath; }",
               "required": true
             }
           ],
@@ -4096,7 +4096,9 @@
       ],
       "types": [
         "ConptyStatus",
-        "lx.host.terminal.conpty.install(options)"
+        "ManagedPath",
+        "lx.host.terminal.conpty.install(options)",
+        "lx.host.terminal.conpty.install(options).path"
       ],
       "tags": {
         "supports": [
@@ -5008,6 +5010,7 @@
         "ManagedPath",
         "VideoCompressQuality",
         "lx.media.compressVideo(options)",
+        "lx.media.compressVideo(options).to",
         "lx.media.compressVideo(path)"
       ],
       "tags": {
@@ -5805,6 +5808,7 @@
         "DownloadTask",
         "DownloadsDownloadOptions",
         "DownloadsDownloadResult",
+        "ManagedPath",
         "SystemDownloadsPath",
         "lx.network.download(options)"
       ],
@@ -5928,10 +5932,12 @@
         }
       ],
       "types": [
+        "ManagedPath",
         "UploadOptions",
         "UploadResult",
         "UploadTask",
-        "lx.network.upload(options)"
+        "lx.network.upload(options)",
+        "lx.network.upload(options).path"
       ],
       "tags": {
         "default": "A `POST` with a `multipart/form-data` body.",
@@ -8605,7 +8611,7 @@
         },
         {
           "name": "to",
-          "type": "string | undefined",
+          "type": "ManagedPath | undefined",
           "required": false,
           "summary": "Durable output path under `lx://userdata`; relative paths resolve there.",
           "description": "Durable output path under `lx://userdata`; relative paths resolve there.\nThe file must not exist yet. Omit for a temporary file. `'downloads'`\nis the user's Downloads folder instead (`DownloadsDownloadOptions`)."
@@ -8619,6 +8625,13 @@
         }
       ],
       "source": "src/generated/logic.ts:940"
+    },
+    {
+      "name": "AppDownloadOptions.to",
+      "summary": "",
+      "description": "",
+      "fields": [],
+      "source": "src/generated/logic.ts:9"
     },
     {
       "name": "AppDownloadResult",
@@ -9789,7 +9802,7 @@
       "name": "CompressVideoOptions",
       "summary": "Where `lx.media.compressVideo` writes and how hard it compresses.",
       "description": "Where `lx.media.compressVideo` writes and how hard it compresses.",
-      "text": "{ signal?: AbortSignal; to?: string; } & ({ quality: VideoCompressQuality; bitrate?: never; fps?: never; resolution?: never; } | { quality?: never; bitrate?: number; fps?: number; resolution?: number; })",
+      "text": "{ signal?: AbortSignal; to?: ManagedPath; } & ({ quality: VideoCompressQuality; bitrate?: never; fps?: never; resolution?: never; } | { quality?: never; bitrate?: number; fps?: number; resolution?: number; })",
       "fields": [],
       "source": "src/generated/logic.ts:1343"
     },
@@ -9992,7 +10005,7 @@
         },
         {
           "name": "install",
-          "type": "(options: { path: string; }) => Promise<ConptyStatus>",
+          "type": "(options: { path: ManagedPath; }) => Promise<ConptyStatus>",
           "required": true,
           "summary": "Verify and install the fixed Microsoft ConPTY package from lxapp temp storage.",
           "description": "Verify and install the fixed Microsoft ConPTY package from lxapp temp storage.",
@@ -15451,7 +15464,7 @@
         },
         {
           "name": "files",
-          "type": "string[]",
+          "type": "readonly ManagedPath[]",
           "required": true,
           "summary": "File paths returned by LingXia APIs to share.",
           "description": "File paths returned by LingXia APIs to share. Images, PDFs, and other\ndocuments are all represented as file paths.\n\nUse `lx.pick.files` for system files and `lx.pick.media` for picked media;\npass the returned path here without parsing it.\nSome platforms or receivers may limit multi-file shares. Share files one\nat a time when targeting those receivers.\n\n`files` and `page` are mutually exclusive.\n`text` is intentionally not supported for file shares because system\nreceivers handle text+attachment inconsistently."
@@ -15472,6 +15485,13 @@
         }
       ],
       "source": "src/generated/logic.ts:2587"
+    },
+    {
+      "name": "ShareFilesOptions.files",
+      "summary": "",
+      "description": "",
+      "fields": [],
+      "source": "src/generated/logic.ts:9"
     },
     {
       "name": "ShareOptions",
@@ -17770,7 +17790,7 @@
         },
         {
           "name": "channel",
-          "type": "string | undefined",
+          "type": "(string & {}) | \"release\" | \"draft\" | undefined",
           "required": false,
           "summary": "The channel it came from.",
           "description": "The channel it came from."
@@ -17799,7 +17819,7 @@
         },
         {
           "name": "channel",
-          "type": "string | undefined",
+          "type": "(string & {}) | \"release\" | \"draft\" | undefined",
           "required": false,
           "summary": "The channel it came from.",
           "description": "The channel it came from."
@@ -17819,7 +17839,7 @@
       "name": "UploadOptions",
       "summary": "Upload options.",
       "description": "Upload options. The file streams from disk, so the size ceiling is\nthe remote's, not memory.\n`bodyMode` picks the body shape, and with it which of the other\nfields apply:\n- `multipart` (default) wraps the file in a `multipart/form-data`\nenvelope beside the `fields` text fields — what an ordinary form\nendpoint parses. `field`, `fileName`, and `fields` describe that\nenvelope. `fields`, when present, must contain at least one entry.\n- `raw` sends the file bytes as the entire body. Presigned\nobject-storage URLs (S3, OSS, Azure Blob) need this: a multipart\nenvelope would be stored verbatim as the object's contents,\nboundary lines and all. `field`, `fields`, and `fileName` are\nthen rejected rather than silently dropped.",
-      "text": "{ path: string; method?: 'POST' | 'PUT' | 'PATCH'; headers?: Record<string, string>; type?: string; signal?: AbortSignal; } & ({ bodyMode?: 'multipart'; field?: string; fields?: Record<string, string>; fileName?: string; } | { bodyMode: 'raw'; field?: never; fields?: never; fileName?: never; })",
+      "text": "{ path: ManagedPath; method?: 'POST' | 'PUT' | 'PATCH'; headers?: Record<string, string>; type?: string; signal?: AbortSignal; } & ({ bodyMode?: 'multipart'; field?: string; fields?: Record<string, string>; fileName?: string; } | { bodyMode: 'raw'; field?: never; fields?: never; fileName?: never; })",
       "fields": [],
       "source": "src/generated/logic.ts:3411"
     },
@@ -18061,7 +18081,7 @@
         },
         {
           "name": "to",
-          "type": "string | undefined",
+          "type": "ManagedPath | undefined",
           "required": false,
           "summary": "Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`.",
           "description": "Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`. A temporary file when omitted."
@@ -18090,6 +18110,13 @@
         }
       ],
       "source": "src/generated/logic.ts:3557"
+    },
+    {
+      "name": "VideoThumbnailOptions.to",
+      "summary": "",
+      "description": "",
+      "fields": [],
+      "source": "src/generated/logic.ts:9"
     },
     {
       "name": "VideoThumbnailResult",
@@ -18864,13 +18891,20 @@
       "fields": [
         {
           "name": "path",
-          "type": "string",
+          "type": "ManagedPath",
           "required": true,
           "summary": "The downloaded package, an `lx://temp/` path.",
           "description": "The downloaded package, an `lx://temp/` path."
         }
       ],
       "source": "src/generated/logic.ts:1459"
+    },
+    {
+      "name": "lx.host.terminal.conpty.install(options).path",
+      "summary": "",
+      "description": "",
+      "fields": [],
+      "source": "src/generated/logic.ts:9"
     },
     {
       "name": "lx.host.terminal.conpty.setEnabled(options)",
@@ -18975,13 +19009,20 @@
         },
         {
           "name": "to",
-          "type": "string | undefined",
+          "type": "ManagedPath | undefined",
           "required": false,
           "summary": "Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`.",
           "description": "Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`. A temporary file when omitted."
         }
       ],
       "source": "src/generated/logic.ts:1343"
+    },
+    {
+      "name": "lx.media.compressVideo(options).to",
+      "summary": "",
+      "description": "",
+      "fields": [],
+      "source": "src/generated/logic.ts:9"
     },
     {
       "name": "lx.media.compressVideo(path)",
@@ -19272,7 +19313,7 @@
       "fields": [
         {
           "name": "path",
-          "type": "string",
+          "type": "ManagedPath",
           "required": true,
           "summary": "The file to send: an `lx://` path from a LingXia API, or a path relative to `lx://userdata`.",
           "description": "The file to send: an `lx://` path from a LingXia API, or a path relative to `lx://userdata`."
@@ -19309,6 +19350,13 @@
         }
       ],
       "source": "src/generated/logic.ts:3411"
+    },
+    {
+      "name": "lx.network.upload(options).path",
+      "summary": "",
+      "description": "",
+      "fields": [],
+      "source": "src/generated/logic.ts:9"
     },
     {
       "name": "lx.openFile(path)",

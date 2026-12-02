@@ -117,7 +117,7 @@ rong::js_api! {
      * The file must not exist yet. Omit for a temporary file. `'downloads'`
      * is the user's Downloads folder instead (`DownloadsDownloadOptions`).
      */
-    to?: string;
+    to?: ManagedPath;
     suggestedName?: never;
 }"###;
 
@@ -821,7 +821,7 @@ rong::js_api! {
      */
     install(options: {
         /** The downloaded package, an `lx://temp/` path. */
-        path: string;
+        path: ManagedPath;
     }): Promise<ConptyStatus>;
     /**
      * Select the installed runtime for new terminal sessions.
@@ -1185,7 +1185,7 @@ rong::js_api! {
     /** Aborting it stops the compression. */
     signal?: AbortSignal;
     /** Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`. A temporary file when omitted. */
-    to?: string;
+    to?: ManagedPath;
 } & (
     | {
     /**
@@ -1356,7 +1356,7 @@ rong::js_api! {
      */
     positionMs?: number;
     /** Where to write it: an `lx://userdata`, `lx://usercache` or `lx://temp` path, or a path relative to `lx://userdata`. A temporary file when omitted. */
-    to?: string;
+    to?: ManagedPath;
     /** Largest output width in pixels; the aspect ratio is kept, nothing is cropped. */
     maxWidth?: number;
     /** Largest output height in pixels; the aspect ratio is kept, nothing is cropped. */
@@ -1877,7 +1877,7 @@ rong::js_api! {
      * `text` is intentionally not supported for file shares because system
      * receivers handle text+attachment inconsistently.
      */
-    files: string[];
+    files: readonly ManagedPath[];
     page?: never;
     text?: never;
 }"###;
@@ -2463,7 +2463,7 @@ true
     /** The downloaded bundle's version. */
     version?: string;
     /** The channel it came from. */
-    channel?: "release" | "draft" | string;
+    channel?: "release" | "draft" | (string & {});
 }"###;
 
         /// Upload options. The file streams from disk, so the size ceiling is
@@ -2498,7 +2498,7 @@ true
         ///
         type UploadOptions = r###"{
     /** The file to send: an `lx://` path from a LingXia API, or a path relative to `lx://userdata`. */
-    path: string;
+    path: ManagedPath;
     /**
      * HTTP method.
      * A presigned URL is signed for exactly one method, usually `PUT`.
