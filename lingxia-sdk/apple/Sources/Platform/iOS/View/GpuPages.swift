@@ -836,6 +836,12 @@ final class GpuPageView: UIView {
         send(3, tracked)
     }
 
+    /// Whether this view shows the page `webtag` of `appId`; automation aims a gesture by it.
+    @objc func automationShows(_ appId: String, webtag: String) -> Bool {
+        let info = gpuPageInfo(token)
+        return info.app_id.toString() == appId && info.webtag.toString() == webtag
+    }
+
     /// Where an automated finger rests; automation has no `UITouch` to follow.
     private var automated: CGPoint?
 

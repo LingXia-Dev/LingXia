@@ -1086,14 +1086,6 @@ mod ios {
                 .ends_with(b"GpuPageView")
     }
 
-    /// The front-most GPU page view on screen, searching windows back to front.
-    fn front_gpu_page() -> Result<usize, String> {
-        gpu_pages()
-            .last()
-            .copied()
-            .ok_or_else(|| "no GPU page view on screen".to_string())
-    }
-
     /// Every GPU page view on screen, back to front.
     fn gpu_pages() -> Vec<usize> {
         unsafe fn walk(view: *mut AnyObject, found: &mut Vec<usize>) {
@@ -1133,11 +1125,25 @@ mod ios {
             {
                 Err("iOS takes automated touches on GPU pages only; a WebView page has no public touch injection".into())
             }
-            GestureTarget::Page { .. } => front_gpu_page(),
+            GestureTarget::Page { app_id, webtag, .. } => shown_gpu_page(app_id, webtag),
             GestureTarget::Window { .. } => {
                 Err("iOS has no public touch injection into a window; target a GPU page".into())
             }
         }
+    }
+
+    /// The on-screen GPU view of the page `webtag`: during a push or pop the page leaving
+    /// is still on screen, and may be the front-most.
+    fn shown_gpu_page(app_id: &str, webtag: &str) -> Result<usize, String> {
+        let app_id = objc2_foundation::NSString::from_str(app_id);
+        let webtag_ns = objc2_foundation::NSString::from_str(webtag);
+        gpu_pages()
+            .into_iter()
+            .rev()
+            .find(|&view| unsafe {
+                msg_send![view as *mut AnyObject, automationShows: &*app_id, webtag: &*webtag_ns]
+            })
+            .ok_or_else(|| format!("the GPU page {webtag} is not on screen"))
     }
 
     pub(super) async fn viewport(target: GestureTarget) -> Result<[f64; 4], Error> {
