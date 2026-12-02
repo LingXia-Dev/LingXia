@@ -4,7 +4,7 @@ pub mod color_filter;
 pub mod composite;
 mod device;
 mod encode;
-pub mod hls;
+pub use crate::hls;
 pub(crate) mod images;
 pub(crate) mod pass;
 pub(crate) mod scene;

@@ -1,6 +1,6 @@
 //! OH_AVPlayer frames for the GPU renderer. The player decodes into an OH_NativeImage, which the
 //! shared GLES frame path latches and draws inside wgpu's own context.
-use lingxia_view::renderer::gpu::hls;
+use lingxia_view::hls;
 use lingxia_view::renderer::gpu::video::gles::{self, Frames};
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;

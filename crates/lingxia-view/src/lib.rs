@@ -2,6 +2,7 @@
 pub(crate) mod animation;
 pub mod engine;
 pub(crate) mod error;
+pub mod hls;
 pub mod interaction;
 pub(crate) mod layout;
 pub mod platform;

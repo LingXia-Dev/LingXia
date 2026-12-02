@@ -1,6 +1,6 @@
 //! Media Foundation's media engine for the GPU renderer's `<video>`: it decodes on its own
 //! threads, on a D3D11 device of its own, into a texture each new frame is copied from.
-use lingxia_view::renderer::gpu::hls;
+use lingxia_view::hls;
 use lingxia_view::renderer::gpu::video::{Player, install as install_opener};
 use lingxia_view::renderer::gpu::wgpu;
 use lingxia_view::scene::video::{Settings, Status, VideoError, VideoOp};
