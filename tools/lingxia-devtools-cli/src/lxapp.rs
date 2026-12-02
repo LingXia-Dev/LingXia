@@ -1335,10 +1335,7 @@ mod tests {
             page_command(&["query", "li", "--all"]),
             PageCommand::Query { selector, all: true, .. } if selector == "li"
         ));
-        assert!(matches!(
-            page_command(&["tree"]),
-            PageCommand::Tree { .. }
-        ));
+        assert!(matches!(page_command(&["tree"]), PageCommand::Tree { .. }));
         assert!(matches!(
             page_command(&["frame", "--page", "home"]),
             PageCommand::Frame { page: Some(page), .. } if page == "home"
