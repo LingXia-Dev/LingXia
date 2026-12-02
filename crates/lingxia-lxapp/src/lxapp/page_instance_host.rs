@@ -264,6 +264,13 @@ impl LxApp {
         query: Option<PageQueryInput>,
         surface: PresentationKind,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        // A host reacting to this session's close (revealing the "next" app) can still hold
+        // it; a page made here would run on no Logic and present nothing.
+        if self.session.is_cancelled() {
+            return Err(lingxia_error::Error::invalid_state(
+                "lxapp session is closed; open the app again",
+            ));
+        }
         let target_url = self.build_page_target_url(&target, query.as_ref())?;
         let resolved = self.resolve_page_target(&target, query.as_ref())?;
 
