@@ -81,9 +81,13 @@ public struct CapsuleButtonImages {
         return image
     }
     
+    /// The size the iOS navigation bar draws these icons at (`NavigationButton`), so the
+    /// simulated bar shows them as a device does.
+    private static let navigationIconSize = CGSize(width: 20, height: 20)
+
     /// Get back button image
     public static func createBackButtonImage(color: NSColor = .black) -> NSImage? {
-        guard let image = RunnerSupport.Assets.image(named: "icon_back", size: CGSize(width: 24, height: 24)) else {
+        guard let image = RunnerSupport.Assets.image(named: "icon_back", size: navigationIconSize) else {
             return nil
         }
         return tintImage(image, color: color)
@@ -91,7 +95,7 @@ public struct CapsuleButtonImages {
     
     /// Get home button image
     public static func createHomeButtonImage(color: NSColor = .black) -> NSImage? {
-        guard let image = RunnerSupport.Assets.image(named: "icon_home", size: CGSize(width: 24, height: 24)) else {
+        guard let image = RunnerSupport.Assets.image(named: "icon_home", size: navigationIconSize) else {
             return nil
         }
         return tintImage(image, color: color)
