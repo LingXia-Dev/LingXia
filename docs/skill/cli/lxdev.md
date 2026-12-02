@@ -68,13 +68,13 @@ The simulated device and display language (Runner sessions only).
 - `get` — current preset, orientation, appearance, effective language, text
   scale, contrast
 - `set` — partial update of preset, orientation, `--appearance
-  system|light|dark`, and `--language TAG|auto`. The capsule follows the host:
+  auto|light|dark`, and `--language TAG|auto`. The capsule follows the host:
   none on its home lxapp, always on every other.
 - `set --text-scale 1.3` / `--contrast standard|high` — the simulated system text size (0.5 to 3)
   and contrast, which GPU pages read as `env`'s.
-- `set --preset phone|fold|trifold|pad|desktop [--posture outer|open|dual|tabletop]` — pick a
-  device by form factor instead of `--id`; a posture the device lacks is an error. Folding
-  devices are on the macOS and Windows Runners.
+- `set --preset phone|fold|trifold|pad|desktop|<id> [--posture outer|open|dual|tabletop]` — pick a
+  device by size, or exactly by an id from `presets`; a posture the device lacks is an error.
+  Folding devices are on the macOS and Windows Runners.
 
 `--language` shadows the product's display language until the session ends and
 is not saved.

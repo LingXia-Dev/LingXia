@@ -31,12 +31,13 @@ pub enum RunnerCommand {
     },
     /// Update the simulated environment; only the given properties change
     Set {
-        /// Device preset id (see `lxdev device presets`)
-        #[arg(long)]
+        /// The device: a size (phone, fold, trifold, pad, desktop) or a device id from
+        /// `lxdev device presets`
+        #[arg(long, value_name = "SIZE|ID")]
+        preset: Option<String>,
+        /// Replaced by `--preset <id>`; kept only to say so
+        #[arg(long, hide = true)]
         id: Option<String>,
-        /// Adaptive preset instead of an id (phone, fold, trifold, pad, desktop)
-        #[arg(long, value_enum, conflicts_with = "id")]
-        preset: Option<DevicePresetArg>,
         /// Folding-device posture (outer, open, dual, tabletop); with --preset or the current device
         #[arg(long, value_enum)]
         posture: Option<PostureArg>,
@@ -66,6 +67,7 @@ pub enum RunnerCommand {
     },
 }
 
+/// The device sizes `--preset` names; any other value is a device id.
 #[derive(ValueEnum, Clone, Copy)]
 pub enum DevicePresetArg {
     Phone,
@@ -73,18 +75,6 @@ pub enum DevicePresetArg {
     Trifold,
     Pad,
     Desktop,
-}
-
-impl DevicePresetArg {
-    fn as_str(self) -> &'static str {
-        match self {
-            DevicePresetArg::Phone => "phone",
-            DevicePresetArg::Fold => "fold",
-            DevicePresetArg::Trifold => "trifold",
-            DevicePresetArg::Pad => "pad",
-            DevicePresetArg::Desktop => "desktop",
-        }
-    }
 }
 
 #[derive(ValueEnum, Clone, Copy)]
@@ -176,8 +166,10 @@ pub fn execute(info: &SessionInfo, options: RunnerOptions) -> Result<()> {
             contrast,
             json,
         } => {
-            if id.is_none()
-                && preset.is_none()
+            if let Some(id) = id {
+                anyhow::bail!("--id is now --preset: lxdev device set --preset {id}");
+            }
+            if preset.is_none()
                 && posture.is_none()
                 && !landscape
                 && !portrait
@@ -187,9 +179,14 @@ pub fn execute(info: &SessionInfo, options: RunnerOptions) -> Result<()> {
                 && contrast.is_none()
             {
                 anyhow::bail!(
-                    "nothing to change: pass --id, --preset, --posture, --landscape/--portrait, --appearance, --language, --text-scale or --contrast"
+                    "nothing to change: pass --preset, --posture, --landscape/--portrait, --appearance, --language, --text-scale or --contrast"
                 );
             }
+            // A size name picks a device of that size; anything else is a device id.
+            let (size, device_id) = match preset.as_deref() {
+                Some(name) if DevicePresetArg::from_str(name, true).is_ok() => (preset, None),
+                _ => (None, preset),
+            };
             // Leave orientation to the runner's normal selector behavior
             // unless a flag pins it.
             let orientation = if landscape {
@@ -203,8 +200,8 @@ pub fn execute(info: &SessionInfo, options: RunnerOptions) -> Result<()> {
                 ws_url,
                 methods::runner::SET,
                 Some(json!({
-                    "id": id,
-                    "preset": preset.map(DevicePresetArg::as_str),
+                    "id": device_id,
+                    "preset": size,
                     "posture": posture.map(PostureArg::as_str),
                     "landscape": orientation,
                     "appearance": appearance.map(AppearanceArg::as_str),
