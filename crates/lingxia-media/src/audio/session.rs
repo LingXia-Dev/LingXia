@@ -10,7 +10,9 @@ pub struct Requirement {
     pub obey_silent_switch: bool,
     pub output: OutputRequest,
     pub proximity: bool,
-    /// Start order; the most recent non-`mix` participant owns the output.
+    /// Whether this participant can claim session output/proximity ownership (false for sounds).
+    pub owns_output: bool,
+    /// Start order; the most recent non-`mix` participant that owns output wins it.
     pub started: u64,
 }
 
@@ -61,6 +63,7 @@ pub fn compute<'a>(
         });
         obey &= requirement.obey_silent_switch;
         if requirement.focus != Focus::Mix
+            && requirement.owns_output
             && owner.is_none_or(|current| requirement.started > current.started)
         {
             owner = Some(requirement);
@@ -101,6 +104,7 @@ mod tests {
             obey_silent_switch: focus == Focus::Mix,
             output: OutputRequest::Auto,
             proximity: false,
+            owns_output: true,
             started,
         }
     }

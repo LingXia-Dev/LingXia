@@ -167,18 +167,32 @@ pub(super) fn audio_js_error(error: &AudioError) -> RongJSError {
     }
 }
 
+pub(super) struct AbortBinding {
+    signal: JSObject,
+    callback: JSFunc,
+}
+
+impl AbortBinding {
+    pub(super) fn detach(self) {
+        if let Ok(remove) = self.signal.get::<_, JSFunc>("removeEventListener") {
+            let _ = remove.call::<_, ()>(Some(self.signal.clone()), ("abort", self.callback));
+        }
+    }
+}
+
 /// Run `on_abort` once when `signal` aborts (now, if it already has).
+/// Returns an [`AbortBinding`] that detaches the listener on early disposal.
 fn bind_abort(
     ctx: &JSContext,
     signal: Option<JSObject>,
     on_abort: impl FnOnce() + 'static,
-) -> JSResult<()> {
+) -> JSResult<Option<AbortBinding>> {
     let Some(signal) = signal else {
-        return Ok(());
+        return Ok(None);
     };
     if signal.get::<_, bool>("aborted").unwrap_or(false) {
         on_abort();
-        return Ok(());
+        return Ok(None);
     }
     let callback = JSFunc::new_once(ctx, move || -> JSResult<()> {
         on_abort();
@@ -187,7 +201,8 @@ fn bind_abort(
     let options = JSObject::new(ctx);
     options.set("once", true)?;
     let add: JSFunc = signal.get("addEventListener")?;
-    add.call::<_, ()>(Some(signal.clone()), ("abort", callback, options))
+    add.call::<_, ()>(Some(signal.clone()), ("abort", callback.clone(), options))?;
+    Ok(Some(AbortBinding { signal, callback }))
 }
 
 fn route_object(ctx: &JSContext, route: &Route) -> JSResult<JSObject> {
@@ -221,8 +236,13 @@ pub(super) fn insert_listener(
 ) -> JSResult<(usize, JSFunc)> {
     let slot = {
         let mut slots = listeners.borrow_mut();
-        slots.push(Some(listener));
-        slots.len() - 1
+        if let Some(pos) = slots.iter().position(|entry| entry.is_none()) {
+            slots[pos] = Some(listener);
+            pos
+        } else {
+            slots.push(Some(listener));
+            slots.len() - 1
+        }
     };
     let listeners = listeners.clone();
     let unsubscribed = Cell::new(false);

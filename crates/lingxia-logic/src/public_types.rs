@@ -2872,7 +2872,7 @@ true
     url: string | URL;
     /**
      * Request headers for a remote source.
-     * @platform Android, HarmonyOS: sent with the media request.
+     * @platform Apple, Android, HarmonyOS: sent with the media request.
      * @platform Windows: rejected because the platform player cannot attach custom headers.
      */
     headers?: Readonly<Record<string, string>>;
@@ -3080,7 +3080,6 @@ true
     load(target: AudioSource | AudioQueueItem | readonly AudioQueueItem[], options?: AudioLoadOptions): Promise<void>;
     /**
      * Start or resume playback; resolves once audio renders and restarts from item 0 after `ended`.
-     * @supports audio.output.earpiece
      * @throws {E_NOT_SUPPORTED} Earpiece output requested on a device without a receiver (`reason: 'audioOutputUnsupported'`).
      * @throws {E_ABORT} A later `pause`, `stop` or `load` took over.
      * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden or another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
@@ -3111,7 +3110,7 @@ true
      */
     next(): Promise<void>;
     /**
-     * Restart the current item when past 3 s, otherwise step to the previous item.
+     * Restart the current item when past 3 s or at item 0 (with `repeat` not `'all'`); otherwise step to the previous item (wrapping when `repeat` is `'all'`).
      * @throws {E_ABORT} A later command took over.
      * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`) or disposed (`'audioDisposed'`).
      */
@@ -3220,7 +3219,11 @@ true
         type Sound = r###"{
     /** Decoded clip duration in milliseconds. */
     readonly durationMs: number;
-    /** Start a new independent voice with optional gain, rate, pan, and loop settings. */
+    /**
+     * Start a new independent voice with optional gain, rate, pan, and loop settings.
+     * @throws {E_INVALID_ARG} Out-of-range `volume`, `playbackRate`, or `pan`.
+     * @throws {E_INVALID_STATE} Sound is disposed (`reason: 'audioDisposed'`).
+     */
     play(options?: SoundPlayOptions): SoundVoice;
     /** Stop every currently playing voice of this sound. */
     stopAll(): void;

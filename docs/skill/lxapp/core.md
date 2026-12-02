@@ -126,7 +126,7 @@ tap.play({ volume: 0.6 })
   `id`, `title`, `artist`, `album`, `artwork` back on `state.item`/`state.queue`.
 - Sources: `http(s)` URLs (`string | URL`, host network grant) or
   `lx://lxapp/<path>`, `lx://userdata/…`, `lx://usercache/…`, `lx://temp/…`.
-  `{ url, headers, type }` sends headers on Android and HarmonyOS; Windows
+  `{ url, headers, type }` sends headers on Apple, Android, and HarmonyOS; Windows
   rejects headers `E_INVALID_ARG`. Players stream remote sources; a sound
   (`loadSound`, at most 10 MiB) takes the same sources or `{ bytes, type }`,
   and a remote one is fetched once into the host's HTTP cache.

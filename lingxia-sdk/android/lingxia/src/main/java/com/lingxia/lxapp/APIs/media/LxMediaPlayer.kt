@@ -984,12 +984,16 @@ internal class LxMediaPlayer(
 
     fun setVolume(volume: Double) {
         currentVolume = volume.coerceIn(0.0, 1.0)
+        audioSilent = isMuted || currentVolume <= 0.0
         playerCore?.setVolume(currentVolume.toFloat())
+        reportAudible()
     }
 
     fun setMuted(muted: Boolean) {
         isMuted = muted
+        audioSilent = isMuted || currentVolume <= 0.0
         playerCore?.setMuted(muted)
+        reportAudible()
     }
 
     fun setPlaybackRate(rate: Double) {

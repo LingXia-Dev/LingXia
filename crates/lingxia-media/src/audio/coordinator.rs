@@ -10,7 +10,7 @@ use super::types::{
     OutputRequest, PlayerStatus, Repeat, Route, RouteChange, RouteReason,
 };
 use lingxia_platform::traits::audio::AudioDeviceCapabilities;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 use tokio::sync::{mpsc::UnboundedSender, oneshot};
@@ -335,6 +335,7 @@ impl Player {
             obey_silent_switch: self.options.obey_silent_switch,
             output: self.options.output,
             proximity: self.options.proximity,
+            owns_output: true,
             started: self.started,
         }
     }
@@ -416,6 +417,7 @@ pub struct Coordinator {
     proximity_near: bool,
     session: SessionSpec,
     owners: HashMap<OwnerId, Owner>,
+    shutdown_owners: HashSet<OwnerId>,
     players: HashMap<u64, Player>,
     sounds: HashMap<u64, Sound>,
     videos: HashMap<String, Video>,
@@ -438,6 +440,7 @@ impl Coordinator {
             proximity_near: false,
             session: SessionSpec::INACTIVE,
             owners: HashMap::new(),
+            shutdown_owners: HashSet::new(),
             players: HashMap::new(),
             sounds: HashMap::new(),
             videos: HashMap::new(),
@@ -518,6 +521,7 @@ impl Coordinator {
                     obey_silent_switch: s.options.obey_silent_switch,
                     output: OutputRequest::Auto,
                     proximity: false,
+                    owns_output: false,
                     started: s.started,
                 }),
         );
@@ -530,6 +534,7 @@ impl Coordinator {
                     obey_silent_switch: false,
                     output: OutputRequest::Auto,
                     proximity: false,
+                    owns_output: true,
                     started: v.started,
                 }),
         );
@@ -555,6 +560,15 @@ impl Coordinator {
         for id in losers {
             self.interrupt(id, InterruptionReason::FocusTaken);
         }
+        let exclusive_sounds: Vec<u64> = self
+            .sounds
+            .iter()
+            .filter(|(_, s)| s.options.focus == Focus::Exclusive && !s.voices.is_empty())
+            .map(|(id, _)| *id)
+            .collect();
+        for id in exclusive_sounds {
+            self.stop_all_voices(id);
+        }
         let videos: Vec<String> = self
             .videos
             .iter()
@@ -562,9 +576,7 @@ impl Coordinator {
             .map(|(cid, _)| cid.clone())
             .collect();
         for component_id in videos {
-            if let Some(video) = self.videos.get_mut(&component_id) {
-                video.live = false;
-            }
+            self.videos.remove(&component_id);
             self.send(Command::VideoPause { component_id });
         }
     }
@@ -615,6 +627,7 @@ impl Coordinator {
 
     fn owner_shutdown(&mut self, owner: OwnerId) {
         self.owners.remove(&owner);
+        self.shutdown_owners.insert(owner);
         let players: Vec<u64> = self
             .players
             .iter()
@@ -657,6 +670,15 @@ impl Coordinator {
         shared: Arc<Mutex<PlayerSnapshot>>,
         tx: UnboundedSender<PlayerEvent>,
     ) {
+        if self.shutdown_owners.contains(&owner) {
+            let snapshot = {
+                let mut snap = shared.lock().unwrap_or_else(|e| e.into_inner());
+                snap.status = PlayerStatus::Disposed;
+                snap.clone()
+            };
+            let _ = tx.send(PlayerEvent::State(snapshot));
+            return;
+        }
         let tick_ms = match options.time_update_interval_ms {
             0 => 1_000,
             interval => interval.max(50),
@@ -851,6 +873,16 @@ impl Coordinator {
                 }
             }
             PlayerStatus::Failed | PlayerStatus::Stopped => {
+                if player.queue.is_empty() {
+                    player.reply(
+                        req,
+                        Err(AudioError::new(
+                            AudioErrorCode::NotLoaded,
+                            "nothing is loaded; call load() first",
+                        )),
+                    );
+                    return;
+                }
                 let index = player.snap().index.unwrap_or(0);
                 player.play_replies.push(req);
                 let restart = (status == PlayerStatus::Stopped).then_some(0);
@@ -865,18 +897,18 @@ impl Coordinator {
         }
     }
 
-    fn start_play(&mut self, id: u64) {
+    fn start_play(&mut self, id: u64) -> bool {
         let earpiece_unsupported = !self.capabilities.earpiece;
         let hidden = self
             .players
             .get(&id)
             .is_some_and(|p| !self.owner_is_visible(p.owner));
         let Some(player) = self.players.get_mut(&id) else {
-            return;
+            return false;
         };
         if hidden {
             player.hold_for_hidden();
-            return;
+            return false;
         }
         if player.options.output == OutputRequest::Earpiece && earpiece_unsupported {
             let error = AudioError::new(
@@ -892,7 +924,7 @@ impl Coordinator {
                     player.reply(req, Err(error.clone()));
                 }
             }
-            return;
+            return false;
         }
         let exclusive = player.options.focus == Focus::Exclusive;
         if exclusive {
@@ -900,13 +932,14 @@ impl Coordinator {
         }
         let started = self.start_seq();
         let Some(player) = self.players.get_mut(&id) else {
-            return;
+            return false;
         };
         player.live = true;
         player.started = started;
         player.paused_by = None;
         self.apply_session();
         self.send(Command::PlayerPlay { id });
+        true
     }
 
     fn pause(&mut self, id: u64, req: u64) {
@@ -1024,9 +1057,9 @@ impl Coordinator {
             return;
         };
         let len = player.queue.len();
-        let (index, position, repeat) = {
+        let (index, position, repeat, status) = {
             let snap = player.snap();
-            (snap.index, snap.position_now(), snap.repeat)
+            (snap.index, snap.position_now(), snap.repeat, snap.status)
         };
         let Some(index) = index.filter(|_| len > 0) else {
             player.reply(
@@ -1058,6 +1091,14 @@ impl Coordinator {
         };
         match target {
             Some(target) => self.change_item(id, req, target, reason),
+            None if matches!(
+                status,
+                PlayerStatus::Stopped | PlayerStatus::Failed | PlayerStatus::Loading
+            ) =>
+            {
+                let playing = player.live || !player.play_replies.is_empty();
+                self.begin_load(id, index, playing, Some(req), None, Some(0));
+            }
             None => self.seek(id, Some(req), 0),
         }
     }
@@ -1196,6 +1237,10 @@ impl Coordinator {
         tx: UnboundedSender<SoundEvent>,
         reply: SoundLoadReply,
     ) {
+        if self.shutdown_owners.contains(&owner) {
+            let _ = reply.send(Err(AudioError::disposed()));
+            return;
+        }
         let req = self.req();
         self.sounds.insert(
             id,
@@ -1218,6 +1263,13 @@ impl Coordinator {
             .sounds
             .get(&id)
             .is_some_and(|s| !self.owner_is_visible(s.owner));
+        let exclusive = self
+            .sounds
+            .get(&id)
+            .is_some_and(|s| s.loaded && s.options.focus == Focus::Exclusive);
+        if exclusive && !hidden {
+            self.take_exclusive_focus(None, None);
+        }
         let Some(sound) = self.sounds.get_mut(&id) else {
             return;
         };
@@ -1228,7 +1280,8 @@ impl Coordinator {
             return;
         }
         let mut stolen = None;
-        if sound.voices.len() >= sound.options.max_voices {
+        let max_voices = sound.options.max_voices.max(1);
+        if sound.voices.len() >= max_voices {
             stolen = sound.voices.pop_front();
         }
         let first = sound.voices.is_empty() && stolen.is_none();
@@ -1283,9 +1336,10 @@ impl Coordinator {
 
     fn dispose_sound(&mut self, id: u64) {
         self.stop_all_voices(id);
-        if let Some(mut sound) = self.sounds.remove(&id)
-            && let Some((_, reply)) = sound.load.take()
-        {
+        let Some(mut sound) = self.sounds.remove(&id) else {
+            return;
+        };
+        if let Some((_, reply)) = sound.load.take() {
             let _ = reply.send(Err(AudioError::disposed()));
         }
         self.send(Command::SoundDispose { id });
@@ -1314,7 +1368,9 @@ impl Coordinator {
                 duration_ms,
             } => self.on_progress(id, position_ms, buffered_ms, duration_ms),
             NativeEvent::PlayerBuffering { id, buffering } => {
-                if let Some(player) = self.players.get(&id) {
+                if let Some(player) = self.players.get(&id)
+                    && player.load_req.is_none()
+                {
                     let changed = {
                         let mut snap = player.snap();
                         let changed = snap.buffering != buffering;
@@ -1420,6 +1476,7 @@ impl Coordinator {
                 snap.status = PlayerStatus::Paused;
             }
             snap.duration_ms = duration_ms.filter(|d| *d > 0);
+            snap.buffering = false;
             snap.position_at = Instant::now();
             snap.index.unwrap_or(0)
         };
@@ -1463,7 +1520,7 @@ impl Coordinator {
         let Some(player) = self.players.get_mut(&id) else {
             return;
         };
-        if !player.live {
+        if !player.live || player.load_req.is_some() {
             return;
         }
         player.unconfirmed_pauses = 0;
@@ -1573,7 +1630,7 @@ impl Coordinator {
         let Some(player) = self.players.get_mut(&id) else {
             return;
         };
-        if !player.live {
+        if !player.live || player.load_req.is_some() {
             return;
         }
         let (index, repeat, duration) = {
@@ -1626,10 +1683,10 @@ impl Coordinator {
         let Some(player) = self.players.get_mut(&id) else {
             return;
         };
-        if let Some(req) = req
-            && player.load_req != Some(req)
-        {
-            return;
+        match req {
+            Some(req) if player.load_req != Some(req) => return,
+            None if player.load_req.is_some() || player.queue.is_empty() => return,
+            _ => {}
         }
         let error = AudioError::new(AudioErrorCode::from_native(code), message);
         player.reject_pending(&error);
@@ -1670,9 +1727,7 @@ impl Coordinator {
                 .map(|(cid, _)| cid.clone())
                 .collect();
             for component_id in videos {
-                if let Some(video) = self.videos.get_mut(&component_id) {
-                    video.live = false;
-                }
+                self.videos.remove(&component_id);
                 self.send(Command::VideoPause { component_id });
             }
         }
@@ -1754,9 +1809,7 @@ impl Coordinator {
                     .map(|(cid, _)| cid.clone())
                     .collect();
                 for component_id in videos {
-                    if let Some(video) = self.videos.get_mut(&component_id) {
-                        video.live = false;
-                    }
+                    self.videos.remove(&component_id);
                     self.send(Command::VideoPause { component_id });
                 }
                 self.apply_session();
@@ -1784,21 +1837,31 @@ impl Coordinator {
                         continue;
                     };
                     let paused_reason = player.paused_by.take().unwrap_or(reason);
-                    let wanted = should_resume
-                        && player.options.resume_after_interruption
-                        && player.snap().status == PlayerStatus::Paused;
+                    let status = player.snap().status;
+                    let resumable =
+                        status == PlayerStatus::Paused || status == PlayerStatus::Loading;
+                    let wanted =
+                        should_resume && player.options.resume_after_interruption && resumable;
                     let resume = wanted && visible;
-                    player.emit(PlayerEvent::Interruption(Interruption {
-                        phase,
-                        reason: paused_reason,
-                        should_resume,
-                        resumed: resume,
-                    }));
-                    if resume {
-                        self.start_play(id);
-                    } else if wanted {
-                        // Foreground only: the resume waits for onShow.
-                        player.hold_for_hidden();
+                    let resumed = if resume && status == PlayerStatus::Loading {
+                        player.autoplay = true;
+                        true
+                    } else if resume {
+                        self.start_play(id)
+                    } else {
+                        false
+                    };
+                    if let Some(player) = self.players.get_mut(&id) {
+                        player.emit(PlayerEvent::Interruption(Interruption {
+                            phase,
+                            reason: paused_reason,
+                            should_resume,
+                            resumed,
+                        }));
+                        if wanted && !visible {
+                            // Foreground only: the resume waits for onShow.
+                            player.hold_for_hidden();
+                        }
                     }
                 }
             }

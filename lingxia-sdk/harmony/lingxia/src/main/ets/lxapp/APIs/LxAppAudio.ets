@@ -161,13 +161,13 @@ class AudioPlayerSlot {
         waiter(state);
       }
       if (state === 'playing') {
-        LxAppAudio.emit({ event: 'player.playing', id: this.id, positionMs: player.currentTime });
+        LxAppAudio.emit({ event: 'player.playing', id: this.id, positionMs: Math.max(0, player.currentTime) });
         this.startTicking();
       } else if (state === 'paused') {
         this.stopTicking();
         // Seeking out of 'completed' lands in 'paused'; that is a restart, not a pause.
         if (previous !== 'completed') {
-          LxAppAudio.emit({ event: 'player.paused', id: this.id, positionMs: player.currentTime });
+          LxAppAudio.emit({ event: 'player.paused', id: this.id, positionMs: Math.max(0, player.currentTime) });
         }
       } else if (state === 'completed') {
         this.stopTicking();
@@ -194,12 +194,13 @@ class AudioPlayerSlot {
       };
       if (this.loadReq >= 0) {
         event.req = this.loadReq;
+        this.loadReq = -1;
       }
       LxAppAudio.emit(event);
     });
     player.on('seekDone', (time: number) => {
       if (this.seekReq >= 0) {
-        LxAppAudio.emit({ event: 'player.seeked', id: this.id, req: this.seekReq, positionMs: time });
+        LxAppAudio.emit({ event: 'player.seeked', id: this.id, req: this.seekReq, positionMs: Math.max(0, time) });
         this.seekReq = -1;
       }
       const waiter = this.seekWaiter;
@@ -227,12 +228,12 @@ class AudioPlayerSlot {
       if (!player) {
         return;
       }
-      const position = player.currentTime;
+      const position = Math.max(0, player.currentTime);
       LxAppAudio.emit({
         event: 'player.progress',
         id: this.id,
         positionMs: position,
-        bufferedMs: position + this.bufferedAheadMs,
+        bufferedMs: position + Math.max(0, this.bufferedAheadMs),
         durationMs: player.duration > 0 ? player.duration : null,
       });
     }, this.tickMs);
@@ -316,7 +317,8 @@ class AudioPlayerSlot {
     await this.resetPlayer();
     const initialized = this.waitState(['initialized']);
     const remote = /^https?:/i.test(source.uri);
-    if (remote && (source.headers || source.mimeType)) {
+    const hasHeaders = source.headers !== undefined && Object.keys(source.headers).length > 0;
+    if (remote && (hasHeaders || source.mimeType)) {
       const mediaSource = media.createMediaSourceWithUrl(source.uri, source.headers ?? {});
       if (source.mimeType && source.mimeType.toLowerCase().indexOf('mpegurl') >= 0) {
         mediaSource.setMimeType(media.AVMimeTypes.APPLICATION_M3U8);
@@ -332,6 +334,7 @@ class AudioPlayerSlot {
         const event: AudioEvent = { event: 'player.error', id: this.id, code: 'source_not_found', message: `${error}` };
         if (this.loadReq >= 0) {
           event.req = this.loadReq;
+          this.loadReq = -1;
         }
         LxAppAudio.emit(event);
         return false;
@@ -436,7 +439,7 @@ class AudioPlayerSlot {
       if (this.seekReq === req) {
         // No seekDone came: answer anyway so the caller's seek settles.
         this.seekReq = -1;
-        LxAppAudio.emit({ event: 'player.seeked', id: this.id, req: req, positionMs: player?.currentTime ?? 0 });
+        LxAppAudio.emit({ event: 'player.seeked', id: this.id, req: req, positionMs: Math.max(0, player?.currentTime ?? 0) });
       }
     });
   }
@@ -550,6 +553,10 @@ class SoundSlot {
           this.soundId = -1;
           this.pool = null;
           await pool.release();
+          if (this.file) {
+            fileIo.closeSync(this.file);
+            this.file = null;
+          }
           LxAppAudio.emit({ event: 'sound.error', id: this.id, req: req, code: 'decode_failed', message: failure });
           return;
         }
@@ -561,6 +568,10 @@ class SoundSlot {
         this.soundId = -1;
         if (pool) {
           pool.release().catch((e: BusinessError) => LxLog.w(TAG, `sound ${this.id} release failed: ${e.message}`));
+        }
+        if (this.file) {
+          fileIo.closeSync(this.file);
+          this.file = null;
         }
         LxAppAudio.emit({
           event: 'sound.error',
@@ -578,7 +589,7 @@ class SoundSlot {
     try {
       extractor.fdSrc = { fd: fd, offset: 0, length: length };
       const metadata = await extractor.fetchMetadata();
-      return Number.parseInt(metadata.duration ?? '0') || 0;
+      return Math.max(0, Number.parseInt(metadata.duration ?? '0') || 0);
     } finally {
       await extractor.release();
     }
@@ -668,6 +679,9 @@ export class LxAppAudio {
   private static lastRoute: string = '';
   private static proximityLock: runningLock.RunningLock | null = null;
   private static proximityOn: boolean = false;
+  private static proximityNear: boolean = false;
+  private static proximityGen: number = 0;
+  private static proximityCallback: ((data: sensor.ProximityResponse) => void) | null = null;
 
   static emit(event: AudioEvent): void {
     if (LxAppAudio.callbackId) {
@@ -817,14 +831,19 @@ export class LxAppAudio {
     const earpiece = command.active === true && command.output === 'earpiece';
     if (earpiece !== LxAppAudio.earpiece) {
       LxAppAudio.earpiece = earpiece;
-      try {
-        // Only voice-communication streams follow the communication device.
-        audio.getAudioManager().getRoutingManager()
-          .setCommunicationDevice(audio.CommunicationDeviceType.SPEAKER, !earpiece)
-          .catch((error: BusinessError) => LxLog.w(TAG, `communication device: ${error.message}`))
-          .finally(() => LxAppAudio.emitRoute('override', false));
-      } catch (error) {
-        LxLog.w(TAG, `communication device unavailable: ${error}`);
+      const builtIn = LxAppAudio.lastRoute === '' || LxAppAudio.lastRoute === 'speaker' || LxAppAudio.lastRoute === 'earpiece';
+      if (earpiece || (command.active === true && builtIn)) {
+        try {
+          // Only voice-communication streams follow the communication device; never force speaker over external devices or on deactivation.
+          audio.getAudioManager().getRoutingManager()
+            .setCommunicationDevice(audio.CommunicationDeviceType.SPEAKER, !earpiece)
+            .catch((error: BusinessError) => LxLog.w(TAG, `communication device: ${error.message}`))
+            .finally(() => LxAppAudio.emitRoute('override', false));
+        } catch (error) {
+          LxLog.w(TAG, `communication device unavailable: ${error}`);
+        }
+      } else {
+        LxAppAudio.emitRoute('override', false);
       }
     }
     const usage = LxAppAudio.usage();
@@ -843,12 +862,20 @@ export class LxAppAudio {
       return;
     }
     LxAppAudio.proximityOn = on;
+    const gen = ++LxAppAudio.proximityGen;
     if (on) {
+      const cb = (data: sensor.ProximityResponse) => {
+        const near = data.distance === 0;
+        if (near !== LxAppAudio.proximityNear) {
+          LxAppAudio.proximityNear = near;
+          LxAppAudio.emit({ event: 'proximity', near: near });
+        }
+      };
+      LxAppAudio.proximityCallback = cb;
       try {
-        sensor.on(sensor.SensorId.PROXIMITY, (data: sensor.ProximityResponse) => {
-          LxAppAudio.emit({ event: 'proximity', near: data.distance === 0 });
-        });
+        sensor.on(sensor.SensorId.PROXIMITY, cb);
       } catch (error) {
+        LxAppAudio.proximityCallback = null;
         LxLog.w(TAG, `proximity sensor unavailable: ${error}`);
       }
       let supported = false;
@@ -860,10 +887,18 @@ export class LxAppAudio {
       if (supported) {
         runningLock.create('lx-audio-proximity', runningLock.RunningLockType.PROXIMITY_SCREEN_CONTROL)
           .then((lock: runningLock.RunningLock) => {
-            if (!LxAppAudio.proximityOn) {
+            if (!LxAppAudio.proximityOn || LxAppAudio.proximityGen !== gen) {
               return;
             }
+            const previous = LxAppAudio.proximityLock;
             LxAppAudio.proximityLock = lock;
+            if (previous) {
+              try {
+                previous.unhold();
+              } catch (error) {
+                LxLog.w(TAG, `proximity previous unhold: ${error}`);
+              }
+            }
             // The lock turns the screen off while near; the timeout only bounds a leak.
             try {
               lock.hold(60 * 60 * 1000);
@@ -874,10 +909,18 @@ export class LxAppAudio {
           .catch((error: BusinessError) => LxLog.w(TAG, `proximity lock: ${error.message}`));
       }
     } else {
-      try {
-        sensor.off(sensor.SensorId.PROXIMITY);
-      } catch (error) {
-        LxLog.w(TAG, `proximity sensor off: ${error}`);
+      const cb = LxAppAudio.proximityCallback;
+      LxAppAudio.proximityCallback = null;
+      if (cb) {
+        try {
+          sensor.off(sensor.SensorId.PROXIMITY, cb);
+        } catch (error) {
+          LxLog.w(TAG, `proximity sensor off: ${error}`);
+        }
+      }
+      if (LxAppAudio.proximityNear) {
+        LxAppAudio.proximityNear = false;
+        LxAppAudio.emit({ event: 'proximity', near: false });
       }
       const lock = LxAppAudio.proximityLock;
       LxAppAudio.proximityLock = null;

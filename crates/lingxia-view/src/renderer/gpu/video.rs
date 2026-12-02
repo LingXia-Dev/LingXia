@@ -221,10 +221,16 @@ fn report_audible(key: &str, audible: bool) {
 }
 
 fn sync_audible(key: &str, entry: &mut Entry) {
-    let next = entry_audible(key, entry);
-    if entry.audible != next {
-        entry.audible = next;
-        report_audible(key, next);
+    let raw = entry_audible(key, entry);
+    if entry.focus_paused {
+        if !raw {
+            entry.focus_paused = false;
+        }
+        return;
+    }
+    if entry.audible != raw {
+        entry.audible = raw;
+        report_audible(key, raw);
     }
 }
 
@@ -242,6 +248,7 @@ pub fn pause_for_focus(key: &str) -> bool {
         return false;
     };
     entry.resume = false;
+    entry.focus_paused = true;
     entry.pending.retain(|op| !matches!(op, VideoOp::Play));
     match &mut entry.state {
         State::Ready(player) => {
@@ -714,6 +721,9 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
         entry.resume = op == VideoOp::Play;
         return Ok(());
     }
+    if matches!(op, VideoOp::Play | VideoOp::Retry) {
+        entry.focus_paused = false;
+    }
     let hold = match op {
         VideoOp::Pause => Some(None),
         VideoOp::Seek(time) => Some(Some(time)),
@@ -1012,6 +1022,8 @@ struct Entry {
     resume: bool,
     /// Last audibility reported to the host audio coordinator.
     audible: bool,
+    /// Suppresses stale `audible = true` reads while an async focus-loss pause is landing.
+    focus_paused: bool,
     /// Frames that failed in a row.
     frame_errors: u8,
     /// A play waiting for its first picture: since when, and when a page last polled it.
@@ -1817,6 +1829,7 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
                 imported: None,
                 resume: false,
                 audible: false,
+                focus_paused: false,
                 frame: None,
                 drawn: now,
                 requested: now,

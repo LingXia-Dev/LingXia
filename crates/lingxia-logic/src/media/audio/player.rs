@@ -1,9 +1,11 @@
 //! `lx.audio.createPlayer`: a JS handle over one coordinator player.
 
-use super::source::{invalid_options, optional_string, resolve_player_source};
+use super::source::{
+    invalid_options, optional_string, resolve_player_source, verify_remote_urls,
+};
 use super::{
-    AudioContextService, audio_error_meta, audio_js_error, bind_abort, interruption_object,
-    parse_listener,
+    AbortBinding, AudioContextService, audio_error_meta, audio_js_error, bind_abort,
+    interruption_object, parse_listener,
 };
 use futures::channel::oneshot;
 use lingxia_media::audio::{
@@ -37,6 +39,8 @@ struct PlayerCore {
     listeners: RefCell<HashMap<&'static str, Vec<Option<JSFunc>>>>,
     pending: RefCell<HashMap<u64, Pending>>,
     next_req: Cell<u64>,
+    load_gen: Cell<u64>,
+    abort_binding: RefCell<Option<AbortBinding>>,
     disposed: Cell<bool>,
     /// Every JS value is dropped; nothing can be stored again.
     released: Cell<bool>,
@@ -109,8 +113,13 @@ impl PlayerCore {
         let slot = {
             let mut listeners = self.listeners.borrow_mut();
             let slots = listeners.entry(event).or_default();
-            slots.push(Some(listener));
-            slots.len() - 1
+            if let Some(pos) = slots.iter().position(|entry| entry.is_none()) {
+                slots[pos] = Some(listener);
+                pos
+            } else {
+                slots.push(Some(listener));
+                slots.len() - 1
+            }
         };
         let core = self.clone();
         let unsubscribed = Cell::new(false);
@@ -158,10 +167,24 @@ impl PlayerCore {
         drop(stale);
     }
 
+    fn detach_abort(&self) {
+        if let Some(binding) = self.abort_binding.borrow_mut().take() {
+            binding.detach();
+        }
+    }
+
+    fn bump_load_gen(&self) -> u64 {
+        let next = self.load_gen.get().wrapping_add(1);
+        self.load_gen.set(next);
+        next
+    }
+
     fn dispose(&self) {
         if self.disposed.replace(true) {
             return;
         }
+        self.bump_load_gen();
+        self.detach_abort();
         self.runtime
             .player_command(self.id, 0, PlayerCommand::Dispose);
     }
@@ -171,6 +194,8 @@ impl PlayerCore {
     fn release(&self) {
         self.disposed.set(true);
         self.released.set(true);
+        self.bump_load_gen();
+        self.detach_abort();
         let listeners = std::mem::take(&mut *self.listeners.borrow_mut());
         let queues = std::mem::take(&mut *self.queues.borrow_mut());
         let pending: Vec<Pending> = self
@@ -384,6 +409,8 @@ pub(super) fn create_player(ctx: JSContext, options: Optional<JSObject>) -> JSRe
         listeners: RefCell::new(HashMap::new()),
         pending: RefCell::new(HashMap::new()),
         next_req: Cell::new(1),
+        load_gen: Cell::new(0),
+        abort_binding: RefCell::new(None),
         disposed: Cell::new(false),
         released: Cell::new(false),
     });
@@ -409,7 +436,8 @@ pub(super) fn create_player(ctx: JSContext, options: Optional<JSObject>) -> JSRe
     })?;
 
     let abort_core = core.clone();
-    bind_abort(&ctx, signal, move || abort_core.dispose())?;
+    let binding = bind_abort(&ctx, signal, move || abort_core.dispose())?;
+    *core.abort_binding.borrow_mut() = binding;
     Ok(player)
 }
 
@@ -468,20 +496,20 @@ fn rejected(ctx: &JSContext, error: AudioError) -> JSResult<Promise> {
     )
 }
 
-/// `QueueItem` → (`item` kept verbatim for echoes, resolved entry).
+/// `QueueItem` → (`item` kept verbatim for echoes, resolved entry, is_remote).
 fn queue_item(
     app: &LxApp,
     value: JSValue,
     is_item: bool,
     checked: &mut HashSet<String>,
-) -> Result<(JSValue, QueueEntry), AudioError> {
+) -> Result<(JSValue, QueueEntry, bool), AudioError> {
     if !is_item {
-        let entry = resolve_player_source(app, &value, 0, checked)?;
+        let (entry, is_remote) = resolve_player_source(app, &value, 0, checked)?;
         let ctx = value.context();
         let item = JSObject::new(&ctx);
         item.set("source", value)
             .map_err(|_| invalid_options("source could not be stored"))?;
-        return Ok((item.into_js_value(), entry));
+        return Ok((item.into_js_value(), entry, is_remote));
     }
     let object = value
         .clone()
@@ -498,8 +526,8 @@ fn queue_item(
         Some(ms) => ms as u64,
         None => 0,
     };
-    let entry = resolve_player_source(app, &source, start_ms, checked)?;
-    Ok((value, entry))
+    let (entry, is_remote) = resolve_player_source(app, &source, start_ms, checked)?;
+    Ok((value, entry, is_remote))
 }
 
 fn looks_like_item(value: &JSValue) -> bool {
@@ -512,6 +540,7 @@ fn looks_like_item(value: &JSValue) -> bool {
 struct LoadRequest {
     kept: Vec<JSValue>,
     entries: Vec<QueueEntry>,
+    remote_urls: Vec<String>,
     start_index: usize,
     autoplay: bool,
 }
@@ -559,15 +588,20 @@ fn read_load(
     };
     let mut kept = Vec::with_capacity(values.len());
     let mut entries = Vec::with_capacity(values.len());
+    let mut remote_urls = Vec::new();
     let mut checked = HashSet::new();
     for (value, is_item) in values {
-        let (item, entry) = queue_item(app, value, is_item, &mut checked)?;
+        let (item, entry, is_remote) = queue_item(app, value, is_item, &mut checked)?;
+        if is_remote {
+            remote_urls.push(entry.uri.clone());
+        }
         kept.push(item);
         entries.push(entry);
     }
     Ok(LoadRequest {
         kept,
         entries,
+        remote_urls,
         start_index,
         autoplay,
     })
@@ -630,14 +664,50 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
         if c.disposed.get() {
             return rejected(&ctx, AudioError::disposed());
         }
-        let (req, rx) = c.send_req(PlayerCommand::SetQueue {
-            items: request.entries,
-            start_index: request.start_index,
-            autoplay: request.autoplay,
-        });
-        // Echoed once the coordinator installs it and a snapshot says so.
-        c.queues.borrow_mut().push((req, request.kept));
-        unit_promise(&ctx, rx)
+        let gen = c.bump_load_gen();
+        if request.remote_urls.is_empty() {
+            let (req, rx) = c.send_req(PlayerCommand::SetQueue {
+                items: request.entries,
+                start_index: request.start_index,
+                autoplay: request.autoplay,
+            });
+            // Echoed once the coordinator installs it and a snapshot says so.
+            c.queues.borrow_mut().push((req, request.kept));
+            return unit_promise(&ctx, rx);
+        }
+        let core = c.clone();
+        let app = c.app.clone();
+        let remote_urls = request.remote_urls;
+        Promise::from_future(&ctx, None, async move {
+            let verified = tokio::task::spawn_blocking(move || verify_remote_urls(&app, &remote_urls))
+                .await
+                .map_err(|error| {
+                    audio_js_error(&AudioError::new(
+                        lingxia_media::audio::AudioErrorCode::Network,
+                        format!("network check cancelled: {error}"),
+                    ))
+                })?;
+            verified.map_err(|error| audio_js_error(&error))?;
+            if core.disposed.get() {
+                return Err(audio_js_error(&AudioError::disposed()));
+            }
+            if core.load_gen.get() != gen {
+                return Err(audio_js_error(&AudioError::superseded(
+                    "superseded by a new load",
+                )));
+            }
+            let (req, rx) = core.send_req(PlayerCommand::SetQueue {
+                items: request.entries,
+                start_index: request.start_index,
+                autoplay: request.autoplay,
+            });
+            core.queues.borrow_mut().push((req, request.kept));
+            match rx.await {
+                Ok(Ok(_)) => Ok(()),
+                Ok(Err(error)) => Err(audio_js_error(&error)),
+                Err(_) => Err(audio_js_error(&AudioError::disposed())),
+            }
+        })
     });
 
     for (name, command) in [
@@ -653,6 +723,9 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
             player,
             name,
             move |ctx: JSContext| -> JSResult<Promise> {
+                if matches!(command, PlayerCommand::Stop) {
+                    c.bump_load_gen();
+                }
                 unit_promise(&ctx, c.send(command.clone()))
             }
         );

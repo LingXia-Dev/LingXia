@@ -533,6 +533,7 @@ private final class SoundEngine {
 private struct Voice {
     let node: AVAudioPlayerNode
     let speed: AVAudioUnitVarispeed
+    let mixer: AVAudioMixerNode
     let loop: Bool
     /// Bumped on every reschedule so completions of a dropped schedule are ignored.
     var generation = 0
@@ -546,6 +547,7 @@ private final class SoundBank {
     private let id: UInt64
     private var buffer: AVAudioPCMBuffer?
     private var voices: [UInt64: Voice] = [:]
+    private var released = false
 
     init(id: UInt64) {
         self.id = id
@@ -565,20 +567,38 @@ private final class SoundBank {
             emit("sound.error", ["req": req, "code": "source_not_found", "message": "no file at \(path)"])
             return
         }
-        do {
-            let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
-            guard file.length > 0,
-                  let pcm = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))
-            else {
-                emit("sound.error", ["req": req, "code": "decode_failed", "message": "empty audio file"])
-                return
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let outcome: Result<AVAudioPCMBuffer, (String, String)> = {
+                do {
+                    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+                    guard file.length > 0, file.length <= Int64(UInt32.max),
+                          let pcm = AVAudioPCMBuffer(
+                              pcmFormat: file.processingFormat,
+                              frameCapacity: AVAudioFrameCount(file.length)
+                          )
+                    else {
+                        return .failure(("decode_failed", "empty or oversized audio file"))
+                    }
+                    try file.read(into: pcm)
+                    guard pcm.frameLength > 0 else {
+                        return .failure(("decode_failed", "empty audio file"))
+                    }
+                    return .success(pcm)
+                } catch {
+                    return .failure(("unsupported_format", error.localizedDescription))
+                }
+            }()
+            onMain {
+                guard let self, !self.released else { return }
+                switch outcome {
+                case .success(let pcm):
+                    self.buffer = pcm
+                    let durationMs = Int64(Double(pcm.frameLength) / pcm.format.sampleRate * 1000)
+                    self.emit("sound.loaded", ["req": req, "durationMs": durationMs])
+                case .failure(let (code, message)):
+                    self.emit("sound.error", ["req": req, "code": code, "message": message])
+                }
             }
-            try file.read(into: pcm)
-            buffer = pcm
-            let durationMs = Int64(Double(pcm.frameLength) / pcm.format.sampleRate * 1000)
-            emit("sound.loaded", ["req": req, "durationMs": durationMs])
-        } catch {
-            emit("sound.error", ["req": req, "code": "unsupported_format", "message": error.localizedDescription])
         }
     }
 
@@ -589,14 +609,17 @@ private final class SoundBank {
         }
         let node = AVAudioPlayerNode()
         let speed = AVAudioUnitVarispeed()
+        let mixer = AVAudioMixerNode()
         engine.attach(node)
         engine.attach(speed)
+        engine.attach(mixer)
         engine.connect(node, to: speed, format: buffer.format)
-        engine.connect(speed, to: engine.mainMixerNode, format: buffer.format)
+        engine.connect(speed, to: mixer, format: buffer.format)
+        engine.connect(mixer, to: engine.mainMixerNode, format: nil)
         speed.rate = min(max(rate, 0.5), 2)
-        node.volume = min(max(volume, 0), 1)
-        node.pan = min(max(pan, -1), 1)
-        voices[voice] = Voice(node: node, speed: speed, loop: loop)
+        mixer.outputVolume = min(max(volume, 0), 1)
+        mixer.pan = min(max(pan, -1), 1)
+        voices[voice] = Voice(node: node, speed: speed, mixer: mixer, loop: loop)
         if schedule(voice, from: 0) {
             node.play()
         } else {
@@ -701,6 +724,7 @@ private final class SoundBank {
     }
 
     func release() {
+        released = true
         let all = voices.values
         voices.removeAll()
         for entry in all {
@@ -714,6 +738,7 @@ private final class SoundBank {
         let engine = SoundEngine.shared.engine
         engine.detach(entry.node)
         engine.detach(entry.speed)
+        engine.detach(entry.mixer)
         SoundEngine.shared.stopIfIdle()
     }
 }
@@ -744,6 +769,8 @@ private final class Session {
                 // `.playAndRecord` routes to the receiver unless told otherwise.
                 category = .playAndRecord
                 options = [.allowBluetoothA2DP]
+                if focus == "duck" { options.insert(.duckOthers) }
+                if focus == "mix" { options.insert(.mixWithOthers) }
             } else if obeySilentSwitch {
                 category = focus == "exclusive" ? .soloAmbient : .ambient
             } else {
@@ -761,6 +788,9 @@ private final class Session {
             }
         } else if activated {
             activated = false
+            if earpiece {
+                try? session.setCategory(.ambient, mode: .default, options: [])
+            }
             try? session.setActive(false, options: .notifyOthersOnDeactivation)
         }
         if routeEarpiece != earpiece {

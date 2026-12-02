@@ -5,8 +5,9 @@ use super::source::{
     MAX_SOUND_BYTES, SoundSource, ensure_temp_quota, invalid_options, invalid_source,
     optional_string, resolve_sound_source,
 };
-use super::{AudioContextService, audio_js_error, bind_abort};
+use super::{AbortBinding, AudioContextService, audio_js_error, bind_abort};
 use futures::channel::oneshot;
+use futures::future::{Either, select};
 use lingxia_media::audio::{
     AudioError, AudioErrorCode, AudioRuntime, Focus, SoundEvent, SoundOptions, VoiceParams,
 };
@@ -17,6 +18,7 @@ use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, Promise};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::pin::pin;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,10 +31,17 @@ struct SoundCore {
     id: u64,
     disposed: Cell<bool>,
     temp_path: RefCell<Option<PathBuf>>,
+    abort_binding: RefCell<Option<AbortBinding>>,
     voices: RefCell<HashMap<u64, oneshot::Sender<()>>>,
 }
 
 impl SoundCore {
+    fn detach_abort(&self) {
+        if let Some(binding) = self.abort_binding.borrow_mut().take() {
+            binding.detach();
+        }
+    }
+
     fn clean_temp(&self) {
         if let Some(path) = self.temp_path.borrow_mut().take() {
             remove_staged(path);
@@ -43,6 +52,7 @@ impl SoundCore {
     /// sound: the backend may still hold it open until then.
     fn dispose(&self) {
         if !self.disposed.replace(true) {
+            self.detach_abort();
             self.runtime.dispose_sound(self.id);
         }
     }
@@ -50,6 +60,7 @@ impl SoundCore {
     /// The coordinator is done with this sound (or the context is closing).
     fn finish(&self) {
         self.disposed.set(true);
+        self.detach_abort();
         for (_, done) in self.voices.borrow_mut().drain() {
             let _ = done.send(());
         }
@@ -199,37 +210,101 @@ pub(super) fn load_sound(
     // The signal can fire during the fetch, before a sound exists to dispose.
     let aborted = Rc::new(Cell::new(false));
     let loaded_core: Rc<RefCell<Option<Rc<SoundCore>>>> = Rc::new(RefCell::new(None));
-    {
+    let (abort_tx, abort_rx) = oneshot::channel::<()>();
+    let abort_tx = RefCell::new(Some(abort_tx));
+    let abort_binding = {
         let aborted = aborted.clone();
         let loaded_core = loaded_core.clone();
-        bind_abort(&ctx, signal, move || {
+        match bind_abort(&ctx, signal, move || {
             aborted.set(true);
+            if let Some(tx) = abort_tx.borrow_mut().take() {
+                let _ = tx.send(());
+            }
             if let Some(core) = loaded_core.borrow().as_ref() {
                 core.dispose();
             }
-        })?;
-    }
+        }) {
+            Ok(binding) => binding,
+            Err(error) => {
+                return Promise::from_future(&ctx, None, async move { Err::<(), _>(error) });
+            }
+        }
+    };
     let app = service.app.clone();
     let runtime = service.runtime;
     let owner = service.owner;
     let ctx_for_sound = ctx.clone();
     Promise::from_future(&ctx, None, async move {
         let abort = || -> rong::RongJSError { crate::task_object::abort_error() };
+        let mut abort_binding = abort_binding;
         let (path, staged) = match source {
-            SoundSource::Local { path, staged } => (path, staged),
+            SoundSource::Local { path } => (path, false),
+            SoundSource::Bytes { data, extension } => {
+                let stage_app = app.clone();
+                let staged = tokio::task::spawn_blocking(move || -> Result<PathBuf, AudioError> {
+                    let path = stage_app
+                        .temp_output_path("audio", Some(&extension))
+                        .map_err(|e| invalid_source(e.to_string()))?;
+                    ensure_temp_quota(&stage_app, &path, data.len() as u64)?;
+                    if let Err(error) = std::fs::write(&path, data) {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(invalid_source(error.to_string()));
+                    }
+                    Ok(path)
+                });
+                let path = match select(pin!(staged), abort_rx).await {
+                    Either::Left((joined, _)) => match joined {
+                        Ok(Ok(path)) => path,
+                        Ok(Err(error)) => {
+                            if let Some(binding) = abort_binding.take() {
+                                binding.detach();
+                            }
+                            return Err(audio_js_error(&error));
+                        }
+                        Err(error) => {
+                            if let Some(binding) = abort_binding.take() {
+                                binding.detach();
+                            }
+                            return Err(audio_js_error(&invalid_source(error.to_string())));
+                        }
+                    },
+                    Either::Right((_, _)) => return Err(abort()),
+                };
+                if aborted.get() {
+                    let _ = std::fs::remove_file(&path);
+                    return Err(abort());
+                }
+                (path, true)
+            }
             SoundSource::Remote {
                 url,
                 headers,
                 extension,
             } => {
-                let fetched = fetch_remote(app, url, headers, &extension).await;
+                let fetched = match select(
+                    pin!(fetch_remote(app, url, headers, &extension)),
+                    abort_rx,
+                )
+                .await
+                {
+                    Either::Left((result, _)) => result,
+                    Either::Right((_, _)) => return Err(abort()),
+                };
                 if aborted.get() {
                     if let Ok(path) = fetched {
                         let _ = std::fs::remove_file(path);
                     }
                     return Err(abort());
                 }
-                (fetched.map_err(|error| audio_js_error(&error))?, true)
+                match fetched {
+                    Ok(path) => (path, true),
+                    Err(error) => {
+                        if let Some(binding) = abort_binding.take() {
+                            binding.detach();
+                        }
+                        return Err(audio_js_error(&error));
+                    }
+                }
             }
         };
         if aborted.get() {
@@ -244,6 +319,7 @@ pub(super) fn load_sound(
             id: handle.id,
             disposed: Cell::new(false),
             temp_path: RefCell::new(staged.then_some(path)),
+            abort_binding: RefCell::new(abort_binding.take()),
             voices: RefCell::new(HashMap::new()),
         });
         *loaded_core.borrow_mut() = Some(core.clone());

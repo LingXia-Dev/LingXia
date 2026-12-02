@@ -31,7 +31,7 @@ use windows::Win32::Media::Audio::{
 };
 use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PropVariantClear};
 use windows::Win32::System::Com::{
-    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STGM_READ,
+    CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree, STGM_READ,
 };
 use windows::Win32::System::Variant::{VT_LPWSTR, VT_UI4};
 use windows::core::{HSTRING, IInspectable, PCWSTR, Ref, implement};
@@ -197,6 +197,7 @@ struct PlayerShared {
     load_req: AtomicU64,
     start_ms: AtomicU64,
     seek_req: AtomicU64,
+    pending_seeks: AtomicU64,
     /// `f64` bits. WinRT resets the session rate on every `SetSource`, so it is reapplied on open.
     rate: AtomicU64,
     opened: AtomicBool,
@@ -222,6 +223,7 @@ fn create_player(id: u64, tick_ms: u32) -> windows::core::Result<Player> {
         load_req: AtomicU64::new(0),
         start_ms: AtomicU64::new(0),
         seek_req: AtomicU64::new(0),
+        pending_seeks: AtomicU64::new(0),
         rate: AtomicU64::new(1.0f64.to_bits()),
         opened: AtomicBool::new(false),
         playing: AtomicBool::new(false),
@@ -243,12 +245,16 @@ fn create_player(id: u64, tick_ms: u32) -> windows::core::Result<Player> {
             if start > 0 {
                 let _ = session.SetPosition(span(start));
             }
+            let req = s.load_req.swap(0, Ordering::AcqRel);
+            if req == 0 {
+                return Ok(());
+            }
             s.opened.store(true, Ordering::Release);
             let duration = session.NaturalDuration().map(ms).unwrap_or(0);
             emit(json!({
                 "event": "player.loaded",
                 "id": s.id,
-                "req": s.load_req.load(Ordering::Acquire),
+                "req": req,
                 "durationMs": (duration > 0).then_some(duration),
             }));
             Ok(())
@@ -267,8 +273,12 @@ fn create_player(id: u64, tick_ms: u32) -> windows::core::Result<Player> {
             let (code, message) = failure_code(args);
             s.playing.store(false, Ordering::Release);
             // Before open the failure answers the load; afterwards it is a playback error.
-            let req =
-                (!s.opened.load(Ordering::Acquire)).then(|| s.load_req.load(Ordering::Acquire));
+            let req = if !s.opened.load(Ordering::Acquire) {
+                let pending = s.load_req.swap(0, Ordering::AcqRel);
+                (pending != 0).then_some(pending)
+            } else {
+                None
+            };
             emit(json!({
                 "event": "player.error",
                 "id": s.id,
@@ -317,6 +327,15 @@ fn create_player(id: u64, tick_ms: u32) -> windows::core::Result<Player> {
     let s = shared.clone();
     session.SeekCompleted(&TypedEventHandler::new(
         move |sender: Ref<MediaPlaybackSession>, _: Ref<IInspectable>| {
+            let prev = s
+                .pending_seeks
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                    Some(n.saturating_sub(1))
+                })
+                .unwrap_or(0);
+            if prev != 1 {
+                return Ok(());
+            }
             let req = s.seek_req.swap(0, Ordering::AcqRel);
             if req != 0
                 && !s.disposed.load(Ordering::Acquire)
@@ -514,7 +533,10 @@ unsafe fn read_u32(value: &PROPVARIANT) -> Option<u32> {
 fn default_route(enumerator: &IMMDeviceEnumerator) -> Option<RouteInfo> {
     unsafe {
         let device = enumerator.GetDefaultAudioEndpoint(eRender, eConsole).ok()?;
-        let device_id = device.GetId().ok()?.to_string().ok()?;
+        let raw_id = device.GetId().ok()?;
+        let device_id = raw_id.to_string().ok();
+        CoTaskMemFree(Some(raw_id.0 as *const _));
+        let device_id = device_id?;
         let store = device.OpenPropertyStore(STGM_READ).ok()?;
         let mut name = store.GetValue(&PKEY_Device_FriendlyName).ok();
         let mut form = store.GetValue(&PKEY_AudioEndpoint_FormFactor).ok();
@@ -652,7 +674,10 @@ impl Worker {
         match command {
             Command::PlayerCreate { id, tick_ms } => {
                 let player = create_player(id, tick_ms)?;
-                self.players.insert(id, player);
+                if let Some(old) = self.players.insert(id, player) {
+                    old.shared.disposed.store(true, Ordering::Release);
+                    let _ = old.media.Close();
+                }
             }
             Command::PlayerLoad {
                 id,
@@ -677,9 +702,9 @@ impl Worker {
                     return Ok(());
                 }
                 let shared = &player.shared;
-                shared.load_req.store(req, Ordering::Release);
-                shared.start_ms.store(start_ms, Ordering::Release);
+                shared.load_req.store(0, Ordering::Release);
                 shared.seek_req.store(0, Ordering::Release);
+                shared.pending_seeks.store(0, Ordering::Release);
                 shared.opened.store(false, Ordering::Release);
                 shared.playing.store(false, Ordering::Release);
                 let source = match open_source(&uri) {
@@ -696,6 +721,8 @@ impl Worker {
                     }
                 };
                 player.media.Pause()?;
+                shared.start_ms.store(start_ms, Ordering::Release);
+                shared.load_req.store(req, Ordering::Release);
                 player.media.SetSource(&source)?;
             }
             Command::PlayerPlay { id } => {
@@ -720,7 +747,11 @@ impl Worker {
                     let session = player.media.PlaybackSession()?;
                     if session.CanSeek().unwrap_or(false) {
                         player.shared.seek_req.store(req, Ordering::Release);
-                        session.SetPosition(span(position_ms))?;
+                        player.shared.pending_seeks.fetch_add(1, Ordering::AcqRel);
+                        if let Err(error) = session.SetPosition(span(position_ms)) {
+                            player.shared.pending_seeks.fetch_sub(1, Ordering::AcqRel);
+                            return Err(error);
+                        }
                     } else {
                         // No SeekCompleted will follow: answer so the caller settles.
                         emit(json!({
@@ -764,9 +795,26 @@ impl Worker {
                 }
             }
             Command::SoundLoad { id, req, path } => {
+                if !std::path::Path::new(&path).is_file() {
+                    emit(json!({
+                        "event": "sound.error",
+                        "id": id,
+                        "req": req,
+                        "code": "source_not_found",
+                        "message": format!("no file at {path}"),
+                    }));
+                    return Ok(());
+                }
                 match load_sound(id, req, &path, self.tx.clone()) {
                     Ok(sound) => {
-                        self.sounds.insert(id, sound);
+                        if let Some(old) = self.sounds.insert(id, sound) {
+                            if let Some(probe) = old.probe {
+                                let _ = probe.Close();
+                            }
+                            for (_, voice_player) in old.voices {
+                                let _ = voice_player.Close();
+                            }
+                        }
                     }
                     Err(error) => emit(json!({
                         "event": "sound.error",
@@ -796,8 +844,10 @@ impl Worker {
                     self.tx.clone(),
                 ) {
                     Ok(player) => {
-                        if let Some(sound) = self.sounds.get_mut(&id) {
-                            sound.voices.insert(voice, player);
+                        if let Some(sound) = self.sounds.get_mut(&id)
+                            && let Some(old) = sound.voices.insert(voice, player)
+                        {
+                            let _ = old.Close();
                         }
                     }
                     Err(error) => {

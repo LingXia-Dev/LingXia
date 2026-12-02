@@ -226,6 +226,8 @@ internal object LxAppAudio {
             player.playWhenReady = false
         }
 
+        private var resetting = false
+
         fun applyRoute(earpiece: Boolean) {
             player.setAudioAttributes(mediaAttributes(earpiece), false)
         }
@@ -234,9 +236,14 @@ internal object LxAppAudio {
 
         fun load(req: Long, uri: String, headers: Map<String, String>, startMs: Long) {
             stopTicker()
-            player.playWhenReady = false
-            player.stop()
-            player.clearMediaItems()
+            resetting = true
+            try {
+                player.playWhenReady = false
+                player.stop()
+                player.clearMediaItems()
+            } finally {
+                resetting = false
+            }
             loadReq = req
             seekReq = null
             buffering = false
@@ -273,9 +280,14 @@ internal object LxAppAudio {
             stopTicker()
             loadReq = null
             seekReq = null
-            player.playWhenReady = false
-            player.stop()
-            player.clearMediaItems()
+            resetting = true
+            try {
+                player.playWhenReady = false
+                player.stop()
+                player.clearMediaItems()
+            } finally {
+                resetting = false
+            }
         }
 
         fun setVolume(volume: Float) {
@@ -329,7 +341,7 @@ internal object LxAppAudio {
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (!playWhenReady && player.playbackState != Player.STATE_ENDED) {
+            if (!resetting && !playWhenReady && player.playbackState != Player.STATE_ENDED) {
                 emit(event("player.paused").put("id", id).put("positionMs", player.currentPosition.coerceAtLeast(0)))
             }
         }
@@ -342,7 +354,7 @@ internal object LxAppAudio {
             if (reason != Player.DISCONTINUITY_REASON_SEEK) return
             val req = seekReq ?: return
             seekReq = null
-            emit(event("player.seeked").put("id", id).put("req", req).put("positionMs", newPosition.positionMs))
+            emit(event("player.seeked").put("id", id).put("req", req).put("positionMs", newPosition.positionMs.coerceAtLeast(0)))
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -369,20 +381,32 @@ internal object LxAppAudio {
             .build()
         private var soundId = 0
         private var durationMs = 0L
+        private var released = false
         private val streams = HashMap<Long, Int>()
         private val endTimers = HashMap<Long, Runnable>()
 
         fun load(req: Long, path: String) {
+            if (!File(path).isFile) {
+                emit(
+                    event("sound.error").put("id", id).put("req", req)
+                        .put("code", "source_not_found")
+                        .put("message", "no file at $path")
+                )
+                return
+            }
             durationMs = probeDuration(path)
             pool.setOnLoadCompleteListener { _, _, status ->
-                if (status == 0) {
-                    emit(event("sound.loaded").put("id", id).put("req", req).put("durationMs", durationMs))
-                } else {
-                    emit(
-                        event("sound.error").put("id", id).put("req", req)
-                            .put("code", "decode_failed")
-                            .put("message", "SoundPool could not load $path")
-                    )
+                main.post {
+                    if (released) return@post
+                    if (status == 0) {
+                        emit(event("sound.loaded").put("id", id).put("req", req).put("durationMs", durationMs))
+                    } else {
+                        emit(
+                            event("sound.error").put("id", id).put("req", req)
+                                .put("code", "decode_failed")
+                                .put("message", "SoundPool could not load $path")
+                        )
+                    }
                 }
             }
             soundId = pool.load(path, 1)
@@ -420,6 +444,7 @@ internal object LxAppAudio {
         }
 
         fun release() {
+            released = true
             endTimers.values.forEach { main.removeCallbacks(it) }
             endTimers.clear()
             streams.clear()
@@ -479,6 +504,8 @@ internal object LxAppAudio {
 
         fun apply(active: Boolean, focus: String?, earpiece: Boolean, proximity: Boolean) {
             main.removeCallbacks(releaseAfterRegain)
+            wantsEarpiece = active && earpiece
+            val routeChanged = syncOutput()
             val gain = when (if (active) focus else null) {
                 "exclusive" -> "exclusive"
                 "duck" -> "duck"
@@ -492,8 +519,7 @@ internal object LxAppAudio {
                     if (gain != null) requestFocus(gain)
                 }
             }
-            wantsEarpiece = active && earpiece
-            if (syncOutput()) emitRoute("override", lost = false)
+            if (routeChanged) emitRoute("override", lost = false)
             setProximity(active && proximity)
         }
 

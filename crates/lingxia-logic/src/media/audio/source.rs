@@ -105,10 +105,21 @@ fn resolve_local(app: &LxApp, uri: &str) -> Result<PathBuf, AudioError> {
     Ok(path)
 }
 
-/// The network guard every host fetch runs (session, grant, resolved
-/// addresses), after the shared splitter refuses userinfo or a disguised
-/// authority. `checked` skips hosts this call already passed.
-fn authorize_remote(
+pub(super) fn url_check_error(error: lxapp::network_access::UrlCheckError) -> AudioError {
+    match error {
+        lxapp::network_access::UrlCheckError::InvalidUrl(msg) => invalid_source(msg),
+        lxapp::network_access::UrlCheckError::Denied(msg) => {
+            AudioError::new(AudioErrorCode::NetworkDenied, msg)
+        }
+        lxapp::network_access::UrlCheckError::ResolveFailed(msg) => {
+            AudioError::new(AudioErrorCode::Network, msg)
+        }
+    }
+}
+
+/// Fast syntax and domain-allowlist check on the JS thread (no DNS).
+/// Full DNS/public-IP verification runs off-thread via [`verify_remote_urls`].
+fn check_remote_policy(
     app: &LxApp,
     uri: &str,
     checked: &mut HashSet<String>,
@@ -118,46 +129,70 @@ fn authorize_remote(
     if checked.contains(host) {
         return Ok(());
     }
-    lxapp::network_access::check_url(app, uri)
-        .map_err(|error| AudioError::new(AudioErrorCode::NetworkDenied, error.message()))?;
+    lxapp::network_access::check_url_policy(app, uri).map_err(url_check_error)?;
     checked.insert(host.to_string());
     Ok(())
 }
 
+/// Blocking DNS/public-IP verification for remote player URLs (call on a blocking pool).
+pub(super) fn verify_remote_urls(app: &LxApp, urls: &[String]) -> Result<(), AudioError> {
+    let mut checked = HashSet::new();
+    for uri in urls {
+        let Some((_, host)) = split_url_scheme_host(uri) else {
+            return Err(invalid_source(format!(
+                "'{uri}' has no host or carries userinfo"
+            )));
+        };
+        if !checked.insert(host.to_string()) {
+            continue;
+        }
+        lxapp::network_access::check_url_classified(app, uri).map_err(url_check_error)?;
+    }
+    Ok(())
+}
+
 /// A player source: an http(s) URL under the network grant, or a package /
-/// userdata / usercache / temp file.
+/// userdata / usercache / temp file. Returns `(entry, is_remote)`.
 pub(super) fn resolve_player_source(
     app: &LxApp,
     value: &JSValue,
     start_ms: u64,
     checked: &mut HashSet<String>,
-) -> Result<QueueEntry, AudioError> {
+) -> Result<(QueueEntry, bool), AudioError> {
     let raw = read_source(value)?;
     let uri = raw.url.trim();
     if is_http_url(uri) {
-        authorize_remote(app, uri, checked)?;
-        return Ok(QueueEntry {
-            uri: uri.to_string(),
-            headers: raw.headers,
-            mime_type: raw.mime_type,
-            start_ms,
-        });
+        check_remote_policy(app, uri, checked)?;
+        return Ok((
+            QueueEntry {
+                uri: uri.to_string(),
+                headers: raw.headers,
+                mime_type: raw.mime_type,
+                start_ms,
+            },
+            true,
+        ));
     }
     let path = resolve_local(app, uri)?;
-    Ok(QueueEntry {
-        uri: path.to_string_lossy().into_owned(),
-        headers: BTreeMap::new(),
-        mime_type: raw.mime_type,
-        start_ms,
-    })
+    Ok((
+        QueueEntry {
+            uri: path.to_string_lossy().into_owned(),
+            headers: BTreeMap::new(),
+            mime_type: raw.mime_type,
+            start_ms,
+        },
+        false,
+    ))
 }
 
 /// In-memory cap for a sound: effects and short clips, not long-form media.
 pub(super) const MAX_SOUND_BYTES: usize = 10 * 1024 * 1024;
 
 pub(super) enum SoundSource {
-    /// A file to decode; a `staged` file is this sound's own and removed with it.
-    Local { path: PathBuf, staged: bool },
+    /// An existing local file to decode.
+    Local { path: PathBuf },
+    /// In-memory bytes to stage into session temp off the JS thread.
+    Bytes { data: Vec<u8>, extension: String },
     /// A granted http(s) URL, fetched through the host HTTP store.
     Remote {
         url: String,
@@ -166,7 +201,7 @@ pub(super) enum SoundSource {
     },
 }
 
-/// A sound source: a local file, bytes staged into this session's temp, or a
+/// A sound source: a local file, bytes to stage into session temp, or a
 /// granted http(s) URL.
 pub(super) fn resolve_sound_source(
     app: &LxApp,
@@ -176,30 +211,18 @@ pub(super) fn resolve_sound_source(
         && let Ok(bytes) = object.get::<_, JSValue>("bytes")
         && !bytes.is_undefined()
     {
-        let data = js_bytes(bytes)
-            .ok_or_else(|| invalid_source("bytes must be an ArrayBuffer or ArrayBufferView"))?;
-        if data.len() > MAX_SOUND_BYTES {
-            return Err(AudioError::new(
-                AudioErrorCode::SourceTooLarge,
-                format!("a sound holds at most {MAX_SOUND_BYTES} bytes"),
-            ));
-        }
+        let data = js_bytes(bytes, MAX_SOUND_BYTES)?;
         let mime = optional_string(&object, "type")?
             .ok_or_else(|| invalid_source("bytes need a MIME type"))?;
-        let path = app
-            .temp_output_path("audio", Some(extension_for(&mime)))
-            .map_err(|e| invalid_source(e.to_string()))?;
-        ensure_temp_quota(app, &path, data.len() as u64)?;
-        if let Err(error) = std::fs::write(&path, data) {
-            let _ = std::fs::remove_file(&path);
-            return Err(invalid_source(error.to_string()));
-        }
-        return Ok(SoundSource::Local { path, staged: true });
+        return Ok(SoundSource::Bytes {
+            data,
+            extension: extension_for(&mime).to_string(),
+        });
     }
     let raw = read_source(value)?;
     let uri = raw.url.trim();
     if is_http_url(uri) {
-        authorize_remote(app, uri, &mut HashSet::new())?;
+        check_remote_policy(app, uri, &mut HashSet::new())?;
         return Ok(SoundSource::Remote {
             url: uri.to_string(),
             headers: raw.headers,
@@ -208,16 +231,13 @@ pub(super) fn resolve_sound_source(
     }
     let path = resolve_local(app, uri)?;
     let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    if size as usize > MAX_SOUND_BYTES {
+    if size > MAX_SOUND_BYTES as u64 {
         return Err(AudioError::new(
             AudioErrorCode::SourceTooLarge,
             format!("a sound holds at most {MAX_SOUND_BYTES} bytes; use a player for long audio"),
         ));
     }
-    Ok(SoundSource::Local {
-        path,
-        staged: false,
-    })
+    Ok(SoundSource::Local { path })
 }
 
 /// A staged sound counts against the session's temp quota like every other
@@ -247,25 +267,41 @@ fn remote_extension(url: &str, mime: Option<&str>) -> String {
         .unwrap_or_else(|| "mp3".to_string())
 }
 
-fn js_bytes(value: JSValue) -> Option<Vec<u8>> {
-    if value.is_array_buffer() {
-        return value
-            .to_rust::<JSArrayBuffer>()
-            .ok()
-            .map(|buffer| buffer.as_bytes().to_vec());
+fn check_copy_bytes(slice: &[u8], max_bytes: usize) -> Result<Vec<u8>, AudioError> {
+    if slice.len() > max_bytes {
+        return Err(AudioError::new(
+            AudioErrorCode::SourceTooLarge,
+            format!("a sound holds at most {max_bytes} bytes"),
+        ));
     }
-    let object = value.into_object()?;
+    Ok(slice.to_vec())
+}
+
+fn js_bytes(value: JSValue, max_bytes: usize) -> Result<Vec<u8>, AudioError> {
+    let invalid = || invalid_source("bytes must be an ArrayBuffer or ArrayBufferView");
+    if value.is_array_buffer() {
+        let buffer = value.to_rust::<JSArrayBuffer>().map_err(|_| invalid())?;
+        return check_copy_bytes(buffer.as_bytes(), max_bytes);
+    }
+    let object = value.into_object().ok_or_else(invalid)?;
     if let Some(typed) = AnyJSTypedArray::from_object(object.clone()) {
-        return typed.as_bytes().map(<[u8]>::to_vec);
+        let slice = typed.as_bytes().ok_or_else(invalid)?;
+        return check_copy_bytes(slice, max_bytes);
     }
     // `DataView` is an `ArrayBufferView` (`BinaryFileData`) without a typed-array tag.
-    let buffer = object.get::<_, JSArrayBuffer>("buffer").ok()?;
-    let offset = object.get::<_, f64>("byteOffset").ok()? as usize;
-    let length = object.get::<_, f64>("byteLength").ok()? as usize;
-    buffer
-        .as_bytes()
-        .get(offset..offset.checked_add(length)?)
-        .map(<[u8]>::to_vec)
+    let buffer = object
+        .get::<_, JSArrayBuffer>("buffer")
+        .map_err(|_| invalid())?;
+    let offset_f = object.get::<_, f64>("byteOffset").map_err(|_| invalid())?;
+    let length_f = object.get::<_, f64>("byteLength").map_err(|_| invalid())?;
+    if !offset_f.is_finite() || offset_f < 0.0 || !length_f.is_finite() || length_f < 0.0 {
+        return Err(invalid());
+    }
+    let offset = offset_f as usize;
+    let length = length_f as usize;
+    let end = offset.checked_add(length).ok_or_else(invalid)?;
+    let slice = buffer.as_bytes().get(offset..end).ok_or_else(invalid)?;
+    check_copy_bytes(slice, max_bytes)
 }
 
 fn extension_for(mime: &str) -> &'static str {

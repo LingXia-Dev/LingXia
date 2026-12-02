@@ -104,6 +104,10 @@ impl AudioRuntime {
         set_audio_event_callback(callback_id);
         if let Err(error) = backend.audio_attach(callback_id) {
             log::warn!("audio backend did not attach: {error}");
+            return Err(AudioError::new(
+                AudioErrorCode::DecodeFailed,
+                format!("audio backend did not attach: {error}"),
+            ));
         }
         Ok(Self {
             tx,
