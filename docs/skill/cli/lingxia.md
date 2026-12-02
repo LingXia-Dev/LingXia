@@ -213,8 +213,10 @@ update payload for `lingxia publish` (MSIX-only builds have none). More:
 
 - `lingxia device list [--json]` lists devices; pass the id when more than one is connected.
 - `lingxia device install` installs onto an Android, iOS, or HarmonyOS device: the
-  latest build, an `.apk`/`.app`/`.ipa`/`.hap`, or a `lingxia package`
-  `dist/<platform>` directory. iOS and HarmonyOS sign a copy for the device.
+  latest build, an `.apk`/`.ipa`/`.hap`, an iOS `.app` bundle, a HarmonyOS
+  AppGallery `.app`, or a `lingxia package` `dist/<platform>` directory. iOS and
+  HarmonyOS sign a copy for the device; a HarmonyOS `.app` installs the HAPs it
+  carries.
 - `lingxia device uninstall` removes the app (id from `lingxia.yaml` by default).
 - `lingxia device launch` starts it; `--restart` stops a running instance first (Android, iOS, Windows).
 

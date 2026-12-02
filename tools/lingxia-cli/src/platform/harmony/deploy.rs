@@ -31,11 +31,27 @@ impl HarmonyPlatform {
         if !hap_path.exists() {
             return Err(anyhow!("HAP not found at: {}", hap_path.display()));
         }
+        let artifact = hap_path.clone();
 
         let target_udids = ensure_device_connected(config.device_id.as_deref())?;
 
+        // An AppGallery `.app` carries release-signed HAPs a device will not take: unpack
+        // them and sign each for the device like a plain `.hap`. The temp dir must outlive
+        // the install.
+        let unpacked = tempfile::tempdir().context("Failed to create a temp dir for the .app")?;
+        let sources = if is_app_package(&hap_path) {
+            unpack_app_haps(&hap_path, unpacked.path())?
+        } else {
+            vec![hap_path]
+        };
+
         // Install path is strict: always sign first, then install.
-        let hap_path = self.sign_before_install(&hap_path, &config.project_root, &target_udids)?;
+        let haps = sources
+            .iter()
+            .map(|hap| self.sign_before_install(hap, &config.project_root, &target_udids))
+            .collect::<Result<Vec<_>>>()?;
+        // The entry module names the bundle.
+        let hap_path = haps[0].clone();
 
         if config.reinstall {
             let package_id = read_hap_bundle_name(&hap_path)
@@ -62,9 +78,9 @@ impl HarmonyPlatform {
         if let Some(ref device_id) = config.device_id {
             cmd.arg("-t").arg(device_id);
         }
-        cmd.arg("install").arg("-r").arg(&hap_path);
+        cmd.arg("install").arg("-r").args(&haps);
 
-        let install_progress = harmony_install_progress(&hap_path, config.quiet)?;
+        let install_progress = harmony_install_progress(&artifact, config.quiet)?;
         let output = cmd.output().context("Failed to execute hdc install")?;
         finish_harmony_install_progress(install_progress);
 
@@ -551,7 +567,66 @@ fn finish_harmony_install_progress(progress: Option<ProgressBar>) {
     }
 }
 
-fn read_hap_bundle_name(hap_path: &Path) -> Result<String> {
+/// An AppGallery `.app`: a zip of signed HAPs. An iOS `.app` is a directory.
+fn is_app_package(path: &Path) -> bool {
+    path.is_file()
+        && path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("app"))
+}
+
+/// Unpack the HAPs of an AppGallery `.app` into `dir`, entry module first.
+fn unpack_app_haps(app: &Path, dir: &Path) -> Result<Vec<PathBuf>> {
+    let file = File::open(app).with_context(|| format!("Failed to open {}", app.display()))?;
+    let mut archive = zip::ZipArchive::new(file)
+        .with_context(|| format!("{} is not an AppGallery .app (not a zip)", app.display()))?;
+    let mut haps = Vec::new();
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index)?;
+        let Some(name) = entry.enclosed_name() else {
+            continue;
+        };
+        let extension = name
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .map(str::to_ascii_lowercase);
+        match extension.as_deref() {
+            Some("hap") => {}
+            Some("hsp") => bail!(
+                "{} carries a shared package ({}); `lingxia device install` installs HAPs only",
+                app.display(),
+                name.display()
+            ),
+            _ => continue,
+        }
+        let Some(file_name) = name.file_name() else {
+            continue;
+        };
+        let dest = dir.join(file_name);
+        let mut out =
+            File::create(&dest).with_context(|| format!("Failed to unpack {}", dest.display()))?;
+        std::io::copy(&mut entry, &mut out).with_context(|| {
+            format!("Failed to unpack {} from {}", name.display(), app.display())
+        })?;
+        haps.push(dest);
+    }
+    if haps.is_empty() {
+        bail!("{} carries no .hap", app.display());
+    }
+    haps.sort_by_key(|hap| !is_entry_hap(hap));
+    Ok(haps)
+}
+
+fn is_entry_hap(hap_path: &Path) -> bool {
+    read_hap_module_json(hap_path).is_ok_and(|root| {
+        root.get("module")
+            .and_then(|module| module.get("type"))
+            .and_then(serde_json::Value::as_str)
+            == Some("entry")
+    })
+}
+
+fn read_hap_module_json(hap_path: &Path) -> Result<serde_json::Value> {
     let file = File::open(hap_path)
         .with_context(|| format!("Failed to open HAP {}", hap_path.display()))?;
     let mut archive = zip::ZipArchive::new(file)
@@ -563,8 +638,12 @@ fn read_hap_bundle_name(hap_path: &Path) -> Result<String> {
     module
         .read_to_string(&mut content)
         .with_context(|| format!("Failed to read module.json from {}", hap_path.display()))?;
-    let root: serde_json::Value = serde_json::from_str(&content)
-        .with_context(|| format!("Failed to parse module.json from {}", hap_path.display()))?;
+    serde_json::from_str(&content)
+        .with_context(|| format!("Failed to parse module.json from {}", hap_path.display()))
+}
+
+fn read_hap_bundle_name(hap_path: &Path) -> Result<String> {
+    let root = read_hap_module_json(hap_path)?;
     root.get("app")
         .and_then(|app| app.get("bundleName"))
         .and_then(serde_json::Value::as_str)
@@ -1127,10 +1206,79 @@ mod tests {
     use super::{
         hdc_install_failed, parse_harmony_bundle_names, pick_installed_package_variant,
         preferred_resign_source, read_hap_bundle_name, sibling_unsigned_hap, signing_bundle_name,
+        unpack_app_haps,
     };
     use std::fs;
     use std::io::Write;
     use tempfile::tempdir;
+
+    fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (name, bytes) in entries {
+            writer
+                .start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.finish().unwrap().into_inner()
+    }
+
+    fn hap(module_type: &str) -> Vec<u8> {
+        let module = format!(
+            r#"{{"app":{{"bundleName":"com.example.demo"}},"module":{{"type":"{module_type}"}}}}"#
+        );
+        zip_bytes(&[("module.json", module.as_bytes())])
+    }
+
+    #[test]
+    fn an_app_unpacks_its_haps_entry_first() {
+        let temp = tempdir().unwrap();
+        let app = temp.path().join("demo.app");
+        let feature = hap("feature");
+        let entry = hap("entry");
+        fs::write(
+            &app,
+            zip_bytes(&[
+                ("pack.info", b"{}"),
+                ("demo-feature-default-signed.hap", &feature),
+                ("demo-entry-default-signed.hap", &entry),
+            ]),
+        )
+        .unwrap();
+        let out = temp.path().join("out");
+        fs::create_dir(&out).unwrap();
+
+        let haps = unpack_app_haps(&app, &out).unwrap();
+
+        let names: Vec<_> = haps
+            .iter()
+            .map(|hap| hap.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "demo-entry-default-signed.hap",
+                "demo-feature-default-signed.hap"
+            ]
+        );
+        assert_eq!(read_hap_bundle_name(&haps[0]).unwrap(), "com.example.demo");
+    }
+
+    #[test]
+    fn an_app_with_a_shared_package_or_no_hap_is_refused() {
+        let temp = tempdir().unwrap();
+        let out = temp.path().join("out");
+        fs::create_dir(&out).unwrap();
+        let shared = temp.path().join("shared.app");
+        fs::write(&shared, zip_bytes(&[("lib.hsp", b"hsp")])).unwrap();
+        let empty = temp.path().join("empty.app");
+        fs::write(&empty, zip_bytes(&[("pack.info", b"{}")])).unwrap();
+
+        let err = unpack_app_haps(&shared, &out).unwrap_err().to_string();
+        assert!(err.contains("shared package"), "{err}");
+        let err = unpack_app_haps(&empty, &out).unwrap_err().to_string();
+        assert!(err.contains("carries no .hap"), "{err}");
+    }
 
     #[test]
     fn preferred_resign_source_uses_unsigned_sibling_for_signed_hap() {

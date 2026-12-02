@@ -76,7 +76,8 @@ fn packaged_installable(dir: &Path) -> Result<(PlatformType, PathBuf, String)> {
     let formats: &[&str] = match platform {
         PlatformType::Android => &["apk"],
         PlatformType::Ios => &["ipa"],
-        PlatformType::Harmony => &["hap"],
+        // `lingxia package` stages the AppGallery `.app`; the installer unpacks its HAPs.
+        PlatformType::Harmony => &["hap", "app"],
         other => {
             return Err(anyhow!(
                 "`lingxia device install` installs onto Android, iOS, and HarmonyOS devices, not {}",
@@ -105,6 +106,8 @@ fn detect_platform_from_artifact(
         let ext_str = ext.to_string_lossy().to_lowercase();
         match ext_str.as_str() {
             "apk" | "aab" => return Ok(PlatformType::Android),
+            // A HarmonyOS `.app` is a zip of HAPs; an iOS `.app` is a bundle directory.
+            "app" if artifact.is_some_and(Path::is_file) => return Ok(PlatformType::Harmony),
             "app" | "ipa" => return Ok(PlatformType::Ios),
             "hap" => return Ok(PlatformType::Harmony),
             "exe" => return Ok(PlatformType::Windows),
@@ -171,6 +174,45 @@ mod tests {
         .unwrap();
         let (platform, file, _) = packaged_installable(dir).unwrap();
         assert_eq!((platform, file), (PlatformType::Ios, ipa));
+    }
+
+    #[test]
+    fn a_harmony_package_directory_installs_its_app() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let app = dir.join("Demo-1.0.0.app");
+        std::fs::write(&app, b"app").unwrap();
+        crate::dist_manifest::write(
+            dir,
+            "harmony",
+            "1.0.0",
+            "prod",
+            None,
+            &[crate::dist_manifest::Produced {
+                format: "app",
+                path: app.clone(),
+            }],
+        )
+        .unwrap();
+        let (platform, file, _) = packaged_installable(dir).unwrap();
+        assert_eq!((platform, file), (PlatformType::Harmony, app));
+    }
+
+    #[test]
+    fn an_app_file_is_harmony_and_an_app_directory_is_ios() {
+        let temp = tempfile::tempdir().unwrap();
+        let harmony = temp.path().join("Demo.app");
+        std::fs::write(&harmony, b"zip").unwrap();
+        let ios = temp.path().join("ios/Demo.app");
+        std::fs::create_dir_all(&ios).unwrap();
+        assert_eq!(
+            detect_platform_from_artifact(Some(&harmony), temp.path()).unwrap(),
+            PlatformType::Harmony
+        );
+        assert_eq!(
+            detect_platform_from_artifact(Some(&ios), temp.path()).unwrap(),
+            PlatformType::Ios
+        );
     }
 
     #[test]
