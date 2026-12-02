@@ -71,6 +71,9 @@ resources:
     - type: lxapp
       appId: lingxia-showcase-web
       path: ../lingxia-showcase-web
+    - type: lxapp
+      appId: liuli-gallery
+      path: ../../packages/liuli/gallery
 
 surfaces:
   - lxapp: lingxia-showcase
