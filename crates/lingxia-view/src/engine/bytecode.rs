@@ -3,6 +3,7 @@
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 const MAGIC: &[u8; 8] = b"LXVBC\0\0\x01";
@@ -12,6 +13,7 @@ pub(crate) const LOWERED_BYTES: usize = 256 << 10;
 const HEADER: usize = MAGIC.len() + 32 + 8;
 const MEMORY_BYTES: usize = 24 << 20;
 const DISK_BYTES: u64 = 32 << 20;
+const STALE_STAGING: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 pub(crate) type Key = [u8; 32];
 
@@ -215,15 +217,16 @@ fn read_file(path: &Path, magic: &[u8; 8], key: &Key, max: Option<usize>) -> Opt
         return None;
     }
     let data = std::fs::read(path).ok()?;
-    let (header, body) = data.split_at_checked(HEADER)?;
-    let length = u64::from_le_bytes(header[MAGIC.len() + 32..].try_into().ok()?);
-    if &header[..MAGIC.len()] != magic
-        || header[MAGIC.len()..MAGIC.len() + 32] != key[..]
-        || length != body.len() as u64
-    {
+    let valid = data.split_at_checked(HEADER).filter(|(header, body)| {
+        let length = &header[MAGIC.len() + 32..];
+        &header[..MAGIC.len()] == magic
+            && header[MAGIC.len()..MAGIC.len() + 32] == key[..]
+            && length == (body.len() as u64).to_le_bytes()
+    });
+    let Some((_, body)) = valid else {
         let _ = std::fs::remove_file(path);
         return None;
-    }
+    };
     // Recently read entries survive trimming.
     if let Ok(file) = std::fs::File::options().append(true).open(path) {
         let _ = file.set_modified(std::time::SystemTime::now());
@@ -235,9 +238,14 @@ fn write_file(target: &Path, magic: &[u8; 8], key: &Key, bytes: &[u8]) -> std::i
     if let Some(dir) = target.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    // Per extension, so a module's bytecode and lowered styles never share a staging file.
+    // Unique per write: concurrent compiles of one module each publish their own complete file.
+    static NEXT: AtomicU64 = AtomicU64::new(0);
     let extension = target.extension().unwrap_or_default().to_string_lossy();
-    let staging = target.with_extension(format!("{extension}.{}.tmp", std::process::id()));
+    let staging = target.with_extension(format!(
+        "{extension}.{}-{}.tmp",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
     let mut data = Vec::with_capacity(HEADER + bytes.len());
     data.extend_from_slice(magic);
     data.extend_from_slice(key);
@@ -277,11 +285,20 @@ fn trim(dir: &Path, keep: &Path) {
         return;
     };
     for entry in entries.flatten() {
-        let lowered = entry.path();
-        if lowered.extension().is_some_and(|ext| ext == "lowered")
-            && !lowered.with_extension("qbc").exists()
-        {
-            let _ = std::fs::remove_file(&lowered);
+        let file = entry.path();
+        let orphan = match file.extension() {
+            Some(ext) if ext == "lowered" => !file.with_extension("qbc").exists(),
+            // A staging file this old was left by a crashed writer; live writes take moments.
+            Some(ext) if ext == "tmp" => entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > STALE_STAGING),
+            _ => false,
+        };
+        if orphan {
+            let _ = std::fs::remove_file(&file);
         }
     }
 }
@@ -332,6 +349,33 @@ mod tests {
             read_file(&file, MAGIC, &key, None).is_none(),
             "a truncated entry is a miss"
         );
+        assert!(!file.exists(), "a truncated entry is removed");
+        std::fs::write(&file, &data[..HEADER - 1]).unwrap();
+        assert!(read_file(&file, MAGIC, &key, None).is_none());
+        assert!(!file.exists(), "a file shorter than the header is removed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn concurrent_writes_of_one_entry_each_publish_a_whole_file() {
+        let dir = tempfile_dir();
+        let key = key("export const a = 1;");
+        let body = vec![7u8; 1 << 20];
+        let writers: Vec<_> = (0..8)
+            .map(|_| {
+                let (target, body) = (path(&dir, &key), body.clone());
+                std::thread::spawn(move || write_file(&target, MAGIC, &key, &body))
+            })
+            .collect();
+        for writer in writers {
+            writer.join().unwrap().unwrap();
+        }
+        assert_eq!(
+            read_file(&path(&dir, &key), MAGIC, &key, None).unwrap(),
+            body
+        );
+        let left = std::fs::read_dir(&dir).unwrap().count();
+        assert_eq!(left, 1, "no staging file is left behind");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -383,6 +427,23 @@ mod tests {
         trim(&dir, &path(&dir, &kept));
         assert!(lowered_path(&dir, &kept).exists());
         assert!(!lowered_path(&dir, &gone).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trimming_drops_only_stale_staging_files() {
+        let dir = tempfile_dir();
+        std::fs::create_dir_all(&dir).unwrap();
+        let (fresh, stale) = (dir.join("a.qbc.1-0.tmp"), dir.join("b.qbc.1-1.tmp"));
+        std::fs::write(&fresh, b"x").unwrap();
+        std::fs::write(&stale, b"x").unwrap();
+        let old = std::time::SystemTime::now() - STALE_STAGING * 2;
+        let file = std::fs::File::options().append(true).open(&stale).unwrap();
+        file.set_modified(old).unwrap();
+        drop(file);
+        trim(&dir, &dir.join("none.qbc"));
+        assert!(fresh.exists(), "a live write keeps its staging file");
+        assert!(!stale.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

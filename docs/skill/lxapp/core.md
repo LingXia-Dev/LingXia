@@ -41,7 +41,7 @@ Keep that in `tsconfig.logic.json`; the View has its own config, and the root
 - Navigation takes a configured **page name**, never a path. A name computed at
   runtime needs `page as ConfiguredPageName`; another lxapp's page is a plain string.
 - Calls live in namespaces by subject (`nav`, `ui`, `app`, `host`, `device`, `media`,
-  `network`, `pick`, `fs`, `clipboard`, `storage`, `surface`, `shell`); a few sit on
+  `audio`, `network`, `pick`, `fs`, `clipboard`, `storage`, `surface`, `shell`); a few sit on
   `lx` itself (`share`, `openFile`, `openExternal`, `supports`). `lx.app.info` is this
   lxapp's id, version, channel and `role`.
 - Page-addressed calls live on `page`, not on `lx`: its data, params, signal,
@@ -102,6 +102,53 @@ No lxapp keeps its own copy or offers its own picker.
   image) rejects `E_INVALID_DATA`.
 - Control-app members are not features: ask `lx.app.info.role === 'control'`
   ([Control app](../app/control-app.md)).
+
+## Audio
+
+`lx.audio` plays audio from Logic (`lx.supports('audio')` reports host support;
+without it calls fail `E_NOT_SUPPORTED`). A GPU View has no `<audio>`: Logic
+plays, the View draws `player.state`. A reusable View component that shows
+audio takes that state and the play/pause actions as props.
+
+```ts
+// shared/player.ts — no signal: one player for every page
+export const player = lx.audio.createPlayer()
+
+// a page: `state` carries everything, position included
+definePage({ follow: { audio: player.state }, setup: () => ({ actions: {
+  play: () => player.load(tracks, { startIndex: 0, autoplay: true }),
+} }) })
+
+const tap = await lx.audio.loadSound('lx://lxapp/assets/tap.wav', { signal: page.signal })
+tap.play({ volume: 0.6 })
+```
+
+- `load` takes one source, one item, or a list (`startIndex`). Items carry
+  `id`, `title`, `artist`, `album`, `artwork` back on `state.item`/`state.queue`.
+- Sources: `http(s)` URLs (`string | URL`, host network grant) or
+  `lx://lxapp/<path>`, `lx://userdata/…`, `lx://usercache/…`, `lx://temp/…`.
+  `{ url, headers, type }` sends headers on Apple, Android, and HarmonyOS; Windows
+  rejects headers `E_INVALID_ARG`. Players stream remote sources; a sound
+  (`loadSound`, at most 10 MiB) takes the same sources or `{ bytes, type }`,
+  and a remote one is fetched once into the host's HTTP cache.
+- `player.state` and `lx.audio.route` are `Live`: `get()`, `watch(cb, { signal })`,
+  `follow`. `state.positionMs` ticks every `timeUpdateIntervalMs` (250) while
+  playing. Events: `onItemChange`, `onError`, `onInterruption`.
+- Pass `signal: page.signal` to end a player with its page; without one it
+  lives until the lxapp is destroyed. Either way it is foreground only: it
+  pauses when the lxapp hides (`onInterruption`, `reason: 'appHidden'`),
+  `play()` while hidden rejects `E_INVALID_STATE` (`'audioInterrupted'`), and
+  nothing resumes on its own.
+- A command replaced by a later one (tap next twice, pause during load)
+  rejects `E_ABORT`; ignore it. `play()`/`next()`/`seek()` with nothing loaded
+  reject `E_INVALID_STATE` (`'audioNotLoaded'`).
+- `focus`: `exclusive` (player default) pauses the user's music and this
+  host's other exclusive players, including `<video>`; `duck` lowers others;
+  `mix` (sound default) plays alongside and obeys the iOS silent switch.
+- `setVolume`/`setMuted`/`setPlaybackRate`/`setRepeat` apply at once and
+  return nothing. `output: 'earpiece'` needs
+  `lx.supports('audio.output.earpiece')`, else `play()`/`setOutput()` rejects
+  `E_NOT_SUPPORTED` (`'audioOutputUnsupported'`).
 
 ## Errors
 

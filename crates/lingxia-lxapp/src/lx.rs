@@ -80,6 +80,10 @@ pub fn subscribe_gated(
         return JSFunc::new(ctx, || {});
     }
     let off = subscribe()?;
+    if signal.get::<_, bool>("aborted").unwrap_or(false) {
+        let _ = off.call::<_, ()>(None, ());
+        return JSFunc::new(ctx, || {});
+    }
     let once = JSObject::new(ctx);
     once.set("once", true)?;
     add.call::<_, ()>(Some(signal.clone()), ("abort", off.clone(), once))?;

@@ -18,13 +18,13 @@ pub(crate) mod overlay;
 mod tests;
 mod words;
 
-pub(crate) use overlay::{
-    OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, WindowId, WindowOverlays,
-};
 use lingxia_view::session::logic::{BridgeError, ToLogic, ToView};
 use lingxia_view::session::state::StateWrite;
 use lxapp::feedback::{FeedbackAnswer, FeedbackDialog, FeedbackLayer, FeedbackToast};
 use model::{Choice, WindowFeedback};
+pub(crate) use overlay::{
+    OverlayAutomationReply, OverlayInput, OverlayLogic, OverlaySurface, WindowId, WindowOverlays,
+};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;

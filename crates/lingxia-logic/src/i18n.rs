@@ -55,6 +55,11 @@ pub(crate) const STATE_REASONS: &[(&str, &str)] = &[
     ("tabBarNotDeclared", rong::error::E_INVALID_STATE),
     ("directoryNotEmpty", rong::error::E_INVALID_STATE),
     ("appIncompatible", rong::error::E_NOT_SUPPORTED),
+    ("audioFormatUnsupported", rong::error::E_NOT_SUPPORTED),
+    ("audioOutputUnsupported", rong::error::E_NOT_SUPPORTED),
+    ("audioDisposed", rong::error::E_INVALID_STATE),
+    ("audioInterrupted", rong::error::E_INVALID_STATE),
+    ("audioNotLoaded", rong::error::E_INVALID_STATE),
 ];
 
 /// Whether a reason is one `LxErrorReason` lists.

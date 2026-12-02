@@ -12,6 +12,7 @@
   ],
   "error-code": [],
   "tags": [
+    "LoadSoundOptions.signal",
     "lx.device.timeZone",
     "lx.host.terminal.open"
   ],
@@ -24,6 +25,7 @@
     "lx.host.workspace.move"
   ],
   "literal-case": [
+    "logic.ts:'../error.js'",
     "logic.ts:'tapOutside'"
   ],
   "readonly-array-field": [],

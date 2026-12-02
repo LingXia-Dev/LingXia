@@ -152,13 +152,24 @@ struct Entry {
     last_access: u64,
 }
 
-/// A body that is not stored (`no-store`), removed once every waiter is done with it.
+/// A staging or unstored body file, removed on drop (a canceled transfer
+/// included) unless [`Self::persist`] moved it into place.
 #[derive(Debug)]
 struct TempFile(PathBuf);
 
+impl TempFile {
+    async fn persist(mut self, target: &Path) -> std::io::Result<()> {
+        tokio::fs::rename(&self.0, target).await?;
+        self.0 = PathBuf::new();
+        Ok(())
+    }
+}
+
 impl Drop for TempFile {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        if !self.0.as_os_str().is_empty() {
+            let _ = std::fs::remove_file(&self.0);
+        }
     }
 }
 
@@ -181,6 +192,8 @@ impl Store {
         let index = dir.join("index.redb");
         let db = match Database::create(&index) {
             Ok(db) => db,
+            // Another live store owns this directory; wiping it would pull files from under it.
+            Err(error @ redb::DatabaseError::DatabaseAlreadyOpen) => return Err(db_error(error)),
             Err(error) => {
                 log::warn!("http store index unreadable, starting empty: {error}");
                 let _ = std::fs::remove_file(&index);
@@ -193,12 +206,15 @@ impl Store {
         let tx = db.begin_write().map_err(db_error)?;
         tx.open_table(ENTRIES).map_err(db_error)?;
         tx.commit().map_err(db_error)?;
-        Ok(Arc::new(Self {
+        let store = Self {
             dir,
             budget,
             db,
             inflight: DashMap::new(),
-        }))
+        };
+        // The index lock makes this the only live store here: every staging file is a crash leftover.
+        store.sweep_staging(|_| true);
+        Ok(Arc::new(store))
     }
 
     /// The response body, at most `max_bytes`.
@@ -251,28 +267,13 @@ impl Store {
         if request.cache == CacheMode::Bypass {
             return download_to_path(&request, path, false, None).await;
         }
-        let staging = staging_path(path);
-        let result = {
-            match self.fetch_body(request).await {
-                Ok((body, meta)) => tokio::fs::copy(body.path(), &staging)
-                    .await
-                    .map(|_| meta)
-                    .map_err(FetchError::io),
-                Err(error) => Err(error),
-            }
-        };
-        match result {
-            Ok(meta) => {
-                tokio::fs::rename(&staging, path)
-                    .await
-                    .map_err(FetchError::io)?;
-                Ok(meta)
-            }
-            Err(error) => {
-                let _ = tokio::fs::remove_file(&staging).await;
-                Err(error)
-            }
-        }
+        let staging = TempFile(staging_path(path));
+        let (body, meta) = self.fetch_body(request).await?;
+        tokio::fs::copy(body.path(), &staging.0)
+            .await
+            .map_err(FetchError::io)?;
+        staging.persist(path).await.map_err(FetchError::io)?;
+        Ok(meta)
     }
 
     /// Evict down to `budget` bytes, least recently used first.
@@ -280,9 +281,11 @@ impl Store {
         self.evict(budget, None)
     }
 
-    /// Remove every entry; returns the bytes removed.
+    /// Remove every entry and stray staging files; returns the bytes removed.
     pub fn clear(&self) -> Result<u64, FetchError> {
-        self.evict(0, None)
+        let pid = std::process::id();
+        let stray = self.sweep_staging(|owner| owner != pid);
+        Ok(self.evict(0, None)? + stray)
     }
 
     /// Bytes the index accounts for.
@@ -299,12 +302,8 @@ impl Store {
             name.eq_ignore_ascii_case("cookie") || name.eq_ignore_ascii_case("authorization")
         });
         if request.cache == CacheMode::Bypass || credentials {
-            let temp = self.dir.join(format!("bypass-{}.part", unique()));
-            let (_, meta, _) = network(&request, None, Target::fresh(&temp))
-                .await
-                .inspect_err(|_| {
-                    let _ = std::fs::remove_file(&temp);
-                })?;
+            let temp = TempFile(self.dir.join(format!("bypass-{}.part", unique())));
+            let (_, meta, _) = network(&request, None, Target::fresh(&temp.0)).await?;
             return Ok((Body::Temp(temp), meta));
         }
         let key = key(&request.partition, &request.url);
@@ -359,8 +358,8 @@ impl Store {
     /// Fetch or revalidate `key`; a stored body lands under its path, an unstorable one in a temp file.
     async fn refresh(&self, key: &str, request: &FetchRequest) -> Outcome {
         let cached = self.lookup(key)?;
-        let temp = self.dir.join(format!("{key}-{}.part", unique()));
-        let result = network(request, cached.as_ref(), Target::fresh(&temp)).await;
+        let temp = TempFile(self.dir.join(format!("{key}-{}.part", unique())));
+        let result = network(request, cached.as_ref(), Target::fresh(&temp.0)).await;
         match result {
             Ok((StatusCode::NOT_MODIFIED, _, headers)) => {
                 let Some(mut entry) = cached else {
@@ -380,7 +379,7 @@ impl Store {
             Ok((status, meta, headers)) => {
                 let directives = CacheControl::parse(&headers);
                 if directives.no_store {
-                    return Ok((Some(Arc::new(TempFile(temp))), meta));
+                    return Ok((Some(Arc::new(temp)), meta));
                 }
                 let mut entry = Entry {
                     url: request.url.clone(),
@@ -400,16 +399,14 @@ impl Store {
                         .await
                         .map_err(FetchError::io)?;
                 }
-                tokio::fs::rename(&temp, &body)
-                    .await
-                    .map_err(FetchError::io)?;
+                temp.persist(&body).await.map_err(FetchError::io)?;
                 self.put(key, &entry)?;
                 self.evict(self.budget, Some(key))?;
                 debug_assert!(status.is_success());
                 Ok((None, meta))
             }
             Err(error) => {
-                let _ = tokio::fs::remove_file(&temp).await;
+                drop(temp);
                 match cached {
                     Some(entry)
                         if request.stale_on_error
@@ -487,6 +484,29 @@ impl Store {
         tx.commit().map_err(db_error)
     }
 
+    /// Remove this store's own staging files (`<key|bypass>-<pid>-<seq>.part`)
+    /// whose writer pid passes `stray`; returns the bytes removed.
+    fn sweep_staging(&self, stray: impl Fn(u32) -> bool) -> u64 {
+        let Ok(entries) = std::fs::read_dir(&self.dir) else {
+            return 0;
+        };
+        let mut freed = 0;
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            let Some(owner) = name.to_str().and_then(staging_owner) else {
+                continue;
+            };
+            if !stray(owner) {
+                continue;
+            }
+            let len = entry.metadata().map(|meta| meta.len()).unwrap_or(0);
+            if std::fs::remove_file(entry.path()).is_ok() {
+                freed += len;
+            }
+        }
+        freed
+    }
+
     fn entries(&self) -> Result<Vec<(String, Entry)>, FetchError> {
         let tx = self.db.begin_read().map_err(db_error)?;
         let table = tx.open_table(ENTRIES).map_err(db_error)?;
@@ -526,22 +546,15 @@ impl Store {
 enum Body {
     Cached(PathBuf),
     Shared(Arc<TempFile>),
-    Temp(PathBuf),
+    Temp(TempFile),
 }
 
 impl Body {
     fn path(&self) -> &Path {
         match self {
-            Self::Cached(path) | Self::Temp(path) => path,
+            Self::Cached(path) => path,
             Self::Shared(temp) => &temp.0,
-        }
-    }
-}
-
-impl Drop for Body {
-    fn drop(&mut self) {
-        if let Self::Temp(path) = self {
-            let _ = std::fs::remove_file(path);
+            Self::Temp(temp) => &temp.0,
         }
     }
 }
@@ -766,9 +779,10 @@ pub fn partial_len(path: &Path) -> u64 {
         .unwrap_or(0)
 }
 
-/// Download straight to `path`, never through a store, staging in
-/// [`partial_path`]: with `resume`, a staged partial body continues with a `Range`
-/// request and a failure keeps it for the next call. `path` appears only complete.
+/// Download straight to `path`, never through a store. With `resume` it stages in
+/// [`partial_path`]: a staged partial body continues with a `Range` request and a
+/// failure keeps it for the next call. Otherwise each call stages privately, so
+/// concurrent downloads never share a staging file. `path` appears only complete.
 pub async fn download_to_path(
     request: &FetchRequest,
     path: &Path,
@@ -776,7 +790,13 @@ pub async fn download_to_path(
     progress: Option<Progress<'_>>,
 ) -> Result<FetchMeta, FetchError> {
     check_url(request)?;
-    let staging = partial_path(path);
+    let staging = if resume {
+        partial_path(path)
+    } else {
+        staging_path(path)
+    };
+    // A resumable download keeps its partial body for the next call; any other goes if dropped.
+    let guard = (!resume).then(|| TempFile(staging.clone()));
     let resume_from = if resume { partial_len(path) } else { 0 };
     let target = Target {
         path: &staging,
@@ -785,9 +805,11 @@ pub async fn download_to_path(
         progress,
     };
     let (_, meta, _) = network(request, None, target).await?;
-    tokio::fs::rename(&staging, path)
-        .await
-        .map_err(FetchError::io)?;
+    match guard {
+        Some(guard) => guard.persist(path).await,
+        None => tokio::fs::rename(&staging, path).await,
+    }
+    .map_err(FetchError::io)?;
     Ok(meta)
 }
 
@@ -874,6 +896,17 @@ fn staging_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(format!(".{}.part", unique()));
     path.with_file_name(name)
+}
+
+/// The writer pid of a store staging file name, as [`unique`] spells it.
+fn staging_owner(name: &str) -> Option<u32> {
+    let mut parts = name.strip_suffix(".part")?.rsplitn(3, '-');
+    parts.next()?.parse::<u64>().ok()?;
+    let pid = parts.next()?.parse().ok()?;
+    parts
+        .next()
+        .filter(|prefix| *prefix == "bypass" || prefix.len() == 64)?;
+    Some(pid)
 }
 
 fn unique() -> String {

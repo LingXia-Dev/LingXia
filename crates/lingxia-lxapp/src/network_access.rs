@@ -10,23 +10,111 @@ struct LxAppNetworkAccessGuard {
 
 impl NetworkAccessGuard for LxAppNetworkAccessGuard {
     fn check_access(&self, uri: &Uri) -> Result<(), HttpError> {
-        let Some(host) = uri.host() else {
-            return Err(HttpError::access_denied(
-                "Network access denied: URL has no host",
-            ));
-        };
-
-        if self.lxapp.session.is_cancelled() || !self.lxapp.is_domain_allowed(host) {
-            return Err(HttpError::access_denied(format!(
-                "Network access denied: domain '{host}' is not allowed by lxapp security policy"
-            )));
-        }
-        ensure_public_target(
-            host,
-            uri.port_u16().unwrap_or(0),
-            is_dev_fixture_target(host, crate::is_dev_session()),
-        )
+        check(&self.lxapp, uri)
     }
+}
+
+fn check(lxapp: &LxApp, uri: &Uri) -> Result<(), HttpError> {
+    let Some(host) = uri.host() else {
+        return Err(HttpError::access_denied(
+            "Network access denied: URL has no host",
+        ));
+    };
+
+    if lxapp.session.is_cancelled() || !lxapp.is_domain_allowed(host) {
+        return Err(HttpError::access_denied(format!(
+            "Network access denied: domain '{host}' is not allowed by lxapp security policy"
+        )));
+    }
+    ensure_public_target(
+        host,
+        uri.port_u16().unwrap_or(0),
+        is_dev_fixture_target(host, crate::is_dev_session()),
+    )
+}
+
+#[derive(Debug, Clone)]
+pub enum UrlCheckError {
+    InvalidUrl(String),
+    Denied(String),
+    ResolveFailed(String),
+}
+
+impl UrlCheckError {
+    pub fn message(self) -> String {
+        match self {
+            Self::InvalidUrl(m) | Self::Denied(m) | Self::ResolveFailed(m) => m,
+        }
+    }
+}
+
+/// Syntax and domain-allowlist check without DNS resolution (safe on JS threads).
+pub fn check_url_policy(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckError> {
+    let uri: Uri = url
+        .parse()
+        .map_err(|_| UrlCheckError::InvalidUrl(format!("'{url}' is not a valid URL")))?;
+    let Some(host) = uri.host() else {
+        return Err(UrlCheckError::InvalidUrl("URL has no host".to_string()));
+    };
+    if lxapp.session.is_cancelled() || !lxapp.is_domain_allowed(host) {
+        return Err(UrlCheckError::Denied(format!(
+            "Network access denied: domain '{host}' is not allowed by lxapp security policy"
+        )));
+    }
+    Ok(())
+}
+
+/// Full network-access check (syntax, domain allowlist, and public-IP DNS check)
+/// with distinct error kinds for invalid URLs, policy denials, and DNS failures.
+pub fn check_url_classified(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckError> {
+    check_url_policy(lxapp, url)?;
+    let uri: Uri = url
+        .parse()
+        .map_err(|_| UrlCheckError::InvalidUrl(format!("'{url}' is not a valid URL")))?;
+    let host = uri.host().unwrap_or_default();
+    let unbracketed = host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(host);
+    let port = uri.port_u16().unwrap_or(0);
+    let addresses: Vec<IpAddr> = if let Ok(address) = unbracketed.parse() {
+        vec![address]
+    } else {
+        (unbracketed, port)
+            .to_socket_addrs()
+            .map_err(|error| {
+                UrlCheckError::ResolveFailed(format!("failed to resolve domain '{host}': {error}"))
+            })?
+            .map(|address| address.ip())
+            .collect()
+    };
+    if addresses.is_empty() {
+        return Err(UrlCheckError::ResolveFailed(format!(
+            "domain '{host}' resolved to no addresses"
+        )));
+    }
+    if is_dev_fixture_target(host, crate::is_dev_session()) {
+        return Ok(());
+    }
+    if let Some(address) = addresses
+        .into_iter()
+        .find(|address| !is_public_network_address(*address))
+    {
+        return Err(UrlCheckError::Denied(format!(
+            "Network access denied: domain '{host}' resolves to non-public address {address}"
+        )));
+    }
+    Ok(())
+}
+
+/// The guard's verdict for a URL fetched outside the host HTTP client, such as
+/// by a native media player. It holds when called: that fetcher resolves the
+/// host and follows redirects on its own, unguarded.
+pub fn check_url(lxapp: &LxApp, url: &str) -> Result<(), HttpError> {
+    let uri: Uri = url.parse().map_err(|_| {
+        HttpError::access_denied(format!("Network access denied: '{url}' is not a valid URL"))
+    })?;
+    check(lxapp, &uri)
 }
 
 /// A dev-session fixture is reached by IP literal, where there is no DNS step
@@ -88,9 +176,8 @@ fn ensure_public_target(host: &str, port: u16, allow_private: bool) -> Result<()
     Ok(())
 }
 
-/// Apply the owning app network policy to every request and redirect.
-/// `lxapp`'s network policy, for a request made outside its scope.
-pub(crate) fn guard(lxapp: Arc<LxApp>) -> Arc<dyn NetworkAccessGuard> {
+/// The lxapp's network policy for a request made on its behalf.
+pub fn guard(lxapp: Arc<LxApp>) -> Arc<dyn NetworkAccessGuard> {
     Arc::new(LxAppNetworkAccessGuard { lxapp })
 }
 
@@ -118,6 +205,11 @@ mod tests {
         assert!(ensure_public_target("127.0.0.1", 80, false).is_err());
         assert!(ensure_public_target("169.254.169.254", 80, false).is_err());
         assert!(ensure_public_target("[::1]", 80, false).is_err());
+    }
+
+    #[test]
+    fn rejects_a_name_that_resolves_to_loopback() {
+        assert!(ensure_public_target("localhost", 80, false).is_err());
     }
 
     #[test]

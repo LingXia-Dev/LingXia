@@ -168,6 +168,100 @@ pub fn install(opener: Opener) {
     let _ = INSTALLED.set(opener);
 }
 
+/// Observes when a GPU `<video>` player starts or stops producing audible output.
+pub type AudibilityObserver = fn(&str, bool);
+
+static AUDIBILITY_OBSERVER: std::sync::OnceLock<AudibilityObserver> = std::sync::OnceLock::new();
+
+/// Registers the host audio coordinator's audibility observer for GPU `<video>` players.
+pub fn set_audibility_observer(observer: AudibilityObserver) {
+    let _ = AUDIBILITY_OBSERVER.set(observer);
+}
+
+fn entry_audible(key: &str, entry: &Entry) -> bool {
+    if entry.url.starts_with("lx-webview://") || is_hidden(key) {
+        return false;
+    }
+    match &entry.state {
+        State::Ready(player) => {
+            let status = player.status();
+            !status.paused && !status.muted && status.volume > 0.0
+        }
+        _ => false,
+    }
+}
+
+/// Audibility changes in the order they were latched. The observer runs on its own thread:
+/// changes are latched under render-path locks, where host code must never run.
+static AUDIBLE: LazyLock<Option<mpsc::Sender<(String, bool)>>> = LazyLock::new(|| {
+    let observer = *AUDIBILITY_OBSERVER.get()?;
+    let (sender, receiver) = mpsc::channel::<(String, bool)>();
+    let spawned = std::thread::Builder::new()
+        .name("lingxia-video-audio".into())
+        .spawn(move || {
+            while let Ok((key, audible)) = receiver.recv() {
+                observer(&key, audible);
+            }
+        });
+    if let Err(error) = spawned {
+        log::error!(target: "lingxia_view", "video audibility thread did not start: {error}");
+        return None;
+    }
+    Some(sender)
+});
+
+/// Queues a change for the observer; callers hold the players lock, which keeps the queue in
+/// latch order.
+fn report_audible(key: &str, audible: bool) {
+    if AUDIBILITY_OBSERVER.get().is_some()
+        && let Some(sender) = AUDIBLE.as_ref()
+    {
+        let _ = sender.send((key.to_owned(), audible));
+    }
+}
+
+fn sync_audible(key: &str, entry: &mut Entry) {
+    let raw = entry_audible(key, entry);
+    if entry.focus_paused {
+        if !raw {
+            entry.focus_paused = false;
+        }
+        return;
+    }
+    if entry.audible != raw {
+        entry.audible = raw;
+        report_audible(key, raw);
+    }
+}
+
+/// The entry stops being audible without a status read: closed, reopened or removed.
+fn silence(key: &str, entry: &mut Entry) {
+    if std::mem::replace(&mut entry.audible, false) {
+        report_audible(key, false);
+    }
+}
+
+/// Pauses player `key` on audio-focus loss without marking it for auto-resume on page show.
+pub fn pause_for_focus(key: &str) -> bool {
+    let mut players = players();
+    let Some(entry) = players.get_mut(key) else {
+        return false;
+    };
+    entry.resume = false;
+    entry.focus_paused = true;
+    entry.pending.retain(|op| !matches!(op, VideoOp::Play));
+    match &mut entry.state {
+        State::Ready(player) => {
+            let _ = player.command(&VideoOp::Pause);
+        }
+        State::Opening => entry.pending.push(VideoOp::Pause),
+        State::Failed(_) => {}
+    }
+    hold_switch(entry, None);
+    silence(key, entry);
+    true
+}
+
 /// The Apple player for `url` outside the registry, for the frame-pull memory test in
 /// `tests/video_memory.rs`.
 #[doc(hidden)]
@@ -299,6 +393,7 @@ pub(crate) fn configure(key: &str, source: Result<Source, VideoError>) {
             entry.box_wait = false;
             let _closed = std::mem::replace(&mut entry.state, State::Opening);
             request(key, &mut entry.state, Reason::Reopen);
+            silence(key, entry);
         }
     }
 }
@@ -571,6 +666,7 @@ pub(crate) fn status(key: &str) -> Option<Status> {
         })
         .or_else(|| (status.video_height > 0).then(|| format!("{}p", status.video_height)))
         .unwrap_or_default();
+    sync_audible(key, entry);
     Some(status)
 }
 
@@ -625,7 +721,16 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
         entry.resume = op == VideoOp::Play;
         return Ok(());
     }
-    match (&mut entry.state, op) {
+    if matches!(op, VideoOp::Play | VideoOp::Retry) {
+        entry.focus_paused = false;
+    }
+    let hold = match op {
+        VideoOp::Pause => Some(None),
+        VideoOp::Seek(time) => Some(Some(time)),
+        _ => None,
+    };
+    let ready = matches!(entry.state, State::Ready(_));
+    let outcome = match (&mut entry.state, op) {
         (_, VideoOp::Retry) => {
             entry.applied = None;
             entry.switch = None;
@@ -641,7 +746,12 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
             Ok(())
         }
         (State::Failed(error), _) => Err(error.clone()),
+    };
+    if ready && let Some(seek) = hold {
+        hold_switch(entry, seek);
     }
+    sync_audible(key, entry);
+    outcome
 }
 
 /// The label a player's file resolves from: its pin, else what auto chose.
@@ -795,6 +905,7 @@ fn start_switch(
         player: None,
         target: 0.0,
         started: false,
+        settings: Settings::default(),
     });
     let sent = OPENER
         .lock()
@@ -835,6 +946,26 @@ struct Switch {
     target: f64,
     /// The next player was told to play.
     started: bool,
+    /// The sound and rate the next player has; it follows the playing one's.
+    settings: Settings,
+}
+
+/// Stops a switch's started player so it parks again: it plays only alongside the playing one,
+/// and a seek moves its park to the new position.
+fn hold_switch(entry: &mut Entry, seek: Option<f64>) {
+    let Some(switch) = &mut entry.switch else {
+        return;
+    };
+    let Some(next) = &mut switch.player else {
+        return;
+    };
+    if std::mem::take(&mut switch.started) {
+        let _ = next.command(&VideoOp::Pause);
+    }
+    if let Some(time) = seek {
+        switch.target = time;
+        let _ = next.command(&VideoOp::Seek(time));
+    }
 }
 
 /// The last switches: label, ms from the ask to the swap, the frame gap across it and the
@@ -889,6 +1020,10 @@ struct Entry {
     imported: Option<Instant>,
     /// Paused because its page hid while it played; plays again when the page shows.
     resume: bool,
+    /// Last audibility reported to the host audio coordinator.
+    audible: bool,
+    /// Suppresses stale `audible = true` reads while an async focus-loss pause is landing.
+    focus_paused: bool,
     /// Frames that failed in a row.
     frame_errors: u8,
     /// A play waiting for its first picture: since when, and when a page last polled it.
@@ -980,6 +1115,7 @@ static OPENER: LazyLock<Mutex<mpsc::Sender<(Instant, Job)>>> = LazyLock::new(|| 
                     keys.iter()
                         .filter_map(|key| {
                             let mut entry = players.remove(key)?;
+                            silence(key, &mut entry);
                             keep_still(key, &mut entry);
                             Some(entry)
                         })
@@ -1099,20 +1235,25 @@ pub(crate) fn set_hidden(scope: u64, hidden: bool) {
     {
         // Shown again: not idle, whatever time passed while hidden.
         entry.drawn = now;
-        let State::Ready(player) = &mut entry.state else {
-            continue;
-        };
-        let op = if hidden && !player.status().paused {
-            entry.resume = true;
-            VideoOp::Pause
-        } else if !hidden && std::mem::take(&mut entry.resume) {
-            VideoOp::Play
-        } else {
-            continue;
-        };
-        if let Err(error) = player.command(&op) {
-            log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
+        if let State::Ready(player) = &mut entry.state {
+            let op = if hidden && !player.status().paused {
+                entry.resume = true;
+                Some(VideoOp::Pause)
+            } else if !hidden && std::mem::take(&mut entry.resume) {
+                Some(VideoOp::Play)
+            } else {
+                None
+            };
+            if let Some(op) = &op
+                && let Err(error) = player.command(op)
+            {
+                log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
+            }
+            if op == Some(VideoOp::Pause) {
+                hold_switch(entry, None);
+            }
         }
+        sync_audible(key, entry);
     }
 }
 
@@ -1153,7 +1294,13 @@ pub(crate) fn forget(scope: u64) {
     let closed: Vec<Entry> = {
         let mut players = players();
         let keys: Vec<String> = players.keys().filter(|key| ours(key)).cloned().collect();
-        keys.iter().filter_map(|key| players.remove(key)).collect()
+        keys.iter()
+            .filter_map(|key| {
+                let mut entry = players.remove(key)?;
+                silence(key, &mut entry);
+                Some(entry)
+            })
+            .collect()
     };
     if !closed.is_empty() {
         // A platform release can block; the page's teardown must not wait on it.
@@ -1170,7 +1317,14 @@ pub(crate) fn forget_key(key: &str) {
         .unwrap_or_else(|p| p.into_inner())
         .remove(key);
     flights().tries.remove(key);
-    if let Some(closed) = players().remove(key) {
+    let closed = {
+        let mut players = players();
+        players.remove(key).map(|mut closed| {
+            silence(key, &mut closed);
+            closed
+        })
+    };
+    if let Some(closed) = closed {
         drop_elsewhere(closed);
     }
 }
@@ -1258,7 +1412,9 @@ fn open_player(key: &str) {
             }
             entry.url = url;
             wake = entry.frame.is_none() && matches!(state, State::Ready(_));
-            std::mem::replace(&mut entry.state, state)
+            let old = std::mem::replace(&mut entry.state, state);
+            sync_audible(key, entry);
+            old
         }
         None => state,
     };
@@ -1343,6 +1499,7 @@ fn open_switch(key: &str, url: &str) {
             }
             switch.player = Some(next);
             switch.target = target;
+            switch.settings = settings;
         }
         // Superseded or cancelled while opening.
         _ => {}
@@ -1409,20 +1566,41 @@ fn step(now: &Status, target: f64, started: bool, looped: bool) -> Step {
 /// Moves a switch on at a refresh: starts the next player just before the playing one reaches
 /// its position, then binds its frame once the playing one has, so the picture never stalls.
 fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &wgpu::Queue) {
+    if entry
+        .switch
+        .as_ref()
+        .is_none_or(|switch| switch.player.is_none())
+    {
+        return;
+    }
+    let now = match &entry.state {
+        State::Ready(playing) => playing.status(),
+        _ => Status::default(),
+    };
+    if now.paused {
+        // Paused mid-switch by the page's props, a handle or the host: the next player parks.
+        hold_switch(entry, None);
+    }
+    let looped = entry
+        .applied
+        .as_ref()
+        .is_some_and(|settings| settings.looped);
     let Some(switch) = &mut entry.switch else {
         return;
     };
     let Some(next) = &mut switch.player else {
         return;
     };
-    let now = match &entry.state {
-        State::Ready(playing) => playing.status(),
-        _ => Status::default(),
+    let follow = Settings {
+        muted: now.muted,
+        rate: now.playback_rate,
+        volume: now.volume,
+        ..switch.settings.clone()
     };
-    let looped = entry
-        .applied
-        .as_ref()
-        .is_some_and(|settings| settings.looped);
+    if follow != switch.settings {
+        next.apply(&follow, Some(&switch.settings));
+        switch.settings = follow;
+    }
     if now.paused {
         if (now.current_time - switch.target).abs() > 0.02 {
             switch.target = now.current_time;
@@ -1598,6 +1776,10 @@ pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
                 .is_some_and(|switch| switch.player.as_ref().is_some_and(|next| next.has_new()));
         }
     }
+    for (key, entry) in players.iter_mut() {
+        sync_audible(key, entry);
+    }
+    drop(players);
     new
 }
 
@@ -1646,6 +1828,8 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
                 switch: None,
                 imported: None,
                 resume: false,
+                audible: false,
+                focus_paused: false,
                 frame: None,
                 drawn: now,
                 requested: now,
@@ -1768,6 +1952,10 @@ pub(crate) fn import_frames(
             }
         }
     }
+    for (key, entry) in players.iter_mut() {
+        sync_audible(key, entry);
+    }
+    drop(players);
     (!keys.is_empty(), imported)
 }
 

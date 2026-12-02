@@ -5,6 +5,7 @@ pub(crate) use lingxia_service::storage::{
     ensure_userdata_quota, ensure_userdata_quota_with_removed, path_size,
 };
 use lingxia_service::storage::{cleanup_cache_to_free_bytes, is_enospc};
+use lingxia_transfer::fs::rename_no_replace;
 use rong::RongJSError;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -33,11 +34,10 @@ where
 {
     match op() {
         Err(err) if is_enospc(&err) => {
-            let cache_parent = user_cache_dir.parent().unwrap_or(user_cache_dir);
             let target = incoming_bytes
                 .saturating_add(incoming_bytes / 4)
                 .max(1 << 20);
-            cleanup_cache_to_free_bytes(cache_parent, target, preserve);
+            cleanup_cache_to_free_bytes(user_cache_dir, target, preserve);
             op()
         }
         other => other,
@@ -110,17 +110,14 @@ pub(crate) fn move_file_atomic_with_overwrite(
             "destination already exists",
         ));
     }
-    if path_exists_no_follow(destination) {
-        let temp_path = sibling_temp_path(destination);
-        let cleanup = TempCleanup::new(temp_path.clone());
-        std::fs::copy(source, &temp_path)?;
-        replace_with_temp(&temp_path, destination, true)?;
-        cleanup.disarm();
-        let _ = std::fs::remove_file(source);
-        return Ok(());
-    }
-    match std::fs::rename(source, destination) {
+    let renamed = if overwrite {
+        std::fs::rename(source, destination)
+    } else {
+        rename_no_replace(source, destination)
+    };
+    match renamed {
         Ok(()) => Ok(()),
+        Err(err) if err.kind() == io::ErrorKind::AlreadyExists => Err(already_exists()),
         Err(rename_err) => {
             let temp_path = sibling_temp_path(destination);
             let cleanup = TempCleanup::new(temp_path.clone());
@@ -217,30 +214,21 @@ fn replace_with_temp(temp_path: &Path, destination: &Path, overwrite: bool) -> i
             "destination is a directory",
         ));
     }
-    if path_exists_no_follow(destination) && !overwrite {
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            "destination already exists",
-        ));
-    }
-    if !path_exists_no_follow(destination) {
+    if overwrite {
+        // rename replaces an existing file atomically on every platform we ship.
         return std::fs::rename(temp_path, destination);
     }
+    rename_no_replace(temp_path, destination).map_err(|err| {
+        if err.kind() == io::ErrorKind::AlreadyExists {
+            already_exists()
+        } else {
+            err
+        }
+    })
+}
 
-    let backup_path = sibling_temp_path(destination);
-    let backup = TempCleanup::new(backup_path.clone());
-    std::fs::rename(destination, &backup_path)?;
-    match std::fs::rename(temp_path, destination) {
-        Ok(()) => {
-            let _ = std::fs::remove_file(&backup_path);
-            backup.disarm();
-            Ok(())
-        }
-        Err(err) => {
-            let _ = std::fs::rename(&backup_path, destination);
-            Err(err)
-        }
-    }
+fn already_exists() -> io::Error {
+    io::Error::new(io::ErrorKind::AlreadyExists, "destination already exists")
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ use jni::{
 use std::sync::OnceLock;
 
 mod app;
+mod audio;
 mod clipboard;
 mod device;
 mod file;
@@ -92,10 +93,11 @@ pub enum CachedClass {
     LxAppShare = 15,
     LxAppClipboard = 16,
     LxAppNotification = 17,
+    LxAppAudio = 18,
 }
 
 impl CachedClass {
-    const COUNT: usize = 18;
+    const COUNT: usize = 19;
 
     pub const fn class_path(self) -> &'static str {
         match self {
@@ -117,6 +119,7 @@ impl CachedClass {
             CachedClass::LxAppShare => "com/lingxia/lxapp/APIs/LxAppShare",
             CachedClass::LxAppClipboard => "com/lingxia/lxapp/APIs/LxAppClipboard",
             CachedClass::LxAppNotification => "com/lingxia/lxapp/APIs/LxAppNotification",
+            CachedClass::LxAppAudio => "com/lingxia/lxapp/APIs/LxAppAudio",
         }
     }
 
@@ -193,6 +196,10 @@ impl CachedClass {
             CachedClass::LxAppNotification => concat!(
                 "Global class reference not found: ",
                 "com/lingxia/lxapp/APIs/LxAppNotification"
+            ),
+            CachedClass::LxAppAudio => concat!(
+                "Global class reference not found: ",
+                "com/lingxia/lxapp/APIs/LxAppAudio"
             ),
         }
     }

@@ -326,12 +326,12 @@ final class LxMediaPlayerCore: NSObject {
 
     func setVolume(_ volume: Double) {
         player?.volume = Float(max(0, min(1, volume)))
-        send(.volumeChange(volume: volume))
+        send(.volumeChange(volume: volume, muted: player?.isMuted ?? false))
     }
 
     func setMuted(_ muted: Bool) {
         player?.isMuted = muted
-        send(.volumeChange(volume: muted ? 0 : Double(player?.volume ?? 1)))
+        send(.volumeChange(volume: Double(player?.volume ?? 1), muted: muted))
     }
 
     func setPlaybackRate(_ rate: Double) {

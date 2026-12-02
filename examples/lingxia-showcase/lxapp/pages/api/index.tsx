@@ -100,6 +100,7 @@ export const groups: Group[] = [
     entries: [
       media('Pictures', 'Pictures', 'api.mediaPictures'),
       media('Videos', 'Videos', 'api.mediaVideos'),
+      entry('api-audio', 'api.mediaAudio', { page: 'audio' }, 'api.mediaAudioDetail'),
       media('ScanCode', 'scanCode', 'api.mediaScanCode'),
       media('ImageInfo', 'imageInfo', 'api.mediaImageInfo'),
       media('VideoTools', 'videoTools', 'api.mediaVideoTools'),

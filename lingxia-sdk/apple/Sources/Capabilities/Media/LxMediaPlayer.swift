@@ -297,6 +297,7 @@ final class LxMediaPlayer: NSObject {
     private var streamCommandHandler: ((String, [String: Any]) -> Bool)?
     private var streamVolume: Float = 1.0
     private var streamMuted = false
+    private var reportedVolumeState: (volume: Float, muted: Bool)?
     private var streamIsPlaying = false
     private var streamHasEnded = false
     private var urlHasEnded = false
@@ -489,13 +490,7 @@ final class LxMediaPlayer: NSObject {
         // Always use .pause to receive end notification, handle loop in videoDidEnd
         player?.actionAtItemEnd = .pause
 
-        // Playback flags
-        if let autoplay = config.autoplay, autoplay {
-            play()
-        } else {
-            updatePlayPauseUI(isPlaying: false)
-        }
-
+        // Volume first: a muted autoplay must never report audible playback.
         if let muted = config.muted {
             if streamDecoderActive {
                 streamMuted = muted
@@ -515,7 +510,7 @@ final class LxMediaPlayer: NSObject {
             let volume = Float(vol)
             if streamDecoderActive {
                 streamVolume = volume
-                streamMuted = volume == 0
+                streamMuted = config.muted ?? (volume == 0)
                 streamCommandHandler?("setVolume", ["volume": Double(volume)])
                 streamCommandHandler?("setMuted", ["muted": streamMuted])
             } else {
@@ -523,6 +518,14 @@ final class LxMediaPlayer: NSObject {
             }
             volumeSlider.value = volume
             updateVolumeIcon(volume: volume)
+        }
+        reportVolumeState()
+
+        // Playback flags
+        if let autoplay = config.autoplay, autoplay {
+            play()
+        } else {
+            updatePlayPauseUI(isPlaying: false)
         }
 
         var shouldUpdateControlsVisibility = false
@@ -708,6 +711,7 @@ final class LxMediaPlayer: NSObject {
             }
             volumeSlider.value = vol
             updateVolumeIcon(volume: vol)
+            reportVolumeState()
         case .setMuted(let muted):
             if streamDecoderActive {
                 streamMuted = muted
@@ -721,6 +725,7 @@ final class LxMediaPlayer: NSObject {
                     updateVolumeIcon(volume: vol)
                 }
             }
+            reportVolumeState()
         case .setPlaybackRate(let rate):
             setPlaybackRate(rate)
         case .enterFullscreen:
@@ -915,13 +920,14 @@ final class LxMediaPlayer: NSObject {
                 overrideDurationSeconds = nil
             }
             streamVolume = volumeSlider.value
-            streamMuted = streamVolume == 0
+            streamMuted = (player?.isMuted ?? false) || streamVolume == 0
             streamCommandHandler?("setVolume", ["volume": Double(streamVolume)])
             streamCommandHandler?("setMuted", ["muted": streamMuted])
             updateVolumeIcon(volume: streamMuted ? 0 : streamVolume)
         } else if let vol = player?.volume {
             updateVolumeIcon(volume: vol)
         }
+        reportVolumeState()
         refreshProgressControls()
     }
 
@@ -3217,7 +3223,7 @@ final class LxMediaPlayer: NSObject {
             streamCommandHandler?("setMuted", ["muted": streamMuted])
             streamCommandHandler?("setVolume", ["volume": Double(streamVolume)])
             updateVolumeIcon(volume: streamMuted ? 0 : streamVolume)
-            send(.volumeChange(volume: Double(streamMuted ? 0 : streamVolume)))
+            reportVolumeState()
             showControlsTemporarily()
             return
         }
@@ -3237,7 +3243,7 @@ final class LxMediaPlayer: NSObject {
             updateVolumeIcon(volume: player.volume)
         }
 
-        send(.volumeChange(volume: Double(player.volume)))
+        reportVolumeState()
         showControlsTemporarily()
     }
 
@@ -3249,7 +3255,7 @@ final class LxMediaPlayer: NSObject {
             streamCommandHandler?("setMuted", ["muted": streamMuted])
             streamCommandHandler?("setVolume", ["volume": Double(vol)])
             updateVolumeIcon(volume: vol)
-            send(.volumeChange(volume: Double(vol)))
+            reportVolumeState()
             return
         }
 
@@ -3258,7 +3264,16 @@ final class LxMediaPlayer: NSObject {
             player?.isMuted = false
         }
         updateVolumeIcon(volume: vol)
-        send(.volumeChange(volume: Double(vol)))
+        reportVolumeState()
+    }
+
+    /// One `volumechange` per actual change; audio focus treats muted or zero volume as inaudible.
+    private func reportVolumeState() {
+        let volume = streamDecoderActive ? streamVolume : (player?.volume ?? volumeSlider.value)
+        let muted = streamDecoderActive ? streamMuted : (player?.isMuted ?? false)
+        if let last = reportedVolumeState, last.volume == volume, last.muted == muted { return }
+        reportedVolumeState = (volume, muted)
+        send(.volumeChange(volume: Double(volume), muted: muted))
     }
 
     private func updateVolumeIcon(volume: Float) {

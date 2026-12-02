@@ -534,3 +534,145 @@ async fn a_plain_thread_can_fetch_and_wait() {
         .unwrap();
     assert_eq!(bytes, "native");
 }
+
+fn part_files(dir: &Path) -> Vec<String> {
+    std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".part"))
+        .collect()
+}
+
+/// An origin that declares 4 MiB, sends 1 MiB and stalls until the client hangs up.
+async fn stalled_origin() -> (String, tokio::task::JoinHandle<()>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let task = tokio::spawn(async move {
+        loop {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            tokio::spawn(async move {
+                let mut buffer = Vec::new();
+                let mut chunk = [0u8; 1024];
+                while !buffer.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match socket.read(&mut chunk).await {
+                        Ok(0) | Err(_) => return,
+                        Ok(n) => buffer.extend_from_slice(&chunk[..n]),
+                    }
+                }
+                let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", 4 << 20);
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&vec![7u8; 1 << 20]).await;
+                while matches!(socket.read(&mut chunk).await, Ok(n) if n > 0) {}
+            });
+        }
+    });
+    (url, task)
+}
+
+async fn wait_until(mut done: impl FnMut() -> bool, what: &str) {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while !done() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+}
+
+#[tokio::test]
+async fn a_canceled_transfer_leaves_no_staging_file() {
+    let (url, origin) = stalled_origin().await;
+    let (dir, store) = store(STORE_BUDGET_BYTES);
+    for cache in [CacheMode::Default, CacheMode::Bypass] {
+        let mut request = FetchRequest::new(format!("{url}/big"), "app");
+        request.allow_http = true;
+        request.cache = cache;
+        let fetch = {
+            let store = store.clone();
+            tokio::spawn(async move { store.fetch_bytes(request).await })
+        };
+        wait_until(|| !part_files(dir.path()).is_empty(), "staging").await;
+        fetch.abort();
+        wait_until(|| part_files(dir.path()).is_empty(), "cleanup").await;
+    }
+    origin.abort();
+}
+
+#[tokio::test]
+async fn opening_a_store_reclaims_its_own_stray_staging_files() {
+    let dir = tempfile_dir::Dir::new();
+    let key = "a".repeat(64);
+    let stray = ["bypass-1-2.part".to_string(), format!("{key}-1-3.part")];
+    let foreign = ["notes.part", "package.bin.1-2.part", "x-1-2.part"];
+    for name in stray.iter().map(String::as_str).chain(foreign) {
+        std::fs::write(dir.path().join(name), b"partial").unwrap();
+    }
+    let _store = Store::open(dir.path(), STORE_BUDGET_BYTES).unwrap();
+    let mut left = part_files(dir.path());
+    left.sort();
+    let mut expected: Vec<String> = foreign.iter().map(|name| name.to_string()).collect();
+    expected.sort();
+    assert_eq!(left, expected);
+}
+
+#[tokio::test]
+async fn clearing_reclaims_stray_staging_files_but_not_live_ones() {
+    let (dir, store) = store(STORE_BUDGET_BYTES);
+    let pid = std::process::id();
+    let live = dir.path().join(format!("bypass-{pid}-999.part"));
+    let stray = dir
+        .path()
+        .join(format!("bypass-{}-0.part", pid.wrapping_add(1)));
+    std::fs::write(&live, b"live").unwrap();
+    std::fs::write(&stray, b"stray").unwrap();
+    assert_eq!(store.clear().unwrap(), 5);
+    assert!(live.exists(), "a transfer in flight keeps its staging file");
+    assert!(!stray.exists());
+}
+
+#[tokio::test]
+async fn a_second_store_on_a_live_directory_fails_without_touching_it() {
+    let origin =
+        Origin::start(|_, _| Some(response("200 OK", &["Cache-Control: max-age=60"], b"body")))
+            .await;
+    let (dir, store) = store(STORE_BUDGET_BYTES);
+    store.fetch_bytes(request(&origin, "/a")).await.unwrap();
+    assert!(Store::open(dir.path(), STORE_BUDGET_BYTES).is_err());
+    assert_eq!(store.size().unwrap(), 4);
+    assert_eq!(
+        store.fetch_bytes(request(&origin, "/a")).await.unwrap(),
+        "body"
+    );
+    assert_eq!(origin.hits(), 1, "the live store's entry survived");
+}
+
+#[tokio::test]
+async fn bypass_fetches_to_sibling_paths_stage_apart() {
+    let (stalled, stall) = stalled_origin().await;
+    let origin = Origin::start(|_, _| Some(response("200 OK", &[], b"wav"))).await;
+    let (dir, store) = store(STORE_BUDGET_BYTES);
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(&out).unwrap();
+    let mp3 = out.join("a.mp3");
+    let wav = out.join("a.wav");
+    let first = {
+        let store = store.clone();
+        let mp3 = mp3.clone();
+        let mut slow = FetchRequest::new(format!("{stalled}/a.mp3"), "app");
+        slow.allow_http = true;
+        slow.cache = CacheMode::Bypass;
+        tokio::spawn(async move { store.fetch_to_path(slow, &mp3).await })
+    };
+    wait_until(|| !part_files(&out).is_empty(), "staging").await;
+    let staged = part_files(&out);
+    // A shared staging file would let this fetch truncate and rename the slow one's body.
+    let mut fast = request(&origin, "/a.wav");
+    fast.cache = CacheMode::Bypass;
+    store.fetch_to_path(fast, &wav).await.unwrap();
+    assert_eq!(std::fs::read(&wav).unwrap(), b"wav");
+    assert_eq!(part_files(&out), staged);
+    first.abort();
+    wait_until(|| part_files(&out).is_empty(), "cleanup").await;
+    assert!(!mp3.exists());
+    stall.abort();
+}

@@ -508,4 +508,5 @@ UI works in only one scheme declares it in `lxapp.json`:
 - Expecting changes to plain module state to re-render; use a store and `follow`.
 - Pushing a tab page instead of `lx.nav.go({ tab })`.
 - A page subscription without `{ signal: page.signal }`.
+- Playing audio from the View instead of Logic: see [Audio](./core.md#audio).
 - Missing `@lingxia/logic`: see [Install typing](./core.md#install-typing).

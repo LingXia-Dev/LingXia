@@ -1159,7 +1159,7 @@ private final class StreamDecoderSession {
                 ComponentRouter.shared.emitComponentEvent(
                     componentId: componentId,
                     event: "volumechange",
-                    detail: ["volume": streamVolume]
+                    detail: ["muted": streamMuted, "volume": streamVolume]
                 )
                 return true
             }
