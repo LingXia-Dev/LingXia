@@ -3675,9 +3675,12 @@ name = "lingxia-media"
 version = "0.31.1"
 dependencies = [
  "lingxia-error",
+ "lingxia-messaging",
  "lingxia-platform",
  "log",
+ "serde",
  "serde_json",
+ "tokio",
 ]
 
 [[package]]
@@ -3907,6 +3910,7 @@ dependencies = [
  "http",
  "http-body-util",
  "httpdate",
+ "libc",
  "lingxia-error",
  "log",
  "redb",
@@ -3918,6 +3922,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "tokio",
+ "windows 0.62.2",
 ]
 
 [[package]]

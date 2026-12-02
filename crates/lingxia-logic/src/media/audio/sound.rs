@@ -168,6 +168,17 @@ fn parse_options(
     Ok((parsed, signal))
 }
 
+async fn wait_abort(rx: Option<oneshot::Receiver<()>>) {
+    match rx {
+        Some(rx) => {
+            if rx.await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        }
+        None => std::future::pending::<()>().await,
+    }
+}
+
 pub(super) fn load_sound(
     ctx: JSContext,
     source: JSValue,
@@ -230,6 +241,7 @@ pub(super) fn load_sound(
             }
         }
     };
+    let abort_rx = abort_binding.is_some().then_some(abort_rx);
     let app = service.app.clone();
     let runtime = service.runtime;
     let owner = service.owner;
@@ -252,7 +264,7 @@ pub(super) fn load_sound(
                     }
                     Ok(path)
                 });
-                let path = match select(pin!(staged), abort_rx).await {
+                let path = match select(pin!(staged), pin!(wait_abort(abort_rx))).await {
                     Either::Left((joined, _)) => match joined {
                         Ok(Ok(path)) => path,
                         Ok(Err(error)) => {
@@ -281,9 +293,12 @@ pub(super) fn load_sound(
                 headers,
                 extension,
             } => {
-                let fetched =
-                    match select(pin!(fetch_remote(app, url, headers, &extension)), abort_rx).await
-                    {
+                let fetched = match select(
+                    pin!(fetch_remote(app, url, headers, &extension)),
+                    pin!(wait_abort(abort_rx)),
+                )
+                .await
+                {
                         Either::Left((result, _)) => result,
                         Either::Right((_, _)) => return Err(abort()),
                     };

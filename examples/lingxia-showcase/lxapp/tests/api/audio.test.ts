@@ -85,7 +85,7 @@ test('player lifecycle, queue, Live state, and LxError codes through lx.audio', 
 
     try {
       out.idle = player.state.get().playback;
-      out.loaded = await player.load(tone);
+      out.loaded = (await player.load(tone)) === undefined;
       out.afterLoad = player.state.get().playback;
       out.loadedDuration = typeof player.state.get().durationMs;
       await player.play();
@@ -180,7 +180,7 @@ test('player lifecycle, queue, Live state, and LxError codes through lx.audio', 
   expect(r.firstRouteSync).toBe(true);
   expect(typeof r.route).toBe('string');
   expect(r.idle).toBe('idle');
-  expect(r.loaded).toBe(undefined);
+  expect(r.loaded).toBe(true);
   expect(r.loadedDuration).toBe('number');
   expect(r.afterLoad).toBe('paused');
   expect(r.afterPlay).toBe('playing');
