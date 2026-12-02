@@ -21,7 +21,7 @@ lingxia dev --background
 lingxia dev stop
 
 lxdev --help
-lxdev session
+lxdev sessions
 lxdev lxapp nav --help
 lxdev logs -f
 ```

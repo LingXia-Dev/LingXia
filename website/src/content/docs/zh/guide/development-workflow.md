@@ -22,7 +22,7 @@ lingxia dev
 
 ```bash
 lingxia dev --background
-lxdev session                # 运行中的 session 及其状态
+lxdev sessions               # 运行中的 session 及其状态
 ```
 
 再次运行 `lingxia dev` 会接管同一项目、同一平台的旧 session。不同平台可以并行运行。需要停止 owner 时，在项目内执行 `lingxia dev stop`。
@@ -69,7 +69,7 @@ lxdev session                # 运行中的 session 及其状态
 只有一个 live session 时，即使在项目目录之外运行，`lxdev` 也会自动选择。存在多个 session 时，它会拒绝猜测：
 
 ```bash
-lxdev session
+lxdev sessions
 lxdev --session ios lxapp current
 ```
 

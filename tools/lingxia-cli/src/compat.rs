@@ -53,6 +53,32 @@ pub fn warn_skipped(errors: &[String]) {
     }
 }
 
+/// `lingxia doctor --project`: runs the exact same compatibility + Runner checks
+/// for both text and `--json` output so the two modes never disagree.
+pub fn project_report_json(project_root: &Path) -> (bool, serde_json::Value) {
+    let cli = cli();
+    let (tool_major, tool_minor) = tool_line();
+    let (floor_major, floor_minor) = compat::BUILD_TARGET_FLOOR;
+    let mut errors = compat::project_errors(project_root, tool_line());
+    let mut runner: Option<String> = None;
+    if project_root.join("lxapp.json").is_file() && !crate::config::has_host_config(project_root) {
+        let (label, verdict) = crate::runner_cache::installed_report();
+        runner = Some(label);
+        if let Err(reason) = verdict {
+            errors.push(reason);
+        }
+    }
+    let ok = errors.is_empty();
+    let payload = serde_json::json!({
+        "ok": ok,
+        "cli": describe(&cli),
+        "buildWindow": format!("{floor_major}.{floor_minor}..{tool_major}.{tool_minor}"),
+        "runner": runner,
+        "errors": errors,
+    });
+    (ok, payload)
+}
+
 /// `lingxia doctor --project`: the window, the project's pins, and the verdict.
 pub fn print_project_report(project_root: &Path) -> bool {
     let cli = cli();

@@ -306,7 +306,7 @@ try {
 
   Push-Location $showcaseRoot
   try {
-    $sessionsJson = (& $lxdev session --json | Out-String).Trim()
+    $sessionsJson = (& $lxdev sessions --json | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing LingXia dev sessions.' }
     $projectRoot = (Resolve-Path $showcaseRoot).Path.TrimEnd('\')
     $sessions = @($sessionsJson | ConvertFrom-Json)

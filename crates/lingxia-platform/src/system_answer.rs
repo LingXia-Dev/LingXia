@@ -65,6 +65,7 @@ fn resolve_booked_files(
                     path.display()
                 ))
             })?;
+            REGISTRY.lock().unwrap().temp_files.push(path.clone());
             files.push(path.to_string_lossy().into_owned());
         }
     }
@@ -85,6 +86,7 @@ pub struct RecordedSystemRequest {
 struct Registry {
     booked: HashMap<String, VecDeque<SystemDialogAnswer>>,
     recorded: Vec<RecordedSystemRequest>,
+    temp_files: Vec<std::path::PathBuf>,
 }
 
 static REGISTRY: LazyLock<Mutex<Registry>> = LazyLock::new(Mutex::default);
@@ -136,11 +138,17 @@ pub fn requests(kind: Option<&str>, clear: bool) -> Vec<RecordedSystemRequest> {
     out
 }
 
-/// Clear all booked answers and recorded requests.
+/// Clear all booked answers, recorded requests, and materialized temp fixture files.
 pub fn clear() {
-    let mut reg = REGISTRY.lock().unwrap();
-    reg.booked.clear();
-    reg.recorded.clear();
+    let paths: Vec<std::path::PathBuf> = {
+        let mut reg = REGISTRY.lock().unwrap();
+        reg.booked.clear();
+        reg.recorded.clear();
+        std::mem::take(&mut reg.temp_files)
+    };
+    for path in paths {
+        let _ = std::fs::remove_file(path);
+    }
 }
 
 /// Platform-edge hook for `pick_file`.
@@ -398,8 +406,11 @@ pub fn try_open_external(
 mod tests {
     use super::*;
 
+    static TEST_LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+
     #[test]
     fn empty_data_materializes_zero_byte_file_for_pick_file() {
+        let _guard = TEST_LOCK.lock().unwrap();
         clear();
         book(
             "pick.file",
@@ -420,8 +431,13 @@ mod tests {
             .expect("non-error result");
         assert!(!res.canceled);
         assert_eq!(res.entries.len(), 1);
-        let meta = std::fs::metadata(&res.entries[0].path).expect("staged empty file exists");
+        let path = std::path::PathBuf::from(&res.entries[0].path);
+        let meta = std::fs::metadata(&path).expect("staged empty file exists");
         assert_eq!(meta.len(), 0);
         clear();
+        assert!(
+            !path.exists(),
+            "clear() should remove materialized temp file"
+        );
     }
 }

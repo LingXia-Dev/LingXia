@@ -141,7 +141,15 @@ internal object LxAppNotification {
         val (_, perms) = devicePermissionSpec(name) ?: return "denied"
         if (hasDevicePermission(context, name, perms)) return "granted"
         val asked = prefs(context).getBoolean("perm_asked_$name", false)
-        return if (asked) "denied" else "default"
+        if (!asked) return "default"
+        val activity = LxApp.getCurrentActivity() ?: Lingxia.getLastResumedActivity()
+        if (activity != null && perms.any {
+                androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(activity, it)
+            }
+        ) {
+            return "default"
+        }
+        return "denied"
     }
 
     /** `granted` / `denied`; empty when the prompt was left unanswered. */

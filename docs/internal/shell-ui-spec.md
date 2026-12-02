@@ -952,7 +952,7 @@ their count opens the switcher.
 ### 9.4 Floats and windows
 
 Floats are bottom sheets; a platform with a native popover MAY use one.
-`lx.nav.go({ page }, { placement: 'window' })` fails with `E_NOT_SUPPORTED` and
+`lx.nav.open({ page }, { placement: 'window' })` fails with `E_NOT_SUPPORTED` and
 `placementUnsupported`; `['window', 'float']` falls back to a float.
 
 ---
@@ -1032,7 +1032,7 @@ There is no `sidebar:` field. Sidebar entries come only from
 
 | Call | Who | Does | Fails with |
 |---|---|---|---|
-| `lx.nav.go({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`) |
+| `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`) |
 | `lx.nav.go({ url }, options?)` | any lxapp | A browser tab in main (default) or the side panel | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (domain), `E_INTERNAL` |
 | `lx.nav.go({ app, page?, params?, channel?, version? }, { placement })` | Control app | Opens, focuses or moves another lxapp in main or aside | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (+ `appUnderMaintenance` / `appSuspended`), `E_SURFACE_ROLE_LOCKED`, `E_SURFACE_CONFLICT` (+ `appOpenInOtherRole`) |
 | `lx.host.workspace.openDeclared(id, options?)` | any lxapp; options Control app | Opens a declaration with its own placement, or a keyed instance or another role | `E_NOT_FOUND`, `E_PERMISSION_DENIED`, `E_SURFACE_ROLE_LOCKED`, `E_CAPABILITY_MISSING` |

@@ -687,6 +687,15 @@ extension LxApp {
         let perm = name.toString()
         switch perm {
         case "camera":
+            guard Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") != nil else {
+                return "error:missing NSCameraUsageDescription in Info.plist"
+            }
+            #if os(iOS)
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+                PermissionManager.ensureCameraAccess(for: .camera, completion: done)
+            }) else { return "timeout" }
+            return ok ? "granted" : "denied"
+            #else
             let status = AVCaptureDevice.authorizationStatus(for: .video)
             if status == .authorized { return "granted" }
             if status != .notDetermined { return "denied" }
@@ -696,9 +705,19 @@ extension LxApp {
                 box.granted = ok
                 sem.signal()
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "" }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
             return box.granted ? "granted" : "denied"
+            #endif
         case "photos":
+            guard Bundle.main.object(forInfoDictionaryKey: "NSPhotoLibraryUsageDescription") != nil else {
+                return "error:missing NSPhotoLibraryUsageDescription in Info.plist"
+            }
+            #if os(iOS)
+            guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
+                PermissionManager.ensurePhotoLibraryAccess(completion: done)
+            }) else { return "timeout" }
+            return ok ? "granted" : "denied"
+            #else
             let current: PHAuthorizationStatus
             if #available(iOS 14, macOS 11, *) {
                 current = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -720,13 +739,14 @@ extension LxApp {
                     sem.signal()
                 }
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "" }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
             return box.granted ? "granted" : "denied"
+            #endif
         case "location":
             #if os(iOS)
             guard let ok = PermissionGates.blocking(timeout: .now() + 60, { done in
                 PermissionManager.ensureLocationWhenInUseAccess(for: .location, completion: done)
-            }) else { return "" }
+            }) else { return "timeout" }
             return ok ? "granted" : "denied"
             #elseif os(macOS)
             let sem = DispatchSemaphore(value: 0)
@@ -737,7 +757,7 @@ extension LxApp {
                     sem.signal()
                 }
             }
-            if sem.wait(timeout: .now() + 60) == .timedOut { return "" }
+            if sem.wait(timeout: .now() + 60) == .timedOut { return "timeout" }
             return box.granted ? "granted" : "denied"
             #else
             return "denied"

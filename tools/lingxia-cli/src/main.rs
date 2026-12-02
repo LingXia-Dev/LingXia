@@ -1212,10 +1212,28 @@ fn run() -> Result<()> {
                         println!("{}", serde_json::json!({ "ok": true, "problems": [] }));
                     }
                     Err(err) => {
-                        let problems: Vec<String> = format!("{err:#}")
-                            .lines()
-                            .filter(|l| !l.trim().is_empty())
-                            .map(str::to_owned)
+                        let problems: Vec<serde_json::Value> = format!("{err:#}")
+                            .split("\n\n")
+                            .map(str::trim)
+                            .filter(|block| !block.is_empty())
+                            .map(|block| {
+                                let mut lines = block.lines();
+                                let first = lines.next().unwrap_or("");
+                                let mut hints = Vec::new();
+                                let mut details = Vec::new();
+                                for line in lines {
+                                    if let Some(hint) = line.trim().strip_prefix("hint:") {
+                                        hints.push(hint.trim().to_string());
+                                    } else {
+                                        details.push(line.to_string());
+                                    }
+                                }
+                                serde_json::json!({
+                                    "message": first,
+                                    "details": details,
+                                    "hints": hints,
+                                })
+                            })
                             .collect();
                         println!(
                             "{}",
@@ -1377,20 +1395,10 @@ fn run() -> Result<()> {
         } => {
             if project {
                 if json {
-                    match compat::ensure_project(&std::env::current_dir()?) {
-                        Ok(()) => {
-                            println!(
-                                "{}",
-                                serde_json::json!({ "ok": true, "error": serde_json::Value::Null })
-                            );
-                        }
-                        Err(err) => {
-                            println!(
-                                "{}",
-                                serde_json::json!({ "ok": false, "error": format!("{err:#}") })
-                            );
-                            std::process::exit(1);
-                        }
+                    let (ok, payload) = compat::project_report_json(&std::env::current_dir()?);
+                    println!("{payload}");
+                    if !ok {
+                        std::process::exit(1);
                     }
                 } else if !compat::print_project_report(&std::env::current_dir()?) {
                     std::process::exit(1);
@@ -1955,6 +1963,17 @@ mod cli_tests {
         assert!(Cli::try_parse_from(["lingxia", "doctor", "--project", "--json"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "check", "--json"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "version", "--verbose", "--json"]).is_ok());
+
+        // Every visible subcommand must appear in the after_help command groups.
+        let cmd = Cli::command();
+        let after = cmd.get_after_help().unwrap().to_string();
+        for sub in cmd.get_subcommands().filter(|c| !c.is_hide_set()) {
+            let name = sub.get_name();
+            assert!(
+                after.contains(name),
+                "visible command `{name}` missing from after_help groups:\n{after}"
+            );
+        }
     }
 
     #[test]

@@ -1881,7 +1881,10 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
         rejected.mainEdge = rejection(error);
       }
       try {
-        await open({ page: 'todo' }, { placement: 'float', edge: 'right' });
+        await (lx.nav.open as (target: unknown, options?: unknown) => unknown)(
+          { page: 'todo' },
+          { placement: 'float', edge: 'right' },
+        );
       } catch (error) {
         rejected.pageEdge = rejection(error);
       }

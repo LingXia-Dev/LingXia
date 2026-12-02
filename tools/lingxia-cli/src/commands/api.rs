@@ -156,10 +156,13 @@ impl Catalogue {
 /// The project's installed `@lingxia/logic` catalogue, nearest the working directory first.
 fn project_catalogue(start: &Path) -> Option<PathBuf> {
     start.ancestors().find_map(|dir| {
-        [dir.join("node_modules"), dir.join("lxapp").join("node_modules")]
-            .into_iter()
-            .map(|base| base.join("@lingxia/logic/api.json"))
-            .find(|file| file.is_file())
+        [
+            dir.join("node_modules"),
+            dir.join("lxapp").join("node_modules"),
+        ]
+        .into_iter()
+        .map(|base| base.join("@lingxia/logic/api.json"))
+        .find(|file| file.is_file())
     })
 }
 

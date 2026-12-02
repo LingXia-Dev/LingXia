@@ -719,11 +719,10 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
             });
         }
         NavTarget::Page { name, params } if !replace_current => {
-            let url = configured_page_url(&lxapp, &name, params.as_ref())?;
-            let key = format!("go:{url}");
-            return queued(&ctx, &key, move || async move {
-                push_plain(&task_ctx, name, params).await
-            });
+            // Share `push:{url}` with `lx.nav.open` so a concurrent `go` and `open` to the same
+            // page merge into one stack move rather than racing or refusing the second.
+            let handle = push(&ctx, name, params, true)?;
+            return handle.get::<_, JSObject>("opened");
         }
         NavTarget::Page { name, params } => {
             let key = format!(

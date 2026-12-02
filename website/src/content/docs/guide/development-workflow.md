@@ -22,7 +22,7 @@ For scripts and agents, start in the background. The command returns only after 
 
 ```bash
 lingxia dev --background
-lxdev session                # the running sessions and their state
+lxdev sessions               # the running sessions and their state
 ```
 
 Re-running `lingxia dev` takes over the same project's same-platform session. Different platforms can run side by side. Stop the owner from the project with `lingxia dev stop`.
@@ -70,7 +70,7 @@ The command set is dynamic by project type. Use `lxdev <family> <command> --help
 One live session is selected automatically, even when `lxdev` runs outside the project directory. If several are live, `lxdev` refuses to guess:
 
 ```bash
-lxdev session
+lxdev sessions
 lxdev --session ios lxapp current
 ```
 

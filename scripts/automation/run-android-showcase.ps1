@@ -303,7 +303,7 @@ try {
   # Start the singleton separately so the status process has no long-lived child.
   Start-Process -FilePath $lingxia -ArgumentList 'dev-broker' -WindowStyle Hidden
   Start-Sleep -Milliseconds 500
-  $sessionsJson = (& $lxdev session --json | Out-String).Trim()
+  $sessionsJson = (& $lxdev sessions --json | Out-String).Trim()
   if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing LingXia dev sessions.' }
   $projectRoot = (Resolve-Path $showcaseRoot).Path.TrimEnd('\')
   $sessions = @($sessionsJson | ConvertFrom-Json)

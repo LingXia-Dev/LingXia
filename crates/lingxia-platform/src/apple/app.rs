@@ -285,11 +285,11 @@ impl AppRuntime for Platform {
     }
 
     fn device_permission(&self, name: &str) -> Result<String, Error> {
-        notification_word(ffi::device_permission(name))
+        device_permission_word(name, ffi::device_permission(name))
     }
 
     fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        notification_word(ffi::device_request_permission(name))
+        device_permission_word(name, ffi::device_request_permission(name))
     }
 
     fn notification_show(
@@ -1314,6 +1314,21 @@ fn notification_word(word: String) -> Result<String, Error> {
     } else {
         detail
     }))
+}
+
+fn device_permission_word(name: &str, raw: String) -> Result<String, Error> {
+    if raw == "timeout" {
+        return Err(Error::internal(format!(
+            "{name} permission request timed out"
+        )));
+    }
+    if let Some(detail) = raw.strip_prefix("error:") {
+        return Err(Error::internal(detail.to_string()));
+    }
+    if raw.is_empty() {
+        return Err(Error::internal(format!("{name} permission request failed")));
+    }
+    Ok(raw)
 }
 
 #[cfg(all(test, target_os = "macos"))]

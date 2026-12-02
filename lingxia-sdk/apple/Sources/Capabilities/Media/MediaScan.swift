@@ -557,12 +557,16 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
         let resultValue = value
         DispatchQueue.main.async { [weak self] in
             guard let self = self, !self.hasReported else { return }
-            let typeString = self.mapMetadataTypeToString(rawType)
+            let typeString = self.mapMetadataTypeToString(rawType, value: resultValue)
             self.reportSuccess(result: resultValue, type: typeString)
         }
     }
 
-    private func mapMetadataTypeToString(_ type: AVMetadataObject.ObjectType) -> String {
+    private func isUpcAInEan13(_ value: String) -> Bool {
+        value.count == 13 && value.first == "0" && value.allSatisfy(\.isNumber)
+    }
+
+    private func mapMetadataTypeToString(_ type: AVMetadataObject.ObjectType, value: String) -> String {
         switch type {
         case .qr: return "qr_code"
         case .dataMatrix: return "data_matrix"
@@ -572,7 +576,7 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
         case .code39, .code39Mod43: return "code_39"
         case .code93: return "code_93"
         case .ean8: return "ean_8"
-        case .ean13: return "ean_13"
+        case .ean13: return isUpcAInEan13(value) ? "upc_a" : "ean_13"
         case .itf14, .interleaved2of5: return "itf"
         case .upce: return "upc_e"
         default:
@@ -583,7 +587,7 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
         }
     }
 
-    private func mapSymbologyToString(_ symbology: VNBarcodeSymbology) -> String {
+    private func mapSymbologyToString(_ symbology: VNBarcodeSymbology, value: String) -> String {
         switch symbology {
         case .qr:
             return "qr_code"
@@ -602,7 +606,7 @@ extension ScanCodeViewController: @preconcurrency AVCaptureMetadataOutputObjects
         case .ean8:
             return "ean_8"
         case .ean13:
-            return "ean_13"
+            return isUpcAInEan13(value) ? "upc_a" : "ean_13"
         case .upce:
             return "upc_e"
         case .i2of5, .i2of5Checksum, .itf14:
@@ -648,7 +652,7 @@ private extension ScanCodeViewController {
                 }
                 return
             }
-            let symbology = self.mapSymbologyToString(match.symbology)
+            let symbology = self.mapSymbologyToString(match.symbology, value: value)
             DispatchQueue.main.async {
                 self.reportSuccess(result: value, type: symbology)
             }

@@ -477,17 +477,6 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     // window, or its SDK pins and lxapps disagree.
     crate::compat::ensure_project(&project_root)?;
 
-    if options.background
-        && env::var_os(BACKGROUND_CHILD_ENV).is_none()
-        && listen.is_some()
-        && attach::is_standalone_lxapp(&project_root)
-    {
-        return Err(anyhow!(
-            "`--background` starts a host session. In a standalone lxapp, `lingxia dev listen` \
-             stays attached until Ctrl+C."
-        ));
-    }
-
     if options.background && env::var_os(BACKGROUND_CHILD_ENV).is_none() {
         let runs_runner = runner_requested
             || runner::resolve_dev_target(&project_root, options.target.as_deref())?.is_some();
