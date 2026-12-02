@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import * as echarts from 'echarts';
-import { LxNavigator, useLxHost, useLxPage, useLxStream, type DeepReadonly } from '@lingxia/react';
+import { useLxHost, useLxPage, useLxStream, type DeepReadonly } from '@lingxia/react';
 import type page from './index.ts';
 import type { ChartData, Message } from './index.ts';
 import {
@@ -418,12 +418,12 @@ export default function ChatPage() {
   return (
     <div className="flex flex-col bg-surface-100" style={{ height: '100vh' }} data-testid="stream-page">
       <div className="absolute top-3 right-4 z-10 flex items-center gap-2">
-        <LxNavigator
-          to={{ page: 'about' }}
+        <button
+          onClick={() => actions.onOpenAbout()}
           className="text-xs text-blue-600 dark:text-blue-400 px-3 py-1 bg-surface rounded-full shadow-sm active:opacity-70"
         >
           About
-        </LxNavigator>
+        </button>
         {messages.length > 0 && !chat.streaming && (
           <button
             onClick={() => actions.onClear()}

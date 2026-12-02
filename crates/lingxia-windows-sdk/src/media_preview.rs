@@ -156,7 +156,7 @@ fn session_mut<'a>(hwnd: HWND) -> Option<&'a mut Session> {
     }
 }
 
-pub(crate) fn ensure_gdiplus() {
+fn ensure_gdiplus() {
     static STARTED: OnceLock<()> = OnceLock::new();
     STARTED.get_or_init(|| {
         let input = GdiplusStartupInput {
@@ -332,11 +332,11 @@ fn is_remote_http_url(path: &str) -> bool {
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case("http://"))
 }
 
-/// Largest remote image a preview or swiper item downloads.
+/// Largest remote image a preview item downloads.
 const REMOTE_IMAGE_MAX_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Where an image's pixels come from.
-pub(crate) enum ImageSource {
+enum ImageSource {
     Path(String),
     Bytes(Vec<u8>),
 }
@@ -344,7 +344,7 @@ pub(crate) enum ImageSource {
 /// Resolves an image item: remote URLs download through the host HTTP store,
 /// file URIs strip their scheme, everything else is a local path already.
 /// Blocks; call from a loader thread.
-pub(crate) fn resolve_image_source(path: &str) -> Option<ImageSource> {
+fn resolve_image_source(path: &str) -> Option<ImageSource> {
     if is_remote_http_url(path) {
         let store = lingxia_transfer::store::shared()?;
         let mut request = lingxia_transfer::store::FetchRequest::new(path, "host:media-preview");
@@ -366,7 +366,7 @@ pub(crate) fn resolve_image_source(path: &str) -> Option<ImageSource> {
 }
 
 /// Decode `source` with GDI+; bytes decode from memory, leaving no file behind.
-pub(crate) fn load_bitmap(source: &ImageSource) -> Option<*mut GpBitmap> {
+fn load_bitmap(source: &ImageSource) -> Option<*mut GpBitmap> {
     let mut bitmap: *mut GpBitmap = std::ptr::null_mut();
     let status = match source {
         ImageSource::Path(path) => {

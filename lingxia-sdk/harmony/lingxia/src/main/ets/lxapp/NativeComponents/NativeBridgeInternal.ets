@@ -7,7 +7,6 @@ import { NativeComponentRecord, NativeComponentValue, nativeComponentError, nati
 import { NativeComponentEmbedManager } from './NativeComponentEmbed';
 import { NativeComponentNodeController } from './NativeComponentNodeController';
 import { registerVideoBuilder } from './Builders/VideoBuilder';
-import { registerMediaSwiperBuilder } from './Builders/MediaSwiperBuilder';
 
 // Embed managers by webTag
 const webViewEmbedManagers: Map<string, NativeComponentEmbedManager> = new Map();
@@ -107,7 +106,6 @@ function registerDefaultBuilders(): void {
   if (defaultsRegistered) return;
   defaultsRegistered = true;
   registerVideoBuilder();
-  registerMediaSwiperBuilder();
 }
 
 function resolveLogicalWebTag(webTag: string): string {

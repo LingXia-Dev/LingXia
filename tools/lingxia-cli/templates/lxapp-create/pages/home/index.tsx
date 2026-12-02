@@ -1,5 +1,5 @@
 import React from 'react';
-import { LxNavigator, useLxPage } from '@lingxia/react';
+import { useLxPage } from '@lingxia/react';
 import '../../app.css';
 import type page from './index.ts';
 
@@ -26,9 +26,9 @@ export default function HomePage() {
           </button>
         </div>
         {data.greeting && <p className="greeting" data-testid="home-greeting">{data.greeting}</p>}
-        <LxNavigator to={{ url: 'https://www.lingxia.app' }} className="link">
+        <button className="link" onClick={() => actions.openSite()}>
           lingxia.app →
-        </LxNavigator>
+        </button>
       </section>
     </main>
   );

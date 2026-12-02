@@ -1,8 +1,7 @@
 # LingXia Showcase (WebView)
 
 A standalone lxapp with React pages. It shows what only a WebView page can:
-native components inside a page (media swiper, navigator), the page's
-own `<video>`, the bridge (a chat stream, a two-way channel, a bridge under
+the page's own `<video>`, the bridge (a chat stream, a two-way channel, a bridge under
 load), and native pull to refresh. It has no native host; it runs in the
 LingXia Runner.
 
@@ -24,11 +23,11 @@ With the `lingxia dev` session running, from this directory:
 lxdev test tests/
 ```
 
-Two groups need a fixture and skip without it:
+One group needs a fixture and skips without it:
 
 ```bash
 node tests/harness/http-fixture.mjs --port 0          # prints the base URL
-lxdev test tests/pages/embedded-document.test.ts tests/pages/media-swiper-video.test.ts \
+lxdev test tests/pages/embedded-document.test.ts \
   --arg httpBase=http://127.0.0.1:<port>
 ```
 

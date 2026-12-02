@@ -265,9 +265,6 @@ private struct PreviewMediaItem {
 
 private extension String {
     /// If self starts with "file://", returns the path remainder; otherwise nil.
-    /// Duplicated from MediaSwiperComponent.swift (which scopes the same helper
-    /// private to its own file). Worth folding into a shared util if a third
-    /// caller shows up.
     func strippingFileScheme() -> String? {
         guard self.hasPrefix("file://") else { return nil }
         return String(self.dropFirst("file://".count))

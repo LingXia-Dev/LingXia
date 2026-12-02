@@ -9,8 +9,7 @@
     "start": "npm run gen && astro dev",
     "build": "npm run gen && astro build",
     "preview": "astro preview",
-    "gen": "npm run gen:components && npm run gen:logic-api",
-    "gen:components": "node scripts/gen-components.mjs",
+    "gen": "npm run gen:logic-api",
     "gen:logic-api": "node scripts/gen-logic-api.mjs",
     "astro": "astro"
   },
@@ -25,7 +24,6 @@
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
-    "@lingxia/elements": "^0.16.0",
     "@lingxia/types": "^0.16.0",
     "ts-morph": "^28.0.0",
     "typescript": "^5.9.3"

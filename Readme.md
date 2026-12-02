@@ -100,7 +100,7 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 | Agent entrypoint and topic router | [docs/skill/SKILL.md](docs/skill/SKILL.md) |
 | Page authoring, `definePage`, lifecycle, navigation | [docs/skill/lxapp/guide.md](docs/skill/lxapp/guide.md) |
 | GPU View authoring | [docs/skill/lxapp/gpu/authoring.md](docs/skill/lxapp/gpu/authoring.md) |
-| WebView pages and native elements such as `LxMediaSwiper`, `LxNavigator` | [docs/skill/lxapp/webview/guide.md](docs/skill/lxapp/webview/guide.md) |
+| WebView pages (React/HTML) | [docs/skill/lxapp/webview/guide.md](docs/skill/lxapp/webview/guide.md) |
 | Logic-side `lx.*` API surface | [docs/skill/lxapp/core.md](docs/skill/lxapp/core.md) |
 | Bridge mechanics: page state, stream, channel | [docs/skill/lxapp/bridge.md](docs/skill/lxapp/bridge.md) |
 | Host project config and `lingxia.yaml` | [docs/skill/app/project.md](docs/skill/app/project.md) |
@@ -113,11 +113,10 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 
 | Package | Purpose |
 |---|---|
-| `@lingxia/react` | React bindings and native component wrappers for lxapp Views |
+| `@lingxia/react` | React bindings for lxapp Views |
 | `@lingxia/html` | HTML-only View helpers |
 | `@lingxia/types` | TypeScript declarations for Logic-side `definePage`, `defineApp`, and `lx.*` |
 | `@lingxia/bridge` | Low-level bridge runtime |
-| `@lingxia/elements` | Custom elements behind the framework wrappers |
 
 ## Repository Layout
 

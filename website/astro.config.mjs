@@ -64,11 +64,6 @@ export default defineConfig({
               collapsed: true,
               items: [{ autogenerate: { directory: 'reference/api' } }],
             },
-            {
-              label: 'Components',
-              translations: { 'zh-CN': '组件' },
-              items: [{ autogenerate: { directory: 'reference/components' } }],
-            },
           ],
         },
       ],

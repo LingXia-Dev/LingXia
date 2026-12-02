@@ -9,8 +9,6 @@ test("open every component demo through rendered UI and the Logic bridge", { id:
 
   const destinations = [
     ['components-video', 'video'],
-    ['components-swiper', 'swiper'],
-    ['components-navigator', 'navigator'],
   ] as const;
 
   await app.nav.reset({ page: 'components' });

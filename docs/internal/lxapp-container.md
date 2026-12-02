@@ -4,7 +4,7 @@
 > mechanics (outside [`bridge-protocol.md`](bridge-protocol.md),
 > [`webview-lifecycle.md`](webview-lifecycle.md), [`storage.md`](storage.md),
 > [`update-pipeline.md`](update-pipeline.md), [`i18n.md`](i18n.md), and
-> [`shell-ui-spec.md`](shell-ui-spec.md)) or `@lingxia/elements`.
+> [`shell-ui-spec.md`](shell-ui-spec.md)) or the WebView native-component channel.
 
 ## 1. Mental Model
 
@@ -107,7 +107,7 @@ flowchart LR
 
 ---
 
-## 6. Native Components (`@lingxia/elements`)
+## 6. Native Components (WebView overlay channel)
 
 WebView native-component traffic (`mount`, `update`, `unmount`, `ready`, `page.scroll`) uses two
 transport architectures depending on platform capabilities:
@@ -124,5 +124,4 @@ transport architectures depending on platform capabilities:
   destruction.
 - **Handshake & platform quirks**: host events buffer per component until the View registers its
   handler and sends `component.ready`. On Windows, Win32 mutations marshal to the window thread
-  without holding state locks across re-entrant Win32 calls. On iOS, `@lingxia/elements` injects an
-  oversized scrollable child container so WebKit creates a `WKChildScrollView` host.
+  without holding state locks across re-entrant Win32 calls.

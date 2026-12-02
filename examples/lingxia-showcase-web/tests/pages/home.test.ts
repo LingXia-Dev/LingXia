@@ -2,13 +2,11 @@ import { expect, test } from '@lingxia/test';
 import { APP_ID } from '../support/app.js';
 import { waitForCurrentPage } from '../support/page.js';
 
-test('open every demo from the home list through LxNavigator', {
+test('open every demo from the home list through a Logic action', {
   id: 'HOME-DEMOS-001', covers: ['lx.nav.go'], app: APP_ID,
 }, async (t) => {
   const app = t.app;
   const destinations = [
-    ['home-swiper', 'swiper'],
-    ['home-navigator', 'navigator'],
     ['home-video', 'video'],
     ['home-chat', 'chat'],
     ['home-channel', 'channel'],

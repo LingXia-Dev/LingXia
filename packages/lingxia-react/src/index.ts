@@ -14,8 +14,6 @@ export {
 } from "./hook.js";
 export type { LxHost, LxLeaveHandler, LxLeaveReason, LxLeaveRequest, MessageKey } from "@lingxia/bridge";
 export type { DeepReadonly } from "@lingxia/page-runtime";
-export { LxMediaSwiper, type LxMediaSwiperProps, type LxMediaSwiperRef } from "./LxMediaSwiper.js";
-export { LxNavigator, type LxNavigatorProps } from "./LxNavigator.js";
 export {
   SizeClassScope,
   useLxViewEnvironment,
@@ -25,10 +23,3 @@ export {
   type HingeRect,
   type LxViewEnv,
 } from "./adaptive.js";
-
-export type {
-  LxMediaSwiperEventPayloads,
-  LxMediaSwiperEventHandlers,
-  LxMediaSwiperHandle,
-  LxMediaSwiperItem,
-} from "@lingxia/elements";

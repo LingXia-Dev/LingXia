@@ -67,22 +67,9 @@ Logic 包含 `fetch`、timer、URL、stream、console 等标准 Web API，但没
 
 作用于**产品**本身的 API（退出、Dock 角标、shell 侧栏、宿主更新）只属于 [Control app](../control-app/)。同一个 `appId` 以 guest 打开时不能调用它们。
 
-## 原生组件
+## 文本、媒体与导航
 
-LingXia 提供 `LxMediaSwiper` 与 `LxNavigator` 两个 presenter。React 会重新导出它们，HTML View 直接使用对应 custom element。文本输入与表单选择直接使用普通 `<input>` / `<textarea>` / `<select>` / `<input type="date|time">`；在 GPU View 中使用 `<input>` / `<select>` 或 `@liulidesign/core`。WebView 页面中的视频和音频使用普通 HTML `<video>` / `<audio>`。
-
-```tsx
-import { LxMediaSwiper, LxNavigator } from '@lingxia/react'
-```
-
-组件 callback 并不统一：
-
-| 组件 | React handler 收到的值 |
-|---|---|
-| `LxMediaSwiper` | React 中直接收到 payload — `{ index, ... }` |
-| `LxNavigator` | 原始 DOM `CustomEvent` |
-
-属性见生成的[组件参考](../../reference/components/)。Callback 约定见 LingXia skill 的 `lxapp/webview/native-elements.md`。
+WebView 页面使用 Web 元素：输入用 `<input>`、`<textarea>`、`<select>`、`<input type="date|time">`，媒体用 `<video>` / `<audio>`。导航在 Logic 中完成：链接或列表行调用页面 action，由 action 调用 `lx.nav.go`。GPU View 页面中使用 `<input>`、`<select>`、`<link to>` 或 `@liulidesign/core`。
 
 ## 适配 surface
 

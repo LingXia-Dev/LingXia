@@ -17,7 +17,7 @@ npm run dev      # http://localhost:4321/LingXia/
 | `npm run build`   | Build the static site to `dist/`            |
 | `npm run preview` | Serve the production build locally          |
 
-`dev` / `build` run `scripts/gen-components.mjs` and `scripts/gen-logic-api.mjs` first. Those generators prefer the sibling packages in this repository (`packages/lingxia-types`, `packages/lingxia-elements`) so the reference tracks HEAD. If those trees are missing, they fall back to the pinned npm installs in `package.json`.
+`dev` / `build` run `scripts/gen-logic-api.mjs` first. It prefers the sibling `packages/lingxia-types` in this repository so the reference tracks HEAD, and falls back to the pinned npm install in `package.json`.
 
 ## Structure
 
@@ -45,8 +45,7 @@ Edit the `en` and `zh` objects together — components read from `t = ui[lang]`.
 
 Human guides live in `src/content/docs/guide/` and
 `src/content/docs/zh/guide/`; keep those trees in parity. The Logic JS API is
-generated from `@lingxia/types` by `scripts/gen-logic-api.mjs`. Component pages
-are generated from `@lingxia/elements` by `scripts/gen-components.mjs`; edit the
+generated from `@lingxia/types` by `scripts/gen-logic-api.mjs`; edit the
 generator or package JSDoc, not the generated Markdown.
 
 Add a marketing language by extending `ui`, `LANGS`, and adding a

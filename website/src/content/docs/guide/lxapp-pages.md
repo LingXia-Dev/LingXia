@@ -67,22 +67,9 @@ Logic includes standard Web APIs such as `fetch`, timers, URL, streams, and cons
 
 APIs that act on the **product** (quit, dock badge, shell sidebar, host update) are [Control app](../control-app/) only. The same `appId` opened as a guest cannot call them.
 
-## Native-backed components
+## Text, media and navigation
 
-LingXia ships the presenters `LxMediaSwiper` and `LxNavigator`. React re-exports them; HTML Views use the custom elements. Text input and form pickers use normal web `<input>`, `<textarea>`, `<select>`, and `<input type="date|time">`—in GPU View pages, use `<input>`, `<select>`, or `@liulidesign/core`. In WebView pages, play video and audio with plain HTML `<video>` / `<audio>`.
-
-```tsx
-import { LxMediaSwiper, LxNavigator } from '@lingxia/react'
-```
-
-Component callbacks are not uniform:
-
-| Component | What the React handler receives |
-|---|---|
-| `LxMediaSwiper` | Payload first in React — `{ index, ... }` |
-| `LxNavigator` | Raw DOM `CustomEvent` |
-
-Use the generated [Components reference](../../reference/components/) for attributes. Callback contracts live in the LingXia skill's `lxapp/webview/native-elements.md`.
+WebView pages use web elements: `<input>`, `<textarea>`, `<select>` and `<input type="date|time">` for input, `<video>` / `<audio>` for media. Navigation runs in Logic: a link or row calls a page action that calls `lx.nav.go`. In GPU View pages, use `<input>`, `<select>`, `<link to>` or `@liulidesign/core`.
 
 ## Adapt to the surface
 

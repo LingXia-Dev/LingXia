@@ -25,4 +25,3 @@ export {
 } from './NativeBridgeInternal';
 
 export { registerVideoBuilder } from './Builders/VideoBuilder';
-export { registerMediaSwiperBuilder } from './Builders/MediaSwiperBuilder';

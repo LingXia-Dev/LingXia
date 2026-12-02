@@ -17,10 +17,8 @@ export const SHOWCASE_PAGE_EXPECTATIONS = [
   { page: 'components', text: 'Native-backed UI components' },
   { page: 'pullToRefresh', text: 'Refresh Status' },
   { page: 'todo', text: ['No tasks yet', 'Mark all as complete'] },
-  { page: 'navigator', text: 'Declarative navigation component' },
   { page: 'stream', text: 'Stream Demo' },
   { page: 'channel', text: 'Recent Ticks' },
-  { page: 'swiper', text: 'Media Swiper' },
   { page: 'spec-embedded', text: 'Host page of the embedded-document specs.' },
   { page: 'leaveGuard', text: 'Edit the draft, then go back or home' },
 ] as const;
@@ -48,10 +46,8 @@ export const SHOWCASE_PAGE_TITLES: Record<ShowcasePage, string> = {
   components: 'Components',
   pullToRefresh: 'Pull Down Refresh',
   todo: 'ToDo',
-  navigator: 'Navigator',
   stream: 'Stream',
   channel: 'Channel',
-  swiper: 'LxMediaSwiper',
   'spec-embedded': 'Embedded Document',
   // Declared per language; the document <title> bakes the first entry.
   leaveGuard: 'Leave guard',

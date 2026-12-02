@@ -9,7 +9,7 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|elements|react|html|page-runtime|polyfills|types|logic|view|test|all|liuli] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package bridge|react|html|page-runtime|polyfills|types|logic|view|test|all|liuli] [--publish] [--dry-run]
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
@@ -49,12 +49,11 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   DRY_RUN=1
 fi
 
-# Tier 1, then framework in dep order (bridge → elements/page-runtime → html/react).
-ALL_TARGETS=("bridge" "polyfills" "types" "logic" "view" "test" "elements" "page-runtime" "html" "react")
+# Tier 1, then framework in dep order (bridge → page-runtime → html/react).
+ALL_TARGETS=("bridge" "polyfills" "types" "logic" "view" "test" "page-runtime" "html" "react")
 
 case "$PACKAGE_SET" in
   bridge) targets=("bridge") ;;
-  elements) targets=("elements") ;;
   react) targets=("react") ;;
   html) targets=("html") ;;
   page-runtime) targets=("page-runtime") ;;
@@ -71,7 +70,6 @@ esac
 pkg_dir() {
   case "$1" in
     bridge) echo "$ROOT_DIR/packages/lingxia-bridge" ;;
-    elements) echo "$ROOT_DIR/packages/lingxia-elements" ;;
     react) echo "$ROOT_DIR/packages/lingxia-react" ;;
     html) echo "$ROOT_DIR/packages/lingxia-html" ;;
     page-runtime) echo "$ROOT_DIR/packages/lingxia-page-runtime" ;;
@@ -141,7 +139,6 @@ pkg_target_for_name() {
     @lingxia/logic) echo "logic" ;;
     @lingxia/view) echo "view" ;;
     @lingxia/test) echo "test" ;;
-    @lingxia/elements) echo "elements" ;;
     @lingxia/page-runtime) echo "page-runtime" ;;
     @lingxia/html) echo "html" ;;
     @lingxia/react) echo "react" ;;
@@ -162,7 +159,6 @@ const dirOf = {
   view: "packages/lingxia-view",
   logic: "packages/lingxia-logic",
   test: "packages/lingxia-test",
-  elements: "packages/lingxia-elements",
   "page-runtime": "packages/lingxia-page-runtime",
   html: "packages/lingxia-html",
   react: "packages/lingxia-react",

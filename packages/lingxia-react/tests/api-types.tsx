@@ -1,14 +1,11 @@
 import type { LxChannel, LxStream } from "@lingxia/bridge";
 import type { PageChannel } from "@lingxia/types/page";
 import type { PageActions } from "@lingxia/page-runtime";
-import * as React from "react";
 import type { DeepReadonly } from "@lingxia/page-runtime";
 import {
-  LxMediaSwiper,
   useLxChannel,
   useLxPage,
   useLxStream,
-  type LxMediaSwiperRef,
 } from "../dist/index.js";
 
 type Chunk = { n: number };
@@ -86,22 +83,3 @@ void actions.save({ id: "a" });
 actions.move("a", "b");
 const feed: LxStream<Chunk, "end"> = actions.feed();
 void feed;
-
-// Readonly page data goes straight into components.
-type Page = DeepReadonly<{
-  slides: { id: string; type: "image"; src: string }[];
-}>;
-declare const page: Page;
-export function Components() {
-  const swiper = React.useRef<LxMediaSwiperRef | null>(null);
-  swiper.current?.goToIndex(0);
-  return (
-    <LxMediaSwiper
-      ref={swiper}
-      items={page.slides}
-      onChange={({ index, previousIndex, source }) => void [index, previousIndex, source]}
-      onError={({ code }) => void code}
-      onClick={() => {}}
-    />
-  );
-}

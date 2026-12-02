@@ -11,10 +11,6 @@
     "defaultMessage": "WebView Demos",
     "description": "Navigation bar title of the home page."
   },
-  "title.navigator": {
-    "defaultMessage": "Navigator",
-    "description": "Navigation bar title of the navigator page."
-  },
   "title.pulltorefresh": {
     "defaultMessage": "Pull Down Refresh",
     "description": "Navigation bar title of the pulltorefresh page."
@@ -22,10 +18,6 @@
   "title.specEmbedded": {
     "defaultMessage": "Embedded Document",
     "description": "Navigation bar title of the spec-embedded page."
-  },
-  "title.swiper": {
-    "defaultMessage": "LxMediaSwiper",
-    "description": "Navigation bar title of the swiper page."
   },
   "title.video": {
     "defaultMessage": "Video",

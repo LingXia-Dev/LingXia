@@ -186,6 +186,9 @@ export default definePage({
           });
         }
       },
+      async onOpenAbout() {
+        await lx.nav.go({ page: 'about' });
+      },
       onClear() {
         if (page.data.isStreaming) return;
         page.update(d => { d.messages = []; });

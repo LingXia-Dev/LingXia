@@ -50,20 +50,6 @@ const manualChunks = (rawId) => {
     hasLingxiaPackageModule(id, '@lingxia/html', 'lingxia-html', ['index']) ||
     hasLingxiaPackageModule(id, '@lingxia/page-runtime', 'lingxia-page-runtime', ['index', 'runtime'])
   ) return 'lingxia-page-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['LxNavigator']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['navigator'])
-  ) return 'lingxia-navigator-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['LxInput', 'LxTextarea', 'text_component_shared']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['input', 'textarea', 'text_component_shared', 'text_component_native_attrs'])
-  ) return 'lingxia-text-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/html', 'lingxia-html', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/page-runtime', 'lingxia-page-runtime', ['index', 'runtime']) ||
-    hasLingxiaPackageModule(id, '@lingxia/elements', 'lingxia-elements', ['index', 'nativecomponent', 'component', 'dom', 'platform', 'types', 'native_component_wrapper_shared'])
-  ) return 'lingxia-runtime';
   return undefined;
 };
 
@@ -101,7 +87,6 @@ const useManualChunks = !inlineDynamicImports;
 const workspaceAliasEntries = [
   ['@lingxia/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/invocation.ts')],
   ['@lingxia/bridge', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/index.ts')],
-  ['@lingxia/elements', resolveWorkspaceSourceEntry('@lingxia/elements', 'src/index.ts')],
   ['@lingxia/html', resolveWorkspaceSourceEntry('@lingxia/html', 'src/index.ts')],
   ['@lingxia/page-runtime', resolveWorkspaceSourceEntry('@lingxia/page-runtime', 'src/index.ts')],
   // Subpaths before their package: a string alias matches by prefix.

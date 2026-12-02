@@ -1,21 +1,15 @@
-import React from 'react';
-import { LxNavigator } from '@lingxia/react';
+import { useLxPage } from '@lingxia/react';
+import type page from './index.ts';
+import type { DemoPage } from './index.ts';
 import '../../tailwind.css';
 
 interface Demo {
-  page: string;
+  page: DemoPage;
   title: string;
   detail: string;
 }
 
 const GROUPS: { title: string; demos: Demo[] }[] = [
-  {
-    title: 'Native components in a page',
-    demos: [
-      { page: 'swiper', title: 'Media Swiper', detail: 'LxMediaSwiper over picked images and videos' },
-      { page: 'navigator', title: 'Navigator', detail: 'LxNavigator: push, replace, reset, float, URLs' },
-    ],
-  },
   {
     title: 'Media',
     demos: [
@@ -39,32 +33,34 @@ const GROUPS: { title: string; demos: Demo[] }[] = [
 ];
 
 export default function HomePage() {
+  const { actions } = useLxPage<typeof page>();
   return (
     <div className="min-h-screen bg-background" data-testid="home-page">
       <div className="px-4 py-5 pb-12 space-y-5">
         <div>
           <div className="text-xl font-semibold text-gray-900">LingXia Showcase (WebView)</div>
-          <div className="text-sm text-gray-500 mt-1">What a WebView page can show: native components, the bridge, page chrome.</div>
+          <div className="text-sm text-gray-500 mt-1">What a WebView page can show: the bridge, media, page chrome.</div>
         </div>
         {GROUPS.map((group) => (
           <section key={group.title} className="space-y-2">
             <h2 className="px-1 text-xs font-semibold uppercase tracking-wider text-gray-500">{group.title}</h2>
             <div className="bg-surface rounded-xl shadow-sm border border-line-200 overflow-hidden divide-y divide-line-100">
               {group.demos.map((demo) => (
-                <LxNavigator key={demo.page} to={{ page: demo.page }} className="block">
-                  <div
-                    data-testid={`home-${demo.page}`}
-                    className="px-4 py-3.5 flex items-center justify-between active:bg-surface-50"
-                  >
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{demo.title}</div>
-                      <div className="text-xs text-gray-500">{demo.detail}</div>
-                    </div>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 text-gray-400">
-                      <path d="M9 18l6-6-6-6" />
-                    </svg>
+                <button
+                  key={demo.page}
+                  type="button"
+                  onClick={() => actions.open({ page: demo.page })}
+                  data-testid={`home-${demo.page}`}
+                  className="w-full text-left px-4 py-3.5 flex items-center justify-between active:bg-surface-50"
+                >
+                  <div>
+                    <div className="text-sm font-medium text-gray-900">{demo.title}</div>
+                    <div className="text-xs text-gray-500">{demo.detail}</div>
                   </div>
-                </LxNavigator>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-5 h-5 text-gray-400">
+                    <path d="M9 18l6-6-6-6" />
+                  </svg>
+                </button>
               ))}
             </div>
           </section>

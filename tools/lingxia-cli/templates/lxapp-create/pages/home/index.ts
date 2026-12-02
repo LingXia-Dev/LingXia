@@ -1,4 +1,4 @@
-import { definePage } from '@lingxia/logic';
+import { definePage, lx } from '@lingxia/logic';
 
 export default definePage({
   data: { greeting: '', greetCount: 0 },
@@ -10,6 +10,9 @@ export default definePage({
           d.greetCount = count;
           d.greeting = `Hello, ${name}! (#${count})`;
         });
+      },
+      async openSite() {
+        await lx.nav.go({ url: 'https://www.lingxia.app' });
       },
     },
   }),

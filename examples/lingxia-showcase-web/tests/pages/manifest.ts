@@ -4,8 +4,6 @@ export const PAGE_EXPECTATIONS = [
   { page: 'chat', title: 'AI Chat', text: 'AI Chat' },
   { page: 'feedback', title: 'Feedback', text: 'Help us improve' },
   { page: 'about', title: 'About', text: 'LingXia Showcase (WebView)' },
-  { page: 'swiper', title: 'LxMediaSwiper', text: 'Media Swiper' },
-  { page: 'navigator', title: 'Navigator', text: 'Declarative navigation component' },
   { page: 'video', title: 'Video', text: 'HTML Video' },
   { page: 'pullToRefresh', title: 'Pull Down Refresh', text: 'Refresh Status' },
   { page: 'channel', title: 'Channel', text: 'Recent Ticks' },

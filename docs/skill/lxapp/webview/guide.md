@@ -102,10 +102,27 @@ in `data` ([Adaptive UI](../adaptive-ui.md)).
 ## Events
 
 Use framework syntax (`onX` in React). A handler can be an
-`actions.*` function or a local View function; either receives what the
-component reports, and an `actions.*` handler forwards it to Logic as its
-payload. Native component callbacks and their payload shapes:
-[Native elements](./native-elements.md#callback-shapes).
+`actions.*` function or a local View function; an `actions.*` handler
+forwards what it receives to Logic as its payload.
+
+Navigation is Logic's: a link or row calls an action that runs `lx.nav.go`.
+
+## Text inputs
+
+Use `<input>` / `<textarea>` / `<select>` with web attributes (`onInput`, `enterkeyhint`,
+`inputMode`, `maxLength`, `field-sizing: content`). The keyboard never covers a
+focused input in normal flow; test `position: fixed` inputs. To pin something
+above the soft keyboard, measure it:
+
+```ts
+const onResize = () => {
+  const h = Math.max(0, Math.round(window.innerHeight - visualViewport.height));
+  // h > 0 while the keyboard is up
+};
+visualViewport?.addEventListener('resize', onResize);
+```
+
+Video and audio are plain HTML `<video>` / `<audio>`.
 
 ## Leaving a page with unsaved changes
 
@@ -133,7 +150,7 @@ release();
 - Several guards on one page are independent: the page is held while any is
   live, and all must return `true` to leave.
 - While a request is being answered, further back/home presses are ignored.
-- Not guarded: programmatic navigation (`lx.nav`, `<lx-navigator>`), tab switches, closing the lxapp from the
+- Not guarded: programmatic navigation (`lx.nav`), tab switches, closing the lxapp from the
   capsule, and the root page (nothing to pop).
 - The guard belongs to the current document: a reload, or leaving the stack,
   clears it.

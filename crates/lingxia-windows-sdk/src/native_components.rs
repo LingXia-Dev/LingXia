@@ -1,6 +1,6 @@
-//! Embedded native components for Windows - Input / Textarea / Video / MediaSwiper.
+//! Embedded native components for Windows - Input / Textarea / Video.
 //!
-//! The page view mounts `<lx-input>` / `<lx-textarea>` / `<lx-media-swiper>`
+//! The page view mounts input/textarea
 //! and video.native components over the webview by sending component messages
 //! (`component.mount` / `component.update` / `component.unmount`, plus
 //! `component.ready` and `page.scroll`) through the native-component bridge
@@ -55,12 +55,10 @@ use super::video_controls::{ControlsAction, ControlsState, VideoControls};
 use super::video_player::{VideoEventSink, VideoPlayer, VideoPlayerEvent};
 
 mod model;
-mod swiper;
 mod text;
 mod video;
 
 use model::*;
-use swiper::*;
 use text::*;
 use video::*;
 
@@ -136,8 +134,6 @@ struct ComponentEntry {
     /// `Arc` so command/timer paths can call it after dropping the
     /// registry lock.
     video: Option<VideoComponent>,
-    /// Paged carousel of a `media-swiper.native` component, `None` otherwise.
-    swiper: Option<MediaSwiperComponent>,
     doc_rect: DocRect,
     state: ComponentProps,
     last_value: String,
@@ -263,7 +259,6 @@ fn handle_message(
         "component.update" => handle_update(&context, message),
         "component.unmount" => handle_unmount(&context, message),
         "component.ready" => handle_ready(&context, message),
-        "component.command" => handle_command(&context, message),
         "component.focus" => handle_focus_action(&context, message, true),
         "component.blur" => handle_focus_action(&context, message, false),
         "page.scroll" => handle_page_scroll(&context, message),
@@ -298,10 +293,6 @@ fn handle_mount(context: &PageContext, message: &Value) {
         Some("input.native") => MountKind::Edit { multiline: false },
         Some("textarea.native") => MountKind::Edit { multiline: true },
         Some("video.native") => MountKind::Video,
-        Some("media-swiper.native") => {
-            handle_swiper_mount(context, message, component_id);
-            return;
-        }
         Some(other) => {
             log::info!("native component type '{other}' is not supported on Windows yet; ignoring");
             return;
@@ -331,69 +322,11 @@ fn handle_mount(context: &PageContext, message: &Value) {
     });
 }
 
-fn handle_swiper_mount(context: &PageContext, message: &Value, component_id: String) {
-    let Some(doc_rect) = parse_rect(message.get("rect")) else {
-        log::warn!("media-swiper mount without rect for {component_id}; ignoring");
-        return;
-    };
-    let config = SwiperConfig::parse(
-        message.get("props").unwrap_or(&Value::Null),
-        &SwiperConfig::default(),
-    );
-    let corner = corner_radius_value(message.get("cornerRadius"));
-    let Some(parent) = parent_window_for_page(&context.page_key) else {
-        log::warn!(
-            "no webview window for page {}; dropping mount of {component_id}",
-            context.page_key
-        );
-        return;
-    };
-    let context = context.clone();
-    run_on_window_thread(parent, move || {
-        mount_swiper_on_ui(context, component_id, parent, doc_rect, config, corner);
-    });
-}
-
-fn handle_command(context: &PageContext, message: &Value) {
-    let Some(component_id) = message_component_id(message) else {
-        return;
-    };
-    let key = component_key(&context.page_key, &component_id);
-    let Some(parent) = components().get(&key).map(|entry| entry.parent) else {
-        return;
-    };
-    let name = message
-        .get("name")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_string();
-    let params = message.get("params").cloned();
-    run_on_window_thread(parent, move || {
-        handle_swiper_command(&key, &name, params.as_ref());
-    });
-}
-
 fn handle_update(context: &PageContext, message: &Value) {
     let Some(component_id) = message_component_id(message) else {
         return;
     };
     let key = component_key(&context.page_key, &component_id);
-
-    if components()
-        .get(&key)
-        .is_some_and(|entry| entry.swiper.is_some())
-    {
-        let doc_rect = parse_rect(message.get("rect"));
-        let props = message.get("props").cloned();
-        let corner = corner_radius_value(message.get("cornerRadius"));
-        let Some(parent) = components().get(&key).map(|entry| entry.parent) else {
-            return;
-        };
-        run_on_window_thread(parent, move || {
-            apply_swiper_update(&key, doc_rect, props, corner);
-        });
-        return;
-    }
 
     let doc_rect = parse_rect(message.get("rect"));
     let mut props = message.get("props").map(|raw| parse_props(Some(raw)));
@@ -550,27 +483,6 @@ fn set_page_components_visible(page_key: &str, visible: bool) {
 
 /// Applies one component's page-visibility change on its UI thread.
 fn apply_component_visibility(key: &str, visible: bool) {
-    if components()
-        .get(key)
-        .is_some_and(|entry| entry.swiper.is_some())
-    {
-        if visible {
-            apply_layout(key);
-            swiper_on_visible(key, true);
-        } else {
-            swiper_on_visible(key, false);
-            if let Some(container) = components().get(key).map(|entry| entry.container) {
-                unsafe {
-                    let _ = WindowsAndMessaging::ShowWindow(
-                        HWND(container as *mut _),
-                        WindowsAndMessaging::SW_HIDE,
-                    );
-                }
-            }
-        }
-        return;
-    }
-
     if !visible {
         // A fullscreen video must leave its screen-sized window before the
         // page hides, or the black host would stay covering the monitor.
@@ -794,7 +706,7 @@ fn container_class() -> PCWSTR {
 /// element's measured corner radius, and keeps it above the WebView2 child
 /// windows.
 fn apply_layout(key: &str) {
-    let (container, edit, doc_rect, context, font_size, multiline, corner_radius, video, is_swiper) = {
+    let (container, edit, doc_rect, context, font_size, multiline, corner_radius, video) = {
         let components = components();
         let Some(entry) = components.get(key) else {
             return;
@@ -818,7 +730,6 @@ fn apply_layout(key: &str) {
                 },
                 controls: video.controls.as_ref().map(|controls| controls.hwnd),
             }),
-            entry.swiper.is_some(),
         )
     };
     let Some(view) = page_views().get(&context.page_key).copied() else {
@@ -936,11 +847,6 @@ fn apply_layout(key: &str) {
                 | WindowsAndMessaging::SWP_NOACTIVATE
                 | WindowsAndMessaging::SWP_NOOWNERZORDER,
         );
-
-        if is_swiper {
-            layout_swiper_children(key, width, height);
-            return;
-        }
 
         // The video surface fills the container; MFPlay just needs a
         // repaint nudge after the window moved or resized.
@@ -1166,19 +1072,9 @@ unsafe extern "system" fn container_proc(
             on_video_timer(hwnd);
             LRESULT(0)
         }
-        WindowsAndMessaging::WM_TIMER if wparam.0 == SWIPER_AUTOPLAY_TIMER_ID => {
-            on_swiper_autoplay_timer(hwnd);
-            LRESULT(0)
-        }
-        WindowsAndMessaging::WM_TIMER if wparam.0 == SWIPER_ANIM_TIMER_ID => {
-            on_swiper_anim_timer(hwnd);
-            LRESULT(0)
-        }
-        // A video or swiper container paints black while its media children
+        // A video container paints black while its media children
         // decide their own visible content.
-        WindowsAndMessaging::WM_ERASEBKGND
-            if container_is_video(hwnd) || container_is_swiper(hwnd) =>
-        {
+        WindowsAndMessaging::WM_ERASEBKGND if container_is_video(hwnd) => {
             let hdc = HDC(wparam.0 as *mut _);
             let mut rect = RECT::default();
             unsafe {
@@ -1191,7 +1087,7 @@ unsafe extern "system" fn container_proc(
             }
             LRESULT(1)
         }
-        WindowsAndMessaging::WM_PAINT if container_is_video(hwnd) || container_is_swiper(hwnd) => {
+        WindowsAndMessaging::WM_PAINT if container_is_video(hwnd) => {
             let mut paint = windows::Win32::Graphics::Gdi::PAINTSTRUCT::default();
             unsafe {
                 let hdc = windows::Win32::Graphics::Gdi::BeginPaint(hwnd, &mut paint);
@@ -1212,9 +1108,7 @@ unsafe extern "system" fn container_proc(
             unsafe {
                 if container_is_video(hwnd) {
                     let _ = SetFocus(Some(hwnd));
-                } else if !container_is_swiper(hwnd)
-                    && let Ok(edit) = WindowsAndMessaging::GetWindow(hwnd, GW_CHILD)
-                {
+                } else if let Ok(edit) = WindowsAndMessaging::GetWindow(hwnd, GW_CHILD) {
                     let _ = SetFocus(Some(edit));
                 }
             }

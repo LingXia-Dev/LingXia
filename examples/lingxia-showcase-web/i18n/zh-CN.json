@@ -8,17 +8,11 @@
   "title.home": {
     "defaultMessage": "WebView 演示"
   },
-  "title.navigator": {
-    "defaultMessage": "导航"
-  },
   "title.pulltorefresh": {
     "defaultMessage": "下拉刷新"
   },
   "title.specEmbedded": {
     "defaultMessage": "嵌入文档"
-  },
-  "title.swiper": {
-    "defaultMessage": "LxMediaSwiper"
   },
   "title.video": {
     "defaultMessage": "视频"

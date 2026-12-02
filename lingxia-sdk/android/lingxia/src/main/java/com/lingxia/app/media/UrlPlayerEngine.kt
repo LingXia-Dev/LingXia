@@ -16,7 +16,7 @@ data class UrlPlayerSource(
 enum class UrlPlayerSurfaceKind {
     /** 全屏 MediaPreviewFragment。宿主引擎在 API ≥ 24 时允许 SurfaceView。 */
     PREVIEW,
-    /** video.native / MediaSwiper。必须 TextureView。 */
+    /** video.native。必须 TextureView。 */
     INLINE,
 }
 

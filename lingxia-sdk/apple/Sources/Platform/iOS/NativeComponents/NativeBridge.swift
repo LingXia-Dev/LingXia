@@ -314,9 +314,6 @@ extension NativeBridge {
         if registeredFactories["video.native"] == nil {
             registeredFactories["video.native"] = VideoComponentFactory()
         }
-        if registeredFactories["media-swiper.native"] == nil {
-            registeredFactories["media-swiper.native"] = MediaSwiperComponentFactory()
-        }
     }
 
     private static func makePageKey(for webView: WKWebView) -> String {

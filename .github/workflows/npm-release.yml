@@ -14,7 +14,6 @@ on:
         options:
           - all
           - lingxia-bridge
-          - lingxia-elements
           - lingxia-html
           - lingxia-logic
           - lingxia-page-runtime
@@ -49,7 +48,6 @@ env:
   NPM_PACKAGES: >-
     lingxia-bridge
     lingxia-polyfills
-    lingxia-elements
     lingxia-page-runtime
     lingxia-html
     lingxia-react
@@ -108,7 +106,6 @@ jobs:
             tag="${{ github.ref_name }}"
             case "$tag" in
               lingxia-bridge-v*) package="lingxia-bridge"; version="${tag#lingxia-bridge-v}" ;;
-              lingxia-elements-v*) package="lingxia-elements"; version="${tag#lingxia-elements-v}" ;;
               lingxia-html-v*) package="lingxia-html"; version="${tag#lingxia-html-v}" ;;
               lingxia-logic-v*) package="lingxia-logic"; version="${tag#lingxia-logic-v}" ;;
               lingxia-page-runtime-v*) package="lingxia-page-runtime"; version="${tag#lingxia-page-runtime-v}" ;;
@@ -126,7 +123,7 @@ jobs:
               directory="packages"
               package_set="all"
               ;;
-            lingxia-bridge|lingxia-elements|lingxia-html|lingxia-logic|lingxia-page-runtime|lingxia-polyfills|lingxia-react|lingxia-test|lingxia-types)
+            lingxia-bridge|lingxia-html|lingxia-logic|lingxia-page-runtime|lingxia-polyfills|lingxia-react|lingxia-test|lingxia-types)
               directory="packages/$package"
               package_set="${package#lingxia-}"
               ;;

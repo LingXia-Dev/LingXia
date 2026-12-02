@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
-import com.lingxia.lxapp.NativeComponents.Components.MediaSwiperComponentFactory
 import com.lingxia.lxapp.NativeComponents.Components.VideoComponentFactory
 import com.lingxia.webview.LingXiaWebView
 import org.json.JSONArray
@@ -258,7 +257,6 @@ internal class NativeBridge private constructor(
             if (defaultsRegistered) return
             defaultsRegistered = true
             registeredFactories.getOrPut("video.native") { VideoComponentFactory() }
-            registeredFactories.getOrPut("media-swiper.native") { MediaSwiperComponentFactory() }
         }
 
         @JvmStatic fun notifyPageInactive(webView: LingXiaWebView?) { webView?.let { bridgeMap[System.identityHashCode(it)]?.markPageInactive() } }

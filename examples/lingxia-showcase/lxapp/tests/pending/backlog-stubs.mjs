@@ -159,13 +159,6 @@ export default [
     reason: "NAV-APP-001 checks one launch and exact hide/show deltas across a real Android app hop; desktop return navigation remains pending",
   },
   {
-    id: "PEND-SWIPER-001",
-    title: "LxMediaSwiper index change and add from pick.media",
-    mode: "planned",
-    covers: ["lx.pick.media"],
-    reason: "MEDIA-SWIPER-001 to -003 check paging, index events and a video page; the add path is the OS picker",
-  },
-  {
     id: "PEND-BROWSER-DRV-001",
     title: "BrowserDriver tabs, eval, wait, and cookies",
     mode: "planned",
