@@ -639,8 +639,14 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                     Some(256),
                 )
                 .await?;
-                if !node.get("exists").and_then(|v| v.as_bool()).unwrap_or(false) {
-                    return Err(format!("E_NOT_FOUND: no element matches selector {selector:?}"));
+                if !node
+                    .get("exists")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
+                    return Err(format!(
+                        "E_NOT_FOUND: no element matches selector {selector:?}"
+                    ));
                 }
                 let rect = node
                     .get("rect")
@@ -653,28 +659,32 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
                         "element {selector:?} has zero size ({w}x{h}); cannot tap"
                     ));
                 }
-                let cx = rect.get("centerX").and_then(|v| v.as_f64()).unwrap_or_else(|| {
-                    let left = rect
-                        .get("left")
-                        .or_else(|| rect.get("x"))
-                        .and_then(|v| v.as_f64())
-                        .unwrap_or(0.0);
-                    left + w * 0.5
-                });
-                let cy = rect.get("centerY").and_then(|v| v.as_f64()).unwrap_or_else(|| {
-                    let top = rect
-                        .get("top")
-                        .or_else(|| rect.get("y"))
-                        .and_then(|v| v.as_f64())
-                        .unwrap_or(0.0);
-                    top + h * 0.5
-                });
+                let cx = rect
+                    .get("centerX")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or_else(|| {
+                        let left = rect
+                            .get("left")
+                            .or_else(|| rect.get("x"))
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0);
+                        left + w * 0.5
+                    });
+                let cy = rect
+                    .get("centerY")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or_else(|| {
+                        let top = rect
+                            .get("top")
+                            .or_else(|| rect.get("y"))
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.0);
+                        top + h * 0.5
+                    });
                 let target = auto::gesture_target(&app, args.page.as_deref())?;
                 (target, [cx, cy])
             } else {
-                let at = args
-                    .at
-                    .ok_or("tap requires either selector or --at x,y")?;
+                let at = args.at.ok_or("tap requires either selector or --at x,y")?;
                 let target = match &args.window {
                     Some(serde_json::Value::String(id)) => GestureTarget::Window {
                         window_id: Some(id.clone()),
@@ -771,7 +781,8 @@ pub(crate) async fn perform_app_keyboard(
         ) && auto::page_is_gpu(&app, None)
         {
             auto::gpu_page_keyboard(&app, &request.action).await?;
-            let window = resolve_host_window(&platform, request.window_id.as_deref(), false).await?;
+            let window =
+                resolve_host_window(&platform, request.window_id.as_deref(), false).await?;
             return Ok(AppKeyboardResult {
                 window_id: window.id,
                 action: request.action.kind().to_owned(),

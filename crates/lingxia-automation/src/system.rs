@@ -3,7 +3,9 @@
 
 use crate::resolve::{js_object_to_json, json_to_js};
 use crate::{auto_err, require_host_context};
-use rong::{HostError, JSContext, JSObject, JSResult, JSValue, function::Optional, js_class, js_method};
+use rong::{
+    HostError, JSContext, JSObject, JSResult, JSValue, function::Optional, js_class, js_method,
+};
 
 fn illegal_ctor() -> rong::RongJSError {
     HostError::new(rong::error::E_ILLEGAL_CONSTRUCTOR, "Use lx.automation()").into()
@@ -36,8 +38,7 @@ impl JSSystemDriver {
             }
             let raw = js_object_to_json(&answer)?;
             let parsed: lingxia_platform::system_answer::SystemDialogAnswer =
-                serde_json::from_value(raw)
-                    .map_err(|e| auto_err(format!("system.answer: {e}")))?;
+                serde_json::from_value(raw).map_err(|e| auto_err(format!("system.answer: {e}")))?;
             lingxia_platform::system_answer::book(kind.to_string(), parsed);
             Ok(())
         }

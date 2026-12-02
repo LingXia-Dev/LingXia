@@ -1,8 +1,6 @@
 //! `lx.audio.createPlayer`: a JS handle over one coordinator player.
 
-use super::source::{
-    invalid_options, optional_string, resolve_player_source, verify_remote_urls,
-};
+use super::source::{invalid_options, optional_string, resolve_player_source, verify_remote_urls};
 use super::{
     AbortBinding, AudioContextService, audio_error_meta, audio_js_error, bind_abort,
     interruption_object, parse_listener,
@@ -679,14 +677,15 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
         let app = c.app.clone();
         let remote_urls = request.remote_urls;
         Promise::from_future(&ctx, None, async move {
-            let verified = tokio::task::spawn_blocking(move || verify_remote_urls(&app, &remote_urls))
-                .await
-                .map_err(|error| {
-                    audio_js_error(&AudioError::new(
-                        lingxia_media::audio::AudioErrorCode::Network,
-                        format!("network check cancelled: {error}"),
-                    ))
-                })?;
+            let verified =
+                tokio::task::spawn_blocking(move || verify_remote_urls(&app, &remote_urls))
+                    .await
+                    .map_err(|error| {
+                        audio_js_error(&AudioError::new(
+                            lingxia_media::audio::AudioErrorCode::Network,
+                            format!("network check cancelled: {error}"),
+                        ))
+                    })?;
             verified.map_err(|error| audio_js_error(&error))?;
             if core.disposed.get() {
                 return Err(audio_js_error(&AudioError::disposed()));

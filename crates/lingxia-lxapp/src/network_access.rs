@@ -54,9 +54,7 @@ pub fn check_url_policy(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckError> {
         .parse()
         .map_err(|_| UrlCheckError::InvalidUrl(format!("'{url}' is not a valid URL")))?;
     let Some(host) = uri.host() else {
-        return Err(UrlCheckError::InvalidUrl(
-            "URL has no host".to_string(),
-        ));
+        return Err(UrlCheckError::InvalidUrl("URL has no host".to_string()));
     };
     if lxapp.session.is_cancelled() || !lxapp.is_domain_allowed(host) {
         return Err(UrlCheckError::Denied(format!(
@@ -85,9 +83,7 @@ pub fn check_url_classified(lxapp: &LxApp, url: &str) -> Result<(), UrlCheckErro
         (unbracketed, port)
             .to_socket_addrs()
             .map_err(|error| {
-                UrlCheckError::ResolveFailed(format!(
-                    "failed to resolve domain '{host}': {error}"
-                ))
+                UrlCheckError::ResolveFailed(format!("failed to resolve domain '{host}': {error}"))
             })?
             .map(|address| address.ip())
             .collect()

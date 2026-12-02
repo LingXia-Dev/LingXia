@@ -3,6 +3,7 @@
 
 // Keep generic TypeScript-only aliases, correlated overloads, and types owned
 // by external Rong modules in this generated prelude.
+import type { LxErrorCode } from '../error.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
 /** Managed paths and relative userdata paths; system Downloads references are excluded. */
@@ -660,6 +661,12 @@ declare global {
   interface Lx {
     /** The host app: identity, notifications, badges, appearance, language, cache and updates. */
     readonly host: HostAppApi;
+    /**
+     * Audio playback owned by Logic: long-form players, short effects, and the output route.
+     * @supports audio
+     * @throws {E_NOT_SUPPORTED} This host has no audio backend.
+     */
+    readonly audio: AudioApi;
     /** Read and write the system clipboard. */
     readonly clipboard: ClipboardApi;
     /** The device: identity, screen, orientation, location, keys and haptics. */
@@ -1069,6 +1076,350 @@ export type AppTarget = {
  * the system.
  */
 export type AppearancePreference = 'auto' | 'light' | 'dark';
+
+/** Audio playback owned by Logic: long-form players, short effects, and the output route. */
+export type AudioApi = {
+    /**
+     * Create a foreground long-form player. With `signal` it ends with the page; without one it
+     * lives until the lxapp is destroyed, so a player created in a shared module serves every page.
+     * @example
+     * ```ts
+     * // shared/player.ts
+     * export const player = lx.audio.createPlayer();
+     * // a page
+     * definePage({ follow: { audio: player.state }, setup: () => ({ actions: { play: () => player.play() } }) });
+     * ```
+     * @supports audio
+     * @throws {E_NOT_SUPPORTED} This host has no audio backend.
+     * @throws {E_INVALID_ARG} Malformed player options.
+     */
+    createPlayer(options?: AudioPlayerOptions): AudioPlayer;
+    /**
+     * Preload a short effect for low-latency, polyphonic playback. A remote URL is fetched once
+     * into the host's HTTP cache; loading it again needs no network while the entry is fresh.
+     * @supports audio
+     * @throws {E_NOT_SUPPORTED} This host has no audio backend, or the format cannot be decoded (`reason: 'audioFormatUnsupported'`).
+     * @throws {E_INVALID_ARG} Malformed source or options.
+     * @throws {E_NOT_FOUND} No file at the local `lx://` path, or the server answered 404.
+     * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
+     * @throws {E_NETWORK} The remote fetch failed.
+     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap, or temporary storage is full.
+     * @throws {E_INVALID_DATA} Decoding failed.
+     * @throws {E_ABORT} `signal` aborted while loading.
+     */
+    loadSound(source: AudioSource | AudioBytes, options?: LoadSoundOptions): Promise<Sound>;
+    /** Where audio plays now: read it with `get()`, or `watch`/`follow` it across changes. */
+    readonly route: AudioRouteApi;
+};
+
+/** Encoded audio bytes held in memory for `lx.audio.loadSound`. */
+export type AudioBytes = {
+    /** Encoded audio bytes, at most 10 MiB. */
+    bytes: BinaryFileData;
+    /** Container MIME type, such as `audio/wav` or `audio/mpeg`. */
+    type: string;
+};
+
+/** How a participant shares audio focus: `exclusive` pauses other exclusive streams, `duck` lowers them, and `mix` plays alongside. */
+export type AudioFocus = 'exclusive' | 'duck' | 'mix';
+
+/** Audio interruption lifecycle event (`began` when paused, `ended` when the interruption clears). */
+export type AudioInterruption = {
+    /** Whether the interruption just started or just cleared. */
+    phase: 'began' | 'ended';
+    /** What caused the interruption. */
+    reason: AudioInterruptionReason;
+    /** OS hint on `ended` indicating playback may resume. */
+    shouldResume: boolean;
+    /** Whether the player resumed playback automatically. */
+    resumed: boolean;
+};
+
+/** Cause of an audio interruption. */
+export type AudioInterruptionReason = 'system' | 'call' | 'other_app' | 'focus_taken' | 'app_hidden';
+
+/** Queue item transition payload delivered to `AudioPlayer.onItemChange`. */
+export type AudioItemChange = {
+    /** New zero-based queue index. */
+    index: number;
+    /** Queue item at `index`. */
+    item: AudioQueueItem;
+    /** What triggered the change: `load`, the previous item ending (`auto`), or a command. */
+    reason: 'load' | 'auto' | 'next' | 'previous' | 'skip';
+};
+
+/** Options for `AudioPlayer.load`. */
+export type AudioLoadOptions = {
+    /**
+     * Start playback immediately once loaded, staying `loading` until audio renders.
+     * @default false
+     */
+    autoplay?: boolean;
+    /**
+     * Zero-based queue index to load first.
+     * @default 0
+     */
+    startIndex?: number;
+};
+
+/** Requested output on the built-in route; external wired, Bluetooth, USB, and AirPlay devices always take precedence. */
+export type AudioOutput = 'auto' | 'speaker' | 'earpiece';
+
+/** Lifecycle state of an `AudioPlayer`: `stopped` rewinds and releases focus, while `ended` marks the end of the queue. */
+export type AudioPlaybackState = 'idle' | 'loading' | 'paused' | 'playing' | 'stopped' | 'ended' | 'failed' | 'disposed';
+
+/** Foreground long-form audio player. Commands settle after the `state` transition they cause; one replaced by a later command rejects `E_ABORT`, which needs no handling. */
+export type AudioPlayer = {
+    /** Everything the player shows, position included: `get()` reads it, `watch()` or `follow` keeps a page current. */
+    readonly state: Live<AudioPlayerState>;
+    /**
+     * Replace the queue and load it: one source or item, or a list starting at `startIndex`.
+     * @throws {E_INVALID_ARG} Empty queue, out-of-range `startIndex`, or invalid source.
+     * @throws {E_NOT_FOUND} Local `lx://` file does not exist.
+     * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
+     * @throws {E_NETWORK} Remote media request failed.
+     * @throws {E_INVALID_DATA} Media stream could not be decoded.
+     * @supports audio
+     * @throws {E_NOT_SUPPORTED} Container or codec is unsupported (`reason: 'audioFormatUnsupported'`).
+     * @throws {E_ABORT} A later `load` or `stop` took over.
+     * @throws {E_INVALID_STATE} Player disposed (`reason: 'audioDisposed'`).
+     */
+    load(target: AudioSource | AudioQueueItem | readonly AudioQueueItem[], options?: AudioLoadOptions): Promise<void>;
+    /**
+     * Start or resume playback; resolves once audio renders and restarts from item 0 after `ended`.
+     * @supports audio.output.earpiece
+     * @throws {E_NOT_SUPPORTED} Earpiece output requested on a device without a receiver (`reason: 'audioOutputUnsupported'`).
+     * @throws {E_ABORT} A later `pause`, `stop` or `load` took over.
+     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden or another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
+     */
+    play(): Promise<void>;
+    /**
+     * Pause playback at the current position and release audio focus.
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    pause(): Promise<void>;
+    /**
+     * Pause, rewind to `0`, and release the native decoder and audio focus.
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    stop(): Promise<void>;
+    /**
+     * Seek to `positionMs` within the active item.
+     * @throws {E_INVALID_ARG} Negative position.
+     * @throws {E_ABORT} A later `seek` or `load` took over.
+     * @throws {E_INVALID_STATE} No item ready to seek (`'audioNotLoaded'`) or disposed (`'audioDisposed'`).
+     */
+    seek(positionMs: number): Promise<void>;
+    /**
+     * Advance to the next item in the queue (wrapping when `repeat` is `'all'`).
+     * @throws {E_INVALID_ARG} Already at the last item with `repeat` not `'all'`.
+     * @throws {E_ABORT} A later command took over.
+     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`) or disposed (`'audioDisposed'`).
+     */
+    next(): Promise<void>;
+    /**
+     * Restart the current item when past 3 s or at item 0 (with `repeat` not `'all'`); otherwise step to the previous item (wrapping when `repeat` is `'all'`).
+     * @throws {E_ABORT} A later command took over.
+     * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`) or disposed (`'audioDisposed'`).
+     */
+    previous(): Promise<void>;
+    /**
+     * Jump to the queue item at zero-based `index`.
+     * @throws {E_INVALID_ARG} `index` is outside the queue.
+     * @throws {E_ABORT} A later command took over.
+     * @throws {E_INVALID_STATE} Player disposed (`reason: 'audioDisposed'`).
+     */
+    skipTo(index: number): Promise<void>;
+    /**
+     * Set linear playback volume (`0` to `1`); `state` shows it at once.
+     * @throws {E_INVALID_ARG} Out of range.
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    setVolume(volume: number): void;
+    /**
+     * Mute or unmute output while preserving `volume`.
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    setMuted(muted: boolean): void;
+    /**
+     * Set pitch-preserving playback rate (`0.5` to `2`).
+     * @throws {E_INVALID_ARG} Out of range.
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    setPlaybackRate(rate: number): void;
+    /**
+     * Set the queue repeat mode.
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    setRepeat(mode: AudioRepeat): void;
+    /**
+     * Request a built-in output route (`'auto'`, `'speaker'`, or `'earpiece'`).
+     * @throws {E_INVALID_ARG} Invalid output mode, or `'earpiece'` on a `'mix'` player.
+     * @supports audio.output.earpiece
+     * @throws {E_NOT_SUPPORTED} `'earpiece'` on a device without a receiver (`reason: 'audioOutputUnsupported'`).
+     * @throws {E_INVALID_STATE} Player is disposed (`reason: 'audioDisposed'`).
+     */
+    setOutput(output: AudioOutput): Promise<void>;
+    /** Subscribe to queue item transitions. */
+    onItemChange(listener: (event: AudioItemChange) => void, options?: SignalOptions): () => void;
+    /** Subscribe to load and playback failures. */
+    onError(listener: (event: AudioPlayerError) => void, options?: SignalOptions): () => void;
+    /** Subscribe to calls, other apps, focus loss, and the lxapp hiding, as they pause and release this player. */
+    onInterruption(listener: (event: AudioInterruption) => void, options?: SignalOptions): () => void;
+    /** Release the native player and its focus; idempotent. */
+    dispose(): void;
+};
+
+/** Failure snapshot on `AudioPlayerState.error` and `onError`. */
+export type AudioPlayerError = {
+    /** Host error code describing the failure category. */
+    readonly code: LxErrorCode;
+    /** Specific audio reason when `code` is shared across causes. */
+    readonly reason?: LxErrorReason;
+    /** Diagnostic detail for logging. */
+    readonly message: string;
+    /** Queue index that failed, or `null` when no item was active. */
+    readonly index: number | null;
+};
+
+/** Configuration for `lx.audio.createPlayer`. */
+export type AudioPlayerOptions = {
+    /**
+     * Focus mode requested while playing.
+     * @default 'exclusive'
+     */
+    focus?: AudioFocus;
+    /**
+     * Silence playback when the hardware silent switch is on (`true` when `focus` is `'mix'`, `false` otherwise).
+     * @platform iOS: follows the ring/silent switch.
+     */
+    obeySilentSwitch?: boolean;
+    /**
+     * Preferred built-in output route; `'earpiece'` requires `audio.output.earpiece`.
+     * @supports audio.output.earpiece
+     * @default 'auto'
+     */
+    output?: AudioOutput;
+    /**
+     * Switch to the earpiece and dim the screen when held to the ear; ignored without a sensor.
+     * @supports audio.proximity
+     * @default false
+     */
+    proximity?: boolean;
+    /**
+     * Resume automatically when an external interruption ends with `shouldResume`.
+     * @default false
+     */
+    resumeAfterInterruption?: boolean;
+    /**
+     * Initial linear gain from `0` to `1`.
+     * @default 1
+     */
+    volume?: number;
+    /**
+     * Initial pitch-preserving playback rate from `0.5` to `2`.
+     * @default 1
+     */
+    playbackRate?: number;
+    /**
+     * Initial queue repeat mode.
+     * @default 'off'
+     */
+    repeat?: AudioRepeat;
+    /**
+     * How often `state` reports the position while playing, in milliseconds; `0` reports it only on transitions.
+     * @default 250
+     */
+    timeUpdateIntervalMs?: number;
+    /** Aborting disposes the player; pass `page.signal` to tie it to a page. */
+    signal?: AbortSignal;
+};
+
+/** Immutable snapshot of an `AudioPlayer`; `follow` or `watch` it to draw the whole player. */
+export type AudioPlayerState = {
+    /** Current playback lifecycle state. */
+    readonly playback: AudioPlaybackState;
+    /** Decoder is stalled waiting for media data. */
+    readonly buffering: boolean;
+    /** Seek operation is in flight. */
+    readonly seeking: boolean;
+    /** Playback position in milliseconds: delivered every `timeUpdateIntervalMs` while playing, extrapolated by `get()`. */
+    readonly positionMs: number;
+    /** Item duration in milliseconds, or `null` while unknown or live. */
+    readonly durationMs: number | null;
+    /** Buffered media position in milliseconds. */
+    readonly bufferedMs: number;
+    /** The loaded queue in playback order; empty before `load`. */
+    readonly queue: readonly AudioQueueItem[];
+    /** Active zero-based queue index, or `null` before loading. */
+    readonly index: number | null;
+    /** Active queue item, or `null` before loading. */
+    readonly item: AudioQueueItem | null;
+    /** Configured linear volume from `0` to `1`. */
+    readonly volume: number;
+    /** Whether output is muted independently of `volume`. */
+    readonly muted: boolean;
+    /** Pitch-preserving playback rate from `0.5` to `2`. */
+    readonly playbackRate: number;
+    /** Active repeat mode. */
+    readonly repeat: AudioRepeat;
+    /** Requested built-in output route; `lx.audio.route` is where audio actually plays. */
+    readonly output: AudioOutput;
+    /** Last playback or load error, or `null` when healthy. */
+    readonly error: AudioPlayerError | null;
+};
+
+/** One entry in an `AudioPlayer` queue; every field comes back verbatim on `state.queue` and `state.item`. */
+export type AudioQueueItem = {
+    /** Media source for this item. */
+    source: AudioSource;
+    /** Caller-owned identifier. */
+    id?: string;
+    /** Track title. */
+    title?: string;
+    /** Performing artist. */
+    artist?: string;
+    /** Album or collection name. */
+    album?: string;
+    /** Cover image: an `http(s)` URL or `lx://` path. */
+    artwork?: string;
+    /**
+     * Initial start offset in milliseconds on first load.
+     * @default 0
+     */
+    startMs?: number;
+};
+
+/** Queue repeat mode: stop after the last item, loop the current item, or wrap the queue. */
+export type AudioRepeat = 'off' | 'one' | 'all';
+
+/** Audio source with request headers or a container MIME hint. */
+export type AudioRequestSource = {
+    /** Remote `http(s)` URL or managed `lx://` path; relative and native paths are rejected. */
+    url: string | URL;
+    /**
+     * Request headers for a remote source.
+     * @platform iOS, macOS, Android, HarmonyOS: sent with the media request.
+     * @platform Windows: rejected because the platform player cannot attach custom headers.
+     */
+    headers?: Readonly<Record<string, string>>;
+    /** Container MIME hint when the URL has no extension, such as `application/x-mpegURL`. */
+    type?: string;
+};
+
+/** Active physical or virtual audio output route. */
+export type AudioRoute = {
+    /** Active output device category. */
+    output: 'speaker' | 'earpiece' | 'headphones' | 'bluetooth' | 'usb' | 'hdmi' | 'airplay' | 'other';
+    /** Human-readable device name when reported by the OS. */
+    name?: string;
+};
+
+/** Reactive handle for the host's current audio output route. */
+export type AudioRouteApi = Live<AudioRoute>;
+
+/** Remote or local audio source: an `http(s)` URL under the network grant, or an `lx://lxapp/`, `lx://userdata/`, `lx://usercache/`, or `lx://temp/` path. */
+export type AudioSource = string | URL | AudioRequestSource;
 
 /**
  * Launch-at-startup control for the host app.
@@ -1861,6 +2212,27 @@ export type LaunchInfo = {
     link: OpenLink | null;
 };
 
+/** Options for `lx.audio.loadSound`. */
+export type LoadSoundOptions = {
+    /**
+     * Focus mode while a voice is playing; sounds mix or duck and never take exclusive focus.
+     * @default 'mix'
+     */
+    focus?: 'duck' | 'mix';
+    /**
+     * Silence voices when the hardware silent switch is on (`true` when `focus` is `'mix'`, `false` otherwise).
+     * @platform iOS: follows the ring/silent switch.
+     */
+    obeySilentSwitch?: boolean;
+    /**
+     * Maximum simultaneous voices (`1` to `16`); starting one more stops the oldest voice.
+     * @default 4
+     */
+    maxVoices?: number;
+    /** Aborting cancels a pending load (`E_ABORT`) and disposes the loaded sound. */
+    signal?: AbortSignal;
+};
+
 export type LxAppApi = globalThis.LxAppApi;
 
 /** Which channel an lxapp build came from: a release or a draft. */
@@ -1908,8 +2280,13 @@ export type LxAppUpdateApi = globalThis.LxAppUpdateApi;
  * - `tabBarNotDeclared` with `E_INVALID_STATE`
  * - `directoryNotEmpty` with `E_INVALID_STATE`
  * - `appIncompatible` with `E_NOT_SUPPORTED`
+ * - `audioFormatUnsupported` with `E_NOT_SUPPORTED`
+ * - `audioOutputUnsupported` with `E_NOT_SUPPORTED`
+ * - `audioDisposed` with `E_INVALID_STATE`
+ * - `audioInterrupted` with `E_INVALID_STATE`
+ * - `audioNotLoaded` with `E_INVALID_STATE`
  */
-export type LxErrorReason = 'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible';
+export type LxErrorReason = 'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded';
 
 export type MediaApi = globalThis.MediaApi;
 
@@ -2811,6 +3188,54 @@ export type ShellSidebarActionsApi = globalThis.ShellSidebarActionsApi;
 export type SignalOptions = {
     /** Aborting it ends the call or subscription. */
     signal?: AbortSignal;
+};
+
+/** Preloaded low-latency sound effect capable of polyphonic playback. */
+export type Sound = {
+    /** Decoded clip duration in milliseconds. */
+    readonly durationMs: number;
+    /**
+     * Start a new independent voice with optional gain, rate, pan, and loop settings.
+     * @throws {E_INVALID_ARG} Out-of-range `volume`, `playbackRate`, or `pan`.
+     * @throws {E_INVALID_STATE} Sound is disposed (`reason: 'audioDisposed'`).
+     */
+    play(options?: SoundPlayOptions): SoundVoice;
+    /** Stop every currently playing voice of this sound. */
+    stopAll(): void;
+    /** Stop all voices and release the decoded buffer; idempotent. */
+    dispose(): void;
+};
+
+/** Per-voice playback parameters for `Sound.play`. */
+export type SoundPlayOptions = {
+    /**
+     * Voice linear gain from `0` to `1`.
+     * @default 1
+     */
+    volume?: number;
+    /**
+     * Playback rate multiplier from `0.5` to `2`.
+     * @default 1
+     */
+    playbackRate?: number;
+    /**
+     * Stereo balance from `-1` (left) to `1` (right).
+     * @default 0
+     */
+    pan?: number;
+    /**
+     * Repeat the voice continuously until stopped or stolen.
+     * @default false
+     */
+    loop?: boolean;
+};
+
+/** Handle to a single playing voice started by `Sound.play`. */
+export type SoundVoice = {
+    /** Stop this voice immediately; idempotent. */
+    stop(): void;
+    /** Resolves when the voice finishes naturally, is stopped, or its sound is disposed. Never rejects. */
+    readonly ended: Promise<void>;
 };
 
 /** Current persistent-storage usage and configured limits. */
@@ -4652,4 +5077,4 @@ declare global {
 export {};
 
 /** Feature contracts generated from the runtime registry. */
-export type LxFeature = 'app.appUse' | 'app.browser' | 'app.browserUse' | 'app.computerUse' | 'app.mediaCapture' | 'app.proxy' | 'automation' | 'device.haptics' | 'host.autostart' | 'host.badge' | 'host.banner' | 'host.notification' | 'host.selfUpdate' | 'host.terminal' | 'host.terminal.conpty' | 'host.tray' | 'media.saveToLibrary' | 'permission.camera' | 'permission.location' | 'permission.photos' | 'pick.camera' | 'pick.directory' | 'surface.tab' | 'surface.window' | 'surface.window.fullChrome';
+export type LxFeature = 'app.appUse' | 'app.browser' | 'app.browserUse' | 'app.computerUse' | 'app.mediaCapture' | 'app.proxy' | 'audio' | 'audio.output.earpiece' | 'audio.proximity' | 'automation' | 'device.haptics' | 'host.autostart' | 'host.badge' | 'host.banner' | 'host.notification' | 'host.selfUpdate' | 'host.terminal' | 'host.terminal.conpty' | 'host.tray' | 'media.saveToLibrary' | 'permission.camera' | 'permission.location' | 'permission.photos' | 'pick.camera' | 'pick.directory' | 'surface.tab' | 'surface.window' | 'surface.window.fullChrome';

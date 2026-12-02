@@ -256,7 +256,11 @@ pub enum GestureCommand {
     /// Tap a page node or coordinate through the real OS input path
     Tap {
         /// CSS selector of the node to tap (mutually exclusive with `--at`)
-        #[arg(value_name = "SELECTOR", required_unless_present = "at", conflicts_with = "at")]
+        #[arg(
+            value_name = "SELECTOR",
+            required_unless_present = "at",
+            conflicts_with = "at"
+        )]
         selector: Option<String>,
         /// Explicit point `x,y` in page CSS pixels (or window points with `--window`)
         #[arg(long, value_parser = parse_point, allow_hyphen_values = true, conflicts_with = "selector")]

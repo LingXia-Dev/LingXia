@@ -2872,7 +2872,7 @@ true
     url: string | URL;
     /**
      * Request headers for a remote source.
-     * @platform Apple, Android, HarmonyOS: sent with the media request.
+     * @platform iOS, macOS, Android, HarmonyOS: sent with the media request.
      * @platform Windows: rejected because the platform player cannot attach custom headers.
      */
     headers?: Readonly<Record<string, string>>;
@@ -3080,6 +3080,7 @@ true
     load(target: AudioSource | AudioQueueItem | readonly AudioQueueItem[], options?: AudioLoadOptions): Promise<void>;
     /**
      * Start or resume playback; resolves once audio renders and restarts from item 0 after `ended`.
+     * @supports audio.output.earpiece
      * @throws {E_NOT_SUPPORTED} Earpiece output requested on a device without a receiver (`reason: 'audioOutputUnsupported'`).
      * @throws {E_ABORT} A later `pause`, `stop` or `load` took over.
      * @throws {E_INVALID_STATE} Nothing loaded (`'audioNotLoaded'`), the lxapp is hidden or another stream took focus (`'audioInterrupted'`), or disposed (`'audioDisposed'`).
