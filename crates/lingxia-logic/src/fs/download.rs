@@ -1399,6 +1399,19 @@ fn download_file_scoped(
         &["pause", "resume", "cancel"],
         crate::task_object::byte_events("downloadedBytes"),
     )?;
+    let aborted = match options.signal.as_ref() {
+        Some(signal) => signal.get::<_, bool>("aborted")?,
+        None => false,
+    };
+    if aborted {
+        // Settled before any request starts; a fast network failure must not
+        // win the race against an asynchronous cancel.
+        let guard = state
+            .try_lock()
+            .expect("a download's state is unshared until its worker starts");
+        settle_canceled_without_worker(guard);
+        return Ok(task);
+    }
     crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
 
     spawn_download_worker(state.clone());
@@ -1564,6 +1577,30 @@ async fn download_resume_task(state: &Arc<Mutex<DownloadIteratorState>>) -> JSRe
     Ok(())
 }
 
+/// Cancels a download no worker is running for (paused, or never started), settling
+/// its iterator and result as `Canceled`.
+fn settle_canceled_without_worker(mut guard: futures::lock::MutexGuard<'_, DownloadIteratorState>) {
+    let completion = guard.completion.take();
+    let staging_path = guard.config.staging_path.clone();
+    let output_path = guard.config.output_path.clone();
+    guard.stop_requested = None;
+    guard.status = DownloadTaskStatus::Canceled;
+    guard.terminal_seen = false;
+    cleanup_canceled_download_files(output_path.as_ref(), &staging_path);
+    release_output_reservation(guard.config.reservation_key.take());
+    if guard
+        .sender
+        .try_send(DownloadIteratorMessage::Canceled)
+        .is_err()
+    {
+        guard.pending_message = Some(DownloadIteratorMessage::Canceled);
+    }
+    drop(guard);
+    if let Some(completion) = completion {
+        let _ = completion.send(DownloadCompletionOutcome::Canceled);
+    }
+}
+
 async fn download_cancel_task(state: &Arc<Mutex<DownloadIteratorState>>) -> JSResult<()> {
     let (app_data_dir, task_id) = {
         let mut guard = state.lock().await;
@@ -1571,25 +1608,7 @@ async fn download_cancel_task(state: &Arc<Mutex<DownloadIteratorState>>) -> JSRe
             return Ok(());
         }
         if guard.status == DownloadTaskStatus::Paused {
-            let completion = guard.completion.take();
-            let staging_path = guard.config.staging_path.clone();
-            let output_path = guard.config.output_path.clone();
-            guard.stop_requested = None;
-            guard.status = DownloadTaskStatus::Canceled;
-            guard.terminal_seen = false;
-            cleanup_canceled_download_files(output_path.as_ref(), &staging_path);
-            release_output_reservation(guard.config.reservation_key.take());
-            if guard
-                .sender
-                .try_send(DownloadIteratorMessage::Canceled)
-                .is_err()
-            {
-                guard.pending_message = Some(DownloadIteratorMessage::Canceled);
-            }
-            drop(guard);
-            if let Some(completion) = completion {
-                let _ = completion.send(DownloadCompletionOutcome::Canceled);
-            }
+            settle_canceled_without_worker(guard);
             return Ok(());
         }
         guard.stop_requested = Some(RequestedStop::Cancel);

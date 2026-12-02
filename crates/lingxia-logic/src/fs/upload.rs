@@ -631,6 +631,20 @@ fn upload_file_scoped(
         &["cancel"],
         crate::task_object::byte_events("uploadedBytes"),
     )?;
+    let aborted = match options.signal.as_ref() {
+        Some(signal) => signal.get::<_, bool>("aborted")?,
+        None => false,
+    };
+    if aborted {
+        // Settled before any request starts; a fast failure must not win the race
+        // against an asynchronous cancel.
+        settle_canceled(
+            state
+                .try_lock()
+                .expect("an upload's state is unshared until its worker starts"),
+        );
+        return Ok(task);
+    }
     crate::task_object::bind_abort_signal(&ctx, options.signal, &task)?;
 
     spawn_upload_worker(state);
@@ -767,29 +781,31 @@ async fn handle_upload_message(
 }
 
 async fn upload_cancel_task(state: &Arc<Mutex<UploadIteratorState>>) -> JSResult<()> {
-    let completion = {
-        let mut guard = state.lock().await;
-        if guard.status.is_terminal() {
-            return Ok(());
-        }
-        if let Some(abort_tx) = guard.abort_tx.take() {
-            let _ = abort_tx.send(());
-        }
-        guard.status = UploadTaskStatus::Canceled;
-        guard.terminal_seen = false;
-        if guard
-            .sender
-            .try_send(UploadIteratorMessage::Canceled)
-            .is_err()
-        {
-            guard.pending_message = Some(UploadIteratorMessage::Canceled);
-        }
-        guard.completion.take()
-    };
+    settle_canceled(state.lock().await);
+    Ok(())
+}
+
+fn settle_canceled(mut guard: futures::lock::MutexGuard<'_, UploadIteratorState>) {
+    if guard.status.is_terminal() {
+        return;
+    }
+    if let Some(abort_tx) = guard.abort_tx.take() {
+        let _ = abort_tx.send(());
+    }
+    guard.status = UploadTaskStatus::Canceled;
+    guard.terminal_seen = false;
+    if guard
+        .sender
+        .try_send(UploadIteratorMessage::Canceled)
+        .is_err()
+    {
+        guard.pending_message = Some(UploadIteratorMessage::Canceled);
+    }
+    let completion = guard.completion.take();
+    drop(guard);
     if let Some(completion) = completion {
         let _ = completion.send(UploadCompletionOutcome::Canceled);
     }
-    Ok(())
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
