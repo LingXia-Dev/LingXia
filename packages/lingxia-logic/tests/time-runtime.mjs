@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { dateParts, fromDateParts, isTimeZone } from '../dist/esm/page.js';
+import { dateParts, fromDateParts, isTimeZone } from '../dist/page.js';
 
 const ny = { timeZone: 'America/New_York' };
 const at = (iso) => Date.parse(iso);

@@ -6,5 +6,5 @@ export function requirePlugin(alias) {
 }
 export { packageText } from "./package-text.js";
 export { format } from "./format.js";
-export * from "@lingxia/types/page";
-export * from "@lingxia/types/error";
+export * from "@lingxia/logic/page";
+export * from "@lingxia/logic/error";

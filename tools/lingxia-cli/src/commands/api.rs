@@ -1,4 +1,4 @@
-//! `lingxia api <query>`: the Logic API catalogue (`@lingxia/types` `api.json`), one member,
+//! `lingxia api <query>`: the Logic API catalogue (`@lingxia/logic` `api.json`), one member,
 //! namespace or type at a time.
 
 use anyhow::{Context, Result};
@@ -7,7 +7,7 @@ use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const EMBEDDED: &str = include_str!("../../../../packages/lingxia-types/api.json");
+const EMBEDDED: &str = include_str!("../../../../packages/lingxia-logic/api.json");
 const SUPPORTED_SCHEMA: u64 = 1;
 const MAX_LINES: usize = 60;
 const MAX_FIELDS: usize = 10;
@@ -153,29 +153,14 @@ impl Catalogue {
     }
 }
 
-/// The project's installed catalogue, nearest the working directory first. `@lingxia/logic`
-/// carries its own copy, so a project that installs only it is found wherever npm put
-/// `@lingxia/types`; an in-repo link without a build has only the package-root copy.
+/// The project's installed `@lingxia/logic` catalogue, nearest the working directory first.
 fn project_catalogue(start: &Path) -> Option<PathBuf> {
-    for dir in start.ancestors() {
-        for base in [
-            dir.join("node_modules"),
-            dir.join("lxapp").join("node_modules"),
-        ] {
-            let logic = base.join("@lingxia").join("logic");
-            let types = base.join("@lingxia").join("types");
-            for file in [
-                logic.join("api.json"),
-                types.join("dist").join("api.json"),
-                types.join("api.json"),
-            ] {
-                if file.is_file() {
-                    return Some(file);
-                }
-            }
-        }
-    }
-    None
+    start.ancestors().find_map(|dir| {
+        [dir.join("node_modules"), dir.join("lxapp").join("node_modules")]
+            .into_iter()
+            .map(|base| base.join("@lingxia/logic/api.json"))
+            .find(|file| file.is_file())
+    })
 }
 
 pub enum Outcome {
@@ -800,37 +785,17 @@ fn render_type(catalogue: &Catalogue, entry: &TypeEntry) -> String {
     finish(lines)
 }
 
-/// A source line inside `@lingxia/types`, found from the package the catalogue came from.
+/// A source line inside `@lingxia/logic`, found from the package the catalogue came from.
 fn source_path(catalogue: &Catalogue, source: &str) -> String {
-    let types = catalogue
+    match catalogue
         .origin
         .as_deref()
-        .and_then(package_dir)
-        .and_then(|dir| {
-            if !dir.ends_with("logic") {
-                return Some(dir.to_path_buf());
-            }
-            // `@lingxia/logic` carries no sources: its `@lingxia/types`, nested or beside it.
-            [
-                dir.join("node_modules/@lingxia/types"),
-                dir.with_file_name("types"),
-            ]
-            .into_iter()
-            .find(|types| types.join(source).is_file())
-        });
-    match types {
+        .and_then(Path::parent)
+        .filter(|dir| dir.join(source).is_file())
+    {
         Some(dir) => dir.join(source).display().to_string(),
-        None => format!("@lingxia/types/{source}"),
+        None => format!("@lingxia/logic/{source}"),
     }
-}
-
-fn package_dir(file: &Path) -> Option<&Path> {
-    let parent = file.parent()?;
-    Some(if parent.ends_with("dist") {
-        parent.parent()?
-    } else {
-        parent
-    })
 }
 
 fn finish(mut lines: Vec<String>) -> String {
@@ -994,7 +959,7 @@ mod tests {
     #[test]
     fn the_project_install_wins_over_the_embedded_copy() {
         let dir = tempfile::tempdir().unwrap();
-        let package = dir.path().join("lxapp/node_modules/@lingxia/types/dist");
+        let package = dir.path().join("lxapp/node_modules/@lingxia/logic");
         std::fs::create_dir_all(&package).unwrap();
         let mut value: Value = serde_json::from_str(EMBEDDED).unwrap();
         value["version"] = Value::from("9.9.9");

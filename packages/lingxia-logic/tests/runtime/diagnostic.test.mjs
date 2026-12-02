@@ -7,7 +7,7 @@ test("lx used in Logic without the import is a type error naming the import", ()
   const file = fileURLToPath(new URL("./missing-import.ts", import.meta.url));
   const program = ts.createProgram([file], {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    strict: true, noEmit: true, skipLibCheck: true, types: ["@lingxia/types/logic-globals"],
+    strict: true, noEmit: true, skipLibCheck: true, types: ["@lingxia/logic/globals"],
   });
   const messages = ts.getPreEmitDiagnostics(program, program.getSourceFile(file))
     .map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));

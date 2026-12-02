@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import type { appState } from '../../shared/lib/app.js';
-import type { LxAppRuntimeInfo } from '@lingxia/types/automation';
+import type { LxAppRuntimeInfo } from '@lingxia/logic/automation';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { waitForCurrentPageVisible } from '@lingxia/test/showcase/helpers/page.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';

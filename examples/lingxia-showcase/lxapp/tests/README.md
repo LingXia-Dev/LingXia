@@ -53,7 +53,7 @@ takes arguments has no table and no listed reason.
 Use these coverage levels in order:
 
 1. **Shape** — the member exists in the real runtime. `api/surface.test.ts`
-   derives this inventory from `@lingxia/types/testing`; do not add a second
+   derives this inventory from `@lingxia/logic/catalogue`; do not add a second
    hand-maintained API list.
 2. **Semantic contract** — valid input, result shape/value, state transition,
    event ordering, and idempotency where applicable.
@@ -188,7 +188,7 @@ inventory against the source declarations and rejects missing or stale owners.
 Run the owners from the repository root:
 
 ```sh
-npm run test:runtime --prefix packages/lingxia-types
+npm run test:runtime --prefix packages/lingxia-logic
 npm test --prefix packages/lingxia-bridge
 ```
 

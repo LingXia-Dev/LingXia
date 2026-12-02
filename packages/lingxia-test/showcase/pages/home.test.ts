@@ -1,6 +1,6 @@
 import type { TestApp } from '@lingxia/test';
 import { expect, test } from '@lingxia/test';
-import type { LxAppRuntimeTabBarInfo } from '@lingxia/types/automation';
+import type { LxAppRuntimeTabBarInfo } from '@lingxia/logic/automation';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 import { eventually } from '../helpers/poll.js';
 import {

@@ -49,7 +49,7 @@ function main() {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
     strict: true, noEmit: true, skipLibCheck: true, types: [], lib: ["lib.es2022.d.ts"],
     baseUrl: packageDir,
-    paths: { "@lingxia/types": ["src/index.ts"], "@lingxia/types/*": ["src/*"], "@lingxia/logic": ["../lingxia-logic/index.d.ts"] },
+    paths: { "@lingxia/logic": ["index.d.ts"], "@lingxia/logic/page": ["src/page.ts"], "@lingxia/logic/error": ["src/error.ts"], "@lingxia/logic/format": ["src/format.ts"], "@lingxia/logic/time": ["src/time.ts"], "@lingxia/logic/store": ["src/store.ts"], "@lingxia/logic/mocks": ["src/mocks.ts"] },
   };
   const host = ts.createCompilerHost(options);
   const readFile = host.readFile.bind(host);

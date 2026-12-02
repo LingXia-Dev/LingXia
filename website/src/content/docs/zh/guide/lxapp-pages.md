@@ -23,7 +23,7 @@ HTML 项目使用 `index.html`。项目是 React 或 HTML；同一路由同时�
 ## Logic 掌管状态与 actions
 
 ```ts
-import { definePage } from '@lingxia/types/page'
+import { definePage } from '@lingxia/logic/page'
 
 const page = definePage({
   data: { count: 0 },
@@ -57,10 +57,10 @@ export default function Home() {
 
 ## 类型与平台 API
 
-把 `@lingxia/types` 安装为开发依赖。它在 Logic 中提供全局声明，`lx`、`App` 都不需要 import；`definePage` 从 `@lingxia/types/page` 引入。
+安装 `@lingxia/logic`。Logic 从它引入 `lx`、`defineApp`、`definePage` 和全部 API 类型。
 
 ```bash
-npm install --save-dev @lingxia/types
+npm install @lingxia/logic
 ```
 
 Logic 包含 `fetch`、timer、URL、stream、console 等标准 Web API，但没有 DOM。可访问的域名和特权由宿主 grant，不写在 `lxapp.json` 里——没有 provider 时默认放行公网和全部特权；只有注册了 provider 才按 grant 收紧。`lingxia.yaml` 不配置 permission。现有非公网地址限制继续保留。

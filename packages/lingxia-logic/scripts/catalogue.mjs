@@ -151,12 +151,12 @@ export function catalogue({ entries = false } = {}) {
       members.splice(before + 1);
       for (const map of [types, aliases, typeInfo]) for (const name of [...map.keys()]) if (!known.has(name)) map.delete(name);
     }
-    for (const [file, entry] of [["src/index.ts", "@lingxia/types"], ["src/page.ts", "@lingxia/types/page"], ["src/error.ts", "@lingxia/types/error"]]) {
+    for (const [file, entry] of [["src/index.ts", "@lingxia/logic"], ["src/page.ts", "@lingxia/logic/page"], ["src/error.ts", "@lingxia/logic/error"]]) {
       const module = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, file)));
       exportsByEntry[entry] = checker.getExportsOfModule(module).map(s => s.name).sort();
     }
-    // `@lingxia/logic` is where Logic imports from: all three, plus the host's `lx` and `requirePlugin`.
-    exportsByEntry["@lingxia/logic"] = [...new Set([...exportsByEntry["@lingxia/types"], ...exportsByEntry["@lingxia/types/page"], "lx", "requirePlugin"])].sort();
+    // The root entry also carries the page entry and the host's `lx` and `requirePlugin`.
+    exportsByEntry["@lingxia/logic"] = [...new Set([...exportsByEntry["@lingxia/logic"], ...exportsByEntry["@lingxia/logic/page"], "lx", "requirePlugin"])].sort();
     const start = members.length;
     const logicModule = checker.getSymbolAtLocation(program.getSourceFile(resolve(packageDir, "src/generated/logic.ts")));
     const appConfig = checker.getExportsOfModule(logicModule).find(s => s.name === "AppConfig");

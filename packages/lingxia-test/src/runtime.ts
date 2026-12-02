@@ -50,7 +50,7 @@ import {
   VERSION,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation, LxAppDriver, ScenarioCall } from "@lingxia/types/automation";
+import type { HostRunAutomation, LxAppDriver, ScenarioCall } from "@lingxia/logic/automation";
 import { cancelTimersOf, describePending, installPendingTracker, pendingOf, restoreRawAuthority, revokeGrant, revokeRawAuthority, runnerClearTimeout, runnerSetTimeout, setPendingOwner, settleCallsOf, trackAutomationRoot, uninstallPendingTracker, type PendingWork } from "./pending.js";
 
 type Annotation = "default" | "skip" | "only" | "fixme" | "fail";

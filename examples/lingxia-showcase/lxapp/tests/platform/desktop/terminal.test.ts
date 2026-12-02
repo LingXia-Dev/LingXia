@@ -4,7 +4,7 @@ import type {
   TerminalPaneSnapshot,
   TerminalPaneTree,
   TerminalWorkspaceSnapshot,
-} from '@lingxia/types/automation';
+} from '@lingxia/logic/automation';
 
 const SETTINGS_APP_ID = 'app.lingxia.terminal-settings';
 

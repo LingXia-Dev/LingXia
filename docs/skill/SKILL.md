@@ -11,7 +11,7 @@ This file routes you to the one doc you need. Read sub-files only when needed.
 Assume `lingxia` is on `PATH` (`lingxia version`), but confirm the project
 shape with Step 0.
 
-API signatures are never copied into these docs: `@lingxia/types` (and each
+API signatures are never copied into these docs: `@lingxia/logic` (and each
 package's own declarations) and every CLI's `--help` are the source of truth.
 
 ## Step 0 — Decide before scaffolding
@@ -118,8 +118,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `@liulidesign/charts` | Liuli charts and stats | lxapp View (GPU) | `import { LineChart } from '@liulidesign/charts/LineChart'`; `lingxia ui` covers it too |
 | `@lingxia/react` | React hooks | lxapp View (React) | `useLxPage`, `useLxHost`, `useLxStream` |
 | `@lingxia/html` | DOM helpers for HTML-only views | lxapp View (HTML) | `pageReady`, `getPage`, `subscribePage`, `getHost`, `subscribeHost` |
-| `@lingxia/logic` | Logic's `lx`, `defineApp`, `definePage`, `type`, `LxError` and every API type | lxapp Logic | [Install typing](./lxapp/core.md#install-typing) |
-| `@lingxia/types` | Generated API declarations; Logic globals, mocks, automation, page types | tsconfig `types`, mocks, tests | `import type { Mocks } from '@lingxia/types/mocks'` |
+| `@lingxia/logic` | Logic's `lx`, `defineApp`, `definePage`, `type`, `LxError` and every API type; `/mocks`, `/automation` and `/testing` for tests | lxapp Logic, tsconfig `types`, mocks, tests | [Install typing](./lxapp/core.md#install-typing) |
 | `@lingxia/test` | Test authoring SDK for `lxdev test` | lxapp tests | `import { test } from '@lingxia/test'` |
 | `@lingxia/bridge` | Bridge runtime + low-level helpers | rarely direct | types such as `LxStream`, `LxChannel` |
 | `@lingxia/native` | CLI-generated typed client (`.lingxia/`) for Rust `#[lingxia::native]` routes | lxapp Logic & View (React) | `import { native } from '@lingxia/native'` |

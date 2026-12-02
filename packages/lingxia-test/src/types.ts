@@ -1,7 +1,7 @@
-/// <reference types="@lingxia/types/testing" preserve="true" />
-/// <reference types="@lingxia/types/logic-globals" preserve="true" />
-import type { JsonData, PageApi, PageDefinition } from "@lingxia/types/page";
-export type { PageDefinition } from "@lingxia/types/page";
+/// <reference types="@lingxia/logic/catalogue" preserve="true" />
+/// <reference types="@lingxia/logic/globals" preserve="true" />
+import type { JsonData, PageApi, PageDefinition } from "@lingxia/logic/page";
+export type { PageDefinition } from "@lingxia/logic/page";
 import type {
   ActionSheetAnswer,
   ActionSheetRecord,
@@ -43,7 +43,7 @@ import type {
   TerminalDriver,
   ToastRecord,
   NavDriverTarget,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 
 /**
  * Every `code` a test can meet on a rejection or a failed test: the
@@ -1118,21 +1118,21 @@ export type AsideSlot = "panel" | "native";
 export interface TestFeedback {
   readonly view: Pick<TestView, "testId" | "getByRole" | "css" | "screenshot" | "settled">;
   /** Read `{ toast, dialog, blocksInput, focused }` from the window feedback model. */
-  state(): Promise<import("@lingxia/types/automation").FeedbackState>;
+  state(): Promise<import("@lingxia/logic/automation").FeedbackState>;
 }
 
 /** `t.app.system`: dev-only system dialog answer booking and normalized native request assertions. */
 export interface TestSystem {
   /** Queue an answer for the next OS dialog of `kind`; automatically cleared when the spec ends. */
   answer(
-    kind: import("@lingxia/types/automation").SystemDialogKind,
-    answer: import("@lingxia/types/automation").SystemDialogAnswer,
+    kind: import("@lingxia/logic/automation").SystemDialogKind,
+    answer: import("@lingxia/logic/automation").SystemDialogAnswer,
   ): Promise<void>;
   /** Read normalized native requests recorded right before OS dialog presentation. */
   requests(
-    kind?: import("@lingxia/types/automation").SystemDialogKind,
+    kind?: import("@lingxia/logic/automation").SystemDialogKind,
     options?: { clear?: boolean },
-  ): Promise<import("@lingxia/types/automation").RecordedSystemRequest[]>;
+  ): Promise<import("@lingxia/logic/automation").RecordedSystemRequest[]>;
   /** Clear all booked answers and recorded requests immediately. */
   clear(): Promise<void>;
 }

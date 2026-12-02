@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { packageText } from "../package-text.js";
+import { packageText } from "../../package-text.js";
 
 // As `lingxia gen i18n` compiles a package's words: one function per key, per language.
 const words = {

@@ -1,6 +1,6 @@
 import { keyedElement } from '../helpers/keyed.js';
 import { expect, test } from '@lingxia/test';
-import type { PageDefinition } from '@lingxia/types/page';
+import type { PageDefinition } from '@lingxia/logic/page';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 
 for (const mode of ['auth', 'mqtt', 'functions'] as const) {

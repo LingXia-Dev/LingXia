@@ -1186,7 +1186,7 @@ mod tests {
         let content = r#"{
   "dependencies": {
     "@lingxia/react": "~0.11.0",
-    "@lingxia/types": "^0.11.2",
+    "@lingxia/logic": "^0.11.2",
     "@lingxia/bridge": "file:../../../packages/lingxia-bridge",
     "react": "^19.0.0"
   },
@@ -1201,7 +1201,7 @@ mod tests {
         let (out, changes) = rewrite_npm_ranges(content, "~0.12.0");
         assert_eq!(changes.len(), 3);
         assert!(out.contains(r#""@lingxia/react": "~0.12.0""#));
-        assert!(out.contains(r#""@lingxia/types": "~0.12.0""#));
+        assert!(out.contains(r#""@lingxia/logic": "~0.12.0""#));
         assert!(out.contains(r#""@lingxia/test": "~0.12.0""#));
         // Path specs and third-party deps stay untouched.
         assert!(out.contains("file:../../../packages/lingxia-bridge"));
@@ -1216,11 +1216,11 @@ mod tests {
 
     #[test]
     fn minified_npm_manifest_rewrites_and_reads_every_lingxia_range() {
-        let content = r#"{"dependencies":{"@lingxia/react":"~0.11.0","@lingxia/types":"^0.11.2","@lingxia/bridge":"file:../bridge"}}"#;
+        let content = r#"{"dependencies":{"@lingxia/react":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/bridge":"file:../bridge"}}"#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
         assert_eq!(changes.len(), 2);
         assert!(out.contains(r#""@lingxia/react":"~0.13.0""#));
-        assert!(out.contains(r#""@lingxia/types":"~0.13.0""#));
+        assert!(out.contains(r#""@lingxia/logic":"~0.13.0""#));
         assert!(out.contains(r#""@lingxia/bridge":"file:../bridge""#));
         assert_eq!(
             npm_range_specs(content),
@@ -1767,7 +1767,7 @@ version = "metadata"
         let range = crate::versions::npm_compat_range();
         fs::write(
             root.join("package.json"),
-            format!("{{\n  \"dependencies\": {{\n    \"@lingxia/types\": \"{range}\"\n  }}\n}}\n"),
+            format!("{{\n  \"dependencies\": {{\n    \"@lingxia/logic\": \"{range}\"\n  }}\n}}\n"),
         )
         .unwrap();
         fs::write(

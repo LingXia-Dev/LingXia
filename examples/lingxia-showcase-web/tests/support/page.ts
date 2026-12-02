@@ -1,4 +1,4 @@
-import type { PageInfo } from '@lingxia/types/automation';
+import type { PageInfo } from '@lingxia/logic/automation';
 import { expect, type Fixture, type TestApp, type TestView } from '@lingxia/test';
 import { eventually } from './poll.js';
 

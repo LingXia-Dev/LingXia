@@ -15,7 +15,6 @@
   },
   "devDependencies": {
     "@lingxia/logic": "file:../../../packages/lingxia-logic",
-    "@lingxia/types": "file:../../../packages/lingxia-types",
     "typescript": "^5.7.2"
   },
   "license": "MIT"

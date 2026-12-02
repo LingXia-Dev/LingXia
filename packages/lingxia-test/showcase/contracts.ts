@@ -1,5 +1,5 @@
 // The page contracts the shared specs drive; each showcase implements them.
-import type { PageDefinition } from '@lingxia/types/page';
+import type { PageDefinition } from '@lingxia/logic/page';
 
 export interface Todo {
   id: string;

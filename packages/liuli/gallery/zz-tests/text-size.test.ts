@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import type { PageTreeNode } from '@lingxia/types/automation';
+import type { PageTreeNode } from '@lingxia/logic/automation';
 import manifest from '../lxapp.json';
 
 // Every gallery page at 130 % text, and at 200 % text in high contrast: no words pushed off the

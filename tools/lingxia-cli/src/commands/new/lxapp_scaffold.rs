@@ -701,7 +701,7 @@ mod tests {
 
         fs::write(
             lxapp.join("package.json"),
-            r#"{"name":"{{APP_PACKAGE_NAME}}","dependencies":{"{{FRAMEWORK_PKG}}":"{{LINGXIA_FRAMEWORK_RANGE}}","@lingxia/types":"{{LINGXIA_FRAMEWORK_RANGE}}"{{FRAMEWORK_RUNTIME_DEPS}}},"devDependencies":{{{FRAMEWORK_DEV_DEPS_PREFIX}}{{FRAMEWORK_VITE_DEV_DEPS}}"typescript":"^5"}}"#,
+            r#"{"name":"{{APP_PACKAGE_NAME}}","dependencies":{"{{FRAMEWORK_PKG}}":"{{LINGXIA_FRAMEWORK_RANGE}}","@lingxia/logic":"{{LINGXIA_FRAMEWORK_RANGE}}"{{FRAMEWORK_RUNTIME_DEPS}}},"devDependencies":{{{FRAMEWORK_DEV_DEPS_PREFIX}}{{FRAMEWORK_VITE_DEV_DEPS}}"typescript":"^5"}}"#,
         ).unwrap();
         fs::write(
             lxapp.join("lxapp.json"),
@@ -715,7 +715,7 @@ mod tests {
         .unwrap();
         fs::write(
             lxapp.join("tsconfig.logic.json"),
-            r#"{"compilerOptions":{"lib":["ES2020"],"types":["@lingxia/types","@lingxia/types/logic-globals"]},"include":["pages/**/*.ts"]}"#,
+            r#"{"compilerOptions":{"lib":["ES2020"],"types":["@lingxia/logic","@lingxia/logic/globals"]},"include":["pages/**/*.ts"]}"#,
         )
         .unwrap();
         fs::write(
@@ -725,7 +725,7 @@ mod tests {
         .unwrap();
         fs::write(
             lxapp.join("global.d.ts"),
-            "/// <reference types=\"@lingxia/types\" />\n",
+            "/// <reference types=\"@lingxia/logic\" />\n",
         )
         .unwrap();
         fs::write(

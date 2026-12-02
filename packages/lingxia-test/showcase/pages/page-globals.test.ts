@@ -1,5 +1,5 @@
 import { expect, test, type LogicApp, type LogicPage } from '@lingxia/test';
-import type { PageSurface } from '@lingxia/types';
+import type { PageSurface } from '@lingxia/logic';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 import { bindFixture } from '../helpers/poll.js';
 

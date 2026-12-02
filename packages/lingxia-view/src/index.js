@@ -13,4 +13,4 @@ export { useBox } from './runtime/box.js';
 export { useNow } from './runtime/clock.js';
 export { reveal } from './runtime/reveal.js';
 export { format } from './runtime/format.js';
-export { dateParts, fromDateParts, isTimeZone } from '@lingxia/types/time';
+export { dateParts, fromDateParts, isTimeZone } from '@lingxia/logic/time';

@@ -99,4 +99,4 @@ export type {
   ModalAnswer,
   ModalRecord,
   ToastRecord,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";

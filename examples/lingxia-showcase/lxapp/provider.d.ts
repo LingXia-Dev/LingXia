@@ -1,6 +1,6 @@
 // `lx.cloud` and `lx.auth` are not part of the LingXia runtime. They come from
 // a private provider crate the CLI injects for one build only
-// (`lingxia build --with-provider cloud`), so `@lingxia/types` cannot declare
+// (`lingxia build --with-provider cloud`), so `@lingxia/logic` cannot declare
 // them and this example carries its own view of the surface it calls. Anything
 // the showcase does not use is deliberately absent; the provider is the source
 // of truth for the rest.

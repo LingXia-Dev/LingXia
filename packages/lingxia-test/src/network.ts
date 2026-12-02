@@ -5,7 +5,7 @@ import type {
   NetworkRoutePattern,
   NetworkRouteRequest,
   ScenarioCall,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import { ActionDeadline, TimeoutError } from "./deadline.js";
 import { truncate } from "./format.js";
 import { callerLocation, displayLocation } from "./ids.js";

@@ -5,7 +5,7 @@
  * `lxdev mock`). Import them type-only; mocks never ship:
  *
  * ```ts
- * import type { Mocks } from '@lingxia/types/mocks';
+ * import type { Mocks } from '@lingxia/logic/mocks';
  *
  * let signedIn = true; // module state: fresh on save, reset, restart and each test
  *

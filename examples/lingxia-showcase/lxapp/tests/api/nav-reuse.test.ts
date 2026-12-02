@@ -1,4 +1,4 @@
-import type { PageInfo } from '@lingxia/types/automation';
+import type { PageInfo } from '@lingxia/logic/automation';
 import { expect, test, type TestApp } from '@lingxia/test';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';

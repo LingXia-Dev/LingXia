@@ -1,7 +1,7 @@
 import { expect, test, type Fixture } from '@lingxia/test';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 import { bindFixture, eventually } from '../helpers/poll.js';
-import type { PreviewMediaHandle } from '@lingxia/types';
+import type { PreviewMediaHandle } from '@lingxia/logic';
 
 const testArgs = globalThis.__LINGXIA_AUTOMATION_HOST__?.args ?? {} as Record<string, string>;
 const selectedGate = testArgs.gate?.toLocaleLowerCase();

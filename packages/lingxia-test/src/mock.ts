@@ -5,7 +5,7 @@ import type {
   ScenarioCallFilter,
   ScenarioInput,
   ScenarioRuleInfo,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import { truncate } from "./format.js";
 import { errorText, scenarioCall, waitForNextCall, type CallCursor, type NetworkHost } from "./network.js";
 import type { ScenarioCallTarget, TestScenario, WaitForCallOptions } from "./types.js";

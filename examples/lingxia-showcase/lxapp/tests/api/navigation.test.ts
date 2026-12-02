@@ -1,5 +1,5 @@
-import type { PageInfo } from '@lingxia/types/automation';
-import type { PageDefinition } from '@lingxia/types/page';
+import type { PageInfo } from '@lingxia/logic/automation';
+import type { PageDefinition } from '@lingxia/logic/page';
 import { currentPageOrNull } from '@lingxia/test/showcase/helpers/page.js';
 import { expect, test, type AnyLogicPage, type TestApp } from '@lingxia/test';
 import { bindFixture, eventually, relaunchFromLogic, specNamespace, type Caught } from '@lingxia/test/showcase/helpers/poll.js';

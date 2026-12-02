@@ -1,5 +1,5 @@
 import type { LxChannel, LxStream } from "@lingxia/bridge";
-import type { PageChannel } from "@lingxia/types/page";
+import type { PageChannel } from "@lingxia/logic/page";
 import type { PageActions } from "@lingxia/page-runtime";
 import type { DeepReadonly } from "@lingxia/page-runtime";
 import {

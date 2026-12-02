@@ -4,7 +4,7 @@ import type {
   DesktopAxNode,
   DesktopDriver,
   DesktopWindowInfo,
-} from '@lingxia/types/automation';
+} from '@lingxia/logic/automation';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 
 function locationPrompt(windows: DesktopWindowInfo[]): DesktopWindowInfo | undefined {

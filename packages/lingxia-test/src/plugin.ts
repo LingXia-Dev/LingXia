@@ -1,4 +1,4 @@
-import type { LxAppDriver } from "@lingxia/types/automation";
+import type { LxAppDriver } from "@lingxia/logic/automation";
 import { errorText, type NetworkHost } from "./network.js";
 import type { TestPlugin, TestPluginMock } from "./types.js";
 

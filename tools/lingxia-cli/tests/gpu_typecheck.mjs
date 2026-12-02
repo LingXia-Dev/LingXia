@@ -125,7 +125,7 @@ const solution = fs.readFileSync(rootConfig, 'utf8');
 // Plain: not composite, no tsBuildInfoFile, emitting; `tsc -b` alone would write beside the sources.
 fs.writeFileSync(rootConfig, JSON.stringify({
   compilerOptions: { target: 'ES2020', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true,
-    types: ['@lingxia/types', '@lingxia/types/logic-globals'] },
+    types: ['@lingxia/logic', '@lingxia/logic/globals'] },
   include: ['lxapp.ts', 'pages/**/index.ts'],
 }));
 try {
@@ -151,7 +151,7 @@ const linked = path.join(app, 'linked');
 fs.symlinkSync(shared, linked, 'dir');
 fs.writeFileSync(rootConfig, JSON.stringify({
   compilerOptions: { target: 'ES2020', module: 'ESNext', moduleResolution: 'bundler', strict: true, skipLibCheck: true,
-    noEmit: true, paths: { '@shared/*': ['../shared/*'] }, types: ['@lingxia/types', '@lingxia/types/logic-globals'] },
+    noEmit: true, paths: { '@shared/*': ['../shared/*'] }, types: ['@lingxia/logic', '@lingxia/logic/globals'] },
   include: ['lxapp.ts', 'pages/**/index.ts'],
 }));
 // A value imported through the `paths` alias reaches the Logic bundle, not only its type.
@@ -307,7 +307,7 @@ const route = field => `#[derive(serde::Serialize)]\n#[serde(rename_all = "camel
 fs.writeFileSync(crate, '[package]\nname = "demo-native"\nversion = "0.1.0"\n');
 fs.mkdirSync(path.dirname(routes));
 fs.writeFileSync(routes, route('display_name'));
-fs.writeFileSync(logic, `import type { PageNative } from '@lingxia/types/page';\n${logicSource}\nexport const shown = async (native: PageNative): Promise<string> => (await native.demo.item()).displayName;\n`);
+fs.writeFileSync(logic, `import type { PageNative } from '@lingxia/logic/page';\n${logicSource}\nexport const shown = async (native: PageNative): Promise<string> => (await native.demo.item()).displayName;\n`);
 try {
   assert.match(ok(cli, ['check'], app), /no problems/);
   assert.match(fs.readFileSync(path.join(app, '.lingxia/native.logic.ts'), 'utf8'), /displayName: string;/);

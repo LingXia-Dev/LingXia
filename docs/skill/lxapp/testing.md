@@ -143,7 +143,7 @@ everything once before pushing; CI runs it again.
 | External fixtures and service results | test-context `fetch` |
 
 Trigger the behaviour under test through the UI; setup, eval, and backend
-calls do not replace it. Automation types come from `@lingxia/types/automation`.
+calls do not replace it. Automation types come from `@lingxia/logic/automation`.
 Read runtime info and element snapshots with camelCase fields (`appId`,
 `currentPage`, `navigationBar`, `rect.centerX`); CLI JSON keeps its wire names.
 Element boxes are where the element is drawn, mid-transition included: after a
@@ -212,7 +212,7 @@ rejects. Bind again after navigating.
 
 Type the handle with the page itself: `t.app.page<typeof page>()` takes `data`
 and `actions` from `import type page from '../../pages/devices/index'`, the same
-type the View uses. A `PageDefinition<Data, Actions>` from `@lingxia/types/page`
+type the View uses. A `PageDefinition<Data, Actions>` from `@lingxia/logic/page`
 also works where the test cannot see the Logic file.
 
 ```ts

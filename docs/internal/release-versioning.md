@@ -25,7 +25,7 @@ Invariants:
 
 ### Tier 1 — base runtime
 
-`@lingxia/bridge` and `@lingxia/types` release at the
+`@lingxia/bridge` and `@lingxia/logic` release at the
 workspace version with the Rust crates and SDKs.
 
 - The CLI embeds the bridge `dist/` output. Its build rejects a package

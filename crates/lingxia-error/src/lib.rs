@@ -32,7 +32,7 @@ pub mod code {
     pub const TIMEOUT: &str = "E_TIMEOUT";
     pub const TYPE: &str = "E_TYPE";
 
-    /// Every framework code; `LX_ERROR_CODES` in `@lingxia/types` is the same list.
+    /// Every framework code; `LX_ERROR_CODES` in `@lingxia/logic` is the same list.
     pub const ALL: [&str; 20] = [
         ABORT,
         ALREADY_EXISTS,
@@ -484,7 +484,7 @@ mod tests {
 
     #[test]
     fn the_typescript_code_list_is_this_list() {
-        let ts = include_str!("../../../packages/lingxia-types/src/error.ts");
+        let ts = include_str!("../../../packages/lingxia-logic/src/error.ts");
         let start = ts.find("LX_ERROR_CODES = [").unwrap();
         let end = start + ts[start..].find("] as const").unwrap();
         let listed: Vec<&str> = ts[start..end]

@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import type { NetworkRouteHandler, ScenarioInput } from '@lingxia/types/automation';
+import type { NetworkRouteHandler, ScenarioInput } from '@lingxia/logic/automation';
 import { bindFixture } from '@lingxia/test/showcase/helpers/poll.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import outage from '../fixtures/network/outage.json';

@@ -5,11 +5,11 @@ import { families, runtimeOwners } from '../error-catalog.mjs';
 
 const root = new URL('../../../../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
-const reasons = read('packages/lingxia-types/src/generated/logic.ts')
+const reasons = read('packages/lingxia-logic/src/generated/logic.ts')
   .match(/export type LxErrorReason\s*=([^;]*);/)?.[1];
 const bridge = read('packages/lingxia-bridge/src/types.ts')
   .match(/export const BRIDGE_ERROR\s*=\s*\{([\s\S]*?)\}/)?.[1];
-const errorModule = read('packages/lingxia-types/src/error.ts');
+const errorModule = read('packages/lingxia-logic/src/error.ts');
 const declarations = {
   LxErrorCode: [...(errorModule.match(/export const LX_ERROR_CODES = \[([\s\S]*?)\]/)?.[1] ?? '').matchAll(/'(E_[A-Z_]+)'/g)].map((match) => match[1]),
   LxErrorReason: [...(reasons ?? '').matchAll(/'([A-Za-z]+)'/g)].map((match) => match[1]),

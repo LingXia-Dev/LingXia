@@ -1,9 +1,9 @@
-import type { LxResolvedScope, PluginAlias, ResolvedPlugin } from "@lingxia/types";
-import type { Format } from "@lingxia/types/format";
+import type { LxResolvedScope, PluginAlias, ResolvedPlugin } from "./dist/index.js";
+import type { Format } from "@lingxia/logic/format";
 
-export * from "@lingxia/types";
-export * from "@lingxia/types/page";
-export type { Format, DateShape, DateOptions, NumberOptions, ListOptions, RelativeTimeUnit, RelativeTimeOptions, DurationUnit, DurationParts, DurationOptions, UnitScaleOptions, TimeShape } from "@lingxia/types/format";
+export * from "./dist/index.js";
+export * from "@lingxia/logic/page";
+export type { Format, DateShape, DateOptions, NumberOptions, ListOptions, RelativeTimeUnit, RelativeTimeOptions, DurationUnit, DurationParts, DurationOptions, UnitScaleOptions, TimeShape } from "@lingxia/logic/format";
 
 /**
  * The runtime API. Import it in Logic: `import { defineApp, definePage, lx } from '@lingxia/logic'`.

@@ -8,7 +8,7 @@ import {
   waitForElementText,
 } from '../helpers/page.js';
 import { bindFixture, eventually } from '../helpers/poll.js';
-import type { PageHandle } from '@lingxia/types';
+import type { PageHandle } from '@lingxia/logic';
 
 /** What the probe keeps on Logic's `globalThis` under its spec's key. */
 interface PortState {

@@ -91,7 +91,7 @@ import {
   MAX_EVAL_BUDGET_MS,
   WEDGED_DEFER_BUDGET_MS,
 } from "./version.js";
-import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef } from "@lingxia/types/automation";
+import type { HostRunAutomation as Automation, LxAppDriver, NavDriver, PageDriver, PageInfo, PageKey, PageRef } from "@lingxia/logic/automation";
 
 export { TimeoutError };
 

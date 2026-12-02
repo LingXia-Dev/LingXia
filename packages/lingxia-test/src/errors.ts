@@ -2,7 +2,7 @@ import type { TestErrorCode } from "./types.js";
 
 /**
  * Every `TestErrorCode`, for code that lists or checks them at run time. The
- * driver codes mirror `AUTOMATION_ERROR_CODES` in `@lingxia/types/automation`,
+ * driver codes mirror `AUTOMATION_ERROR_CODES` in `@lingxia/logic/automation`,
  * less its driver timeout codes: a fixture call that times out rejects with
  * `E_TIMEOUT`.
  */

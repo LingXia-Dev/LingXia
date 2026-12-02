@@ -3,7 +3,7 @@
 export const families = [
   {
     family: 'LxErrorCode', layer: 'normalization',
-    owner: 'packages/lingxia-types/tests/error-runtime.mjs',
+    owner: 'packages/lingxia-logic/tests/error-runtime.mjs',
     codes: ['E_ABORT', 'E_ALREADY_EXISTS', 'E_CAPABILITY_MISSING', 'E_INTERNAL', 'E_INVALID_ARG',
       'E_INVALID_DATA', 'E_INVALID_STATE', 'E_IO', 'E_NETWORK', 'E_NOT_FOUND', 'E_NOT_SUPPORTED',
       'E_OUT_OF_RANGE', 'E_PERMISSION_DENIED', 'E_QUOTA', 'E_STREAM', 'E_SURFACE_CLOSED',

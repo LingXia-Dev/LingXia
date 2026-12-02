@@ -7,7 +7,7 @@ import type {
   ClockTime,
   ClockUninstallResult,
   HostRunAutomation,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import type { TestClock } from "./types.js";
 
 /** The fixture surface the clock wrapper needs. */

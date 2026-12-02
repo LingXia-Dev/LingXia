@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "strict": true, "noEmit": true, "skipLibCheck": true, "lib": ["ES2022"],
+    "types": ["@lingxia/logic/globals"],
+    "allowImportingTsExtensions": true
+  },
+  "files": ["types.ts", "node-shim.d.ts", "mount.test.ts"]
+}

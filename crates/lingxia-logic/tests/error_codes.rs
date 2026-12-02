@@ -9,7 +9,7 @@ fn repo() -> PathBuf {
 }
 
 fn union() -> BTreeSet<String> {
-    let source = fs::read_to_string(repo().join("packages/lingxia-types/src/error.ts")).unwrap();
+    let source = fs::read_to_string(repo().join("packages/lingxia-logic/src/error.ts")).unwrap();
     let start = source.find("LX_ERROR_CODES = [").unwrap();
     let end = start + source[start..].find(']').unwrap();
     codes_in(&source[start..end])

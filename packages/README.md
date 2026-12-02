@@ -4,7 +4,7 @@
 - `lingxia-react`: Public React package for lxapp pages.
 - `lingxia-html`: Public HTML package for lxapp pages.
 - `lingxia-page-runtime`: Shared implementation package behind the public framework packages.
-- `lingxia-types`: Shared TypeScript type definitions for lxapp logic code and runtime contracts.
+- `lingxia-logic`: What lxapp Logic imports (`lx`, `defineApp`, `definePage`) and every generated API type, mock and automation type.
 - `lingxia-test`: Authoring SDK and clock for lxapp tests (`test`, locators, `expect`). Run by `lxdev test`.
 
 ## Release

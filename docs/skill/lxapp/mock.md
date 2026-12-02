@@ -29,7 +29,7 @@ so any call can switch to a mock. Split it freely with relative imports inside
 `mocks/`.
 
 ```ts
-import type { Mocks } from '@lingxia/types/mocks';
+import type { Mocks } from '@lingxia/logic/mocks';
 import { DEVICES, ME } from './fixtures';
 
 let signedIn = true; // module state

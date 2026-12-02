@@ -1,6 +1,6 @@
 //! The project's page registry, generated as TypeScript.
 //!
-//! `@lingxia/types` ships empty `LxAppPages` / `LxAppTabs` / `LxAppPageTypes`,
+//! `@lingxia/logic` ships empty `LxAppPages` / `LxAppTabs` / `LxAppPageTypes`,
 //! so page names are plain `string` until these files exist. Writing them
 //! merges the project's own names in, and every navigation call narrows to
 //! them.
@@ -134,7 +134,7 @@ fn render_logic_base_for(kind: ProjectKind) -> String {
     "module": "ESNext",
     "moduleResolution": "bundler",
     "lib": ["ES2020"],
-    "types": ["@lingxia/types", "@lingxia/types/logic-globals"],
+    "types": ["@lingxia/logic", "@lingxia/logic/globals"],
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,

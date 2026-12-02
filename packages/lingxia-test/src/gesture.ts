@@ -7,7 +7,7 @@ import type {
   PageGesture,
   RefreshIndicator,
   RefreshPhase,
-} from "@lingxia/types/automation";
+} from "@lingxia/logic/automation";
 import { ActionDeadline } from "./deadline.js";
 import { PageLocator, sleep } from "./locator.js";
 import type {

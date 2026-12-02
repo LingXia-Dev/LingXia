@@ -1,7 +1,7 @@
 import { keyedElement } from '../helpers/keyed.js';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 import { expect, test } from '@lingxia/test';
-import type { PageDefinition } from '@lingxia/types/page';
+import type { PageDefinition } from '@lingxia/logic/page';
 import type { Message } from '../contracts.js';
 import { bindFixture } from '../helpers/poll.js';
 import {

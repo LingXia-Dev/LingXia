@@ -1,10 +1,10 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
-import { LxError } from "@lingxia/types/error";
+import { LxError } from "@lingxia/logic/error";
 import { lx as importedLx, setLx, setPluginMock, clearPluginMocks } from "./node.js";
 
 export { setLx, setPluginMock, clearPluginMocks } from "./node.js";
-export { createLxMock } from "@lingxia/types/testing";
+export { createLxMock } from "@lingxia/logic/catalogue";
 
 // The page runtime the Logic worker runs, copied in by `npm run build`.
 let runtimeSource;

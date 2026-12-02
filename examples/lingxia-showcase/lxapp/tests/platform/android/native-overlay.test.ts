@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
-import type { ActionSheetResult } from '@lingxia/types';
-import type { PageDefinition } from '@lingxia/types/page';
+import type { ActionSheetResult } from '@lingxia/logic';
+import type { PageDefinition } from '@lingxia/logic/page';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { androidDevice, androidCancelLabels } from '@lingxia/test/showcase/helpers/android-device.js';
 import { bindFixture } from '@lingxia/test/showcase/helpers/poll.js';

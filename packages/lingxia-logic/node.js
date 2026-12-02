@@ -1,6 +1,6 @@
 // Node (unit tests): `lx` is a live binding, so `setLx` from `@lingxia/logic/testing` reaches
 // modules that imported it before the test ran.
-import { LxError } from "@lingxia/types/error";
+import { LxError } from "@lingxia/logic/error";
 
 export let lx = globalThis.lx;
 const pluginMocks = new Map();
@@ -61,5 +61,5 @@ export async function requirePlugin(alias) {
     { code: "E_NOT_SUPPORTED" },
   );
 }
-export * from "@lingxia/types/page";
-export * from "@lingxia/types/error";
+export * from "@lingxia/logic/page";
+export * from "@lingxia/logic/error";

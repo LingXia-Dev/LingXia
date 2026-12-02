@@ -23,7 +23,7 @@ HTML projects use `index.html`. A project is React or HTML — set `"framework"`
 ## Logic owns state and actions
 
 ```ts
-import { definePage } from '@lingxia/types/page'
+import { definePage } from '@lingxia/logic/page'
 
 const page = definePage({
   data: { count: 0 },
@@ -57,10 +57,10 @@ The first bridge snapshot may be empty while the page connects. Guard required n
 
 ## Types and platform APIs
 
-Install `@lingxia/types` as a development dependency. Its declarations are global in Logic—there is no import for `lx` or `App`; `definePage` comes from `@lingxia/types/page`.
+Install `@lingxia/logic`. Logic imports `lx`, `defineApp`, `definePage` and every API type from it.
 
 ```bash
-npm install --save-dev @lingxia/types
+npm install @lingxia/logic
 ```
 
 Logic includes standard Web APIs such as `fetch`, timers, URL, streams, and console, but it has no DOM. Network hosts and privilege classes are host grants, not `lxapp.json` fields — the default (no provider) allows public network and every privilege class; a registered provider is the only path that restricts. `lingxia.yaml` carries no permission settings. Existing non-public address restrictions still apply.

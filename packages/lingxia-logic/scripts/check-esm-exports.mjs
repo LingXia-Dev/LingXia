@@ -1,5 +1,5 @@
-// Guards the packaging bug that made `import { … } from '@lingxia/types'`
-// resolve to a CommonJS file: the lxapp Logic bundler inlines the `import`
+// Guards the packaging bug that made `import { … } from '@lingxia/logic'` (now
+// `@lingxia/logic`) resolve to a CommonJS file: the lxapp Logic bundler inlines the `import`
 // target verbatim, so a `require(...)` in it throws at module-eval time and
 // takes the whole Logic layer — every Page() registration — down with it.
 //
@@ -37,21 +37,21 @@ function moduleFormat(filePath) {
 
 const failures = [];
 for (const [subpath, entry] of Object.entries(manifest.exports)) {
-  const target = entry?.import;
-  if (!target) continue;
+  const target = typeof entry === 'string' ? entry : (entry?.import ?? entry?.node ?? entry?.default);
+  if (!target || !target.endsWith('.js')) continue;
   const filePath = resolve(packageRoot, target);
   if (!existsSync(filePath)) {
-    failures.push(`${subpath}: import condition ${target} does not exist (run npm run build)`);
+    failures.push(`${subpath}: ${target} does not exist (run npm run build)`);
     continue;
   }
   const format = moduleFormat(filePath);
   if (format !== 'module') {
-    failures.push(`${subpath}: import condition ${target} is resolved as CommonJS`);
+    failures.push(`${subpath}: ${target} is resolved as CommonJS`);
   }
   const source = await readFile(filePath, 'utf8');
   const marker = CJS_MARKERS.find((pattern) => pattern.test(source));
   if (marker) {
-    failures.push(`${subpath}: import condition ${target} contains CommonJS syntax (${marker})`);
+    failures.push(`${subpath}: ${target} contains CommonJS syntax (${marker})`);
   }
 }
 

@@ -3,7 +3,7 @@
  * Logic `fetch` hit, and validate its JSON response against the documented
  * schema. lxdev reads and parses the files; this module only sees JSON.
  */
-import type { NetworkResponseRecord } from "@lingxia/types/automation";
+import type { NetworkResponseRecord } from "@lingxia/logic/automation";
 import {
   formatIssues,
   resolvePointer,

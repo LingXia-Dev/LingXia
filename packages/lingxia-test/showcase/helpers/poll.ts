@@ -1,4 +1,4 @@
-import type { PageInfo } from '@lingxia/types/automation';
+import type { PageInfo } from '@lingxia/logic/automation';
 import { expect, type Fixture, type TestApp } from '@lingxia/test';
 
 export interface EventuallyOptions<T> {

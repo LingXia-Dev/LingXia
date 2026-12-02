@@ -1,6 +1,6 @@
 # Type generation
 
-`@lingxia/types` generates its Logic runtime declarations from the Rust bindings
+`@lingxia/logic` generates its Logic runtime declarations from the Rust bindings
 in `crates/lingxia-logic` with `rong-typegen` 0.6.1.
 
 ```sh
@@ -15,8 +15,8 @@ directory on first use, then writes `src/generated/logic.ts` and the DOM-free
 package consumers never need Rust.
 
 The generated module is the only domain declaration file; there are no
-per-domain package subpaths. Import reusable shapes from `@lingxia/types`, and
-automation types from `@lingxia/types/automation`.
+per-domain package subpaths. Import reusable shapes from `@lingxia/logic`, and
+automation types from `@lingxia/logic/automation`.
 
 Runtime-backed structs/classes come directly from their Rust bindings;
 semantic unions, callbacks, handles, and lifecycle contracts live as TS-only

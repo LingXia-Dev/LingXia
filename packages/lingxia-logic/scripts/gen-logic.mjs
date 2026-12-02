@@ -18,7 +18,7 @@ const outputs = [
 // rong-typegen hard-codes a regeneration hint naming a package this
 // workspace does not have; rewrite it to the real command.
 const UPSTREAM_HINT = "// Do not edit by hand — run `cargo run -p rong_typegen` to regenerate.";
-const REGEN_HINT = "// Do not edit by hand — run `npm run gen:logic` in packages/lingxia-types to regenerate.";
+const REGEN_HINT = "// Do not edit by hand — run `npm run gen:logic` in packages/lingxia-logic to regenerate.";
 // The `JS*` binding classes are how Rong names the native handles internally.
 // Nothing in the public surface refers to them — `lx.media.preview()` and
 // friends return the TS-only shapes — so they are dropped rather than kept as

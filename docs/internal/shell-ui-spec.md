@@ -9,7 +9,7 @@ page reads about its own canvas (size class, viewport, insets, hinge) is in
 [view-environment-spec.md](view-environment-spec.md); the launch screen is in
 [launch-screen.md](launch-screen.md).
 
-Signatures are not repeated here: `@lingxia/types` is the JS surface and the
+Signatures are not repeated here: `@lingxia/logic` is the JS surface and the
 `lingxia` crate the Rust one. This document fixes the semantics both share.
 MUST, MUST NOT, SHOULD and MAY are normative. Each rule is stated once, for
 every host.
@@ -228,7 +228,7 @@ lifecycle.
 ### 2.4 Errors
 
 `code` alone tells a caller what to do; `reason` is present where one code
-covers several causes. Names are those of `@lingxia/types`.
+covers several causes. Names are those of `@lingxia/logic`.
 
 | Code | `reason` | When |
 |---|---|---|

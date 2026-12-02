@@ -1,8 +1,8 @@
 import { tabIndex } from '../helpers/tabs.js';
 import type { JsonValue, TestApp } from '@lingxia/test';
-import type { ToastHandle } from '@lingxia/types';
+import type { ToastHandle } from '@lingxia/logic';
 import { expect, test } from '@lingxia/test';
-import type { LxAppRuntimeNavigationBarInfo, LxAppRuntimeTabBarInfo } from '@lingxia/types/automation';
+import type { LxAppRuntimeNavigationBarInfo, LxAppRuntimeTabBarInfo } from '@lingxia/logic/automation';
 import { bindFixture, eventually, relaunchFromLogic, type Caught } from '../helpers/poll.js';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';
 import { waitForCurrentPage } from '../helpers/page.js';

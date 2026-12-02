@@ -151,11 +151,11 @@ jobs:
               - 'examples/lingxia-showcase/**'
               - 'lingxia-sdk/android/tests/gpu/**'
               - 'crates/lingxia-lxapp/src/appservice/scripts/**'
-            # Source of truth for the generated @lingxia/types Logic API.
+            # Source of truth for the generated @lingxia/logic API.
             typegen_src:
               - 'crates/lingxia-logic/**'
             automation_types:
-              - 'packages/lingxia-types/**'
+              - 'packages/lingxia-logic/**'
               - 'packages/lingxia-test/**'
               - 'examples/lingxia-showcase/lxapp/**'
               - 'examples/lingxia-showcase-web/**'
@@ -285,7 +285,7 @@ jobs:
           # Liuli's skill ships in its package: every name it backticks must exist there.
           node scripts/ci/check-skill-docs.mjs packages/liuli/core/skill --package packages/liuli/core --package packages/liuli/charts
           # Every Logic API member the docs name exists; reads the checked-in catalogue only.
-          node packages/lingxia-types/scripts/check-doc-refs.mjs
+          node packages/lingxia-logic/scripts/check-doc-refs.mjs
       - id: compute
         shell: bash
         env:
@@ -361,7 +361,7 @@ jobs:
           harmony=$(any "$rel" "$sdk_base" "$HARMONY_SDK" "$WEBVIEW_HARMONY" "$SDK_RELEASE" "$ex_base" "$EX_HARMONY")
           # NPM packages: any packages/* change, a release PR, or a
           # crates/lingxia-logic change (it is the generation source for
-          # @lingxia/types, so Rust-only PRs must still run the drift gate).
+          # @lingxia/logic, so Rust-only PRs must still run the drift gate).
           npm=$(any "$rel" "$CI_F" "$NPM" "$TYPEGEN_SRC")
           i18n="$I18N"
 
@@ -1691,17 +1691,17 @@ jobs:
         working-directory: packages
         run: |
           npm ci
-          npm run check:logic --workspace @lingxia/types
-          npm run check:quality --workspace @lingxia/types
-          npm run test:types --workspace @lingxia/types
+          npm run check:logic --workspace @lingxia/logic
+          npm run check:quality --workspace @lingxia/logic
+          npm run test:types --workspace @lingxia/logic
           npm run build --workspaces --if-present
           # The lxapp logic bundler inlines the `import` condition verbatim, so a
           # CommonJS target there silently produces a logic bundle that throws.
-          npm run check:esm --workspace @lingxia/types
+          npm run check:esm --workspace @lingxia/logic
           # The Logic page runtime (lingxia-lxapp's Page.js) and error runtime
           # against the published types.
-          node lingxia-types/tests/error-runtime.mjs
-          node lingxia-types/tests/page-runtime.mjs
+          node lingxia-logic/tests/error-runtime.mjs
+          node lingxia-logic/tests/page-runtime.mjs
           npm test --workspace @lingxia/logic
 
       # The test SDK grades every other suite, so its own specs gate here.

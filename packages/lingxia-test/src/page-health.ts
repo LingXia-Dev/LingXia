@@ -1,4 +1,4 @@
-import type { HostRunAutomation, PageEvent } from "@lingxia/types/automation";
+import type { HostRunAutomation, PageEvent } from "@lingxia/logic/automation";
 import type { CasePageHealth, PageHealthEvent } from "./report-types.js";
 import type { PageFailureMatch, PageHealthOptions } from "./types.js";
 

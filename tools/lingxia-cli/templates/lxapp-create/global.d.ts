@@ -1,1 +1,1 @@
-/// <reference types="@lingxia/types" />
+/// <reference types="@lingxia/logic" />

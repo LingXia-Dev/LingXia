@@ -1,5 +1,5 @@
 import { expect, test, type LogicPage } from '@lingxia/test';
-import type { LxAppRuntimeTabBarInfo } from '@lingxia/types/automation';
+import type { LxAppRuntimeTabBarInfo } from '@lingxia/logic/automation';
 import { waitForElementAttribute, waitForCurrentPage } from '../helpers/page.js';
 import { bindFixture, eventually, specNamespace, type Caught } from '../helpers/poll.js';
 import { SHOWCASE_APP_ID } from '../helpers/app.js';

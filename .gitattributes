@@ -2,6 +2,6 @@
 *.sh text eol=lf
 *.postcard binary
 # Generated files: identical bytes on every OS, so a Windows regenerate shows no drift.
-packages/lingxia-types/api.json text eol=lf
-packages/lingxia-types/src/generated/** text eol=lf
-packages/lingxia-types/src/testing/lx-mock-shape.ts text eol=lf
+packages/lingxia-logic/api.json text eol=lf
+packages/lingxia-logic/src/generated/** text eol=lf
+packages/lingxia-logic/src/testing/lx-mock-shape.ts text eol=lf

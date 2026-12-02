@@ -1,6 +1,6 @@
 import { APP_ID } from '../support/app.js';
 import { expect, test } from '@lingxia/test';
-import type { PageDefinition } from '@lingxia/types/page';
+import type { PageDefinition } from '@lingxia/logic/page';
 import { bindFixture } from '../support/poll.js';
 import {
   waitForElementAttribute,

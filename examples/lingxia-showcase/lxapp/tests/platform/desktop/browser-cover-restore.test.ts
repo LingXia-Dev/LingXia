@@ -4,7 +4,7 @@ import { expect, test, type Fixture } from '@lingxia/test';
 import { bindFixture, eventually, specNamespace } from '@lingxia/test/showcase/helpers/poll.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
-import type { DesktopDriver, DesktopWindowInfo } from '@lingxia/types/automation';
+import type { DesktopDriver, DesktopWindowInfo } from '@lingxia/logic/automation';
 import type { TestApp } from '@lingxia/test';
 
 test.configure({ skip: notDesktop });

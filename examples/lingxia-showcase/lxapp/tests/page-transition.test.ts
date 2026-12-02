@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import type { PageTransition } from '@lingxia/types/automation';
+import type { PageTransition } from '@lingxia/logic/automation';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 
 // The host slide lasts 300 ms; host scheduling adds a little on either side.

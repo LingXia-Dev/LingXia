@@ -199,7 +199,7 @@ export const ui = {
       items: [
         { name: '@lingxia/react', desc: 'React hooks for Views' },
         { name: '@lingxia/html', desc: 'DOM helpers for HTML-only Views' },
-        { name: '@lingxia/types', desc: 'TypeScript declarations for definePage, defineApp, lx.*' },
+        { name: '@lingxia/logic', desc: 'What Logic imports: lx, definePage, defineApp and every API type' },
         { name: '@lingxia/bridge', desc: 'Low-level bridge runtime and invocation helpers' },
         { name: '@lingxia/test', desc: 'Authoring SDK for cases lxdev test runs against a live app' },
         { name: '@lingxia/native', desc: 'CLI-generated client for your host Rust routes' },
@@ -425,7 +425,7 @@ export const ui = {
       items: [
         { name: '@lingxia/react', desc: '视图用 React Hooks' },
         { name: '@lingxia/html', desc: '纯 HTML 视图的 DOM 辅助函数' },
-        { name: '@lingxia/types', desc: 'definePage、defineApp、lx.* 的 TypeScript 声明' },
+        { name: '@lingxia/logic', desc: 'Logic 引入的一切：lx、definePage、defineApp 与全部 API 类型' },
         { name: '@lingxia/bridge', desc: '底层桥运行时与调用辅助' },
         { name: '@lingxia/test', desc: '编写用例的 SDK，由 lxdev test 对真实应用执行' },
         { name: '@lingxia/native', desc: 'CLI 为宿主 Rust 路由生成的客户端' },

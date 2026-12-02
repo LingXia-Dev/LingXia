@@ -6,7 +6,7 @@
 > for host chrome that shares or overlaps an lxapp page.
 
 This document uses MUST / MUST NOT / SHOULD / MAY in their normative sense.
-Signatures are not repeated here: `@lingxia/types` is the Logic surface,
+Signatures are not repeated here: `@lingxia/logic` is the Logic surface,
 `@lingxia/page-runtime` and `@lingxia/react` the WebView View surface, and
 `@lingxia/view` the GPU View surface.
 
@@ -154,7 +154,7 @@ The layers have distinct responsibilities:
 ### 4.1 Manifest
 
 `tabBar` has two fields: `presentation` (`"standard"` by default, or
-`"immersive"`) and 2 to 10 `items`. The shapes are in `@lingxia/types`.
+`"immersive"`) and 2 to 10 `items`. The shapes are in `@lingxia/logic`.
 
 - The tab bar has no colour fields; its colours are theme roles (shell UI
   §6.4).
@@ -382,7 +382,7 @@ presenter that mounts MUST be initialized from the latest revision.
 | `@lingxia/react` | `useLxViewEnvironment()`, whose `insets` and `safeArea` come from the page chrome layout |
 | `@lingxia/view` | `view.env` for GPU View pages (§8.4) |
 
-The page chrome types MUST NOT be generated into `@lingxia/types`, which is
+The page chrome types MUST NOT be generated into `@lingxia/logic`, which is
 the Logic-side declaration surface.
 
 ### 7.2 Synchronous View APIs

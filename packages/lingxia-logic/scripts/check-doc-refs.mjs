@@ -1,5 +1,5 @@
 // Every Logic API path the docs name must exist in `api.json`: `lx.*` in prose and JS/TS code,
-// `page.*` in inline code of the skill's authoring docs, and names imported from `@lingxia/types`.
+// `page.*` in inline code of the skill's authoring docs, and names imported from `@lingxia/logic`.
 // A miss names the nearest members. A doc that names more than
 // MAX_PATHS distinct members is a second API reference in the making, so it fails too.
 // Reads only the checked-in catalogue, so it runs without an install.
@@ -141,7 +141,7 @@ function main() {
       checked += references.length;
       for (const { path, line, imported } of references) {
         if (imported) {
-          if (!members.has(path) && !types.has(path) && !EXPORTS.has(path)) problems.push(`${name}:${line}: \`@lingxia/types\` exports no \`${path}\`. Nearest: ${nearestType(path).join(", ")}`);
+          if (!members.has(path) && !types.has(path) && !EXPORTS.has(path)) problems.push(`${name}:${line}: \`@lingxia/logic\` exports no \`${path}\`. Nearest: ${nearestType(path).join(", ")}`);
         } else if (!resolves(path)) {
           problems.push(`${name}:${line}: no member \`${path}\`. Nearest: ${nearest(path).join(", ")}`);
         }
@@ -153,7 +153,7 @@ function main() {
     }
   }
   if (problems.length) {
-    console.error(`Docs name Logic API members that do not exist (catalogue @lingxia/types ${catalogue.version}):\n  ${problems.join("\n  ")}`);
+    console.error(`Docs name Logic API members that do not exist (catalogue @lingxia/logic ${catalogue.version}):\n  ${problems.join("\n  ")}`);
     process.exit(1);
   }
   console.log(`Docs: ${checked} Logic API references resolve.`);

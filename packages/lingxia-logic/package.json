@@ -1,7 +1,7 @@
 {
   "name": "@lingxia/logic",
   "version": "0.31.1",
-  "description": "What an lxapp's Logic imports: lx, defineApp, definePage, type, isLxError and every API type",
+  "description": "Everything an lxapp's Logic imports: lx, defineApp, definePage, every API type, and the mocks and test helpers for them",
   "type": "module",
   "repository": {
     "type": "git",
@@ -14,38 +14,91 @@
       "node": "./node.js",
       "default": "./index.js"
     },
+    "./page": {
+      "types": "./dist/page.d.ts",
+      "default": "./dist/page.js"
+    },
+    "./error": {
+      "types": "./dist/error.d.ts",
+      "default": "./dist/error.js"
+    },
+    "./time": {
+      "types": "./dist/time.d.ts",
+      "default": "./dist/time.js"
+    },
+    "./format": {
+      "types": "./dist/format.d.ts",
+      "default": "./dist/format.js"
+    },
+    "./store": {
+      "types": "./dist/store.d.ts",
+      "default": "./dist/store.js"
+    },
+    "./automation": {
+      "types": "./dist/automation/index.d.ts",
+      "default": "./dist/automation/index.js"
+    },
+    "./mocks": {
+      "types": "./dist/mocks.d.ts"
+    },
+    "./globals": {
+      "types": "./dist/logic-globals.d.ts"
+    },
     "./testing": {
       "types": "./testing.d.ts",
       "node": "./testing.js"
+    },
+    "./catalogue": {
+      "types": "./dist/testing/public-api.d.ts",
+      "default": "./dist/testing/public-api.js"
     },
     "./api.json": "./api.json"
   },
   "files": [
     "index.js",
     "index.d.ts",
-    "format.js",
-    "package-text.js",
     "node.js",
     "testing.js",
     "testing.d.ts",
+    "format.js",
+    "package-text.js",
     "page-runtime.js",
-    "api.json"
+    "api.json",
+    "dist",
+    "src"
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "node scripts/copy-api.mjs",
-    "prepublishOnly": "npm run build",
-    "test": "npm run build && node --test tests/*.test.mjs && node --experimental-strip-types --test tests/*.test.ts && tsc -p tests/tsconfig.json"
-  },
-  "dependencies": {
-    "@lingxia/types": "~0.31.1"
-  },
-  "devDependencies": {
-    "@lingxia/types": "file:../lingxia-types",
-    "typescript": "^5.7.2"
+    "gen:logic": "node scripts/gen-logic.mjs",
+    "gen": "npm run gen:logic",
+    "check:logic": "npm run gen:logic -- --check",
+    "check:quality": "node scripts/check-generated-quality.mjs && node scripts/check-api-style.mjs && node scripts/check-twins.mjs && node scripts/emit-api-json.mjs --check && node scripts/check-doc-refs.mjs",
+    "gen:api": "node scripts/check-api-style.mjs --write && node scripts/emit-api-json.mjs",
+    "check:esm": "node scripts/check-esm-exports.mjs",
+    "build": "tsc && node scripts/copy-static-types.mjs && node scripts/copy-page-runtime.mjs",
+    "test:types": "npm run build && tsc -p tests/tsconfig.json && tsc -p tests/registry/tsconfig.json && node scripts/check-examples.mjs",
+    "test:runtime": "npm run build && node tests/error-runtime.mjs && node tests/page-runtime.mjs && node tests/app-runtime.mjs && node tests/time-runtime.mjs && node tests/format-runtime.mjs && npm run check:esm",
+    "test": "npm run build && node --test tests/runtime/*.test.mjs && node --experimental-strip-types --test tests/runtime/*.test.ts && tsc -p tests/runtime/tsconfig.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
+    "prepublishOnly": "npm run clean && npm run build"
   },
   "publishConfig": {
+    "registry": "https://registry.npmjs.org",
     "access": "public"
   },
-  "license": "MIT"
+  "keywords": [
+    "lingxia",
+    "lxapp",
+    "miniapp",
+    "logic",
+    "typescript"
+  ],
+  "author": "LingXia Team",
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
 }

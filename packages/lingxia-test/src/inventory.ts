@@ -1,7 +1,7 @@
 import {
   LX_RETURNED_OBJECT_SURFACES,
   LX_RUNTIME_SURFACES,
-} from "@lingxia/types/testing";
+} from "@lingxia/logic/catalogue";
 
 export type CapabilityLayer = "logic" | "automation" | "object";
 
@@ -47,7 +47,7 @@ function build(): Capability[] {
 }
 
 /**
- * The published public surface, straight from `@lingxia/types`. The report
+ * The published public surface, straight from `@lingxia/logic`. The report
  * measures a run against this rather than against the tags a suite happens to
  * declare, so a capability nobody wrote a spec for still shows as a hole.
  */

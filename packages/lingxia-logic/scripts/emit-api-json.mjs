@@ -137,7 +137,7 @@ export function apiCatalogue() {
   return {
     generated: "Generated from the declarations by scripts/emit-api-json.mjs; do not edit.",
     schema: SCHEMA,
-    package: "@lingxia/types",
+    package: "@lingxia/logic",
     version,
     // Names each entry point exports, for import hints.
     exports,
@@ -178,13 +178,13 @@ function main(argv) {
     let current = null;
     try { current = readFileSync(checkedIn, "utf8"); } catch {}
     if (current !== json) {
-      console.error("packages/lingxia-types/api.json is stale; run `npm run gen:api`");
+      console.error("packages/lingxia-logic/api.json is stale; run `npm run gen:api`");
       process.exit(1);
     }
     let currentShape = null;
     try { currentShape = readFileSync(mockShapeFile, "utf8"); } catch {}
     if (currentShape !== shape) {
-      console.error("packages/lingxia-types/src/testing/lx-mock-shape.ts is stale; run `npm run gen:api`");
+      console.error("packages/lingxia-logic/src/testing/lx-mock-shape.ts is stale; run `npm run gen:api`");
       process.exit(1);
     }
     console.log(`api.json is up to date (${JSON.parse(json).members.length} members).`);

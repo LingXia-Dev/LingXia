@@ -1,10 +1,9 @@
 // Build-time Logic JS API reference generator.
 //
-// Reads the pinned `@lingxia/types` declarations and emits one Starlight page
-// per capability group into src/content/docs/reference/api/. Run before
-// `astro build`/`astro dev` (wired in package.json). Output is a build artifact
-// (gitignored) so the reference always tracks the published package version —
-// never hand-edited.
+// Reads the `@lingxia/logic` declarations in this repository and emits one
+// Starlight page per capability group into src/content/docs/reference/api/. Run
+// before `astro build`/`astro dev` (wired in package.json). Output is a build
+// artifact (gitignored), never hand-edited.
 //
 // GROUPS is the only curated part: it decides which capability a member belongs
 // to. A member the runtime adds or drops fails this script instead of silently
@@ -12,33 +11,14 @@
 
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { Project } from 'ts-morph';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const projectRoot = join(__dirname, '..');
-const require = createRequire(import.meta.url);
-
-function resolveTypesPackage() {
-  const sibling = join(projectRoot, '../packages/lingxia-types');
-  const siblingLogic = join(sibling, 'src/generated/logic.ts');
-  const siblingPkg = join(sibling, 'package.json');
-  if (existsSync(siblingLogic) && existsSync(siblingPkg)) {
-    return {
-      entry: siblingLogic,
-      version: JSON.parse(readFileSync(siblingPkg, 'utf8')).version,
-    };
-  }
-  const typesEntry = require.resolve('@lingxia/types');
-  return {
-    entry: typesEntry.replace(/\.js$/, '.d.ts'),
-    version: JSON.parse(readFileSync(join(dirname(typesEntry), '../package.json'), 'utf8'))
-      .version,
-  };
-}
-
-const { entry: typesDts, version: typesVersion } = resolveTypesPackage();
+const logicPackage = join(projectRoot, '../packages/lingxia-logic');
+const typesDts = join(logicPackage, 'src/generated/logic.ts');
+const typesVersion = JSON.parse(readFileSync(join(logicPackage, 'package.json'), 'utf8')).version;
 
 const outDir = join(projectRoot, 'src/content/docs/reference/api');
 
@@ -170,7 +150,7 @@ const grouped = new Set(GROUPS.flatMap((g) => g.members));
 const ungrouped = [...members.keys()].filter((name) => !grouped.has(name)).sort();
 const missing = [...grouped].filter((name) => !members.has(name)).sort();
 if (ungrouped.length || missing.length) {
-  const lines = ['[gen-logic-api] GROUPS no longer matches @lingxia/types@' + typesVersion];
+  const lines = ['[gen-logic-api] GROUPS no longer matches @lingxia/logic@' + typesVersion];
   if (ungrouped.length) lines.push(`  new members with no group: ${ungrouped.join(', ')}`);
   if (missing.length) lines.push(`  grouped members no longer published: ${missing.join(', ')}`);
   lines.push('  Update GROUPS in scripts/gen-logic-api.mjs.');
@@ -283,9 +263,9 @@ GROUPS.forEach((group, index) => {
 let index = frontmatter(
   'Logic JS API',
   0,
-  `The lx.* surface published by @lingxia/types ${typesVersion}, grouped by capability.`,
+  `The lx.* surface published by @lingxia/logic ${typesVersion}, grouped by capability.`,
 );
-index += `Everything an lxapp's Logic context can call on the global \`lx\`, grouped by capability. Generated from \`@lingxia/types\` **${typesVersion}** — the version a project on the current CLI installs.\n\n`;
+index += `Everything an lxapp's Logic context can call on the global \`lx\`, grouped by capability. Generated from \`@lingxia/logic\` **${typesVersion}** — the version a project on the current CLI installs.\n\n`;
 index += `| Capability | What it covers |\n| --- | --- |\n`;
 for (const group of written) {
   index += `| [${group.title}](./${group.slug}/) | ${group.summary} |\n`;
@@ -302,5 +282,5 @@ for (const file of readdirSync(outDir)) {
 const count = written.reduce((total, g) => total + g.members.length, 0);
 console.log(
   `[gen-logic-api] wrote ${written.length} capability page(s) + index for ` +
-    `${count} lx.* members from @lingxia/types@${typesVersion}`,
+    `${count} lx.* members from @lingxia/logic@${typesVersion}`,
 );

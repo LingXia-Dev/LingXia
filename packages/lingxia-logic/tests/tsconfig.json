@@ -1,9 +1,16 @@
 {
+  "extends": "../tsconfig.json",
   "compilerOptions": {
-    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
-    "strict": true, "noEmit": true, "skipLibCheck": true, "lib": ["ES2022"],
-    "types": ["@lingxia/types/logic-globals"],
-    "allowImportingTsExtensions": true
+    "declaration": false,
+    "declarationMap": false,
+    "noEmit": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "lib": ["ES2020"],
+    "rootDir": ".."
   },
-  "files": ["types.ts", "node-shim.d.ts", "mount.test.ts"]
+  "include": [
+    "../src/**/*",
+    "./*.ts"
+  ]
 }

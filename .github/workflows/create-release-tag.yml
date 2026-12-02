@@ -32,7 +32,6 @@ on:
           - lingxia-page-runtime
           - lingxia-react
           - lingxia-test
-          - lingxia-types
           - lingxia-view
       version:
         description: "Version to publish (e.g. 0.9.0)"
@@ -50,7 +49,6 @@ env:
     lingxia-page-runtime
     lingxia-html
     lingxia-react
-    lingxia-types
     lingxia-logic
     lingxia-view
     lingxia-test

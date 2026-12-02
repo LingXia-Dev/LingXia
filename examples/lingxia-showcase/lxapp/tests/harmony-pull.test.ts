@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import type { PageDefinition } from '@lingxia/types/page';
+import type { PageDefinition } from '@lingxia/logic/page';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { harmonyDevice } from '@lingxia/test/showcase/helpers/harmony-device.js';
 import { bindFixture } from '@lingxia/test/showcase/helpers/poll.js';

@@ -1,5 +1,5 @@
 // Render-only `format` bound to the page's environment (`language`, `timeZone`, `hourCycle`).
-import { formatter } from '@lingxia/types/format';
+import { formatter } from '@lingxia/logic/format';
 import { render } from './state.js';
 import { envOf } from './hooks.js';
 import { noteEnv } from './memo.js';

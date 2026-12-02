@@ -115,7 +115,7 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 |---|---|
 | `@lingxia/react` | React bindings for lxapp Views |
 | `@lingxia/html` | HTML-only View helpers |
-| `@lingxia/types` | TypeScript declarations for Logic-side `definePage`, `defineApp`, and `lx.*` |
+| `@lingxia/logic` | What Logic imports: `lx`, `definePage`, `defineApp` and every API type |
 | `@lingxia/bridge` | Low-level bridge runtime |
 
 ## Repository Layout

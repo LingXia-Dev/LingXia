@@ -4,7 +4,7 @@
 // `fetch`, and in dev the mock selection (`mocks/config.json`,
 // `lingxia dev --mock`, `lxdev mock`) decides whether a handler here or the
 // real backend answers.
-import type { Mocks } from '@lingxia/types/mocks';
+import type { Mocks } from '@lingxia/logic/mocks';
 import { PROFILE } from './fixtures';
 
 // Module state lasts until the next save under mocks/, `lxdev mock reset`,

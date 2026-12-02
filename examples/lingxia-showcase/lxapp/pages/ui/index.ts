@@ -1,4 +1,4 @@
-import type { PlainMessageKey } from '@lingxia/types';
+import type { PlainMessageKey } from '@lingxia/logic';
 import { failure } from "../../shared/lib/errors";
 import {
   definePage,

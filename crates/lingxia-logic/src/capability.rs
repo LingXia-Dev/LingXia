@@ -322,7 +322,7 @@ mod tests {
     #[test]
     fn stubs_match_the_published_members() {
         let api: serde_json::Value =
-            serde_json::from_str(include_str!("../../../packages/lingxia-types/api.json")).unwrap();
+            serde_json::from_str(include_str!("../../../packages/lingxia-logic/api.json")).unwrap();
         let published: BTreeMap<&str, &str> = api["members"]
             .as_array()
             .unwrap()

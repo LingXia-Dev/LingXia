@@ -577,7 +577,7 @@ Examples:
   lingxia api pick a file            words: the five best matches
   lingxia api lx.nav.go --json       the catalogue entries as JSON
 
-Reads @lingxia/types from the project's node_modules, else the copy this CLI
+Reads @lingxia/logic from the project's node_modules, else the copy this CLI
 carries, and names the version it answered from. A miss exits 1 and names
 the nearest members.")]
     Api {

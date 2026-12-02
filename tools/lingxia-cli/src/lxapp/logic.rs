@@ -1916,18 +1916,23 @@ mod tests {
         );
         write(
             root,
-            "node_modules/@lingxia/types/package.json",
-            r#"{"name":"@lingxia/types","type":"module","exports":{"./page":"./page.js","./error":"./error.js"}}"#,
-        );
-        write(
-            root,
-            "node_modules/@lingxia/types/page.js",
+            "node_modules/@lingxia/logic/dist/page.js",
             "export function definePage(d) { return d; }\nexport function defineApp(d) { return d; }\n",
         );
         write(
             root,
-            "node_modules/@lingxia/types/error.js",
+            "node_modules/@lingxia/logic/dist/error.js",
             "export function isLxError() { return false; }\n",
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/format.js",
+            include_str!("../../../../packages/lingxia-logic/format.js"),
+        );
+        write(
+            root,
+            "node_modules/@lingxia/logic/dist/format.js",
+            "export function formatter() { return {}; }\n",
         );
         write(
             root,
@@ -2168,7 +2173,7 @@ mod tests {
         write(
             root,
             "mocks/index.ts",
-            "import type { Mocks } from '@lingxia/types/mocks';\n\
+            "import type { Mocks } from '@lingxia/logic/mocks';\n\
              import { DEVICES } from './fixtures';\n\
              import { label } from '../shared/format';\n\
              let signedIn = true;\n\
@@ -2313,7 +2318,7 @@ mod tests {
         let module_path = temp.path().join("index.ts");
         fs::write(
             &module_path,
-            "import type { PreviewMediaOptions } from '@lingxia/types';\nconst ok = true;\n",
+            "import type { PreviewMediaOptions } from '@lingxia/logic';\nconst ok = true;\n",
         )
         .unwrap();
         let source = fs::read_to_string(&module_path).unwrap();
@@ -2387,7 +2392,7 @@ mod tests {
 
     #[test]
     fn rejects_commonjs_package_without_a_type_field() {
-        // Regression: `@lingxia/types` shipped a CommonJS `dist/index.js` behind
+        // Regression: `@lingxia/types` (now `@lingxia/logic`) shipped a CommonJS `dist/index.js` behind
         // the `import` condition and declared no `"type"`, so the resolver
         // reported no module type and the file was inlined verbatim. The bundle
         // then threw `require is not defined` while evaluating, registering no

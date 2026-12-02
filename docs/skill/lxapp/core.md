@@ -5,7 +5,7 @@ against. Logic imports the runtime from one place:
 `import { defineApp, definePage, lx } from '@lingxia/logic'`. The Web profile is
 global.
 
-**`@lingxia/types` is the API reference.** Its declarations are generated from
+**`@lingxia/logic` is the API reference.** Its declarations are generated from
 the runtime: signatures, defaults, platforms, permissions, errors and examples
 are on each member's hover. Look one up with `lingxia api lx.<namespace>` (or
 `lingxia api <member>`). This page holds only the rules that span members.
@@ -22,7 +22,7 @@ npm install @lingxia/logic@<lingxia-version>
 {
   "compilerOptions": {
     "lib": ["ES2020"],
-    "types": ["@lingxia/types", "@lingxia/types/logic-globals"]
+    "types": ["@lingxia/logic", "@lingxia/logic/globals"]
   }
 }
 ```
@@ -36,7 +36,7 @@ Keep that in `tsconfig.logic.json`; the View has its own config, and the root
 - Import shapes from the same place: `import type { PickCodeResult } from '@lingxia/logic'`.
 - `lx` without the import is a type error that names it; a View never imports it
   (`UI_LX` at build), it calls an action. Automation types come from
-  `@lingxia/types/automation`; Logic `lx.automation()` needs the `automation`
+  `@lingxia/logic/automation`; Logic `lx.automation()` needs the `automation`
   (and, for other apps, `host`) [grant](../native/permissions.md).
 - Navigation takes a configured **page name**, never a path. A name computed at
   runtime needs `page as ConfiguredPageName`; another lxapp's page is a plain string.
@@ -61,7 +61,7 @@ Keep that in `tsconfig.logic.json`; the View has its own config, and the root
 
 ## Web globals
 
-Logic runs in Rong, not a browser. `@lingxia/types/logic-globals` declares what
+Logic runs in Rong, not a browser. `@lingxia/logic/globals` declares what
 exists: `fetch`, timers, `URL`, streams, abort signals, `console`. No DOM, no
 Node globals, no `WebSocket`. `fetch` follows the host
 [network grant](../native/permissions.md).

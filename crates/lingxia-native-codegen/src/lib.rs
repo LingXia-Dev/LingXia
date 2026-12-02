@@ -2205,7 +2205,7 @@ fn render_logic_ts(manifest: &NativeManifest) -> Result<String> {
     out.push_str("export const native = createNative();\n");
     out.push_str("export type NativeClient = typeof native;\n");
     out.push_str("(globalThis as { __lingxiaCreatePageNative?: typeof createNative }).__lingxiaCreatePageNative = createNative;\n");
-    out.push_str("declare module \"@lingxia/types/page\" {\n  interface PageNativeRegistry {\n    native: NativeClient;\n  }\n}\n");
+    out.push_str("declare module \"@lingxia/logic/page\" {\n  interface PageNativeRegistry {\n    native: NativeClient;\n  }\n}\n");
     out.push_str(&render_native_mock_registry(manifest));
     Ok(out)
 }
@@ -2214,7 +2214,7 @@ fn render_logic_ts(manifest: &NativeManifest) -> Result<String> {
 /// against the route.
 fn render_native_mock_registry(manifest: &NativeManifest) -> String {
     let mut out = String::from(
-        "declare module \"@lingxia/types/mocks\" {\n  interface NativeMockRegistry {\n    routes: {\n",
+        "declare module \"@lingxia/logic/mocks\" {\n  interface NativeMockRegistry {\n    routes: {\n",
     );
     for route in &manifest.routes {
         if route.kind == RouteKind::Channel {
@@ -3507,7 +3507,7 @@ mod tests {
         );
         let ts = render(&manifest, OutputKind::LogicTypeScript).unwrap();
         for line in [
-            "declare module \"@lingxia/types/mocks\" {",
+            "declare module \"@lingxia/logic/mocks\" {",
             "\"notes.delete\": { input: number; result: void; event: never; error: NotesError };",
             "\"notes.list\": { input: undefined; result: string[]; event: never; error: FrameworkError };",
             "\"notes.import\": { input: string; result: number; event: number; error: FrameworkError };",

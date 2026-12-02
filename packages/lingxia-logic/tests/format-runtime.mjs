@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { formatter } from '../dist/esm/format.js';
+import { formatter } from '../dist/format.js';
 
 // Each case asserts the binding (the engine's own Intl with the settings spelled out), then facts
 // that hold on any engine's data. Spaces before AM/PM differ between ICU versions.

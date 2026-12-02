@@ -1,5 +1,5 @@
 // Logic `format` bound to the current app language, device time zone, and hour cycle.
-import { formatter } from "@lingxia/types/format";
+import { formatter } from "@lingxia/logic/format";
 
 const cache = new Map();
 

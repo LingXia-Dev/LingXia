@@ -31,8 +31,8 @@ runs:
         # The showcase's browser system pages; its host builds them from `browser.webui`.
         npm ci --prefix examples/lingxia-showcase/browser
         # react cascades to page-runtime; bridge builds before it.
-        # lingxia-test builds against lingxia-types' declarations, so it follows it.
-        for pkg in lingxia-types lingxia-bridge lingxia-react lingxia-test; do
+        # lingxia-test builds against lingxia-logic's declarations, so it follows it.
+        for pkg in lingxia-logic lingxia-bridge lingxia-react lingxia-test; do
           echo "::group::npm run build ($pkg)"
           (cd "packages/$pkg" && npm run build)
           echo "::endgroup::"

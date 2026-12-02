@@ -3,7 +3,7 @@ import {
 } from '../dist/index.js';
 import type { FailureRecord, JsonReport, TagSummary } from '@lingxia/test/report';
 import { run, rawAutomation, trackPublicSurface, VERSION } from '@lingxia/test/runner';
-import { AUTOMATION_ERROR_CODES, type Automation, type LxAppDriver, type PageDriver } from '@lingxia/types/automation';
+import { AUTOMATION_ERROR_CODES, type Automation, type LxAppDriver, type PageDriver } from '@lingxia/logic/automation';
 
 test('typed test boundary', async t => {
   const app: TestApp = t.automation.lxapp('example');

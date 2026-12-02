@@ -1,6 +1,6 @@
 import { expect, test, type Fixture, type TestApp, type TestView } from '@lingxia/test';
 import { notDesktop } from './only.js';
-import type { Automation, DesktopAxNode, DesktopWindowInfo } from '@lingxia/types/automation';
+import type { Automation, DesktopAxNode, DesktopWindowInfo } from '@lingxia/logic/automation';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';

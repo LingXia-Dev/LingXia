@@ -1,7 +1,7 @@
 // A spec that imports product Logic next to the test SDK.
 import { test } from '@lingxia/test';
 import { rawAutomation } from '@lingxia/test/runner';
-import type { HostRunAutomation, LxAppDriver } from '@lingxia/types/automation';
+import type { HostRunAutomation, LxAppDriver } from '@lingxia/logic/automation';
 import { hasStorageKey, userDataPath } from './app-logic.js';
 
 test('app Logic and the test SDK type-check together', async (t) => {

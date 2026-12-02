@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import ts from 'typescript';
-import { LX_CATALOGUE_KINDS } from '@lingxia/types/testing';
+import { LX_CATALOGUE_KINDS } from '@lingxia/logic/catalogue';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const tablesDir = path.join(root, 'tests/api/arguments');

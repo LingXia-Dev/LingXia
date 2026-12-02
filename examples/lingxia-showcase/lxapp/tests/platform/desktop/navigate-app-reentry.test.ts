@@ -1,6 +1,6 @@
 import { expect, test } from '@lingxia/test';
 import type { TestApp } from '@lingxia/test';
-import type { LxAppRuntimeInfo } from '@lingxia/types/automation';
+import type { LxAppRuntimeInfo } from '@lingxia/logic/automation';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
 
