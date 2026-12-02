@@ -29,12 +29,14 @@ on:
           - lingxia-bridge
           - lingxia-elements
           - lingxia-html
+          - lingxia-logic
           - lingxia-page-runtime
           - lingxia-polyfills
           - lingxia-react
           - lingxia-terminal-settings
           - lingxia-test
           - lingxia-types
+          - lingxia-view
       version:
         description: "Version to publish (e.g. 0.9.0)"
         required: true
@@ -55,6 +57,8 @@ env:
     lingxia-react
     lingxia-terminal-settings
     lingxia-types
+    lingxia-logic
+    lingxia-view
     lingxia-test
 
 jobs:
