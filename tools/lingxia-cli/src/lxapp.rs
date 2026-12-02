@@ -7,6 +7,7 @@ mod options;
 mod package;
 mod page_types;
 mod project;
+mod regexp_lowering;
 mod view;
 
 use anyhow::Result;

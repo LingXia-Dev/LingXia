@@ -3472,6 +3472,7 @@ dependencies = [
  "qrcode",
  "rand 0.10.2",
  "rcgen",
+ "regex-syntax",
  "resvg 0.48.1",
  "roxmltree 0.21.1",
  "rsa",
