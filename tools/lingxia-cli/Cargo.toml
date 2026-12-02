@@ -21,7 +21,6 @@ publish = false
 # @lingxia/* app packages resolve to the rust-crate-version major.minor
 # line at use time — do not add per-package pins here.
 bridge-version = "0.31.1"
-polyfills-version = "0.31.1"
 rust-crate-version = "0.31.1"
 sdk-version = "0.31.1"
 

@@ -1,11 +1,11 @@
-//! Digest of the page JS the CLI embeds (`@lingxia/bridge`,
-//! `@lingxia/polyfills`): their `package.json` and `src/`. Shared with
+//! Digest of the page JS the CLI embeds (`@lingxia/bridge`): its
+//! `package.json` and `src/`. Shared with
 //! `build.rs`, which stamps the CLI's own; a pinned commit's is computed
 //! from its checkout to tell whether this CLI ships that commit's bridge.
 
 use std::path::Path;
 
-pub const PACKAGES: [&str; 2] = ["lingxia-bridge", "lingxia-polyfills"];
+pub const PACKAGES: [&str; 1] = ["lingxia-bridge"];
 
 /// FNV-1a over relative paths and contents, in path order.
 pub fn digest(packages_dir: &Path) -> std::io::Result<String> {

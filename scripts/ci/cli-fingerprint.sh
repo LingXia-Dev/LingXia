@@ -33,7 +33,6 @@ CLI_FINGERPRINT_PATHS=(
   crates/lingxia-settings
   crates/lingxia-update
   packages/lingxia-bridge
-  packages/lingxia-polyfills
   Cargo.lock
   Cargo.toml
   rust-toolchain.toml
@@ -41,9 +40,9 @@ CLI_FINGERPRINT_PATHS=(
 )
 
 # The npm lock spans every workspace package; only the entries the embedded
-# bridge/polyfills build resolves to can change the CLI.
+# bridge build resolves to can change the CLI.
 CLI_NPM_LOCK=packages/package-lock.json
-CLI_NPM_WORKSPACES=(lingxia-bridge lingxia-polyfills)
+CLI_NPM_WORKSPACES=(lingxia-bridge)
 
 if [[ "${1:-}" == "--paths" ]]; then
   printf '%s\n' "${CLI_FINGERPRINT_PATHS[@]}"

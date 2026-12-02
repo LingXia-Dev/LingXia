@@ -1,7 +1,6 @@
 # packages
 
 - `lingxia-bridge`: Web runtime package for LxApp bridge and host integration.
-- `lingxia-polyfills`: ES5 polyfill bundle shipped with the runtime for old WebView targets.
 - `lingxia-react`: Public React package for lxapp pages.
 - `lingxia-html`: Public HTML package for lxapp pages.
 - `lingxia-page-runtime`: Shared implementation package behind the public framework packages.
@@ -22,7 +21,6 @@ Or run package-specific release:
 
 ```bash
 scripts/release/npm.sh --package bridge --publish
-scripts/release/npm.sh --package polyfills --publish
 scripts/release/npm.sh --package react --publish
 scripts/release/npm.sh --package html --publish
 scripts/release/npm.sh --package page-runtime --publish

@@ -61,7 +61,7 @@ done
 # build leaves behind reaches it, and its disk comes back after the round.
 export CARGO_TARGET_DIR="$export_dir/target"
 target="$CARGO_TARGET_DIR"
-# The CLI embeds the bridge and polyfills from packages/, so those install first.
+# The CLI embeds the bridge from packages/, so it installs first.
 (cd "$export_dir/packages" && npm install --no-audit --no-fund >/dev/null)
 (cd "$export_dir" && cargo build -p lingxia-cli -p lingxia-devtools-cli)
 # Copied out at once: the target directory is shared, and another build may

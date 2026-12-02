@@ -497,7 +497,6 @@ Specify one with `--platform <name>` or build all with `--all-platforms`."
         progress.as_deref(),
         false,
         &platforms_to_build,
-        &build_targets,
         constrained_platforms,
         None,
         &resolved_env,

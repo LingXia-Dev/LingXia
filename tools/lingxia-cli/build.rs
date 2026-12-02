@@ -13,7 +13,6 @@ const WINDOWS_DESIGN_ICON_PNG_SIZE: u32 = 64;
 #[derive(Debug)]
 struct ComponentVersions {
     bridge: String,
-    polyfills: String,
     rong: String,
     rust_crate: String,
     sdk: String,
@@ -35,15 +34,13 @@ fn run() -> Result<(), String> {
         .and_then(Path::parent)
         .ok_or_else(|| "failed to resolve repo root".to_string())?;
     let bridge_dir = repo_root.join("packages").join("lingxia-bridge");
-    let polyfills_dir = repo_root.join("packages").join("lingxia-polyfills");
     let bridge_package_json = bridge_dir.join("package.json");
-    let polyfills_package_json = polyfills_dir.join("package.json");
     let component_versions = read_component_versions(
         &manifest_dir.join("Cargo.toml"),
         &repo_root.join("Cargo.toml"),
     )?;
 
-    emit_rerun_markers(&manifest_dir, repo_root, &bridge_dir, &polyfills_dir)?;
+    emit_rerun_markers(&manifest_dir, repo_root, &bridge_dir)?;
     emit_component_version_env(&component_versions);
     emit_build_metadata_env(repo_root);
     let js_digest = embedded_js_digest::digest(&repo_root.join("packages"))
@@ -57,13 +54,6 @@ fn run() -> Result<(), String> {
             component_versions.bridge, actual_bridge_version
         ));
     }
-    let actual_polyfills_version = read_npm_package_version(&polyfills_package_json)?;
-    if actual_polyfills_version != component_versions.polyfills {
-        return Err(format!(
-            "configured @lingxia/polyfills version {} does not match package.json version {}",
-            component_versions.polyfills, actual_polyfills_version
-        ));
-    }
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").map_err(|e| e.to_string())?);
     let cache_root = embedded_js_cache_root(&out_dir).join("lingxia-embedded-js");
@@ -72,41 +62,20 @@ fn run() -> Result<(), String> {
         &EmbeddedJsPackage {
             name: "lingxia-bridge",
             dir: &bridge_dir,
-            outputs: &["bridge-runtime.es2020.js", "bridge-runtime.es5.js"],
+            outputs: &["bridge-runtime.es2020.js"],
             bins: &["rolldown", "tsc"],
         },
         &workspace_lock,
         &cache_root,
         &out_dir,
     )?;
-    prepare_embedded_js(
-        &EmbeddedJsPackage {
-            name: "lingxia-polyfills",
-            dir: &polyfills_dir,
-            outputs: &["polyfills.es5.js"],
-            bins: &["terser"],
-        },
-        &workspace_lock,
-        &cache_root,
-        &out_dir,
-    )?;
     let es2020_out = out_dir.join("bridge-runtime.es2020.js");
-    let es5_out = out_dir.join("bridge-runtime.es5.js");
-    let polyfills_out = out_dir.join("polyfills.es5.js");
     generate_windows_design_icons(repo_root, &out_dir)?;
     generate_sdk_languages(repo_root, &out_dir)?;
 
     println!(
         "cargo:rustc-env=LINGXIA_BRIDGE_RUNTIME_ES2020={}",
         es2020_out.display()
-    );
-    println!(
-        "cargo:rustc-env=LINGXIA_BRIDGE_RUNTIME_ES5={}",
-        es5_out.display()
-    );
-    println!(
-        "cargo:rustc-env=LINGXIA_POLYFILLS_ES5={}",
-        polyfills_out.display()
     );
 
     Ok(())
@@ -262,7 +231,6 @@ fn read_component_versions(
 
     Ok(ComponentVersions {
         bridge: get("bridge-version")?,
-        polyfills: get("polyfills-version")?,
         // Read from the workspace rather than a metadata key beside it: rong is
         // a third-party version this release does not set, so a copy here is a
         // mirror that nothing updates when the dependency moves.
@@ -308,10 +276,6 @@ fn read_workspace_dependency_version(manifest: &Path, name: &str) -> Result<Stri
 
 fn emit_component_version_env(versions: &ComponentVersions) {
     println!("cargo:rustc-env=LINGXIA_BRIDGE_VERSION={}", versions.bridge);
-    println!(
-        "cargo:rustc-env=LINGXIA_POLYFILLS_VERSION={}",
-        versions.polyfills
-    );
     println!("cargo:rustc-env=LINGXIA_RONG_VERSION={}", versions.rong);
     println!(
         "cargo:rustc-env=LINGXIA_RUST_CRATE_VERSION={}",
@@ -478,7 +442,6 @@ fn emit_rerun_markers(
     manifest_dir: &Path,
     repo_root: &Path,
     bridge_dir: &Path,
-    polyfills_dir: &Path,
 ) -> Result<(), String> {
     println!(
         "cargo:rerun-if-changed={}",
@@ -524,7 +487,7 @@ fn emit_rerun_markers(
             .join("package-lock.json")
             .display()
     );
-    for package_dir in [bridge_dir, polyfills_dir] {
+    for package_dir in [bridge_dir] {
         for name in NPM_PACKAGE_CONFIG_FILES {
             let path = package_dir.join(name);
             if path.exists() {
@@ -566,7 +529,6 @@ const NPM_PACKAGE_CONFIG_FILES: &[&str] = &[
     "rolldown.config.js",
     "tsconfig.json",
     "tsconfig.modules.json",
-    "tsconfig.modules.legacy.json",
 ];
 
 struct EmbeddedJsPackage<'a> {

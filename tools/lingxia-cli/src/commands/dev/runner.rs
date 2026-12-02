@@ -705,7 +705,7 @@ fn prepare_windows_runner_assets(
 }
 
 fn stage_windows_runner_common_assets(assets_dir: &Path) -> Result<()> {
-    let runtime = crate::runtime::embedded_runtime(crate::runtime::RuntimeEcmaTarget::Es2020);
+    let runtime = crate::runtime::embedded_runtime();
     let runtime_path = assets_dir.join("bridge-runtime.js");
     std::fs::write(&runtime_path, runtime.bytes)
         .with_context(|| format!("Failed to write {}", runtime_path.display()))?;

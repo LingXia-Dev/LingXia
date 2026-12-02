@@ -302,7 +302,6 @@ fn prepare_dev_host_assets(
     ctx: &DevContext,
     server: &server::DevServerHandle,
     platforms_to_build: &[PlatformType],
-    build_targets: &[String],
     dev_ws_url: Option<&str>,
 ) -> Result<()> {
     prepare_configured_host_assets(
@@ -312,7 +311,6 @@ fn prepare_dev_host_assets(
         ctx.progress.as_deref(),
         true,
         platforms_to_build,
-        build_targets,
         true,
         dev_ws_url,
         &ctx.resolved_env,

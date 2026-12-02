@@ -1,7 +1,7 @@
 name: Build embedded web runtime
 description: >
-  Install deps and build @lingxia/bridge + @lingxia/polyfills. lingxia-cli's
-  build.rs embeds these JS runtimes at compile time, so every job that compiles
+  Install deps and build @lingxia/bridge. lingxia-cli's
+  build.rs embeds this JS runtime at compile time, so every job that compiles
   lingxia-cli — the CLI binary, the macOS runner, or `cargo {check,test,clippy}
   --workspace` — needs their dist output present first.
 
@@ -14,7 +14,7 @@ runs:
         cache: npm
         cache-dependency-path: packages/package-lock.json
 
-    - name: Install workspace and build bridge + polyfills
+    - name: Install workspace and build bridge
       shell: bash
       working-directory: packages
       env:
@@ -23,4 +23,3 @@ runs:
         set -euo pipefail
         npm ci
         npm run build --workspace @lingxia/bridge
-        npm run build --workspace @lingxia/polyfills

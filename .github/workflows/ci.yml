@@ -89,7 +89,6 @@ jobs:
               - 'packages/package.json'
               - 'packages/package-lock.json'
               - 'packages/lingxia-bridge/**'
-              - 'packages/lingxia-polyfills/**'
             web_frontend:
               - 'packages/lingxia-react/**'
               - 'packages/lingxia-page-runtime/**'
@@ -209,7 +208,6 @@ jobs:
               - 'tools/lingxia-cli/**'
               - 'tools/lingxia-devtools-cli/**'
               - 'packages/lingxia-bridge/**'
-              - 'packages/lingxia-polyfills/**'
               - 'examples/lingxia-showcase/terminal-settings/**'
               - 'i18n/**'
               - '.github/actions/build-web-packages/**'
@@ -353,7 +351,7 @@ jobs:
           # script cannot rot. Hosted macOS has ~5 slots; a rust-wide fan-out
           # here queues automation behind a 25-min notarized package.
           runner=$(any "$rel" "$IS_MAIN_PUSH" "$APPLE" "$RUNNER_SRC")
-          # The platform SDKs embed the web runtime (bridge/polyfills) + i18n +
+          # The platform SDKs embed the web runtime (bridge) + i18n +
           # the core rust crates, so fan those signals in too.
           sdk_base=$(any "$WEB_RT" "$I18N" "$CORE_RUST")
           # SDK platform checks stay scoped unless shared runtime/release inputs changed.
@@ -528,7 +526,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           prefix-key: rust-check-linux
 
-      # lingxia-cli build.rs (run by the i18n gate) embeds the bridge/polyfills
+      # lingxia-cli build.rs (run by the i18n gate) embeds the bridge
       # JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
@@ -707,7 +705,7 @@ jobs:
       - uses: taiki-e/install-action@cargo-hack
         if: matrix.suite == 'lint'
 
-      # Some embedded-runtime build scripts expect the bundled bridge/polyfills JS.
+      # Some embedded-runtime build scripts expect the bundled bridge JS.
       - uses: ./.github/actions/build-web-runtime
 
       - name: Clippy Windows host stack
@@ -864,7 +862,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           prefix-key: cli-${{ matrix.platform }}
 
-      # lingxia-cli build.rs embeds the bridge/polyfills JS runtime.
+      # lingxia-cli build.rs embeds the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
       # Has cargo, so it can check the fingerprint covers every linked crate.
@@ -917,7 +915,7 @@ jobs:
           shared-key: macos
           save-if: false
 
-      # lingxia-cli build.rs embeds the bridge/polyfills JS runtime.
+      # lingxia-cli build.rs embeds the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
       # let_underscore_future is allowed workspace-wide: the runtime spawns many

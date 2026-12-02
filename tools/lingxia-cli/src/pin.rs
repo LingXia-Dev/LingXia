@@ -479,7 +479,7 @@ pub fn prepare_source(project_root: &Path) -> Result<()> {
 }
 
 /// The pin covers native code only: crates and platform SDKs. Page JS
-/// (`@lingxia/bridge`, `@lingxia/polyfills`) is embedded in the CLI and npm
+/// (`@lingxia/bridge`) is embedded in the CLI and npm
 /// packages come from the registry, both on the release line. A pinned
 /// commit whose page JS differs from this CLI's would build an app whose
 /// pages run another bridge than its native side expects, so builds stop.
@@ -505,7 +505,7 @@ pub fn ensure_js_matches_cli(project_root: &Path) -> Result<()> {
         .with_context(|| format!("read the page JS in {}", packages.display()))?;
     if pinned != env!("LINGXIA_EMBEDDED_JS_DIGEST") {
         bail!(
-            "the pinned LingXia source changes the page bridge or polyfills (packages/lingxia-bridge, packages/lingxia-polyfills), which this CLI embeds from its own release.\n  A pin covers native code (crates, SDKs); page JS changes ship in a release. Use the CLI release that carries them, or pin a commit whose bridge matches this CLI."
+            "the pinned LingXia source changes the page bridge (packages/lingxia-bridge), which this CLI embeds from its own release.\n  A pin covers native code (crates, SDKs); page JS changes ship in a release. Use the CLI release that carries them, or pin a commit whose bridge matches this CLI."
         );
     }
     Ok(())

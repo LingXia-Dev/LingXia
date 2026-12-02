@@ -1,6 +1,5 @@
 use crate::config::LingXiaConfig;
 use crate::platform::{self, BuildProfile};
-use crate::runtime;
 use anyhow::{Result, anyhow};
 pub(crate) use bundles::resolve_home_bundle_dir;
 use bundles::{
@@ -22,7 +21,7 @@ use icons::{prepare_app_ui_icons, sync_windows_design_icons};
 use json::{
     build_app_json_from_config, build_ui_json_from_config, build_windows_ui_json_from_config,
 };
-use runtime_asset::{prepare_polyfills_es5_asset, prepare_runtime_asset};
+use runtime_asset::prepare_runtime_asset;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -75,96 +74,6 @@ pub(crate) fn prepare_windows_design_icon_assets(assets_root: &Path) -> Result<(
     Ok(())
 }
 
-/// Collect build-time warnings for any path-based lxapp bundle whose
-/// `view.target` won't run on the Android floor declared in `lingxia.yaml`.
-///
-/// Background: Vite's modulepreload polyfill (emitted whenever the build is
-/// not in legacy/ES5 mode) uses `for...of` over a `NodeList`, which only works
-/// from Chromium 51. Android 5.x/6.0 stock WebView is older than that, so a
-/// `target: 'es2015'` bundle throws `TypeError: undefined is not a function`
-/// on those devices at page load.
-///
-/// We only inspect *path-based* bundles (source visible in this repo).
-/// Package-based bundles are pre-built upstream and outside our control.
-fn collect_view_target_warnings(
-    project_root: &Path,
-    config: &LingXiaConfig,
-    android_min_sdk: Option<u32>,
-) -> Vec<String> {
-    let mut warnings = Vec::new();
-    let Some(min_sdk) = android_min_sdk else {
-        return warnings;
-    };
-    if min_sdk >= runtime::MODERN_WEBVIEW_MIN_SDK {
-        return warnings;
-    }
-    let Some(resources) = config.resources.as_ref() else {
-        return warnings;
-    };
-    for bundle in &resources.bundles {
-        let Some(path) = bundle
-            .path
-            .as_deref()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-        else {
-            continue;
-        };
-        let bundle_dir = project_root.join(path);
-        let target = match crate::lxapp::view_target_from_dir(&bundle_dir) {
-            Ok(Some(t)) => t,
-            // Missing target == default modern path, which is the dangerous case.
-            Ok(None) => String::new(),
-            // Unreadable lxapp.config.ts isn't worth failing for; skip silently.
-            Err(_) => continue,
-        };
-        if target.eq_ignore_ascii_case("es5") {
-            continue;
-        }
-        let displayed_target = if target.is_empty() {
-            "(default, modern)".to_string()
-        } else {
-            format!("'{target}'")
-        };
-        warnings.push(format!(
-            "android.minSdk = {min_sdk} but {path}/lxapp.config.ts has view.target = {displayed_target}.\n  \
-             Stock WebView on Android < {threshold} (Chromium < 51) cannot iterate NodeList, \
-             which Vite's modulepreload polyfill depends on. Set view.target = 'es5' to route \
-             through the legacy pipeline (post-transpile to ES5, no modulepreload polyfill).",
-            threshold = runtime::MODERN_WEBVIEW_MIN_SDK,
-        ));
-    }
-    warnings
-}
-
-/// Whether any path-based lxapp bundle in the host config emits HTML carrying
-/// a `<script src="lx://assets/polyfills.es5.js">` tag (see vite_html.rs /
-/// vite_pipeline.rs), so the polyfills asset has to ship alongside it: the
-/// legacy ES5 view pipeline, or any build with View plugins.
-/// Decoupled from the global runtime decision: a single such bundle still
-/// needs the polyfills script even on a minSdk-modern app.
-fn any_path_bundle_loads_es5_polyfills(project_root: &Path, config: &LingXiaConfig) -> bool {
-    let Some(resources) = config.resources.as_ref() else {
-        return false;
-    };
-    for bundle in &resources.bundles {
-        let Some(path) = bundle
-            .path
-            .as_deref()
-            .map(str::trim)
-            .filter(|p| !p.is_empty())
-        else {
-            continue;
-        };
-        if crate::lxapp::read_view_build_config(&project_root.join(path))
-            .is_ok_and(|view| view.es5() || view.plugins)
-        {
-            return true;
-        }
-    }
-    false
-}
-
 /// Where a dev session builds each embedded lxapp (by app id), so two sessions of one project
 /// never write the same output; `None` builds into `<bundle>/dist`.
 pub(crate) type DevOutput<'a> = Option<&'a dyn Fn(&str) -> PathBuf>;
@@ -176,7 +85,6 @@ pub(crate) fn prepare_configured_host_assets(
     progress_override: Option<&str>,
     dev: bool,
     platforms: &[platform::detector::PlatformType],
-    build_targets: &[String],
     _explicit_platforms: bool,
     dev_ws_url: Option<&str>,
     resolved_env: &crate::config::ResolvedEnv,
@@ -273,43 +181,7 @@ pub(crate) fn prepare_configured_host_assets(
     }
     let prepared_app_ui_icons = prepare_app_ui_icons(project_root, config)?;
 
-    let has_android = platforms
-        .iter()
-        .any(|p| matches!(p, platform::detector::PlatformType::Android));
-    let has_non_android = platforms
-        .iter()
-        .any(|p| !matches!(p, platform::detector::PlatformType::Android));
-    let android_min_sdk = config.android.as_ref().and_then(|a| a.min_sdk);
-    if has_android {
-        for warning in collect_view_target_warnings(project_root, config, android_min_sdk) {
-            eprintln!("{}: {warning}", "warning".yellow().bold());
-        }
-    }
-    let needs_es5_runtime = has_android
-        && runtime::target_from_build_targets(build_targets, android_min_sdk)
-            == runtime::RuntimeEcmaTarget::Es5;
-
-    // Only Android can require ES5 runtime here (for armv7 builds).
-    let prepared_runtime_es5 = if needs_es5_runtime {
-        Some(prepare_runtime_asset(runtime::RuntimeEcmaTarget::Es5))
-    } else {
-        None
-    };
-    let prepared_runtime_es2020 = if has_non_android || !needs_es5_runtime {
-        Some(prepare_runtime_asset(runtime::RuntimeEcmaTarget::Es2020))
-    } else {
-        None
-    };
-    // Polyfills ship whenever a bundle's HTML references them — i.e., the
-    // bundle opts into view.target = 'es5' or View plugins. Independent of
-    // needs_es5_runtime: an app with minSdk >= 24 can still contain a single
-    // such bundle whose HTML loads polyfills.es5.js.
-    let prepared_polyfills_es5 =
-        if has_android && any_path_bundle_loads_es5_polyfills(project_root, config) {
-            Some(prepare_polyfills_es5_asset())
-        } else {
-            None
-        };
+    let prepared_runtime = prepare_runtime_asset();
 
     // Deduplicate resource destinations (iOS/macOS can share the same Swift package dir).
     let mut prepared_resource_roots: HashSet<PathBuf> = HashSet::new();
@@ -330,10 +202,7 @@ pub(crate) fn prepare_configured_host_assets(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    prepared_runtime_es5
-                        .as_ref()
-                        .or(prepared_runtime_es2020.as_ref()),
-                    prepared_polyfills_es5.as_ref(),
+                    Some(&prepared_runtime),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;
@@ -361,7 +230,7 @@ pub(crate) fn prepare_configured_host_assets(
                     ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    prepared_runtime_es2020.as_ref(),
+                    Some(&prepared_runtime),
                     &mut prepared_resource_roots,
                     &mut cache,
                 )?;
@@ -390,7 +259,7 @@ pub(crate) fn prepare_configured_host_assets(
                     ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    prepared_runtime_es2020.as_ref(),
+                    Some(&prepared_runtime),
                     &mut prepared_resource_roots,
                     &mut cache,
                 )?;
@@ -409,7 +278,7 @@ pub(crate) fn prepare_configured_host_assets(
                     ui_json.as_deref(),
                     ui_json_hash.as_deref(),
                     &common_bundles,
-                    prepared_runtime_es2020.as_ref(),
+                    Some(&prepared_runtime),
                     &mut cache,
                 )?;
                 sync_host_assets(&rawfile_root, host_assets.as_deref())?;
@@ -430,7 +299,7 @@ pub(crate) fn prepare_configured_host_assets(
                     windows_ui_json_hash.as_deref(),
                     &common_bundles,
                     &prepared_app_ui_icons,
-                    prepared_runtime_es2020.as_ref(),
+                    Some(&prepared_runtime),
                     &mut cache,
                 )?;
                 sync_host_assets(&assets_root, host_assets.as_deref())?;

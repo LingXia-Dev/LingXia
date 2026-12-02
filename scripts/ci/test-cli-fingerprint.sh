@@ -30,8 +30,8 @@ again=$(bash "$script_dir/cli-fingerprint.sh" HEAD)
 unchanged=$(bash "$script_dir/cli-inputs-changed.sh" HEAD HEAD)
 [[ "$unchanged" == "false" ]] || fail "HEAD vs HEAD must be unchanged"
 
-# Only lock entries the embedded bridge/polyfills build resolves to count.
-closure() { node "$script_dir/npm-lock-closure.mjs" lingxia-bridge lingxia-polyfills; }
+# Only lock entries the embedded bridge build resolves to count.
+closure() { node "$script_dir/npm-lock-closure.mjs" lingxia-bridge; }
 edit_lock() { node -e "$1" < packages/package-lock.json | closure; }
 read_lock='const l = JSON.parse(require("fs").readFileSync(0, "utf8")); const p = l.packages;'
 lock_closure=$(closure < packages/package-lock.json)

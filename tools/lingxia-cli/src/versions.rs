@@ -2,7 +2,7 @@
 //!
 //! What is baked into the binary:
 //! - the workspace/base line (`LINGXIA_RUST_CRATE_VERSION`) — crates, SDK zip names
-//! - embedded `@lingxia/bridge` / `@lingxia/polyfills` (the JS the CLI ships)
+//! - embedded `@lingxia/bridge` (the JS the CLI ships)
 //! - Rong (a different product version)
 //!
 //! What is not: `@lingxia/react|html|types` or terminal-settings. Those resolve to

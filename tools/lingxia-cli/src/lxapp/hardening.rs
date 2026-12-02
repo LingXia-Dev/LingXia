@@ -16,7 +16,7 @@ pub(crate) const INTEGRITY_MANIFEST: &str = "lxapp.integrity.json";
 
 pub(crate) fn harden_release_output(project: &Project) -> Result<()> {
     let view = crate::lxapp::view::read_view_build_config(&project.root)?;
-    let preserve_view_js = view.es5() || view.plugins;
+    let preserve_view_js = view.plugins;
     harden_text_artifacts(project, preserve_view_js)?;
     audit_release_output(project)?;
     write_integrity_manifest(project)?;
@@ -38,7 +38,7 @@ fn harden_javascript_source(path: &Path, source: &str) -> Result<String> {
     Ok(output)
 }
 
-/// Oxc can undo the target an ES5 or plugin View build chose, so that output
+/// Oxc can undo the target a plugin View build chose, so that output
 /// ships as built; it still has to parse.
 fn check_javascript_source(path: &Path, source: &str) -> Result<()> {
     let allocator = Allocator::default();
@@ -628,7 +628,6 @@ mod tests {
     #[test]
     fn release_preserves_view_targets_and_inline_scripts_but_not_native_logic() {
         for config in [
-            "export default { view: { target: 'es5' } };",
             "export default { view: { plugins: [] } };",
             "export default { view: { target: 'es2020', plugins: [] } };",
             "const view = { plugins: [] }; const config = { view }; export default { ...config };",

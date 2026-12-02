@@ -502,7 +502,6 @@ mod native_main_scaffold_tests {
             None,
             false,
             &[PlatformType::Windows],
-            &[],
             true,
             None,
             &ResolvedEnv {

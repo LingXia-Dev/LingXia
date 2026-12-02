@@ -219,7 +219,7 @@ impl Default for LxAppAppearanceState {
     }
 }
 
-/// Install the page-side snapshot contract before page polyfills are available (ES5).
+/// Install the page-side snapshot contract before the page's own scripts run.
 pub(crate) fn bootstrap_script(
     layout: &EffectivePageChromeLayout,
     appearance: ResolvedAppearance,
@@ -700,19 +700,10 @@ mod tests {
         assert!(" dark ".parse::<AppearancePreference>().is_err());
     }
 
+    /// Every script the runtime pushes into a page WebView must run there.
     #[test]
-    fn scripts_parse_as_es5() {
-        check_view_scripts("syntax");
-    }
-
-    #[test]
-    fn scripts_run_without_global_this() {
-        check_view_scripts("runtime");
-    }
-
-    /// Every script the runtime pushes into a page WebView. A legacy WebView
-    /// (Chromium 67, no polyfills yet) must parse and run all of them.
-    fn check_view_scripts(mode: &str) {
+    fn view_scripts_run_in_a_page() {
+        let mode = "runtime";
         use std::io::Write;
         use std::process::{Command, Stdio};
 

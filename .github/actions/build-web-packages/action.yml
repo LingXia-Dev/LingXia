@@ -1,7 +1,7 @@
 name: Build web packages
 description: >
   Install and build the @lingxia npm packages the example lxapps import: types,
-  embedded runtime (bridge, polyfills — also needed by lingxia-cli's build.rs)
+  embedded runtime (bridge — also needed by lingxia-cli's build.rs)
   plus the frontend libs (page-runtime, react) and the test SDK
   the example lxapps' specs import. The react
   build scripts cascade to page-runtime, so a clean checkout ends up
@@ -22,7 +22,7 @@ runs:
     - name: Install + build @lingxia web packages
       shell: bash
       env:
-        # bridge/polyfills `clean` scripts use `rm -rf`; run package scripts
+        # bridge's `clean` script uses `rm -rf`; run package scripts
         # through bash so they also work on the Windows runner.
         npm_config_script_shell: bash
       run: |
@@ -32,7 +32,7 @@ runs:
         npm ci --prefix examples/lingxia-showcase/browser
         # react cascades to page-runtime; bridge builds before it.
         # lingxia-test builds against lingxia-types' declarations, so it follows it.
-        for pkg in lingxia-types lingxia-bridge lingxia-polyfills lingxia-react lingxia-test; do
+        for pkg in lingxia-types lingxia-bridge lingxia-react lingxia-test; do
           echo "::group::npm run build ($pkg)"
           (cd "packages/$pkg" && npm run build)
           echo "::endgroup::"

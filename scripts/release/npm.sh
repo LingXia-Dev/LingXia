@@ -9,7 +9,7 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|react|html|page-runtime|polyfills|types|logic|view|test|all|liuli] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package bridge|react|html|page-runtime|types|logic|view|test|all|liuli] [--publish] [--dry-run]
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
@@ -50,14 +50,13 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
 fi
 
 # Tier 1, then framework in dep order (bridge → page-runtime → html/react).
-ALL_TARGETS=("bridge" "polyfills" "types" "logic" "view" "test" "page-runtime" "html" "react")
+ALL_TARGETS=("bridge" "types" "logic" "view" "test" "page-runtime" "html" "react")
 
 case "$PACKAGE_SET" in
   bridge) targets=("bridge") ;;
   react) targets=("react") ;;
   html) targets=("html") ;;
   page-runtime) targets=("page-runtime") ;;
-  polyfills) targets=("polyfills") ;;
   types) targets=("types") ;;
   logic) targets=("logic") ;;
   view) targets=("view") ;;
@@ -73,7 +72,6 @@ pkg_dir() {
     react) echo "$ROOT_DIR/packages/lingxia-react" ;;
     html) echo "$ROOT_DIR/packages/lingxia-html" ;;
     page-runtime) echo "$ROOT_DIR/packages/lingxia-page-runtime" ;;
-    polyfills) echo "$ROOT_DIR/packages/lingxia-polyfills" ;;
     types) echo "$ROOT_DIR/packages/lingxia-types" ;;
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
     view) echo "$ROOT_DIR/packages/lingxia-view" ;;
@@ -134,7 +132,6 @@ verify_workflow_inventory() {
 pkg_target_for_name() {
   case "$1" in
     @lingxia/bridge) echo "bridge" ;;
-    @lingxia/polyfills) echo "polyfills" ;;
     @lingxia/types) echo "types" ;;
     @lingxia/logic) echo "logic" ;;
     @lingxia/view) echo "view" ;;
@@ -154,7 +151,6 @@ const root = process.argv[2];
 const targets = process.argv.slice(3);
 const dirOf = {
   bridge: "packages/lingxia-bridge",
-  polyfills: "packages/lingxia-polyfills",
   types: "packages/lingxia-types",
   view: "packages/lingxia-view",
   logic: "packages/lingxia-logic",

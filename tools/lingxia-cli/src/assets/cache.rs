@@ -16,8 +16,6 @@ pub(super) struct DestinationStamp {
     #[serde(default)]
     pub(super) windows_design_icon_hashes: BTreeMap<String, String>,
     pub(super) runtime_hash: Option<String>,
-    #[serde(default)]
-    pub(super) polyfills_hash: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

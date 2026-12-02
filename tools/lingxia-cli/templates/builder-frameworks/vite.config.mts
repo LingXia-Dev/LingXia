@@ -67,22 +67,10 @@ if (hasViewPlugins && !Array.isArray(viewConfig.plugins)) {
   throw new Error('lxapp.config.ts view.plugins must be an array of Vite plugins');
 }
 const css = typeof viewConfig.cssConfig === 'function' ? await viewConfig.cssConfig(buildDir) : undefined;
-const defaultBuildTarget = __BUILD_TARGET_JSON__;
-// Rolldown only supports ES2015+. For `target: 'es5'` users, this template
-// emits ES2015 here; the legacy HTML pipeline post-transpiles the bundle to
-// ES5 via tsc (see vite_pipeline::build_html_pages_legacy on the CLI side).
-const requestedTarget =
+const buildTarget =
   typeof viewConfig.target === 'string' && viewConfig.target.length > 0
     ? viewConfig.target
-    : defaultBuildTarget;
-const buildTarget =
-  typeof requestedTarget === 'string' && requestedTarget.toLowerCase() === 'es5'
-    ? 'es2015'
-    : requestedTarget;
-const outputFormat = __OUTPUT_FORMAT_JSON__;
-const inlineDynamicImports = __INLINE_DYNAMIC_IMPORTS__;
-const modulePreload = __MODULE_PRELOAD__;
-const useManualChunks = !inlineDynamicImports;
+    : 'esnext';
 
 const workspaceAliasEntries = [
   ['@lingxia/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/invocation.ts')],
@@ -158,21 +146,15 @@ export default defineConfig({
     sourcemap: __SOURCEMAP__,
     minify: __MINIFY__,
     cssMinify: __CSS_MINIFY__,
-    modulePreload,
+    modulePreload: true,
     rollupOptions: {
       input: inputEntries,
       output: {
         entryFileNames: 'pages/[name]/[name].js',
         chunkFileNames: 'assets/[name]-[hash].js',
         assetFileNames: 'assets/[name]-[hash][extname]',
-        ...(outputFormat === 'iife'
-          ? { format: outputFormat, name: 'LingXiaHtmlPage' }
-          : outputFormat
-            ? { format: outputFormat }
-            : {}),
-        ...(useManualChunks ? { manualChunks } : {}),
+        manualChunks,
       },
-      ...(inlineDynamicImports ? { inlineDynamicImports: true } : {}),
     },
   },
 });

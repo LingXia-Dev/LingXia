@@ -35,13 +35,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
 
     let run_result = (|| -> Result<()> {
         let platforms_to_build = vec![PlatformType::Android];
-        prepare_dev_host_assets(
-            &ctx,
-            &server,
-            &platforms_to_build,
-            &build_targets,
-            Some(&device_ws_url),
-        )?;
+        prepare_dev_host_assets(&ctx, &server, &platforms_to_build, Some(&device_ws_url))?;
 
         if let Some(installed) = ctx.installed {
             let package_id = ctx.config.resolved_package_id("android")?;

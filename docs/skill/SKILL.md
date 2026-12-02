@@ -125,8 +125,6 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `@lingxia/native` | CLI-generated typed client (`.lingxia/`) for Rust `#[lingxia::native]` routes | lxapp Logic & View (React) | `import { native } from '@lingxia/native'` |
 | `@lingxia/page-runtime` | Internal — shared impl behind react/html | **don't import directly** | — |
 
-The CLI ships `@lingxia/polyfills`; never add it.
-
 ## Reference map
 
 | Need | File |

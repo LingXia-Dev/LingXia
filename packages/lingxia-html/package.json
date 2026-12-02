@@ -12,7 +12,6 @@
       "default": "./dist/index.js"
     },
     "./global": "./dist/global.es2020.js",
-    "./global/es5": "./dist/global.es5.js",
     "./package.json": "./package.json"
   },
   "scripts": {

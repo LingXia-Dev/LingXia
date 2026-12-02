@@ -26,7 +26,7 @@ Options:
                   CLI patch line (and the Runner that tracks it) for a standalone
                   hotfix; the workspace, crates, SDK and npm packages stay put.
                   `preview` takes `<workspace version>-<id>.<n>` (0.31.0-preview.1)
-                  and moves the CLI/Runner, the bridge/polyfills it embeds and
+                  and moves the CLI/Runner, the bridge it embeds and
                   every @lingxia/* npm package; crates, SDK and minRuntime stay
                   on the workspace version, which a preview does not publish.
                   With `all`: every Rust crate, SDK,
@@ -219,9 +219,9 @@ if package_count != 1:
 
 metadata_count = 0
 embedded_keys = {
-    "all": ["bridge-version", "polyfills-version", "rust-crate-version", "sdk-version"],
+    "all": ["bridge-version", "rust-crate-version", "sdk-version"],
     # The crates and SDK a preview builds against are the workspace's own.
-    "preview": ["bridge-version", "polyfills-version"],
+    "preview": ["bridge-version"],
 }.get(component, [])
 if embedded_keys:
     for key in embedded_keys:

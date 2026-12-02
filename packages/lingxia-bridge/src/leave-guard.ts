@@ -166,8 +166,7 @@ function hold(onRequest: LxLeaveHandler, back: boolean): () => void {
   };
 }
 
-// A plain function rather than an `async` one: this module also builds for
-// ES5. A missing bridge surfaces as a rejection, never a synchronous throw.
+// A missing bridge surfaces as a rejection, never a synchronous throw.
 function callHost<TInput>(route: string, input: TInput): Promise<void> {
   const bridge = typeof window !== 'undefined' ? window.LingXiaBridge : undefined;
   if (!bridge) return Promise.reject(new Error('LingXiaBridge is not available'));

@@ -47,7 +47,7 @@ fn pin_local(root: &Path, path: &Path) -> Result<i32> {
         != Some(env!("LINGXIA_EMBEDDED_JS_DIGEST"))
     {
         println!(
-            "  {} its page bridge/polyfills differ from this CLI's; builds will refuse it until you build lingxia from that checkout",
+            "  {} its page bridge differs from this CLI's; builds will refuse it until you build lingxia from that checkout",
             "warning".yellow()
         );
     }
@@ -118,7 +118,7 @@ pub fn execute(args: PinArgs) -> Result<i32> {
         != Some(env!("LINGXIA_EMBEDDED_JS_DIGEST"))
     {
         println!(
-            "  {} this commit's page bridge/polyfills differ from this CLI's; builds will refuse it until you use the CLI release that carries them",
+            "  {} this commit's page bridge differs from this CLI's; builds will refuse it until you use the CLI release that carries them",
             "warning".yellow()
         );
     }

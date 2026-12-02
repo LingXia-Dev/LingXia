@@ -396,8 +396,7 @@ impl LeaveReason {
     }
 }
 
-/// View push asking a guarded page whether the user may leave (ES5: it may
-/// run before the page polyfills load).
+/// View push asking a guarded page whether the user may leave.
 pub(crate) fn leave_request_script(reason: LeaveReason, back_only: bool) -> String {
     let wire = if back_only && matches!(reason, LeaveReason::Back) {
         "back:root"

@@ -25,11 +25,11 @@ Invariants:
 
 ### Tier 1 — base runtime
 
-`@lingxia/bridge`, `@lingxia/polyfills`, and `@lingxia/types` release at the
+`@lingxia/bridge` and `@lingxia/types` release at the
 workspace version with the Rust crates and SDKs.
 
-- The CLI embeds bridge/polyfills `dist/` output. Its build rejects package
-  versions that differ from `package.metadata.lingxia.{bridge,polyfills}-version`.
+- The CLI embeds the bridge `dist/` output. Its build rejects a package
+  version that differs from `package.metadata.lingxia.bridge-version`.
 - Types are not embedded. `lingxia new` uses `~M.m.0` to resolve the latest
   published patch on the base runtime's line.
 - Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md)
@@ -87,7 +87,7 @@ For example, a CLI hotfix `0.20.1` can still embed base assets `0.20.0`.
 When publishing its CLI release, pass `0.20.1` from
 `tools/lingxia-cli/Cargo.toml`, rather than the workspace version.
 
-CLI metadata pins embedded or downloaded assets (`bridge`, `polyfills`,
+CLI metadata pins embedded or downloaded assets (`bridge`,
 `rust-crate`, `sdk`). App npm packages
 resolve via `~M.m.0`; Cargo dependencies use `~M.m.P`, floored at the base patch
 so they cannot resolve older than the paired SDK. A new minor requires a new CLI;

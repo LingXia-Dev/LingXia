@@ -30,7 +30,6 @@ on:
           - lingxia-html
           - lingxia-logic
           - lingxia-page-runtime
-          - lingxia-polyfills
           - lingxia-react
           - lingxia-test
           - lingxia-types
@@ -48,7 +47,6 @@ permissions:
 env:
   NPM_PACKAGES: >-
     lingxia-bridge
-    lingxia-polyfills
     lingxia-page-runtime
     lingxia-html
     lingxia-react

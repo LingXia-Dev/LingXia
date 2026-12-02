@@ -1,16 +1,15 @@
 // Run with Node 22.12+ after cargo build -p lingxia-cli:
-// node tools/lingxia-cli/tests/view_legacy_build.mjs <lingxia> [<modern-node_modules> <legacy-node_modules>]
-// With no dependency paths, install isolated, pinned tooling for CI.
+// node tools/lingxia-cli/tests/view_build.mjs <lingxia> [<node_modules>]
+// With no dependency path, install isolated, pinned tooling for CI.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
-const [cliArg, modernArg, legacyArg] = process.argv.slice(2);
-assert(cliArg && Boolean(modernArg) === Boolean(legacyArg), 'Expected CLI and optionally both dependency directories');
+const [cliArg, modernArg] = process.argv.slice(2);
+assert(cliArg, 'Expected the CLI path');
 const cli = path.resolve(cliArg);
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lingxia-view-build-'));
 const env = { ...process.env, PATH: `${path.dirname(process.execPath)}${path.delimiter}${process.env.PATH}` };
@@ -27,12 +26,6 @@ function tooling(name, supplied, dependencies) {
   return path.join(dir, 'node_modules');
 }
 const modern = tooling('modern-tooling', modernArg, { vite: '8.3.0', typescript: '5.9.3' });
-const legacy = tooling('legacy-tooling', legacyArg, {
-  vite: '7.3.6', '@vitejs/plugin-legacy': '7.2.1', typescript: '5.9.3',
-  terser: '5.51.2', lightningcss: '1.33.0', 'es-check': '9.6.1',
-});
-const requireLegacy = createRequire(path.join(legacy, 'fixture.cjs'));
-const { runChecks } = requireLegacy('es-check');
 
 function fixture(name, tooling, config) {
   const dir = path.join(root, name);
@@ -43,7 +36,7 @@ function fixture(name, tooling, config) {
   fs.writeFileSync(path.join(dir, 'pages/home/index.html'), '<!doctype html><html><head><link rel="stylesheet" href="./index.css"></head><body><div id="result"></div><script type="module" src="./entry.js"></script></body></html>');
   fs.writeFileSync(path.join(dir, 'pages/home/index.css'), '#result{color:#135723}');
   fs.writeFileSync(path.join(dir, 'pages/home/entry.js'), `window.runFixture = async function (value) { value ||= 3; const lazy = await import('./lazy.js'); document.querySelector('#result').textContent = (value?.name ?? lazy.default); }; window.runFixture();`);
-  fs.writeFileSync(path.join(dir, 'pages/home/lazy.js'), 'export default "legacy-ok";');
+  fs.writeFileSync(path.join(dir, 'pages/home/lazy.js'), 'export default "lazy-ok";');
   if (config) fs.writeFileSync(path.join(dir, 'lxapp.config.ts'), config);
   return dir;
 }
@@ -103,20 +96,13 @@ try {
   ]) {
     const dist = build(fixture(name, modern, config));
     const html = fs.readFileSync(path.join(dist, 'pages/home/index.html'), 'utf8');
-    assert(!html.includes('vite-legacy-entry'));
     assert(html.includes('type="module"'));
     assert(fs.existsSync(path.join(dist, 'pages/home/view.js')));
   }
   for (const [name, config] of [
-    ['existing-es5', "export default { view: { target: 'es5' } }"],
-    ['existing-es5-variable', "const config = { view: { target: 'es5' } }; export default config;"],
-    ['existing-es5-spread', "const defaults = { view: { target: 'es5' } }; export default { ...defaults };"],
-  ]) {
-    const oldDist = build(fixture(name, modern, config));
-    assert(!fs.readFileSync(path.join(oldDist, 'pages/home/index.html'), 'utf8').includes('type="module"'));
-    assert(runChecks([{ ecmaVersion: 'es5', files: [path.join(oldDist, 'pages/home/view.js')] }]).success);
-    assert(!fs.existsSync(path.join(oldDist, 'pages/pages_home_index')), 'Existing ES5 entry must not be duplicated');
-  }
+    ['es5-target', "export default { view: { target: 'es5' } }"],
+    ['es5-target-variable', "const config = { view: { target: 'ES5' } }; export default config;"],
+  ]) build(fixture(name, modern, config), /view\.target 'es5' is not supported/);
 
   const plain = fixture('static-without-tooling', modern, 'const config = {}; export default { ...config };');
   fs.unlinkSync(path.join(plain, 'node_modules'));
@@ -146,47 +132,10 @@ try {
   assert(fs.existsSync(path.join(customDist, 'pages/plugin-data.json')));
   checkScriptReferences(customDist, customHtml);
 
-  const legacyConfig = `import legacy from '@vitejs/plugin-legacy';
-    export default { view: { target: 'es5', cssTarget: 'chrome37', plugins: [
-      legacy({ targets: ['chrome >= 37'], renderModernChunks: false })
-    ] } };`;
-  for (const [name, config, dual] of [
-    ['legacy-opt-in', legacyConfig, false],
-    ['legacy-without-target', legacyConfig.replace("target: 'es5',", ''), false],
-    ['legacy-other-target', legacyConfig.replace("target: 'es5'", "target: 'es2020'"), false],
-    ['legacy-dual-output', legacyConfig.replace("target: 'es5',", '').replace('renderModernChunks: false', 'renderModernChunks: true'), true],
-  ]) {
-    const dir = fixture(name, legacy, config);
-    const dist = build(dir);
-    const html = fs.readFileSync(path.join(dist, 'pages/home/index.html'), 'utf8');
-    assert(html.includes('vite-legacy-entry'));
-    assert.equal(html.includes('type="module"'), dual);
-    assert(html.includes('polyfills.es5.js'));
-    assert(html.indexOf('polyfills.es5.js') < html.indexOf('bridge-runtime.js'));
-    const scripts = walk(dist).filter(file => file.endsWith('.js') && (!dual || file.includes('-legacy')));
-    for (const file of scripts) {
-      const raw = path.join(dir, '.lingxia/view-build/html/dist', path.relative(dist, file));
-      assert.equal(fs.readFileSync(file, 'utf8'), fs.readFileSync(raw, 'utf8'), 'Release must preserve plugin output');
-    }
-    for (const [index, match] of [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].entries()) {
-      if (!match[2].trim() || /type="module"/.test(match[1])) continue;
-      const file = path.join(root, `inline-${index}.js`);
-      fs.writeFileSync(file, match[2]);
-      scripts.push(file);
-    }
-    const checked = runChecks([{ ecmaVersion: 'es5', files: scripts }]);
-    assert(checked.success, JSON.stringify(checked.errors));
-    assert(scripts.some(file => file.includes('polyfills-legacy')));
-    assert(scripts.some(file => file.includes('lazy-legacy')));
-    assert(scripts.some(file => fs.readFileSync(file, 'utf8').includes('#135723')), 'Legacy CSS injection missing');
-    checkScriptReferences(dist, html);
-  }
-
-  build(fixture('missing-legacy-dependency', modern, legacyConfig), /@vitejs\/plugin-legacy/);
   for (const [name, config, error] of [
     ['invalid-plugins', 'export default { view: { plugins: {} } }', /view\.plugins/],
-    ['dynamic-plugin-target', 'const target = process.env.FIXTURE_TARGET || "es5"; export default { view: { target, plugins: [] } };', /statically resolvable/],
-    ['mutated-target', 'function change(config) { config.view.target = "es2020"; return config; } export default change({ view: { target: "es5", plugins: [] } });', /view\.target/],
+    ['dynamic-plugin-target', 'const target = process.env.FIXTURE_TARGET || "es2017"; export default { view: { target, plugins: [] } };', /statically resolvable/],
+    ['mutated-target', 'function change(config) { config.view.target = "es2020"; return config; } export default change({ view: { target: "es2017", plugins: [] } });', /view\.target/],
   ]) build(fixture(name, modern, config), error);
   build(fixture('broken-config', modern, 'import missing from "missing-lxapp-config-dependency"; export default { alias: missing }'), /missing-lxapp-config-dependency/);
 } finally {

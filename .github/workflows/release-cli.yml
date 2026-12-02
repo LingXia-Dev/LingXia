@@ -13,7 +13,7 @@
 # and Windows (x86_64). Each target builds on its OS runner. The arm64
 # macOS runner cross-compiles the x86_64-apple-darwin target natively (a
 # supported Apple cross).
-# lingxia-cli's build.rs embeds the bridge/polyfills JS runtime, so every job
+# lingxia-cli's build.rs embeds the bridge JS runtime, so every job
 # that compiles the CLI runs build-web-runtime first (incl. Windows).
 
 name: Release Executor / CLI (internal)
@@ -117,7 +117,7 @@ jobs:
         with:
           prefix-key: release-cli-${{ matrix.os }}-${{ matrix.arch }}
 
-      # lingxia-cli build.rs embeds the bridge/polyfills JS runtime.
+      # lingxia-cli build.rs embeds the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
       # Vendored OpenSSL (lingxia-cli) configures itself with Perl. Under
@@ -275,7 +275,7 @@ jobs:
         with:
           prefix-key: release-runner-windows-x64
 
-      # lingxia / lingxia-platform build.rs embed the bridge/polyfills JS runtime.
+      # lingxia / lingxia-platform build.rs embed the bridge JS runtime.
       - uses: ./.github/actions/build-web-runtime
 
       # Inject the private GitHub cloud client when its secrets are present.
