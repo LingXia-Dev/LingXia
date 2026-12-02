@@ -2,7 +2,7 @@
   "generated": "Generated from the declarations by scripts/emit-api-json.mjs; do not edit.",
   "schema": 1,
   "package": "@lingxia/logic",
-  "version": "0.31.1",
+  "version": "0.32.0",
   "exports": {
     "@lingxia/logic": [
       "ActionSheetOptions",

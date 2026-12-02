@@ -1,6 +1,6 @@
 {
   "name": "@lingxia/logic",
-  "version": "0.31.1",
+  "version": "0.32.0",
   "description": "Everything an lxapp's Logic imports: lx, defineApp, definePage, every API type, and the mocks and test helpers for them",
   "type": "module",
   "repository": {

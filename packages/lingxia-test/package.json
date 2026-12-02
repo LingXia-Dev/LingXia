@@ -1,6 +1,6 @@
 {
   "name": "@lingxia/test",
-  "version": "0.31.1",
+  "version": "0.32.0",
   "description": "Authoring SDK and clock for lxapp tests run by lxdev test",
   "type": "module",
   "main": "dist/index.js",
@@ -37,7 +37,7 @@
     "prebuild": "npm run build --workspace @lingxia/logic --if-present"
   },
   "dependencies": {
-    "@lingxia/logic": "~0.31.1"
+    "@lingxia/logic": "~0.32.0"
   },
   "devDependencies": {
     "typescript": "^5.7.2"
