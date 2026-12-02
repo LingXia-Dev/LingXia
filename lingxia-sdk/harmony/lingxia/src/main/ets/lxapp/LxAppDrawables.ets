@@ -221,6 +221,7 @@ export struct CapsuleButton {
 
       this.buildCapsuleRow(calculateCapsuleTop(this.statusBarHeight), CAPSULE_TRAILING_MARGIN)
     }
+    .opacity(this.underTopLayer ? 0 : 1)
     .width('100%')
     .height(CAPSULE_BUTTON_HEIGHT) // Just the button height, not including margin
     .backgroundColor(COLOR_TRANSPARENT)
