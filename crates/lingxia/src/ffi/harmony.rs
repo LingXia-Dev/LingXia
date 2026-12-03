@@ -156,11 +156,13 @@ pub fn lingxia_init(
     }
 }
 
-/// The system runs low on memory: hidden GPU pages give up their surfaces.
+/// The system runs low on memory: hidden GPU pages give up their surfaces, and pages what
+/// their CPU frames reuse.
 #[napi]
 pub fn on_memory_pressure() {
     lxapp::release_retained_surfaces();
     gpu_page::release_overlays();
+    lingxia_view_harmony::release_transient();
 }
 
 #[napi]

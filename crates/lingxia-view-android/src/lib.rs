@@ -34,7 +34,7 @@ pub use lingxia_view;
 
 /// Memory pressure: pages drop memory kept only to speed up coming frames.
 pub fn release_transient() {
-    adapter::release_scratch_all();
+    lingxia_view::renderer::cpu::PageScratch::release_all();
     #[cfg(all(feature = "gpu", target_os = "android"))]
     render::run(gpu_surface::release_transient_all);
 }

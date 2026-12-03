@@ -142,7 +142,7 @@ pub(super) struct AndroidAdapter {
     /// CPU frames waiting for the raster pool.
     raster: OnceLock<Arc<lingxia_view::renderer::pool::Mailbox<(DisplayList, CommitTicket)>>>,
     /// What the next CPU frame reuses.
-    scratch: Arc<CpuScratch>,
+    scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
     /// UI-thread time of the last frame handoff to Java, for the present log.
     reconcile_us: AtomicU64,
     /// A dialog of the top layer is open: the page sits above the host's bars.
@@ -217,7 +217,7 @@ impl AndroidAdapter {
             host: OnceLock::new(),
             images: Mutex::new(HashMap::new()),
             raster: OnceLock::new(),
-            scratch: CpuScratch::registered(),
+            scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             reconcile_us: AtomicU64::new(0),
             modal: Default::default(),
             fullscreen: Default::default(),
@@ -401,59 +401,6 @@ impl Presenter for AndroidAdapter {
             let surface = self.gpu.load(Ordering::Acquire);
             super::render::run(move || super::gpu_surface::release_transient(surface));
         }
-    }
-}
-
-/// What one page's next CPU frame reuses; out of the lock while a frame draws.
-#[derive(Default)]
-pub(super) struct CpuScratch {
-    scratch: Mutex<lingxia_view::renderer::cpu::Scratch>,
-    /// Bumped by each release, so a frame drawing meanwhile does not put its scratch back.
-    epoch: AtomicU64,
-}
-
-/// Every live page's scratch, for memory pressure, which reaches no page by itself.
-static SCRATCHES: Mutex<Vec<std::sync::Weak<CpuScratch>>> = Mutex::new(Vec::new());
-
-impl CpuScratch {
-    fn registered() -> Arc<Self> {
-        let scratch = Arc::new(Self::default());
-        let mut all = SCRATCHES.lock().unwrap_or_else(|p| p.into_inner());
-        all.retain(|weak| weak.strong_count() > 0);
-        all.push(Arc::downgrade(&scratch));
-        scratch
-    }
-
-    fn take(&self) -> (u64, lingxia_view::renderer::cpu::Scratch) {
-        let epoch = self.epoch.load(Ordering::Acquire);
-        let scratch = std::mem::take(&mut *self.scratch.lock().unwrap_or_else(|p| p.into_inner()));
-        (epoch, scratch)
-    }
-
-    fn put(&self, epoch: u64, scratch: lingxia_view::renderer::cpu::Scratch) {
-        let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
-        if self.epoch.load(Ordering::Acquire) == epoch {
-            *kept = scratch;
-        }
-    }
-
-    fn release(&self) {
-        let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
-        self.epoch.fetch_add(1, Ordering::AcqRel);
-        *kept = Default::default();
-    }
-}
-
-/// Memory pressure: every page drops what its CPU frames reuse.
-pub(super) fn release_scratch_all() {
-    let all: Vec<_> = SCRATCHES
-        .lock()
-        .unwrap_or_else(|p| p.into_inner())
-        .iter()
-        .filter_map(std::sync::Weak::upgrade)
-        .collect();
-    for scratch in all {
-        scratch.release();
     }
 }
 
