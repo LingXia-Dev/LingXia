@@ -1,5 +1,5 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
-import { createContext, Fragment, List, useContext, useId, useLocal, useVideo, useWebView, type Local, type VectorPath } from '@lingxia/view';
+import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useVideo, useWebView, type CanvasContext, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
 import { Button, Icon } from '../ui';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -312,6 +312,86 @@ export function PlotDemo() {
   );
 }
 
+// Ten thousand dots in two `points` calls: one mark set each natively, drawn again only for a new
+// sample or a new size. Roles resolve natively, so light and dark need no redraw.
+export function ScatterDemo() {
+  const canvas = useCanvas('scatter');
+  const seed = useLocal('scatter-seed', 1);
+  const t = useSay();
+  canvas.draw(ctx => {
+    const { width, height } = ctx;
+    if (!width || !height) return;
+    let state = (seed.value * 2654435761) % 4294967296 || 1;
+    const random = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296;
+    const normal = () => Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
+    const cluster = (x: number, y: number, spread: number) => {
+      const xy: number[] = [];
+      for (let i = 0; i < 5000; i++) xy.push(width * (x + spread * normal()), height * (y + spread * normal()));
+      return xy;
+    };
+    ctx.strokeStyle = 'line-strong';
+    ctx.beginPath(); ctx.moveTo(0.5, 0); ctx.lineTo(0.5, height - 0.5); ctx.lineTo(width, height - 0.5); ctx.stroke();
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = 'chart-1'; ctx.points(cluster(0.35, 0.6, 0.12), 1.25);
+    ctx.fillStyle = 'chart-2'; ctx.points(cluster(0.68, 0.35, 0.09), 1.25);
+  });
+  return (
+    <>
+      <canvas data-testid="lab-scatter-canvas" canvas={canvas} aria-label="Ten thousand dots in two clusters"
+        className="h-56 rounded-xl bg-surface-sunken" />
+      <view className="flex-row items-center gap-3">
+        <Button testId="lab-scatter-shuffle" size="sm" onClick={() => seed.set(seed.value + 1)}>{t(labels.shuffle)}</Button>
+        <Readout testId="lab-scatter-sample" state={`sample=${seed.value}`}>{t(readouts.scatter(seed.value))}</Readout>
+      </view>
+    </>
+  );
+}
+
+const ink = (ctx: CanvasContext, lines: readonly (readonly number[])[]) => {
+  ctx.strokeStyle = 'accent'; ctx.fillStyle = 'accent';
+  ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const line of lines) {
+    // A tap leaves a dot.
+    if (line.length === 2) { ctx.points(line, 1.5); continue; }
+    ctx.beginPath(); ctx.moveTo(line[0], line[1]);
+    for (let i = 2; i < line.length; i += 2) ctx.lineTo(line[i], line[i + 1]);
+    ctx.stroke();
+  }
+};
+
+// A pad drawn from its pointer handler: each move redraws the strokes so far.
+export function SketchDemo() {
+  const canvas = useCanvas('sketch');
+  const strokes = useLocal<readonly (readonly number[])[]>('sketch-strokes', []);
+  const down = useLocal('sketch-down', false);
+  const t = useSay();
+  const onPointer = (event: PointerEvent) => {
+    const lines = strokes.value;
+    let next = lines;
+    if (event.phase === 'down') {
+      down.set(true);
+      next = [...lines, [event.x, event.y]];
+    } else if (event.phase === 'move' && down.value && lines.length) {
+      next = [...lines.slice(0, -1), [...lines[lines.length - 1], event.x, event.y]];
+    } else if (event.phase === 'up' || event.phase === 'cancel') {
+      down.set(false);
+    }
+    if (next === lines) return;
+    strokes.set(next);
+    canvas.draw(ctx => ink(ctx, next));
+  };
+  return (
+    <>
+      <canvas data-testid="lab-sketch-pad" canvas={canvas} aria-label="Drawing pad" onPointer={onPointer}
+        className="h-48 rounded-xl border border-line bg-surface" />
+      <view className="flex-row items-center gap-3">
+        <Button testId="lab-sketch-clear" size="sm" onClick={() => { strokes.set([]); canvas.draw(() => {}); }}>{t(labels.clear)}</Button>
+        <Readout testId="lab-sketch-strokes" state={`strokes=${strokes.value.length}`}>{t(readouts.sketch(strokes.value.length))}</Readout>
+      </view>
+    </>
+  );
+}
+
 // A bar and a ring with a value a screen reader hears as a share, and both with none.
 export function ProgressDemo() {
   const done = useLocal('progress-done', 40);
@@ -448,6 +528,8 @@ export const drawingDemos = {
   vectors: VectorsDemo,
   transforms: TransformsDemo,
   plot: PlotDemo,
+  scatter: ScatterDemo,
+  sketch: SketchDemo,
 };
 export const mediaDemos = {
   video: VideoDemo,

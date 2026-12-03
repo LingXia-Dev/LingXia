@@ -1695,6 +1695,22 @@
     "defaultMessage": "A ring with a gap, a ring whose gap is filled, one drawn inside the box, and a ring in the page's colour that parts two circles. With a keyboard, Tab to the button and the switch: their rings show only then.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.drawing.scatter.title": {
+    "defaultMessage": "Ten thousand dots",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.scatter.try": {
+    "defaultMessage": "Two clusters of 5,000 dots each, drawn as one set of marks. Shuffle draws a new sample; switching light and dark repaints them without drawing again.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.sketch.title": {
+    "defaultMessage": "Draw with a finger",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.sketch.try": {
+    "defaultMessage": "Drag on the pad to draw, tap for a dot. Clear starts over.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.drawing.transforms.title": {
     "defaultMessage": "Transforms",
     "description": "A View lab demo heading."
@@ -2971,6 +2987,10 @@
     "defaultMessage": "Show note",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.shuffle": {
+    "defaultMessage": "Shuffle",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.sideEnd": {
     "defaultMessage": "At the end",
     "description": "A label inside a View lab demo."
@@ -3287,6 +3307,10 @@
     "defaultMessage": "{n, plural, =0 {Not saved yet} other {Saved # times}}",
     "description": "The saved demo's state, in words."
   },
+  "lab.readout.scatter": {
+    "defaultMessage": "Sample {sample}",
+    "description": "The dots demo's state, in words."
+  },
   "lab.readout.scheme": {
     "defaultMessage": "The web page reads {scheme, select, dark {dark} light {light} other {{scheme}}} (changed {changes} times)",
     "description": "The scheme demo's state, in words."
@@ -3310,6 +3334,10 @@
   "lab.readout.showing": {
     "defaultMessage": "Showing the {range, select, day {day} week {week} month {month} other {{range}}}",
     "description": "Which range a tab panel shows; range = day, week or month."
+  },
+  "lab.readout.sketch": {
+    "defaultMessage": "{strokes, plural, =0 {Nothing drawn} one {# stroke} other {# strokes}}",
+    "description": "The drawing pad's state, in words."
   },
   "lab.readout.stay": {
     "defaultMessage": "Menu {open, select, yes {open} other {closed}} · zoom {zoom}%",

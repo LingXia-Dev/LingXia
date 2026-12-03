@@ -1271,6 +1271,18 @@
   "lab.demo.drawing.rings.try": {
     "defaultMessage": "带间隙的环、间隙被填色的环、画在方块内侧的环，以及用页面颜色分开两个圆的环。使用键盘时，Tab 到按钮和开关，它们的环才出现。"
   },
+  "lab.demo.drawing.scatter.title": {
+    "defaultMessage": "一万个点"
+  },
+  "lab.demo.drawing.scatter.try": {
+    "defaultMessage": "两团各 5000 个点，作为一组标记绘制。点“换一批”重新取样；切换浅色与深色时颜色随之改变，无需重新绘制。"
+  },
+  "lab.demo.drawing.sketch.title": {
+    "defaultMessage": "用手指画"
+  },
+  "lab.demo.drawing.sketch.try": {
+    "defaultMessage": "在画板上拖动即可画线，轻点留下一个点。“清除”重新开始。"
+  },
   "lab.demo.drawing.transforms.title": {
     "defaultMessage": "变换"
   },
@@ -2228,6 +2240,9 @@
   "lab.label.showNote": {
     "defaultMessage": "显示说明"
   },
+  "lab.label.shuffle": {
+    "defaultMessage": "换一批"
+  },
   "lab.label.sideEnd": {
     "defaultMessage": "靠末尾侧"
   },
@@ -2465,6 +2480,9 @@
   "lab.readout.saved": {
     "defaultMessage": "{n, plural, =0 {尚未保存} other {已保存 # 次}}"
   },
+  "lab.readout.scatter": {
+    "defaultMessage": "第 {sample} 批"
+  },
   "lab.readout.scheme": {
     "defaultMessage": "网页读到 {scheme, select, dark {深色} light {浅色} other {{scheme}}}（变化 {changes} 次）"
   },
@@ -2482,6 +2500,9 @@
   },
   "lab.readout.showing": {
     "defaultMessage": "显示：{range, select, day {日} week {周} month {月} other {{range}}}"
+  },
+  "lab.readout.sketch": {
+    "defaultMessage": "{strokes, plural, =0 {尚未绘画} other {# 笔}}"
   },
   "lab.readout.stay": {
     "defaultMessage": "菜单{open, select, yes {已打开} other {已关闭}} · 缩放 {zoom}%"

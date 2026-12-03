@@ -31,6 +31,8 @@ export const demos = {
     vectors: { testId: 'lab-vectors', title: 'lab.demo.drawing.vectors.title', try: 'lab.demo.drawing.vectors.try' },
     transforms: { testId: 'lab-transforms', title: 'lab.demo.drawing.transforms.title', try: 'lab.demo.drawing.transforms.try' },
     plot: { testId: 'lab-plots', title: 'lab.demo.drawing.plot.title', try: 'lab.demo.drawing.plot.try' },
+    scatter: { testId: 'lab-scatter', title: 'lab.demo.drawing.scatter.title', try: 'lab.demo.drawing.scatter.try' },
+    sketch: { testId: 'lab-sketch', title: 'lab.demo.drawing.sketch.title', try: 'lab.demo.drawing.sketch.try' },
   },
   media: {
     video: { testId: 'lab-video', title: 'lab.demo.media.video.title', try: 'lab.demo.media.video.try' },
@@ -208,6 +210,8 @@ export const readouts = {
   box: (size: string | null): Words => m('lab.readout.box', { size: size ?? 'none' }),
   video: (playing: boolean, at: string, of: string): Words => m('lab.readout.video', { playing: playing ? 'yes' : 'no', at, of }),
   plot: (hour: number, value: number): Words => m('lab.readout.plot', { selected: hour < 0 ? 'no' : 'yes', hour, value }),
+  scatter: (sample: number): Words => m('lab.readout.scatter', { sample }),
+  sketch: (strokes: number): Words => m('lab.readout.sketch', { strokes }),
   controls: (size: string, volume: number, notes: number): Words => m('lab.readout.controls', { size, volume, notes }),
   select: (plan: string, billing: string): Words => m('lab.readout.select', { plan: plan || 'none', billing }),
   fields: (code: string, amount: string, day: string, time: string): Words =>
@@ -248,6 +252,7 @@ export const labels = {
   pause: 'lab.label.pause',
   expandWeb: 'lab.label.expandWeb',
   more: 'lab.label.more',
+  shuffle: 'lab.label.shuffle',
   sizes: 'lab.label.sizes',
   power: 'lab.label.power',
   lockedOn: 'lab.label.lockedOn',

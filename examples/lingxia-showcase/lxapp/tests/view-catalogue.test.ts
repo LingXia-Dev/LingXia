@@ -23,7 +23,7 @@ for (const group of groups) {
 
 // The Chinese text of each group, with the app switched to Chinese.
 const zhNames: Record<string, string[]> = {
-  'view-drawing': ['渐变填充', '边框与圆角', '图表'],
+  'view-drawing': ['渐变填充', '边框与圆角', '图表', '一万个点', '用手指画'],
   'view-media': ['视频'],
   'view-web': ['内嵌网页', '跟随页面外观的网页', '内部可滚动的网页'],
   'view-controls': ['下拉选择', '传给所有子元素的值', '进度'],
