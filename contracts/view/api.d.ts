@@ -573,8 +573,12 @@ export interface CanvasGradient {
   addColorStop(offset: number, color: CanvasPaint): void;
 }
 /**
- * The recording 2D context `draw` hands its callback: a subset of the web's `CanvasRenderingContext2D`.
- * Coordinates are points from the content box's top-left; nothing is read back and every drawing starts clear.
+ * The recording 2D context `draw` and `append` hand their callback: a subset of the web's
+ * `CanvasRenderingContext2D`. A member that exists has the standard's signature and behaviour; a
+ * missing member does not exist here. The only extensions are `points` and `rects` (and `width`/
+ * `height`). Colours are theme roles, hex or `currentColor`; `drawImage` takes a source string.
+ * Coordinates are points from the content box's top-left. Each callback starts from the default
+ * state; no pixels are read back.
  */
 export interface CanvasContext {
   /** The content box size, in points; 0 until the element's first layout. */

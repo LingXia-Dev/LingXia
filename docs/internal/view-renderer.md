@@ -175,12 +175,24 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,
   16,384 elements per vector, 32,768 per frame, coordinates checked before and
   after the viewBox transform; `non-scaling-stroke` expands strokes after it.
-- A `<canvas>` op stream (`{ops, styles}`, op codes shared with the runtime's
-  recorder) is decoded once at wire decode into `scene::canvas::Drawing` and rides
-  on `Fields` behind an `Arc`; a reused record keeps it, build only resolves its
-  colour table, and a scroll moves only `Paint::Canvas`'s origin. Paths are built
-  in content-box points; a stroke keeps its draw-time transform, a mark set is one
-  path. Transforms are bounded (scale ≤ 1e4, shift ≤ 1e7) so flattening stays bounded.
+- A `<canvas>` record carries only its canvas id. Drawings (a Float64Array op
+  stream plus colour and text tables, op codes shared with the runtime's recorder)
+  queue beside the frame; `session::canvas` takes them at each prepare, against the
+  records being committed or, on a frame that does not render, the shown ones. A
+  draw outside render therefore patches `Paint::Canvas` in the retained layout
+  (`with_canvases`) with no View render and no layout. An id not in those records
+  is dropped and logged; ids are never reused in an isolate.
+- `Renderer.canvases` keeps each id's `Drawing`: a chain of decoded chunks behind
+  `Arc`s with one colour table, so `append` decodes only its own stream. Limits
+  (ops, values, marks, colours, text, flattened segments) bound the whole chain.
+  Build resolves `Inks` (colours and gradients) per appearance; text is shaped and
+  outlined at decode with the renderer's fonts; images join the display list's
+  sources and paint once bound. Paths are in content-box points; transforms are
+  bounded (scale ≤ 1e4, shift ≤ 1e7) and segments are estimated before flattening.
+- Both rasterizers walk a drawing through `paint_common::paint_canvas!`. Canvas
+  clips are clip paths, not layers, and `clearRect` is a destination-out fill, so a
+  clear reaches everything drawn before; a drawing that clears paints in a layer of
+  its own on the GPU.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
   Geometry is bounded by a shared plot budget on both sides of the wire.
