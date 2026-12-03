@@ -33,6 +33,8 @@ export const demos = {
     plot: { testId: 'lab-plots', title: 'lab.demo.drawing.plot.title', try: 'lab.demo.drawing.plot.try' },
     scatter: { testId: 'lab-scatter', title: 'lab.demo.drawing.scatter.title', try: 'lab.demo.drawing.scatter.try' },
     sketch: { testId: 'lab-sketch', title: 'lab.demo.drawing.sketch.title', try: 'lab.demo.drawing.sketch.try' },
+    card: { testId: 'lab-card', title: 'lab.demo.drawing.card.title', try: 'lab.demo.drawing.card.try' },
+    live: { testId: 'lab-live', title: 'lab.demo.drawing.live.title', try: 'lab.demo.drawing.live.try' },
   },
   media: {
     video: { testId: 'lab-video', title: 'lab.demo.media.video.title', try: 'lab.demo.media.video.try' },
@@ -212,6 +214,7 @@ export const readouts = {
   plot: (hour: number, value: number): Words => m('lab.readout.plot', { selected: hour < 0 ? 'no' : 'yes', hour, value }),
   scatter: (sample: number): Words => m('lab.readout.scatter', { sample }),
   sketch: (strokes: number): Words => m('lab.readout.sketch', { strokes }),
+  live: (value: number | null): Words => m('lab.readout.live', { running: value === null ? 'no' : 'yes', value: Math.round((value ?? 0) * 100) }),
   controls: (size: string, volume: number, notes: number): Words => m('lab.readout.controls', { size, volume, notes }),
   select: (plan: string, billing: string): Words => m('lab.readout.select', { plan: plan || 'none', billing }),
   fields: (code: string, amount: string, day: string, time: string): Words =>

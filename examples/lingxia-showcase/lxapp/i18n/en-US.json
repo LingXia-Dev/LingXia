@@ -1671,12 +1671,28 @@
     "defaultMessage": "Dashed and dotted lines, and a box with a border on two sides only.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.drawing.card.title": {
+    "defaultMessage": "Text, gradients and an image",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.card.try": {
+    "defaultMessage": "One canvas drawing: a linear, a radial and a conic gradient, an image that shows once loaded, and text placed by its alignment and baseline. Resize the window and it is drawn again at the new size.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.drawing.gradients.title": {
     "defaultMessage": "Gradient fills",
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.gradients.try": {
     "defaultMessage": "Radial and conic fills, a fill that fades out through a mask, and a soft glow.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.live.title": {
+    "defaultMessage": "A live trace",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.live.try": {
+    "defaultMessage": "Play streams a sample every 100 ms from Logic; each one adds a segment to what is shown. At the right edge the trace starts over.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.plot.title": {
@@ -1708,7 +1724,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.sketch.try": {
-    "defaultMessage": "Drag on the pad to draw, tap for a dot. Clear starts over.",
+    "defaultMessage": "Drag on the pad to draw, tap for a dot: each move adds a segment without drawing the page again. Clear starts over.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.transforms.title": {
@@ -3254,6 +3270,10 @@
   "lab.readout.liked": {
     "defaultMessage": "{liked, select, yes {Liked} other {Not liked}}",
     "description": "Whether the View lab card is liked."
+  },
+  "lab.readout.live": {
+    "defaultMessage": "{running, select, yes {Latest sample {value}%} other {Stopped}}",
+    "description": "The live trace's state, in words."
   },
   "lab.readout.menu": {
     "defaultMessage": "{asked, select, none {Menu not asked for} other {Menu asked by {asked}}} · last: {last, select, none {none} other {{last}}}",

@@ -1253,11 +1253,23 @@
   "lab.demo.drawing.borders.try": {
     "defaultMessage": "虚线与点线，以及只有两条边有边框的方块。"
   },
+  "lab.demo.drawing.card.title": {
+    "defaultMessage": "文字、渐变与图片"
+  },
+  "lab.demo.drawing.card.try": {
+    "defaultMessage": "一次画布绘制：线性、径向和锥形渐变，加载后显示的图片，以及按对齐和基线摆放的文字。调整窗口大小时会按新尺寸重画。"
+  },
   "lab.demo.drawing.gradients.title": {
     "defaultMessage": "渐变填充"
   },
   "lab.demo.drawing.gradients.try": {
     "defaultMessage": "径向与锥形渐变、经遮罩淡出的填充，以及柔和的光晕。"
+  },
+  "lab.demo.drawing.live.title": {
+    "defaultMessage": "实时曲线"
+  },
+  "lab.demo.drawing.live.try": {
+    "defaultMessage": "点“播放”后 Logic 每 100 毫秒发送一个采样，每个采样在已显示的内容上追加一段。到达右边缘后曲线重新开始。"
   },
   "lab.demo.drawing.plot.title": {
     "defaultMessage": "图表"
@@ -1281,7 +1293,7 @@
     "defaultMessage": "用手指画"
   },
   "lab.demo.drawing.sketch.try": {
-    "defaultMessage": "在画板上拖动即可画线，轻点留下一个点。“清除”重新开始。"
+    "defaultMessage": "在画板上拖动即可画线，轻点留下一个点：每次移动只追加一段，页面不重新渲染。“清除”重新开始。"
   },
   "lab.demo.drawing.transforms.title": {
     "defaultMessage": "变换"
@@ -2440,6 +2452,9 @@
   },
   "lab.readout.liked": {
     "defaultMessage": "{liked, select, yes {已喜欢} other {未喜欢}}"
+  },
+  "lab.readout.live": {
+    "defaultMessage": "{running, select, yes {最新采样 {value}%} other {已停止}}"
   },
   "lab.readout.menu": {
     "defaultMessage": "{asked, select, none {尚未唤出菜单} other {菜单由 {asked} 唤出}} · 上次：{last, select, none {无} other {{last}}}"

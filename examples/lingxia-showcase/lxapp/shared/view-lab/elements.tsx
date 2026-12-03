@@ -1,7 +1,7 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
-import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useVideo, useWebView, type CanvasContext, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
+import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useStream, useVideo, useWebView, type CanvasContext, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
 import { Button, Icon } from '../ui';
-import { Readout, useSay } from './demo';
+import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
 import { Term } from './text-input';
 import { ProgressBar, ProgressRing } from './kit';
@@ -359,38 +359,123 @@ const ink = (ctx: CanvasContext, lines: readonly (readonly number[])[]) => {
   }
 };
 
-// A pad drawn from its pointer handler: each move redraws the strokes so far.
+// A pad drawn from its pointer handler: a move appends one segment and the page does not render;
+// the stroke is kept only when it ends. After many appends one draw replaces them all.
+const pen = { line: [] as number[], appended: 0 };
+const pad = (ctx: CanvasContext) => {
+  ctx.strokeStyle = 'accent'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+};
+
 export function SketchDemo() {
   const canvas = useCanvas('sketch');
   const strokes = useLocal<readonly (readonly number[])[]>('sketch-strokes', []);
-  const down = useLocal('sketch-down', false);
   const t = useSay();
   const onPointer = (event: PointerEvent) => {
-    const lines = strokes.value;
-    let next = lines;
+    const { x, y } = event;
     if (event.phase === 'down') {
-      down.set(true);
-      next = [...lines, [event.x, event.y]];
-    } else if (event.phase === 'move' && down.value && lines.length) {
-      next = [...lines.slice(0, -1), [...lines[lines.length - 1], event.x, event.y]];
-    } else if (event.phase === 'up' || event.phase === 'cancel') {
-      down.set(false);
+      pen.line = [x, y];
+      canvas.append(ctx => { ctx.fillStyle = 'accent'; ctx.points([x, y], 1.5); });
+    } else if (event.phase === 'move' && pen.line.length) {
+      const [x0, y0] = pen.line.slice(-2);
+      pen.line.push(x, y);
+      if (++pen.appended > 2000) {
+        pen.appended = 0;
+        canvas.draw(ctx => ink(ctx, [...strokes.value, pen.line]));
+      } else {
+        canvas.append(ctx => { pad(ctx); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); });
+      }
+    } else if ((event.phase === 'up' || event.phase === 'cancel') && pen.line.length) {
+      strokes.set([...strokes.value, pen.line]);
+      pen.line = [];
     }
-    if (next === lines) return;
-    strokes.set(next);
-    canvas.draw(ctx => ink(ctx, next));
   };
+  const clear = () => { strokes.set([]); pen.line = []; pen.appended = 0; canvas.draw(() => {}); };
   return (
     <>
       <canvas data-testid="lab-sketch-pad" canvas={canvas} aria-label="Drawing pad" onPointer={onPointer}
         className="h-48 rounded-xl border border-line bg-surface" />
       <view className="flex-row items-center gap-3">
-        <Button testId="lab-sketch-clear" size="sm" onClick={() => { strokes.set([]); canvas.draw(() => {}); }}>{t(labels.clear)}</Button>
+        <Button testId="lab-sketch-clear" size="sm" onClick={clear}>{t(labels.clear)}</Button>
         <Readout testId="lab-sketch-strokes" state={`strokes=${strokes.value.length}`}>{t(readouts.sketch(strokes.value.length))}</Readout>
       </view>
     </>
   );
 }
+
+// A card drawn from render, so it follows the box's size: a conic and a radial gradient, an image
+// that shows once loaded, and text set by its alignment and baseline.
+export function CardDemo() {
+  const canvas = useCanvas('card');
+  canvas.draw(ctx => {
+    const { width, height } = ctx;
+    if (!width || !height) return;
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, 'chart-1'); sky.addColorStop(1, 'chart-2');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+    const sun = ctx.createRadialGradient(width - 56, 48, 4, width - 56, 48, 44);
+    sun.addColorStop(0, '#fff7d6'); sun.addColorStop(1, '#fff7d600');
+    ctx.fillStyle = sun; ctx.fillRect(width - 112, 0, 112, 96);
+    const ring = ctx.createConicGradient(0, 40, height - 40);
+    (['chart-3', 'chart-4', 'chart-5', 'chart-3'] as const).forEach((color, i, all) => ring.addColorStop(i / (all.length - 1), color));
+    ctx.strokeStyle = ring; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.arc(40, height - 40, 22, 0, 2 * Math.PI); ctx.stroke();
+    ctx.drawImage('public/mark.png', 26, height - 54, 28, 28);
+    ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top';
+    ctx.font = 'bold 44px sans-serif'; ctx.fillText('21°', 20, 18);
+    ctx.font = '15px sans-serif'; ctx.globalAlpha = 0.85; ctx.fillText('18° / 26°', 22, 70);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.font = '13px monospace';
+    ctx.fillText(`${Math.round(width)} × ${Math.round(height)}`, width - 16, height - 14);
+  });
+  return <canvas data-testid="lab-card-canvas" canvas={canvas} aria-label="A forecast card: 21 degrees, from 18 to 26" className="h-44 rounded-xl" />;
+}
+
+// A trace fed by a Logic stream: each sample appends one segment, and the page renders only for
+// the readout. At the right edge one draw clears it and the trace starts over.
+const trace = { x: 0, y: 0, width: 0 };
+const STEP = 4;
+const segment = (ctx: CanvasContext, value: number) => {
+  trace.width = ctx.width;
+  const y = 8 + (ctx.height - 16) * (1 - value);
+  ctx.strokeStyle = 'chart-2'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(trace.x, trace.x ? trace.y : y); ctx.lineTo(trace.x + STEP, y); ctx.stroke();
+  trace.x += STEP; trace.y = y;
+};
+
+export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<number, void> }>) {
+  const canvas = useCanvas('live');
+  const t = useSay();
+  const series = useStream('live', view.actions.liveSeries, {
+    onData(value) {
+      if (trace.x === 0 || trace.x + STEP > trace.width) {
+        trace.x = 0;
+        canvas.draw(ctx => { grid(ctx); segment(ctx, value); });
+      } else {
+        canvas.append(ctx => segment(ctx, value));
+      }
+    },
+  });
+  const running = series.status === 'streaming';
+  const toggle = () => {
+    if (running) series.cancel();
+    else { trace.x = 0; series.start(); }
+  };
+  return (
+    <>
+      <canvas data-testid="lab-live-canvas" canvas={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
+      <view className="flex-row items-center gap-3">
+        <Button testId="lab-live-toggle" size="sm" onClick={toggle}>{t(running ? labels.pause : labels.play)}</Button>
+        <Readout testId="lab-live-value" state={`value=${series.data ?? 'none'}`}>{t(readouts.live(series.data))}</Readout>
+      </view>
+    </>
+  );
+}
+
+const grid = (ctx: CanvasContext) => {
+  ctx.strokeStyle = 'line'; ctx.setLineDash([2, 4]);
+  for (const f of [0.25, 0.5, 0.75]) {
+    ctx.beginPath(); ctx.moveTo(0, ctx.height * f); ctx.lineTo(ctx.width, ctx.height * f); ctx.stroke();
+  }
+};
 
 // A bar and a ring with a value a screen reader hears as a share, and both with none.
 export function ProgressDemo() {
@@ -530,6 +615,8 @@ export const drawingDemos = {
   plot: PlotDemo,
   scatter: ScatterDemo,
   sketch: SketchDemo,
+  card: CardDemo,
+  live: LiveDemo,
 };
 export const mediaDemos = {
   video: VideoDemo,
