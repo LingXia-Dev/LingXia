@@ -301,8 +301,7 @@ impl DisplayList {
                     }
                     let base =
                         transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
-                    let image = |src: &str, sampler| {
-                        let bitmap = self.images.get(src)?;
+                    let bitmap = |bitmap: &crate::scene::image::Bitmap, sampler| {
                         let pixels = bitmap.pixels();
                         let id = image_ids.get(&(Arc::as_ptr(pixels) as usize))?;
                         let paint = vello_gpu::Image {
@@ -312,9 +311,10 @@ impl DisplayList {
                         let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
                         Some((paint, decoded, bitmap.source_size()))
                     };
+                    let image = |src: &str, sampler| bitmap(self.images.get(src)?, sampler);
                     let device = transform.transform_rect_bbox(area);
                     crate::renderer::paint_common::paint_canvas!(
-                        context, &drawing.0, inks, base, device, image
+                        context, &drawing.0, inks, base, device, image, bitmap
                     );
                     context.set_transform(transform);
                     if clears {

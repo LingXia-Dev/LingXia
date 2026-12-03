@@ -188,7 +188,20 @@ string. Transforms (`uppercase` etc.) are paint-only.
   is dropped and logged; ids are never reused in an isolate.
 - `Renderer.canvases` keeps each id's `Drawing`: a chain of decoded chunks behind
   `Arc`s with one colour table, so `append` decodes only its own stream. Limits
-  (ops, values, marks, colours, text, flattened segments) bound the whole chain.
+  (ops, values, marks, colours, text, pixels, flattened segments) bound the chain
+  since its last flatten. An append past a limit, or a chain of 256 chunks, first
+  flattens what the canvas shows: `rasterize_canvas` (CPU) at the content box ×
+  device scale with the inks the node resolves now, kept as one `Item::Raster`
+  chunk the append then decodes on. The raster keeps its colours through an
+  appearance change and its pixel size, anchored at the origin, through a resize.
+  A flatten needs this frame's layout and every image the chain draws bound or
+  failed: in a render frame, or while one loads, the drawing waits in
+  `canvas_deferred` (with every later one for that canvas) and lands once the frame's
+  layout is retained. A refused drawing keeps the previous picture and is logged once
+  per message, silently once 256 distinct messages are kept.
+- Each chunk keeps the stream it decoded from; when a font registers, drawings with
+  text decode again from their streams (after any raster), so handle canvases
+  reshape without the runtime.
   Build resolves `Inks` (colours and gradients, stops in sRGB) per appearance; text
   is shaped and outlined at decode with the renderer's fonts, an `em`/`rem`/`%` font
   size resolved there against the element's font size through the text scale (the
@@ -212,6 +225,30 @@ string. Transforms (`uppercase` etc.) are paint-only.
   each run of them is one blend layer bounded to the run's box, split where an item
   overlaps an earlier one (except `destination-out`, exact when grouped); modes that
   reach the whole canvas (`source-in`, `copy`, …) take one canvas-sized layer per item.
+- Shadow and `filter` mark their items too (`Item::Effects`); a run shares one stack
+  of filter layers (vello's one-primitive filters: shadow and `drop-shadow` as
+  `DropShadow`, `blur` as Gaussian, `opacity` as layer opacity) when its items, grown
+  by the effect's reach, do not overlap. Layers are pushed under the base transform
+  only, so offsets and deviations are canvas points. A filter layer shifts its content
+  off negative coordinates and clip paths already open would shift with it (shadow cut
+  on the left and top), so a run with effects turns them into clip layers. vello has no colour matrix, so
+  `brightness`, `grayscale` and the like are refused in the runtime.
+- A pattern is an image paint with repeat or pad extend per axis, clipped to the
+  image band on a non-repeating axis. `putImageData` (`Item::Pixels`) draws in a
+  `Copy` layer under the base transform with the open clips popped and re-pushed.
+  Canvas bitmaps join `DisplayList::bitmaps` so the GPU uploads them.
+- `toImage`: the runtime holds a request while its canvas has drawings queued, then
+  calls `__lingxiaCanvasToImage`. Once a frame's layout is retained, it answers waiting
+  requests whose canvas is retained with all its image sources bound (rejecting on a
+  failed one; a canvas in the records but not yet retained waits)
+  by rasterising the shown drawing on the CPU, encoding PNG or JPEG over black, and
+  handing the bytes to the adapter's `picture_writer` (the host writes under the
+  lxapp's temp dir and quota); `__lingxiaCanvasPicture` settles the promise before
+  the next frame's render, since state set during a frame is swallowed by its commit.
+  A request still waiting after 10 s rejects; while any waits, the host keeps one
+  poll armed. Hiding the page rejects them and refuses new ones until a frame runs.
+  Requests and answers swap with the isolate on a dev reload. A page without Logic
+  asks the next frame itself when a frame leaves local state or a drawing pending.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
   Geometry is bounded by a shared plot budget on both sides of the wire.

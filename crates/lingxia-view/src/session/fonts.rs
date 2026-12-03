@@ -50,6 +50,7 @@ impl ViewSession {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .refonted(&self.renderer);
+        self.canvas_reshape();
         // What `paint` measured may change with the face: it runs again, as for a size change.
         self.canvas_repaint("null")
     }

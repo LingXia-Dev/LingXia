@@ -10,7 +10,7 @@ export { errorText } from './runtime/words.js';
 export { useVideo } from './runtime/video.js';
 export { useWebView } from './runtime/webview.js';
 export { useBox } from './runtime/box.js';
-export { useCanvas, Path2D } from './runtime/canvas.js';
+export { useCanvas, Path2D, ImageData } from './runtime/canvas.js';
 export { useNow } from './runtime/clock.js';
 export { reveal } from './runtime/reveal.js';
 export { format } from './runtime/format.js';

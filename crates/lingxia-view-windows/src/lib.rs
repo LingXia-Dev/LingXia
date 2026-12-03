@@ -109,6 +109,11 @@ pub trait Shell: Send + Sync + 'static {
     ) -> Box<dyn Send>;
     /// The URL the player opens for the page's `<video src>`.
     fn video_url(&self, token: i64, source: &str) -> Result<String, String>;
+    /// Writes `canvas.toImage`'s bytes as a temporary file of the page's app; answers its path.
+    fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
+        let _ = (token, bytes, extension);
+        Err("UI_CANVAS: this host keeps no pictures".into())
+    }
     /// Reconcile the page's embedded `<webview>` mounts; on the page's thread.
     fn sync_webviews(&self, token: i64, mounts: &[lingxia_view::scene::webview::WebViewMount]);
     /// Capture each web view for `ViewHost::webview_picture`.

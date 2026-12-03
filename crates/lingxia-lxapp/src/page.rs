@@ -2406,6 +2406,32 @@ impl PageInstance {
 
     /// The URL the platform player opens for `<video src>`: a granted http(s) URL as is, a
     /// package path or managed lx:// URI as a file URL.
+    /// Writes a picture a GPU page made (`canvas.toImage`) as a temporary file of the owning
+    /// lxapp, under its temp quota; answers the file's `lx://` uri.
+    pub fn write_gpu_picture(
+        &self,
+        bytes: &[u8],
+        extension: &str,
+    ) -> Result<String, lingxia_error::Error> {
+        let app = self.owning_lxapp();
+        if app.temp_dir.as_os_str().is_empty() {
+            return Err(lingxia_error::Error::internal("UI_CANVAS: no temp storage"));
+        }
+        let dir = app.temp_dir.join("canvas");
+        std::fs::create_dir_all(&dir).map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
+        let mut name = [0u8; 8];
+        SystemRandom::new()
+            .fill(&mut name)
+            .map_err(|_| lingxia_error::Error::internal("UI_CANVAS: no randomness"))?;
+        let path = dir.join(format!("lx_{:016x}.{extension}", u64::from_ne_bytes(name)));
+        lingxia_service::storage::ensure_temp_quota(&app.temp_dir, &path, bytes.len() as u64)
+            .map_err(|err| lingxia_error::Error::new(lingxia_error::code::QUOTA, err.detail()))?;
+        std::fs::write(&path, bytes).map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
+        app.to_uri(&path)
+            .map(|uri| uri.to_string())
+            .ok_or_else(|| lingxia_error::Error::internal("UI_CANVAS: the picture has no uri"))
+    }
+
     pub fn gpu_video_url(&self, source: &str) -> Result<String, lingxia_error::Error> {
         if self.renderer() != PageRenderer::Gpu
             || source.is_empty()

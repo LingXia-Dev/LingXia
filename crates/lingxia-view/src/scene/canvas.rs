@@ -63,8 +63,19 @@ const CLIP_PATH: u64 = 48;
 const LINES: u64 = 49;
 const RESET: u64 = 50;
 const TEXT_STYLE: u64 = 51;
+const SHADOW_STYLE: u64 = 52;
+const SHADOW_RGBA: u64 = 53;
+const SHADOW: u64 = 54;
+const FILTER: u64 = 55;
+const PATTERN: u64 = 56;
+const FILL_PATTERN: u64 = 57;
+const STROKE_PATTERN: u64 = 58;
+const PUT_IMAGE: u64 = 59;
 /// The highest op code.
-const LAST_OP: u64 = TEXT_STYLE;
+const LAST_OP: u64 = PUT_IMAGE;
+/// Functions one `filter` value draws, each a layer.
+const FILTER_STEPS: usize = 8;
+const BLUR_MAX: f64 = 1e3;
 
 /// `globalCompositeOperation` in the runtime's order: `source-over` is 0.
 pub(crate) const COMPOSITES: usize = 27;
@@ -139,6 +150,60 @@ pub(crate) enum Ink {
     Rgba([u8; 4]),
     /// One of the drawing's gradients, placed by `transform` in the item's path space.
     Gradient { index: usize, transform: Affine },
+    /// One of the drawing's patterns, placed by `transform` in the item's path space.
+    Pattern { index: usize, transform: Affine },
+}
+
+/// `createPattern`: an image of the drawing's sources, its repetition (`repeat`, `repeat-x`,
+/// `repeat-y`, `no-repeat`) and its own transform in the user space of the fill.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Pattern {
+    pub src: usize,
+    pub repeat: u8,
+    pub matrix: Affine,
+}
+
+/// A shadow as the standard draws it: blurred by `sigma` (half of `shadowBlur`), moved by
+/// `offset`, both in canvas points whatever the transform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Shadow {
+    pub ink: Ink,
+    pub sigma: f64,
+    pub offset: [f64; 2],
+}
+
+/// One function of a `filter` list, in canvas points.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Step {
+    Blur(f64),
+    Opacity(f32),
+    DropShadow(Shadow),
+}
+
+/// The shadow and filter the items after an `Item::Effects` draw with.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Effects {
+    pub shadow: Option<Shadow>,
+    pub filter: Arc<[Step]>,
+}
+
+impl Effects {
+    /// How far the effects reach past what an item covers, in canvas points.
+    pub(crate) fn reach(&self) -> f64 {
+        let spread = |shadow: &Shadow| {
+            shadow.sigma * 3.0 + shadow.offset[0].abs().max(shadow.offset[1].abs())
+        };
+        let filtered: f64 = self
+            .filter
+            .iter()
+            .map(|step| match step {
+                Step::Blur(sigma) => sigma * 3.0,
+                Step::Opacity(_) => 0.0,
+                Step::DropShadow(shadow) => spread(shadow),
+            })
+            .sum();
+        filtered + self.shadow.as_ref().map_or(0.0, spread)
+    }
 }
 
 /// A gradient's geometry, in the user space of the fill or stroke that paints with it.
@@ -342,12 +407,44 @@ pub(crate) enum Item {
     },
     /// The `globalCompositeOperation` the items after it draw with, until the next.
     Composite(u8),
+    /// The shadow and filter the items after it draw with, until the next.
+    Effects(Option<Arc<Effects>>),
+    /// `putImageData`: pixels one a point at `at`, ignoring the transform, alpha, compositing,
+    /// effects and clips.
+    Pixels {
+        bitmap: crate::scene::image::Bitmap,
+        at: [f64; 2],
+    },
+    /// What earlier appends drew, flattened: `scale` pixels a point, from the origin.
+    Raster {
+        bitmap: crate::scene::image::Bitmap,
+        scale: f64,
+    },
+}
+
+/// The stream a chunk decoded from, kept so text can shape again once a font loads.
+pub(crate) struct Source {
+    ops: Arc<[f64]>,
+    names: Arc<[String]>,
+    texts: Arc<[String]>,
+    pixels: Arc<[Vec<u8>]>,
+    base: FontBase,
+    appending: bool,
+}
+
+/// One recorded stream, as it crosses from the isolate.
+pub(crate) struct Stream<'a> {
+    pub ops: &'a [f64],
+    pub names: &'a [String],
+    pub texts: &'a [String],
+    pub pixels: &'a [Vec<u8>],
 }
 
 /// The items one `draw` or `append` added, after those of the drawing it extended.
 pub(crate) struct Chunk {
     items: Vec<Item>,
     previous: Option<Arc<Chunk>>,
+    source: Option<Source>,
 }
 
 impl Drop for Chunk {
@@ -372,6 +469,7 @@ struct Totals {
     style_bytes: usize,
     text_bytes: usize,
     segments: usize,
+    pixel_bytes: usize,
 }
 
 /// A decoded drawing: its chunks, each decoded once, and one colour table they share, which only
@@ -380,8 +478,11 @@ pub(crate) struct Drawing {
     last: Option<Arc<Chunk>>,
     pub styles: Vec<String>,
     gradients: Vec<Arc<Gradient>>,
-    /// The sources `drawImage` names, each once.
+    patterns: Vec<Pattern>,
+    /// The sources `drawImage` and `createPattern` name, each once.
     images: Vec<String>,
+    /// Some chunk draws text: a font that loads shapes it again.
+    text: bool,
     /// Path elements the items paint, for the frame cost estimate.
     pub elements: usize,
     totals: Totals,
@@ -425,6 +526,38 @@ struct State {
     smooth: u8,
     composite: u8,
     text: TextStyle,
+    shadow_ink: Ink,
+    /// `shadowBlur`, `shadowOffsetX`, `shadowOffsetY`.
+    shadow: [f64; 3],
+    filter: Arc<[Step]>,
+    /// What the shadow and filter add up to; `None` draws plain.
+    effects: Option<Arc<Effects>>,
+}
+
+impl State {
+    fn settle_effects(&mut self) {
+        let [blur, dx, dy] = self.shadow;
+        let visible = !matches!(self.shadow_ink, Ink::Rgba([_, _, _, 0]));
+        // The standard draws a shadow only when it is offset or blurred, in a visible colour.
+        let shadow = (visible && (blur > 0.0 || dx != 0.0 || dy != 0.0)).then_some(Shadow {
+            ink: self.shadow_ink,
+            sigma: blur / 2.0,
+            offset: [dx, dy],
+        });
+        self.effects = (shadow.is_some() || !self.filter.is_empty()).then(|| {
+            Arc::new(Effects {
+                shadow,
+                filter: Arc::clone(&self.filter),
+            })
+        });
+    }
+}
+
+/// The markers the items so far carry: the composite and effects the last one drew with.
+#[derive(Default)]
+struct Marks {
+    mode: u8,
+    effects: Option<Arc<Effects>>,
 }
 
 struct Reader<'a> {
@@ -614,6 +747,7 @@ pub(crate) fn image_placement(
 fn placed(ink: Ink, transform: Affine) -> Ink {
     match ink {
         Ink::Gradient { index, .. } => Ink::Gradient { index, transform },
+        Ink::Pattern { index, .. } => Ink::Pattern { index, transform },
         color => color,
     }
 }
@@ -859,10 +993,14 @@ fn path_op(
 }
 
 /// Pushes a paint item, marked with its composite when that changed since the last one.
-fn paint(items: &mut Vec<Item>, mode: &mut u8, composite: u8, item: Item) {
-    if *mode != composite {
-        items.push(Item::Composite(composite));
-        *mode = composite;
+fn paint(items: &mut Vec<Item>, marks: &mut Marks, state: &State, item: Item) {
+    if marks.mode != state.composite {
+        items.push(Item::Composite(state.composite));
+        marks.mode = state.composite;
+    }
+    if marks.effects != state.effects {
+        items.push(Item::Effects(state.effects.clone()));
+        marks.effects = state.effects.clone();
     }
     items.push(item);
 }
@@ -892,11 +1030,91 @@ impl Drawing {
             last: None,
             styles: Vec::new(),
             gradients: Vec::new(),
+            patterns: Vec::new(),
             images: Vec::new(),
+            text: false,
             elements: 0,
             totals: Totals::default(),
             clears: false,
         }
+    }
+
+    /// A drawing that shows `bitmap`, what a canvas held, and nothing else yet: appends start
+    /// their limits over on top of it.
+    pub(crate) fn flattened(bitmap: crate::scene::image::Bitmap, scale: f64) -> Self {
+        Self {
+            last: Some(Arc::new(Chunk {
+                items: vec![Item::Raster { bitmap, scale }],
+                previous: None,
+                source: None,
+            })),
+            ..Self::empty()
+        }
+    }
+
+    /// Decodes `stream` on top of this drawing when `appending`, else on its own.
+    pub(crate) fn decode(
+        &self,
+        stream: &Stream<'_>,
+        appending: bool,
+        base: FontBase,
+        shaper: &mut dyn Shaper,
+    ) -> Result<Self, String> {
+        let from = if appending { self } else { &Self::empty() };
+        from.extend_stream(stream, appending, base, shaper)
+    }
+
+    /// Chunks drawn since the last flatten.
+    pub(crate) fn chunks(&self) -> usize {
+        let (mut count, mut at) = (0, self.last.as_deref());
+        while let Some(chunk) = at {
+            count += chunk.source.is_some() as usize;
+            at = chunk.previous.as_deref();
+        }
+        count
+    }
+
+    pub(crate) fn has_text(&self) -> bool {
+        self.text
+    }
+
+    /// The same streams decoded again, with the fonts `shaper` has now; a flattened part stays.
+    pub(crate) fn reshaped(&self, shaper: &mut dyn Shaper) -> Result<Self, String> {
+        let mut chunks = Vec::new();
+        let mut at = self.last.as_deref();
+        let mut base = Self::empty();
+        while let Some(chunk) = at {
+            match &chunk.source {
+                Some(source) => chunks.push(source),
+                None => {
+                    // The flattened raster: what came before it is already pixels.
+                    if let Some(Item::Raster { bitmap, scale }) = chunk.items.first() {
+                        base = Self::flattened(bitmap.clone(), *scale);
+                    }
+                    break;
+                }
+            }
+            at = chunk.previous.as_deref();
+        }
+        let mut drawing = base;
+        for source in chunks.into_iter().rev() {
+            let stream = Stream {
+                ops: &source.ops,
+                names: &source.names,
+                texts: &source.texts,
+                pixels: &source.pixels,
+            };
+            drawing = drawing.decode(&stream, source.appending, source.base, shaper)?;
+        }
+        Ok(drawing)
+    }
+
+    /// The pixels the items carry: putImageData's and a flattened raster.
+    pub(crate) fn bitmaps(&self) -> impl Iterator<Item = &crate::scene::image::Bitmap> {
+        self.items().filter_map(|item| match item {
+            Item::Pixels { bitmap, .. } | Item::Raster { bitmap, .. } => Some(bitmap),
+            _ => None,
+        })
     }
 
     /// Decodes one recorded stream and its colour table into a drawing of its own.
@@ -906,6 +1124,7 @@ impl Drawing {
     }
 
     /// Decodes one stream with its colour and text tables; `shaper` shapes its text.
+    #[cfg(test)]
     pub(crate) fn parse_with(
         ops: &[f64],
         names: &[String],
@@ -920,18 +1139,6 @@ impl Drawing {
     #[cfg(test)]
     pub(crate) fn append(&self, ops: &[f64], names: &[String]) -> Result<Self, String> {
         self.extend(ops, names, &[], true, FontBase::default(), &mut NoText)
-    }
-
-    /// `append` with the stream's text table and a shaper for its text.
-    pub(crate) fn append_with(
-        &self,
-        ops: &[f64],
-        names: &[String],
-        texts: &[String],
-        base: FontBase,
-        shaper: &mut dyn Shaper,
-    ) -> Result<Self, String> {
-        self.extend(ops, names, texts, true, base, shaper)
     }
 
     /// Whether an item erases or composes other than source-over: the drawing must then paint in
@@ -959,7 +1166,7 @@ impl Drawing {
             .flat_map(|chunk| chunk.items.iter())
     }
 
-    /// Every count is bounded, across the appends too, before it sizes anything.
+    #[cfg(test)]
     fn extend(
         &self,
         ops: &[f64],
@@ -969,6 +1176,29 @@ impl Drawing {
         base: FontBase,
         shaper: &mut dyn Shaper,
     ) -> Result<Self, String> {
+        let stream = Stream {
+            ops,
+            names,
+            texts,
+            pixels: &[],
+        };
+        self.extend_stream(&stream, appending, base, shaper)
+    }
+
+    /// Every count is bounded, across the appends too, before it sizes anything.
+    fn extend_stream(
+        &self,
+        stream: &Stream<'_>,
+        appending: bool,
+        base: FontBase,
+        shaper: &mut dyn Shaper,
+    ) -> Result<Self, String> {
+        let Stream {
+            ops,
+            names,
+            texts,
+            pixels,
+        } = *stream;
         let over = |what: String| {
             if appending {
                 format!(
@@ -1036,7 +1266,17 @@ impl Drawing {
             slots.push(slot);
         }
         let mut gradients = self.gradients.clone();
+        let mut patterns = self.patterns.clone();
+        let mut pattern_slots: Vec<usize> = Vec::new();
         let mut images = self.images.clone();
+        let mut has_text = self.text;
+        totals.pixel_bytes += pixels.iter().map(Vec::len).sum::<usize>();
+        if totals.pixel_bytes > limits::CANVAS_PIXEL_BYTES {
+            return Err(over(format!(
+                "{} bytes of pixels",
+                limits::CANVAS_PIXEL_BYTES
+            )));
+        }
         // Each stream's own gradient indices, in the drawing's one list.
         let mut gradient_slots: Vec<usize> = Vec::new();
         let mut reader = Reader { ops, at: 0 };
@@ -1061,13 +1301,17 @@ impl Drawing {
             smooth: 1,
             composite: 0,
             text: TextStyle::default(),
+            shadow_ink: Ink::Rgba([0, 0, 0, 0]),
+            shadow: [0.0; 3],
+            filter: Arc::from([]),
+            effects: None,
         };
         let initial = state.clone();
         let mut saved: Vec<State> = Vec::new();
         let mut elements = 0;
         let mut clears = self.clears;
-        // The composite the last item drew with, so a change marks the items once.
-        let mut mode = 0u8;
+        // The composite and effects the last item drew with, so a change marks the items once.
+        let mut marks = Marks::default();
         // Each stream's own Path2D indices, in user space.
         let mut paths: Vec<Arc<BezPath>> = Vec::new();
         while reader.left() > 0 {
@@ -1227,8 +1471,8 @@ impl Drawing {
                     } else if !path.path.is_empty() {
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Fill {
                                 path: path.path.clone(),
                                 transform: Affine::IDENTITY,
@@ -1249,8 +1493,8 @@ impl Drawing {
                         charge(&mut totals, stroked(&user, ctm, &state.stroke))?;
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Stroke {
                                 path: user,
                                 transform: ctm,
@@ -1280,8 +1524,8 @@ impl Drawing {
                     )?;
                     paint(
                         &mut items,
-                        &mut mode,
-                        state.composite,
+                        &mut marks,
+                        &state,
                         if code == FILL_RECT {
                             Item::Fill {
                                 path: shape,
@@ -1364,6 +1608,7 @@ impl Drawing {
                     if state.font.size <= 0.0 {
                         continue;
                     }
+                    has_text = true;
                     let font = state.text.apply(&state.font, base);
                     let shaped = shaper.shape(text, &font, state.rtl);
                     if shaped.outline.is_empty() || shaped.width <= 0.0 {
@@ -1376,8 +1621,8 @@ impl Drawing {
                         charge(&mut totals, flattened(&shaped.outline, stretch(transform)))?;
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Fill {
                                 path: shaped.outline,
                                 transform,
@@ -1394,8 +1639,8 @@ impl Drawing {
                         )?;
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Stroke {
                                 path: shaped.outline,
                                 transform,
@@ -1408,6 +1653,119 @@ impl Drawing {
                 }
                 SMOOTHING => state.smooth = reader.count(3)? as u8,
                 COMPOSITE => state.composite = reader.count(COMPOSITES - 1)? as u8,
+                SHADOW_STYLE | SHADOW_RGBA => {
+                    state.shadow_ink = if code == SHADOW_RGBA {
+                        Ink::Rgba(reader.rgba()?)
+                    } else {
+                        let index = reader.count(slots.len().saturating_sub(1))?;
+                        Ink::Color(Some(*slots.get(index).ok_or("UI_CANVAS: unknown colour")?))
+                    };
+                    state.settle_effects();
+                }
+                SHADOW => {
+                    let [blur, dx, dy] = numbers::<3>(&mut reader)?;
+                    if blur < 0.0 {
+                        return Err("UI_CANVAS: shadowBlur is 0 or more".into());
+                    }
+                    // A wider blur is no more visible, only slower.
+                    state.shadow = [blur.min(BLUR_MAX * 2.0), dx, dy];
+                    state.settle_effects();
+                }
+                FILTER => {
+                    let count = reader.count(FILTER_STEPS)?;
+                    let mut steps = Vec::with_capacity(count);
+                    for _ in 0..count {
+                        let blur = |value: f64| {
+                            (value >= 0.0)
+                                .then_some(value.min(BLUR_MAX))
+                                .ok_or("UI_CANVAS: a filter blurs 0 or more")
+                        };
+                        steps.push(match reader.count(2)? {
+                            0 => Step::Blur(blur(reader.number()?)?),
+                            1 => {
+                                let amount = reader.number()?;
+                                if !(0.0..=1.0).contains(&amount) {
+                                    return Err("UI_CANVAS: a filter opacity is 0 to 1".into());
+                                }
+                                Step::Opacity(amount as f32)
+                            }
+                            _ => {
+                                let [dx, dy] = numbers::<2>(&mut reader)?;
+                                // The CSS blur radius is twice the deviation.
+                                let sigma = blur(reader.number()?)? / 2.0;
+                                let ink = if reader.count(1)? == 1 {
+                                    Ink::Rgba(reader.rgba()?)
+                                } else {
+                                    let index = reader.count(slots.len().saturating_sub(1))?;
+                                    Ink::Color(Some(
+                                        *slots.get(index).ok_or("UI_CANVAS: unknown colour")?,
+                                    ))
+                                };
+                                Step::DropShadow(Shadow {
+                                    ink,
+                                    sigma,
+                                    offset: [dx, dy],
+                                })
+                            }
+                        });
+                    }
+                    state.filter = Arc::from(steps);
+                    state.settle_effects();
+                }
+                PATTERN => {
+                    let index = reader.count(texts.len().saturating_sub(1))?;
+                    let src = texts.get(index).ok_or("UI_CANVAS: unknown image")?;
+                    if src.is_empty() || src.len() > limits::SOURCE_BYTES || src.contains('\0') {
+                        return Err("UI_CANVAS: invalid image source".into());
+                    }
+                    let repeat = reader.count(3)? as u8;
+                    let matrix = bounded(affine(&mut reader)?)?;
+                    let src = match images.iter().position(|known| known == src) {
+                        Some(slot) => slot,
+                        None => {
+                            images.push(src.clone());
+                            images.len() - 1
+                        }
+                    };
+                    patterns.push(Pattern {
+                        src,
+                        repeat,
+                        matrix,
+                    });
+                    pattern_slots.push(patterns.len() - 1);
+                }
+                FILL_PATTERN | STROKE_PATTERN => {
+                    let index = reader.count(pattern_slots.len().saturating_sub(1))?;
+                    let index = *pattern_slots
+                        .get(index)
+                        .ok_or("UI_CANVAS: unknown pattern")?;
+                    let ink = Ink::Pattern {
+                        index,
+                        transform: Affine::IDENTITY,
+                    };
+                    if code == FILL_PATTERN {
+                        state.fill = ink;
+                    } else {
+                        state.stroke_style = ink;
+                    }
+                }
+                PUT_IMAGE => {
+                    let index = reader.count(pixels.len().saturating_sub(1))?;
+                    let bytes = pixels.get(index).ok_or("UI_CANVAS: unknown pixels")?;
+                    let [x, y] = numbers::<2>(&mut reader)?;
+                    let (w, h) = (reader.count(4096)?, reader.count(4096)?);
+                    if w == 0 || h == 0 || bytes.len() != w * h * 4 {
+                        return Err("UI_CANVAS: putImageData pixels do not match their size".into());
+                    }
+                    elements += 5;
+                    charge(&mut totals, 5.0)?;
+                    // Put pixels replace what lies under them: the drawing paints in its own layer.
+                    clears = true;
+                    items.push(Item::Pixels {
+                        bitmap: crate::scene::image::Bitmap::from_rgba(w as u16, h as u16, bytes),
+                        at: [x, y],
+                    });
+                }
                 TEXT_STYLE => {
                     let letter = (reader.number()?, reader.count(2)? as u8);
                     let word = (reader.number()?, reader.count(2)? as u8);
@@ -1474,8 +1832,8 @@ impl Drawing {
                         charge(&mut totals, flattened(&shape, stretch(ctm)))?;
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Fill {
                                 path: (*shape).clone(),
                                 transform: ctm,
@@ -1488,8 +1846,8 @@ impl Drawing {
                         charge(&mut totals, stroked(&shape, ctm, &state.stroke))?;
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Stroke {
                                 path: (*shape).clone(),
                                 transform: ctm,
@@ -1523,8 +1881,8 @@ impl Drawing {
                         charge(&mut totals, stroked(&line, ctm, &state.stroke))?;
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Stroke {
                                 path: line,
                                 transform: ctm,
@@ -1542,10 +1900,13 @@ impl Drawing {
                     if appending {
                         // What earlier appends drew is erased too, within no clip.
                         items.extend((0..state.clips).map(|_| Item::Unclip));
-                        if mode != 0 {
+                        if marks.mode != 0 {
                             items.push(Item::Composite(0));
-                            mode = 0;
                         }
+                        if marks.effects.is_some() {
+                            items.push(Item::Effects(None));
+                        }
+                        marks = Marks::default();
                         items.push(Item::Clear {
                             path: rect_path(-COORD, -COORD, 2.0 * COORD, 2.0 * COORD),
                             transform: Affine::IDENTITY,
@@ -1554,7 +1915,7 @@ impl Drawing {
                     } else {
                         // Nothing came before this stream, so dropping its items clears the canvas.
                         items.clear();
-                        mode = 0;
+                        marks = Marks::default();
                         clears = false;
                     }
                     state = initial.clone();
@@ -1581,8 +1942,8 @@ impl Drawing {
                     charge(&mut totals, 5.0)?;
                     paint(
                         &mut items,
-                        &mut mode,
-                        state.composite,
+                        &mut marks,
+                        &state,
                         Item::Image {
                             src,
                             source,
@@ -1649,8 +2010,8 @@ impl Drawing {
                     if !shape.is_empty() {
                         paint(
                             &mut items,
-                            &mut mode,
-                            state.composite,
+                            &mut marks,
+                            &state,
                             Item::Fill {
                                 path: shape,
                                 transform: ctm,
@@ -1668,9 +2029,12 @@ impl Drawing {
             return Err("UI_CANVAS: unbalanced save".into());
         }
         items.extend((0..state.clips).map(|_| Item::Unclip));
-        // The next chunk starts drawing source-over.
-        if mode != 0 {
+        // The next chunk starts drawing source-over, plain.
+        if marks.mode != 0 {
             items.push(Item::Composite(0));
+        }
+        if marks.effects.is_some() {
+            items.push(Item::Effects(None));
         }
         clears |= items
             .iter()
@@ -1681,13 +2045,23 @@ impl Drawing {
             Some(Arc::new(Chunk {
                 items,
                 previous: self.last.clone(),
+                source: Some(Source {
+                    ops: Arc::from(ops),
+                    names: Arc::from(names),
+                    texts: Arc::from(texts),
+                    pixels: Arc::from(pixels),
+                    base,
+                    appending,
+                }),
             }))
         };
         Ok(Self {
             last,
             styles,
             gradients,
+            patterns,
             images,
+            text: has_text,
             elements: self.elements + elements,
             totals,
             clears,
@@ -1699,6 +2073,7 @@ impl Drawing {
 /// last, and its gradients, `None` where one paints nothing.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Inks {
+    patterns: Vec<Pattern>,
     colors: Vec<[u8; 4]>,
     gradients: Vec<Option<(vello_cpu::peniko::Gradient, Affine)>>,
 }
@@ -1707,6 +2082,8 @@ pub(crate) struct Inks {
 pub(crate) enum Paint {
     Color(vello_cpu::color::AlphaColor<vello_cpu::color::Srgb>),
     Gradient(vello_cpu::peniko::Gradient, Affine),
+    /// A pattern under an alpha; the image binds when the rasterizer paints it.
+    Pattern(Pattern, f32),
 }
 
 impl Inks {
@@ -1733,6 +2110,12 @@ impl Inks {
                     Paint::Gradient(gradient.clone().multiply_alpha(alpha), *transform * *local)
                 })
             }
+            Ink::Pattern { index, transform } => {
+                let mut pattern = *self.patterns.get(*index)?;
+                // Both the paint and a non-repeating axis's tile clip follow it.
+                pattern.matrix = *transform * pattern.matrix;
+                (alpha > 0.0).then_some(Paint::Pattern(pattern, alpha))
+            }
         }
     }
 }
@@ -1757,7 +2140,11 @@ pub(crate) fn inks(
         .iter()
         .map(|gradient| brush(gradient, &colors))
         .collect();
-    Ok(Arc::new(Inks { colors, gradients }))
+    Ok(Arc::new(Inks {
+        patterns: drawing.patterns.clone(),
+        colors,
+        gradients,
+    }))
 }
 
 /// A recorded gradient as the renderers paint it, as the context does: no stops paint nothing,
@@ -1824,17 +2211,23 @@ pub(crate) fn clear_run(items: &[&Item], start: usize) -> Option<usize> {
     end
 }
 
-/// The end of the run from `start` (a drawing item in composite `mode`) that one layer of that
-/// mode paints exactly, and the run's bounds in content-box points (`None`: the whole canvas).
-/// Clips inside it must close in it; a later item over an earlier one ends it, except when
-/// erasing, where one layer erases as the items in turn would.
-pub(crate) fn composite_run(items: &[&Item], start: usize, mode: u8) -> (usize, Option<Rect>) {
+/// The end of the run from `start` (a drawing item in composite `mode`, under effects reaching
+/// `reach` points past it) that one set of layers paints exactly, and the run's bounds in
+/// content-box points (`None`: the whole canvas). Clips inside it must close in it; a later item
+/// over an earlier one ends it, except when erasing without effects, where one layer erases as
+/// the items in turn would.
+pub(crate) fn layer_run(
+    items: &[&Item],
+    start: usize,
+    mode: u8,
+    reach: f64,
+) -> (usize, Option<Rect>) {
     let (_, whole) = composite(mode);
-    let reach = |item: &Item| -> Option<Rect> {
-        match item {
+    let cover = |item: &Item| -> Option<Rect> {
+        let rect = match item {
             Item::Fill {
                 path, transform, ..
-            } => Some(transform.transform_rect_bbox(path.bounding_box())),
+            } => transform.transform_rect_bbox(path.bounding_box()),
             Item::Stroke {
                 path,
                 transform,
@@ -1847,15 +2240,17 @@ pub(crate) fn composite_run(items: &[&Item], start: usize, mode: u8) -> (usize, 
                     _ => std::f64::consts::SQRT_2,
                 };
                 let half = stroke.width / 2.0 * spike;
-                Some(transform.transform_rect_bbox(path.bounding_box().inflate(half, half)))
+                transform.transform_rect_bbox(path.bounding_box().inflate(half, half))
             }
-            _ => None,
-        }
+            _ => return None,
+        };
+        Some(rect.inflate(reach, reach))
     };
-    let mut bounds = reach(items[start]);
+    let mut bounds = cover(items[start]);
     if whole || bounds.is_none() {
         return (start + 1, None);
     }
+    let exact_union = mode == DESTINATION_OUT && reach == 0.0;
     let (mut depth, mut end) = (0usize, start + 1);
     for (index, item) in items.iter().enumerate().skip(start + 1) {
         match item {
@@ -1863,9 +2258,9 @@ pub(crate) fn composite_run(items: &[&Item], start: usize, mode: u8) -> (usize, 
             Item::Unclip if depth == 0 => break,
             Item::Unclip => depth -= 1,
             Item::Fill { .. } | Item::Stroke { .. } => {
-                let Some(next) = reach(item) else { break };
+                let Some(next) = cover(item) else { break };
                 let held = bounds.unwrap_or_default();
-                if mode != DESTINATION_OUT && !held.intersect(next).is_zero_area() {
+                if !exact_union && !held.intersect(next).is_zero_area() {
                     break;
                 }
                 bounds = Some(held.union(next));
@@ -1901,6 +2296,10 @@ impl Store {
 
     pub(crate) fn insert(&mut self, id: u64, drawing: Arc<Drawing>) {
         self.drawings.insert(id, drawing);
+    }
+
+    pub(crate) fn drawings_mut(&mut self) -> impl Iterator<Item = &mut Arc<Drawing>> {
+        self.drawings.values_mut()
     }
 
     /// Keeps only the drawings of canvases in `records`.
@@ -2054,6 +2453,10 @@ mod tests {
                 Item::Clear { .. } => "clear".into(),
                 Item::Image { .. } => "image".into(),
                 Item::Composite(mode) => format!("composite {mode}"),
+                Item::Effects(None) => "plain".into(),
+                Item::Effects(Some(_)) => "effects".into(),
+                Item::Pixels { .. } => "pixels".into(),
+                Item::Raster { .. } => "raster".into(),
             })
             .collect()
     }
@@ -2211,13 +2614,13 @@ mod tests {
         let multiply = parse(&[[44., 11.].as_slice(), &three].concat()).unwrap();
         let items: Vec<&Item> = multiply.items().collect();
         assert_eq!(
-            composite_run(&items, 1, 11),
+            layer_run(&items, 1, 11, 0.0),
             (3, Some(Rect::new(0., 0., 14., 4.)))
         );
         // destination-out: erasing in one layer is the same as in turn.
         let erase = parse(&[[44., 6.].as_slice(), &three].concat()).unwrap();
         let items: Vec<&Item> = erase.items().collect();
-        assert_eq!(composite_run(&items, 1, 6).0, 4);
+        assert_eq!(layer_run(&items, 1, 6, 0.0).0, 4);
         // A clip closed inside the run belongs to it; source-in reaches the whole canvas, alone.
         let clipped = parse(&[
             44., 6., 23., 0., 0., 4., 4., 0., 17., 0., 0., 9., 9., 22., 0., 23., 5., 5., 1., 1.,
@@ -2225,8 +2628,8 @@ mod tests {
         ])
         .unwrap();
         let items: Vec<&Item> = clipped.items().collect();
-        assert_eq!(composite_run(&items, 1, 6).0, 6);
-        assert_eq!(composite_run(&items, 1, 1), (2, None));
+        assert_eq!(layer_run(&items, 1, 6, 0.0).0, 6);
+        assert_eq!(layer_run(&items, 1, 1, 0.0), (2, None));
     }
 
     #[test]

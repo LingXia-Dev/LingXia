@@ -573,6 +573,24 @@ export interface CanvasMatrix {
 export interface CanvasGradient {
   addColorStop(offset: number, color: CanvasPaint): void;
 }
+/**
+ * `createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws
+ * until the source has loaded; then the canvas repaints.
+ */
+export interface CanvasPattern {
+  /** `a`..`f` or `m11`..`m42`; a member left out is the identity's. */
+  setTransform(matrix?: Partial<CanvasMatrix>): void;
+}
+/** The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does. */
+export declare class ImageData {
+  constructor(width: number, height: number);
+  constructor(data: Uint8ClampedArray, width: number, height?: number);
+  readonly width: number; readonly height: number;
+  readonly data: Uint8ClampedArray;
+  readonly colorSpace: "srgb";
+}
+/** `toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
+export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
   closePath(): void;
@@ -630,13 +648,33 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * A call throws where the standard throws, with its error name and `code: 'UI_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
  * are points from the content box's top-left. Each callback starts from the default state; no
- * pixels are read back.
+ * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
-  fillStyle: CanvasPaint | CanvasGradient; strokeStyle: CanvasPaint | CanvasGradient;
+  fillStyle: CanvasPaint | CanvasGradient | CanvasPattern; strokeStyle: CanvasPaint | CanvasGradient | CanvasPattern;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
   createConicGradient(startAngle: number, x: number, y: number): CanvasGradient;
+  /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
+  createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
+  /**
+   * Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the
+   * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
+   * offset and no blur, draws none.
+   */
+  shadowColor: CanvasPaint; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
+  /**
+   * A CSS filter list over each draw: `blur()`, `opacity()` and `drop-shadow()`, up to 8, in
+   * absolute lengths. Any other function is ignored as valid CSS the canvas does not draw.
+   */
+  filter: string;
+  createImageData(width: number, height: number): ImageData; createImageData(imageData: ImageData): ImageData;
+  /**
+   * Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform,
+   * alpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`.
+   */
+  putImageData(imageData: ImageData, dx: number, dy: number): void;
+  putImageData(imageData: ImageData, dx: number, dy: number, dirtyX: number, dirtyY: number, dirtyWidth: number, dirtyHeight: number): void;
   globalAlpha: number; lineWidth: number;
   lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel"; miterLimit: number;
   save(): void; restore(): void;
@@ -735,11 +773,19 @@ export interface Canvas {
    */
   draw(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;
   /**
-   * Records `paint` on top of the picture, sending only the new calls; from handlers only. Its
-   * limits bound everything shown since the last whole picture; a `paint` prop or the next
-   * `onFrame` replaces what was appended.
+   * Records `paint` on top of the picture, sending only the new calls; from handlers only. Limits
+   * bound one append: past them, or after many appends, what the canvas shows is flattened into
+   * pixels at the device scale, keeping its colours through a theme change and its size through
+   * a resize. A `paint` prop or the next `onFrame` replaces what was appended.
    */
   append(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;
+  /**
+   * The picture as a temporary image file, at the canvas size × `scale`, theme roles as they
+   * show now; from handlers only. Resolves to its path once every image it draws has loaded, and
+   * rejects with `code: 'UI_CANVAS'` if one fails, after 10 s, or while the page is hidden. It
+   * waits for this canvas's queued drawings. A JPEG composes onto black.
+   */
+  toImage(options?: CanvasImageOptions): Promise<string>;
 }
 export declare function useCanvas(name?: string): Canvas;
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */

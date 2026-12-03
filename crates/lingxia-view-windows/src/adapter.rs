@@ -489,6 +489,12 @@ impl ImageProvider for WindowsAdapter {
         let handle = self.images().remove(&id);
         drop(handle);
     }
+    fn picture_writer(&self) -> Option<lingxia_view::platform::PictureWriter> {
+        let (shell, token) = (self.shell.clone(), self.token);
+        Some(Arc::new(move |bytes: &[u8], extension: &str| {
+            shell.write_picture(token, bytes, extension)
+        }))
+    }
     fn video_resolver(&self) -> Option<lingxia_view::scene::video::VideoResolver> {
         let (shell, token) = (self.shell.clone(), self.token);
         Some(Arc::new(move |source: &str| {

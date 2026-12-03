@@ -686,6 +686,11 @@ impl<A: PlatformAdapter> Inner<A> {
         {
             session.renderer.videos.set_resolver(resolver);
         }
+        if !session.has_picture_writer()
+            && let Some(writer) = self.adapter.picture_writer()
+        {
+            session.set_picture_writer(writer);
+        }
         session.set_typed_environment(&value)?;
         session.set_animation_target(Some(request.surface), request.visible, now)?;
         session.set_canvas_still(self.main().host_environment.still());
@@ -840,6 +845,14 @@ impl<A: PlatformAdapter> Inner<A> {
             overrun: session.take_overrun(),
             canvas_overruns: session.take_canvas_overruns(),
             canvas_stepped: session.take_canvas_stepped(),
+            picture_poll: session.canvas_picture_poll(),
+            followup: if self.logic {
+                None
+            } else if session.has_local_updates()? {
+                Some(true)
+            } else {
+                session.canvas_due().then_some(false)
+            },
             json: Default::default(),
         });
         Ok((Some((frame, snapshot)), update))
@@ -1280,6 +1293,28 @@ impl<A: PlatformAdapter> Inner<A> {
         if snapshot.canvas_stepped {
             self.step_frames();
         }
+        if let Some(dirty) = snapshot.followup {
+            self.main().dirty |= dirty;
+            self.schedule();
+        }
+        if let Some(delay) = snapshot.picture_poll
+            && !std::mem::replace(&mut self.main().picture_poll, true)
+        {
+            let host = self.clone();
+            self.adapter.post_after(
+                delay,
+                Box::new(move || {
+                    let disposed = {
+                        let mut main = host.main();
+                        main.picture_poll = false;
+                        main.disposed
+                    };
+                    if !disposed {
+                        host.schedule();
+                    }
+                }),
+            );
+        }
         self.deliver(revealed);
         if recovered {
             self.adapter.recovery(None);
@@ -1488,6 +1523,20 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// Pause the timeline while nothing can present.
+    /// A hidden page presents no frame, so its waiting `toImage` calls reject now.
+    pub(super) fn hide_pictures(self: &Arc<Self>) {
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            |_, session| session.canvas_hidden(),
+            |inner, result| match result {
+                // What the rejection set shows when the page does.
+                Some(Ok(true)) => inner.main().dirty = true,
+                Some(Err(error)) => inner.adapter.warn(&format!("UI_CANVAS: {error}")),
+                _ => {}
+            },
+        );
+    }
+
     pub(super) fn park_animations(self: &Arc<Self>) {
         {
             let mut main = self.main();

@@ -504,4 +504,7 @@ impl lingxia_view_android::ImageLoader for Images {
     fn video_url(&self, owner: i64, source: &str) -> Result<String, String> {
         gpu_page::video_url(owner, source)
     }
+    fn write_picture(&self, owner: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
+        gpu_page::write_picture(owner, bytes, extension)
+    }
 }

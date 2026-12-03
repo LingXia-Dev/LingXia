@@ -829,6 +829,16 @@ impl DisplayList {
                 Paint::RasterShadow { raster } => Some(&raster.bitmap),
                 _ => None,
             }))
+            // Pixels a canvas carries: putImageData's and its flattened appends.
+            .chain(
+                self.commands
+                    .iter()
+                    .flat_map(|paint| match paint {
+                        Paint::Canvas { drawing, .. } => Some(drawing.0.bitmaps()),
+                        _ => None,
+                    })
+                    .flatten(),
+            )
     }
 
     /// Lower retained paint order into shared group scopes. Index zero draws the

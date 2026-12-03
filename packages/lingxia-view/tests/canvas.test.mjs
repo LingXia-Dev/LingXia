@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, prepare, commit, discard, dispatch, useCanvas, useLocal, reset, takeCanvas } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { record as recordStream, OP, canvasFrame, Path2D } from '../src/runtime/canvas.js';
+import { record as recordStream, OP, canvasFrame, canvasPicture, Path2D, ImageData } from '../src/runtime/canvas.js';
 import { limits } from '../src/generated/contract.js';
 import { decode } from './support/wire.mjs';
 
@@ -210,7 +210,7 @@ test('a canvas id is never reused', () => {
   assert.ok(byId(render(view), 'gone').props.canvasDrawing > first);
 });
 
-test('the canvases of one frame share a budget', () => {
+test('the canvases of one frame share a budget: a drawing past it waits for the next frame', () => {
   reset();
   const big = Array.from({ length: 2 * 65000 }, (_, i) => i % 50);
   const many = Math.floor(limits.canvasWork / (big.length + 3)) + 1;
@@ -220,8 +220,13 @@ test('the canvases of one frame share a budget', () => {
     return h('canvas', { ref: pad, 'aria-label': `Canvas ${i}`, 'data-testid': `c${i}` });
   })));
   pads.forEach((_, i) => dispatch(byId(nodes, `c${i}`).props.onLayout, layout(10, 10)));
-  assert.throws(() => pads.forEach(pad => pad.draw(ctx => ctx.points(big, 1))), /UI_CANVAS: the canvases of one frame send at most/);
-  takeCanvas();
+  pads.forEach(pad => pad.draw(ctx => ctx.points(big, 1)));
+  const first = takeCanvas();
+  assert.equal(first.length, many - 1, 'what fits the budget');
+  assert.ok(first.reduce((sum, entry) => sum + entry[2].length, 0) <= limits.canvasWork);
+  const rest = takeCanvas();
+  assert.deepEqual(rest.map(([id]) => id), [byId(nodes, `c${many - 1}`).props.canvasDrawing], 'the last waits, in order');
+  assert.deepEqual(takeCanvas(), []);
 });
 
 test('append sends only its own calls, from the default state, and a draw replaces everything appended', () => {
@@ -242,7 +247,8 @@ test('append sends only its own calls, from the default state, and a draw replac
   assert.deepEqual(takeCanvas(), [], 'an empty append sends nothing');
 });
 
-test('the limits bound everything appended since the last whole picture, and a paint prop replaces appends on render', () => {
+test('limits bound one append, not what it extends; a draw past a limit keeps the picture and is reported once', t => {
+  const native = heard(t);
   reset();
   let pad, n = 0;
   const view = () => { pad = useCanvas('full'); return h('page', {}, h('text', {}, `n ${n}`), h('canvas', { ref: pad, 'aria-label': 'Full', 'data-testid': 'full', paint: ctx => ctx.points([0, 0], 1) })); };
@@ -253,12 +259,22 @@ test('the limits bound everything appended since the last whole picture, and a p
   discard();
   const every = new Array(limits.canvasMarks * 2 - 2).fill(1);
   pad.append(ctx => ctx.points(every, 1));
-  takeCanvas();
-  assert.throws(() => pad.append(ctx => ctx.points([1, 1], 1)), /UI_CANVAS: canvas "full" holds at most 65536 marks across its appends; redraw it with draw/);
+  pad.append(ctx => ctx.points([1, 1], 1));
+  assert.equal(takeCanvas().length, 2, 'native flattens what the appends add up to');
+  // One recording past a limit is not sent, and never throws into the handler.
+  const past = new Array(limits.canvasMarks * 2 + 2).fill(1);
+  pad.draw(ctx => ctx.points(past, 1));
+  pad.draw(ctx => ctx.points(past, 1));
+  pad.append(ctx => ctx.points(past, 1));
+  assert.deepEqual(takeCanvas(), []);
+  assert.deepEqual(native.failures, [
+    'UI_CANVAS: draw of canvas "full" was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
+    'UI_CANVAS: append of canvas "full" was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
+  ]);
+  // An author error still throws.
+  assert.throws(() => pad.draw(ctx => ctx.arc(0, 0, -1, 0, 1)), { name: 'IndexSizeError' });
   n++; render(view);
   assert.deepEqual(takeCanvas().map(([, append, ops]) => [append, [...ops]]), [[0, [OP.POINTS, 1, 1, 0, 0]]], 'the render repaints from paint');
-  pad.append(ctx => ctx.points([2, 2], 1));
-  assert.equal(takeCanvas().length, 1, 'the count starts over');
 });
 
 test('ellipse and arcTo record as the context takes them, and negative radii throw', () => {
@@ -589,7 +605,7 @@ test('an onFrame that throws stops, shows paint and is reported, until a render 
   assert.deepEqual(ops()[0], [OP.FILL_RECT, 0, 0, 10, 3]);
 });
 
-test('a frame past a recording limit is skipped, keeps the picture and the clock, and is reported once a second', t => {
+test('a frame past a recording limit is skipped, keeps the picture and the clock, and is reported once', t => {
   const native = heard(t);
   reset();
   let big = false;
@@ -605,8 +621,8 @@ test('a frame past a recording limit is skipped, keeps the picture and the clock
   assert.equal(canvasFrame(16, [id]), 0, 'the next frame tries again');
   canvasFrame(33, [id]);
   assert.deepEqual(takeCanvas(), [], 'the picture stays');
-  assert.equal(native.failures.length, 1, 'reported at most once a second');
-  assert.match(native.failures[0], /^UI_CANVAS: a frame of a canvas was skipped: UI_CANVAS: a drawing adds at most/);
+  assert.equal(native.failures.length, 1, 'reported once');
+  assert.match(native.failures[0], /^UI_CANVAS: onFrame of a canvas was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most/);
   assert.equal(native.ids.at(-1), String(id), 'it keeps animating');
   big = false;
   canvasFrame(50, [id]);
@@ -791,4 +807,170 @@ test('native asks for a repaint after a font loads: paint runs and its drawing i
   assert.equal(takeCanvas().length, 1);
   canvasRepaint([999]);
   assert.equal(paints, 2, 'only the canvases named');
+});
+
+test('a shadow reaches the stream with the draw it applies to; its blur and offsets ignore what they do not take', () => {
+  const { ops, styles } = record(ctx => {
+    assert.equal(ctx.shadowColor, 'rgba(0, 0, 0, 0)');
+    ctx.shadowColor = '#ff000080';
+    ctx.shadowBlur = 4; ctx.shadowBlur = -1; ctx.shadowBlur = NaN;
+    ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 3; ctx.shadowOffsetX = Infinity;
+    assert.deepEqual([ctx.shadowColor, ctx.shadowBlur, ctx.shadowOffsetX, ctx.shadowOffsetY], ['rgba(255, 0, 0, 0.5)', 4, 2, 3]);
+    ctx.fillRect(0, 0, 4, 4);
+    ctx.fillRect(4, 0, 4, 4);
+    ctx.shadowColor = 'accent';
+    ctx.strokeRect(0, 0, 4, 4);
+  });
+  assert.deepEqual(styles, ['accent']);
+  assert.deepEqual(ops, [
+    OP.SHADOW_RGBA, 0xff000080, OP.SHADOW, 4, 2, 3, OP.FILL_RECT, 0, 0, 4, 4, OP.FILL_RECT, 4, 0, 4, 4,
+    OP.SHADOW_STYLE, 0, OP.STROKE_RECT, 0, 0, 4, 4,
+  ]);
+  record(ctx => {
+    const gradient = ctx.createLinearGradient(0, 0, 1, 0);
+    ctx.shadowColor = gradient;
+    assert.equal(ctx.shadowColor, 'rgba(0, 0, 0, 0)', 'a shadow takes a colour only');
+  });
+});
+
+test('filter takes blur, opacity and drop-shadow, reads back as set, and ignores the rest, said once', t => {
+  const native = heard(t);
+  reset();
+  const { ops } = record(ctx => {
+    assert.equal(ctx.filter, 'none');
+    ctx.filter = 'blur(2px) drop-shadow(1px 2px 4px #00ff00) opacity(50%)';
+    assert.equal(ctx.filter, 'blur(2px) drop-shadow(1px 2px 4px #00ff00) opacity(50%)');
+    for (const bad of ['grayscale(1)', 'blur(-1px)', 'blur(1em)', 'blur(2px', 'grayscale(1)', 'drop-shadow(2px red 2px)']) ctx.filter = bad;
+    assert.equal(ctx.filter, 'blur(2px) drop-shadow(1px 2px 4px #00ff00) opacity(50%)', 'an ignored value keeps the previous one');
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.filter = 'blur(0.5in) drop-shadow(0 0)';
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.filter = 'none';
+    ctx.fillRect(0, 0, 1, 1);
+  });
+  assert.deepEqual(ops, [
+    OP.FILTER, 3, 0, 2, 2, 1, 2, 4, 1, 0x00ff00ff, 1, 0.5, OP.FILL_RECT, 0, 0, 1, 1,
+    OP.FILTER, 2, 0, 48, 2, 0, 0, 0, 0, 0, OP.FILL_RECT, 0, 0, 1, 1,
+    OP.FILTER, 0, OP.FILL_RECT, 0, 0, 1, 1,
+  ]);
+  assert.equal(native.failures.length, 5, 'once per distinct value');
+  assert.match(native.failures[0], /filter = "grayscale\(1\)" was ignored \(valid CSS, not supported\)/);
+  assert.match(native.failures[1], /filter = "blur\(-1px\)" was ignored \(invalid\)/);
+  assert.match(native.failures[2], /filter = "blur\(1em\)" was ignored \(valid CSS, not supported\)/);
+  assert.match(native.failures[3], /filter = "blur\(2px" was ignored \(invalid\)/);
+  assert.match(native.failures[4], /drop-shadow\(2px red 2px\)" was ignored \(invalid\)/, 'the colour splits the lengths');
+});
+
+test('a filter function ends at its closing parenthesis, and drop-shadow takes its colour first or last', () => {
+  const { ops } = record(ctx => {
+    ctx.filter = 'blur(2px)opacity(.5)';
+    assert.equal(ctx.filter, 'blur(2px)opacity(.5)');
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.filter = 'drop-shadow(#00ff00 1px 2px)';
+    ctx.fillRect(0, 0, 1, 1);
+  });
+  assert.deepEqual(ops, [
+    OP.FILTER, 2, 0, 2, 1, 0.5, OP.FILL_RECT, 0, 0, 1, 1,
+    OP.FILTER, 1, 2, 1, 2, 0, 1, 0x00ff00ff, OP.FILL_RECT, 0, 0, 1, 1,
+  ]);
+});
+
+test('createPattern names its image once, goes ahead of the fill that uses it, and again once transformed', () => {
+  const { ops, texts } = record(ctx => {
+    const tiles = ctx.createPattern('public/tile.png', 'repeat-x');
+    ctx.fillStyle = tiles;
+    assert.equal(ctx.fillStyle, tiles);
+    ctx.fillRect(0, 0, 8, 8);
+    ctx.fillRect(8, 0, 8, 8);
+    tiles.setTransform({ e: 2, f: 3 });
+    ctx.strokeStyle = tiles;
+    ctx.strokeRect(0, 0, 8, 8);
+    assert.throws(() => ctx.createPattern('public/tile.png', 'repeat-z'), { name: 'SyntaxError' });
+    assert.throws(() => ctx.createPattern({}, 'repeat'), TypeError);
+    assert.equal(ctx.createPattern('public/a.png', null) !== null, true, 'a source string makes a pattern at once');
+  });
+  assert.deepEqual(texts, ['public/tile.png']);
+  assert.deepEqual(ops, [
+    OP.PATTERN, 0, 1, 1, 0, 0, 1, 0, 0, OP.FILL_PATTERN, 0, OP.FILL_RECT, 0, 0, 8, 8, OP.FILL_RECT, 8, 0, 8, 8,
+    OP.PATTERN, 0, 1, 1, 0, 0, 1, 2, 3, OP.STROKE_PATTERN, 1, OP.STROKE_RECT, 0, 0, 8, 8,
+  ]);
+});
+
+test('ImageData is the standard object, and putImageData sends the dirty rectangle of its pixels where they land', () => {
+  const image = new ImageData(3, 2);
+  assert.deepEqual([image.width, image.height, image.data.length, image.colorSpace], [3, 2, 24, 'srgb']);
+  assert.ok(Object.isFrozen(image));
+  for (let i = 0; i < 6; i++) image.data.set([i, 0, 0, 255], i * 4);
+  assert.equal(new ImageData(new Uint8ClampedArray(16), 2).height, 2);
+  assert.throws(() => new ImageData(new Uint8ClampedArray(12), 2), { name: 'IndexSizeError' });
+  assert.throws(() => new ImageData(0, 2), { name: 'IndexSizeError' });
+  // Past the pixel budget, as past memory: a RangeError, not a refused drawing.
+  assert.throws(() => new ImageData(4096, 4097), { name: 'RangeError', message: /holds at most/ });
+  assert.throws(() => record(ctx => ctx.createImageData(4096, 4097)), { name: 'RangeError' });
+  const drawing = record(ctx => {
+    const blank = ctx.createImageData(image);
+    assert.deepEqual([blank.width, blank.height, blank.data.every(v => v === 0)], [3, 2, true]);
+    ctx.translate(50, 50);
+    ctx.putImageData(image, 10.7, 20);
+    // Dirty rectangle (1, 1, -5, 4): normalised to (-4, 1, 5, 4), then cropped to column 0 of row 1.
+    ctx.putImageData(image, 0, 0, 1, 1, -5, 4);
+    ctx.putImageData(image, 0, 0, 5, 5, 1, 1);
+    assert.throws(() => ctx.putImageData({}, 0, 0), TypeError);
+  });
+  assert.deepEqual(drawing.ops, [OP.TRANSFORM, 1, 0, 0, 1, 50, 50, OP.PUT_IMAGE, 0, 10, 20, 3, 2, OP.PUT_IMAGE, 1, 0, 1, 1, 1]);
+  assert.deepEqual([...drawing.pixels[1]], [3, 0, 0, 255]);
+  assert.equal(drawing.pixels[0].length, 24);
+});
+
+test('toImage asks native for the picture and settles by its answer; options are checked first', async t => {
+  reset();
+  const asked = [];
+  globalThis.__lingxiaCanvasToImage = (...args) => asked.push(args);
+  t.after(() => { delete globalThis.__lingxiaCanvasToImage; });
+  let pad;
+  const nodes = render(() => { pad = useCanvas('shot'); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Shot', 'data-testid': 'shot' })); });
+  dispatch(byId(nodes, 'shot').props.onLayout, layout(10, 10));
+  const id = byId(nodes, 'shot').props.canvasDrawing;
+  const png = pad.toImage();
+  const jpeg = pad.toImage({ type: 'jpeg', scale: 2, quality: 0.5 });
+  assert.deepEqual(asked.map(([, ...rest]) => rest), [[id, 0, 0, 0.92], [id, 2, 1, 0.5]]);
+  canvasPicture(asked[0][0], 'lx://temp/canvas/a.png', null);
+  canvasPicture(asked[1][0], null, 'UI_CANVAS: toImage: the image "x.png" failed to load');
+  assert.equal(await png, 'lx://temp/canvas/a.png');
+  await assert.rejects(jpeg, { code: 'UI_CANVAS', message: /failed to load/ });
+  assert.throws(() => pad.toImage({ type: 'webp' }), TypeError);
+  assert.throws(() => pad.toImage({ scale: 5 }), RangeError);
+  assert.throws(() => pad.toImage({ scale: 0 }), RangeError);
+  assert.throws(() => pad.toImage({ quality: 2 }), RangeError);
+  assert.throws(() => render(() => { useCanvas().toImage(); return h('page', {}); }), /UI_CANVAS: toImage runs in a handler/);
+  discard();
+  const pending = pad.toImage();
+  reset();
+  await assert.rejects(pending, /reset before the picture was ready/);
+});
+
+test('toImage waits for its canvas\'s queued drawings, and a hidden page refuses it', async t => {
+  reset();
+  const asked = [];
+  let hidden = false;
+  globalThis.__lingxiaCanvasToImage = (...args) => (hidden ? false : (asked.push(args), true));
+  t.after(() => { delete globalThis.__lingxiaCanvasToImage; });
+  let pad, other;
+  const nodes = render(() => {
+    pad = useCanvas('pad'); other = useCanvas('other');
+    return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Pad', 'data-testid': 'pad' }), h('canvas', { ref: other, 'aria-label': 'Other', 'data-testid': 'other' }));
+  });
+  dispatch(byId(nodes, 'pad').props.onLayout, layout(10, 10));
+  dispatch(byId(nodes, 'other').props.onLayout, layout(10, 10));
+  takeCanvas();
+  pad.draw(ctx => ctx.fillRect(0, 0, 4, 4));
+  const shot = pad.toImage();
+  other.toImage();
+  assert.equal(asked.length, 1, 'only the canvas with nothing queued is asked at once');
+  takeCanvas();
+  assert.equal(asked.length, 2, 'asked once its drawing is taken');
+  canvasPicture(asked[1][0], 'lx://temp/a', null);
+  assert.equal(await shot, 'lx://temp/a');
+  hidden = true;
+  await assert.rejects(pad.toImage(), { code: 'UI_CANVAS', message: /page is hidden/ });
 });

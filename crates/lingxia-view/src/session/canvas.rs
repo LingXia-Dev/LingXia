@@ -10,14 +10,48 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// One drawing the isolate queued for a canvas.
-struct Queued {
+pub(super) struct Queued {
     id: u64,
     /// On top of what the canvas shows, rather than in its place.
     append: bool,
     ops: Vec<f64>,
     styles: Vec<String>,
     texts: Vec<String>,
+    /// `putImageData`'s pixels, unpremultiplied RGBA.
+    pixels: Vec<Vec<u8>>,
 }
+
+/// A `toImage` waiting for its canvas's images to load.
+pub(super) struct Picture {
+    token: f64,
+    id: u64,
+    /// Pixels a point; 0 is the device's.
+    scale: f64,
+    jpeg: bool,
+    quality: f64,
+    asked: std::time::Instant,
+}
+
+/// The `toImage` requests waiting; a hidden page refuses new ones, as no frame would answer them.
+#[derive(Default)]
+pub(super) struct PictureQueue {
+    waiting: Vec<Picture>,
+    hidden: bool,
+}
+
+pub(super) type Pictures = Arc<Mutex<PictureQueue>>;
+
+/// How long a `toImage` waits for its images before it rejects, and how often it looks again.
+#[cfg(not(test))]
+const PICTURE_WAIT: Duration = Duration::from_secs(10);
+#[cfg(test)]
+pub(super) const PICTURE_WAIT: Duration = Duration::from_millis(300);
+const PICTURE_POLL: Duration = Duration::from_millis(250);
+
+/// An append chain this long flattens, so a drawing never walks an unbounded history.
+const FLATTEN_CHUNKS: usize = 256;
+/// Distinct canvas reports kept to say each once.
+const REPORTED: usize = 256;
 
 /// Ids of the canvases the committed render animates, as the isolate last said.
 pub(super) type Animating = Arc<Mutex<Vec<u64>>>;
@@ -205,7 +239,38 @@ pub(super) fn install(
     due: &Arc<AtomicBool>,
     animating: &Animating,
     measurer: &Measure,
+    pictures: &Pictures,
 ) -> Result<(), String> {
+    let (wake, pictures) = (Arc::clone(due), Arc::clone(pictures));
+    let to_image = crate::engine::JSFunc::new(
+        context,
+        move |token: f64, id: f64, scale: f64, kind: f64, quality: f64| {
+            let mut queue = pictures.lock().unwrap_or_else(|e| e.into_inner());
+            if queue.hidden {
+                return false;
+            }
+            queue.waiting.push(Picture {
+                token,
+                id: id as u64,
+                scale: if scale.is_finite() {
+                    scale.clamp(0.0, 4.0)
+                } else {
+                    0.0
+                },
+                jpeg: kind == 1.0,
+                quality: if quality.is_finite() {
+                    quality.clamp(0.0, 1.0)
+                } else {
+                    0.92
+                },
+                asked: std::time::Instant::now(),
+            });
+            // The next frame answers it.
+            wake.store(true, Ordering::Release);
+            true
+        },
+    )
+    .map_err(|e| e.to_string())?;
     let measurer = Arc::clone(measurer);
     // Synchronous, so `measureText` answers in place; shaping stays native.
     let measure = crate::engine::JSFunc::new(context, move |spec: String, text: String| {
@@ -238,6 +303,9 @@ pub(super) fn install(
         .map_err(|e| e.to_string())?;
     global
         .set("__lingxiaCanvasMeasure", measure)
+        .map_err(|e| e.to_string())?;
+    global
+        .set("__lingxiaCanvasToImage", to_image)
         .map_err(|e| e.to_string())?;
     global
         .set("__lingxiaCanvasFailed", failed)
@@ -350,6 +418,16 @@ impl ViewSession {
         self.canvas_frames.step = Some(delta_ms);
     }
 
+    /// When the next frame should look at `toImage` requests: at once to tell an answer, after
+    /// the poll interval while one waits, so an idle or still page answers or rejects it.
+    pub fn canvas_picture_poll(&self) -> Option<Duration> {
+        if !self.canvas_answers.is_empty() || self.canvas_late {
+            return Some(Duration::ZERO);
+        }
+        let waiting = !self.picture_queue().waiting.is_empty();
+        waiting.then_some(PICTURE_POLL)
+    }
+
     /// Whether the last prepared frame took a step.
     pub fn take_canvas_stepped(&mut self) -> bool {
         std::mem::take(&mut self.canvas_frames.stepped)
@@ -426,25 +504,66 @@ impl ViewSession {
         Ok(())
     }
 
+    pub fn has_picture_writer(&self) -> bool {
+        self.canvas_writer.is_some()
+    }
+
+    /// Where `toImage` writes its pictures.
+    pub fn set_picture_writer(&mut self, writer: crate::platform::PictureWriter) {
+        self.canvas_writer = Some(writer);
+    }
+
     /// Whether the isolate queued a drawing that no frame took yet.
     pub fn canvas_due(&self) -> bool {
         self.canvas_due.load(Ordering::Acquire)
     }
 
     /// Takes the queued drawings for the canvases `records` show and repaints them in the
-    /// retained layout. A drawing for a canvas not shown, or past a limit, is dropped and said.
-    pub(super) fn take_canvas(&mut self, records: &[Record]) -> Result<(), String> {
-        if !self.canvas_due.swap(false, Ordering::AcqRel) {
-            return Ok(());
+    /// retained layout. A drawing for a canvas not shown, or past a limit, is dropped and said
+    /// once. `settled` says the retained layout is this frame's: only then does a chain flatten.
+    pub(super) fn take_canvas(
+        &mut self,
+        records: &[Record],
+        settled: bool,
+    ) -> Result<bool, String> {
+        if self.canvas_due.swap(false, Ordering::AcqRel) {
+            let taken = match self.execute(|| read_queue(&self.context)) {
+                Ok(taken) => taken,
+                // Only the runtime fills the queue; a malformed one costs the drawings, not the page.
+                Err(error) => {
+                    log::error!(target: "lingxia_view", "{error}; the queued drawings were dropped");
+                    Vec::new()
+                }
+            };
+            self.canvas_deferred.extend(taken);
         }
-        let taken = match self.execute(|| read_queue(&self.context)) {
-            Ok(taken) => taken,
-            // Only the runtime fills the queue; a malformed one costs the drawings, not the page.
-            Err(error) => {
-                log::error!(target: "lingxia_view", "{error}; the queued drawings were dropped");
-                return Ok(());
-            }
-        };
+        if self.canvas_deferred.is_empty() {
+            return Ok(false);
+        }
+        let queued = std::mem::take(&mut self.canvas_deferred);
+        self.take_queue(records, queued, settled)
+    }
+
+    /// Once this frame's layout is retained: the drawings that waited for it, then the
+    /// `toImage` calls whose pictures are ready. `built` says this frame's display is built
+    /// already, so a drawing that lands now shows in the next.
+    pub(super) fn canvas_settle(&mut self, built: bool) -> Result<(), String> {
+        if let Some(records) = self.input_records.clone()
+            && self.take_canvas(&records, true)?
+            && built
+        {
+            self.canvas_late = true;
+        }
+        self.picture_queue().hidden = false;
+        self.canvas_pictures()
+    }
+
+    fn take_queue(
+        &mut self,
+        records: &[Record],
+        taken: Vec<Queued>,
+        settled: bool,
+    ) -> Result<bool, String> {
         let shown: HashMap<u64, usize> = records
             .iter()
             .enumerate()
@@ -452,19 +571,17 @@ impl ViewSession {
             .collect();
         let mut changed = HashSet::new();
         let mut remeasure = Vec::new();
-        let mut work = 0;
-        for Queued {
-            id,
-            append,
-            ops,
-            styles,
-            texts,
-        } in taken
-        {
+        // A canvas whose drawing waits keeps every later one behind it, in order.
+        let mut waiting = HashSet::new();
+        for queued in taken {
+            let id = queued.id;
+            if waiting.contains(&id) {
+                self.canvas_deferred.push(queued);
+                continue;
+            }
             let Some(&at) = shown.get(&id) else {
-                log::error!(
-                    target: "lingxia_view",
-                    "UI_CANVAS: a drawing for a canvas no longer shown was dropped"
+                self.canvas_report(
+                    "UI_CANVAS: a drawing for a canvas no longer shown was dropped".into(),
                 );
                 continue;
             };
@@ -477,6 +594,42 @@ impl ViewSession {
                     .map_capped(size.unwrap_or(14.0), cap),
                 rem: self.renderer.text_scale.map_capped(16.0, cap),
             };
+            let stream = crate::scene::canvas::Stream {
+                ops: &queued.ops,
+                names: &queued.styles,
+                texts: &queued.texts,
+                pixels: &queued.pixels,
+            };
+            let mut held = self
+                .renderer
+                .canvases
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| Arc::new(Drawing::empty()));
+            if queued.append && held.chunks() >= FLATTEN_CHUNKS && settled {
+                held = self.flatten(id, &held).unwrap_or(held);
+            }
+            // Text shapes with the renderer's fonts as it decodes.
+            let mut drawing = held.decode(&stream, queued.append, base, &mut self.renderer);
+            // Limits bound one append, not the history: what the canvas shows becomes pixels.
+            if queued.append
+                && drawing
+                    .as_ref()
+                    .is_err_and(|error| error.contains("across its appends"))
+            {
+                match self.flatten(id, &held).filter(|_| settled) {
+                    Some(flat) => drawing = flat.decode(&stream, true, base, &mut self.renderer),
+                    // Pixels only from this frame's bounds and every image it draws.
+                    None if !settled
+                        || self.image_wait(&held).is_some_and(|(_, failed)| !failed) =>
+                    {
+                        waiting.insert(id);
+                        self.canvas_deferred.push(queued);
+                        continue;
+                    }
+                    None => {}
+                }
+            }
             if self
                 .canvas_measure
                 .lock()
@@ -485,27 +638,17 @@ impl ViewSession {
             {
                 remeasure.push(id);
             }
-            work += ops.len();
-            let drawing = if work > limits::CANVAS_WORK {
-                Err("UI_CANVAS: canvas drawing budget of the frame exceeded".into())
-            } else if append {
-                // Text shapes with the renderer's fonts as it decodes.
-                let held = self.renderer.canvases.get(id).cloned();
-                let held = held.unwrap_or_else(|| Arc::new(Drawing::empty()));
-                held.append_with(&ops, &styles, &texts, base, &mut self.renderer)
-            } else {
-                Drawing::parse_with(&ops, &styles, &texts, base, &mut self.renderer)
-            };
             match drawing {
                 Ok(drawing) => {
                     self.renderer.canvases.insert(id, Arc::new(drawing));
                     changed.insert(id);
                 }
-                Err(error) => log::error!(
-                    target: "lingxia_view",
-                    "{error} (at <canvas>{}); the drawing was dropped",
-                    placed(record)
-                ),
+                Err(error) => {
+                    self.canvas_report(format!(
+                        "{error} (at <canvas>{}); the previous picture stays",
+                        placed(record)
+                    ));
+                }
             }
         }
         if !changed.is_empty()
@@ -521,7 +664,211 @@ impl ViewSession {
             let ids = remeasure.iter().map(u64::to_string).collect::<Vec<_>>();
             self.canvas_repaint(&format!("[{}]", ids.join(",")))?;
         }
+        Ok(!changed.is_empty())
+    }
+
+    /// The first image `drawing` draws that is not bound yet, and whether it failed.
+    fn image_wait<'a>(&self, drawing: &'a Drawing) -> Option<(&'a String, bool)> {
+        drawing
+            .image_sources()
+            .iter()
+            .find(|source| !self.images.contains_key(*source))
+            .map(|source| {
+                let request = crate::ImageSource {
+                    source: source.clone(),
+                    retry_key: String::new(),
+                };
+                (source, self.image_status.get(&request) == Some(&false))
+            })
+    }
+
+    fn picture_queue(&self) -> std::sync::MutexGuard<'_, PictureQueue> {
+        self.canvas_pictures
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The page was hidden: no frame answers a waiting `toImage`, so each rejects now, and new
+    /// ones reject until a frame runs again. `true` if one was waiting.
+    pub(crate) fn canvas_hidden(&mut self) -> Result<bool, String> {
+        let waiting = {
+            let mut queue = self.picture_queue();
+            queue.hidden = true;
+            std::mem::take(&mut queue.waiting)
+        };
+        let rejected = !waiting.is_empty();
+        self.canvas_answers
+            .extend(waiting.into_iter().map(|picture| {
+                (
+                    picture.token,
+                    Err(
+                        "UI_CANVAS: toImage: the page was hidden before the picture was ready"
+                            .into(),
+                    ),
+                )
+            }));
+        self.canvas_answer()?;
+        Ok(rejected)
+    }
+
+    /// Says a canvas problem once: a drawing that keeps failing fails the same way each frame.
+    /// Past the kept count it stays silent rather than say one every frame; `true` if it spoke.
+    pub(super) fn canvas_report(&mut self, message: String) -> bool {
+        if self.canvas_reported.len() >= REPORTED || !self.canvas_reported.insert(message.clone()) {
+            return false;
+        }
+        log::error!(target: "lingxia_view", "{message}");
+        true
+    }
+
+    /// `held` as one raster at the device scale, colours as they resolve now; `None` when the
+    /// canvas is not laid out yet.
+    fn flatten(&self, id: u64, held: &Drawing) -> Option<Arc<Drawing>> {
+        // A loading image would be lost from the pixels for good.
+        if self.image_wait(held).is_some_and(|(_, failed)| !failed) {
+            return None;
+        }
+        let retained = self.retained.as_ref()?;
+        let (inks, bounds) = retained
+            .canvas_inks(id, held, &self.renderer.palette)?
+            .ok()?;
+        let scale = self.viewport.map_or(1.0, |viewport| f64::from(viewport.2));
+        let size = [f64::from(bounds[2]), f64::from(bounds[3])];
+        let pixels =
+            crate::renderer::cpu_paint::rasterize_canvas(held, &inks, &self.images, size, scale)
+                .ok()?;
+        Some(Arc::new(Drawing::flattened(
+            crate::scene::image::Bitmap::from_pixels(pixels),
+            scale,
+        )))
+    }
+
+    /// Answers each waiting `toImage` whose canvas has every image it draws.
+    fn canvas_pictures(&mut self) -> Result<(), String> {
+        let waiting = std::mem::take(&mut self.picture_queue().waiting);
+        if waiting.is_empty() {
+            return Ok(());
+        }
+        let mut still = Vec::new();
+        let mut answers = Vec::new();
+        for picture in waiting {
+            match self.picture(&picture) {
+                Ok(None) if picture.asked.elapsed() >= PICTURE_WAIT => answers.push((
+                    picture.token,
+                    Err(format!(
+                        "UI_CANVAS: toImage: the picture was not ready within {:?}",
+                        PICTURE_WAIT
+                    )),
+                )),
+                Ok(None) => still.push(picture),
+                Ok(Some(path)) => answers.push((picture.token, Ok(path))),
+                Err(error) => answers.push((picture.token, Err(error))),
+            }
+        }
+        self.picture_queue().waiting.extend(still);
+        self.canvas_answers.extend(answers);
         Ok(())
+    }
+
+    /// Tells the page the pictures answered since the last frame. Before a render, not after
+    /// it: a promise settling during the frame would set state that frame's commit swallows.
+    pub(super) fn canvas_answer(&mut self) -> Result<(), String> {
+        self.canvas_late = false;
+        for (token, answer) in std::mem::take(&mut self.canvas_answers) {
+            let (path, error) = match answer {
+                Ok(path) => (serde_json::to_string(&path), Ok("null".into())),
+                Err(error) => (Ok("null".into()), serde_json::to_string(&error)),
+            };
+            let (path, error) = (
+                path.map_err(|e| e.to_string())?,
+                error.map_err(|e: serde_json::Error| e.to_string())?,
+            );
+            let source = format!(
+                "typeof __lingxiaCanvasPicture === 'function' && __lingxiaCanvasPicture({token}, {path}, {error})"
+            );
+            let ran = self.execute(|| {
+                self.context
+                    .eval::<JSValue>(Source::from_bytes(source.as_bytes()))
+                    .map(|_| ())
+                    .map_err(|e| crate::engine::js_error(&self.context, e))
+            });
+            if let Err(error) = ran {
+                if error.starts_with("UI_TIMEOUT:") {
+                    return Err(error);
+                }
+                log::error!(target: "lingxia_view", "UI_CANVAS: a picture's answer failed: {error}");
+            }
+        }
+        Ok(())
+    }
+
+    /// The written picture's path, `None` while an image it draws is loading.
+    fn picture(&self, picture: &Picture) -> Result<Option<String>, String> {
+        let Some(retained) = &self.retained else {
+            return Ok(None);
+        };
+        let Some((drawing, inks, bounds)) = retained.canvas(picture.id) else {
+            // Mounted by the render this frame laid out: the next layout retains it.
+            let mounted = self.input_records.as_deref().is_some_and(|records| {
+                records
+                    .iter()
+                    .any(|record| crate::scene::canvas::id_of(record) == Some(picture.id))
+            });
+            return if mounted {
+                Ok(None)
+            } else {
+                Err("UI_CANVAS: toImage needs its canvas on the page".into())
+            };
+        };
+        // Its own drawings still on their way land first.
+        if self
+            .canvas_deferred
+            .iter()
+            .any(|queued| queued.id == picture.id)
+        {
+            return Ok(None);
+        }
+        if let Some((source, failed)) = self.image_wait(drawing) {
+            return if failed {
+                Err(format!(
+                    "UI_CANVAS: toImage: the image {source:?} failed to load"
+                ))
+            } else {
+                Ok(None)
+            };
+        }
+        let scale = if picture.scale > 0.0 {
+            picture.scale
+        } else {
+            self.viewport.map_or(1.0, |viewport| f64::from(viewport.2))
+        };
+        let size = [f64::from(bounds[2]), f64::from(bounds[3])];
+        let pixels =
+            crate::renderer::cpu_paint::rasterize_canvas(drawing, inks, &self.images, size, scale)?;
+        let (bytes, extension) = encode_picture(pixels, picture.jpeg, picture.quality)?;
+        let writer = self
+            .canvas_writer
+            .as_ref()
+            .ok_or("UI_CANVAS: this host keeps no pictures")?;
+        writer(&bytes, extension).map(Some)
+    }
+
+    /// A font loaded: canvases drawn through a handle shape their text again from what they
+    /// recorded; a flattened part keeps its pixels.
+    pub(super) fn canvas_reshape(&mut self) {
+        let mut store = std::mem::take(&mut self.renderer.canvases);
+        for drawing in store.drawings_mut() {
+            if !drawing.has_text() {
+                continue;
+            }
+            match drawing.reshaped(&mut self.renderer) {
+                Ok(fresh) => *drawing = Arc::new(fresh),
+                Err(error) => {
+                    log::error!(target: "lingxia_view", "{error}; the text keeps its old shape")
+                }
+            }
+        }
+        self.renderer.canvases = store;
     }
 
     /// Runs `paint` again for the canvases `ids` names (a JS array, or `null` for every one):
@@ -544,6 +891,43 @@ impl ViewSession {
             }
             Ok(()) => Ok(()),
         }
+    }
+}
+
+/// The picture as PNG, or as JPEG over black as the standard composes a format without alpha.
+fn encode_picture(
+    pixels: vello_cpu::Pixmap,
+    jpeg: bool,
+    quality: f64,
+) -> Result<(Vec<u8>, &'static str), String> {
+    use vello_cpu::peniko::ImageAlphaType;
+    let (w, h) = (u32::from(pixels.width()), u32::from(pixels.height()));
+    let mut out = Vec::new();
+    if jpeg {
+        // Premultiplied colour is exactly the colour over black.
+        let rgba = pixels.take_rgba8(ImageAlphaType::AlphaPremultiplied);
+        let rgb: Vec<u8> = rgba
+            .chunks_exact(4)
+            .flat_map(|pixel| [pixel[0], pixel[1], pixel[2]])
+            .collect();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(
+            &mut out,
+            (quality * 100.0).round().clamp(1.0, 100.0) as u8,
+        )
+        .encode(&rgb, w, h, image::ExtendedColorType::Rgb8)
+        .map_err(|e| format!("UI_CANVAS: toImage: {e}"))?;
+        Ok((out, "jpg"))
+    } else {
+        let rgba = pixels.take_rgba8(ImageAlphaType::Alpha);
+        image::ImageEncoder::write_image(
+            image::codecs::png::PngEncoder::new(&mut out),
+            &rgba,
+            w,
+            h,
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| format!("UI_CANVAS: toImage: {e}"))?;
+        Ok((out, "png"))
     }
 }
 
@@ -586,7 +970,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
     let mut taken = Vec::with_capacity(len as usize);
     for index in 0..len {
         let entry = array(queue.get_value(index).map_err(fail)?)?;
-        if entry.len().map_err(|e| e.to_string())? != 5 {
+        if entry.len().map_err(|e| e.to_string())? != 6 {
             return Err("UI_CANVAS: malformed queued drawing".into());
         }
         let id = entry
@@ -617,6 +1001,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
                 context,
                 limits::CANVAS_TEXT_BYTES,
             )?,
+            pixels: pixel_buffers(entry.get_value(5).map_err(fail)?, context)?,
         });
     }
     Ok(taken)
@@ -648,6 +1033,34 @@ fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
             .chunks_exact(8)
             .map(|value| f64::from_ne_bytes(value.try_into().expect("chunks of eight bytes"))),
     );
+    Ok(out)
+}
+
+/// `putImageData`'s buffers, their total bounded before any is copied.
+fn pixel_buffers(value: JSValue, context: &JSContext) -> Result<Vec<Vec<u8>>, String> {
+    let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
+    let list = array(value)?;
+    let len = list.len().map_err(|e| e.to_string())?;
+    if len as usize > limits::CANVAS_OPS {
+        return Err("UI_CANVAS: a drawing puts too many images".into());
+    }
+    let (mut out, mut total) = (Vec::with_capacity(len as usize), 0usize);
+    for index in 0..len {
+        let pixels = list
+            .get_value(index)
+            .map_err(fail)?
+            .into_object()
+            .and_then(JSTypedArray::<rong_core::Uint8Clamped>::from_object)
+            .ok_or("UI_CANVAS: pixels cross as a Uint8ClampedArray")?;
+        total += pixels.len();
+        if total > limits::CANVAS_PIXEL_BYTES {
+            return Err("UI_CANVAS: a drawing puts too many pixels".into());
+        }
+        let bytes = pixels
+            .byte_view()
+            .ok_or("UI_CANVAS: the pixels' buffer is gone")?;
+        out.push(bytes.to_vec());
+    }
     Ok(out)
 }
 

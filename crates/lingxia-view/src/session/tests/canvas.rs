@@ -631,6 +631,344 @@ mod frames {
     }
 }
 
+fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    use ::image::ImageEncoder;
+    let mut png = Vec::new();
+    ::image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(rgba, width, height, ::image::ExtendedColorType::Rgba8)
+        .unwrap();
+    png
+}
+
+/// A white page with one 40×40 canvas `pad` draws through; frames are prepared at scale 1.
+fn pad_page() -> ViewSession {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    page
+}
+
+fn near<const N: usize>(actual: &[u8], expected: [u8; N], within: u8) -> bool {
+    actual
+        .iter()
+        .zip(expected)
+        .all(|(a, e)| a.abs_diff(e) <= within)
+}
+
+#[test]
+fn a_shadow_falls_by_its_offset_in_canvas_points_whatever_the_transform() {
+    let at = drawn(
+        "ctx.shadowColor='#0000ff';ctx.shadowOffsetX=20;ctx.fillStyle='#ff0000';ctx.scale(2,2);ctx.fillRect(0,0,5,5)",
+    );
+    assert_eq!(at(5, 5), [255, 0, 0, 255], "the shape");
+    assert_eq!(at(25, 5), [0, 0, 255, 255], "its shadow, 20 points on");
+    assert_eq!(at(15, 5), [255, 255, 255, 255], "between them");
+    // A blurred shadow fades at its edge; one without offset or blur draws nothing.
+    let blurred = drawn(
+        "ctx.shadowColor='#0000ff';ctx.shadowBlur=8;ctx.shadowOffsetY=20;ctx.fillRect(10,0,20,10)",
+    );
+    let edge = blurred(20, 30);
+    assert!(edge[2] == 255 && edge[0] > 60 && edge[0] < 200, "{edge:?}");
+    let none = drawn("ctx.shadowColor='#0000ff';ctx.fillStyle='#ff0000';ctx.fillRect(0,0,10,10)");
+    assert_eq!(none(5, 15), [255, 255, 255, 255]);
+    // An open clip does not move a blurred shadow: both edges fade alike.
+    let clipped = drawn(
+        "ctx.beginPath();ctx.rect(0,0,40,40);ctx.clip();ctx.shadowColor='#0000ff';ctx.shadowBlur=8;ctx.fillStyle='#ff0000';ctx.fillRect(12,12,16,16)",
+    );
+    let (left, right) = (clipped(10, 20)[0], clipped(29, 20)[0]);
+    assert!(left < 200 && left.abs_diff(right) <= 16, "{left} {right}");
+}
+
+#[test]
+fn filter_blurs_fades_and_drops_a_shadow_as_css_does() {
+    let blurred = drawn("ctx.filter='blur(4px)';ctx.fillStyle='#ff0000';ctx.fillRect(10,10,20,20)");
+    // 2.5 deviations from each edge: within a percent of the colour.
+    assert!(
+        near(&blurred(20, 20), [255, 0, 0, 255], 8),
+        "{:?}",
+        blurred(20, 20)
+    );
+    let edge = blurred(10, 20);
+    assert!(
+        edge[1] > 90 && edge[1] < 170,
+        "half way at the edge: {edge:?}"
+    );
+    assert!(
+        near(&blurred(2, 20), [255, 255, 255, 255], 8),
+        "{:?}",
+        blurred(2, 20)
+    );
+    let faded = drawn("ctx.filter='opacity(50%)';ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40)");
+    assert!(
+        near(&faded(20, 20), [255, 128, 128, 255], 2),
+        "{:?}",
+        faded(20, 20)
+    );
+    let dropped = drawn(
+        "ctx.filter='drop-shadow(20px 0 #0000ff)';ctx.fillStyle='#ff0000';ctx.fillRect(0,0,10,10)",
+    );
+    assert_eq!(dropped(5, 5), [255, 0, 0, 255]);
+    assert_eq!(dropped(25, 5), [0, 0, 255, 255]);
+}
+
+#[test]
+fn put_image_data_replaces_pixels_outside_the_clip_transform_and_alpha() {
+    let at = drawn(
+        "ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.beginPath();ctx.rect(0,0,5,5);ctx.clip();\
+         ctx.translate(30,30);ctx.globalAlpha=0.2;const d=ctx.createImageData(10,10);\
+         for(let i=0;i<50;i++)d.data.set([0,0,255,255],i*4);ctx.putImageData(d,10,10)",
+    );
+    assert_eq!(
+        at(12, 12),
+        [0, 0, 255, 255],
+        "opaque pixels land at canvas points"
+    );
+    assert_eq!(
+        at(12, 17),
+        [255, 255, 255, 255],
+        "transparent ones erase to the page"
+    );
+    assert_eq!(at(35, 35), [255, 0, 0, 255]);
+}
+
+#[test]
+fn a_pattern_repeats_its_image_along_the_axes_it_names_once_bound() {
+    let mut page = ViewSession::new(&source(
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{\
+         ctx.fillStyle=ctx.createPattern('public/t.png','repeat');ctx.fillRect(0,0,40,10);\
+         const once=ctx.createPattern('public/t.png','no-repeat');once.setTransform({e:0,f:20});ctx.fillStyle=once;ctx.fillRect(0,20,40,10)},\
+         'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    let before = painted(&mut page, 100, 100).unwrap();
+    assert_eq!(
+        pixel(before, 0, 0),
+        [255, 255, 255, 255],
+        "nothing before it loads"
+    );
+    let tile = png(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]);
+    assert!(page.load_image("public/t.png", &tile).unwrap());
+    let frame = page
+        .prepare_native(100, 100, 1.0, true, None, Ok)
+        .unwrap()
+        .rasterize()
+        .unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(at(0, 5), [255, 0, 0, 255]);
+    assert_eq!(at(1, 5), [0, 0, 255, 255]);
+    assert_eq!(at(30, 5), [255, 0, 0, 255], "repeated");
+    assert_eq!(at(0, 20), [255, 0, 0, 255], "placed by its transform");
+    assert_eq!(at(30, 20), [255, 255, 255, 255], "not repeated");
+    assert_eq!(
+        at(0, 25),
+        [255, 255, 255, 255],
+        "one row, not repeated down"
+    );
+}
+
+#[test]
+fn an_append_chain_flattens_so_limits_bound_one_append_not_the_history() {
+    let mut page = pad_page();
+    page.eval("pad.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,10,10)})")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("for(let i=0;i<300;i++)pad.append(ctx=>{ctx.fillStyle='#0000ff';ctx.fillRect(i%40,20,1,1)})")
+        .unwrap();
+    let display = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    let drawing = page.renderer.canvases.get(1).unwrap();
+    assert!(drawing.chunks() < 256, "{} chunks", drawing.chunks());
+    assert!(matches!(
+        drawing.items().next(),
+        Some(crate::scene::canvas::Item::Raster { .. })
+    ));
+    let frame = display.rasterize().unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(at(5, 5), [255, 0, 0, 255], "the flattened draw stays");
+    assert_eq!(at(0, 20), [0, 0, 255, 255], "the flattened appends stay");
+    assert_eq!(at(39, 20), [0, 0, 255, 255], "the latest appends show");
+    // Two appends each near the mark limit: the second goes on top of the first, flattened.
+    let marks = crate::protocol::limits::CANVAS_MARKS - 1;
+    page.eval(&format!(
+        "const xy=n=>{{const a=[];for(let i=0;i<n;i++)a.push(30,30);return a}};\
+         pad.append(ctx=>{{ctx.fillStyle='#00ff00';ctx.points(xy({marks}),2)}});\
+         pad.append(ctx=>{{ctx.fillStyle='#000000';ctx.points(xy({marks}),1)}})"
+    ))
+    .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("1").unwrap();
+    let display = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    let frame = display.rasterize().unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(at(31, 31), [0, 255, 0, 255], "the first, flattened");
+    assert_eq!(at(30, 30), [0, 0, 0, 255], "the second on top");
+    assert_eq!(at(5, 5), [255, 0, 0, 255]);
+}
+
+#[test]
+fn to_image_writes_the_picture_once_its_images_load_and_rejects_when_one_fails() {
+    use std::sync::{Arc, Mutex};
+    let written: Arc<Mutex<Vec<(Vec<u8>, String)>>> = Arc::default();
+    let mut page = pad_page();
+    let sink = Arc::clone(&written);
+    page.set_picture_writer(Arc::new(move |bytes: &[u8], extension: &str| {
+        let mut sink = sink.lock().unwrap();
+        sink.push((bytes.to_vec(), extension.to_owned()));
+        Ok(format!("lx://temp/canvas/{}.{extension}", sink.len()))
+    }));
+    page.eval(
+        "pad.draw(ctx=>{ctx.fillStyle='accent';ctx.fillRect(0,0,20,40);ctx.drawImage('public/p.png',20,0,20,20)});\
+         pad.toImage({scale:2}).then(p=>globalThis.path=p,e=>globalThis.path=String(e))",
+    )
+    .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("if(globalThis.path!==undefined)throw Error('answered before the image loaded')")
+        .unwrap();
+    assert!(
+        page.load_image("public/p.png", &png(1, 1, &[0, 0, 255, 255]))
+            .unwrap()
+    );
+    page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    // The answer reaches the page before the next frame's render.
+    assert_eq!(page.canvas_picture_poll(), Some(std::time::Duration::ZERO));
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("if(globalThis.path!=='lx://temp/canvas/1.png')throw Error(String(globalThis.path))")
+        .unwrap();
+    let (bytes, extension) = written.lock().unwrap()[0].clone();
+    assert_eq!(extension, "png");
+    let picture = ::image::load_from_memory(&bytes).unwrap().to_rgba8();
+    assert_eq!(picture.dimensions(), (80, 80), "the canvas at scale 2");
+    let accent = page.renderer.palette.role(lingxia_theme::Role::Accent);
+    assert_eq!(
+        picture.get_pixel(10, 10).0,
+        accent,
+        "theme roles resolve in this appearance"
+    );
+    assert_eq!(
+        picture.get_pixel(60, 10).0,
+        [0, 0, 255, 255],
+        "the loaded image"
+    );
+    assert_eq!(
+        picture.get_pixel(60, 60).0[3],
+        0,
+        "transparent where nothing drew"
+    );
+    // A failed image rejects; a JPEG composes over black.
+    page.eval(
+        "pad.draw(ctx=>ctx.drawImage('public/gone.png',0,0));\
+         pad.toImage().then(p=>globalThis.gone=p,e=>globalThis.gone=e.code+' '+e.message)",
+    )
+    .unwrap();
+    page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    page.image_completed(
+        crate::ImageSource {
+            source: "public/gone.png".into(),
+            retry_key: String::new(),
+        },
+        false,
+    );
+    page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("if(!/^UI_CANVAS .*public\\/gone.png.* failed to load/.test(globalThis.gone))throw Error(String(globalThis.gone))")
+        .unwrap();
+    page.eval("pad.draw(ctx=>{ctx.fillStyle='#ffffff';ctx.fillRect(0,0,10,10)});pad.toImage({type:'jpeg',quality:1})")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    let (bytes, extension) = written.lock().unwrap()[1].clone();
+    assert_eq!(extension, "jpg");
+    let picture = ::image::load_from_memory(&bytes).unwrap().to_rgb8();
+    assert_eq!(
+        picture.dimensions(),
+        (40, 40),
+        "the device scale by default"
+    );
+    assert!(near(&picture.get_pixel(5, 5).0, [255, 255, 255], 4));
+    assert!(near(&picture.get_pixel(30, 30).0, [0, 0, 0], 4));
+}
+
+#[test]
+fn a_picture_path_set_as_state_shows_in_the_next_render() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');const shown=useLocal('none');globalThis.pad=c;globalThis.shown=shown;\
+         return h('view',{},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}),h('view',{'data-testid':shown.value,style:{width:4,height:4}}))}",
+    ))
+    .unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    page.set_picture_writer(std::sync::Arc::new(|_: &[u8], _: &str| {
+        Ok("lx://temp/a.png".into())
+    }));
+    page.eval("pad.draw(ctx=>ctx.fillRect(0,0,4,4));pad.toImage().then(p=>shown.set(p))")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert!(
+        page.has_local_updates().unwrap(),
+        "the path waits for a render"
+    );
+    let display = page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    assert!(
+        display
+            .nodes
+            .iter()
+            .any(|node| node.test_id == "lx://temp/a.png")
+    );
+}
+
+#[test]
+fn a_picture_whose_image_never_answers_rejects_once_its_wait_runs_out() {
+    let mut page = pad_page();
+    page.set_picture_writer(std::sync::Arc::new(|_: &[u8], _: &str| Ok(String::new())));
+    page.eval(
+        "pad.draw(ctx=>ctx.drawImage('public/slow.png',0,0));\
+         pad.toImage().then(p=>globalThis.slow=p,e=>globalThis.slow=e.code+' '+e.message)",
+    )
+    .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert!(page.canvas_picture_poll().is_some(), "the host looks again");
+    std::thread::sleep(crate::session::canvas::PICTURE_WAIT);
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval(
+        "if(!/^UI_CANVAS .*not ready/.test(globalThis.slow))throw Error(String(globalThis.slow))",
+    )
+    .unwrap();
+    assert!(page.canvas_picture_poll().is_none());
+}
+
+#[test]
+fn a_font_that_loads_reshapes_text_a_handle_drew() {
+    let mut page = pad_page();
+    page.eval("pad.draw(ctx=>{ctx.font='20px Wide';ctx.fillText('mm',0,20)})")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    let width = |page: &ViewSession| {
+        use vello_cpu::kurbo::Shape;
+        page.renderer
+            .canvases
+            .get(1)
+            .unwrap()
+            .items()
+            .find_map(|item| match item {
+                crate::scene::canvas::Item::Fill { path, .. } => Some(path.bounding_box().width()),
+                _ => None,
+            })
+            .unwrap()
+    };
+    let before = width(&page);
+    page.register_font("Wide", include_bytes!("wide.ttf").to_vec())
+        .unwrap();
+    assert!(
+        (width(&page) - before).abs() > 1.0,
+        "{before} → {}",
+        width(&page)
+    );
+}
+
 /// Scratch-card cost: a foil card erased by 400 brush dabs, prepared and rasterized; run with
 /// `--ignored --nocapture` before and after a paint-path change.
 #[test]
@@ -667,4 +1005,151 @@ fn scratch_card_cost() {
         "destination-out card: {:?} per frame",
         started.elapsed() / 20
     );
+}
+
+/// Shadow and flatten costs; run with `--ignored --nocapture` before and after a change.
+#[test]
+#[ignore]
+fn canvas_effect_costs() {
+    let frame = |paint: &str| {
+        let mut page = ViewSession::new(&source(&format!(
+            "function render(){{return h('canvas',{{paint:ctx=>{{{paint}}},'aria-label':'Card',style:{{width:320,height:140}}}})}}"
+        )))
+        .unwrap();
+        painted(&mut page, 320, 160).unwrap();
+        let started = std::time::Instant::now();
+        for _ in 0..20 {
+            let display = page.prepare_native(320, 160, 1.0, true, None, Ok).unwrap();
+            display.rasterize().unwrap();
+        }
+        started.elapsed() / 20
+    };
+    let dots = "for(let i=0;i<400;i++){const x=(i*37)%320,y=(i*53)%140;ctx.beginPath();ctx.arc(x,y,6,0,6.3);ctx.fill()}";
+    println!("400 dots: {:?} per frame", frame(dots));
+    println!(
+        "400 dots, shadowed: {:?} per frame",
+        frame(&format!(
+            "ctx.shadowColor='#0008';ctx.shadowBlur=6;ctx.shadowOffsetY=3;{dots}"
+        ))
+    );
+    println!(
+        "400 dots, blurred: {:?} per frame",
+        frame(&format!("ctx.filter='blur(3px)';{dots}"))
+    );
+    // 2000 appends of one segment each: a flatten every 256.
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('canvas',{ref:c,'aria-label':'Pad',style:{width:320,height:140}})}",
+    ))
+    .unwrap();
+    painted(&mut page, 320, 160).unwrap();
+    let (mut worst, started) = (std::time::Duration::ZERO, std::time::Instant::now());
+    for i in 0..2000 {
+        page.eval(&format!(
+            "pad.append(ctx=>{{ctx.lineWidth=3;ctx.beginPath();ctx.moveTo({x},{y});ctx.lineTo({x}+4,{y}+3);ctx.stroke()}})",
+            x = (i * 7) % 300,
+            y = (i * 3) % 130
+        ))
+        .unwrap();
+        let one = std::time::Instant::now();
+        page.prepare_native(320, 160, 1.0, false, None, Ok).unwrap();
+        worst = worst.max(one.elapsed());
+    }
+    println!(
+        "2000 appends: {:?} per append frame (prepare only), worst {worst:?}",
+        started.elapsed() / 2000
+    );
+}
+
+#[test]
+fn a_soft_eraser_inside_a_clip_erases_what_the_canvas_holds() {
+    let at = drawn(
+        "ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.beginPath();ctx.rect(0,0,40,40);ctx.clip();\
+         ctx.globalCompositeOperation='destination-out';ctx.filter='blur(1px)';ctx.fillRect(10,10,20,20)",
+    );
+    assert_eq!(at(20, 20), [255, 255, 255, 255], "erased to the page");
+    assert_eq!(at(2, 2), [255, 0, 0, 255], "kept outside the eraser");
+}
+
+#[test]
+fn a_pattern_follows_the_transform_a_path_and_text_fill_under() {
+    let mut page = ViewSession::new(&source(
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{\
+         const once=ctx.createPattern('public/t.png','no-repeat');once.setTransform({a:10,d:10});ctx.fillStyle=once;\
+         ctx.translate(20,20);ctx.beginPath();ctx.rect(0,0,20,10);ctx.fill()},\
+         'aria-label':'Pad',style:{width:60,height:60}}))}",
+    ))
+    .unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    let tile = png(2, 1, &[255, 0, 0, 255, 0, 0, 255, 255]);
+    assert!(page.load_image("public/t.png", &tile).unwrap());
+    let frame = page
+        .prepare_native(100, 100, 1.0, true, None, Ok)
+        .unwrap()
+        .rasterize()
+        .unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    // Sampled between the two texels' centres, so within a filtering margin.
+    assert!(
+        near(&at(25, 25), [255, 0, 0, 255], 24),
+        "the tile moved with the path: {:?}",
+        at(25, 25)
+    );
+    assert!(near(&at(35, 25), [0, 0, 255, 255], 24), "{:?}", at(35, 25));
+    assert_eq!(at(45, 25), [255, 255, 255, 255], "not repeated");
+}
+
+#[test]
+fn a_chain_waits_to_flatten_until_the_images_it_draws_have_loaded() {
+    let mut page = pad_page();
+    page.eval("pad.draw(ctx=>ctx.drawImage('public/late.png',0,0,10,10))")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("for(let i=0;i<300;i++)pad.append(ctx=>{ctx.fillStyle='#00ff00';ctx.fillRect(i%40,20,1,1)})")
+        .unwrap();
+    for _ in 0..4 {
+        page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    }
+    assert!(
+        page.load_image("public/late.png", &png(1, 1, &[0, 0, 255, 255]))
+            .unwrap()
+    );
+    let display = page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    assert_eq!(
+        pixel(display, 5, 5),
+        [0, 0, 255, 255],
+        "the image still draws"
+    );
+}
+
+#[test]
+fn to_image_on_a_canvas_its_handler_mounts_waits_for_the_layout_that_shows_it() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const pad=useCanvas('p');const on=useLocal('on',false);globalThis.pad=pad;globalThis.on=on;\
+         return h('view',{},on.value&&h('canvas',{ref:pad,paint:ctx=>ctx.fillRect(0,0,4,4),'aria-label':'Pad',style:{width:20,height:20}}))}",
+    ))
+    .unwrap();
+    painted(&mut page, 100, 100).unwrap();
+    page.set_picture_writer(std::sync::Arc::new(|_: &[u8], _: &str| {
+        Ok("lx://temp/a".into())
+    }));
+    page.eval(
+        "on.set(true);pad.toImage().then(p=>globalThis.path=p,e=>globalThis.path='E '+e.message)",
+    )
+    .unwrap();
+    page.prepare_native(100, 100, 1.0, true, None, Ok).unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("if(globalThis.path!=='lx://temp/a')throw Error(String(globalThis.path))")
+        .unwrap();
+}
+
+#[test]
+fn a_full_report_set_stays_silent_instead_of_reporting_every_frame() {
+    let mut page = pad_page();
+    for n in 0..256 {
+        assert!(page.canvas_report(format!("UI_CANVAS: report {n}")));
+    }
+    assert!(!page.canvas_report("UI_CANVAS: report 0".into()));
+    assert!(!page.canvas_report("UI_CANVAS: one more".into()));
+    assert!(!page.canvas_report("UI_CANVAS: one more".into()));
 }

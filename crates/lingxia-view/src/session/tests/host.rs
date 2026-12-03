@@ -8872,3 +8872,48 @@ fn a_transition_after_a_finished_one_starts_at_its_start_through_the_host() {
         }
     }
 }
+
+#[test]
+fn a_waiting_picture_polls_once_at_a_time_and_rejects_when_its_page_hides() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const pad=useCanvas('p');const s=useLocal('s','none');return h('view',{},\
+             h('canvas',{ref:pad,paint:ctx=>ctx.drawImage('public/slow.png',0,0),'aria-label':'Pad',style:{width:20,height:20}}),\
+             h('button',{onClick:()=>pad.toImage().then(p=>s.set(p),e=>s.set('rejected')),style:{width:60,height:40}},`Shot ${s.value}`))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    // The image is never answered, so the picture waits.
+    for _ in 0..3 {
+        tap(&host, 20.0, 40.0);
+        platform.settle(&[&host]);
+    }
+    let polls = |platform: &Platform| {
+        platform
+            .timers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(delay, _)| *delay == Duration::from_millis(250))
+            .count()
+    };
+    assert_eq!(polls(&platform), 1, "one poll armed across frames");
+    platform.advance(Duration::from_millis(250));
+    platform.settle(&[&host]);
+    assert_eq!(polls(&platform), 1, "the poll re-arms while one waits");
+    assert_eq!(last(&host), ["Shot none"]);
+    host.set_visible(false);
+    platform.settle(&[&host]);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert_eq!(
+        last(&host),
+        ["Shot rejected"],
+        "a hidden page's picture settles"
+    );
+}

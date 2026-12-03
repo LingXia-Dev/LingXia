@@ -30,6 +30,11 @@ pub trait ImageLoader: Send + Sync + 'static {
         let _ = owner;
         Ok(source.to_owned())
     }
+    /// Writes `canvas.toImage`'s bytes as a temporary file of the page's app; answers its path.
+    fn write_picture(&self, owner: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
+        let _ = (owner, bytes, extension);
+        Err("UI_CANVAS: this host keeps no pictures".into())
+    }
 }
 
 static IMAGE_LOADER: OnceLock<Arc<dyn ImageLoader>> = OnceLock::new();
@@ -560,6 +565,14 @@ impl ImageProvider for AndroidAdapter {
     fn cancel(&self, id: u64) {
         let handle = self.images().remove(&id);
         drop(handle);
+    }
+    fn picture_writer(&self) -> Option<lingxia_view::platform::PictureWriter> {
+        let (loader, owner) = (IMAGE_LOADER.get()?.clone(), self.owner);
+        (owner != 0).then(|| {
+            Arc::new(move |bytes: &[u8], extension: &str| {
+                loader.write_picture(owner, bytes, extension)
+            }) as lingxia_view::platform::PictureWriter
+        })
     }
     fn video_resolver(&self) -> Option<lingxia_view::scene::video::VideoResolver> {
         let (loader, owner) = (IMAGE_LOADER.get()?.clone(), self.owner);

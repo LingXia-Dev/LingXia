@@ -113,6 +113,11 @@ pub struct FrameSnapshot {
     canvas_overruns: u32,
     /// The frame took a step of a still page's canvas frames.
     canvas_stepped: bool,
+    /// A `toImage` waits: a frame after this delay looks again.
+    picture_poll: Option<std::time::Duration>,
+    /// A page without Logic changed in this frame (local state, or a drawing): `Some(dirty)`
+    /// asks the next frame, as a Logic page's bridge update does.
+    followup: Option<bool>,
     json: std::sync::OnceLock<String>,
 }
 
@@ -554,6 +559,8 @@ struct Main<F> {
     disposed: bool,
     /// Bumped to revoke a pending animation or bootstrap deadline.
     animation_timer: u64,
+    /// A `toImage` poll is posted; one at a time.
+    picture_poll: bool,
     /// The last presented frame asked for the next display frame.
     animating: bool,
     /// Animating with motion that ends; endless keyframe animations leave it false.
@@ -783,6 +790,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     number_busy: false,
                     disposed: false,
                     animation_timer: 0,
+                    picture_poll: false,
                     animating: false,
                     moving: false,
                     animation_queued_at: Duration::ZERO,
@@ -2636,6 +2644,7 @@ impl<A: PlatformAdapter> Inner<A> {
             // Nothing presents while hidden: held writes are acknowledged now.
             self.release_acks(u64::MAX);
             self.park_animations();
+            self.hide_pictures();
             self.clear_text_selection();
             self.adapter.release_transient();
         }

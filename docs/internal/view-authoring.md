@@ -138,7 +138,11 @@ cannot state.
   take is ignored and reported once per distinct value through `__lingxiaCanvasFailed`
   (an error log, so a test fails); errors the standard throws carry its name and
   `code: 'UI_CANVAS'`. `isPointInPath`/`isPointInStroke` answer in JS by flattening
-  the recorded path ops (`canvas-path.js`), with no native round trip.
+  the recorded path ops (`canvas-path.js`), with no native round trip. `filter` parses
+  in `canvas-filter.js`. A recording past a limit never throws into `paint`, `onFrame`,
+  `draw` or `append`: it keeps the picture and reports once per canvas and message.
+  The queue hands native a prefix within `canvasWork` per take (at least one); the rest
+  waits for the next frame, and only eight frames' worth waiting refuses a drawing.
 - `useRequest(name, action, params?)` starts after commit and repeats on new
   params or a new action catalog. A reload keeps the previous `value` and sets
   `stale`.

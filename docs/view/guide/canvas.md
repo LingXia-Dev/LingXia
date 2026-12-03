@@ -88,6 +88,17 @@ that has left the page they do nothing. A canvas with a `paint` prop is redrawn 
 render, which drops what was appended: when a stroke ends, keep it in a cell that `paint` draws
 too.
 
+Appending has no end: after many appends, or one that would pass a limit, what the canvas shows is
+flattened into pixels at the device scale and the append draws on top. Flattened pixels keep their
+colours through a light or dark switch and their size through a resize; a picture that must follow
+the theme is drawn again with `draw`.
+
+`await pad.toImage({ scale, type, quality })` writes the picture to a temporary PNG or JPEG and
+resolves to its path, ready for `<image src>` or an upload. It waits for the images the drawing
+uses, and rejects with `code: 'UI_CANVAS'` if one fails or the picture is not ready within 10
+seconds. `scale` is pixels a point, the device's by default; a JPEG is composed onto black, as on
+the web.
+
 ## Motion: `onFrame`
 
 `onFrame={(ctx, frame) => …}` records a whole picture once per presented frame while the page is
@@ -131,22 +142,37 @@ the types.
 | Paths | `beginPath`, `closePath`, `moveTo`, `lineTo`, `bezierCurveTo`, `quadraticCurveTo`, `arc`, `arcTo`, `ellipse`, `rect`, `roundRect`, `Path2D` |
 | Drawing | `fill`, `stroke`, `clip`, `fillRect`, `strokeRect`, `clearRect`, `isPointInPath`, `isPointInStroke` |
 | Lines | `lineWidth`, `lineCap`, `lineJoin`, `miterLimit`, `setLineDash`, `getLineDash`, `lineDashOffset` |
-| Paint | `fillStyle`, `strokeStyle`, `createLinearGradient`, `createRadialGradient`, `createConicGradient` |
+| Paint | `fillStyle`, `strokeStyle`, `createLinearGradient`, `createRadialGradient`, `createConicGradient`, `createPattern` |
+| Effects | `shadowColor`, `shadowBlur`, `shadowOffsetX`, `shadowOffsetY`, `filter` |
 | Text | `fillText`, `strokeText`, `measureText`, `font`, `textAlign`, `textBaseline`, `direction`, `letterSpacing`, `wordSpacing`, `fontKerning`, `fontStretch`, `fontVariantCaps`, `textRendering` |
 | Images | `drawImage`, `imageSmoothingEnabled`, `imageSmoothingQuality` |
+| Pixels | `ImageData`, `createImageData`, `putImageData` |
 
 Extensions, all of them:
 
 - theme roles as colours (`'accent'`, `'chart-1/40'`), which follow light and dark without a redraw;
-- `drawImage(src, …)` takes an image path or URL, as `<image src>` does, and draws once loaded;
+- `drawImage(src, …)` and `createPattern(src, repetition)` take an image path or URL, as
+  `<image src>` does, and draw once it has loaded;
 - `points(xy, radius)`, `rects(xywh)` and `lines(xy)` draw many marks or a long polyline in one call;
 - the size as the callback's second argument;
+- `toImage` on the handle, in place of `toDataURL`;
 - `currentColor`, the canvas element's text colour, as the default fill and stroke, so a drawing
   that sets no colour stays readable in dark mode.
 
 There is no `ctx.canvas`: on the web its `width` is backing-store pixels, here it could only be
 points, and the same expression meaning two numbers is worse than a missing member. `getImageData`
-and `toDataURL` cannot exist: a recorded canvas reads no pixels back.
+cannot exist: a recorded canvas reads no pixels back, and `toImage` writes the picture to a file
+instead.
+
+`filter` draws `blur()`, `opacity()` and `drop-shadow()` in absolute lengths; the colour functions
+(`grayscale()`, `brightness()` and the rest) are valid CSS the canvas ignores and reports.
+`putImageData` writes pixels one a point, ignoring the transform, alpha, compositing and clips, as
+the standard says.
+
+A shadow or a filter draws each run of shapes through a layer, and shapes that overlap need a layer
+each, as the standard draws them one at a time. A few shadowed shapes cost little; hundreds of
+overlapping shadowed marks in `onFrame` do not hold 60 frames a second on a phone. For those, draw
+the shadow once as a shape of its own.
 
 ## Colours and fonts
 
@@ -157,7 +183,8 @@ a mix of theme colours follows the appearance too. Gradients interpolate in sRGB
 `font` takes the CSS shorthand: `'italic 600 15px Inter, sans-serif'`. `px` and `pt` are fixed;
 `em`, `rem`, `%` and size keywords follow the canvas element's font size and so the system text
 size. The default is `10px sans-serif`, as on the web: write labels in `em` so they grow with the
-reader's setting. `measureText` measures with the font as it will draw.
+reader's setting. `measureText` measures with the font as it will draw. When a web font loads, `paint` runs again,
+and text drawn through a handle is reshaped natively.
 
 A colour or font the canvas cannot take is ignored and the previous one stays, as the web ignores
 it. In a development build it is reported once, as invalid or as valid CSS that is not supported;
@@ -170,8 +197,10 @@ bad gradient stop is a `SyntaxError`, a negative radius an `IndexSizeError`, a w
 argument count a `TypeError`. A call with a non-finite argument is ignored.
 
 A drawing is bounded by the `canvas*` limits in [Limits and compatibility](limits-and-compatibility.md).
-An `onFrame` frame past a limit is skipped and the picture kept; an exception from your own code
-stops `onFrame` until a render passes a new one.
+A `paint`, `onFrame`, `draw` or `append` past one never throws: the canvas keeps its previous
+picture and reports the limit once, which fails a test. A frame's drawings past `canvasWork` wait
+for the next frame. An exception from your own code stops `onFrame` until a render passes a new
+one.
 
 ## Accessibility
 

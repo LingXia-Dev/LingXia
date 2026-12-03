@@ -206,6 +206,17 @@ pub struct ViewSession {
     canvas_frames: canvas::Frames,
     /// `measureText`'s fonts, shared with the isolate's native call.
     canvas_measure: canvas::Measure,
+    /// `toImage` calls not answered yet, and where the host writes their pictures.
+    canvas_pictures: canvas::Pictures,
+    canvas_writer: Option<crate::platform::PictureWriter>,
+    /// Pictures answered in a frame, told to the page before the next render.
+    canvas_answers: Vec<(f64, Result<String, String>)>,
+    /// Drawings taken from the isolate that wait for this frame's layout or their images.
+    canvas_deferred: Vec<canvas::Queued>,
+    /// A drawing landed after this frame's display was built: the next frame shows it.
+    canvas_late: bool,
+    /// Canvas problems already said.
+    canvas_reported: std::collections::HashSet<String>,
     /// The host's bars, drawn under the top layer while the page is raised over them.
     chrome: chrome::ChromeSnapshots,
 }
@@ -427,13 +438,20 @@ impl ViewSession {
         let canvas_animating = canvas::Animating::default();
         let renderer = Renderer::default();
         let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
+        let canvas_pictures = canvas::Pictures::default();
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
         let (initialized, _) = budget.run(&abort, module_limit(), module_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
-            canvas::install(&context, &canvas_due, &canvas_animating, &canvas_measure)?;
+            canvas::install(
+                &context,
+                &canvas_due,
+                &canvas_animating,
+                &canvas_measure,
+                &canvas_pictures,
+            )?;
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
@@ -557,6 +575,12 @@ impl ViewSession {
             canvas_due,
             canvas_animating,
             canvas_measure,
+            canvas_pictures,
+            canvas_writer: None,
+            canvas_answers: Vec::new(),
+            canvas_deferred: Vec::new(),
+            canvas_late: false,
+            canvas_reported: Default::default(),
             canvas_frames: Default::default(),
             chrome: Default::default(),
             environment: serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"safeArea":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"unknown","canDock":false,"language":"en","pointer":"coarse"}),

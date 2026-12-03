@@ -96,39 +96,86 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
     )
 }
 
+/// A bitmap as the CPU rasterizer's image paint, its decoded size and its source's own size.
+pub(crate) fn bitmap_paint(
+    bitmap: &crate::scene::image::Bitmap,
+    sampler: vello_cpu::peniko::ImageSampler,
+) -> Option<(vello_cpu::Image, [f64; 2], [f64; 2])> {
+    let pixels = bitmap.pixels();
+    let paint = vello_cpu::Image {
+        image: vello_cpu::ImageSource::Pixmap(pixels.clone()),
+        sampler,
+    };
+    let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
+    Some((paint, decoded, bitmap.source_size()))
+}
+
 /// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
 /// rasterizers offer the same calls, so one walk serves them; `image` finds a source's bound
-/// pixels as the rasterizer's image paint, their size and the source's own size; `area` is the
-/// canvas in device pixels. The context must be isolated in its own layer when the drawing
-/// isolates: a clear or a composite works on what that layer holds.
+/// pixels and `bitmap` a carried bitmap's, as the rasterizer's image paint, their size and the
+/// source's own size; `area` is the canvas in device pixels. The context must be isolated in its
+/// own layer when the drawing isolates: a clear or a composite works on what that layer holds.
 macro_rules! paint_canvas {
-    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr) => {{
-        use crate::scene::canvas::{Item, Paint as CanvasPaint};
+    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr, $bitmap:expr) => {{
+        use crate::scene::canvas::{Item, Paint as CanvasPaint, Step};
+        use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
         use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::peniko::{BlendMode, Compose, Fill, Mix};
+        use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape};
+        use vello_cpu::peniko::{
+            BlendMode, Compose, Extend, Fill, ImageQuality, ImageSampler, Mix,
+        };
         let context = &mut *$context;
         let drawing: &crate::scene::canvas::Drawing = $drawing;
         let inks: &crate::scene::canvas::Inks = &$inks;
-        let base: vello_cpu::kurbo::Affine = $base;
+        let base: Affine = $base;
+        let area: Rect = $area;
         let kept_stroke = context.stroke().clone();
         let items: Vec<&Item> = drawing.items().collect();
         let mut index = 0;
-        // The composite items draw with, and where its open layer ends.
-        let (mut mode, mut layer_end) = (0u8, None::<usize>);
+        // The composite and effects items draw with; where the open layers end and how many.
+        let mut mode = 0u8;
+        let mut effects: Option<std::sync::Arc<crate::scene::canvas::Effects>> = None;
+        let (mut layer_end, mut layers) = (None::<usize>, 0usize);
+        // The run turned the open clip paths into layers; they are pushed again after it.
+        let mut reclip = false;
+        // The open clip paths, so pixels put with `putImageData` can draw outside them.
+        let mut clips: Vec<(&BezPath, Fill)> = Vec::new();
+        let shadow_color =
+            |shadow: &crate::scene::canvas::Shadow| match inks.paint(&shadow.ink, 1.0) {
+                Some(CanvasPaint::Color(color)) => Some(color),
+                _ => None,
+            };
         while index < items.len() || layer_end.is_some() {
             if layer_end == Some(index) {
-                context.pop_layer();
-                layer_end = None;
+                for _ in 0..layers {
+                    context.pop_layer();
+                }
+                if reclip {
+                    context.set_transform(base);
+                    for (path, rule) in &clips {
+                        context.set_fill_rule(*rule);
+                        context.push_clip_path(path);
+                    }
+                }
+                (layer_end, layers, reclip) = (None, 0, false);
                 if index == items.len() {
                     break;
                 }
             }
-            if let Item::Composite(next) = items[index] {
-                mode = *next;
-                index += 1;
-                continue;
+            match items[index] {
+                Item::Composite(next) => {
+                    mode = *next;
+                    index += 1;
+                    continue;
+                }
+                Item::Effects(next) => {
+                    effects = next.clone();
+                    index += 1;
+                    continue;
+                }
+                _ => {}
             }
-            if mode != 0
+            if (mode != 0 || effects.is_some())
                 && layer_end.is_none()
                 && matches!(
                     items[index],
@@ -136,19 +183,76 @@ macro_rules! paint_canvas {
                 )
             {
                 // One layer per run, bounded to what it draws: a full-canvas layer costs a pass.
-                let (end, bounds) = crate::scene::canvas::composite_run(&items, index, mode);
-                let (blend, _) = crate::scene::canvas::composite(mode);
-                let rect = bounds.map_or($area, |bounds| {
-                    base.transform_rect_bbox(bounds).intersect($area)
+                let reach = effects.as_ref().map_or(0.0, |effects| effects.reach());
+                let (end, bounds) = crate::scene::canvas::layer_run(&items, index, mode, reach);
+                let rect = bounds.map_or(area, |bounds| {
+                    base.transform_rect_bbox(bounds).intersect(area)
                 });
-                context.set_transform(vello_cpu::kurbo::Affine::IDENTITY);
-                context.push_layer(
-                    Some(&vello_cpu::kurbo::Shape::to_path(&rect, 0.1)),
-                    Some(blend),
-                    None,
-                    None,
-                    None,
-                );
+                let clip = Shape::to_path(&rect, 0.1);
+                // A filter layer moves its content to keep it off negative coordinates, and the
+                // clip paths open around it would move too: they become clip layers for the run,
+                // inside the blend layer, so the blend still composes with what the canvas holds.
+                let reclipped = effects.is_some() && !clips.is_empty();
+                if reclipped {
+                    for _ in &clips {
+                        context.pop_clip();
+                    }
+                }
+                context.set_transform(Affine::IDENTITY);
+                if mode != 0 {
+                    let (blend, _) = crate::scene::canvas::composite(mode);
+                    context.push_layer(Some(&clip), Some(blend), None, None, None);
+                    layers += 1;
+                }
+                if reclipped {
+                    context.set_transform(base);
+                    for (path, rule) in &clips {
+                        context.set_fill_rule(*rule);
+                        context.push_layer(Some(path), None, None, None, None);
+                        layers += 1;
+                    }
+                    reclip = true;
+                }
+                if let Some(effects) = &effects {
+                    // Filter parameters scale with the transform a layer is pushed under: canvas
+                    // points, whatever the drawing's own transform.
+                    let drop_shadow = |shadow: &crate::scene::canvas::Shadow| {
+                        shadow_color(shadow).map(|color| {
+                            Filter::from_primitive(FilterPrimitive::DropShadow {
+                                dx: shadow.offset[0] as f32,
+                                dy: shadow.offset[1] as f32,
+                                std_deviation: shadow.sigma as f32,
+                                color,
+                                edge_mode: EdgeMode::None,
+                            })
+                        })
+                    };
+                    let mut filters: Vec<(Option<Filter>, Option<f32>)> = Vec::new();
+                    if let Some(filter) = effects.shadow.as_ref().and_then(drop_shadow) {
+                        filters.push((Some(filter), None));
+                    }
+                    // The list applies first to last: the last is the outermost layer.
+                    for step in effects.filter.iter().rev() {
+                        filters.push(match step {
+                            Step::Blur(sigma) => (
+                                Some(crate::renderer::paint_common::blur_filter(*sigma as f32)),
+                                None,
+                            ),
+                            Step::Opacity(amount) => (None, Some(*amount)),
+                            Step::DropShadow(shadow) => match drop_shadow(shadow) {
+                                Some(filter) => (Some(filter), None),
+                                None => continue,
+                            },
+                        });
+                    }
+                    context.set_transform(base);
+                    let local = base.inverse().transform_rect_bbox(rect);
+                    let clip = Shape::to_path(&local, 0.1);
+                    for (filter, opacity) in filters {
+                        context.push_layer(Some(&clip), None, opacity, None, filter);
+                        layers += 1;
+                    }
+                }
                 layer_end = Some(end);
             }
             if let Some(end) = crate::scene::canvas::clear_run(&items, index) {
@@ -158,7 +262,6 @@ macro_rules! paint_canvas {
                     .iter()
                     .filter_map(|item| match item {
                         Item::Clear { path, transform } => {
-                            use vello_cpu::kurbo::Shape;
                             Some((base * *transform).transform_rect_bbox(path.bounding_box()))
                         }
                         _ => None,
@@ -166,9 +269,9 @@ macro_rules! paint_canvas {
                     .reduce(|a, b| a.union(b))
                     .unwrap_or_default();
                 // Black over the run's shapes, composed once to erase what lies under them.
-                context.set_transform(vello_cpu::kurbo::Affine::IDENTITY);
+                context.set_transform(Affine::IDENTITY);
                 context.push_layer(
-                    Some(&vello_cpu::kurbo::Shape::to_path(&bounds, 0.1)),
+                    Some(&Shape::to_path(&bounds, 0.1)),
                     Some(BlendMode::new(Mix::Normal, Compose::DestOut)),
                     None,
                     None,
@@ -216,15 +319,59 @@ macro_rules! paint_canvas {
                     context.set_transform(base);
                     context.set_fill_rule(*rule);
                     context.push_clip_path(path);
+                    clips.push((path, *rule));
                     continue;
                 }
                 Item::Unclip => {
                     context.pop_clip();
+                    clips.pop();
                     continue;
                 }
-                Item::Composite(_) => continue,
+                Item::Composite(_) | Item::Effects(_) => continue,
                 // Always inside a run.
                 Item::Clear { .. } => continue,
+                // Replaces what the canvas holds in its rectangle, whatever the clips.
+                Item::Pixels { bitmap, at } => {
+                    let sampler = ImageSampler {
+                        quality: ImageQuality::Low,
+                        ..Default::default()
+                    };
+                    let Some((paint, [w, h], _)) = ($bitmap)(bitmap, sampler) else {
+                        continue;
+                    };
+                    for _ in &clips {
+                        context.pop_clip();
+                    }
+                    let rect = Rect::new(at[0], at[1], at[0] + w, at[1] + h);
+                    context.set_transform(base);
+                    context.push_layer(
+                        Some(&Shape::to_path(&rect, 0.1)),
+                        Some(BlendMode::new(Mix::Normal, Compose::Copy)),
+                        None,
+                        None,
+                        None,
+                    );
+                    context.set_paint(paint);
+                    context.set_paint_transform(Affine::translate((at[0], at[1])));
+                    context.fill_rect(&rect);
+                    context.reset_paint_transform();
+                    context.pop_layer();
+                    for (path, rule) in &clips {
+                        context.set_fill_rule(*rule);
+                        context.push_clip_path(path);
+                    }
+                    continue;
+                }
+                Item::Raster { bitmap, scale } => {
+                    let Some((paint, [w, h], _)) = ($bitmap)(bitmap, ImageSampler::default())
+                    else {
+                        continue;
+                    };
+                    context.set_transform(base * Affine::scale(1.0 / *scale));
+                    context.set_paint(paint);
+                    context.fill_rect(&Rect::new(0.0, 0.0, w, h));
+                    continue;
+                }
                 // Nothing shows until the image pipeline has bound the source's pixels.
                 Item::Image {
                     src,
@@ -238,11 +385,11 @@ macro_rules! paint_canvas {
                     let Some(name) = drawing.image_sources().get(*src) else {
                         continue;
                     };
-                    let sampler = vello_cpu::peniko::ImageSampler {
+                    let sampler = ImageSampler {
                         quality: match smooth {
-                            0 => vello_cpu::peniko::ImageQuality::Low,
-                            3 => vello_cpu::peniko::ImageQuality::High,
-                            _ => vello_cpu::peniko::ImageQuality::Medium,
+                            0 => ImageQuality::Low,
+                            3 => ImageQuality::High,
+                            _ => ImageQuality::Medium,
                         },
                         alpha: alpha.clamp(0.0, 1.0),
                         ..Default::default()
@@ -267,11 +414,47 @@ macro_rules! paint_canvas {
                 continue;
             };
             context.set_transform(base * *at);
+            // A pattern repeats only along its repeated axes: the others clip to the image.
+            let mut clipped = false;
             match paint {
                 CanvasPaint::Color(color) => context.set_paint(color),
                 CanvasPaint::Gradient(gradient, placed) => {
                     context.set_paint(gradient);
                     context.set_paint_transform(placed);
+                }
+                CanvasPaint::Pattern(pattern, alpha) => {
+                    let Some(name) = drawing.image_sources().get(pattern.src) else {
+                        continue;
+                    };
+                    let (x, y) = (
+                        pattern.repeat == 0 || pattern.repeat == 1,
+                        pattern.repeat == 0 || pattern.repeat == 2,
+                    );
+                    let extend = |repeat: bool| if repeat { Extend::Repeat } else { Extend::Pad };
+                    let sampler = ImageSampler {
+                        x_extend: extend(x),
+                        y_extend: extend(y),
+                        quality: ImageQuality::Medium,
+                        alpha,
+                    };
+                    let Some((paint, decoded, natural)) = ($image)(name.as_str(), sampler) else {
+                        continue;
+                    };
+                    let (w, h) = (natural[0], natural[1]);
+                    context.set_paint(paint);
+                    context.set_paint_transform(
+                        pattern.matrix * Affine::scale_non_uniform(w / decoded[0], h / decoded[1]),
+                    );
+                    if !(x && y) {
+                        const FAR: f64 = 1e7;
+                        let (x0, x1) = if x { (-FAR, FAR) } else { (0.0, w) };
+                        let (y0, y1) = if y { (-FAR, FAR) } else { (0.0, h) };
+                        let mut tile = Shape::to_path(&Rect::new(x0, y0, x1, y1), 0.1);
+                        tile.apply_affine(pattern.matrix);
+                        context.set_fill_rule(Fill::NonZero);
+                        context.push_clip_path(&tile);
+                        clipped = true;
+                    }
                 }
             }
             match item {
@@ -284,6 +467,9 @@ macro_rules! paint_canvas {
                     context.stroke_path(path);
                 }
                 _ => {}
+            }
+            if clipped {
+                context.pop_clip();
             }
             context.reset_paint_transform();
         }

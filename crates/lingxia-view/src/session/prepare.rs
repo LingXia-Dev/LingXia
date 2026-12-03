@@ -553,11 +553,22 @@ impl ViewSession {
         {
             return Err("UI_VIEWPORT: invalid dimensions".into());
         }
+        self.canvas_answer()?;
         // Drawings made outside render repaint the canvases this layout already shows.
         if !rebuild && let Some(records) = self.input_records.clone() {
-            self.take_canvas(&records)?;
+            let settled = self.viewport == Some((width, height, scale));
+            self.take_canvas(&records, settled)?;
         }
         let mut window_only = None;
+        // The retained layout is this frame's when it composes without a render.
+        if !rebuild
+            && !self.input_dirty
+            && !self.pointer_dirty
+            && self.viewport == Some((width, height, scale))
+            && self.retained.is_some()
+        {
+            self.canvas_settle(false)?;
+        }
         if !rebuild
             && !self.input_dirty
             && !self.pointer_dirty
@@ -676,7 +687,7 @@ impl ViewSession {
             let mut settled_caps = false;
             for _ in 0..8 {
                 // Drawings the render made, or a handler made for a canvas it mounts.
-                self.take_canvas(&records)?;
+                self.take_canvas(&records, false)?;
                 animation.validate(&records)?;
                 inputs.reconcile(&records, &mut self.renderer)?;
                 uncontrolled.reconcile(&records);
@@ -1024,6 +1035,8 @@ impl ViewSession {
                 }
                 self.retained = Some(retained);
                 self.lists = lists;
+                // What waited for this layout: chains to flatten, pictures to take.
+                self.canvas_settle(true)?;
                 let time = self.event_time();
                 self.visibility.note(std::mem::take(&mut visible), time);
                 self.canvas_frames.shown = std::mem::take(&mut canvases);

@@ -468,3 +468,27 @@ fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped(
     home.write_state(super::state_write(&snapshot)).unwrap();
     assert_eq!(home.layout(240, 200, 1.0).unwrap().nodes[0].text, "greet");
 }
+
+#[test]
+fn a_reload_keeps_to_image_answering_for_the_new_module() {
+    let module = super::source(
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}\nenableHotSwap();",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    super::painted(&mut page, 100, 100).unwrap();
+    page.set_picture_writer(std::sync::Arc::new(|_: &[u8], _: &str| {
+        Ok("lx://temp/b".into())
+    }));
+    // The old module's request waits on an image that never comes; it dies with its isolate.
+    page.eval("pad.draw(ctx=>ctx.drawImage('public/never.png',0,0));pad.toImage()")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.swap_module(&module).unwrap();
+    super::painted(&mut page, 100, 100).unwrap();
+    page.eval("pad.draw(ctx=>ctx.fillRect(0,0,4,4));pad.toImage().then(p=>globalThis.path=p,e=>globalThis.path='E '+e.message)")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("if(globalThis.path!=='lx://temp/b')throw Error(String(globalThis.path))")
+        .unwrap();
+}
