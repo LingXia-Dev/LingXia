@@ -18,17 +18,19 @@ automation = ["dep:lingxia-automation", "dep:base64"]
 # automation facade does not pull native input, AX, clipboard, or snapshot code.
 desktop-automation = ["automation", "lingxia-automation/desktop"]
 automation-runtime = ["automation", "lingxia-automation/runtime"]
-devtool = ["lxapp/automation", "lxapp/dev-bundles", "lingxia-view-android/hot-swap", "lingxia-view-apple/hot-swap", "lingxia-view-harmony/hot-swap", "lingxia-view-windows/hot-swap"]
+# On Apple, dev builds also report unhandled promise rejections through JavaScriptCore's private
+# SPI, so App.onError and tests hear them; release builds never link it.
+devtool = ["lxapp/automation", "lxapp/dev-bundles", "lingxia-view-android/hot-swap", "lingxia-view-apple/hot-swap", "lingxia-view-harmony/hot-swap", "lingxia-view-windows/hot-swap", "dep:rong_jscore"]
 # Low-level managed browser tabs. Advanced hosts may provide their own native
 # browser UI/chrome on top of this.
-browser-runtime = ["dep:lingxia-browser"]
-browser-core = ["browser-runtime"]
 # macOS only: a runaway View script is terminated in place through JavaScriptCore's private SPI
 # instead of only at its checkpoints. Off by default, as App Store review can reject private SPI.
 jscore-interrupt = ["lingxia-view-apple/jscore-interrupt"]
 # Windows only: Logic and View run on JavaScriptCore, built from source (it interrupts natively),
 # in place of QuickJS with its JIT. Off by default.
 windows-jscore = ["rong/jscore", "rong/primary-jscore", "rong_modules/jscore", "lingxia-view-windows/windows-jscore"]
+browser-runtime = ["dep:lingxia-browser"]
+browser-core = ["browser-runtime"]
 # Product browser shell: browser core + settings/downloads/address bar support and the
 # routes behind a host's `browser.webui` system pages.
 browser-shell = ["browser-runtime", "dep:lingxia-browser-shell"]
@@ -101,6 +103,7 @@ android_logger = "0.15.1"
 lingxia-view-android = { workspace = true, features = ["gpu"] }
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+rong_jscore = { workspace = true, optional = true, features = ["rejection-spi"] }
 # JavaScriptCore stays rong's primary engine (Logic) when QuickJS is linked for View isolates.
 rong = { workspace = true, features = ["jscore", "primary-jscore"] }
 lingxia-view-apple = { workspace = true, features = ["gpu"] }
@@ -110,12 +113,12 @@ oslog = "0.2.0"
 
 [target.'cfg(windows)'.dependencies]
 lingxia-view-windows = { workspace = true }
-base64 = { workspace = true }
-
-[target.'cfg(target_env = "ohos")'.dependencies]
 # Named only for `windows-jscore`, which picks Logic's engine through them.
 rong = { workspace = true }
 rong_modules = { workspace = true, default-features = false }
+base64 = { workspace = true }
+
+[target.'cfg(target_env = "ohos")'.dependencies]
 # JSVM stays rong's primary engine (Logic) when QuickJS is linked for View isolates.
 rong = { workspace = true, features = ["jsvm", "primary-jsvm"] }
 lingxia-view-harmony = { workspace = true }
