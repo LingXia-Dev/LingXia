@@ -858,7 +858,8 @@ fn a_resize_storm_keeps_a_slow_page_and_lands_on_the_final_size() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);return h('button',{onClick:()=>n.set(n.value+1),style:{height:60}},`n ${n.value}`)}",
+            // Every render spins past a tick of the coarsest thread clock (Windows: ~15.6 ms).
+            "function render(){const t=Date.now();while(Date.now()-t<100){}const n=useLocal('n',0);return h('button',{onClick:()=>n.set(n.value+1),style:{height:60}},`n ${n.value}`)}",
         ),
         false,
     );
@@ -2930,26 +2931,42 @@ fn a_frame_past_its_budget_is_kept_without_recovery_and_counted() {
     let Some(clock) = crate::engine::thread_clock::ThreadClock::current() else {
         return;
     };
-    let probe = 2_000_000u64;
-    let mut calibration = crate::session::ViewSession::new(&source(&format!(
-        "function render(){{let s=0;for(let i=0;i<{probe};i++)s+=i;globalThis.sink=s;return h('text',{{}},'probe')}}"
-    )))
-    .unwrap();
+    let cpu_ms = |run: &mut dyn FnMut()| {
+        let before = clock.elapsed().unwrap();
+        run();
+        clock
+            .elapsed()
+            .unwrap()
+            .saturating_sub(before)
+            .as_secs_f64()
+            * 1000.0
+    };
+    // Some thread clocks tick only at the scheduler quantum (Windows: ~15.6 ms), so the probe
+    // grows until one run spans many ticks; a fast JIT would otherwise read as no time at all.
+    let mut probe = 2_000_000u64;
+    let mut calibration = loop {
+        let mut page = crate::session::ViewSession::new(&source(&format!(
+            "function render(){{let s=0;for(let i=0;i<{probe};i++)s+=i;globalThis.sink=s;return h('text',{{}},'probe')}}"
+        )))
+        .unwrap();
+        if cpu_ms(&mut || {
+            page.layout(300, 500, 1.0).unwrap();
+        }) >= 100.0
+        {
+            break page;
+        }
+        probe *= 4;
+    };
     // The fastest of several runs: a JIT that tiers up mid-render runs the page's loop faster
     // than a cold probe, which would leave it short of the budget.
     let per_ms = (0..8)
         .map(|_| {
-            let before = clock.elapsed().unwrap();
-            calibration.reset().unwrap();
-            calibration.layout(300, 500, 1.0).unwrap();
             probe as f64
-                / (clock
-                    .elapsed()
-                    .unwrap()
-                    .saturating_sub(before)
-                    .as_secs_f64()
-                    * 1000.0)
-                    .max(0.001)
+                / cpu_ms(&mut || {
+                    calibration.reset().unwrap();
+                    calibration.layout(300, 500, 1.0).unwrap();
+                })
+                .max(0.001)
         })
         .fold(0.0, f64::max);
     let budget_ms = crate::session::eval_budget().as_secs_f64() * 1000.0;

@@ -1,65 +1,65 @@
 // Generated from contracts/view/schema.json; do not edit.
-(() => {
+(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
   var __defProp = Object.defineProperty;
-  var __export = (target, all) => {
+  var __export = (target, all) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (var name in all)
-      __defProp(target, name, { get: all[name], enumerable: true });
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;__defProp(target, name, { get: all[name], enumerable: true });}
   };
 
   // src/internal.js
   var internal_exports = {};
   __export(internal_exports, {
-    List: () => List,
-    SizeClassScope: () => SizeClassScope,
-    childrenToArray: () => childrenToArray,
-    cloneElement: () => cloneElement,
-    commit: () => commit,
-    configureActions: () => configureActions,
-    configureClasses: () => configureClasses,
-    configureFonts: () => configureFonts,
-    configureI18n: () => configureI18n,
-    configureSourceMap: () => configureSourceMap,
-    createView: () => createView,
-    describe: () => describe,
-    discard: () => discard,
-    dispatch: () => dispatch,
-    elementType: () => elementType,
-    enableHotSwap: () => enableHotSwap,
-    h: () => h,
-    hasLocalUpdates: () => hasLocalUpdates,
-    listTag: () => listTag,
-    measureFrames: () => measureFrames,
-    prepare: () => prepare,
-    prepareWindows: () => prepareWindows,
-    readsHostContext: () => readsHostContext,
-    receiveActionResponse: () => receiveActionResponse,
-    registerCatalogues: () => registerCatalogues,
-    registerLanguageCatalogue: () => registerLanguageCatalogue,
-    requestLeave: () => requestLeave,
-    reset: () => reset,
-    reveal: () => reveal,
-    seedLowered: () => seedLowered,
-    setLoudFailures: () => setLoudFailures,
-    takeActionErrors: () => takeActionErrors,
-    takeActionRequests: () => takeActionRequests,
-    takeHandlerFailure: () => takeHandlerFailure,
-    takeLowered: () => takeLowered,
-    takeMovedAnchors: () => takeMovedAnchors,
-    takeThrown: () => takeThrown,
-    useAction: () => useAction,
-    useBackHandler: () => useBackHandler,
-    useBox: () => useBox,
-    useChannel: () => useChannel,
-    useEnv: () => useEnv,
-    useId: () => useId,
-    useLeaveGuard: () => useLeaveGuard,
-    useLocal: () => useLocal,
-    useNow: () => useNow,
-    useRequest: () => useRequest,
-    useStream: () => useStream,
-    useVideo: () => useVideo,
-    useView: () => useView,
-    useWebView: () => useWebView
+    List: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return List},
+    SizeClassScope: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return SizeClassScope},
+    childrenToArray: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return childrenToArray},
+    cloneElement: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cloneElement},
+    commit: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return commit},
+    configureActions: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return configureActions},
+    configureClasses: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return configureClasses},
+    configureFonts: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return configureFonts},
+    configureI18n: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return configureI18n},
+    configureSourceMap: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return configureSourceMap},
+    createView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return createView},
+    describe: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return describe},
+    discard: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return discard},
+    dispatch: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispatch},
+    elementType: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return elementType},
+    enableHotSwap: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return enableHotSwap},
+    h: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h},
+    hasLocalUpdates: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hasLocalUpdates},
+    listTag: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return listTag},
+    measureFrames: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return measureFrames},
+    prepare: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return prepare},
+    prepareWindows: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return prepareWindows},
+    readsHostContext: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return readsHostContext},
+    receiveActionResponse: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return receiveActionResponse},
+    registerCatalogues: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return registerCatalogues},
+    registerLanguageCatalogue: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return registerLanguageCatalogue},
+    requestLeave: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requestLeave},
+    reset: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reset},
+    reveal: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reveal},
+    seedLowered: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return seedLowered},
+    setLoudFailures: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setLoudFailures},
+    takeActionErrors: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeActionErrors},
+    takeActionRequests: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeActionRequests},
+    takeHandlerFailure: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeHandlerFailure},
+    takeLowered: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeLowered},
+    takeMovedAnchors: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeMovedAnchors},
+    takeThrown: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeThrown},
+    useAction: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useAction},
+    useBackHandler: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useBackHandler},
+    useBox: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useBox},
+    useChannel: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useChannel},
+    useEnv: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useEnv},
+    useId: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useId},
+    useLeaveGuard: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useLeaveGuard},
+    useLocal: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useLocal},
+    useNow: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useNow},
+    useRequest: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRequest},
+    useStream: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useStream},
+    useVideo: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useVideo},
+    useView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useView},
+    useWebView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useWebView}
   });
 
   // src/runtime/state.js
@@ -82,45 +82,45 @@
     contexts: void 0
   };
   var page = { committed: null, locals: /* @__PURE__ */ new Map(), callbacks: /* @__PURE__ */ new Map(), updates: /* @__PURE__ */ new Map(), resources: /* @__PURE__ */ new Map() };
-  function outsideRender(what) {
+  function outsideRender(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (render.active) throw Error(`UI_RENDER: ${what} during render`);
   }
 
   // src/runtime/profile.js
   var spans = null;
-  function clock() {
+  function clock() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const read2 = globalThis.__lingxiaClock;
     return read2 && read2.phases === true ? read2 : null;
   }
-  function now() {
+  function now() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const read2 = clock();
     if (!read2) return 0;
     spans ?? (spans = {});
     return read2();
   }
-  function spent(name, since) {
+  function spent(name, since) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (spans && since) spans[name] = (spans[name] ?? 0) + globalThis.__lingxiaClock() - since;
   }
-  function counted(name) {
+  function counted(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (spans) spans[name] = (spans[name] ?? 0) + 1;
   }
-  function takeSpans() {
+  function takeSpans() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!spans) return "";
-    for (const name in spans) spans[name] = Math.round(spans[name]);
+    for (const name in spans) {if(__lx_load(__lx_abort,0))throw __lx_abort;spans[name] = Math.round(spans[name]);}
     const out = JSON.stringify(spans);
     spans = {};
     return out;
   }
 
   // src/runtime/cx.js
-  function cx(...values) {
+  function cx(...values) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = [];
-    const add = (value) => {
+    const add = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!value) return;
       if (typeof value === "string" || typeof value === "number") out.push(String(value));
       else if (Array.isArray(value)) value.forEach(add);
       else if (typeof value === "object") {
-        for (const key of Object.keys(value)) if (value[key]) out.push(key);
+        for (const key of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value[key]) out.push(key);}
       }
     };
     values.forEach(add);
@@ -131,22 +131,22 @@
   var arena = [];
   var epoch = 0;
   var brand = Symbol("ui candidate");
-  function resetArena() {
+  function resetArena() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     arena = [];
     epoch++;
   }
-  function clearArena() {
+  function clearArena() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     arena = [];
   }
-  var currentArena = () => arena;
-  function readNode(node) {
+  var currentArena = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return arena};
+  function readNode(node) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ref = node[brand], offset = ref[1];
     if (ref[0] !== epoch || !arena[offset]) throw Error("UI_STALE: candidate from another render");
     return arena[offset];
   }
-  var isNode = (value) => Boolean(value && typeof value === "object" && brand in value);
-  var nodeKey = (value) => isNode(value) ? readNode(value)[1].key : void 0;
-  function push(record) {
+  var isNode = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Boolean(value && typeof value === "object" && brand in value)};
+  var nodeKey = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(value) ? readNode(value)[1].key : void 0};
+  function push(record) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active) throw Error("UI_SCOPE: JSX outside render");
     if (arena.length >= 16384) throw Error("UI_LIMIT: candidate arena too large");
     counted("h");
@@ -154,13 +154,13 @@
     arena.push(record);
     return handle2;
   }
-  function h(tag, props, ...children) {
+  function h(tag, props, ...children) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { children: supplied, __loc: location, ...attributes } = props ?? {};
     return push([tag, attributes, children.length ? children : supplied === void 0 ? [] : [supplied], location]);
   }
-  var elementType = (child) => isNode(child) ? readNode(child)[0] : void 0;
-  var tagName = (tag) => typeof tag === "string" ? `<${tag}>` : `<${tag?.name || "component"}>`;
-  function cloneElement(element, props, options2) {
+  var elementType = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(child) ? readNode(child)[0] : void 0};
+  var tagName = (tag) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof tag === "string" ? `<${tag}>` : `<${tag?.name || "component"}>`};
+  function cloneElement(element, props, options2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!isNode(element)) throw Error("UI_PROP: cloneElement takes one element; use childrenToArray first");
     const [tag, own2, children, location] = readNode(element);
     if (props === null || typeof props !== "object" || Array.isArray(props)) throw Error("UI_PROP: cloneElement takes a props object");
@@ -168,7 +168,7 @@
     const override = options2?.override ?? [];
     if (!Array.isArray(override)) throw Error("UI_PROP: cloneElement override takes an array of handler names");
     const merged = { ...own2 };
-    for (const name of Object.keys(props)) {
+    for (const name of Object.keys(props)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (/^on[A-Z]/.test(name) && own2[name] !== void 0 && !override.includes(name)) {
         throw Error(`UI_PROP: cloneElement would replace ${name} on ${tagName(tag)}; pass { override: ["${name}"] } to replace it`);
       }
@@ -176,14 +176,14 @@
     }
     return push([tag, merged, children, location]);
   }
-  function Fragment() {
+  function Fragment() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     throw Error("UI_FRAGMENT: a fragment is not a component");
   }
-  var isFragment = (value) => isNode(value) && readNode(value)[0] === Fragment;
-  var kept = (child) => child !== null && child !== void 0 && typeof child !== "boolean" && child !== "";
-  function entries(children, prefix = "", scope, depth = 0, result = []) {
+  var isFragment = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(value) && readNode(value)[0] === Fragment};
+  var kept = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return child !== null && child !== void 0 && typeof child !== "boolean" && child !== ""};
+  function entries(children, prefix = "", scope, depth = 0, result = []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (depth > 128) throw Error("UI_LIMIT: children too deep");
-    for (let index = 0; index < children.length; index++) {
+    for (let index = 0; index < children.length; index++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!(index in children)) continue;
       const child = children[index];
       if (result.length >= 16384) throw Error("UI_LIMIT: too many children");
@@ -206,39 +206,39 @@
     }
     return result;
   }
-  var grouped = (scope, slot, key) => scope === void 0 ? key : JSON.stringify([scope, key ?? `#${slot}`]);
-  function flatten(children) {
-    return entries(children).map((entry) => entry.child);
+  var grouped = (scope, slot, key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return scope === void 0 ? key : JSON.stringify([scope, key ?? `#${slot}`])};
+  function flatten(children) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return entries(children).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.child});
   }
-  function childrenToArray(children) {
+  function childrenToArray(children) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return flatten([children]);
   }
 
   // src/runtime/press.js
   var held = null;
-  function pressChange(identity2, callback) {
+  function pressChange(identity2, callback) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (held?.identity === identity2) return;
     held = { identity: identity2, callback };
     return callback(true);
   }
-  function releasePress() {
+  function releasePress() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!held) return false;
     const { callback } = held;
     held = null;
     const result = callback(false);
-    if (result && typeof result.then === "function") Promise.resolve(result).catch(() => {
+    if (result && typeof result.then === "function") Promise.resolve(result).catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     });
     return true;
   }
-  function refreshPresses(live) {
+  function refreshPresses(live) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (held && live.has(held.identity)) held.callback = live.get(held.identity);
   }
   var waiting = /* @__PURE__ */ new Map();
-  function changeEnd(identity2, value, end) {
+  function changeEnd(identity2, value, end) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (waiting.has(identity2)) waiting.set(identity2, { value });
     else end(value);
   }
-  function pressEnd(identity2, pressed, end) {
+  function pressEnd(identity2, pressed, end) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (pressed) {
       waiting.set(identity2, null);
       return;
@@ -247,7 +247,7 @@
     waiting.delete(identity2);
     if (last) end(last.value);
   }
-  var resetPresses = () => {
+  var resetPresses = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     held = null;
     waiting = /* @__PURE__ */ new Map();
   };
@@ -255,7 +255,7 @@
   // src/generated/contract.js
   var elements = { "view": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "inert": false, "headingLevel": false, "aria-valuenow": false, "aria-valuemin": false, "aria-valuemax": false, "aria-valuetext": false, "bleed": false, "onPage": false, "onContextMenu": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "aria-label": false, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false, "aria-actions": false, "onPointerEnter": false, "onPointerLeave": false } }, "popover": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "mode": false, "open": false, "onToggle": false, "closeAfter": false, "anchor": false, "onCloseRequest": false, "aria-modal": false, "aria-label": false, "onLayout": false, "box": false, "onContextMenu": false, "onPointer": false, "pointerAxis": false, "onPointerEnter": false, "onPointerLeave": false } }, "page": { "wire": "page", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "title": false, "aria-label": false } }, "text": { "wire": "text", "children": "runs", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "backgroundClip", "lineClamp", "textOverflow"], "props": { "headingLevel": false, "onContextMenu": false, "onLayout": false, "box": false, "aria-label": false } }, "button": { "wire": "button", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "aria-level": false, "aria-controls": false, "aria-valuetext": false, "aria-checked": false, "onContextMenu": false, "onLayout": false, "box": false, "onPointer": false, "pointerAxis": false, "onClick": false, "onFocus": false, "onBlur": false, "disabled": false, "aria-label": false, "popoverTarget": false, "interestFor": false, "aria-current": false, "keepOpen": false, "keepsFocus": false, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false, "aria-actions": false, "onPointerEnter": false, "onPointerLeave": false } }, "scroll": { "wire": "scroll", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "overflowX", "overflowY", "overscrollBehavior", "scrollSnapStop", "scrollSnapType"], "props": { "bleed": false, "onLayout": false, "box": false, "onReachStart": false, "onReachEnd": false, "onScrollEdge": false, "onVisibleChange": false, "snapBind": false, "snapIndex": false, "onSnapChange": false } }, "list": { "wire": "list", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "overscrollBehavior", "scrollSnapStop", "scrollSnapType"], "props": { "bleed": false, "count": true, "row": true, "height": false, "anchor": false, "itemKeys": false, "onReachStart": false, "onReachEnd": false, "onScrollEdge": false, "onVisibleChange": false, "aria-label": false }, "component": "List" }, "image": { "wire": "image", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "objectFit", "objectPosition"], "props": { "bleed": false, "src": true, "placeholder": false, "alt": false, "retryKey": false, "onLoad": false, "onError": false } }, "input": { "wire": "input", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "placeholderColor", "textOverflow"], "props": { "aria-valuenow": false, "aria-valuemin": false, "aria-valuemax": false, "aria-valuetext": false, "aria-activedescendant": false, "aria-controls": false, "aria-autocomplete": false, "onKeyDown": false, "readOnly": false, "onFocus": false, "onBlur": false, "onSelectionChange": false, "onPaste": false, "aria-label": false, "placeholder": false, "type": false, "inputMode": false, "autoFocus": false, "disabled": false, "onSubmit": false, "maxLength": false, "autoComplete": false, "enterKeyHint": false, "autoCapitalize": false, "spellCheck": false, "min": false, "max": false, "step": false }, "binding": { "type": "string", "event": "onInput" } }, "textarea": { "wire": "textarea", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "placeholderColor"], "props": { "aria-activedescendant": false, "aria-controls": false, "onKeyDown": false, "readOnly": false, "onFocus": false, "onBlur": false, "onSelectionChange": false, "onPaste": false, "rows": false, "maxRows": false, "aria-label": false, "placeholder": false, "inputMode": false, "autoFocus": false, "disabled": false, "onSubmit": false, "maxLength": false, "autoComplete": false, "enterKeyHint": false, "autoCapitalize": false, "spellCheck": false }, "binding": { "type": "string", "event": "onInput" } }, "checkbox": { "wire": "checkbox", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"], "props": { "indeterminate": false, "aria-label": false, "disabled": false }, "binding": { "type": "boolean", "event": "onChange" } }, "switch": { "wire": "switch", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "trackPart", "rangePart", "secondaryPart", "thumbPart"], "props": { "aria-label": false, "disabled": false }, "binding": { "type": "boolean", "event": "onChange" } }, "radio": { "wire": "radio", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"], "props": { "options": true, "aria-label": false, "disabled": false }, "binding": { "type": "string", "event": "onChange" } }, "slider": { "wire": "slider", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "trackPart", "rangePart", "secondaryPart", "thumbPart"], "props": { "min": false, "max": false, "step": false, "secondaryValue": false, "aria-label": true, "aria-valuetext": false, "disabled": false, "onPressChange": false }, "binding": { "type": "number", "event": "onChange", "end": "onChangeEnd", "pair": { "values": "values", "labels": "thumbLabels" } } }, "dialog": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "aria-modal": false, "open": false, "onClose": false, "closedBy": false, "aria-label": true, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false } }, "plot": { "wire": "plot", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign"], "props": { "onLayout": false, "box": false, "kind": true, "values": true, "colors": true, "aria-label": true, "smooth": false, "area": false, "selectedIndex": false, "domainMin": false, "domainMax": false, "onSelect": false, "pieLayout": false, "markerEmphasisScale": false } }, "vector": { "wire": "vector", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "objectFit"], "props": { "bleed": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "paths": true, "gradients": false, "viewBox": false } }, "span": { "wire": "span", "children": "runs", "style": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"], "props": {} }, "link": { "wire": "link", "children": "runs", "style": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false } }, "select": { "wire": "select", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "backgroundClip", "lineClamp", "textOverflow", "placeholderColor"], "props": { "options": true, "placeholder": false, "endInset": false, "aria-label": false, "disabled": false }, "binding": { "type": "string", "event": "onChange" } }, "video": { "wire": "video", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "objectFit", "objectPosition"], "props": { "bleed": false, "src": false, "sources": false, "player": false, "poster": false, "autoPlay": false, "paused": false, "muted": false, "loop": false, "playbackRate": false, "volume": false, "aria-label": false, "onLoadedMetadata": false, "onPlay": false, "onPlaying": false, "onPause": false, "onWaiting": false, "onSeeked": false, "onTimeUpdate": false, "onEnded": false, "onError": false, "onRateChange": false, "onVolumeChange": false, "onQualityChange": false, "onFullscreenChange": false } }, "webview": { "wire": "webview", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign"], "props": { "bleed": false, "src": false, "web": false, "aria-label": true, "handlesDrags": false, "onFullscreenChange": false, "onLoad": false, "onMessage": false, "onBlocked": false, "onError": false } } };
   var blocks = { "link-box": { "wire": "link-box", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false }, "of": "link" } };
-  var kindOf = (name) => Object.hasOwn(elements, name) ? elements[name] : blocks[name];
+  var kindOf = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(elements, name) ? elements[name] : blocks[name]};
   var style = { "width": { "lower": "dimension", "wire": "width" }, "height": { "lower": "dimension", "wire": "height" }, "minWidth": { "lower": "dimension", "wire": "minWidth" }, "minHeight": { "lower": "dimension", "wire": "minHeight" }, "maxWidth": { "lower": "dimension", "wire": "maxWidth" }, "aspectRatio": { "lower": "aspect-ratio", "wire": "aspectRatio" }, "maxHeight": { "lower": "dimension", "wire": "maxHeight" }, "margin": { "lower": "margin", "wire": ["marginTop", "marginRight", "marginBottom", "marginLeft"] }, "marginTop": { "lower": "margin", "wire": "marginTop" }, "marginRight": { "lower": "margin", "wire": "marginRight" }, "marginBottom": { "lower": "margin", "wire": "marginBottom" }, "marginLeft": { "lower": "margin", "wire": "marginLeft" }, "marginInlineStart": { "lower": "margin", "wire": "marginInlineStart" }, "marginInlineEnd": { "lower": "margin", "wire": "marginInlineEnd" }, "position": { "lower": "option", "wire": "position" }, "inset": { "lower": "inset", "wire": ["insetTop", "insetRight", "insetBottom", "insetLeft"] }, "top": { "lower": "inset", "wire": "insetTop" }, "right": { "lower": "inset", "wire": "insetRight" }, "bottom": { "lower": "inset", "wire": "insetBottom" }, "left": { "lower": "inset", "wire": "insetLeft" }, "insetInlineStart": { "lower": "inset", "wire": "insetInlineStart" }, "insetInlineEnd": { "lower": "inset", "wire": "insetInlineEnd" }, "zIndex": { "lower": "z-index", "wire": "zIndex" }, "positionArea": { "lower": "option", "wire": "anchorArea" }, "positionTry": { "lower": "string", "wire": "anchorTry" }, "pointerEvents": { "lower": "option", "wire": "pointerEvents" }, "flexGrow": { "lower": "number", "wire": "grow" }, "flexShrink": { "lower": "number", "wire": "shrink" }, "flexBasis": { "lower": "basis", "wire": "flexBasis" }, "alignSelf": { "lower": "alignment", "wire": "alignSelf" }, "gridColumn": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnStart": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnEnd": { "lower": "grid-line", "wire": "gridColumn" }, "gridRow": { "lower": "grid-line", "wire": "gridRow" }, "gridRowStart": { "lower": "grid-line", "wire": "gridRow" }, "gridRowEnd": { "lower": "grid-line", "wire": "gridRow" }, "justifySelf": { "lower": "alignment", "wire": "justifySelf" }, "order": { "lower": "order", "wire": "order" }, "opacity": { "lower": "opacity", "wire": "opacity", "paint": true }, "overflow": { "lower": "option", "wire": "overflow" }, "backgroundColor": { "lower": "color", "wire": "background", "paint": true }, "backgroundImage": { "lower": "gradient", "wire": "backgroundGradient", "paint": true }, "borderRadius": { "lower": "length", "wire": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"] }, "borderTopLeftRadius": { "lower": "length", "wire": "radiusTopLeft" }, "borderTopRightRadius": { "lower": "length", "wire": "radiusTopRight" }, "borderBottomRightRadius": { "lower": "length", "wire": "radiusBottomRight" }, "borderBottomLeftRadius": { "lower": "length", "wire": "radiusBottomLeft" }, "borderStartStartRadius": { "lower": "length", "wire": "radiusStartStart" }, "borderStartEndRadius": { "lower": "length", "wire": "radiusStartEnd" }, "borderEndStartRadius": { "lower": "length", "wire": "radiusEndStart" }, "borderEndEndRadius": { "lower": "length", "wire": "radiusEndEnd" }, "borderWidth": { "lower": "length", "wire": ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] }, "borderTopWidth": { "lower": "length", "wire": "borderTopWidth" }, "borderRightWidth": { "lower": "length", "wire": "borderRightWidth" }, "borderBottomWidth": { "lower": "length", "wire": "borderBottomWidth" }, "borderLeftWidth": { "lower": "length", "wire": "borderLeftWidth" }, "borderInlineStartWidth": { "lower": "length", "wire": "borderInlineStartWidth" }, "borderInlineEndWidth": { "lower": "length", "wire": "borderInlineEndWidth" }, "borderStyle": { "lower": "option", "wire": "borderStyle" }, "borderColor": { "lower": "color", "wire": "borderColor", "paint": true }, "boxShadow": { "lower": "shadow", "wire": "boxShadow", "paint": true }, "ring": { "lower": "ring", "wire": "ring", "paint": true }, "backdropFilter": { "lower": "backdrop", "wire": ["backdropBlur", "backdropSaturation"] }, "translate": { "lower": "transform", "wire": "transform", "paint": true }, "rotate": { "lower": "transform", "wire": "transform", "paint": true }, "scale": { "lower": "transform", "wire": "transform", "paint": true }, "transformOrigin": { "lower": "transform", "wire": "transform", "paint": true }, "animation": { "lower": "animation", "wire": "animation", "internal": true }, "transition": { "lower": "transition", "wire": "transition", "internal": true }, "maskImage": { "lower": "mask", "wire": "maskImage", "internal": true }, "filter": { "lower": "filter", "wire": "filterBlur" }, "padding": { "lower": "length", "wire": ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] }, "paddingTop": { "lower": "length", "wire": "paddingTop" }, "paddingRight": { "lower": "length", "wire": "paddingRight" }, "paddingBottom": { "lower": "length", "wire": "paddingBottom" }, "paddingLeft": { "lower": "length", "wire": "paddingLeft" }, "paddingInlineStart": { "lower": "length", "wire": "paddingInlineStart" }, "paddingInlineEnd": { "lower": "length", "wire": "paddingInlineEnd" }, "display": { "lower": "option", "wire": "display" }, "touchTarget": { "lower": "option", "wire": "touchTarget" }, "flexDirection": { "lower": "option", "wire": "flexDirection" }, "alignItems": { "lower": "alignment", "wire": "align" }, "justifyContent": { "lower": "justification", "wire": "justify" }, "alignContent": { "lower": "align-content", "wire": "alignContent" }, "flexWrap": { "lower": "option", "wire": "flexWrap" }, "gap": { "lower": "length", "wire": "gap" }, "rowGap": { "lower": "length", "wire": "rowGap" }, "columnGap": { "lower": "length", "wire": "columnGap" }, "gridTemplateColumns": { "lower": "grid-template", "wire": "gridTemplateColumns" }, "gridTemplateRows": { "lower": "grid-template", "wire": "gridTemplateRows" }, "gridAutoColumns": { "lower": "grid-auto", "wire": "gridAutoColumns" }, "gridAutoRows": { "lower": "grid-auto", "wire": "gridAutoRows" }, "gridAutoFlow": { "lower": "grid-flow", "wire": "gridAutoFlow" }, "justifyItems": { "lower": "alignment", "wire": "justifyItems" }, "color": { "lower": "color", "wire": "color", "paint": true }, "fontSize": { "lower": "font-size", "wire": "fontSize" }, "textScaleMax": { "lower": "text-scale-max", "wire": "textScaleMax" }, "fontWeight": { "lower": "font-weight", "wire": "fontWeight" }, "fontFamily": { "lower": "family", "wire": "fontFamily" }, "fontStyle": { "lower": "option", "wire": "fontStyle" }, "lineHeight": { "lower": "line-height", "wire": "lineHeight" }, "letterSpacing": { "lower": "letter-spacing", "wire": "letterSpacing" }, "fontVariantNumeric": { "lower": "font-variant-numeric", "wire": "fontVariantNumeric" }, "userSelect": { "lower": "option", "wire": "userSelect" }, "textAlign": { "lower": "option", "wire": "textAlign" }, "textDecorationLine": { "lower": "option", "wire": "textDecorationLine" }, "textDecorationStyle": { "lower": "option", "wire": "textDecorationStyle" }, "textDecorationColor": { "lower": "color", "wire": "textDecorationColor" }, "textTransform": { "lower": "option", "wire": "textTransform" }, "backgroundClip": { "lower": "option", "wire": "backgroundClip" }, "whiteSpace": { "lower": "option", "wire": "whiteSpace" }, "wordBreak": { "lower": "option", "wire": "wordBreak" }, "overflowWrap": { "lower": "option", "wire": "overflowWrap" }, "lineClamp": { "lower": "line-clamp", "wire": "textLines" }, "textOverflow": { "lower": "option", "wire": "textOverflow" }, "overflowX": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overflowY": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overscrollBehavior": { "lower": "option", "wire": "overscroll" }, "scrollSnapStop": { "lower": "option", "wire": "snapStop" }, "scrollSnapType": { "lower": "snap-type", "wire": "scrollSnap" }, "scrollSnapAlign": { "lower": "option", "wire": "snapAlign" }, "placeholderColor": { "lower": "color", "wire": "placeholderColor", "paint": true }, "trackPart": { "lower": "part", "wire": "trackStyle", "paint": true, "internal": true }, "rangePart": { "lower": "part", "wire": "rangeStyle", "paint": true, "internal": true }, "secondaryPart": { "lower": "part", "wire": "secondaryStyle", "paint": true, "internal": true }, "thumbPart": { "lower": "part", "wire": "thumbStyle", "paint": true, "internal": true }, "objectFit": { "lower": "fit", "wire": "imageFit" }, "objectPosition": { "lower": "object-position", "wire": "imagePosition" } };
   var limits = { "nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4 };
   var admission = { "tags": { "column": { "children": "any", "content": true }, "reserved-1": { "children": "none" }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "reserved-4": { "children": "none" }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "none" }, "textarea": { "children": "none" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "radio": { "children": "options" }, "radio-option": { "children": "text", "parent": "radio", "keyed": true, "requires": ["checked"] }, "search": { "children": "none" }, "slider": { "children": "none" }, "link-box": { "children": "content" }, "reserved-17": { "children": "none" }, "plot": { "children": "none" }, "vector": { "children": "none", "content": true }, "page": { "children": "any", "root": true }, "span": { "children": "text", "content": true, "parent": "text" }, "link": { "children": "text", "parent": "text" }, "select": { "children": "text" }, "video": { "children": "none", "content": true }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"] } }, "fields": { "onClick": ["button", "link", "link-box"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "select", "link", "link-box"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["column"], "listAnchor": ["list"], "onReachStart": ["scroll", "list"], "onReachEnd": ["scroll", "list"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "search", "select"], "placeholder": ["input", "textarea", "search", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea", "search"], "autoFocus": ["input", "textarea", "search"], "onInput": ["input", "textarea", "search"], "onSubmit": ["input", "textarea", "search"], "checked": ["checkbox", "switch", "radio-option"], "onCheckedChange": ["checkbox", "switch", "radio-option"], "accessibilityLabel": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "textLines": ["text"], "plotValues": ["plot"], "plotKind": ["plot"], "plotColors": ["plot"], "plotSmooth": ["plot"], "plotArea": ["plot"], "onPlotSelect": ["plot"], "plotSelectedIndex": ["plot"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "plotDomainMin": ["plot"], "plotDomainMax": ["plot"], "plotPieLayout": ["plot"], "plotMarkerEmphasisScale": ["plot"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["column", "page", "button", "link-box"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea", "search"], "autoComplete": ["input", "textarea", "search"], "enterKeyHint": ["input", "textarea", "search"], "autoCapitalize": ["input", "textarea", "search"], "spellCheck": ["input", "textarea", "search"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["column"], "scrollSnap": ["scroll", "list"], "topLayer": ["column"], "anchorArea": ["column"], "drag": ["column", "button"], "onDragEvent": ["column", "button"], "dragScrim": ["button"], "elementId": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"], "ariaActions": ["column", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "videoRate": ["video"], "videoVolume": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "link-box"], "onPointerEnter": ["column", "button", "link-box"], "onPointerLeave": ["column", "button", "link-box"], "hint": ["column"], "onSliderPress": ["slider"], "closeAfter": ["column"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["column", "text", "button", "vector", "plot", "scroll"], "onPointer": ["column", "button", "vector"], "pointerAxis": ["column", "button", "vector"], "onFocus": ["button", "input", "textarea", "search", "link", "link-box"], "onBlur": ["button", "input", "textarea", "search", "link", "link-box"], "readOnly": ["input", "textarea", "search"], "keyMap": ["input", "textarea", "search"], "onKeyDown": ["input", "textarea", "search"], "ariaActiveDescendant": ["input", "textarea", "search"], "mixed": ["checkbox", "button", "column"], "onContextMenu": ["column", "button", "link", "text", "link-box"], "onPage": ["column"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "onScrollEdge": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "modal": ["column"], "bleed": ["column", "scroll", "list", "image", "video", "webview", "vector"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "link-box"], "keepsFocus": ["button"], "selectionRequest": ["input", "textarea", "search"], "onSelectionChange": ["input", "textarea", "search"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea", "search"], "inputFilter": ["input", "textarea", "search"], "endInset": ["select"], "inert": ["column"] }, "states": { "focus": ["input", "textarea", "search", "select"], "focusVisible": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "select", "video", "webview", "link-box"], "pressed": ["button", "checkbox", "switch", "radio", "link", "slider", "link-box"], "checked": ["checkbox", "switch", "radio-option"] } };
@@ -268,7 +268,7 @@
   var scaledFields = { "type": ["fontSize", "lineHeight", "letterSpacing"], "leading": ["lineHeight"], "radius": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft", "radiusStartStart", "radiusStartEnd", "radiusEndStart", "radiusEndEnd"], "space": ["lineHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "insetTop", "insetRight", "insetBottom", "insetLeft", "insetInlineStart", "insetInlineEnd", "flexBasis", "width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight"], "em": ["width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "insetTop", "insetRight", "insetBottom", "insetLeft", "insetInlineStart", "insetInlineEnd"], "duration": ["transition"], "ease": ["transition"] };
 
   // src/runtime/fold.js
-  function foldInsets(env, rtl) {
+  function foldInsets(env, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const hinge = env?.hinge, viewport = env?.viewport;
     if (!hinge || !viewport) return null;
     if (hinge.orientation === "vertical") {
@@ -276,9 +276,9 @@
     }
     return { top: Math.max(0, hinge.y + hinge.height), right: 0, bottom: 0, left: 0 };
   }
-  function clearOfFold(insets, fold2, rtl) {
+  function clearOfFold(insets, fold2, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!fold2) return insets;
-    const edge = (side) => Math.max(insets?.[side] ?? 0, fold2[side]);
+    const edge = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(insets?.[side] ?? 0, fold2[side])};
     const grown = { top: edge("top"), right: edge("right"), bottom: edge("bottom"), left: edge("left") };
     return { ...grown, inlineStart: rtl ? grown.right : grown.left, inlineEnd: rtl ? grown.left : grown.right };
   }
@@ -286,14 +286,14 @@
   // src/runtime/fonts.js
   var declared = [];
   var pageFamily;
-  function configureFonts(faces, family2) {
+  function configureFonts(faces, family2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!Array.isArray(faces) || faces.length > 32) throw Error("UI_FONT: invalid font list");
     if (family2 !== void 0 && typeof family2 !== "string") throw Error("UI_FONT: invalid page family");
-    declared = faces.map(({ family: family3, src, weight, style: style2 }) => ({ family: String(family3), src: String(src), ...weight ? { weight: String(weight) } : {}, ...style2 ? { style: String(style2) } : {} }));
+    declared = faces.map(({ family: family3, src, weight, style: style2 }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ family: String(family3), src: String(src), ...weight ? { weight: String(weight) } : {}, ...style2 ? { style: String(style2) } : {} })});
     pageFamily = family2;
   }
-  var declaredFamily = (name) => declared.some((face) => face.family === name);
-  var takeFonts = () => JSON.stringify(declared);
+  var declaredFamily = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return declared.some((face) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return face.family === name})};
+  var takeFonts = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return JSON.stringify(declared)};
 
   // src/generated/wire.js
   var maxField = 283;
@@ -305,34 +305,34 @@
 
   // src/style/color.js
   var names = new Set(roles);
-  var alpha = (percent2) => percent2 === void 0 || Number(percent2) <= 100;
-  function isRole(value) {
+  var alpha = (percent2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return percent2 === void 0 || Number(percent2) <= 100};
+  function isRole(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const match = typeof value === "string" && /^([a-z0-9-]+)(?:\/(\d{1,3}))?$/.exec(value);
     return Boolean(match) && names.has(match[1]) && alpha(match[2]);
   }
-  function appColorName(value) {
+  function appColorName(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const match = typeof value === "string" && /^app\.([a-z][a-z0-9]*(?:-[a-z0-9]+)*)(?:\/(\d{1,3}))?$/.exec(value);
     return match && alpha(match[2]) ? match[1] : void 0;
   }
-  var isColorName = (value) => isRole(value) || appColorName(value) !== void 0;
+  var isColorName = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isRole(value) || appColorName(value) !== void 0};
   var hex = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
   var look = /^light-dark\(([^,()]+),([^,()]+)\)$/;
-  function isPaintColor(value) {
+  function isPaintColor(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "string") return false;
     const pair = look.exec(value);
-    return pair ? [pair[1], pair[2]].every((side) => hex.test(side.trim()) || isColorName(side.trim())) : hex.test(value) || isColorName(value);
+    return pair ? [pair[1], pair[2]].every((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hex.test(side.trim()) || isColorName(side.trim())}) : hex.test(value) || isColorName(value);
   }
-  var appList = (appColors) => appColors?.size ? `; this app's colours: ${[...appColors].map((name) => `app.${name}`).join(", ")}` : "";
-  function colorProblem(value, where2 = "a page colour", appColors) {
+  var appList = (appColors) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return appColors?.size ? `; this app's colours: ${[...appColors].map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `app.${name}`}).join(", ")}` : ""};
+  function colorProblem(value, where2 = "a page colour", appColors) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "currentColor" || value === "transparent" || /^#[0-9a-fA-F]{6}00$/.test(value) || isRole(value)) return void 0;
     const app = appColorName(value);
     if (app !== void 0) return !appColors || appColors.has(app) ? void 0 : `UI_COLOR: ${JSON.stringify(value)} is not in this app's theme${appList(appColors)}`;
     return `UI_COLOR: ${JSON.stringify(value)} is not a role; ${where2} uses a role such as 'surface', 'text-muted', 'line', 'accent' or 'accent/12'${appList(appColors)}`;
   }
-  function wireColorProblem(value, where2) {
+  function wireColorProblem(value, where2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return look.test(value) ? isPaintColor(value) ? void 0 : colorProblem(value, where2) : hex.test(value) ? void 0 : colorProblem(value, where2);
   }
-  function seriesProblem(value, appColors) {
+  function seriesProblem(value, appColors) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isRole(value)) return void 0;
     const app = appColorName(value);
     if (app !== void 0 && (!appColors || appColors.has(app))) return void 0;
@@ -341,25 +341,25 @@
   var defaultSeries = ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"];
 
   // src/style/shadow.js
-  var show = (value) => {
+  var show = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value === "number") return String(value);
     try {
       return (JSON.stringify(value) ?? typeof value).slice(0, 40);
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return typeof value;
     }
   };
   var COLOR_FORMS = "'currentColor', #RRGGBB/#RRGGBBAA or a theme role";
-  function normalizeShadows(value) {
+  function normalizeShadows(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
-    const invalid3 = () => {
+    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`);
     };
     if (!Array.isArray(value) || value.length > 8) invalid3();
-    return value.map((shadow) => {
-      if (!shadow || typeof shadow !== "object" || Array.isArray(shadow) || Object.keys(shadow).some((key) => !["offsetX", "offsetY", "blur", "spread", "color"].includes(key))) invalid3();
+    return value.map((shadow) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!shadow || typeof shadow !== "object" || Array.isArray(shadow) || Object.keys(shadow).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offsetX", "offsetY", "blur", "spread", "color"].includes(key)})) invalid3();
       const result = {};
-      for (const key of ["offsetX", "offsetY", "blur", "spread"]) {
+      for (const key of ["offsetX", "offsetY", "blur", "spread"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const number = shadow[key] === void 0 ? 0 : shadow[key];
         if (typeof number !== "number" || !Number.isFinite(number) || (key === "blur" ? number < 0 || number > 256 : Math.abs(number) > 1024)) invalid3();
         result[key] = number;
@@ -369,18 +369,18 @@
       return result;
     });
   }
-  var ringColor = (value, invalid3) => {
+  var ringColor = (value, invalid3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const color = value === void 0 ? "currentColor" : value;
     if (color !== "currentColor" && !isPaintColor(color)) invalid3();
     return color;
   };
-  function normalizeRing(value) {
+  function normalizeRing(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
-    const invalid3 = () => {
+    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`);
     };
-    const plain3 = (object, keys2) => object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => keys2.includes(key));
-    const size = (number) => typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1024;
+    const plain3 = (object, keys2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)})};
+    const size = (number) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1024};
     if (!plain3(value, ["outer", "inner"])) invalid3();
     const result = {};
     if (value.outer !== void 0) {
@@ -397,7 +397,7 @@
   }
 
   // src/style/hints.js
-  function lineHeightProblem(value) {
+  function lineHeightProblem(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "number" || !(value > limits.lineHeightMultiplier)) return void 0;
     return `UI_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not points; write "${value}px", or a leading-* class`;
   }
@@ -429,27 +429,27 @@
     summary: "<button aria-expanded> and a body shown from useLocal state",
     progress: '<view role="progressbar" aria-valuenow>'
   };
-  function tagHint(tag) {
+  function tagHint(tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return Object.hasOwn(boxes, tag) ? `; use ${boxes[tag]}` : "";
   }
   var gridOnly = {
     flexWrap: "; grid items wrap into rows by themselves (use grid-cols-[repeat(auto-fit,minmax(\u2026,1fr))])",
     flexDirection: "; use grid-flow-col to fill columns first"
   };
-  var gridRefuses = (props) => props.find((prop) => Object.hasOwn(gridOnly, prop));
-  function gridProblem(name, prop) {
+  var gridRefuses = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props.find((prop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(gridOnly, prop)})};
+  function gridProblem(name, prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return `UI_CLASS_ELEMENT: ${name} does not apply to <view className="grid">${gridOnly[prop]}`;
   }
-  function classElementProblem(name, prop, tag) {
+  function classElementProblem(name, prop, tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let hint = "";
     if (prop === "justifyItems" && layouts.has(tag)) hint = "; on a flex element center with items-center justify-center";
     else if (container.has(prop) && !layouts.has(tag)) hint = "; layout classes go on the element that holds it";
     else hint = appliesTo(prop);
     return `UI_CLASS_ELEMENT: ${name} does not apply to <${blocks[tag]?.of ?? tag}>${hint}`;
   }
-  function appliesTo(prop) {
-    const takers = Object.keys(elements).filter((name) => elements[name].style.includes(prop));
-    return takers.length && takers.length <= 3 ? `; it applies to ${takers.map((name) => `<${elements[name].component ?? name}>`).join(", ")}` : "";
+  function appliesTo(prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const takers = Object.keys(elements).filter((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return elements[name].style.includes(prop)});
+    return takers.length && takers.length <= 3 ? `; it applies to ${takers.map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `<${elements[name].component ?? name}>`}).join(", ")}` : "";
   }
 
   // src/style/gradient.js
@@ -457,37 +457,37 @@
   var directions = ["top", "right", "bottom", "left", "top-right", "bottom-right", "bottom-left", "top-left"];
   var geometry = { linear: ["direction", "angle"], radial: ["shape", "size", "radii", "at"], conic: ["from", "at"] };
   var sizes = ["closest-side", "closest-corner", "farthest-side", "farthest-corner"];
-  var angle = (value) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 36e3;
-  function normalizeGradient(value) {
+  var angle = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 36e3};
+  function normalizeGradient(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
-    const invalid3 = () => {
+    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error("UI_GRADIENT: invalid gradient");
     };
     if (!value || typeof value !== "object" || Array.isArray(value)) invalid3();
     const kind = value.kind ?? "linear";
     const keys2 = geometry[kind] ?? invalid3();
-    const pair = (v, low2, high2) => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n) && n > low2 && n <= high2);
-    if (Object.keys(value).some((key) => !["kind", "colorSpace", "stops", "layerSize", "layerPosition", ...keys2].includes(key)) || value.layerSize !== void 0 && !pair(value.layerSize, 0, 16) || value.layerPosition !== void 0 && !pair(value.layerPosition, -16.0001, 16) || value.direction !== void 0 && !directions.includes(value.direction) || value.angle !== void 0 && !angle(value.angle) || value.direction !== void 0 && value.angle !== void 0 || value.from !== void 0 && !angle(value.from) || value.shape !== void 0 && !["circle", "ellipse"].includes(value.shape) || value.size !== void 0 && !sizes.includes(value.size) || value.radii !== void 0 && (value.size !== void 0 || value.shape !== void 0 || !Array.isArray(value.radii) || value.radii.length !== 2 || value.radii.some((v) => typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 16)) || value.at !== void 0 && (!Array.isArray(value.at) || value.at.length !== 2 || value.at.some((v) => typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 16)) || value.colorSpace !== void 0 && !["srgb", "oklab"].includes(value.colorSpace) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 16) invalid3();
+    const pair = (v, low2, high2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(v) && v.length === 2 && v.every((n) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof n === "number" && Number.isFinite(n) && n > low2 && n <= high2})};
+    if (Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["kind", "colorSpace", "stops", "layerSize", "layerPosition", ...keys2].includes(key)}) || value.layerSize !== void 0 && !pair(value.layerSize, 0, 16) || value.layerPosition !== void 0 && !pair(value.layerPosition, -16.0001, 16) || value.direction !== void 0 && !directions.includes(value.direction) || value.angle !== void 0 && !angle(value.angle) || value.direction !== void 0 && value.angle !== void 0 || value.from !== void 0 && !angle(value.from) || value.shape !== void 0 && !["circle", "ellipse"].includes(value.shape) || value.size !== void 0 && !sizes.includes(value.size) || value.radii !== void 0 && (value.size !== void 0 || value.shape !== void 0 || !Array.isArray(value.radii) || value.radii.length !== 2 || value.radii.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 16})) || value.at !== void 0 && (!Array.isArray(value.at) || value.at.length !== 2 || value.at.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 16})) || value.colorSpace !== void 0 && !["srgb", "oklab"].includes(value.colorSpace) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 16) invalid3();
     const [low, high] = kind === "linear" ? [-16, 16] : kind === "radial" ? [0, 16] : [0, 1];
     let previous = -Infinity;
-    const stops = value.stops.map((stop) => {
-      if (!stop || typeof stop !== "object" || Array.isArray(stop) || Object.keys(stop).some((key) => key !== "offset" && key !== "color") || typeof stop.offset !== "number" || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous || typeof stop.color !== "string" || !(hex2.test(stop.color) || isColorName(stop.color))) invalid3();
+    const stops = value.stops.map((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!stop || typeof stop !== "object" || Array.isArray(stop) || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key !== "offset" && key !== "color"}) || typeof stop.offset !== "number" || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous || typeof stop.color !== "string" || !(hex2.test(stop.color) || isColorName(stop.color))) invalid3();
       previous = stop.offset;
       return { offset: stop.offset, color: stop.color };
     });
     const result = kind === "linear" ? {} : { kind };
-    for (const key of [...keys2, "layerSize", "layerPosition"]) if (value[key] !== void 0) result[key] = Array.isArray(value[key]) ? [...value[key]] : value[key];
+    for (const key of [...keys2, "layerSize", "layerPosition"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value[key] !== void 0) result[key] = Array.isArray(value[key]) ? [...value[key]] : value[key];}
     return { ...result, colorSpace: value.colorSpace ?? "srgb", stops };
   }
 
   // src/runtime/data.js
   var frozen = /* @__PURE__ */ new WeakSet();
-  function freeze(value) {
+  function freeze(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     Object.freeze(value);
     frozen.add(value);
     return value;
   }
-  function isFrozen(value) {
+  function isFrozen(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === null || typeof value !== "object") return true;
     if (frozen.has(value)) return true;
     if (Object.isExtensible(value) || !Object.isFrozen(value)) return false;
@@ -495,16 +495,16 @@
     return true;
   }
   var extensions = /* @__PURE__ */ new WeakMap();
-  var extended = (items) => extensions.get(items);
-  function immutable(value, depth = 0, omitUndefined = false, budget) {
+  var extended = (items) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return extensions.get(items)};
+  function immutable(value, depth = 0, omitUndefined = false, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (depth > 64) throw Error("UI_LOCAL: value too deep");
     if (budget && (budget.left -= typeof value === "string" ? value.length + 2 : 8) < 0) throw Error(`UI_LIMIT: ${budget.what} payload too large`);
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
     if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (Array.isArray(value)) return freeze(value.map((v) => immutable(v, depth + 1, omitUndefined, budget)));
+    if (Array.isArray(value)) return freeze(value.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return immutable(v, depth + 1, omitUndefined, budget)}));
     if (value && Object.getPrototypeOf(value) === Object.prototype) {
       const out = {};
-      for (const k of Object.keys(value)) {
+      for (const k of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const v = value[k];
         if (omitUndefined && v === void 0) continue;
         if (budget) budget.left -= k.length + 3;
@@ -516,13 +516,13 @@
     }
     throw Error("UI_LOCAL: expected JSON value");
   }
-  function shared(value, previous, depth = 0) {
+  function shared(value, previous, depth = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (depth > 64) throw Error("UI_LOCAL: value too deep");
     if (previous === void 0 || value === null || typeof value !== "object") return immutable(value, depth);
     if (Array.isArray(value)) {
       const old2 = Array.isArray(previous) ? previous : [];
       let same5 = Array.isArray(previous) && old2.length === value.length;
-      const next = value.map((v, i) => {
+      const next = value.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const item = shared(v, old2[i], depth + 1);
         same5 && (same5 = item === old2[i]);
         return item;
@@ -533,7 +533,7 @@
     const old = previous && typeof previous === "object" && Object.getPrototypeOf(previous) === Object.prototype ? previous : null;
     const entries2 = [];
     let same4 = old !== null;
-    for (const key of Object.keys(value)) {
+    for (const key of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const had = old !== null && Object.prototype.hasOwnProperty.call(old, key);
       const item = shared(value[key], had ? old[key] : void 0, depth + 1);
       entries2.push([key, item]);
@@ -541,24 +541,24 @@
     }
     return same4 && entries2.length === Object.keys(old).length ? old : freeze(Object.fromEntries(entries2));
   }
-  function applyPatch(root, ops) {
+  function applyPatch(root, ops) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const fresh2 = /* @__PURE__ */ new Map();
-    for (const op of ops) {
+    for (const op of ops) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (op.path === "") {
         root = op.op === "remove" ? freeze({}) : shared(op.value, root);
         continue;
       }
       const tokens = op.path.slice(1).split("/");
-      if (op.path.includes("~")) for (let i = 0; i < tokens.length; i++) tokens[i] = tokens[i].replace(/~1/g, "/").replace(/~0/g, "~");
+      if (op.path.includes("~")) for (let i = 0; i < tokens.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;tokens[i] = tokens[i].replace(/~1/g, "/").replace(/~0/g, "~");}
       root = patchAt(root, tokens, 0, op, fresh2);
     }
-    for (const [container2, origin] of fresh2) {
+    for (const [container2, origin] of fresh2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       freeze(container2);
       if (origin) extensions.set(container2, origin);
     }
     return root;
   }
-  function patchAt(node, tokens, i, op, fresh2) {
+  function patchAt(node, tokens, i, op, fresh2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = tokens[i];
     const array = Array.isArray(node);
     if (i === tokens.length - 1) return patchLeaf(node, array, key, op, fresh2);
@@ -574,7 +574,7 @@
     if (!had) sortKeys(copy2);
     return copy2;
   }
-  function patchLeaf(node, array, key, op, fresh2) {
+  function patchLeaf(node, array, key, op, fresh2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (array) {
       const index = key === "-" ? node.length : Number(key);
       if (op.op === "remove" && index >= node.length) return node;
@@ -584,7 +584,7 @@
       else if (op.op === "add") copy3.splice(index, 0, immutable(op.value));
       else if (op.op === "remove") copy3.splice(index, 1);
       else {
-        while (copy3.length < index) copy3.push(null);
+        while (copy3.length < index) {if(__lx_load(__lx_abort,0))throw __lx_abort;copy3.push(null);}
         copy3[index] = shared(op.value, node[index]);
       }
       return copy3;
@@ -603,33 +603,33 @@
     if (!had) sortKeys(copy2);
     return copy2;
   }
-  function sortKeys(object) {
-    const entries2 = Object.entries(object).sort(([a], [b]) => compareKeys(a, b));
-    for (const [key] of entries2) delete object[key];
-    for (const [key, value] of entries2) define(object, key, value);
+  function sortKeys(object) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entries2 = Object.entries(object).sort(([a], [b]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return compareKeys(a, b)});
+    for (const [key] of entries2) {if(__lx_load(__lx_abort,0))throw __lx_abort;delete object[key];}
+    for (const [key, value] of entries2) {if(__lx_load(__lx_abort,0))throw __lx_abort;define(object, key, value);}
   }
-  function compareKeys(a, b) {
-    for (let i = 0; i < a.length && i < b.length; i++) {
+  function compareKeys(a, b) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = 0; i < a.length && i < b.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const x = a.codePointAt(i), y = b.codePointAt(i);
       if (x !== y) return x - y;
       if (x > 65535) i++;
     }
     return a.length - b.length;
   }
-  function mutable(node, fresh2) {
+  function mutable(node, fresh2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (fresh2.has(node)) return node;
     const copy2 = Array.isArray(node) ? node.slice() : Object.fromEntries(Object.entries(node));
     fresh2.set(copy2, Array.isArray(node) && frozen.has(node) ? node : null);
     return copy2;
   }
-  function define(target, key, value) {
+  function define(target, key, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true });
   }
-  function utf8Bytes(value, limit) {
+  function utf8Bytes(value, limit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value.length > limit) return Infinity;
     if (/^[\x00-\x7f]*$/.test(value)) return value.length;
     let bytes = 0;
-    for (const char of value) {
+    for (const char of value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const c = char.codePointAt(0);
       if (c >= 55296 && c <= 57343) return Infinity;
       bytes += c < 128 ? 1 : c < 2048 ? 2 : c < 65536 ? 3 : 4;
@@ -637,15 +637,15 @@
     }
     return bytes;
   }
-  function validInputText(value) {
+  function validInputText(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return typeof value === "string" && utf8Bytes(value, 65536) <= 65536;
   }
-  var has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+  var has = (object, key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.prototype.hasOwnProperty.call(object, key)};
 
   // src/style/lower.js
-  var finite = (value) => typeof value === "number" && Number.isFinite(value);
-  var percent = (value) => typeof value === "string" && /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value) ? Number(value.slice(0, -1)) : void 0;
-  var shorthand = (name) => Array.isArray(style[name]?.wire);
+  var finite = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value)};
+  var percent = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value) ? Number(value.slice(0, -1)) : void 0};
+  var shorthand = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(style[name]?.wire)};
   var logical = {
     margin: ["marginInlineStart", "marginInlineEnd"],
     padding: ["paddingInlineStart", "paddingInlineEnd"],
@@ -653,7 +653,7 @@
     borderWidth: ["borderInlineStartWidth", "borderInlineEndWidth"],
     borderRadius: ["borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius"]
   };
-  var longhands = Object.fromEntries(Object.entries(style).filter(([name]) => shorthand(name)).map(([name, entry]) => [name, [...Object.keys(style).filter((other) => !shorthand(other) && entry.wire.includes(style[other].wire)), ...logical[name] ?? []]]));
+  var longhands = Object.fromEntries(Object.entries(style).filter(([name]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return shorthand(name)}).map(([name, entry]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [name, [...Object.keys(style).filter((other) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !shorthand(other) && entry.wire.includes(style[other].wire)}), ...logical[name] ?? []]]}));
   var sides = [
     ["marginInlineStart", "marginLeft", "marginRight"],
     ["marginInlineEnd", "marginRight", "marginLeft"],
@@ -668,9 +668,9 @@
     ["borderEndStartRadius", "borderBottomLeftRadius", "borderBottomRightRadius"],
     ["borderEndEndRadius", "borderBottomRightRadius", "borderBottomLeftRadius"]
   ];
-  var aliases = (direction) => {
+  var aliases = (direction) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const map = {};
-    for (const [flow, ltr, rtl] of sides) {
+    for (const [flow, ltr, rtl] of sides) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const physical = direction === "rtl" ? rtl : ltr;
       (map[flow] ?? (map[flow] = [])).push(physical);
       (map[physical] ?? (map[physical] = [])).push(flow);
@@ -678,46 +678,46 @@
     return map;
   };
   var aliasesByDirection = { ltr: aliases("ltr"), rtl: aliases("rtl") };
-  function resetLonghands(result, layer) {
+  function resetLonghands(result, layer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (const name of Object.keys(layer))
-      for (const longhand of longhands[name] ?? []) if (!(longhand in layer)) delete result[longhand];
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const longhand of longhands[name] ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!(longhand in layer)) delete result[longhand];}}
   }
-  function mergeStyle(direction, ...layers) {
+  function mergeStyle(direction, ...layers) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = {};
     const alias = aliasesByDirection[direction] ?? aliasesByDirection.ltr;
-    for (const layer of layers) {
+    for (const layer of layers) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!layer) continue;
-      for (const name of Object.keys(layer)) {
-        for (const longhand of longhands[name] ?? []) if (!(longhand in layer)) delete result[longhand];
-        for (const other of alias[name] ?? []) if (!(other in layer)) delete result[other];
+      for (const name of Object.keys(layer)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        for (const longhand of longhands[name] ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!(longhand in layer)) delete result[longhand];}
+        for (const other of alias[name] ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!(other in layer)) delete result[other];}
       }
       Object.assign(result, layer);
     }
     return result;
   }
-  function admitStyle(tag, style2) {
+  function admitStyle(tag, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const accepted = kindOf(tag).style;
-    for (const name of Object.keys(style2)) {
+    for (const name of Object.keys(style2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!has(style, name)) throw Error(`UI_STYLE: unknown style property ${name}`);
       if (!accepted.includes(name)) throw Error(`UI_STYLE: ${name} is not supported on <${tag}>${appliesTo(name)}`);
     }
   }
-  function invalid(name, value, takes) {
+  function invalid(name, value, takes) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let got;
     if (typeof value === "number") got = String(value);
     else {
       try {
         got = (JSON.stringify(value) ?? typeof value).slice(0, 40);
-      } catch {
+      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
         got = typeof value;
       }
     }
     throw Error(`UI_STYLE_VALUE: ${name} takes ${takes}; got ${got}`);
   }
-  var isStep = (value) => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2]);
-  var fold = (value) => isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value;
-  var times = (value, factor) => isStep(value) ? [value[0], value[1] * factor, value[2] * factor] : value * factor;
-  function length(name, value, { signed = false, max = limits.styleNumber, clamp = max === limits.styleNumber } = {}, warn) {
+  var isStep = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2])};
+  var fold = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value};
+  var times = (value, factor) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) ? [value[0], value[1] * factor, value[2] * factor] : value * factor};
+  function length(name, value, { signed = false, max = limits.styleNumber, clamp = max === limits.styleNumber } = {}, warn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value)) {
       if (!signed && value[1] < 0 && value[2] <= 0) invalid(name, value, "a step that resolves to 0 or more");
       return value;
@@ -732,7 +732,7 @@
     }
     return value;
   }
-  function dimension(name, value, env, out, key, warn) {
+  function dimension(name, value, env, out, key, warn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ch = typeof value === "string" && value.match(/^(\d+(?:\.\d+)?)ch$/);
     if (ch) {
       if (!["width", "minWidth", "maxWidth"].includes(key)) invalid(name, value, "points, a percentage or vw/vh; ch sizes widths only");
@@ -754,7 +754,7 @@
   var alignment = { "flex-start": "start", "flex-end": "end" };
   var justification = { "flex-start": "start", "flex-end": "end", "space-between": "between", "space-around": "around", "space-evenly": "evenly" };
   var safeBits = { justify: 1, align: 2, alignSelf: 4, alignContent: 8, justifyItems: 16, justifySelf: 32 };
-  function aligned(name, key, value, names2, safe) {
+  function aligned(name, key, value, names2, safe) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value === "string" && value.startsWith("safe ")) {
       value = value.slice(5);
       if (!["center", "end", "flex-end"].includes(value)) invalid(name, `safe ${value}`, "safe center, safe end or safe flex-end");
@@ -762,21 +762,21 @@
     }
     return option(name, key, names2[value] ?? value);
   }
-  function option(name, key, value) {
+  function option(name, key, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!fieldOptions[key]?.includes(value)) invalid(name, value, `one of ${fieldOptions[key]?.join(", ")}`);
     return value;
   }
   var generics = { "sans-serif": "sans", monospace: "mono", serif: "serif" };
-  function family(name, value) {
+  function family(name, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "string") invalid(name, value, "a family name");
-    const parts2 = value.split(",").map((part) => part.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean);
+    const parts2 = value.split(",").map((part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return part.trim().replace(/^['"]|['"]$/g, "")}).filter(Boolean);
     if (parts2.length === 1 && generics[parts2[0]]) return generics[parts2[0]];
     const [face, fallback = "sans-serif"] = parts2;
     if (parts2.length > 2 || !generics[fallback] || Object.values(generics).includes(face)) invalid(name, value, "sans-serif, serif, monospace, or one @font-face family before one of them");
     if (!declaredFamily(face)) throw Error(`UI_FONT: ${face} is not declared with @font-face in the page's theme`);
     return `${face},${generics[fallback]}`;
   }
-  function backdrop(name, value) {
+  function backdrop(name, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return [0, 1];
     const match = typeof value === "string" && value.trim().match(/^(?:blur\((\d+(?:\.\d+)?)px\))?\s*(?:saturate\((\d+(?:\.\d+)?)(%?)\))?$/);
     if (!match || match[1] === void 0 && match[2] === void 0) invalid(name, value, "none, blur(<px>) and/or saturate(<n>)");
@@ -785,16 +785,16 @@
     if (blur > 64 || saturation > 16) invalid(name, value, "a blur up to 64px and a saturation up to 16");
     return [blur, saturation];
   }
-  function tracks(name, value) {
+  function tracks(name, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "string" || value.length > 1024 || !/^[a-z0-9\s().,%-]+$/.test(value)) invalid(name, value, "a track list such as repeat(3, 1fr) or 120px 1fr");
     return value.trim().replace(/\s+/g, " ");
   }
-  function gridEdge(name, value) {
+  function gridEdge(name, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const text = typeof value === "number" ? String(value) : typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
     if (!/^(?:auto|-?[1-9]\d?|span [1-9]\d?)$/.test(text)) invalid(name, value, "auto, a line from -99 to 99 (not 0), or span 1 to 99");
     return text;
   }
-  function gridLine(name, value, lines) {
+  function gridLine(name, value, lines) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const axis = name.startsWith("gridColumn") ? "Column" : "Row";
     const line = lines[axis] ?? (lines[axis] = {});
     if (name.endsWith("Start")) line.start = gridEdge(name, value);
@@ -805,55 +805,55 @@
       line.shorthand = [gridEdge(name, parts2[0]), parts2[1] === void 0 ? "auto" : gridEdge(name, parts2[1])];
     }
   }
-  var translateLength = (value) => finite(value) ? Math.abs(value) <= limits.styleNumber : typeof value === "string" && /^-?(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value) && Math.abs(parseFloat(value)) <= 1e3;
-  function transformPart(name, value, out) {
-    const pair = (check) => {
+  var translateLength = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finite(value) ? Math.abs(value) <= limits.styleNumber : typeof value === "string" && /^-?(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value) && Math.abs(parseFloat(value)) <= 1e3};
+  function transformPart(name, value, out) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const pair = (check) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const parts2 = Array.isArray(value) ? value : [value, name === "scale" ? value : 0];
       if (parts2.length !== 2 || !parts2.every(check)) invalid(name, value, name === "scale" ? "a factor or [x, y], each up to 1000" : `points or a percentage, or [x, y] of them, up to ${limits.styleNumber} points or 1000%`);
       return [...parts2];
     };
     if (name === "translate") out.translate = pair(translateLength);
-    else if (name === "scale") out.scale = pair((v) => finite(v) && Math.abs(v) <= 1e3);
+    else if (name === "scale") out.scale = pair((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finite(v) && Math.abs(v) <= 1e3});
     else if (name === "rotate") {
       if (!finite(value) || Math.abs(value) > 36e3) invalid(name, value, "degrees from -36000 to 36000");
       out.rotate = value;
     } else {
-      if (!Array.isArray(value) || value.length !== 2 || !value.every((v) => finite(v) && Math.abs(v) <= 16)) invalid(name, value, "[x, y] as box fractions from -16 to 16");
+      if (!Array.isArray(value) || value.length !== 2 || !value.every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finite(v) && Math.abs(v) <= 16})) invalid(name, value, "[x, y] as box fractions from -16 to 16");
       out.origin = [...value];
     }
   }
   var numericGroups = [["ordinal"], ["slashed-zero"], ["lining-nums", "oldstyle-nums"], ["proportional-nums", "tabular-nums"], ["diagonal-fractions", "stacked-fractions"]];
-  function numericVariant(name, value) {
+  function numericVariant(name, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "normal") return value;
     const tokens = typeof value === "string" ? value.trim().split(/\s+/) : [];
-    const picked = numericGroups.map((group) => tokens.filter((token) => group.includes(token)));
-    if (!tokens.length || picked.some((group) => group.length > 1) || picked.flat().length !== tokens.length) invalid(name, value, `normal, or at most one of each of ${numericGroups.map((group) => group.join("/")).join(", ")}`);
+    const picked = numericGroups.map((group) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return tokens.filter((token) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return group.includes(token)})});
+    if (!tokens.length || picked.some((group) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return group.length > 1}) || picked.flat().length !== tokens.length) invalid(name, value, `normal, or at most one of each of ${numericGroups.map((group) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return group.join("/")}).join(", ")}`);
     return picked.flat().join(" ");
   }
-  function maskValue(value) {
+  function maskValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return void 0;
-    const fail = () => invalid("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }");
-    const position = (stop) => stop.offset !== void 0 !== (stop.px !== void 0) && (stop.offset === void 0 || finite(stop.offset) && Math.abs(stop.offset) <= 16) && (stop.px === void 0 || finite(stop.px) && Math.abs(stop.px) <= limits.styleNumber);
-    if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => !["to", "stops"].includes(key)) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => !stop || Object.keys(stop).some((key) => !["alpha", "offset", "px"].includes(key)) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)))) fail();
-    return value.map(({ to, stops }) => ({ to, stops: stops.map(({ alpha: alpha2, offset, px }) => offset === void 0 ? { px, alpha: alpha2 } : { offset, alpha: alpha2 }) }));
+    const fail = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }")};
+    const position = (stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return stop.offset !== void 0 !== (stop.px !== void 0) && (stop.offset === void 0 || finite(stop.offset) && Math.abs(stop.offset) <= 16) && (stop.px === void 0 || finite(stop.px) && Math.abs(stop.px) <= limits.styleNumber)};
+    if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["to", "stops"].includes(key)}) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !stop || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["alpha", "offset", "px"].includes(key)}) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)})})) fail();
+    return value.map(({ to, stops }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ to, stops: stops.map(({ alpha: alpha2, offset, px }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return offset === void 0 ? { px, alpha: alpha2 } : { offset, alpha: alpha2 }}) })});
   }
-  function transitionValue(value) {
+  function transitionValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return void 0;
-    const fail = () => invalid("transition", value, `'none' or { properties: 1..${options["transition-property"].length} of ${options["transition-property"].join("|")}, durationMs: 1..${limits.transitionMs} or duration step, delayMs?: 0..${limits.transitionMs}, easing?: 'linear'|'step-end'|[x1,y1,x2,y2]|{ spring: 0..0.9 }|ease step }`);
-    if (!value || typeof value !== "object" || Object.keys(value).some((key) => !["properties", "durationMs", "delayMs", "easing"].includes(key))) fail();
+    const fail = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid("transition", value, `'none' or { properties: 1..${options["transition-property"].length} of ${options["transition-property"].join("|")}, durationMs: 1..${limits.transitionMs} or duration step, delayMs?: 0..${limits.transitionMs}, easing?: 'linear'|'step-end'|[x1,y1,x2,y2]|{ spring: 0..0.9 }|ease step }`)};
+    if (!value || typeof value !== "object" || Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["properties", "durationMs", "delayMs", "easing"].includes(key)})) fail();
     const { properties, delayMs = 0 } = value;
     let { durationMs, easing = [0.4, 0, 0.2, 1] } = value;
-    const step = (ref, family2) => isStep(ref) && scales[ref[0]].family === family2 && ref[1] === 1 && ref[2] === 0;
+    const step = (ref, family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(ref) && scales[ref[0]].family === family2 && ref[1] === 1 && ref[2] === 0};
     const durationStep = step(durationMs, "duration"), easingStep = step(easing, "ease");
     if (durationStep) durationMs = 1;
     if (easingStep) easing = "linear";
-    if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name) => !options["transition-property"].includes(name)) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail();
+    if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !options["transition-property"].includes(name)}) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail();
     return { properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing };
   }
-  function animation(value) {
+  function animation(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === null) return void 0;
     if (!value || typeof value !== "object" || Array.isArray(value)) throw Error("UI_ANIMATION: expected definition");
-    const encoded = JSON.stringify(value, (_, item) => {
+    const encoded = JSON.stringify(value, (_, item) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof item === "number" && !Number.isFinite(item) || ["undefined", "function", "symbol", "bigint"].includes(typeof item))
         throw Error("UI_ANIMATION: invalid payload value");
       return item;
@@ -861,10 +861,10 @@
     if (utf8Bytes(encoded, 32768) > 32768) throw Error("UI_ANIMATION: wire budget exceeded");
     return JSON.parse(encoded);
   }
-  function objectPosition(value) {
+  function objectPosition(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const parts2 = typeof value === "string" ? value.trim().split(/\s+/) : [];
     const horizontal = { left: 0, right: 1 }, vertical = { top: 0, bottom: 1 };
-    const fraction = (part) => {
+    const fraction = (part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (part === "center") return 0.5;
       const match = /^(-?(?:\d*\.)?\d+)%$/.exec(part);
       if (!match || Math.abs(Number(match[1])) > 1600) invalid("objectPosition", part, "center, left/right/top/bottom or a percentage up to 1600%");
@@ -880,34 +880,34 @@
     if (x in vertical || y in horizontal) invalid("objectPosition", value, "one horizontal and one vertical position");
     return [x in horizontal ? horizontal[x] : fraction(x), y in vertical ? vertical[y] : fraction(y)];
   }
-  var refusable = (error) => /^UI_(?:STYLE_VALUE|COLOR|SHADOW|GRADIENT):/.test(error?.message ?? "");
+  var refusable = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^UI_(?:STYLE_VALUE|COLOR|SHADOW|GRADIENT):/.test(error?.message ?? "")};
   var refusedRing = { inner: { width: 2, color: "#ff3b30" } };
-  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn, refuse) {
+  function lowerStyle(tag, style2, env, inherited2 = { fontSize: 14 }, warn, refuse) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
     const out = {};
     const refused2 = /* @__PURE__ */ new Set();
-    const attempt = (name, lower) => {
+    const attempt = (name, lower) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
         lower();
-      } catch (error) {
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!refuse || !refusable(error)) throw error;
         refused2.add(name);
         refuse(name, error.message);
       }
     };
     let fontSize = inherited2.fontSize;
-    if (style2.fontSize !== void 0) attempt("fontSize", () => {
+    if (style2.fontSize !== void 0) attempt("fontSize", () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!isStep(style2.fontSize) && finite(style2.fontSize) && style2.fontSize <= 0) invalid("fontSize", style2.fontSize, "a number above 0");
       fontSize = length("fontSize", style2.fontSize, void 0, warn);
     });
     let lineHeight = inherited2.lineHeight;
     const transform = {}, lines = {}, safe = { bits: 0 };
-    const names2 = Object.keys(style2).sort((a, b) => Number(shorthand(b)) - Number(shorthand(a)));
-    for (const name of names2) {
+    const names2 = Object.keys(style2).sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Number(shorthand(b)) - Number(shorthand(a))});
+    for (const name of names2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (refused2.has(name)) continue;
-      attempt(name, () => lowerProperty(name));
+      attempt(name, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return lowerProperty(name)});
     }
-    function lowerProperty(name) {
+    function lowerProperty(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = style2[name], entry = style[name], key = entry.wire;
       switch (entry.lower) {
         case "dimension":
@@ -915,7 +915,7 @@
           break;
         case "margin": {
           const lowered2 = value === "auto" ? value : length(name, value, { signed: true }, warn);
-          for (const side of [key].flat()) out[side] = lowered2;
+          for (const side of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side] = lowered2;}
           break;
         }
         case "inset": {
@@ -925,12 +925,12 @@
             const clamped = length(name, pct !== void 0 ? pct : value, { signed: true }, warn);
             lowered2 = pct !== void 0 ? `${clamped}%` : clamped;
           }
-          for (const side of [key].flat()) out[side] = lowered2;
+          for (const side of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side] = lowered2;}
           break;
         }
         case "length": {
           const lowered2 = length(name, value, void 0, warn);
-          for (const side of [key].flat()) out[side] = lowered2;
+          for (const side of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side] = lowered2;}
           break;
         }
         case "z-index":
@@ -1098,7 +1098,7 @@
     if (refused2.size && kindOf(tag).style.includes("ring")) out.ring = normalizeRing(refusedRing);
     if (Object.keys(transform).length) out.transform = transform;
     if (safe.bits) out.alignSafe = safe.bits;
-    for (const axis of ["Column", "Row"]) {
+    for (const axis of ["Column", "Row"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const line = lines[axis];
       if (!line || !Object.keys(line).length) continue;
       const start = line.start ?? line.shorthand?.[0] ?? "auto", end = line.end ?? line.shorthand?.[1] ?? "auto";
@@ -1115,27 +1115,27 @@
       }
       out.lineHeight = pixels2;
     }
-    for (const key in out) {
+    for (const key in out) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = out[key];
       if (!isStep(value)) continue;
       const { name, family: family2 } = scales[value[0]];
-      if (!scaledFields[family2].includes(key)) throw Error(`UI_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys2]) => keys2.includes(key)).map(([family3]) => family3).join(", ") || "no step"}`);
+      if (!scaledFields[family2].includes(key)) throw Error(`UI_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)}).map(([family3]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family3}).join(", ") || "no step"}`);
     }
     return { fields: out, typography: { fontSize, lineHeight } };
   }
-  function partRecord(name, value, env) {
+  function partRecord(name, value, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!value || typeof value !== "object" || Array.isArray(value)) invalid(name, value, "a style object");
-    value = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === "width" || key === "height" ? fold(item) : item]));
-    for (const key of ["width", "height"]) if (value[key] !== void 0 && !(finite(value[key]) && value[key] >= 0 && value[key] <= 1024)) invalid(`${name}.${key}`, value[key], "a number from 0 to 1024");
+    value = Object.fromEntries(Object.entries(value).map(([key, item]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [key, key === "width" || key === "height" ? fold(item) : item]}));
+    for (const key of ["width", "height"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value[key] !== void 0 && !(finite(value[key]) && value[key] >= 0 && value[key] <= 1024)) invalid(`${name}.${key}`, value[key], "a number from 0 to 1024");}
     const pairs = [];
     for (const [key, lowered2] of Object.entries(lowerStyle("view", value, env).fields))
-      pairs.push(field[key], lowered2);
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;pairs.push(field[key], lowered2);}
     return pairs;
   }
-  function paintOnly(state2, tag, style2) {
+  function paintOnly(state2, tag, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     admitStyle(tag, style2);
     for (const name of Object.keys(style2))
-      if (!style[name].paint) throw Error(`UI_STYLE: ${state2}: supports paint properties only, not ${name}`);
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!style[name].paint) throw Error(`UI_STYLE: ${state2}: supports paint properties only, not ${name}`);}
   }
 
   // src/style/classes.js
@@ -1145,79 +1145,79 @@
   var parts = ["track", "range", "secondary", "thumb"];
   var variantNames = { focusVisible: "focus-visible", hasChecked: "has-checked", hasDisabled: "has-disabled", focusWithin: "focus-within", groupActive: "group-active", sideTop: "side-top", sideBottom: "side-bottom", sideStart: "side-start", sideEnd: "side-end", children: "space-*/divide-*", every: "*" };
   var geometryKeys = { linear: ["direction", "angle"], radial: ["shape", "size", "at"], conic: ["from", "at"] };
-  function copy(value) {
+  function copy(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (Array.isArray(value)) return value.map(copy);
-    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, copy(item)]));
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [key, copy(item)]}));
     return value;
   }
   var classGeneration = 0;
   var themed = false;
-  var classesReadTheme = () => themed;
+  var classesReadTheme = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return themed};
   var sized = false;
-  var classesReadSizeClass = () => sized;
+  var classesReadSizeClass = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sized};
   var viewportSized = false;
-  var classesReadViewport = () => viewportSized;
+  var classesReadViewport = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return viewportSized};
   var NO_FIELDS = Object.freeze([]);
   var VIEWPORT_FIELDS = Object.freeze(["viewport", "insets", "safeArea", "keyboard", "hinge"]);
   var viewportUnit = /\d(?:vw|vh)\b/;
-  function usesViewportUnits(style2, depth = 0) {
+  function usesViewportUnits(style2, depth = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!style2 || typeof style2 !== "object" || depth > 4) return false;
-    for (const key in style2) {
+    for (const key in style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = style2[key];
       if (typeof value === "string" ? viewportUnit.test(value) : usesViewportUnits(value, depth + 1)) return true;
     }
     return false;
   }
   var fieldsByClass = /* @__PURE__ */ new Map();
-  function classEnvFields(className) {
+  function classEnvFields(className) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let fields3 = fieldsByClass.get(className);
     if (fields3) return fields3;
     const out = /* @__PURE__ */ new Set();
-    for (const name of className.split(/\s+/)) for (const rule of byName.get(name) ?? []) {
+    for (const name of className.split(/\s+/)) {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const rule of byName.get(name) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const when = rule.when;
       if (when?.appearance !== void 0) out.add("appearance");
       if (when?.sizeClass !== void 0) out.add("sizeClass");
       if (when?.reducedMotion !== void 0) out.add("reducedMotion");
       if (when?.highContrast !== void 0) out.add("highContrast");
       if (when?.minWidth !== void 0 || when?.maxWidth !== void 0) out.add("viewport");
-      if (usesViewportUnits(rule.style)) for (const field2 of VIEWPORT_FIELDS) out.add(field2);
-    }
+      if (usesViewportUnits(rule.style)) for (const field2 of VIEWPORT_FIELDS) {if(__lx_load(__lx_abort,0))throw __lx_abort;out.add(field2);}
+    }}
     fields3 = out.size ? Object.freeze([...out]) : NO_FIELDS;
     if (fieldsByClass.size >= 4096) fieldsByClass.delete(fieldsByClass.keys().next().value);
     fieldsByClass.set(className, fields3);
     return fields3;
   }
   var nodeReadsByClass = /* @__PURE__ */ new Map();
-  function classNodeReads(className) {
+  function classNodeReads(className) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let reads = nodeReadsByClass.get(className);
     if (reads !== void 0) return reads;
     reads = 0;
-    for (const name of className.split(/\s+/)) for (const rule of byName.get(name) ?? []) {
+    for (const name of className.split(/\s+/)) {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const rule of byName.get(name) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const when = rule.when;
       if (when?.structure) reads |= 1;
       if (when?.data) reads |= 2;
       if (when?.indeterminate) reads |= 4;
-    }
+    }}
     if (nodeReadsByClass.size >= 4096) nodeReadsByClass.delete(nodeReadsByClass.keys().next().value);
     nodeReadsByClass.set(className, reads);
     return reads;
   }
-  function configureClasses(compiled) {
+  function configureClasses(compiled) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     classGeneration++;
     byName = /* @__PURE__ */ new Map();
     cache.clear();
     sizedNames.clear();
     fieldsByClass.clear();
     nodeReadsByClass.clear();
-    themed = compiled.some((rule) => rule.when?.appearance !== void 0);
-    sized = compiled.some((rule) => rule.when?.sizeClass !== void 0);
-    viewportSized = compiled.some((rule) => rule.when?.minWidth !== void 0 || rule.when?.maxWidth !== void 0 || usesViewportUnits(rule.style));
-    compiled.forEach((rule, order) => {
+    themed = compiled.some((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.appearance !== void 0});
+    sized = compiled.some((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.sizeClass !== void 0});
+    viewportSized = compiled.some((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.minWidth !== void 0 || rule.when?.maxWidth !== void 0 || usesViewportUnits(rule.style)});
+    compiled.forEach((rule, order) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!byName.has(rule.name)) byName.set(rule.name, []);
       byName.get(rule.name).push({ ...copy(rule), order });
     });
   }
-  function applies(rule, env, checked2) {
+  function applies(rule, env, checked2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { appearance, minWidth, maxWidth, direction, sizeClass } = rule.when ?? {};
     if (appearance && (env.appearance ?? "light") !== appearance) return false;
     if (direction && (env.direction ?? "ltr") !== direction) return false;
@@ -1235,11 +1235,11 @@
     if (maxWidth !== void 0 && !(env.viewport?.width < maxWidth)) return false;
     return true;
   }
-  var pixels = (value) => `${value}px`;
-  function cascade(rules, meta) {
+  var pixels = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${value}px`};
+  function cascade(rules, meta) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const style2 = {}, gradient = {}, shadow = {}, backdrop2 = {}, transform = {}, motion = {}, mask = {};
     let numeric = {};
-    for (const rule of rules) {
+    for (const rule of rules) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (rule.style) resetLonghands(style2, rule.style);
       Object.assign(style2, copy(rule.style));
       if (meta && rule.style?.lineHeight !== void 0) meta.pairedLeading = rule.pairedLeading === true;
@@ -1268,10 +1268,10 @@
     if (mask.none) style2.maskImage = "none";
     else if (mask.fixed) style2.maskImage = copy(mask.fixed);
     else if (mask.edges) {
-      const layers = ["top", "bottom", "left", "right"].filter((side) => mask[side]).map((side) => ({ to: side, stops: [
+      const layers = ["top", "bottom", "left", "right"].filter((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mask[side]}).map((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ to: side, stops: [
         { alpha: mask[`${side}-from-color`] ?? 1, ...mask[`${side}-from-position`] ?? { offset: 0 } },
         { alpha: mask[`${side}-to-color`] ?? 0, ...mask[`${side}-to-position`] ?? { offset: 1 } }
-      ] }));
+      ] })});
       if (layers.length) style2.maskImage = layers;
     }
     if (numeric.normal) style2.fontVariantNumeric = "normal";
@@ -1289,20 +1289,20 @@
         const stops = [{ offset: gradient.fromOffset ?? 0, color: gradient.fromColor ?? "#00000000" }];
         if (gradient.via) stops.push({ offset: gradient.viaOffset ?? 0.5, color: gradient.viaColor ?? "#00000000" });
         stops.push({ offset: gradient.toOffset ?? 1, color: gradient.toColor ?? "#00000000" });
-        for (let i = 1; i < stops.length; i++) stops[i].offset = Math.max(stops[i - 1].offset, stops[i].offset);
+        for (let i = 1; i < stops.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;stops[i].offset = Math.max(stops[i - 1].offset, stops[i].offset);}
         const kind = gradient.kind ?? "linear";
         const { colorSpace = "srgb", ...geometry2 } = gradient.position ?? {};
-        if (Object.keys(geometry2).some((key) => !geometryKeys[kind].includes(key)))
+        if (Object.keys(geometry2).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !geometryKeys[kind].includes(key)}))
           throw Error(`UI_GRADIENT: ${kind} gradients do not take ${Object.keys(geometry2).join(", ")}`);
         if (kind === "linear" && geometry2.angle === void 0 && geometry2.direction === void 0) geometry2.direction = "bottom";
         style2.backgroundImage = { ...kind === "linear" ? {} : { kind }, ...geometry2, colorSpace, stops };
       }
     }
     if (shadow.enabled) {
-      style2.boxShadow = (shadow.composite === false ? shadow.fixedLayers ?? [] : shadow.layers ?? []).map(({ useColor, ...layer }) => ({
+      style2.boxShadow = (shadow.composite === false ? shadow.fixedLayers ?? [] : shadow.layers ?? []).map(({ useColor, ...layer }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
         ...layer,
         color: useColor && shadow.color !== void 0 ? shadow.color : layer.color
-      }));
+      })});
       if (style2.boxShadow.length > 8) throw Error("UI_STYLE: too many box shadows");
       const ring = {};
       if (shadow.composite !== false && shadow.ringWidth > 0) {
@@ -1316,28 +1316,28 @@
     return style2;
   }
   var sizedNames = /* @__PURE__ */ new Map();
-  function classesUseSizeClass(className) {
+  function classesUseSizeClass(className) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!sized || typeof className !== "string") return false;
     let uses = sizedNames.get(className);
     if (uses === void 0) {
-      uses = className.split(/\s+/).some((name) => byName.get(name)?.some((rule) => rule.when?.sizeClass !== void 0) ?? false);
+      uses = className.split(/\s+/).some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return byName.get(name)?.some((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.sizeClass !== void 0}) ?? false});
       if (sizedNames.size > 4096) sizedNames.clear();
       sizedNames.set(className, uses);
     }
     return uses;
   }
-  function partitionClasses(className, pick2) {
+  function partitionClasses(className, pick2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const picked = [], rest = [];
     for (const name of typeof className === "string" ? className.split(/\s+/).filter(Boolean) : [])
-      (byName.get(name)?.some(pick2) ? picked : rest).push(name);
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;(byName.get(name)?.some(pick2) ? picked : rest).push(name);}
     return [picked.join(" "), rest.join(" ")];
   }
-  function changed(full, base) {
+  function changed(full, base) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const delta = {};
-    for (const [key, value] of Object.entries(full)) if (JSON.stringify(value) !== JSON.stringify(base[key])) delta[key] = value;
+    for (const [key, value] of Object.entries(full)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (JSON.stringify(value) !== JSON.stringify(base[key])) delta[key] = value;}
     return delta;
   }
-  function resolveClasses(className, env = {}) {
+  function resolveClasses(className, env = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (className === void 0) return void 0;
     if (typeof className !== "string") throw Error("UI_CLASS: className must be a string");
     if (className.length > 16384) throw Error("UI_CLASS: className exceeds 16384 characters");
@@ -1348,9 +1348,9 @@
     const result = cascadeFor(className, env, false);
     if (result.checkable) {
       const on = cascadeFor(className, env, true);
-      for (const state2 of [...states.filter((state3) => state3 !== "disabled"), "children", "every", "backdrop"])
-        if (JSON.stringify(on[state2]) !== JSON.stringify(result[state2]))
-          throw Error(`UI_CLASS: ${className}: checked: and ${variantNames[state2] ?? state2}: style the same part; a state of a checked part is not supported`);
+      for (const state2 of [...states.filter((state3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return state3 !== "disabled"}), "children", "every", "backdrop"])
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (JSON.stringify(on[state2]) !== JSON.stringify(result[state2]))
+          throw Error(`UI_CLASS: ${className}: checked: and ${variantNames[state2] ?? state2}: style the same part; a state of a checked part is not supported`);}
       result.checked = { base: changed(on.base, result.base), disabled: changed(on.disabled ?? on.base, result.disabled ?? result.base) };
     }
     delete result.checkable;
@@ -1358,55 +1358,55 @@
     cache.set(key, copy(result));
     return result;
   }
-  function cascadeFor(className, env, checked2) {
+  function cascadeFor(className, env, checked2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const matched = [];
     let checkable = false;
     const tokens = className.split(/\s+/).filter(Boolean);
-    const position = new Map(tokens.map((name, index) => [name, index]));
-    for (const name of position.keys()) {
+    const position = new Map(tokens.map((name, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [name, index]}));
+    for (const name of position.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const rules = byName.get(name);
       if (!rules) throw Error(`UI_CLASS: ${name} was not compiled; use complete utility names in source`);
-      for (const rule of rules) {
+      for (const rule of rules) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (rule.error) throw Error(`UI_CLASS: ${name}: ${rule.error.message}`);
         if (rule.when?.checked && applies(rule, env, true)) checkable = true;
         if (applies(rule, env, checked2)) matched.push({ ...rule, position: position.get(name) });
       }
     }
-    const specific = (rule) => Number(!!rule.when?.state) + Number(!!rule.when?.checked);
-    matched.sort((a, b) => specific(a) - specific(b) || a.order - b.order);
+    const specific = (rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Number(!!rule.when?.state) + Number(!!rule.when?.checked)};
+    matched.sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return specific(a) - specific(b) || a.order - b.order});
     const slots = /* @__PURE__ */ new Map();
-    matched.forEach((rule, index) => {
+    matched.forEach((rule, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const variant = JSON.stringify(rule.when ?? {});
       if (!slots.has(variant)) slots.set(variant, []);
       slots.get(variant).push(index);
     });
     const ordered = [...matched];
-    for (const indices of slots.values()) {
-      const group = indices.map((index) => matched[index]).sort((a, b) => a.position - b.position || a.order - b.order);
-      indices.forEach((index, at) => {
+    for (const indices of slots.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const group = indices.map((index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return matched[index]}).sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.position - b.position || a.order - b.order});
+      indices.forEach((index, at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         ordered[index] = group[at];
       });
     }
     matched.splice(0, matched.length, ...ordered);
-    const own2 = matched.filter((rule) => !rule.when?.children && !rule.when?.every && !rule.when?.part);
-    const plain3 = own2.filter((rule) => !rule.when?.state);
+    const own2 = matched.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when?.children && !rule.when?.every && !rule.when?.part});
+    const plain3 = own2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when?.state});
     const meta = {};
     const base = cascade(plain3, meta);
     const result = { base, ...meta.pairedLeading ? { pairedLeading: true } : {}, ...meta.release ? { release: meta.release } : {} };
-    for (const state2 of states) {
-      const extra = own2.filter((rule) => rule.when?.state === state2);
+    for (const state2 of states) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const extra = own2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.state === state2});
       if (!extra.length) continue;
       const full = cascade([...plain3, ...extra]);
       result[state2] = state2 === "disabled" ? full : changed(full, base);
     }
-    for (const part of parts) {
-      const rules = matched.filter((rule) => rule.when?.part === part);
+    for (const part of parts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const rules = matched.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.part === part});
       if (!rules.length) continue;
-      const key = `${part}Part`, plainPart = rules.filter((rule) => !rule.when.state);
+      const key = `${part}Part`, plainPart = rules.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when.state});
       const rest = cascade(plainPart);
       if (Object.keys(rest).length) base[key] = rest;
-      for (const state2 of ["focusVisible", "active", "hover", "disabled"]) {
-        const extra = rules.filter((rule) => rule.when.state === state2);
+      for (const state2 of ["focusVisible", "active", "hover", "disabled"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const extra = rules.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when.state === state2});
         if (!extra.length) continue;
         const full = cascade([...plainPart, ...extra]);
         if (state2 === "disabled") (result.disabled ?? (result.disabled = { ...base }))[key] = full;
@@ -1414,33 +1414,33 @@
       }
       if (result.disabled && !result.disabled[key] && base[key]) result.disabled[key] = base[key];
     }
-    const backdrop2 = own2.filter((rule) => rule.when?.state === "backdrop");
+    const backdrop2 = own2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.state === "backdrop"});
     if (backdrop2.length) {
-      const plainBackdrop = backdrop2.filter((rule) => !rule.when.presence);
+      const plainBackdrop = backdrop2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !rule.when.presence});
       const backdropBase = cascade(plainBackdrop);
       result.backdrop = { base: backdropBase };
-      const motion = Object.assign({}, ...plainBackdrop.map((rule) => rule.motion ?? {}));
+      const motion = Object.assign({}, ...plainBackdrop.map((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.motion ?? {}}));
       const timing = {
         ...motion.duration !== void 0 ? { durationMs: motion.duration } : {},
         ...motion.delay !== void 0 ? { delayMs: motion.delay } : {},
         ...motion.easing !== void 0 ? { easing: copy(motion.easing) } : {}
       };
       if (Object.keys(timing).length) result.backdrop.timing = timing;
-      for (const presence of ["starting", "exit"]) {
-        const extra = backdrop2.filter((rule) => rule.when.presence === presence);
+      for (const presence of ["starting", "exit"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const extra = backdrop2.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when.presence === presence});
         if (extra.length) result.backdrop[presence] = changed(cascade([...plainBackdrop, ...extra]), backdropBase);
       }
     }
-    const children = matched.filter((rule) => rule.when?.children);
+    const children = matched.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.children});
     if (children.length) result.children = cascade(children);
-    const every = matched.filter((rule) => rule.when?.every);
+    const every = matched.filter((rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.every});
     if (every.length) result.every = cascade(every);
     if (checkable) result.checkable = true;
     return result;
   }
 
   // src/runtime/errors.js
-  function located(error, frame) {
+  function located(error, frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = error instanceof Error ? error : Error(String(error));
     if (!base.uiFrames) {
       base.uiFrames = [];
@@ -1449,10 +1449,10 @@
       if (site) base.uiFrames.push(site);
     }
     if (base.uiFrames.length < 12) base.uiFrames.push(frame);
-    base.message = [base.uiMessage, ...base.uiFrames.map((line) => `  at ${line}`)].join("\n");
+    base.message = [base.uiMessage, ...base.uiFrames.map((line) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `  at ${line}`})].join("\n");
     return base;
   }
-  function bridgeError(code, message, data, reason) {
+  function bridgeError(code, message, data, reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const error = new Error(message ?? code);
     error.name = "LxBridgeError";
     error.code = code;
@@ -1460,7 +1460,7 @@
     if (data !== void 0) error.data = data;
     return error;
   }
-  function resourceError(error) {
+  function resourceError(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof error?.code === "string") return Object.freeze({
       code: error.code,
       message: String(error.message ?? error.code),
@@ -1473,22 +1473,22 @@
   }
   var sourceMap = null;
   var decoded = null;
-  function configureSourceMap(map) {
+  function configureSourceMap(map) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     sourceMap = map;
     decoded = null;
   }
   var base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  function decode() {
+  function decode() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const lines = [];
     let source3 = 0, line = 0, column = 0;
-    for (const text of sourceMap.mappings.split(";")) {
+    for (const text of sourceMap.mappings.split(";")) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const segments = [];
       let generated = 0;
-      for (const segment of text.split(",")) {
+      for (const segment of text.split(",")) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!segment) continue;
         const values = [];
         let value = 0, shift = 0;
-        for (const char of segment) {
+        for (const char of segment) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const digit = base64.indexOf(char);
           value += (digit & 31) << shift;
           if (digit & 32) shift += 5;
@@ -1509,21 +1509,21 @@
     }
     return lines;
   }
-  function authorSite(stack) {
+  function authorSite(stack) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!sourceMap || typeof stack !== "string") return void 0;
     decoded ?? (decoded = decode());
-    for (const match of stack.matchAll(/:(\d+):(\d+)\)?\s*$/gm)) {
+    for (const match of stack.matchAll(/:(\d+):(\d+)\)?\s*$/gm)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const segments = decoded[Number(match[1]) - 1];
       if (!segments?.length) continue;
       const column = Number(match[2]) - 1;
       let best = segments[0];
-      for (const segment of segments) if (segment[0] <= column) best = segment;
+      for (const segment of segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (segment[0] <= column) best = segment;}
       const file = sourceMap.sources[best[1]];
       if (file) return `${file}:${best[2] + 1}:${best[3] + 1 + Math.max(0, column - best[0])}`;
     }
     return void 0;
   }
-  function sited(error) {
+  function sited(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!(error instanceof Error) || error.uiFrames) return error;
     const site = authorSite(error.stack);
     if (!site) return error;
@@ -1535,27 +1535,27 @@
   }
 
   // src/runtime/stream.js
-  function createStream(id, cancel, report2, error) {
+  function createStream(id, cancel, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let done = false, failure2, finalValue, iterator = false, bytes = 0;
     const queue = [], reads = [];
     const listeners = { data: /* @__PURE__ */ new Set(), end: /* @__PURE__ */ new Set(), error: /* @__PURE__ */ new Set() };
     let resolve, reject;
-    const result = new Promise((yes, no) => {
+    const result = new Promise((yes, no) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       resolve = yes;
       reject = no;
     });
-    result.catch(() => {
+    result.catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     });
-    const emit = (kind, value) => {
-      for (const fn of [...listeners[kind]]) {
+    const emit = (kind, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      for (const fn of [...listeners[kind]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
           fn(value);
-        } catch (cause) {
+        } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           report2(cause);
         }
       }
     };
-    const finish = (ok, value) => {
+    const finish = (ok, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (done) return;
       done = true;
       if (ok) {
@@ -1567,17 +1567,17 @@
         bytes = 0;
         reject(value);
       }
-      for (const read2 of reads.splice(0)) {
+      for (const read2 of reads.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (ok) read2.resolve({ done: true, value });
         else read2.reject(value);
       }
       emit(ok ? "end" : "error", value);
-      for (const bucket of Object.values(listeners)) bucket.clear();
+      for (const bucket of Object.values(listeners)) {if(__lx_load(__lx_abort,0))throw __lx_abort;bucket.clear();}
     };
     const handle2 = Object.freeze({
       id,
       result,
-      on(kind, fn) {
+      on(kind, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== "function")
           throw Error("UI_STREAM: invalid listener");
         if (!done) {
@@ -1586,14 +1586,14 @@
         }
         return handle2;
       },
-      cancel() {
+      cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!done) cancel();
       },
-      [Symbol.asyncIterator]() {
+      [Symbol.asyncIterator]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (iterator) throw Error("UI_STREAM: only one iterator is allowed");
         iterator = true;
         return {
-          next() {
+          next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (queue.length) {
               const item = queue.shift();
               bytes -= item.bytes;
@@ -1601,9 +1601,9 @@
             }
             if (done) return failure2 ? Promise.reject(failure2) : Promise.resolve({ done: true, value: finalValue });
             if (reads.length >= 256) return Promise.reject(error("UI_LIMIT", "Too many pending stream reads"));
-            return new Promise((resolve2, reject2) => reads.push({ resolve: resolve2, reject: reject2 }));
+            return new Promise((resolve2, reject2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reads.push({ resolve: resolve2, reject: reject2 })});
           },
-          return() {
+          return() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             queue.length = 0;
             bytes = 0;
             handle2.cancel();
@@ -1614,9 +1614,9 @@
     });
     return {
       handle: handle2,
-      resolve: (value) => finish(true, value),
-      reject: (cause) => finish(false, cause),
-      push(value) {
+      resolve: (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(true, value)},
+      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(false, cause)},
+      push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (done) return;
         if (reads.length) reads.shift().resolve({ done: false, value });
         else if (iterator) {
@@ -1634,18 +1634,18 @@
   }
 
   // src/runtime/channel.js
-  function createChannel(id, send, close, report2, error) {
+  function createChannel(id, send, close, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let closed = false, failure2, iterator = false, bytes = 0;
     const queue = [], reads = [];
     const listeners = { data: /* @__PURE__ */ new Set(), close: /* @__PURE__ */ new Set(), error: /* @__PURE__ */ new Set() };
-    const invoke = (fn, ...values) => {
+    const invoke = (fn, ...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
         fn(...values);
-      } catch (cause) {
+      } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         report2(cause);
       }
     };
-    const finish = (cause, failed, discard2 = false) => {
+    const finish = (cause, failed, discard2 = false) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (closed) return;
       closed = true;
       failure2 = cause;
@@ -1653,25 +1653,25 @@
         queue.length = 0;
         bytes = 0;
       }
-      for (const read2 of reads.splice(0)) {
+      for (const read2 of reads.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (cause) read2.reject(cause);
         else read2.resolve({ done: true, value: void 0 });
       }
-      if (cause) for (const fn of [...listeners.error]) invoke(fn, cause);
+      if (cause) for (const fn of [...listeners.error]) {if(__lx_load(__lx_abort,0))throw __lx_abort;invoke(fn, cause);}
       const event = Object.freeze(failed === void 0 ? {} : { error: failed });
-      for (const fn of [...listeners.close]) invoke(fn, event);
-      for (const bucket of Object.values(listeners)) bucket.clear();
+      for (const fn of [...listeners.close]) {if(__lx_load(__lx_abort,0))throw __lx_abort;invoke(fn, event);}
+      for (const bucket of Object.values(listeners)) {if(__lx_load(__lx_abort,0))throw __lx_abort;bucket.clear();}
     };
     const handle2 = Object.freeze({
       id,
-      send(payload2) {
+      send(payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (closed) throw error("STREAM_CLOSED", "Channel is closed");
         send(payload2);
       },
-      close(failed) {
+      close(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!closed) close(failed);
       },
-      on(kind, fn) {
+      on(kind, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== "function")
           throw Error("UI_CHANNEL: invalid listener");
         if (!closed) {
@@ -1680,7 +1680,7 @@
           if (kind === "data" && !iterator && queue.length) {
             const buffered = queue.splice(0);
             bytes = 0;
-            for (const item of buffered) {
+            for (const item of buffered) {if(__lx_load(__lx_abort,0))throw __lx_abort;
               if (closed) break;
               invoke(fn, item.value);
             }
@@ -1688,11 +1688,11 @@
         }
         return handle2;
       },
-      [Symbol.asyncIterator]() {
+      [Symbol.asyncIterator]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (iterator) throw Error("UI_CHANNEL: only one iterator is allowed");
         iterator = true;
         return {
-          next() {
+          next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (queue.length) {
               const item = queue.shift();
               bytes -= item.bytes;
@@ -1700,9 +1700,9 @@
             }
             if (closed) return failure2 ? Promise.reject(failure2) : Promise.resolve({ done: true, value: void 0 });
             if (reads.length >= 256) return Promise.reject(error("UI_LIMIT", "Too many pending channel reads"));
-            return new Promise((resolve, reject) => reads.push({ resolve, reject }));
+            return new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reads.push({ resolve, reject })});
           },
-          return() {
+          return() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             handle2.close();
             return Promise.resolve({ done: true, value: void 0 });
           }
@@ -1711,9 +1711,9 @@
     });
     return {
       handle: handle2,
-      finish: (failed, discard2) => finish(void 0, failed, discard2),
-      reject: (cause) => finish(cause, cause),
-      push(value) {
+      finish: (failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(void 0, failed, discard2)},
+      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(cause, cause)},
+      push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (closed) return;
         if (reads.length) reads.shift().resolve({ done: false, value });
         else if (iterator || !listeners.data.size) {
@@ -1726,7 +1726,7 @@
           queue.push({ value, bytes: size });
           bytes += size;
         }
-        for (const fn of [...listeners.data]) {
+        for (const fn of [...listeners.data]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (closed) break;
           invoke(fn, value);
         }
@@ -1735,12 +1735,12 @@
   }
 
   // src/runtime/leave-guard.js
-  function createLeaveGuards(callHost, report2, fail) {
+  function createLeaveGuards(callHost, report2, fail) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const holders = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
     let epoch2 = 0, sent = false, sentBack = false, asking = false, tail = Promise.resolve();
-    const sync = () => {
+    const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const current2 = epoch2;
-      tail = tail.then(async () => {
+      tail = tail.then(async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (current2 !== epoch2) return;
         const want = holders.size > 0, wantBack = backHolders.size > 0;
         if (want === sent && wantBack === sentBack) return;
@@ -1750,14 +1750,14 @@
             sent = want;
             sentBack = wantBack;
           }
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (current2 !== epoch2) return;
-          for (const holder of holders) holder.fail(error);
+          for (const holder of holders) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder.fail(error);}
           report2(error);
         }
       });
     };
-    const request = (reason) => {
+    const request = (reason) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const backOnly = reason === "back:root";
       if (backOnly) reason = "back";
       if (!["back", "home"].includes(reason)) throw Error("UI_LEAVE: invalid reason");
@@ -1765,24 +1765,24 @@
       asking = true;
       const source3 = backOnly ? backHolders : holders;
       const current2 = epoch2, pending3 = [...source3].reverse();
-      (async () => {
+      (async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
-          for (const holder of pending3) {
+          for (const holder of pending3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (current2 !== epoch2 || !source3.has(holder) || !await holder.ask(reason)) return;
           }
           if (current2 === epoch2) await callHost("navigation.leave", { reason });
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (current2 === epoch2) report2(error);
-        } finally {
+        } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (current2 === epoch2) asking = false;
         }
       })();
     };
     return {
       request,
-      reset() {
+      reset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         epoch2++;
-        for (const holder of holders) holder.cancel();
+        for (const holder of holders) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder.cancel();}
         holders.clear();
         backHolders.clear();
         sent = false;
@@ -1790,13 +1790,13 @@
         asking = false;
         tail = Promise.resolve();
       },
-      resource(state2) {
+      resource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         let snapshot = state2.value, answer, enabled = false, mounted = false, registeredEpoch = epoch2;
-        const update = (patch) => {
+        const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           snapshot = { ...snapshot, ...patch };
           state2.set(snapshot);
         };
-        const decide = (leave2) => {
+        const decide = (leave2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (typeof leave2 !== "boolean") throw Error("UI_LEAVE: expected boolean answer");
           const resolve = answer;
           answer = void 0;
@@ -1805,30 +1805,30 @@
           resolve(leave2);
         };
         const holder = {
-          cancel() {
+          cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             decide(false);
           },
-          ask(reason) {
+          ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled) return Promise.resolve(false);
             update({ pending: reason, requests: snapshot.requests + 1 });
-            return new Promise((resolve) => {
+            return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
               answer = resolve;
             });
           },
-          fail(error) {
+          fail(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             update({ error: resourceError(error) });
           }
         };
         return {
-          get state() {
+          get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             return snapshot;
           },
           answer: decide,
-          request(reason) {
+          request(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!mounted || registeredEpoch !== epoch2) throw Error("UI_LEAVE: stale guard");
             request(reason);
           },
-          commit(next) {
+          commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             mounted = true;
             if (enabled === next.enabled && registeredEpoch === epoch2) return;
             registeredEpoch = epoch2;
@@ -1842,7 +1842,7 @@
             }
             sync();
           },
-          dispose() {
+          dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             mounted = false;
             enabled = false;
             decide(false);
@@ -1850,28 +1850,28 @@
           }
         };
       },
-      backHandler() {
+      backHandler() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         let enabled = false, callback = null, registeredEpoch = epoch2;
         const holder = {
-          cancel() {
+          cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
           },
-          ask(reason) {
+          ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled || reason !== "back") return Promise.resolve(true);
-            const failed = (verb, error) => fail(`UI_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`);
+            const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail(`UI_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
             try {
               const result = callback?.();
-              if (result && typeof result.then === "function") Promise.resolve(result).catch((error) => failed("rejected", error));
-            } catch (error) {
+              if (result && typeof result.then === "function") Promise.resolve(result).catch((error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed("rejected", error)});
+            } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
               failed("threw", error);
             }
             return Promise.resolve(false);
           },
-          fail(error) {
+          fail(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             report2(error);
           }
         };
         return {
-          commit(next) {
+          commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             callback = next.onBack;
             if (enabled === next.enabled && registeredEpoch === epoch2) return;
             registeredEpoch = epoch2;
@@ -1885,7 +1885,7 @@
             }
             sync();
           },
-          dispose() {
+          dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             enabled = false;
             callback = null;
             backHolders.delete(holder);
@@ -1904,8 +1904,8 @@
   var positions = /* @__PURE__ */ new WeakMap();
   var latest = null;
   var itemKeys = /* @__PURE__ */ new WeakMap();
-  var settled = (keys2) => made.has(keys2) || isFrozen(keys2);
-  function keysOf(items, getKey) {
+  var settled = (keys2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return made.has(keys2) || isFrozen(keys2)};
+  function keysOf(items, getKey) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const known = itemKeys.get(items);
     if (known) return known;
     const frozen2 = isFrozen(items);
@@ -1918,7 +1918,7 @@
     let keys2;
     if (base) {
       keys2 = base.keys.slice();
-      for (let i = base.items.length; i < items.length; i++) keys2.push(getKey(items[i], i));
+      for (let i = base.items.length; i < items.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;keys2.push(getKey(items[i], i));}
     } else keys2 = items.map(getKey);
     if (frozen2) {
       made.add(keys2);
@@ -1928,36 +1928,36 @@
     }
     return keys2;
   }
-  function sameKeys(items, { items: before, keys: keys2 }, getKey) {
+  function sameKeys(items, { items: before, keys: keys2 }, getKey) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (items.length !== before.length || !isFrozen(before)) return false;
-    for (let i = 0; i < items.length; i++) {
+    for (let i = 0; i < items.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (items[i] !== before[i] && getKey(items[i], i) !== keys2[i]) return false;
     }
     return true;
   }
-  function extends_(items, prefix) {
+  function extends_(items, prefix) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (items.length < prefix.length || !isFrozen(prefix)) return false;
-    for (let from = extended(items); from; from = extended(from)) if (from === prefix) return true;
-    for (let i = 0; i < prefix.length; i++) if (items[i] !== prefix[i]) return false;
+    for (let from = extended(items); from; from = extended(from)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (from === prefix) return true;}
+    for (let i = 0; i < prefix.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (items[i] !== prefix[i]) return false;}
     return true;
   }
-  function inherited(parent, table, rebuild) {
+  function inherited(parent, table, rebuild) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const entry = parent && table.get(parent);
     if (!entry) return null;
     return entry.size === parent.length ? entry : rebuild(parent);
   }
-  function checkKeys(keys2, check) {
+  function checkKeys(keys2, check) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (checked.has(keys2)) return;
     const parent = parents.get(keys2);
-    const parentSeen = inherited(parent, checked, (keys3) => new Set(keys3));
+    const parentSeen = inherited(parent, checked, (keys3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new Set(keys3)});
     const seen = parentSeen ?? /* @__PURE__ */ new Set();
-    for (let i = parentSeen ? parent.length : 0; i < keys2.length; i++) {
+    for (let i = parentSeen ? parent.length : 0; i < keys2.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       check(keys2[i], seen);
       seen.add(keys2[i]);
     }
     if (settled(keys2)) checked.set(keys2, seen);
   }
-  function keyPayload(keys2) {
+  function keyPayload(keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let encoded = payloads.get(keys2);
     if (encoded) return encoded;
     const parent = parents.get(keys2);
@@ -1972,14 +1972,14 @@
     if (settled(keys2)) payloads.set(keys2, encoded);
     return encoded;
   }
-  var identity = (key) => `key:${JSON.stringify(key)}`;
-  function keyPositions(keys2) {
+  var identity = (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `key:${JSON.stringify(key)}`};
+  function keyPositions(keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let map = positions.get(keys2);
     if (map) return map;
     const parent = parents.get(keys2);
-    const base = inherited(parent, positions, (keys3) => new Map(keys3.map((key, i) => [identity(key), i])));
+    const base = inherited(parent, positions, (keys3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new Map(keys3.map((key, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [identity(key), i]}))});
     map = base ?? /* @__PURE__ */ new Map();
-    for (let i = base ? parent.length : 0; i < keys2.length; i++) map.set(identity(keys2[i]), i);
+    for (let i = base ? parent.length : 0; i < keys2.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;map.set(identity(keys2[i]), i);}
     if (settled(keys2)) positions.set(keys2, map);
     return map;
   }
@@ -1987,26 +1987,26 @@
   // src/runtime/encode.js
   var ignorable = new Set(ignorableFields);
   var authored;
-  function authoredName(key) {
+  function authoredName(key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!authored) {
       authored = /* @__PURE__ */ new Map();
-      const camel = (name) => name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
-      for (const name of [...commonProps, ...Object.values(elements).flatMap((element) => Object.keys(element.props))]) authored.set(camel(name), name);
+      const camel = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name.replace(/-([a-z])/g, (_, letter) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return letter.toUpperCase()})};
+      for (const name of [...commonProps, ...Object.values(elements).flatMap((element) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.keys(element.props)})]) {if(__lx_load(__lx_abort,0))throw __lx_abort;authored.set(camel(name), name);}
     }
     if (authored.has(key)) return authored.get(key);
     if (Object.prototype.hasOwnProperty.call(style, key)) return `style ${key}`;
     if (key === "stateStyles") return "state classes";
     return key.endsWith("Style") ? `${key.slice(0, -5)}: classes` : key;
   }
-  function unknownToHost(key, host) {
+  function unknownToHost(key, host) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (field[key] <= host.maxField) return false;
     if (ignorable.has(key)) return true;
     const name = authoredName(key);
     throw Error(`UI_COMPAT: ${name} needs wire field ${field[key]} (${key}), but this app's native View${typeof host.version === "string" ? ` (LingXia ${host.version})` : ""} knows fields up to ${host.maxField}; rebuild the app with a LingXia SDK as new as this lxapp's toolchain, or leave ${name} out`);
   }
-  function copyTree(node) {
+  function copyTree(node) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let children = node.children;
-    for (let i = 0; i < children.length; i++) {
+    for (let i = 0; i < children.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const child = copyTree(node.children[i]);
       if (child === node.children[i]) continue;
       if (children === node.children) children = children.slice();
@@ -2015,30 +2015,30 @@
     if (node.list) return { ...node, children, list: { ...node.list, states: new Map(node.list.states), cache: new Map(node.list.cache), pure: new Set(node.list.pure) } };
     return children === node.children ? node : { ...node, children };
   }
-  function retainCells(cells2) {
-    for (const [key, cell] of cells2) {
+  function retainCells(cells2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [key, cell] of cells2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate.locals.set(key, cell);
-      for (const collector of render.collectors) collector.set(key, cell);
+      for (const collector of render.collectors) {if(__lx_load(__lx_abort,0))throw __lx_abort;collector.set(key, cell);}
     }
   }
-  var initialWindow = (count) => ({ start: 0, end: Math.min(1, count), leading: 0, trailing: Math.max(0, count - 1) * 64 });
+  var initialWindow = (count) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ start: 0, end: Math.min(1, count), leading: 0, trailing: Math.max(0, count - 1) * 64 })};
   var slices = /* @__PURE__ */ new WeakMap();
   var sliceable = /* @__PURE__ */ new WeakSet();
   var WIRE_SERIAL = -3;
   var WIRE_REUSE = -2;
   var wireSerial = 0;
   var wireHeld = 0;
-  function wireAck(serial) {
+  function wireAck(serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     wireHeld = serial;
   }
-  function wireReset() {
+  function wireReset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     wireHeld = 0;
   }
-  function encodeTree(tree, windows) {
+  function encodeTree(tree, windows) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { candidate } = render;
     const host = globalThis.__lingxiaViewHost;
-    const older = host && Number.isInteger(host.maxField) && host.maxField < maxField ? (key) => unknownToHost(key, host) : () => false;
-    const put = (key, value) => {
+    const older = host && Number.isInteger(host.maxField) && host.maxField < maxField ? (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unknownToHost(key, host)} : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return false};
+    const put = (key, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!older(key)) output.push(field[key], value);
     };
     const serial = ++wireSerial;
@@ -2046,12 +2046,12 @@
     let count = 0, plotWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
     const heads = [], handled = [];
     let lists = 0, deepest = 0;
-    const paste = (slice, parent, depth) => {
+    const paste = (slice, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error("UI_LIMIT: candidate too large");
       if ((plotWork += slice.plotWork) > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
       if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error("UI_ANIMATION: page payload budget exceeded");
       if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error("UI_PROP: data-* page budget exceeded");
-      for (let i = 0; i < slice.handlers.length; i++) {
+      for (let i = 0; i < slice.handlers.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const entry = slice.handlers[i];
         candidate.callbacks.set(entry[0], entry[1]);
         handled.push(entry);
@@ -2067,15 +2067,15 @@
       }
       slice.serial = serial;
       slice.offset = base;
-      for (let i = 0; i < values.length; i++) output.push(values[i]);
+      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;output.push(values[i]);}
       output[base + 1] = parent;
-      for (let i = 0; i < slice.heads.length; i++) {
+      for (let i = 0; i < slice.heads.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = slice.heads[i];
         if (at) output[base + at + 1] += base;
         heads.push(base + at);
       }
     };
-    const write = (node, parent, depth) => {
+    const write = (node, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const slice = slices.get(node);
       if (slice) return paste(slice, parent, depth);
       if (!sliceable.has(node)) return writeNode(node, parent, depth);
@@ -2084,8 +2084,8 @@
       writeNode(node, parent, depth);
       const heads2 = heads.slice(mark.heads);
       if (lists === mark.lists && !heads2.includes(-1)) {
-        const values = output.slice(index), at = heads2.map((head) => head - index);
-        for (let i = 1; i < at.length; i++) values[at[i] + 1] -= index;
+        const values = output.slice(index), at = heads2.map((head) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return head - index});
+        for (let i = 1; i < at.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;values[at[i] + 1] -= index;}
         slices.set(node, {
           values,
           heads: at,
@@ -2101,7 +2101,7 @@
       }
       deepest = Math.max(deepest, mark.deepest);
     };
-    const writeNode = (node, parent, depth) => {
+    const writeNode = (node, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (depth > limits.depth || ++count > limits.nodes) throw Error("UI_LIMIT: candidate too large");
       deepest = Math.max(deepest, depth);
       const { tag, props, identity: identity2, fields: fields3, states: states2, wire, handlers } = node;
@@ -2109,7 +2109,7 @@
       heads.push(index);
       output.push(tags[tag], parent, props.key ?? "", props.testId ?? "", node.text, 0);
       const start = output.length;
-      for (const key in fields3) {
+      for (const key in fields3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const value = fields3[key];
         if (key === "animation") {
           animationBytes += utf8Bytes(JSON.stringify(value), 32768);
@@ -2119,13 +2119,13 @@
         output.push(field[key], value);
       }
       const stateEntries = [];
-      for (const key in states2) {
+      for (const key in states2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const style2 = states2[key], pairs = [];
-        for (const name in style2) if (!older(name)) pairs.push(field[name], style2[name]);
+        for (const name in style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!older(name)) pairs.push(field[name], style2[name]);}
         if (pairs.length) stateEntries.push(state[key], pairs);
       }
       if (stateEntries.length) put("stateStyles", stateEntries);
-      for (let i = 0; i < wire.length; i++) {
+      for (let i = 0; i < wire.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const key = wire[i][0], value = wire[i][1];
         if (key === "dataAttributes") {
           dataBytes += utf8Bytes(JSON.stringify(value), limits.dataAttributeBytes);
@@ -2133,7 +2133,7 @@
         }
         put(key, value);
       }
-      for (let i = 0; i < handlers.length; i++) {
+      for (let i = 0; i < handlers.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const handler = handlers[i];
         if (older(handler[0])) continue;
         candidate.callbacks.set(handler[1], handler[2]);
@@ -2150,7 +2150,7 @@
       if (node.list) {
         lists++;
         window = windows[identity2] ?? node.list.window ?? initialWindow(props.count);
-        if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 || window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) || ![window.leading, window.trailing].every((v) => Number.isFinite(v) && v >= 0 && v <= 16384e5)) throw Error("UI_LIST: invalid window");
+        if (!Number.isSafeInteger(window.start) || !Number.isSafeInteger(window.end) || window.start < 0 || window.end < window.start || window.end > Math.max(props.count, node.list.previousCount) || ![window.leading, window.trailing].every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Number.isFinite(v) && v >= 0 && v <= 16384e5})) throw Error("UI_LIST: invalid window");
         if (window.end > props.count) window = initialWindow(props.count);
         const typography = node.list.rowSource ? JSON.stringify(node.typography ?? null) : void 0;
         if (node.list.reusable && node.list.reusable.typography === typography) {
@@ -2161,7 +2161,7 @@
         node.list.typography = typography;
         const target = props.anchor === "end" ? props.count - 1 : Math.min(props.anchor?.index ?? 0, props.count - 1);
         if (node.list.anchorChanged && !props.anchor?.duration && props.count > 0 && (target < window.start || target >= window.end)) {
-          node.list.cache = new Map([...node.list.anchorCache].filter(([i, row]) => props.itemKeys === void 0 || row.props.key === `key:${JSON.stringify(props.itemKeys[i])}`));
+          node.list.cache = new Map([...node.list.anchorCache].filter(([i, row]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props.itemKeys === void 0 || row.props.key === `key:${JSON.stringify(props.itemKeys[i])}`}));
           seededAnchor = true;
         }
         node.list.anchorChanged = false;
@@ -2184,7 +2184,7 @@
       output[start - 1] = (output.length - start) / 2;
       if (!node.list) {
         const children = node.children;
-        for (let i = 0; i < children.length; i++) write(children[i], index, depth + 1);
+        for (let i = 0; i < children.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;write(children[i], index, depth + 1);}
         return;
       }
       writeRows(node, window, index, depth, write);
@@ -2194,13 +2194,13 @@
     output.push(WIRE_SERIAL, serial, "", "", "", 0);
     return output;
   }
-  function writeRows(node, window, index, depth, write) {
+  function writeRows(node, window, index, depth, write) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const visibleKeys = /* @__PURE__ */ new Set();
-    for (const i of node.list.cache.keys()) if (i < window.start || i >= window.end) {
+    for (const i of node.list.cache.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (i < window.start || i >= window.end) {
       node.list.cache.delete(i);
       node.list.pure.delete(i);
-    }
-    for (let i = window.start; i < window.end; i++) {
+    }}
+    for (let i = window.start; i < window.end; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const cells2 = /* @__PURE__ */ new Map();
       render.collectors.push(cells2);
       try {
@@ -2224,24 +2224,24 @@
         write(row, index, depth + 1);
         node.list.cache.set(i, row);
         node.list.states.set(i, { key, locals: cells2 });
-      } finally {
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         render.collectors.pop();
       }
     }
-    for (const [i, state2] of node.list.states) {
+    for (const [i, state2] of node.list.states) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.locals.size) retainCells(state2.locals);
       else if (i < window.start || i >= window.end) node.list.states.delete(i);
     }
   }
-  function renderRow(node, i, cells2, depth) {
+  function renderRow(node, i, cells2, depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const since = now();
     try {
       return renderRowTimed(node, i, cells2, depth);
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       spent("rows", since);
     }
   }
-  function renderRowTimed(node, i, cells2, depth) {
+  function renderRowTimed(node, i, cells2, depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { props, identity: identity2 } = node;
     const suppliedKey = props.itemKeys?.[i];
     const previous = render.scope, outerContexts = render.contexts;
@@ -2285,7 +2285,7 @@
         children: content === null ? [] : [content, ...liftedFrom(content, "row")]
       };
       return { row, key };
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.scope = previous;
       render.contexts = outerContexts;
     }
@@ -2294,47 +2294,47 @@
   // src/runtime/context.js
   var unstamped = /* @__PURE__ */ new WeakMap();
   var unnamed = 0;
-  function contextId(context) {
+  function contextId(context) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof context.__lxid === "string") return context.__lxid;
     let id = unstamped.get(context);
     if (id === void 0) unstamped.set(context, id = `context#${++unnamed}`);
     return id;
   }
-  function lookup(chain, id) {
-    while (chain && chain.id !== id) chain = chain.next;
+  function lookup(chain, id) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    while (chain && chain.id !== id) {if(__lx_load(__lx_abort,0))throw __lx_abort;chain = chain.next;}
     return chain;
   }
-  function plain(value, budget) {
+  function plain(value, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === null || typeof value !== "object" || --budget.left < 0 || brand in value || cellOf(value)) return true;
-    if (Array.isArray(value)) return value.every((each) => plain(each, budget));
+    if (Array.isArray(value)) return value.every((each) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return plain(each, budget)});
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) return false;
     for (const descriptor of Object.values(Object.getOwnPropertyDescriptors(value)))
-      if ("value" in descriptor && !plain(descriptor.value, budget)) return false;
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if ("value" in descriptor && !plain(descriptor.value, budget)) return false;}
     return true;
   }
-  function checkValue(value) {
+  function checkValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!plain(value, { left: 256 })) throw Error("UI_CONTEXT: value must be plain data, functions or handles");
   }
-  function createContext(...args) {
+  function createContext(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (args.length !== 1) throw Error("UI_CONTEXT: createContext takes a default value");
     if (render.active) throw Error("UI_CONTEXT: createContext belongs at module top level");
     checkValue(args[0]);
     const context = {};
-    const Provider = () => {
+    const Provider = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error("UI_CONTEXT: a Provider renders only as an element");
     };
     Object.defineProperty(Provider, "__lxContext", { value: context });
-    Object.defineProperty(Provider, "__lxid", { get: () => `${contextId(context)}.Provider` });
+    Object.defineProperty(Provider, "__lxid", { get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${contextId(context)}.Provider`} });
     Object.defineProperty(context, "Provider", { value: Provider, enumerable: true });
     Object.defineProperty(context, "defaultValue", { value: args[0] });
     return context;
   }
-  function isProvider(tag) {
+  function isProvider(tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return Boolean(tag.__lxContext);
   }
-  function provide(tag, props, children, chain, resolve) {
-    for (const key in props) if (key !== "value" && key !== "key") throw Error(`UI_CONTEXT: a Provider takes only value, not ${key}`);
+  function provide(tag, props, children, chain, resolve) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const key in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (key !== "value" && key !== "key") throw Error(`UI_CONTEXT: a Provider takes only value, not ${key}`);}
     if (!("value" in props)) throw Error("UI_CONTEXT: a Provider needs a value");
     checkValue(props.value);
     const child = children.length === 1 ? children[0] : void 0;
@@ -2346,14 +2346,14 @@
 
   // src/runtime/clock.js
   var steps = { second: 1e3, minute: 6e4 };
-  var cells = Object.fromEntries(Object.entries(steps).map(([name, step]) => [name, { value: null, clockStep: step }]));
+  var cells = Object.fromEntries(Object.entries(steps).map(([name, step]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [name, { value: null, clockStep: step }]}));
   var now2 = null;
-  var floored = (ms, step) => Math.floor(ms / step) * step;
-  var current = (cell) => page.updates.has(cell) ? page.updates.get(cell) : cell.value;
-  function noteClock(cell) {
+  var floored = (ms, step) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.floor(ms / step) * step};
+  var current = (cell) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return page.updates.has(cell) ? page.updates.get(cell) : cell.value};
+  function noteClock(cell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (cell.clockStep && !(render.clockStep > 0 && render.clockStep <= cell.clockStep)) render.clockStep = cell.clockStep;
   }
-  function useNow(granularity) {
+  function useNow(granularity) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const cell = cells[granularity];
     if (!cell) throw Error('UI_PROP: useNow takes "second" or "minute"');
     if (!render.active) throw Error("UI_SCOPE: useNow is called during render");
@@ -2362,11 +2362,11 @@
     noteClock(cell);
     return current(cell);
   }
-  function setNow(ms) {
+  function setNow(ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof ms !== "number" || !Number.isFinite(ms)) return false;
     now2 = ms;
     let moved = false;
-    for (const cell of Object.values(cells)) {
+    for (const cell of Object.values(cells)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const next = floored(ms, cell.clockStep);
       if (current(cell) === next) continue;
       const shown = cell.value !== null && clockStep() > 0 && cell.clockStep >= clockStep();
@@ -2378,26 +2378,26 @@
     }
     return moved;
   }
-  var clockStep = () => render.clockStep ?? 0;
-  function commitClock() {
-    for (const cell of Object.values(cells)) if (page.updates.has(cell)) cell.value = page.updates.get(cell);
+  var clockStep = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return render.clockStep ?? 0};
+  function commitClock() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const cell of Object.values(cells)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) cell.value = page.updates.get(cell);}
   }
-  function resetClock() {
+  function resetClock() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     now2 = null;
-    for (const cell of Object.values(cells)) cell.value = null;
+    for (const cell of Object.values(cells)) {if(__lx_load(__lx_abort,0))throw __lx_abort;cell.value = null;}
   }
 
   // src/runtime/memo.js
   var compareBudget = 256;
   var stamps = /* @__PURE__ */ new WeakMap();
-  function viewStamp(view) {
+  function viewStamp(view) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let stamp = stamps.get(view);
     if (!stamp) stamps.set(view, stamp = { actions: view?.actions, channels: view?.channels });
     return stamp;
   }
-  var sameView = (a, b) => a.actions === b.actions && a.channels === b.channels;
+  var sameView = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.actions === b.actions && a.channels === b.channels};
   var envValues = /* @__PURE__ */ new WeakMap();
-  function envValue(view, key) {
+  function envValue(view, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let values = envValues.get(view);
     if (!values) envValues.set(view, values = /* @__PURE__ */ new Map());
     let value = values.get(key);
@@ -2407,11 +2407,11 @@
     }
     return value;
   }
-  function sameEnv(fields3, view) {
-    for (const [key, value] of fields3) if (envValue(view, key) !== value) return false;
+  function sameEnv(fields3, view) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [key, value] of fields3) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (envValue(view, key) !== value) return false;}
     return true;
   }
-  function same(a, b, old, budget) {
+  function same(a, b, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (Object.is(a, b)) return true;
     if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || --budget.left < 0) return false;
     const nodeA = brand in a, nodeB = brand in b;
@@ -2422,58 +2422,58 @@
     }
     if (Array.isArray(a)) {
       if (!Array.isArray(b) || a.length !== b.length) return false;
-      for (let i = 0; i < a.length; i++) if (!same(a[i], b[i], old, budget)) return false;
+      for (let i = 0; i < a.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!same(a[i], b[i], old, budget)) return false;}
       return true;
     }
     if (Object.getPrototypeOf(a) !== Object.prototype || Object.getPrototypeOf(b) !== Object.prototype) return false;
     return sameFields(a, b, old, budget);
   }
-  function sameFields(a, b, old, budget) {
+  function sameFields(a, b, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let count = 0;
-    for (const key in a) {
+    for (const key in a) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       count++;
       if (!Object.prototype.hasOwnProperty.call(b, key) || !same(a[key], b[key], old, budget)) return false;
     }
-    for (const key in b) count--;
+    for (const key in b) {if(__lx_load(__lx_abort,0))throw __lx_abort;count--;}
     return count === 0;
   }
   var contextKeys = ["tag", "direction", "inControl", "inText", "inLink", "inBlockLink"];
-  function sameContext(a, b, old) {
-    for (let i = 0; i < contextKeys.length; i++) if (a[contextKeys[i]] !== b[contextKeys[i]]) return false;
+  function sameContext(a, b, old) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = 0; i < contextKeys.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a[contextKeys[i]] !== b[contextKeys[i]]) return false;}
     const budget = { left: compareBudget };
     return same(a.typography, b.typography, old, budget) && same(a.extra, b.extra, old, budget) && same(a.every, b.every, old, budget) && same(a.sibling, b.sibling, old, budget) && same(a.popovers, b.popovers, old, budget);
   }
-  function sameContexts(reads, chain, old, budget) {
-    for (const [id, read2] of reads) {
+  function sameContexts(reads, chain, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [id, read2] of reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const entry = lookup(chain, id);
       if (!same(entry ? entry.value : read2.context.defaultValue, read2.value, old, budget)) return false;
     }
     return true;
   }
-  function sameChain(a, b, old, budget) {
-    for (; a || b; a = a.next, b = b.next) if (!a || !b || a.id !== b.id || !same(a.value, b.value, old, budget)) return false;
+  function sameChain(a, b, old, budget) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (; a || b; a = a.next, b = b.next) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!a || !b || a.id !== b.id || !same(a.value, b.value, old, budget)) return false;}
     return true;
   }
-  function passContexts(reads, chain, outer) {
-    for (const [id, read2] of reads) if (!outer.contextReads.has(id) && lookup(chain, id) === lookup(outer.contexts, id)) outer.contextReads.set(id, read2);
+  function passContexts(reads, chain, outer) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [id, read2] of reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!outer.contextReads.has(id) && lookup(chain, id) === lookup(outer.contexts, id)) outer.contextReads.set(id, read2);}
   }
-  var topLayerSize = () => {
+  var topLayerSize = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = render.candidate.topLayer;
     return top ? top.entries.length + top.popovers.size + top.invokers.length : 0;
   };
-  function recall(scope, tag, props, children, parent) {
+  function recall(scope, tag, props, children, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const since = now();
     try {
       return recallTimed(scope, tag, props, children, parent);
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       spent("recall", since);
     }
   }
-  function recallTimed(scope, tag, props, children, parent) {
+  function recallTimed(scope, tag, props, children, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const record = render.recall?.get(scope);
     if (!record || record.tag !== tag || tag.__lxVolatile || !sameView(record.view, viewStamp(render.view)) || !sameEnv(record.env, render.view)) return void 0;
-    for (const cell of record.reads) if (page.updates.has(cell)) return void 0;
-    for (const cell of record.cells.values()) if (page.updates.has(cell)) return void 0;
+    for (const cell of record.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
+    for (const cell of record.cells.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
     const budget = { left: compareBudget };
     if (!sameFields(props, record.props, record.arena, budget) || !same(children, record.children, record.arena, budget) || !sameContext(parent, record.parent, record.arena) || !sameContexts(record.contextReads, parent.contexts, record.arena, budget) || record.lists && !sameChain(parent.contexts, record.parent.contexts, record.arena, budget)) return void 0;
     const fresh2 = { ...record, props, children, parent, arena: currentArena(), result: record.lists ? reuse(record.result) : record.result };
@@ -2481,22 +2481,22 @@
     const frame = render.frames[render.frames.length - 1];
     if (frame) {
       frame.nested.push(fresh2);
-      for (const cell of record.reads) frame.reads.add(cell);
-      for (const key of record.env.keys()) frame.env.add(key);
+      for (const cell of record.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.reads.add(cell);}
+      for (const key of record.env.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.env.add(key);}
       passContexts(record.contextReads, parent.contexts, frame);
     }
-    for (const cell of record.reads) noteClock(cell);
-    for (const [key, cell] of record.cells) {
+    for (const cell of record.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;noteClock(cell);}
+    for (const [key, cell] of record.cells) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate.locals.set(key, cell);
-      for (const collector of render.collectors) collector.set(key, cell);
+      for (const collector of render.collectors) {if(__lx_load(__lx_abort,0))throw __lx_abort;collector.set(key, cell);}
     }
     if (record.handles) skipHandle();
     if (record.lists) render.lists++;
     return fresh2.result;
   }
-  function reuse(node) {
+  function reuse(node) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let children = node.children;
-    for (let i = 0; i < children.length; i++) {
+    for (let i = 0; i < children.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const child = reuse(node.children[i]);
       if (child === node.children[i]) continue;
       if (children === node.children) children = children.slice();
@@ -2505,7 +2505,7 @@
     if (!node.list) return children === node.children ? node : { ...node, children };
     const list = page.committed?.lists.get(node.identity) ?? node.list;
     const { pure } = list, cache2 = /* @__PURE__ */ new Map();
-    for (const [i, row] of list.cache) if (pure.has(i)) cache2.set(i, row);
+    for (const [i, row] of list.cache) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (pure.has(i)) cache2.set(i, row);}
     return { ...node, children, list: {
       ...list,
       states: new Map(list.states),
@@ -2516,49 +2516,49 @@
       anchorCache: null
     } };
   }
-  function keep(record) {
+  function keep(record) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     render.candidate.memo.set(record.scope, record);
-    for (const [key, entry] of record.closures) render.candidate.closures?.set(key, entry);
-    for (const nested of record.nested) keep(nested);
+    for (const [key, entry] of record.closures) {if(__lx_load(__lx_abort,0))throw __lx_abort;render.candidate.closures?.set(key, entry);}
+    for (const nested of record.nested) {if(__lx_load(__lx_abort,0))throw __lx_abort;keep(nested);}
   }
-  function enter(scope, contexts) {
+  function enter(scope, contexts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const frame = { scope, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), view: false, nested: [], closures: [], handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
     render.frames.push(frame);
     render.collectors.push(frame.cells);
     return frame;
   }
-  function noteRead(cell) {
+  function noteRead(cell) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     render.cellReads++;
     const frame = render.frames[render.frames.length - 1];
     if (frame) frame.reads.add(cell);
   }
-  function noteContext(id, context, value) {
+  function noteContext(id, context, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     render.contextReads++;
     const frame = render.frames[render.frames.length - 1];
     if (frame && !frame.contextReads.has(id)) frame.contextReads.set(id, { context, value });
   }
-  function noteEnv(keys2) {
+  function noteEnv(keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const frame = render.frames[render.frames.length - 1];
     if (!frame) return;
     if (typeof keys2 === "string") frame.env.add(keys2);
-    else for (let i = 0; i < keys2.length; i++) frame.env.add(keys2[i]);
+    else for (let i = 0; i < keys2.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.env.add(keys2[i]);}
   }
-  function noteView() {
+  function noteView() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const frame = render.frames[render.frames.length - 1];
     if (frame) frame.view = true;
   }
-  function leave(frame) {
+  function leave(frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     render.frames.splice(render.frames.lastIndexOf(frame), 1);
     render.collectors.splice(render.collectors.lastIndexOf(frame.cells), 1);
     const outer = render.frames[render.frames.length - 1];
     if (outer) {
-      for (const cell of frame.reads) outer.reads.add(cell);
-      for (const key of frame.env) outer.env.add(key);
+      for (const cell of frame.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;outer.reads.add(cell);}
+      for (const key of frame.env) {if(__lx_load(__lx_abort,0))throw __lx_abort;outer.env.add(key);}
       outer.view || (outer.view = frame.view);
       passContexts(frame.contextReads, frame.contexts, outer);
     }
   }
-  function remember(frame, tag, props, children, parent, result) {
+  function remember(frame, tag, props, children, parent, result) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (frame.view || result?.fragment || topLayerSize() !== frame.top || !render.candidate.memo) return;
     const record = {
       scope: frame.scope,
@@ -2574,7 +2574,7 @@
       nested: frame.nested,
       closures: frame.closures,
       view: viewStamp(render.view),
-      env: new Map([...frame.env.has("*") ? ["*"] : frame.env].map((key) => [key, envValue(render.view, key)])),
+      env: new Map([...frame.env.has("*") ? ["*"] : frame.env].map((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [key, envValue(render.view, key)]})),
       handles: handlesIssued() !== frame.handles,
       lists: render.lists !== frame.lists
     };
@@ -2600,7 +2600,7 @@
   var invoker = null;
   var sequence = 0;
   var submenus = /* @__PURE__ */ new Map();
-  function resetTopLayer() {
+  function resetTopLayer() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     uncontrolled = /* @__PURE__ */ new Set();
     anchors = /* @__PURE__ */ new Map();
     opened = /* @__PURE__ */ new Map();
@@ -2610,11 +2610,11 @@
     sequence = 0;
     submenus = /* @__PURE__ */ new Map();
   }
-  function collected() {
+  function collected() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     return (_a = render.candidate).topLayer ?? (_a.topLayer = { entries: [], popovers: /* @__PURE__ */ new Map(), invokers: [], interests: [] });
   }
-  function admitted(identity2) {
+  function admitted(identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = collected();
     if (top.entries.length >= limits.topLayer) {
       if (!refused.has(identity2)) {
@@ -2627,22 +2627,22 @@
     if (!opened.has(identity2)) opened.set(identity2, ++sequence);
     return true;
   }
-  function placement(props, env) {
+  function placement(props, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const set = { ...resolveClasses(props.className, env)?.base, ...props.style };
     const margins = {};
-    for (const side of ["Top", "Bottom", "Left", "Right"]) {
+    for (const side of ["Top", "Bottom", "Left", "Right"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const inline = side === "Left" || side === "Right";
       if (set[`margin${side}`] === void 0 && !(inline && (set.marginInlineStart !== void 0 || set.marginInlineEnd !== void 0)))
         margins[`margin${side}`] = "auto";
     }
     return margins;
   }
-  var rtlOf = (parent, env) => (parent.direction ?? env?.direction) === "rtl";
-  function layerWith(style2, identity2, env, ...children) {
+  var rtlOf = (parent, env) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (parent.direction ?? env?.direction) === "rtl"};
+  function layerWith(style2, identity2, env, ...children) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return h("view", { style: { position: "absolute", top: 0, left: 0, right: 0, bottom: env?.keyboard?.height ?? 0, zIndex: layerZ + opened.get(identity2) % 1e3, ...style2 } }, ...children);
   }
   var sides2 = ["Top", "Right", "Bottom", "Left"];
-  function barInsets(env, modal, rtl) {
+  function barInsets(env, modal, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const fold2 = modal ? foldInsets(env, rtl) : null;
     const insets = fold2 ? clearOfFold(modal && env?.safeArea || env?.insets, fold2, rtl) : modal && env?.safeArea || env?.insets;
     if (!insets) return null;
@@ -2653,35 +2653,35 @@
       Bottom: Math.max(0, (insets.bottom ?? 0) - (env.keyboard?.height ?? 0))
     };
   }
-  var zero = (value) => value === 0 || Array.isArray(value) && value[1] === 0 && value[2] === 0;
-  function inlineField(set, prefix, side, rtl) {
+  var zero = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === 0 || Array.isArray(value) && value[1] === 0 && value[2] === 0};
+  function inlineField(set, prefix, side, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const logical2 = `${prefix}InlineStart`, other = `${prefix}InlineEnd`;
     const mapped = side === "Left" !== rtl ? logical2 : other;
     return set[mapped] !== void 0 ? mapped : `${prefix}${side}`;
   }
-  function docked(set, env, rtl) {
+  function docked(set, env, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const viewport = env?.viewport;
-    const full = (size, max, extent) => set[size] === "100%" && (set[max] === void 0 || typeof set[max] === "number" && extent !== void 0 && set[max] >= extent);
+    const full = (size, max, extent) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set[size] === "100%" && (set[max] === void 0 || typeof set[max] === "number" && extent !== void 0 && set[max] >= extent)};
     const reaches = {
       Top: full("height", "maxHeight", viewport?.height),
       Bottom: full("height", "maxHeight", viewport?.height),
       Left: full("width", "maxWidth", viewport?.width),
       Right: full("width", "maxWidth", viewport?.width)
     };
-    const inline = (side) => side === "Left" || side === "Right";
-    const inset = (side) => set[side.toLowerCase()] ?? (inline(side) ? set[side === "Left" !== rtl ? "start" : "end"] : void 0);
-    const meets = (side) => zero(set[inline(side) ? inlineField(set, "margin", side, rtl) : `margin${side}`]) || set.position === "absolute" && zero(inset(side));
-    const spans2 = (side) => inline(side) ? set.height === "100%" || set.position === "absolute" && zero(inset("Top")) && zero(inset("Bottom")) : set.width === "100%" || set.position === "absolute" && zero(inset("Left")) && zero(inset("Right"));
-    return new Set(sides2.filter((side) => reaches[side] || meets(side) && spans2(side)));
+    const inline = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return side === "Left" || side === "Right"};
+    const inset = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set[side.toLowerCase()] ?? (inline(side) ? set[side === "Left" !== rtl ? "start" : "end"] : void 0)};
+    const meets = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return zero(set[inline(side) ? inlineField(set, "margin", side, rtl) : `margin${side}`]) || set.position === "absolute" && zero(inset(side))};
+    const spans2 = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return inline(side) ? set.height === "100%" || set.position === "absolute" && zero(inset("Top")) && zero(inset("Bottom")) : set.width === "100%" || set.position === "absolute" && zero(inset("Left")) && zero(inset("Right"))};
+    return new Set(sides2.filter((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reaches[side] || meets(side) && spans2(side)}));
   }
-  function dock(props, env, rtl, modal) {
+  function dock(props, env, rtl, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const insets = barInsets(env, modal, rtl);
     if (!insets) return { layer: {}, panel: {} };
     const fold2 = modal ? foldInsets(env, rtl) : null;
     const set = { ...resolveClasses(props.className, { ...env, direction: rtl ? "rtl" : "ltr" })?.base, ...props.style };
     const edges = docked(set, env, rtl);
     const layer = {}, panel = {};
-    for (const side of sides2) {
+    for (const side of sides2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!edges.has(side) || fold2?.[side.toLowerCase()]) {
         layer[`padding${side}`] = insets[side];
         continue;
@@ -2695,26 +2695,26 @@
     return { layer, panel };
   }
   var backdropTiming = { durationMs: 200, delayMs: 0, easing: [0, 0, 0.58, 1] };
-  function backdropOf(classes) {
+  function backdropOf(classes) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const own2 = classes?.base?.transition;
     const timing = { ...own2 && typeof own2 === "object" ? { durationMs: own2.durationMs, delayMs: own2.delayMs, easing: own2.easing } : backdropTiming, ...classes?.backdrop?.timing };
-    const fades = (name) => classes?.[name] && Object.keys(classes[name]).length ? { opacity: 0 } : {};
+    const fades = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return classes?.[name] && Object.keys(classes[name]).length ? { opacity: 0 } : {}};
     return {
       style: { opacity: 1, backgroundColor: "scrim", transition: { properties: ["opacity"], ...timing }, ...classes?.backdrop?.base },
       presence: { starting: { ...fades("starting"), ...classes?.backdrop?.starting }, exit: { ...fades("exit"), ...classes?.backdrop?.exit } }
     };
   }
-  function expand(tag, props, children, identity2, parent) {
+  function expand(tag, props, children, identity2, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props[panelMark]) return void 0;
     if (tag === "dialog") return dialog(props, children, identity2, parent);
     if (tag === "popover") return popover(props, children, identity2, parent);
     return void 0;
   }
-  function common(props, parent, what) {
+  function common(props, parent, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (parent.inControl) throw Error(`UI_BUTTON: a ${what} cannot sit inside a pressable control`);
     if (props.open !== void 0 && typeof props.open !== "boolean") throw Error("UI_PROP: open must be boolean");
   }
-  function dialog(props, children, identity2, parent) {
+  function dialog(props, children, identity2, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     common(props, parent, "<dialog>");
     const { open: open2, onClose, closedBy = "closerequest", ...rest } = props;
     if (onClose !== void 0 && typeof onClose !== "function") throw Error("UI_PROP: onClose");
@@ -2723,7 +2723,7 @@
     if (!open2 || !admitted(identity2)) return null;
     const bound = rest.drag !== void 0 && rest.snapBind !== void 0 ? cellOf(rest.snapBind) : void 0;
     if (opening && bound && typeof bound.cell.value === "number") resting.set(identity2, { ...bound, index: bound.cell.value });
-    const close = () => onClose?.();
+    const close = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onClose?.()};
     collected().entries.push({ identity: identity2, kind: "dialog", sequence: opened.get(identity2), close: closedBy === "none" ? null : close });
     noteViewportRead();
     noteEnv("*");
@@ -2740,7 +2740,7 @@
           key: "backdrop",
           "aria-hidden": true,
           "data-testid": testId && `${testId}-backdrop`,
-          onClick: closedBy === "any" ? close : () => {
+          onClick: closedBy === "any" ? close : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           },
           ...rest.drag !== void 0 ? { [scrimMark]: true } : {},
           [presenceStyle]: backdrop2.presence,
@@ -2748,12 +2748,12 @@
         }),
         h("dialog", { ...rest, key: "panel", [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...closedBy === "none" ? {} : { [dragClose]: close }, style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)
       ),
-      finish: (result) => {
+      finish: (result) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         result.wire.push(["topLayer", 1]);
       }
     };
   }
-  function popover(props, children, identity2, parent) {
+  function popover(props, children, identity2, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     common(props, parent, "<popover>");
     const { mode = "auto", id, open: open2, onToggle, onCloseRequest, closeAfter, anchor: anchorProp, ...rest } = props;
     const kind = mode === "auto" || mode === "manual" || mode === "hint" ? mode : null;
@@ -2783,7 +2783,7 @@
     entry.open = true;
     if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
     const anchor = anchorId ?? anchors.get(id);
-    top.entries.push({ identity: identity2, kind, sequence: opened.get(identity2), close: kind === "manual" ? null : () => {
+    top.entries.push({ identity: identity2, kind, sequence: opened.get(identity2), close: kind === "manual" ? null : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (onCloseRequest?.() !== false) toggle(id, false);
     } });
     noteViewportRead();
@@ -2803,7 +2803,7 @@
         key: "backdrop",
         "aria-hidden": true,
         "data-testid": testId && `${testId}-backdrop`,
-        onClick: () => toggle(id, false),
+        onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return toggle(id, false)},
         ...backdrop2 ? { [presenceStyle]: backdrop2.presence } : {},
         style: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, ...backdrop2 ? { ...backdrop2.style, backgroundColor: "transparent", ...classes.backdrop.base } : { backgroundColor: "transparent" } }
       }),
@@ -2811,32 +2811,32 @@
     );
     return {
       node,
-      finish: (result) => {
+      finish: (result) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         result.wire.push(["topLayer", kind === "manual" ? 2 : 1]);
         if (kind === "hint") result.wire.push(["hint", 1]);
         if (closeAfter !== void 0) result.wire.push(["closeAfter", closeAfter]);
-        const panel = result.children.find((child) => child.props?.key === "panel");
+        const panel = result.children.find((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return child.props?.key === "panel"});
         if (anchor && panel) panel.wire.push(["anchorTo", anchorName(id) + (anchorPart ? `:${anchorPart}` : "")]);
       }
     };
   }
-  var anchorName = (id) => `--lx-popover-${id}`;
-  function toggle(id, next, from) {
+  var anchorName = (id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `--lx-popover-${id}`};
+  function toggle(id, next, from) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = page.committed?.topLayer;
     const entry = top?.popovers.get(id);
     if (!entry || entry.open === next) return false;
     if (next && entry.kind !== "manual") {
       const kept2 = /* @__PURE__ */ new Set([...entry.ancestors, ...from?.scope ?? [], ...menuChain(from?.menu)]);
       for (const [other, state2] of top.popovers)
-        if (other !== id && state2.open && (state2.kind === "hint" || entry.kind === "auto" && state2.kind === "auto") && !kept2.has(other))
-          toggle(other, false);
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (other !== id && state2.open && (state2.kind === "hint" || entry.kind === "auto" && state2.kind === "auto") && !kept2.has(other))
+          toggle(other, false);}
     }
     if (next) {
       invoker = from ? { id, identity: from.identity } : null;
       if (from?.menu !== void 0) submenus.set(id, from.menu);
       else submenus.delete(id);
     } else {
-      for (const [child, parent] of [...submenus]) if (parent === id) toggle(child, false);
+      for (const [child, parent] of [...submenus]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (parent === id) toggle(child, false);}
       submenus.delete(id);
     }
     entry.open = next;
@@ -2848,29 +2848,29 @@
     entry.onToggle?.(next);
     return true;
   }
-  function menuChain(id) {
+  function menuChain(id) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const chain = [];
-    for (let at = id; at !== void 0 && !chain.includes(at); at = submenus.get(at)) chain.push(at);
+    for (let at = id; at !== void 0 && !chain.includes(at); at = submenus.get(at)) {if(__lx_load(__lx_abort,0))throw __lx_abort;chain.push(at);}
     return chain;
   }
-  function closeAfterExpired(id) {
+  function closeAfterExpired(id) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const entry = page.committed?.topLayer?.popovers.get(id);
     return entry?.kind === "manual" && entry.open ? toggle(id, false) : false;
   }
-  function closePassing() {
+  function closePassing() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = page.committed?.topLayer;
     let changed2 = false;
     for (const [id, state2] of [...top?.popovers ?? []].reverse())
-      if (state2.open && state2.kind !== "manual") changed2 = toggle(id, false) || changed2;
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (state2.open && state2.kind !== "manual") changed2 = toggle(id, false) || changed2;}
     return changed2;
   }
-  function ownedPopovers() {
+  function ownedPopovers() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = render.candidate?.topLayer ?? page.committed?.topLayer;
-    return top ? [...top.popovers].filter(([id, entry]) => entry.open && (entry.anchorId || anchors.get(id))).map(([id]) => id) : [];
+    return top ? [...top.popovers].filter(([id, entry]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.open && (entry.anchorId || anchors.get(id))}).map(([id]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return id}) : [];
   }
-  function closeOrphans(ids2) {
+  function closeOrphans(ids2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = render.candidate?.topLayer ?? page.committed?.topLayer;
-    for (const id of Array.isArray(ids2) ? ids2 : []) {
+    for (const id of Array.isArray(ids2) ? ids2 : []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const entry = top?.popovers.get(id);
       if (!entry?.open) continue;
       entry.open = false;
@@ -2882,14 +2882,14 @@
       entry.onToggle?.(false);
     }
   }
-  function dismissHints(keep2) {
+  function dismissHints(keep2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = page.committed?.topLayer;
     if (!top || !Array.isArray(keep2)) return false;
     let changed2 = false;
-    for (const [id, state2] of top.popovers) if (state2.kind === "hint" && state2.open && !keep2.includes(id)) changed2 = toggle(id, false) || changed2;
+    for (const [id, state2] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (state2.kind === "hint" && state2.open && !keep2.includes(id)) changed2 = toggle(id, false) || changed2;}
     return changed2;
   }
-  function invokerHandler(props, identity2, scope) {
+  function invokerHandler(props, identity2, scope) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { popoverTarget: target, onClick, role, keepOpen } = props;
     if (keepOpen !== void 0 && typeof keepOpen !== "boolean") throw Error("UI_PROP: keepOpen is a boolean");
     if (target !== void 0) {
@@ -2898,28 +2898,28 @@
     }
     if (role === "menuitem" && !scope.length) throw Error('UI_PROP: role="menuitem" belongs inside a popover menu');
     if (target === void 0 && (role !== "menuitem" || keepOpen)) return onClick;
-    return (event) => {
+    return (event) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       onClick?.(event);
       const menu = role === "menuitem" ? scope[scope.length - 1] : void 0;
       if (target !== void 0) toggle(target, !page.committed?.topLayer?.popovers.get(target)?.open, { identity: identity2, scope, menu });
-      else for (const id of menuChain(menu)) toggle(id, false);
+      else for (const id of menuChain(menu)) {if(__lx_load(__lx_abort,0))throw __lx_abort;toggle(id, false);}
     };
   }
-  function interestTrigger(props, identity2, scope) {
+  function interestTrigger(props, identity2, scope) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const target = props.interestFor;
     if (target === void 0) return;
     if (typeof target !== "string" || !target.length || target.length > 256 || /\s/.test(target)) throw Error("UI_ID: interestFor names a popover id");
     collected().interests.push({ target, identity: identity2, scope });
   }
-  function interest(target, nth, show4) {
-    const entry = page.committed?.topLayer?.interests.filter((candidate) => candidate.target === target)[nth];
+  function interest(target, nth, show4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entry = page.committed?.topLayer?.interests.filter((candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return candidate.target === target})[nth];
     return entry ? toggle(target, show4, { identity: entry.identity, scope: entry.scope }) : false;
   }
-  function finishTopLayer(tree) {
+  function finishTopLayer(tree) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     const top = render.candidate.topLayer;
-    for (const identity2 of [...opened.keys()]) {
-      if (top?.entries.some((entry) => entry.identity === identity2)) continue;
+    for (const identity2 of [...opened.keys()]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (top?.entries.some((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.identity === identity2})) continue;
       opened.delete(identity2);
       const rest = resting.get(identity2);
       if (rest) {
@@ -2929,19 +2929,19 @@
     }
     if (top) wireInvokers(top, tree);
   }
-  function finishTopLayerRow(row) {
+  function finishTopLayerRow(row) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = render.candidate?.topLayer;
     if (top) wireInvokers(top, row);
   }
-  function wireInvokers(top, tree) {
-    const invokers = new Map(top.invokers.map((entry) => [entry.identity, entry]));
-    const interests = new Map(top.interests.map((entry) => [entry.identity, entry]));
+  function wireInvokers(top, tree) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const invokers = new Map(top.invokers.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
+    const interests = new Map(top.interests.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
     const named = /* @__PURE__ */ new Map();
-    for (const [id, entry] of top.popovers) if (entry.open && entry.anchorId) named.set(entry.anchorId, [...named.get(entry.anchorId) ?? [], id]);
-    const walk = (node) => {
+    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named.set(entry.anchorId, [...named.get(entry.anchorId) ?? [], id]);}
+    const walk = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const names2 = [];
       const anchored = named.size && typeof node.props?.id === "string" ? named.get(node.props.id) : void 0;
-      if (anchored !== void 0) for (const id of anchored) names2.push(anchorName(id));
+      if (anchored !== void 0) for (const id of anchored) {if(__lx_load(__lx_abort,0))throw __lx_abort;names2.push(anchorName(id));}
       const interest2 = interests.get(node.identity);
       if (interest2) {
         const target = top.popovers.get(interest2.target);
@@ -2958,13 +2958,13 @@
         if (target.open && !target.anchorId && anchors.get(entry.target) === node.identity) names2.push(anchorName(entry.target));
       }
       if (names2.length) node.wire.push(["anchorName", [...new Set(names2)].join("\n")]);
-      for (const child of node.children ?? []) walk(child);
+      for (const child of node.children ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;walk(child);}
     };
     walk(tree);
   }
-  function closeTopmost() {
-    const entries2 = (page.committed?.topLayer?.entries ?? []).filter((entry) => entry.kind !== "manual");
-    const top = [...entries2].sort((a, b) => b.sequence - a.sequence)[0];
+  function closeTopmost() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entries2 = (page.committed?.topLayer?.entries ?? []).filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.kind !== "manual"});
+    const top = [...entries2].sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return b.sequence - a.sequence})[0];
     if (!top?.close) return false;
     top.close();
     return true;
@@ -2974,26 +2974,26 @@
   var timers = [];
   var nextToken = 1;
   var wakes = /* @__PURE__ */ new Map();
-  function overlayTimer(token) {
+  function overlayTimer(token) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const wake = wakes.get(token);
     if (!wake) return false;
     wakes.delete(token);
     return wake() === true;
   }
-  function escapeOverlay() {
+  function escapeOverlay() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return closeTopmost();
   }
-  function requestWake(ms, fire) {
+  function requestWake(ms, fire) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const token = nextToken++;
     wakes.set(token, fire);
     timers.push([token, Math.round(ms)]);
   }
-  function takeOverlayTimers() {
+  function takeOverlayTimers() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = timers;
     timers = [];
     return JSON.stringify(result);
   }
-  function resetOverlays() {
+  function resetOverlays() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     timers = [];
     wakes = /* @__PURE__ */ new Map();
   }
@@ -3001,11 +3001,11 @@
   // src/runtime/snap.js
   var CEILING_MS = 400;
   var settled2 = /* @__PURE__ */ new Map();
-  function resetSnaps() {
+  function resetSnaps() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     settled2 = /* @__PURE__ */ new Map();
   }
-  var clock2 = () => Date.now();
-  function controlledSnap(key, index) {
+  var clock2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Date.now()};
+  function controlledSnap(key, index) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (settled2.size === 0) return index;
     const record = settled2.get(key);
     if (!record) return index;
@@ -3022,12 +3022,12 @@
     settled2.delete(key);
     return index;
   }
-  function open(record) {
+  function open(record) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (record.ids.length === 0 || record.rejected || clock2() >= record.deadline) return false;
     if (record.ids.some(actionPending)) return true;
     return render.view?.data === record.data;
   }
-  function snapSettled(key, index, current2, heard) {
+  function snapSettled(key, index, current2, heard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (index === current2) {
       settled2.delete(key);
       return;
@@ -3035,22 +3035,22 @@
     const first = actionSerial();
     try {
       heard?.();
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const ids2 = [];
-      for (let serial = first; serial < actionSerial(); serial++) ids2.push(serial);
+      for (let serial = first; serial < actionSerial(); serial++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ids2.push(serial);}
       const record = { index, from: current2, ids: ids2, rejected: false, sent: false, data: page.committed?.view?.data, deadline: clock2() + CEILING_MS };
       settled2.set(key, record);
       page.invalidated = true;
-      if (ids2.length) requestWake(CEILING_MS, () => {
+      if (ids2.length) requestWake(CEILING_MS, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (settled2.get(key) !== record) return false;
         page.invalidated = true;
         return true;
       });
     }
   }
-  function snapActionSettled(serial, ok) {
+  function snapActionSettled(serial, ok) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (settled2.size === 0) return;
-    for (const record of settled2.values()) {
+    for (const record of settled2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!record.ids.includes(serial)) continue;
       if (!ok) record.rejected = true;
       if (!record.ids.some(actionPending)) record.data = page.committed?.view?.data;
@@ -3061,13 +3061,13 @@
   // src/runtime/actions.js
   var actionPage = "";
   var probes = /* @__PURE__ */ new Set(["then", "toJSON", "constructor", "prototype", "__proto__", "toString", "valueOf", "inspect", "nodeType", "tagName", "$$typeof", "asymmetricMatch", "_isMockFunction", "@@__IMMUTABLE_ITERABLE__@@", "@@__IMMUTABLE_RECORD__@@"]);
-  var catalog = (built, arrived) => new Proxy(Object.freeze(built), {
-    get(target, key) {
+  var catalog = (built, arrived) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return new Proxy(Object.freeze(built), {
+    get(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!arrived || typeof key === "symbol" || has(target, key) || probes.has(key)) return target[key];
       throw Error(`UI_ACTION: \`${key}\` is not an action of ${actionPage || "this page"}: the build did not see it`);
     }
-  });
-  function setActionPage(page2) {
+  })};
+  function setActionPage(page2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof page2 === "string") actionPage = page2;
   }
   var actions = catalog(/* @__PURE__ */ Object.create(null), false);
@@ -3079,31 +3079,31 @@
   var activeChannels = /* @__PURE__ */ new Map();
   var actionModes = /* @__PURE__ */ new WeakMap();
   var actionNames = /* @__PURE__ */ new WeakMap();
-  var closedChannels = Object.freeze({ open() {
+  var closedChannels = Object.freeze({ open() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     throw Error("UI_CHANNEL: bridge not ready");
   } });
   var channels = closedChannels;
-  function report(error) {
+  function report(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (actionErrors.length < 32) actionErrors.push(String(error).slice(0, 2048));
   }
   var handlerFailure = "";
   var loud = true;
-  function setLoudFailures(on) {
+  function setLoudFailures(on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     loud = on === true;
   }
-  function loudFailures() {
+  function loudFailures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return loud;
   }
-  function failHandler(message) {
+  function failHandler(message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (loud) handlerFailure || (handlerFailure = message.slice(0, 2048));
     else report(message);
   }
-  function takeHandlerFailure() {
+  function takeHandlerFailure() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = handlerFailure;
     handlerFailure = "";
     return result;
   }
-  function reportHandlerFailure(site, error) {
+  function reportHandlerFailure(site, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (requests.length >= 512) return;
     const isError = error instanceof Error;
     requests.push({
@@ -3115,15 +3115,15 @@
       message: (isError ? error.uiMessage ?? error.message : String(error)).slice(0, 2048)
     });
   }
-  var leaveGuards = createLeaveGuards(callLeaveHost, report, (message) => failHandler(message));
-  function currentActions() {
+  var leaveGuards = createLeaveGuards(callLeaveHost, report, (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failHandler(message)});
+  function currentActions() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return { actions, channels };
   }
-  function actionInfo(action) {
+  function actionInfo(action) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const name = actionNames.get(action);
     return name !== void 0 && has(actions, name) && actions[name] === action ? { name, mode: actionModes.get(action) } : void 0;
   }
-  function cancelActions() {
+  function cancelActions() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     actionEpoch++;
     leaveGuards.reset();
     sentTitle = void 0;
@@ -3134,32 +3134,32 @@
     const oldChannels = [...activeChannels.values()];
     activeChannels.clear();
     channels = closedChannels;
-    for (const { reject } of pending3) reject(bridgeError("E_ABORT", "Page reset"));
-    for (const entry of oldChannels) {
+    for (const { reject } of pending3) {if(__lx_load(__lx_abort,0))throw __lx_abort;reject(bridgeError("E_ABORT", "Page reset"));}
+    for (const entry of oldChannels) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = bridgeError("E_ABORT", "Page reset");
       entry.reject(error);
       entry.channel.reject(error);
     }
   }
-  function resetActions() {
+  function resetActions() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     cancelActions();
     actionErrors = [];
     handlerFailure = "";
   }
-  function admit(what) {
+  function admit(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (pendingActions.size + activeChannels.size >= 256 || requests.length >= 256) throw Error(`UI_LIMIT: too many pending ${what}`);
   }
   var ActionPromise = class extends Promise {
-    static get [Symbol.species]() {
+    static get [Symbol.species]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return Promise;
     }
-    then(onFulfilled, onRejected) {
+    then(onFulfilled, onRejected) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       this.handled = true;
       return super.then(onFulfilled, onRejected);
     }
   };
-  var kindOf2 = (value) => value === null ? "null" : typeof value === "number" ? String(value) : typeof value !== "object" ? typeof value : Array.isArray(value) ? "array" : value.constructor?.name ?? "object";
-  function payload(value, refuse, path, depth, budget, ancestors) {
+  var kindOf2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === null ? "null" : typeof value === "number" ? String(value) : typeof value !== "object" ? typeof value : Array.isArray(value) ? "array" : value.constructor?.name ?? "object"};
+  function payload(value, refuse, path, depth, budget, ancestors) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (depth > 64) throw Error("UI_LOCAL: value too deep");
     if ((budget.left -= typeof value === "string" ? value.length + 2 : 8) < 0) throw Error(`UI_LIMIT: ${budget.what} payload too large`);
     if (value === null || typeof value === "string" || typeof value === "boolean") return value;
@@ -3174,48 +3174,48 @@
       }
       ancestors.set(value, here);
       try {
-        if (array) return Object.freeze(Array.from(value, (v, i) => v === void 0 ? null : payload(v, refuse, `${path}[${i}]`, depth + 1, budget, ancestors)));
+        if (array) return Object.freeze(Array.from(value, (v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === void 0 ? null : payload(v, refuse, `${path}[${i}]`, depth + 1, budget, ancestors)}));
         const out = {};
-        for (const [k, v] of Object.entries(value)) {
+        for (const [k, v] of Object.entries(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (v === void 0) continue;
           budget.left -= k.length + 3;
           const nextPath = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? path ? `${path}.${k}` : k : `${path}[${JSON.stringify(k)}]`;
           out[k] = payload(v, refuse, nextPath, depth + 1, budget, ancestors);
         }
         return Object.freeze(out);
-      } finally {
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         ancestors.delete(value);
       }
     }
     throw refuse(path, kindOf2(value));
   }
-  var bounded = (value, what, who) => payload(
+  var bounded = (value, what, who) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return payload(
     value,
-    (path, kind) => Error(`${what === "action" ? "UI_ACTION" : "UI_CHANNEL"}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`),
+    (path, kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Error(`${what === "action" ? "UI_ACTION" : "UI_CHANNEL"}: ${who} payload ${path ? `field ${path}` : "value"} is not JSON (${kind})`)},
     "",
     0,
     { left: 65536, what, who },
     /* @__PURE__ */ new Map()
-  );
-  var show2 = (value) => {
+  )};
+  var show2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value === "number") return String(value);
     try {
       return (JSON.stringify(value) ?? typeof value).slice(0, 40);
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return typeof value;
     }
   };
-  function configureActions(metadata) {
+  function configureActions(metadata) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("configure actions");
     const names2 = metadata?.__names, modes = metadata?.__modes;
-    if (!Array.isArray(names2) || names2.length > 256 || !modes || typeof modes !== "object" || names2.some((name) => typeof name !== "string" || !name || name.length > 256 || !has(modes, name) || !["call", "stream"].includes(modes[name])) || new Set(names2).size !== names2.length)
+    if (!Array.isArray(names2) || names2.length > 256 || !modes || typeof modes !== "object" || names2.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof name !== "string" || !name || name.length > 256 || !has(modes, name) || !["call", "stream"].includes(modes[name])}) || new Set(names2).size !== names2.length)
       throw Error(`UI_ACTION: action catalog takes { __names: 0..256 unique non-empty strings (<= 256 chars), __modes: Record<name, 'call'|'stream'> }; got ${show2(metadata)}`);
     cancelActions();
     const epoch2 = actionEpoch, built = /* @__PURE__ */ Object.create(null);
-    const reportLive = (cause) => {
+    const reportLive = (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (epoch2 === actionEpoch) report(cause);
     };
-    for (const name of names2) built[name] = (...args) => {
+    for (const name of names2) {if(__lx_load(__lx_abort,0))throw __lx_abort;built[name] = (...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       outsideRender("action");
       if (epoch2 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page action");
       if (args.length > 1) throw Error("UI_ACTION: expected at most one JSON payload");
@@ -3224,7 +3224,7 @@
       const id = `ui-action:${nextRequest++}`;
       const encoded = { kind: "req", id, method: name, params };
       if (modes[name] === "stream") {
-        const stream = createStream(id, (cause) => {
+        const stream = createStream(id, (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (!pendingActions.has(id)) return;
           if (requests.length >= 512) throw Error("UI_LIMIT: too many pending cancellations");
           requests.push({ kind: "cancel", id });
@@ -3236,33 +3236,33 @@
         return stream.handle;
       }
       let settle2;
-      const promise = new ActionPromise((resolve, reject) => {
+      const promise = new ActionPromise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         settle2 = { resolve, reject };
       });
       pendingActions.set(id, {
         resolve: settle2.resolve,
-        reject(cause) {
+        reject(cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (cause instanceof Error && cause.action === void 0) cause.action = name;
           settle2.reject(cause);
-          Promise.resolve().then(() => {
+          Promise.resolve().then(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!promise.handled && cause?.code !== "E_ABORT") {
               reportLive(`Unhandled rejection of action '${name}': ${cause?.message ?? String(cause)}`);
             }
           });
         }
       });
-      Promise.prototype.then.call(promise, void 0, () => {
+      Promise.prototype.then.call(promise, void 0, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       });
       requests.push(encoded);
       return promise;
-    };
-    for (const name of names2) {
+    };}
+    for (const name of names2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       actionModes.set(built[name], modes[name]);
       actionNames.set(built[name], name);
     }
     actions = catalog(built, true);
     channels = Object.freeze({
-      open(topic, params) {
+      open(topic, params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("channel");
         if (epoch2 !== actionEpoch) throw bridgeError("E_ABORT", "Stale page channel");
         if (typeof topic !== "string" || !has(built, topic) || topic.includes(".") || modes[topic] !== "call")
@@ -3271,14 +3271,14 @@
         const id = `ui-channel:${nextRequest++}`;
         const encoded = { kind: "ch.open", id, topic, params: params === void 0 ? void 0 : bounded(params, "channel", topic) };
         let outgoing = 0;
-        const channel = createChannel(id, (payload2) => {
+        const channel = createChannel(id, (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel send");
           const entry = activeChannels.get(id);
           if (epoch2 !== actionEpoch || !entry?.open) throw bridgeError("STREAM_CLOSED", "Channel is closed");
           if (requests.length >= 256) throw Error("UI_LIMIT: too many pending channel frames");
           requests.push({ kind: "ch.data", id, seq: outgoing, payload: bounded(payload2, "channel", topic) });
           outgoing++;
-        }, (failed, cause) => {
+        }, (failed, cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel close");
           if (!activeChannels.has(id)) return;
           const wire = failed === void 0 ? void 0 : closeError(failed);
@@ -3288,114 +3288,114 @@
           if (cause) channel.reject(cause);
           else channel.finish(failed, true);
         }, reportLive, bridgeError);
-        const promise = new Promise((resolve, reject) => activeChannels.set(id, { channel, resolve, reject, open: false, sequence: -1 }));
-        promise.catch(() => {
+        const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return activeChannels.set(id, { channel, resolve, reject, open: false, sequence: -1 })});
+        promise.catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         });
         requests.push(encoded);
         return promise;
       }
     });
   }
-  function callLeaveHost(method, params) {
+  function callLeaveHost(method, params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("leave control");
     if (!["navigation.setLeaveGuard", "navigation.leave", "navigation.setTitle"].includes(method)) throw Error("UI_LEAVE: invalid control");
     admit("actions");
     const id = `ui-action:${nextRequest++}`;
-    const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject }));
-    promise.catch(() => {
+    const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pendingActions.set(id, { resolve, reject })});
+    promise.catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     });
     requests.push({ kind: "req", id, method: `host.${method}`, params });
     return promise;
   }
-  function requestNavigation(to) {
+  function requestNavigation(to) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("link");
     admit("actions");
     const id = `ui-action:${nextRequest++}`;
-    const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject }));
+    const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pendingActions.set(id, { resolve, reject })});
     promise.catch(report);
     requests.push({ kind: "req", id, method: "nav.go", params: bounded(to, "link") });
   }
   var sentTitle;
-  function syncPageTitle(title) {
+  function syncPageTitle(title) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const next = typeof title === "string" ? title : null;
     if (next === sentTitle || sentTitle === void 0 && next === null) return;
     sentTitle = next;
     try {
       callLeaveHost("navigation.setTitle", { title: next }).catch(report);
-    } catch (error) {
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       report(error);
     }
   }
-  function requestLeave(reason) {
+  function requestLeave(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("leave request");
     leaveGuards.request(reason);
   }
-  function takeViewEvents() {
+  function takeViewEvents() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = requests;
     requests = [];
     return result;
   }
-  var frameCaps = { req: (m) => m.method.startsWith("host.") ? "host" : "page", "ch.open": () => "page" };
-  function takeActionRequests() {
-    return takeViewEvents().map((message) => {
+  var frameCaps = { req: (m) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return m.method.startsWith("host.") ? "host" : "page"}, "ch.open": () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "page"} };
+  function takeActionRequests() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return takeViewEvents().map((message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const frame = { v: 2, ...message };
       if (frameCaps[message.kind]) frame.cap = frameCaps[message.kind](message);
       return JSON.stringify(frame);
     });
   }
   var automationResults = [];
-  var automationError = (call, error) => automationResults.push({ call, error: {
+  var automationError = (call, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call, error: {
     code: typeof error?.code === "string" ? error.code : "UI_ACTION",
     message: String(error?.message ?? error)
-  } });
-  function automationAction(call, name, payload2) {
+  } })};
+  function automationAction(call, name, payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const action = typeof name === "string" && has(actions, name) ? actions[name] : void 0;
     if (!action) return automationError(call, { code: "UI_ACTION", message: `no page action ${JSON.stringify(name)}` });
     if (actionModes.get(action) !== "call") return automationError(call, { code: "UI_ACTION", message: `${name} streams; automation calls only call actions` });
     try {
       (payload2 === void 0 ? action() : action(payload2)).then(
-        (value) => automationResults.push({ call, value: value === void 0 ? null : value }),
-        (error) => automationError(call, error)
+        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call, value: value === void 0 ? null : value })},
+        (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationError(call, error)}
       );
-    } catch (error) {
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       automationError(call, error);
     }
   }
-  function takeAutomationResults() {
+  function takeAutomationResults() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = automationResults;
     automationResults = [];
     return JSON.stringify(result);
   }
-  function takeActionErrors() {
+  function takeActionErrors() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = actionErrors;
     actionErrors = [];
     return result;
   }
-  function actionSerial() {
+  function actionSerial() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return nextRequest;
   }
-  function actionPending(serial) {
+  function actionPending(serial) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return pendingActions.has(`ui-action:${serial}`);
   }
-  function hasActionEpoch(epoch2) {
+  function hasActionEpoch(epoch2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return epoch2 === actionEpoch;
   }
-  function actionEpochNow() {
+  function actionEpochNow() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return actionEpoch;
   }
-  function closeError(failed) {
+  function closeError(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { code, message, reason, data } = failed ?? {};
     if (typeof code !== "string" || code.length > 256 || message !== void 0 && (typeof message !== "string" || message.length > 2048) || reason !== void 0 && (typeof reason !== "string" || reason.length > 256))
       throw Error("UI_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }");
     return { code, message: message ?? code, ...reason === void 0 ? {} : { reason }, ...data === void 0 ? {} : { data: bounded(data, "channel", "close") } };
   }
-  var failure = ({ error }) => bridgeError(
+  var failure = ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return bridgeError(
     typeof error?.code === "string" ? error.code : "E_INTERNAL",
     typeof error?.message === "string" ? error.message : void 0,
     error?.data === void 0 ? void 0 : immutable(error.data),
     typeof error?.reason === "string" ? error.reason : void 0
-  );
-  function receiveActionResponse(frame) {
+  )};
+  function receiveActionResponse(frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("response");
     if (frame?.v === 2 && ["ch.ack", "ch.data", "ch.close"].includes(frame.kind)) return receiveChannelFrame(frame);
     if (frame?.v !== 2 || !["res", "event"].includes(frame.kind) || typeof frame.id !== "string" || frame.kind === "res" && typeof frame.ok !== "boolean" || frame.kind === "event" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0))
@@ -3418,7 +3418,7 @@
     snapActionSettled(Number(frame.id.slice("ui-action:".length)), frame.ok);
     return true;
   }
-  function receiveChannelFrame(frame) {
+  function receiveChannelFrame(frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof frame.id !== "string" || frame.kind === "ch.ack" && typeof frame.ok !== "boolean" || frame.kind === "ch.data" && (!Number.isSafeInteger(frame.seq) || frame.seq < 0) || frame.kind === "ch.close" && frame.error !== void 0 && typeof frame.error?.code !== "string")
       throw Error(`UI_CHANNEL: frame takes { v: 2, kind: 'ch.ack'|'ch.data'|'ch.close', id: string, ok?: boolean, seq?: integer >= 0, error?: { code: string, message?: string, reason?: string, data? } }; got ${show2(frame)}`);
     const entry = activeChannels.get(frame.id);
@@ -3451,13 +3451,13 @@
   }
 
   // src/runtime/resources.js
-  function streamResource(state2) {
+  function streamResource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, stream, snapshot = state2.value;
-    const update = (patch) => {
+    const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
       state2.set(snapshot);
     };
-    const cancel = () => {
+    const cancel = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       ticket++;
       const old = stream;
       stream = void 0;
@@ -3466,16 +3466,16 @@
         update({ status: "canceled" });
       }
     };
-    const fail = (error) => {
+    const fail = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       stream = void 0;
       update({ status: "failed", error: resourceError(error) });
     };
     return {
-      get state() {
+      get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return snapshot;
       },
       cancel,
-      start(...params) {
+      start(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!mounted) return;
         cancel();
         const current2 = ++ticket;
@@ -3483,32 +3483,32 @@
         try {
           if (!definition.action) throw Error("UI_STREAM: bridge not ready");
           stream = definition.action(...params);
-          stream.on("data", (value) => {
+          stream.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!mounted || current2 !== ticket) return;
             update({ data: value ?? null });
             try {
               definition.onData?.(value);
-            } catch (error) {
+            } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
               cancel();
               fail(error);
             }
           });
-          stream.result.then((value) => {
+          stream.result.then((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!mounted || current2 !== ticket) return;
             stream = void 0;
             update({ status: "completed", result: value ?? null });
-          }, (error) => {
+          }, (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!mounted || current2 !== ticket) return;
             if (error.code === "E_ABORT") {
               stream = void 0;
               update({ status: "canceled", error: resourceError(error) });
             } else fail(error);
           });
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           fail(error);
         }
       },
-      commit(next) {
+      commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (definition && definition.action !== next.action) {
           cancel();
           update({ status: "idle", error: null, result: null, data: null });
@@ -3516,35 +3516,35 @@
         definition = next;
         mounted = true;
       },
-      dispose() {
+      dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         mounted = false;
         cancel();
       }
     };
   }
-  function requestResource(state2) {
+  function requestResource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, snapshot = state2.value;
-    const update = (patch) => {
+    const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
       state2.set(snapshot);
     };
-    const reload = async () => {
+    const reload = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.action) return;
       const current2 = ++ticket;
       update({ pending: true, stale: snapshot.value !== null, error: null });
       try {
         const value = await definition.action(...definition.params === void 0 ? [] : [definition.params]);
         if (mounted && current2 === ticket) update({ pending: false, stale: false, value, error: null });
-      } catch (error) {
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (mounted && current2 === ticket) update({ pending: false, stale: snapshot.value !== null, error: resourceError(error) });
       }
     };
     return {
-      get state() {
+      get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return snapshot;
       },
       reload,
-      commit(next) {
+      commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const changed2 = !definition || definition.action !== next.action || definition.key !== next.key || definition.paused !== next.paused;
         definition = next;
         mounted = true;
@@ -3556,23 +3556,23 @@
           else update({ pending: false, stale: false, value: null, error: null });
         }
       },
-      dispose() {
+      dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         mounted = false;
         ticket++;
       }
     };
   }
-  function actionResource(state2) {
+  function actionResource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, snapshot = state2.value;
-    const update = (patch) => {
+    const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
       state2.set(snapshot);
     };
     return {
-      get state() {
+      get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return snapshot;
       },
-      async run(...params) {
+      async run(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (params.length > 1) throw Error("UI_ACTION: expected at most one JSON payload");
         if (!mounted || !definition.action) return Object.freeze({ ok: false, error: Object.freeze({ code: "UI_ACTION", message: "the component is no longer mounted" }) });
         const current2 = ++ticket;
@@ -3581,17 +3581,17 @@
           const value = await definition.action(...params);
           if (mounted && current2 === ticket) update({ pending: false });
           return Object.freeze({ ok: true, value });
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const failure2 = resourceError(error);
           if (mounted && current2 === ticket) update({ pending: false, error: failure2 });
           return Object.freeze({ ok: false, error: failure2 });
         }
       },
-      commit(next) {
+      commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         definition = next;
         mounted = true;
       },
-      dispose() {
+      dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         mounted = false;
         ticket++;
       }
@@ -3599,21 +3599,21 @@
   }
 
   // src/runtime/channel-resource.js
-  function channelResource(state2, report2) {
+  function channelResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, channel, ticket = 0, mounted = false;
     let snapshot = state2.value;
-    const update = (patch) => {
+    const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
       state2.set(snapshot);
     };
-    const close = () => {
+    const close = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       ticket++;
       const old = channel;
       channel = void 0;
       update({ connecting: false, connected: false });
       old?.close();
     };
-    const connect = async () => {
+    const connect = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.topic || snapshot.connecting || snapshot.connected) return;
       const current2 = ++ticket;
       update({ connecting: true, connected: false, error: null });
@@ -3625,52 +3625,52 @@
         }
         channel = opened2;
         update({ connecting: false, connected: true });
-        if (definition.onData) opened2.on("data", (value) => {
+        if (definition.onData) opened2.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (mounted && current2 === ticket) definition.onData(value);
         });
-        opened2.on("error", (error) => {
+        opened2.on("error", (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (mounted && current2 === ticket) update({ error: resourceError(error) });
         });
-        opened2.on("close", ({ error }) => {
+        opened2.on("close", ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (mounted && current2 === ticket) {
             channel = void 0;
             update({ connecting: false, connected: false, ...error ? { error: resourceError(error) } : {} });
           }
         });
-      } catch (error) {
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (mounted && current2 === ticket) {
           update({ connecting: false, connected: false, error: resourceError(error) });
         }
       }
     };
     return {
-      get state() {
+      get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return snapshot;
       },
       connect,
       close,
-      send(value) {
+      send(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!mounted || !channel) throw Error("UI_CHANNEL: resource is disconnected");
         channel.send(value);
       },
-      commit(next) {
+      commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const changed2 = !definition || definition.topic !== next.topic || definition.key !== next.key || definition.channels !== next.channels;
         definition = next;
         if (changed2) {
           try {
             close();
-          } catch (error) {
+          } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             report2(error);
           }
           mounted = true;
           connect().catch(report2);
         }
       },
-      dispose() {
+      dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         mounted = false;
         try {
           close();
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           report2(error);
         }
       }
@@ -3681,23 +3681,23 @@
   var SIZE_CLASS_CONTEXT_ID = "@lingxia/view:SizeClassScope";
   var SizeClassContext = createContext(null);
   Object.defineProperty(SizeClassContext, "__lxid", { value: SIZE_CLASS_CONTEXT_ID });
-  function SizeClassScope({ value, children }) {
+  function SizeClassScope({ value, children }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value !== "compact" && value !== "regular")
       throw Error('UI_PROP: SizeClassScope value must be "compact" or "regular"');
     return h(SizeClassContext.Provider, { value }, children);
   }
-  function scopedSizeClass(contexts = render.contexts, track = true) {
+  function scopedSizeClass(contexts = render.contexts, track = true) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const entry = lookup(contexts, SIZE_CLASS_CONTEXT_ID);
     if (!entry) return void 0;
     if (track) noteContext(SIZE_CLASS_CONTEXT_ID, SizeClassContext, entry.value);
     return entry.value;
   }
   var bindings = /* @__PURE__ */ new WeakMap();
-  function cellOf(binding) {
+  function cellOf(binding) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return bindings.get(binding);
   }
   var focusHandleSymbol = Symbol("lingxia.focus");
-  function local(name, initial, resource = "", order) {
+  function local(name, initial, resource = "", order) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active || render.scope === null || order === void 0 && (typeof name !== "string" || !name || name.length > 256))
       throw Error("UI_SCOPE: invalid local state");
     const { candidate, scope } = render;
@@ -3706,40 +3706,40 @@
     candidate.declarations.add(key);
     const cell = candidate.locals.get(key) ?? render.lookupLocals?.get(key) ?? page.locals.get(key) ?? { value: immutable(initial, 0, true) };
     candidate.locals.set(key, cell);
-    for (const collector of render.collectors) collector.set(key, cell);
+    for (const collector of render.collectors) {if(__lx_load(__lx_abort,0))throw __lx_abort;collector.set(key, cell);}
     if (cell.binding) return cell.binding;
     const binding = cell.binding = Object.freeze({
-      get value() {
+      get value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (render.active) noteRead(cell);
         return page.updates.has(cell) ? page.updates.get(cell) : cell.value;
       },
-      set(value) {
+      set(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("state mutation");
         if (page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
           throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
         if (typeof value === "function") value = value(page.updates.has(cell) ? page.updates.get(cell) : cell.value);
         page.updates.set(cell, immutable(value, 0, true));
       },
-      focus() {
+      focus() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("focus");
         if (page.locals.get(key) !== cell) throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
         cell.focus = (cell.focus ?? 0) + 1;
         page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       },
-      showPicker() {
+      showPicker() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("showPicker");
         if (page.locals.get(key) !== cell) throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
         cell.picker = (cell.picker ?? 0) + 1;
         page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       },
-      setSelection(start, end) {
+      setSelection(start, end) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("setSelection");
         const value = editorValue(key, cell, name, scope, "setSelection");
         selectionRange(value, start, end, "setSelection");
         cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end];
         page.updates.set(cell, value);
       },
-      replaceRange(start, end, text) {
+      replaceRange(start, end, text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("replaceRange");
         const value = editorValue(key, cell, name, scope, "replaceRange");
         selectionRange(value, start, end, "replaceRange");
@@ -3752,18 +3752,18 @@
     bindings.set(binding, { key, cell });
     return binding;
   }
-  function editorValue(key, cell, name, scope, call) {
+  function editorValue(key, cell, name, scope, call) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (page.locals.get(key) !== cell) throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
     const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
     if (typeof value !== "string") throw Error(`UI_LOCAL: ${call} belongs to a text cell bound to an editor`);
     return value;
   }
-  function selectionRange(value, start, end, call) {
-    const splits = (at) => at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at]);
+  function selectionRange(value, start, end, call) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const splits = (at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at])};
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
       throw Error(`UI_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
   }
-  function useLocal(...args) {
+  function useLocal(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     if (args.length === 2) return local(args[0], args[1]);
     if (args.length !== 1) throw Error("UI_LOCAL: useLocal takes (initial) or (name, initial)");
@@ -3773,16 +3773,16 @@
     counts.set(render.scope, order + 1);
     return local(`#${order}`, args[0], "", order);
   }
-  function hashId(text) {
+  function hashId(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let a = 2166136261, b = 2538058380;
-    for (let i = 0; i < text.length; i++) {
+    for (let i = 0; i < text.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const c = text.charCodeAt(i);
       a = Math.imul(a ^ c, 16777619) >>> 0;
       b = Math.imul(b ^ c, 16777619) >>> 0;
     }
     return a.toString(36) + b.toString(36);
   }
-  function useId(site) {
+  function useId(site) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     if (!render.active || render.scope === null) throw Error("UI_SCOPE: useId outside render");
     const counts = (_a = render.candidate).idOrder ?? (_a.idOrder = /* @__PURE__ */ new Map());
@@ -3798,10 +3798,10 @@
     return id;
   }
   var ids = /* @__PURE__ */ new Map();
-  function hasLocalUpdates() {
+  function hasLocalUpdates() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return page.updates.size > 0 || page.invalidated === true;
   }
-  function useView() {
+  function useView() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active) throw Error("UI_SCOPE: useView outside render");
     const scoped = scopedEnv();
     let view = render.view;
@@ -3812,38 +3812,38 @@
     return viewTracked(view);
   }
   var trackedViews = /* @__PURE__ */ new WeakMap();
-  function viewTracked(view) {
+  function viewTracked(view) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let proxy = trackedViews.get(view);
     if (proxy) return proxy;
-    const whole = () => {
+    const whole = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.readsView = true;
       noteView();
     };
     proxy = new Proxy(/* @__PURE__ */ Object.create(null), {
-      get(_, key) {
+      get(_, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (key === "env") return fieldTracked(view.env);
         whole();
         return view[key];
       },
-      has(_, key) {
+      has(_, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (key !== "env") whole();
         return key in view;
       },
-      ownKeys() {
+      ownKeys() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         whole();
         return Reflect.ownKeys(view);
       },
-      getOwnPropertyDescriptor(_, key) {
+      getOwnPropertyDescriptor(_, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Object.hasOwn(view, key)) return void 0;
         return { value: key === "env" ? fieldTracked(view.env) : (whole(), view[key]), writable: false, enumerable: true, configurable: true };
       },
-      set() {
+      set() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         throw TypeError("UI_SCOPE: the View is read-only");
       },
-      defineProperty() {
+      defineProperty() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         throw TypeError("UI_SCOPE: the View is read-only");
       },
-      deleteProperty() {
+      deleteProperty() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         throw TypeError("UI_SCOPE: the View is read-only");
       }
     });
@@ -3852,51 +3852,51 @@
     if (raw) rawEnvs.set(proxy, raw);
     return proxy;
   }
-  function useEnv() {
+  function useEnv() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active) throw Error("UI_SCOPE: useEnv outside render");
     return fieldTracked(scopedEnv()?.env ?? render.view.env);
   }
   var tracked = /* @__PURE__ */ new WeakMap();
-  function fieldTracked(env) {
+  function fieldTracked(env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!env || typeof env !== "object") return env;
     let proxy = tracked.get(env);
     if (!proxy) tracked.set(env, proxy = new Proxy(env, {
-      get(target, key, receiver) {
+      get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof key === "string") noteEnv(key);
         return Reflect.get(target, key, receiver);
       },
-      has(target, key) {
+      has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof key === "string") noteEnv(key);
         return Reflect.has(target, key);
       },
-      ownKeys(target) {
+      ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         noteEnv("*");
         return Reflect.ownKeys(target);
       }
     }));
     return proxy;
   }
-  function scopedEnv() {
+  function scopedEnv() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const scoped = scopedSizeClass();
     const raw = envOf(render.view);
     if (!scoped || !raw || raw.sizeClass === scoped) return void 0;
     const base = Object.freeze({ ...raw, sizeClass: scoped });
     const env = rawEnvs.has(render.view) ? new Proxy(base, {
-      get(target, key, receiver) {
+      get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (key !== "sizeClass" && hostContextKeys.has(key)) hostContextRead = true;
         if (appearanceKeys.has(key)) appearanceRead = true;
         if (key === "viewport") viewportRead = true;
         if (key === "capsule") capsuleRead = true;
         return Reflect.get(target, key, receiver);
       },
-      has(target, key) {
+      has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (key !== "sizeClass" && hostContextKeys.has(key)) hostContextRead = true;
         if (appearanceKeys.has(key)) appearanceRead = true;
         if (key === "viewport") viewportRead = true;
         if (key === "capsule") capsuleRead = true;
         return Reflect.has(target, key);
       },
-      ownKeys(target) {
+      ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         hostContextRead = true;
         appearanceRead = true;
         viewportRead = true;
@@ -3906,19 +3906,19 @@
     }) : base;
     return { env, base };
   }
-  function pageAction(action, code, mode) {
+  function pageAction(action, code, mode) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (action === void 0 && !Object.keys(render.view.actions).length) return void 0;
     const info = typeof action === "function" ? actionInfo(action) : void 0;
     if (!info || info.mode !== mode || info.name.includes("."))
       throw Error(`${code}: expected a ${mode === "stream" ? "streaming" : "unary"} action from view.actions`);
     return { action, name: info.name };
   }
-  function own(name, initial, kind, code, create, definition) {
+  function own(name, initial, kind, code, create, definition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const binding = local(name, initial, kind);
     const { key, cell } = bindings.get(binding);
-    const state2 = { get value() {
+    const state2 = { get value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return binding.value;
-    }, set(value) {
+    }, set(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (page.locals.get(key) === cell || render.candidate?.locals.get(key) === cell) binding.set(value);
     } };
     const { candidate } = render;
@@ -3928,11 +3928,11 @@
     candidate.resources.set(cell, { resource, definition });
     return resource;
   }
-  var guard = (what, fn) => (...args) => {
+  var guard = (what, fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender(what);
     return fn(...args);
-  };
-  function nextHookOrder(bucket, message = "UI_SCOPE: hook outside render") {
+  }};
+  function nextHookOrder(bucket, message = "UI_SCOPE: hook outside render") {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     if (!render.active || render.scope === null) throw Error(message);
     const counts = (_a = render.candidate)[bucket] ?? (_a[bucket] = /* @__PURE__ */ new Map());
@@ -3940,7 +3940,7 @@
     counts.set(render.scope, order + 1);
     return `#${order}`;
   }
-  function useRequest(...args) {
+  function useRequest(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let name, action, params;
     if (typeof args[0] === "string") {
       [name, action, ...params] = args;
@@ -3961,37 +3961,37 @@
       { action: target?.action, paused, params: payload2, key: JSON.stringify(payload2) }
     );
     return Object.freeze({
-      get pending() {
+      get pending() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.pending;
       },
-      get stale() {
+      get stale() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.stale;
       },
-      get value() {
+      get value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.value;
       },
-      get error() {
+      get error() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.error;
       },
       reload: guard("request reload", resource.reload)
     });
   }
-  function useAction(...args) {
+  function useAction(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (args.length < 1 || args.length > 2) throw Error("UI_ACTION: useAction takes (action) or (name, action)");
     const name = args.length === 1 ? nextHookOrder("actionOrder", "UI_SCOPE: useAction outside render") : args[0];
     const target = pageAction(args[args.length - 1], "UI_ACTION", "call");
     const resource = own(name, { pending: false, error: null }, "action", "UI_ACTION", actionResource, { action: target?.action });
     return Object.freeze({
-      get pending() {
+      get pending() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.pending;
       },
-      get error() {
+      get error() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.error;
       },
       run: guard("action run", resource.run)
     });
   }
-  function useStream(...args) {
+  function useStream(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let name, action, options2;
     if (typeof args[0] === "string") {
       [name, action, options2 = {}] = args;
@@ -4011,23 +4011,23 @@
       { action: target?.action, onData: options2.onData }
     );
     return Object.freeze({
-      get status() {
+      get status() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.status;
       },
-      get error() {
+      get error() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.error;
       },
-      get result() {
+      get result() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.result;
       },
-      get data() {
+      get data() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.data;
       },
       start: guard("stream mutation", resource.start),
       cancel: guard("stream mutation", resource.cancel)
     });
   }
-  function useChannel(...args) {
+  function useChannel(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let name, action, options2;
     if (typeof args[0] === "string") {
       [name, action, options2 = {}] = args;
@@ -4044,17 +4044,17 @@
       { connecting: false, connected: false, error: null },
       "channel",
       "UI_CHANNEL",
-      (state2) => channelResource(state2, report),
+      (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return channelResource(state2, report)},
       { topic: target?.name, params, key: JSON.stringify(params), onData: options2.onData, channels: render.view.channels }
     );
     return Object.freeze({
-      get connecting() {
+      get connecting() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.connecting;
       },
-      get connected() {
+      get connected() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.connected;
       },
-      get error() {
+      get error() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.error;
       },
       connect: guard("channel resource mutation", resource.connect),
@@ -4062,7 +4062,7 @@
       send: guard("channel resource mutation", resource.send)
     });
   }
-  function useLeaveGuard(...args) {
+  function useLeaveGuard(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let name, options2;
     if (typeof args[0] === "string") {
       [name, options2] = args;
@@ -4074,20 +4074,20 @@
     if (typeof enabled !== "boolean") throw Error("UI_LEAVE: expected boolean or { enabled: boolean }");
     const resource = own(name, { pending: null, requests: 0, error: null }, "leave", "UI_LEAVE", leaveGuards.resource, { enabled });
     return Object.freeze({
-      get pending() {
+      get pending() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.pending;
       },
-      get requests() {
+      get requests() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.requests;
       },
-      get error() {
+      get error() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.error;
       },
       answer: guard("leave mutation", resource.answer),
       request: guard("leave mutation", resource.request)
     });
   }
-  function useBackHandler(enabled, onBack) {
+  function useBackHandler(enabled, onBack) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     if (!render.active || render.scope === null) throw Error("UI_SCOPE: useBackHandler outside render");
     if (typeof enabled !== "boolean") throw Error("UI_BACK: enabled must be a boolean");
@@ -4103,24 +4103,24 @@
   var appearanceRead = false;
   var viewportRead = false;
   var capsuleRead = false;
-  function noteViewportRead() {
+  function noteViewportRead() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     viewportRead = true;
   }
   var rawEnvs = /* @__PURE__ */ new WeakMap();
   var lastData;
   var lastRevision = null;
-  function syncData(from, revision, ops) {
+  function syncData(from, revision, ops) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (lastData === void 0 || lastRevision !== from) return false;
     try {
       lastData = applyPatch(lastData, ops);
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       lastRevision = null;
       return false;
     }
     lastRevision = revision;
     return true;
   }
-  function withLogicalEdges(edges, rtl) {
+  function withLogicalEdges(edges, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!edges || typeof edges !== "object") return edges;
     const inlineStart = rtl ? edges.right : edges.left;
     const inlineEnd = rtl ? edges.left : edges.right;
@@ -4131,7 +4131,7 @@
       inlineEnd
     });
   }
-  function normalizeEnv(env) {
+  function normalizeEnv(env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!env || typeof env !== "object") return env;
     const rtl = env.direction === "rtl";
     const insets = env.insets ? withLogicalEdges(env.insets, rtl) : void 0;
@@ -4144,32 +4144,32 @@
       ...env.hinge === void 0 ? { hinge: null } : {}
     };
   }
-  function ensureNormalizedView(view) {
+  function ensureNormalizedView(view) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!view || typeof view !== "object" || rawEnvs.has(view) || !view.env || typeof view.env !== "object") return view;
     const env = normalizeEnv(view.env);
     return env === view.env ? view : { ...view, env };
   }
-  function createView(data, env, revision) {
+  function createView(data, env, revision) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { actions: actions2, channels: channels2 } = currentActions();
     hostContextRead = false;
     const withCapsule = env && typeof env === "object" && !Object.hasOwn(env, "capsule") ? { ...env, capsule: null } : env;
     const frozen2 = immutable(normalizeEnv(withCapsule));
     const watched = frozen2 && typeof frozen2 === "object" ? new Proxy(frozen2, {
-      get(target, key, receiver) {
+      get(target, key, receiver) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (hostContextKeys.has(key)) hostContextRead = true;
         if (appearanceKeys.has(key)) appearanceRead = true;
         if (key === "viewport") viewportRead = true;
         if (key === "capsule") capsuleRead = true;
         return Reflect.get(target, key, receiver);
       },
-      has(target, key) {
+      has(target, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (hostContextKeys.has(key)) hostContextRead = true;
         if (appearanceKeys.has(key)) appearanceRead = true;
         if (key === "viewport") viewportRead = true;
         if (key === "capsule") capsuleRead = true;
         return Reflect.has(target, key);
       },
-      ownKeys(target) {
+      ownKeys(target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         hostContextRead = true;
         appearanceRead = true;
         viewportRead = true;
@@ -4183,10 +4183,10 @@
     rawEnvs.set(view, frozen2);
     return view;
   }
-  var envOf = (view) => (view && rawEnvs.get(view)) ?? view?.env;
-  var readsHostContext = () => hostContextRead;
-  var envReads = () => 32 | (hostContextRead || classesReadSizeClass() ? 1 : 0) | (appearanceRead || classesReadTheme() ? 2 : 0) | (clockStep() === 1e3 ? 4 : clockStep() ? 8 : 0) | (viewportRead || classesReadViewport() ? 16 : 0) | (capsuleRead ? 64 : 0);
-  function resetEnvReads() {
+  var envOf = (view) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (view && rawEnvs.get(view)) ?? view?.env};
+  var readsHostContext = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hostContextRead};
+  var envReads = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return 32 | (hostContextRead || classesReadSizeClass() ? 1 : 0) | (appearanceRead || classesReadTheme() ? 2 : 0) | (clockStep() === 1e3 ? 4 : clockStep() ? 8 : 0) | (viewportRead || classesReadViewport() ? 16 : 0) | (capsuleRead ? 64 : 0)};
+  function resetEnvReads() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     appearanceRead = false;
     viewportRead = false;
     capsuleRead = false;
@@ -4194,61 +4194,61 @@
 
   // src/runtime/vector-path.js
   var arity = { m: 2, l: 2, h: 1, v: 1, c: 6, s: 4, q: 4, t: 2, a: 7, z: 0 };
-  function pathSegments(d) {
+  function pathSegments(d) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let count = 0;
-    for (const [, command, args] of d.matchAll(/([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/g)) {
+    for (const [, command, args] of d.matchAll(/([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)/g)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const per = arity[command.toLowerCase()];
       const numbers = args.match(/[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g)?.length ?? 0;
       count += per ? Math.max(1, Math.floor(numbers / per)) : 1;
     }
     return count;
   }
-  function pathSegmentsProblem(segments) {
+  function pathSegmentsProblem(segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (segments <= limits.vectorPathSegments) return void 0;
     return `UI_VECTOR: a path has ${segments} segments; the limit is ${limits.vectorPathSegments} per path: split it into several paths`;
   }
 
   // src/runtime/validate.js
-  function label(value, code, required = false) {
+  function label(value, code, required = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === void 0 && !required) return;
     if (typeof value !== "string" || !value.trim() || utf8Bytes(value, 1025) > 1024 || value.includes("\0"))
       throw Error(`${code}: ${required ? "aria-label is required" : "invalid aria-label"}`);
   }
-  var finiteWithin = (value, bound) => typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound;
-  var hexColor = (value) => typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
+  var finiteWithin = (value, bound) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= bound};
+  var hexColor = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)};
   var pathKeys = ["key", "d", "fill", "stroke", "strokeWidth", "strokeDasharray", "strokeDashoffset", "strokeLinecap", "strokeLinejoin", "transform", "vectorEffect", "pathLength"];
   var gradientKeys = ["type", "x1", "y1", "x2", "y2", "cx", "cy", "r", "fx", "fy", "fr", "from", "units", "spread", "stops"];
-  var plain2 = (value) => value && typeof value === "object" && !Array.isArray(value);
-  var show3 = (value) => {
+  var plain2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value && typeof value === "object" && !Array.isArray(value)};
+  var show3 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value === "number") return String(value);
     try {
       return (JSON.stringify(value) ?? typeof value).slice(0, 40);
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return typeof value;
     }
   };
-  function vectorGradient(id, gradient) {
-    const invalid3 = () => {
+  function vectorGradient(id, gradient) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_VECTOR: invalid gradient ${id}`);
     };
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient) || Object.keys(gradient).some((k) => !gradientKeys.includes(k)) || !["linear", "radial", "conic"].includes(gradient.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient.type].some((k) => gradient[k] !== void 0) || gradient.from !== void 0 && !finiteWithin(gradient.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => gradient[k] !== void 0 && !finiteWithin(gradient[k], 16384)) || ["r", "fr"].some((k) => gradient[k] !== void 0 && (!finiteWithin(gradient[k], 16384) || gradient[k] < 0)) || gradient.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient.units) || gradient.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient.spread) || !Array.isArray(gradient.stops) || !gradient.stops.length || gradient.stops.length > 16 || gradient.stops.some((stop) => !plain2(stop) || Object.keys(stop).some((k) => !["offset", "color", "opacity"].includes(k)) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0))) invalid3();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient) || Object.keys(gradient).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient[k] !== void 0}) || gradient.from !== void 0 && !finiteWithin(gradient.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient[k] !== void 0 && !finiteWithin(gradient[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient[k] !== void 0 && (!finiteWithin(gradient[k], 16384) || gradient[k] < 0)}) || gradient.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient.units) || gradient.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient.spread) || !Array.isArray(gradient.stops) || !gradient.stops.length || gradient.stops.length > 16 || gradient.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid3();
   }
-  function vector(props, fit) {
+  function vector(props, fit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const box = props.viewBox ?? [0, 0, 24, 24];
-    if (!Array.isArray(box) || box.length !== 4 || box.some((v) => !finiteWithin(v, 16384)) || box[2] < 1 / 64 || box[3] < 1 / 64)
+    if (!Array.isArray(box) || box.length !== 4 || box.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !finiteWithin(v, 16384)}) || box[2] < 1 / 64 || box[3] < 1 / 64)
       throw Error(`UI_VECTOR: viewBox takes [x, y, width, height] with finite numbers within \xB116384 and width/height >= 1/64; got ${show3(box)}`);
     if (!Array.isArray(props.paths) || !props.paths.length || props.paths.length > 32)
       throw Error(`UI_VECTOR: paths takes 1..32 path objects; got ${show3(props.paths)}`);
     const gradients = props.gradients ?? {};
     if (!plain2(gradients) || Object.keys(gradients).length > 8) throw Error("UI_VECTOR: at most 8 gradients");
-    for (const [id, gradient] of Object.entries(gradients)) vectorGradient(id, gradient);
+    for (const [id, gradient] of Object.entries(gradients)) {if(__lx_load(__lx_abort,0))throw __lx_abort;vectorGradient(id, gradient);}
     const keys2 = /* @__PURE__ */ new Set();
-    for (const path of props.paths) {
-      if (!plain2(path) || Object.keys(path).some((k) => !pathKeys.includes(k)) || typeof path.d !== "string" || !path.d.length || path.d.length > limits.vectorPathBytes)
+    for (const path of props.paths) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!plain2(path) || Object.keys(path).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !pathKeys.includes(k)}) || typeof path.d !== "string" || !path.d.length || path.d.length > limits.vectorPathBytes)
         throw Error(`UI_VECTOR: path takes an object with non-empty d (<= ${limits.vectorPathBytes} chars) and valid path props; got ${show3(path)}`);
       const segments = path.d.length > limits.vectorPathSegments && pathSegmentsProblem(pathSegments(path.d));
       if (segments) throw Error(segments);
-      for (const key of ["fill", "stroke"]) {
+      for (const key of ["fill", "stroke"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const value = path[key];
         if (value === void 0 || value === "none" || value === "currentColor" || hexColor(value) || isColorName(value)) continue;
         const id = typeof value === "string" && value.match(/^url\(#(.+)\)$/)?.[1];
@@ -4265,7 +4265,7 @@
       if (path.strokeDashoffset !== void 0 && !finiteWithin(path.strokeDashoffset, 16384)) throw Error("UI_VECTOR: invalid dash offset");
       if (path.transform !== void 0 && (typeof path.transform !== "string" || path.transform.length > 512 || !/^\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([^()]*\)[\s,]*)+$/.test(path.transform)))
         throw Error(`UI_VECTOR: transform takes SVG transform functions (matrix/translate/scale/rotate/skewX/skewY) up to 512 chars; got ${show3(path.transform)}`);
-      if (path.strokeDasharray !== void 0 && (!Array.isArray(path.strokeDasharray) || path.strokeDasharray.length > 16 || path.strokeDasharray.some((v) => typeof v !== "number" || !Number.isFinite(v) || v < 1 / 64 || v > 1024)))
+      if (path.strokeDasharray !== void 0 && (!Array.isArray(path.strokeDasharray) || path.strokeDasharray.length > 16 || path.strokeDasharray.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v < 1 / 64 || v > 1024})))
         throw Error(`UI_VECTOR: strokeDasharray takes up to 16 numbers from 1/64 to 1024; got ${show3(path.strokeDasharray)}`);
       if (path.strokeWidth !== void 0 && (typeof path.strokeWidth !== "number" || !Number.isFinite(path.strokeWidth) || path.strokeWidth < 0 || path.strokeWidth > 1024))
         throw Error(`UI_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show3(path.strokeWidth)}`);
@@ -4274,22 +4274,22 @@
     if (JSON.stringify(source3).length > limits.vectorSourceBytes) throw Error("UI_VECTOR: source too large");
     return source3;
   }
-  function plot(props) {
-    if (["smooth", "area"].some((name) => props[name] !== void 0 && typeof props[name] !== "boolean") || props.kind !== "line" && (props.smooth || props.area))
+  function plot(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (["smooth", "area"].some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[name] !== void 0 && typeof props[name] !== "boolean"}) || props.kind !== "line" && (props.smooth || props.area))
       throw Error("UI_PLOT: smooth and area must be booleans on line plots");
     label(props.accessibilityLabel, "UI_PLOT", true);
-    if (!["bar", "line", "pie"].includes(props.kind) || !Array.isArray(props.values) || props.values.length < 1 || props.values.length > 128 || props.values.some((v) => typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 1e9 || props.kind === "pie" && v < 0))
+    if (!["bar", "line", "pie"].includes(props.kind) || !Array.isArray(props.values) || props.values.length < 1 || props.values.length > 128 || props.values.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 1e9 || props.kind === "pie" && v < 0}))
       throw Error("UI_PLOT: invalid kind or values");
     if (props.markerEmphasisScale !== void 0 && (props.kind !== "line" || typeof props.markerEmphasisScale !== "number" || !Number.isFinite(props.markerEmphasisScale) || props.markerEmphasisScale < 1 || props.markerEmphasisScale > 4))
       throw Error("UI_PLOT: invalid marker emphasis scale");
     if (props.pieLayout !== void 0) {
       const layout = props.pieLayout;
-      if (props.kind !== "pie" || !layout || typeof layout !== "object" || Array.isArray(layout) || Object.keys(layout).some((key) => !["center", "innerRadius", "outerRadius", "emphasisScale"].includes(key)) || !Array.isArray(layout.center) || layout.center.length !== 2 || [...layout.center, layout.innerRadius, layout.outerRadius].some((value) => typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) || layout.innerRadius >= layout.outerRadius || layout.emphasisScale !== void 0 && (typeof layout.emphasisScale !== "number" || !Number.isFinite(layout.emphasisScale) || layout.emphasisScale < 0 || layout.emphasisScale > 64))
+      if (props.kind !== "pie" || !layout || typeof layout !== "object" || Array.isArray(layout) || Object.keys(layout).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["center", "innerRadius", "outerRadius", "emphasisScale"].includes(key)}) || !Array.isArray(layout.center) || layout.center.length !== 2 || [...layout.center, layout.innerRadius, layout.outerRadius].some((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1}) || layout.innerRadius >= layout.outerRadius || layout.emphasisScale !== void 0 && (typeof layout.emphasisScale !== "number" || !Number.isFinite(layout.emphasisScale) || layout.emphasisScale < 0 || layout.emphasisScale > 64))
         throw Error("UI_PLOT: invalid pie layout");
     }
     if (props.domainMin !== void 0 || props.domainMax !== void 0) {
       const lo = props.domainMin, hi = props.domainMax;
-      if (props.kind === "pie" || !Number.isFinite(lo) || !Number.isFinite(hi) || lo < -1e9 || hi > 1e9 || lo >= hi || lo > 0 || hi < 0 || props.values.some((value) => value < lo || value > hi))
+      if (props.kind === "pie" || !Number.isFinite(lo) || !Number.isFinite(hi) || lo < -1e9 || hi > 1e9 || lo >= hi || lo > 0 || hi < 0 || props.values.some((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value < lo || value > hi}))
         throw Error("UI_PLOT: domain must contain zero and all values");
     }
     if (props.onSelect !== void 0 && typeof props.onSelect !== "function") throw Error("UI_PLOT: onSelect must be a function");
@@ -4297,73 +4297,73 @@
       throw Error("UI_PLOT: invalid selected index");
     if (props.colors !== void 0) {
       if (!Array.isArray(props.colors) || !props.colors.length || props.colors.length > 16) throw Error("UI_PLOT: expected 1..16 colors");
-      for (const color of props.colors) if (!(hexColor(color) && color.length !== 4 && color.length !== 5) && seriesProblem(color)) throw Error(seriesProblem(color));
+      for (const color of props.colors) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!(hexColor(color) && color.length !== 4 && color.length !== 5) && seriesProblem(color)) throw Error(seriesProblem(color));}
     }
   }
-  function sliderValue({ min, max, step }, value) {
+  function sliderValue({ min, max, step }, value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     value = Math.max(min, Math.min(max, value));
     const snapped = Math.max(min, Math.min(max, min + Math.floor((value - min) / step + 0.5) * step));
     return Math.abs(max - value) < Math.abs(snapped - value) ? max : snapped;
   }
-  function slider(props) {
-    for (const [name, fallback] of [["min", 0], ["max", 100], ["step", 1]]) if (props[name] === void 0) props[name] = fallback;
+  function slider(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [name, fallback] of [["min", 0], ["max", 100], ["step", 1]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] === void 0) props[name] = fallback;}
     const { min, max, step, value } = props;
-    if (![min, max, step, ...value === void 0 ? [] : [value]].every((v) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e9) || max <= min || step <= 0 || step > max - min || (max - min) / step > 1e6 || min + step === min || max - step === max)
+    if (![min, max, step, ...value === void 0 ? [] : [value]].every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 1e9}) || max <= min || step <= 0 || step > max - min || (max - min) / step > 1e6 || min + step === min || max - step === max)
       throw Error(`UI_SLIDER: range takes finite min < max within \xB11e9 and step > 0 (<= max - min, at most 1e6 steps); got min=${show3(min)}, max=${show3(max)}, step=${show3(step)}${value === void 0 ? "" : `, value=${show3(value)}`}`);
     label(props.accessibilityLabel, "UI_SLIDER", true);
     if (value !== void 0) props.value = sliderValue(props, value);
   }
-  function sliderDefault(props) {
+  function sliderDefault(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const value = props.defaultValue;
     if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1e9) throw Error("UI_SLIDER: defaultValue must be a finite number");
     return sliderValue(props, value);
   }
-  function sliderSecondary({ min, max, secondaryValue: value }) {
+  function sliderSecondary({ min, max, secondaryValue: value }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "number" || !Number.isFinite(value)) throw Error("UI_SLIDER: secondaryValue must be a finite number");
     return Math.max(min, Math.min(max, value));
   }
-  function image(props) {
+  function image(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof props.src !== "string" || !props.src.length || props.src.length > limits.sourceBytes || props.src.includes("\0")) throw Error("UI_IMAGE: invalid source");
     if (props.alt !== void 0 && (typeof props.alt !== "string" || utf8Bytes(props.alt, 1024) > 1024 || props.alt.includes("\0") || props.alt.length > 0 && !props.alt.trim())) throw Error("UI_IMAGE: invalid alternative text");
     if (props.retryKey !== void 0 && (typeof props.retryKey !== "string" || utf8Bytes(props.retryKey, 257) > 256 || props.retryKey.includes("\0")))
       throw Error("UI_IMAGE: invalid retry key");
     if (props.placeholder !== void 0 && (typeof props.placeholder !== "string" || !props.placeholder.length || props.placeholder.length > limits.sourceBytes || props.placeholder.includes("\0")))
       throw Error("UI_IMAGE: invalid placeholder source");
-    for (const name of ["onLoad", "onError"]) if (props[name] !== void 0 && typeof props[name] !== "function") throw Error("UI_IMAGE: invalid callback");
+    for (const name of ["onLoad", "onError"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "function") throw Error("UI_IMAGE: invalid callback");}
   }
-  var source = (value) => typeof value === "string" && value.length > 0 && value.length <= limits.sourceBytes && !value.includes("\0");
-  function video(props) {
+  var source = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && value.length > 0 && value.length <= limits.sourceBytes && !value.includes("\0")};
+  function video(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.src !== void 0 && !source(props.src)) throw Error("UI_VIDEO: invalid source");
     if (props.poster !== void 0 && !source(props.poster)) throw Error("UI_VIDEO: invalid poster");
     if (props.sources !== void 0) {
       const labels = /* @__PURE__ */ new Set();
       if (!Array.isArray(props.sources) || props.sources.length < 1 || props.sources.length > 8) throw Error("UI_VIDEO: sources takes 1..8 { src, label } entries");
-      for (const entry of props.sources) {
+      for (const entry of props.sources) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!entry || !source(entry.src)) throw Error("UI_VIDEO: each of sources needs a valid src");
         if (typeof entry.label !== "string" || !/^[^\s].{0,31}$/.test(entry.label) || entry.label === "auto" || labels.has(entry.label))
           throw Error('UI_VIDEO: each of sources needs a unique label of 1..32 characters other than "auto"');
         labels.add(entry.label);
       }
     }
-    for (const name of ["autoPlay", "paused", "muted", "loop"]) if (props[name] !== void 0 && typeof props[name] !== "boolean") throw Error(`UI_VIDEO: ${name} takes a boolean`);
+    for (const name of ["autoPlay", "paused", "muted", "loop"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "boolean") throw Error(`UI_VIDEO: ${name} takes a boolean`);}
     if (props.playbackRate !== void 0 && !(typeof props.playbackRate === "number" && props.playbackRate >= 0.25 && props.playbackRate <= 4)) throw Error("UI_VIDEO: playbackRate takes a number in 0.25..4");
     if (props.volume !== void 0 && !(typeof props.volume === "number" && props.volume >= 0 && props.volume <= 1)) throw Error("UI_VIDEO: volume takes a number in 0..1");
-    for (const [name, value] of Object.entries(props)) if (/^on[A-Z]/.test(name) && value !== void 0 && typeof value !== "function") throw Error(`UI_VIDEO: ${name} takes a function`);
+    for (const [name, value] of Object.entries(props)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (/^on[A-Z]/.test(name) && value !== void 0 && typeof value !== "function") throw Error(`UI_VIDEO: ${name} takes a function`);}
   }
-  function webview(props) {
+  function webview(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.src !== void 0 && !source(props.src)) throw Error("UI_WEBVIEW: invalid source");
     label(props.accessibilityLabel, "UI_WEBVIEW", true);
     if (props.handlesDrags !== void 0 && typeof props.handlesDrags !== "boolean") throw Error("UI_WEBVIEW: handlesDrags takes a boolean");
     for (const name of ["onFullscreenChange", "onLoad", "onMessage", "onBlocked", "onError"])
-      if (props[name] !== void 0 && typeof props[name] !== "function") throw Error(`UI_WEBVIEW: ${name} takes a function`);
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && typeof props[name] !== "function") throw Error(`UI_WEBVIEW: ${name} takes a function`);}
   }
   var SHORT_KEY = Math.floor((limits.identifierBytes - 6) / 6);
   var SURROGATE = /[\ud800-\udfff]/;
-  function checkKey(key, seen) {
+  function checkKey(key, seen) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof key !== "string" || seen.has(key) || (key.length > SHORT_KEY || SURROGATE.test(key)) && (utf8Bytes(key, limits.identifierBytes) > limits.identifierBytes || utf8Bytes(`key:${JSON.stringify(key)}`, limits.identifierBytes) > limits.identifierBytes))
       throw Error("UI_LIST: invalid or duplicate itemKey");
   }
-  function listKeys(props) {
+  function listKeys(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!Number.isSafeInteger(props.count) || props.count < 0 || props.count > limits.listRows || typeof props.row !== "function" || props.height !== void 0 && typeof props.height !== "function") throw Error("UI_LIST: invalid row description");
     if (props.itemKeys !== void 0) {
       if (!Array.isArray(props.itemKeys) || props.itemKeys.length !== props.count) throw Error("UI_LIST: itemKeys must match count");
@@ -4373,7 +4373,7 @@
     }
     if (props.anchor !== void 0 && props.anchor !== "end") {
       const a = props.anchor;
-      if (!a || typeof a !== "object" || Object.keys(a).some((k) => !["index", "align", "seq", "duration"].includes(k)) || !Number.isSafeInteger(a.index) || a.index < 0 || !["start", "end"].includes(a.align) || a.seq !== void 0 && (!Number.isSafeInteger(a.seq) || a.seq < 0) || a.duration !== void 0 && (!Number.isFinite(a.duration) || a.duration < 0 || a.duration > 6e4)) throw Error("UI_LIST: invalid anchor");
+      if (!a || typeof a !== "object" || Object.keys(a).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["index", "align", "seq", "duration"].includes(k)}) || !Number.isSafeInteger(a.index) || a.index < 0 || !["start", "end"].includes(a.align) || a.seq !== void 0 && (!Number.isSafeInteger(a.seq) || a.seq < 0) || a.duration !== void 0 && (!Number.isFinite(a.duration) || a.duration < 0 || a.duration > 6e4)) throw Error("UI_LIST: invalid anchor");
       props.anchor = {
         index: a.index,
         align: a.align,
@@ -4385,7 +4385,7 @@
   var iso = { date: /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/, time: /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/ };
   var inputTypes = { text: "text", password: "text", email: "email", number: "decimal", tel: "phone", search: "search", date: "date", time: "time" };
   var inputModes = { text: "text", numeric: "number", decimal: "decimal", tel: "phone", email: "email" };
-  function editorKind(tag, props) {
+  function editorKind(tag, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { type, inputMode } = props;
     if (type !== void 0 && (tag !== "input" || !Object.hasOwn(inputTypes, type))) {
       const hint = tag === "input" ? "" : "; set inputMode on <textarea>";
@@ -4398,13 +4398,13 @@
     const keyboard = inputMode !== void 0 ? inputModes[inputMode] : type !== void 0 ? inputTypes[type] : void 0;
     return { keyboard, secure: type === "password", inputFilter: type === "number" ? "number" : void 0 };
   }
-  function editor(tag, props, keyboard) {
+  function editor(tag, props, keyboard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = [];
     if (props.maxLength !== void 0) {
       if (!Number.isInteger(props.maxLength) || props.maxLength < 1 || props.maxLength > 65536) throw Error("UI_INPUT: maxLength is an integer 1..65536");
       out.push(["maxLength", props.maxLength]);
     }
-    for (const [name, key] of [["autoComplete", "autoComplete"], ["enterKeyHint", "enterKeyHint"]]) {
+    for (const [name, key] of [["autoComplete", "autoComplete"], ["enterKeyHint", "enterKeyHint"]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[name] === void 0) continue;
       if (!fieldOptions[key].includes(props[name])) throw Error(`UI_INPUT: ${name} must be one of ${fieldOptions[key].join(", ")}`);
       out.push([key, props[name]]);
@@ -4422,28 +4422,28 @@
       if (typeof props.readOnly !== "boolean") throw Error("UI_INPUT: readOnly must be boolean");
       if (props.readOnly) out.push(["readOnly", 1]);
     }
-    const bounded2 = ["min", "max", "step"].filter((name) => props[name] !== void 0);
+    const bounded2 = ["min", "max", "step"].filter((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[name] !== void 0});
     if (bounded2.length) {
       if (tag !== "input" || !["number", "date", "time"].includes(props.type)) throw Error('UI_INPUT: min, max and step need type="number", "date" or "time"');
       const kind = props.type;
-      const valid = (value) => kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e15 : typeof value === "string" && iso[kind].test(value);
-      for (const name of ["min", "max"]) if (props[name] !== void 0 && !valid(props[name])) throw Error(`UI_INPUT: ${name} must be a ${kind === "number" ? "number" : `${kind} in ISO form`}`);
+      const valid = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e15 : typeof value === "string" && iso[kind].test(value)};
+      for (const name of ["min", "max"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0 && !valid(props[name])) throw Error(`UI_INPUT: ${name} must be a ${kind === "number" ? "number" : `${kind} in ISO form`}`);}
       if (props.min !== void 0 && props.max !== void 0 && props.min > props.max) throw Error("UI_INPUT: min exceeds max");
       if (props.step !== void 0 && (kind === "date" || typeof props.step !== "number" || !(props.step > 0) || props.step > 1e15 || kind === "time" && (!Number.isInteger(props.step) || props.step > 86400)))
         throw Error('UI_INPUT: step is a positive number on type="number", or whole seconds up to a day on type="time"');
-      for (const [name, key] of [["min", "inputMin"], ["max", "inputMax"], ["step", "inputStep"]]) if (props[name] !== void 0) out.push([key, props[name]]);
+      for (const [name, key] of [["min", "inputMin"], ["max", "inputMax"], ["step", "inputStep"]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0) out.push([key, props[name]]);}
     }
     return out;
   }
 
   // src/runtime/range.js
   var thumbMark = Symbol("slider thumb");
-  var drawn = (key) => key === "color" || key.startsWith("padding");
-  var tall = (key) => key === "height" || key === "minHeight" || key === "maxHeight";
-  var keys = (rule) => Object.keys(rule.style ?? {});
-  var pick = (style2, test) => Object.fromEntries(Object.entries(style2 ?? {}).filter(([key]) => test(key)));
+  var drawn = (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key === "color" || key.startsWith("padding")};
+  var tall = (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key === "height" || key === "minHeight" || key === "maxHeight"};
+  var keys = (rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.keys(rule.style ?? {})};
+  var pick = (style2, test) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.fromEntries(Object.entries(style2 ?? {}).filter(([key]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return test(key)}))};
   var over = { position: "absolute", top: 0, left: 0, right: 0 };
-  function rangeSlider(props) {
+  function rangeSlider(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let {
       values,
       bind: bind2,
@@ -4465,7 +4465,7 @@
       accessibilityLabel = ariaLabel,
       ...rest
     } = props;
-    for (const name of ["value", "defaultValue", "secondaryValue", "aria-valuetext"]) if (rest[name] !== void 0) throw Error(`UI_SLIDER: ${name} belongs to a slider with one value`);
+    for (const name of ["value", "defaultValue", "secondaryValue", "aria-valuetext"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (rest[name] !== void 0) throw Error(`UI_SLIDER: ${name} belongs to a slider with one value`);}
     if (bind2 !== void 0) {
       if (values !== void 0) throw Error("UI_SLIDER: bind cannot be used with values");
       const cell = cellOf(bind2);
@@ -4473,28 +4473,28 @@
         throw Error("UI_SLIDER: bind requires a mounted [number, number] useLocal cell");
       values = bind2.value;
       const heard = onChange;
-      onChange = heard ? (next) => {
+      onChange = heard ? (next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         bind2.set(next);
         heard(next);
-      } : (next) => bind2.set(next);
+      } : (next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return bind2.set(next)};
     }
     if (role !== void 0) throw Error("UI_SLIDER: a slider with two values is a group of two sliders; it takes no role");
-    if (!Array.isArray(values) || values.length !== 2 || !values.every((value) => typeof value === "number" && Number.isFinite(value)) || values[0] > values[1])
+    if (!Array.isArray(values) || values.length !== 2 || !values.every((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value)}) || values[0] > values[1])
       throw Error("UI_SLIDER: values is [lower, upper], two numbers in order");
-    if (!Array.isArray(thumbLabels) || thumbLabels.length !== 2 || !thumbLabels.every((label2) => typeof label2 === "string" && label2.trim()))
+    if (!Array.isArray(thumbLabels) || thumbLabels.length !== 2 || !thumbLabels.every((label2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof label2 === "string" && label2.trim()}))
       throw Error('UI_A11Y: a slider with two values needs a name for each thumb; add thumbLabels={["From", "To"]}');
     if (typeof accessibilityLabel !== "string" || !accessibilityLabel.trim()) throw Error('UI_A11Y: <slider> needs an accessible name; add aria-label="\u2026"');
     for (const [name, handler] of [["onChange", onChange], ["onChangeEnd", onChangeEnd]])
-      if (handler !== void 0 && typeof handler !== "function") throw Error(`UI_SLIDER: ${name} takes a function`);
-    const snap = (value) => {
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (handler !== void 0 && typeof handler !== "function") throw Error(`UI_SLIDER: ${name} takes a function`);}
+    const snap = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const one = { min, max, step, value, accessibilityLabel };
       slider(one);
       return one.value;
     };
     const [lower, upper] = [snap(values[0]), snap(values[1])];
-    const [own2, placed] = partitionClasses(className, (rule) => rule.when?.part || rule.when?.state || keys(rule).some(drawn));
-    const [height] = partitionClasses(placed, (rule) => keys(rule).some(tall));
-    const thumb = (at, label2, value, other, extra, ownStyle) => h("slider", {
+    const [own2, placed] = partitionClasses(className, (rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.when?.part || rule.when?.state || keys(rule).some(drawn)});
+    const [height] = partitionClasses(placed, (rule) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys(rule).some(tall)});
+    const thumb = (at, label2, value, other, extra, ownStyle) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("slider", {
       ...rest,
       key: at,
       min,
@@ -4507,21 +4507,21 @@
       className: [own2, extra].filter(Boolean).join(" ") || void 0,
       style: ownStyle,
       [thumbMark]: { other, upper: at === "upper" },
-      onChange: onChange && ((next) => onChange(at === "upper" ? [lower, next] : [next, upper])),
-      onChangeEnd: onChangeEnd && ((next) => onChangeEnd(at === "upper" ? [lower, next] : [next, upper])),
+      onChange: onChange && ((next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onChange(at === "upper" ? [lower, next] : [next, upper])}),
+      onChangeEnd: onChangeEnd && ((next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onChangeEnd(at === "upper" ? [lower, next] : [next, upper])}),
       onPressChange
-    });
-    const sized2 = pick(style2, (key2) => drawn(key2) || tall(key2));
+    })};
+    const sized2 = pick(style2, (key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return drawn(key2) || tall(key2)});
     const lowerThumb = thumb("lower", thumbLabels[0], lower, upper, height, sized2);
     const upperThumb = thumb("upper", thumbLabels[1], upper, lower, height, { ...sized2, ...over });
     return {
       node: h(
         "view",
-        { key, id, role: "group", "aria-label": accessibilityLabel, "data-testid": testId, className: placed || void 0, style: pick(style2, (key2) => !drawn(key2)) },
+        { key, id, role: "group", "aria-label": accessibilityLabel, "data-testid": testId, className: placed || void 0, style: pick(style2, (key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !drawn(key2)}) },
         lowerThumb,
         upperThumb
       ),
-      finish() {
+      finish() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       }
     };
   }
@@ -4570,46 +4570,46 @@
   var NAME = /^[A-Za-z0-9_.-]{1,64}$/;
   var fullscreenName = null;
   var latest2 = /* @__PURE__ */ new Map();
-  var fullscreenPlayer = () => fullscreenName;
-  function resetVideos() {
+  var fullscreenPlayer = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fullscreenName};
+  function resetVideos() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     fullscreenName = null;
     latest2.clear();
     syncOrientation();
   }
   var orientation = "";
-  function syncOrientation() {
+  function syncOrientation() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { videoWidth: w = 0, videoHeight: h2 = 0 } = fullscreenName !== null && latest2.get(fullscreenName) || {};
     const next = fullscreenName === null ? "" : w === h2 || w === 0 || h2 === 0 ? "free" : h2 > w ? "portrait" : "landscape";
     if (next === orientation) return;
     orientation = next;
     globalThis.__lingxiaVideoOrientation?.(next);
   }
-  function fullscreenHandler(name, handler) {
+  function fullscreenHandler(name, handler) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     const handlers = (_a = render.candidate).fullscreenHandlers ?? (_a.fullscreenHandlers = /* @__PURE__ */ new Map());
     if (!handlers.has(name)) handlers.set(name, []);
     handlers.get(name).push(handler);
   }
-  function setFullscreen(name) {
+  function setFullscreen(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (fullscreenName === name) return;
-    const touched = [fullscreenName, name].filter((n) => n !== null);
+    const touched = [fullscreenName, name].filter((n) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return n !== null});
     fullscreenName = name;
     page.invalidated = true;
     syncOrientation();
-    for (const each of touched) for (const reader of readers.get(each) ?? []) {
+    for (const each of touched) {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const reader of readers.get(each) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) === cell) reader.binding.set({ ...reader.binding.value, fullscreen: fullscreenName === each });
-    }
-    for (const each of touched) for (const handler of page.committed?.fullscreenHandlers?.get(each) ?? []) {
+    }}
+    for (const each of touched) {if(__lx_load(__lx_abort,0))throw __lx_abort;for (const handler of page.committed?.fullscreenHandlers?.get(each) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
         handler(Object.freeze({ fullscreen: fullscreenName === each }));
-      } catch (error) {
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         report(error);
       }
-    }
+    }}
   }
-  var playerName = (handle2) => players.get(handle2);
-  function useVideo(name) {
+  var playerName = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return players.get(handle2)};
+  function useVideo(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (name === void 0) name = useId();
     else if (typeof name !== "string" || !NAME.test(name)) throw Error('UI_VIDEO: useVideo takes a name of 1..64 letters, digits, "_", "." or "-"');
     const binding = local(name, latest2.get(name) ?? empty, "video");
@@ -4622,42 +4622,42 @@
     }
     reader.read.clear();
     const handle2 = {};
-    for (const field2 of fields) Object.defineProperty(handle2, field2, { enumerable: true, get() {
+    for (const field2 of fields) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (render.active) reader.read.add(field2);
       return field2 === "fullscreen" ? fullscreenName === name : binding.value[field2];
-    } });
-    const command = (op, value) => {
+    } });}
+    const command = (op, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       outsideRender("video command");
       const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
       if (!failure2) return Promise.resolve();
       const [code] = failure2.split(":", 1);
       return Promise.reject(Object.assign(Error(failure2), { code, recoverable: code === "VIDEO_NETWORK" }));
     };
-    const number = (what, value, min, max) => {
+    const number = (what, value, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`UI_VIDEO: ${what} takes a number in ${min}..${max}`);
       return value;
     };
     Object.assign(handle2, {
-      play: () => command("play"),
-      pause: () => command("pause"),
-      seek: (seconds) => command("seek", number("seek", seconds, 0, 1e7)),
-      setMuted: (muted) => {
+      play: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("play")},
+      pause: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("pause")},
+      seek: (seconds) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("seek", number("seek", seconds, 0, 1e7))},
+      setMuted: (muted) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof muted !== "boolean") throw Error("UI_VIDEO: setMuted takes a boolean");
         return command("muted", +muted);
       },
-      setVolume: (volume) => command("volume", number("setVolume", volume, 0, 1)),
-      setPlaybackRate: (rate) => command("rate", number("setPlaybackRate", rate, 0.25, 4)),
-      setQuality: (quality) => {
+      setVolume: (volume) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("volume", number("setVolume", volume, 0, 1))},
+      setPlaybackRate: (rate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("rate", number("setPlaybackRate", rate, 0.25, 4))},
+      setQuality: (quality) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof quality !== "string" || !quality) throw Error('UI_VIDEO: setQuality takes "auto" or a label of sources');
         return command("quality", quality);
       },
-      retry: () => command("retry"),
-      requestFullscreen: () => {
+      retry: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("retry")},
+      requestFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("video command");
         setFullscreen(name);
         return Promise.resolve();
       },
-      exitFullscreen: () => {
+      exitFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("video command");
         if (fullscreenName === name) setFullscreen(null);
         return Promise.resolve();
@@ -4667,20 +4667,20 @@
     players.set(handle2, name);
     return handle2;
   }
-  var same2 = (a, b) => Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
-  function videoStatus(name, status) {
+  var same2 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  function videoStatus(name, status) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const next = Object.freeze({ ...status, fullscreen: fullscreenName === name, qualities: Object.freeze([...status.qualities ?? []]), error: status.error ? Object.freeze({ ...status.error }) : null });
     latest2.set(name, next);
     if (name === fullscreenName) syncOrientation();
     const named = readers.get(name);
-    for (const reader of named ?? []) {
+    for (const reader of named ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
         named.delete(reader);
         continue;
       }
       const current2 = reader.binding.value;
-      if ([...reader.read].some((field2) => !same2(current2[field2], next[field2]))) reader.binding.set(next);
+      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same2(current2[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -4688,15 +4688,15 @@
   // src/runtime/box.js
   var handles = /* @__PURE__ */ new WeakMap();
   var written = /* @__PURE__ */ new WeakMap();
-  var boxBinding = (handle2) => written.get(handle2);
-  function useBox(name) {
+  var boxBinding = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return written.get(handle2)};
+  function useBox(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (name === void 0) name = nextHookOrder("boxOrder", "UI_SCOPE: useBox outside render");
     else if (typeof name !== "string" || !name.length || name.length > 64) throw Error("UI_PROP: useBox takes a name of 1..64 characters");
     const binding = local(name, null, "box");
     const { cell } = cellOf(binding);
     let handle2 = handles.get(cell);
     if (!handle2) {
-      handle2 = Object.freeze({ get value() {
+      handle2 = Object.freeze({ get value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return binding.value;
       } });
       handles.set(cell, handle2);
@@ -4706,31 +4706,31 @@
   }
 
   // src/runtime/fullscreen.js
-  function shownInDialog(name) {
+  function shownInDialog(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     ((_a = render.candidate).fullscreenDrawn ?? (_a.fullscreenDrawn = /* @__PURE__ */ new Set())).add(name);
   }
-  function fullscreenDrawn() {
+  function fullscreenDrawn() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const name = fullscreenPlayer();
     return name !== null && render.candidate.fullscreenDrawn?.has(name) === true;
   }
-  function resolveBare(resolve) {
+  function resolveBare(resolve) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const kept2 = render.candidate.fullscreenDrawn;
     render.candidate.fullscreenDrawn = new Set(kept2);
     try {
       return resolve();
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate.fullscreenDrawn = kept2;
     }
   }
-  function BareFullscreen({ name }) {
+  function BareFullscreen({ name }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const player = useVideo(name);
     return h(
       "dialog",
       {
         open: true,
         closedBy: "closerequest",
-        onClose: () => player.exitFullscreen(),
+        onClose: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return player.exitFullscreen()},
         "aria-label": "Full screen video",
         "data-testid": "lx-fullscreen-video",
         style: {
@@ -4753,7 +4753,7 @@
       h("video", { player, style: { width: "100%", flexGrow: 1, objectFit: "contain" } })
     );
   }
-  function fullscreenFallback() {
+  function fullscreenFallback() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const name = fullscreenPlayer();
     return name === null || fullscreenDrawn() ? null : h(BareFullscreen, { name, key: `lx-fullscreen:${name}` });
   }
@@ -4762,214 +4762,214 @@
   var source2 = "en";
   var words = {
     "ar": {
-      "@view.cancel": (a, f) => "\u0625\u0644\u063A\u0627\u0621",
-      "@view.clear": (a, f) => "\u0645\u0633\u062D",
-      "@view.done": (a, f) => "\u062A\u0645",
-      "@view.error.failed": (a, f) => "\u0644\u0645 \u062A\u0646\u062C\u062D \u0627\u0644\u0639\u0645\u0644\u064A\u0629. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.",
-      "@view.error.limit": (a, f) => "\u0644\u0642\u062F \u0628\u0644\u063A\u062A \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u064B\u0627.",
-      "@view.error.network": (a, f) => "\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u062A\u0635\u0627\u0644\u0643 \u0648\u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.",
-      "@view.error.notFound": (a, f) => "\u0644\u0645 \u064A\u0639\u062F \u0647\u0630\u0627 \u0645\u062A\u0627\u062D\u064B\u0627.",
-      "@view.error.permission": (a, f) => "\u064A\u0644\u0632\u0645 \u0627\u0644\u062D\u0635\u0648\u0644 \u0639\u0644\u0649 \u0625\u0630\u0646\u0643. \u064A\u0645\u0643\u0646\u0643 \u0645\u0646\u062D\u0647 \u0645\u0646 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A.",
-      "@view.error.timeout": (a, f) => "\u064A\u0633\u062A\u063A\u0631\u0642 \u0630\u0644\u0643 \u0648\u0642\u062A\u064B\u0627 \u0637\u0648\u064A\u0644\u0627\u064B. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649.",
-      "@view.error.unsupported": (a, f) => "\u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u0639\u0644\u0649 \u0647\u0630\u0627 \u0627\u0644\u062C\u0647\u0627\u0632.",
-      "@view.hour": (a, f) => "\u0627\u0644\u0633\u0627\u0639\u0629",
-      "@view.minute": (a, f) => "\u0627\u0644\u062F\u0642\u064A\u0642\u0629",
-      "@view.nextMonth": (a, f) => "\u0627\u0644\u0634\u0647\u0631 \u0627\u0644\u062A\u0627\u0644\u064A",
-      "@view.now": (a, f) => "\u0627\u0644\u0622\u0646",
-      "@view.options": (a, f) => "\u062E\u064A\u0627\u0631\u0627\u062A",
-      "@view.period": (a, f) => "\u0635/\u0645",
-      "@view.previousMonth": (a, f) => "\u0627\u0644\u0634\u0647\u0631 \u0627\u0644\u0633\u0627\u0628\u0642",
-      "@view.second": (a, f) => "\u062B\u0627\u0646\u064A\u0629",
-      "@view.today": (a, f) => "\u0627\u0644\u064A\u0648\u0645"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0625\u0644\u063A\u0627\u0621"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0645\u0633\u062D"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u062A\u0645"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0644\u0645 \u062A\u0646\u062C\u062D \u0627\u0644\u0639\u0645\u0644\u064A\u0629. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0644\u0642\u062F \u0628\u0644\u063A\u062A \u0627\u0644\u062D\u062F \u0627\u0644\u0645\u0633\u0645\u0648\u062D. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649 \u0644\u0627\u062D\u0642\u064B\u0627."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u062A\u0639\u0630\u0651\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644. \u062A\u062D\u0642\u0642 \u0645\u0646 \u0627\u062A\u0635\u0627\u0644\u0643 \u0648\u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0644\u0645 \u064A\u0639\u062F \u0647\u0630\u0627 \u0645\u062A\u0627\u062D\u064B\u0627."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u064A\u0644\u0632\u0645 \u0627\u0644\u062D\u0635\u0648\u0644 \u0639\u0644\u0649 \u0625\u0630\u0646\u0643. \u064A\u0645\u0643\u0646\u0643 \u0645\u0646\u062D\u0647 \u0645\u0646 \u0627\u0644\u0625\u0639\u062F\u0627\u062F\u0627\u062A."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u064A\u0633\u062A\u063A\u0631\u0642 \u0630\u0644\u0643 \u0648\u0642\u062A\u064B\u0627 \u0637\u0648\u064A\u0644\u0627\u064B. \u062D\u0627\u0648\u0644 \u0645\u0631\u0629 \u0623\u062E\u0631\u0649."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u063A\u064A\u0631 \u0645\u062A\u0627\u062D \u0639\u0644\u0649 \u0647\u0630\u0627 \u0627\u0644\u062C\u0647\u0627\u0632."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0627\u0644\u0633\u0627\u0639\u0629"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0627\u0644\u062F\u0642\u064A\u0642\u0629"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0627\u0644\u0634\u0647\u0631 \u0627\u0644\u062A\u0627\u0644\u064A"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0627\u0644\u0622\u0646"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u062E\u064A\u0627\u0631\u0627\u062A"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0635/\u0645"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0627\u0644\u0634\u0647\u0631 \u0627\u0644\u0633\u0627\u0628\u0642"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u062B\u0627\u0646\u064A\u0629"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0627\u0644\u064A\u0648\u0645"}
     },
     "de": {
-      "@view.cancel": (a, f) => "Abbrechen",
-      "@view.clear": (a, f) => "L\xF6schen",
-      "@view.done": (a, f) => "Fertig",
-      "@view.error.failed": (a, f) => "Das hat nicht geklappt. Versuche es noch einmal.",
-      "@view.error.limit": (a, f) => "Du hast ein Limit erreicht. Versuche es sp\xE4ter noch einmal.",
-      "@view.error.network": (a, f) => "Keine Verbindung. Pr\xFCfe deine Verbindung und versuche es noch einmal.",
-      "@view.error.notFound": (a, f) => "Das ist nicht mehr verf\xFCgbar.",
-      "@view.error.permission": (a, f) => "Daf\xFCr ist deine Erlaubnis n\xF6tig. Du kannst sie in den Einstellungen erteilen.",
-      "@view.error.timeout": (a, f) => "Das dauert zu lange. Versuche es noch einmal.",
-      "@view.error.unsupported": (a, f) => "Auf diesem Ger\xE4t nicht verf\xFCgbar.",
-      "@view.hour": (a, f) => "Stunde",
-      "@view.minute": (a, f) => "Minute",
-      "@view.nextMonth": (a, f) => "N\xE4chster Monat",
-      "@view.now": (a, f) => "Jetzt",
-      "@view.options": (a, f) => "Optionen",
-      "@view.period": (a, f) => "AM/PM",
-      "@view.previousMonth": (a, f) => "Vorheriger Monat",
-      "@view.second": (a, f) => "Sekunde",
-      "@view.today": (a, f) => "Heute"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Abbrechen"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "L\xF6schen"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Fertig"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Das hat nicht geklappt. Versuche es noch einmal."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Du hast ein Limit erreicht. Versuche es sp\xE4ter noch einmal."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Keine Verbindung. Pr\xFCfe deine Verbindung und versuche es noch einmal."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Das ist nicht mehr verf\xFCgbar."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Daf\xFCr ist deine Erlaubnis n\xF6tig. Du kannst sie in den Einstellungen erteilen."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Das dauert zu lange. Versuche es noch einmal."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Auf diesem Ger\xE4t nicht verf\xFCgbar."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Stunde"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Minute"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "N\xE4chster Monat"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Jetzt"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Optionen"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "AM/PM"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Vorheriger Monat"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Sekunde"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Heute"}
     },
     "en": {
-      "@view.cancel": (a, f) => "Cancel",
-      "@view.clear": (a, f) => "Clear",
-      "@view.done": (a, f) => "Done",
-      "@view.error.failed": (a, f) => "That didn't work. Try again.",
-      "@view.error.limit": (a, f) => "You've reached a limit. Try again later.",
-      "@view.error.network": (a, f) => "Can't connect. Check your connection and try again.",
-      "@view.error.notFound": (a, f) => "This is no longer available.",
-      "@view.error.permission": (a, f) => "This needs your permission. You can allow it in Settings.",
-      "@view.error.timeout": (a, f) => "This is taking too long. Try again.",
-      "@view.error.unsupported": (a, f) => "This isn't available on this device.",
-      "@view.hour": (a, f) => "Hour",
-      "@view.minute": (a, f) => "Minute",
-      "@view.nextMonth": (a, f) => "Next month",
-      "@view.now": (a, f) => "Now",
-      "@view.options": (a, f) => "Options",
-      "@view.period": (a, f) => "AM/PM",
-      "@view.previousMonth": (a, f) => "Previous month",
-      "@view.second": (a, f) => "Second",
-      "@view.today": (a, f) => "Today"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Cancel"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Clear"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Done"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "That didn't work. Try again."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "You've reached a limit. Try again later."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Can't connect. Check your connection and try again."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "This is no longer available."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "This needs your permission. You can allow it in Settings."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "This is taking too long. Try again."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "This isn't available on this device."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Hour"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Minute"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Next month"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Now"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Options"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "AM/PM"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Previous month"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Second"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Today"}
     },
     "es": {
-      "@view.cancel": (a, f) => "Cancelar",
-      "@view.clear": (a, f) => "Borrar",
-      "@view.done": (a, f) => "Listo",
-      "@view.error.failed": (a, f) => "No ha funcionado. Int\xE9ntalo de nuevo.",
-      "@view.error.limit": (a, f) => "Has alcanzado un l\xEDmite. Int\xE9ntalo m\xE1s tarde.",
-      "@view.error.network": (a, f) => "No se puede conectar. Comprueba tu conexi\xF3n e int\xE9ntalo de nuevo.",
-      "@view.error.notFound": (a, f) => "Ya no est\xE1 disponible.",
-      "@view.error.permission": (a, f) => "Se necesita tu permiso. Puedes concederlo en Ajustes.",
-      "@view.error.timeout": (a, f) => "Est\xE1 tardando demasiado. Int\xE9ntalo de nuevo.",
-      "@view.error.unsupported": (a, f) => "No est\xE1 disponible en este dispositivo.",
-      "@view.hour": (a, f) => "Hora",
-      "@view.minute": (a, f) => "Minuto",
-      "@view.nextMonth": (a, f) => "Mes siguiente",
-      "@view.now": (a, f) => "Ahora",
-      "@view.options": (a, f) => "Opciones",
-      "@view.period": (a, f) => "a. m./p. m.",
-      "@view.previousMonth": (a, f) => "Mes anterior",
-      "@view.second": (a, f) => "Segundo",
-      "@view.today": (a, f) => "Hoy"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Cancelar"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Borrar"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Listo"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "No ha funcionado. Int\xE9ntalo de nuevo."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Has alcanzado un l\xEDmite. Int\xE9ntalo m\xE1s tarde."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "No se puede conectar. Comprueba tu conexi\xF3n e int\xE9ntalo de nuevo."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Ya no est\xE1 disponible."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Se necesita tu permiso. Puedes concederlo en Ajustes."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Est\xE1 tardando demasiado. Int\xE9ntalo de nuevo."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "No est\xE1 disponible en este dispositivo."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Hora"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Minuto"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Mes siguiente"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Ahora"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Opciones"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "a. m./p. m."},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Mes anterior"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Segundo"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Hoy"}
     },
     "fr": {
-      "@view.cancel": (a, f) => "Annuler",
-      "@view.clear": (a, f) => "Effacer",
-      "@view.done": (a, f) => "OK",
-      "@view.error.failed": (a, f) => "Cela n'a pas fonctionn\xE9. R\xE9essayez.",
-      "@view.error.limit": (a, f) => "Vous avez atteint une limite. R\xE9essayez plus tard.",
-      "@view.error.network": (a, f) => "Connexion impossible. V\xE9rifiez votre connexion et r\xE9essayez.",
-      "@view.error.notFound": (a, f) => "Ce contenu n'est plus disponible.",
-      "@view.error.permission": (a, f) => "Votre autorisation est n\xE9cessaire. Vous pouvez l'accorder dans les R\xE9glages.",
-      "@view.error.timeout": (a, f) => "Cela prend trop de temps. R\xE9essayez.",
-      "@view.error.unsupported": (a, f) => "Non disponible sur cet appareil.",
-      "@view.hour": (a, f) => "Heure",
-      "@view.minute": (a, f) => "Minute",
-      "@view.nextMonth": (a, f) => "Mois suivant",
-      "@view.now": (a, f) => "Maintenant",
-      "@view.options": (a, f) => "Options",
-      "@view.period": (a, f) => "AM/PM",
-      "@view.previousMonth": (a, f) => "Mois pr\xE9c\xE9dent",
-      "@view.second": (a, f) => "Seconde",
-      "@view.today": (a, f) => "Aujourd\u2019hui"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Annuler"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Effacer"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "OK"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Cela n'a pas fonctionn\xE9. R\xE9essayez."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Vous avez atteint une limite. R\xE9essayez plus tard."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Connexion impossible. V\xE9rifiez votre connexion et r\xE9essayez."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Ce contenu n'est plus disponible."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Votre autorisation est n\xE9cessaire. Vous pouvez l'accorder dans les R\xE9glages."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Cela prend trop de temps. R\xE9essayez."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Non disponible sur cet appareil."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Heure"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Minute"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Mois suivant"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Maintenant"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Options"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "AM/PM"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Mois pr\xE9c\xE9dent"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Seconde"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Aujourd\u2019hui"}
     },
     "ja": {
-      "@view.cancel": (a, f) => "\u30AD\u30E3\u30F3\u30BB\u30EB",
-      "@view.clear": (a, f) => "\u30AF\u30EA\u30A2",
-      "@view.done": (a, f) => "\u5B8C\u4E86",
-      "@view.error.failed": (a, f) => "\u3046\u307E\u304F\u3044\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002",
-      "@view.error.limit": (a, f) => "\u4E0A\u9650\u306B\u9054\u3057\u307E\u3057\u305F\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002",
-      "@view.error.network": (a, f) => "\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3002\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u3092\u78BA\u8A8D\u3057\u3066\u3001\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002",
-      "@view.error.notFound": (a, f) => "\u3053\u306E\u30B3\u30F3\u30C6\u30F3\u30C4\u306F\u5229\u7528\u3067\u304D\u306A\u304F\u306A\u308A\u307E\u3057\u305F\u3002",
-      "@view.error.permission": (a, f) => "\u8A31\u53EF\u304C\u5FC5\u8981\u3067\u3059\u3002\u300C\u8A2D\u5B9A\u300D\u3067\u8A31\u53EF\u3067\u304D\u307E\u3059\u3002",
-      "@view.error.timeout": (a, f) => "\u6642\u9593\u304C\u304B\u304B\u308A\u3059\u304E\u3066\u3044\u307E\u3059\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002",
-      "@view.error.unsupported": (a, f) => "\u3053\u306E\u30C7\u30D0\u30A4\u30B9\u3067\u306F\u3054\u5229\u7528\u3044\u305F\u3060\u3051\u307E\u305B\u3093\u3002",
-      "@view.hour": (a, f) => "\u6642",
-      "@view.minute": (a, f) => "\u5206",
-      "@view.nextMonth": (a, f) => "\u6B21\u306E\u6708",
-      "@view.now": (a, f) => "\u73FE\u5728",
-      "@view.options": (a, f) => "\u30AA\u30D7\u30B7\u30E7\u30F3",
-      "@view.period": (a, f) => "\u5348\u524D/\u5348\u5F8C",
-      "@view.previousMonth": (a, f) => "\u524D\u306E\u6708",
-      "@view.second": (a, f) => "\u79D2",
-      "@view.today": (a, f) => "\u4ECA\u65E5"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u30AD\u30E3\u30F3\u30BB\u30EB"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u30AF\u30EA\u30A2"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5B8C\u4E86"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u3046\u307E\u304F\u3044\u304D\u307E\u305B\u3093\u3067\u3057\u305F\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u4E0A\u9650\u306B\u9054\u3057\u307E\u3057\u305F\u3002\u3057\u3070\u3089\u304F\u3057\u3066\u304B\u3089\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u63A5\u7D9A\u3067\u304D\u307E\u305B\u3093\u3002\u30CD\u30C3\u30C8\u30EF\u30FC\u30AF\u3092\u78BA\u8A8D\u3057\u3066\u3001\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u3053\u306E\u30B3\u30F3\u30C6\u30F3\u30C4\u306F\u5229\u7528\u3067\u304D\u306A\u304F\u306A\u308A\u307E\u3057\u305F\u3002"},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u8A31\u53EF\u304C\u5FC5\u8981\u3067\u3059\u3002\u300C\u8A2D\u5B9A\u300D\u3067\u8A31\u53EF\u3067\u304D\u307E\u3059\u3002"},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u6642\u9593\u304C\u304B\u304B\u308A\u3059\u304E\u3066\u3044\u307E\u3059\u3002\u3082\u3046\u4E00\u5EA6\u304A\u8A66\u3057\u304F\u3060\u3055\u3044\u3002"},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u3053\u306E\u30C7\u30D0\u30A4\u30B9\u3067\u306F\u3054\u5229\u7528\u3044\u305F\u3060\u3051\u307E\u305B\u3093\u3002"},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u6642"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5206"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u6B21\u306E\u6708"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u73FE\u5728"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u30AA\u30D7\u30B7\u30E7\u30F3"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5348\u524D/\u5348\u5F8C"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u524D\u306E\u6708"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u79D2"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u4ECA\u65E5"}
     },
     "ko": {
-      "@view.cancel": (a, f) => "\uCDE8\uC18C",
-      "@view.clear": (a, f) => "\uC9C0\uC6B0\uAE30",
-      "@view.done": (a, f) => "\uC644\uB8CC",
-      "@view.error.failed": (a, f) => "\uC791\uC5C5\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.",
-      "@view.error.limit": (a, f) => "\uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uB098\uC911\uC5D0 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.",
-      "@view.error.network": (a, f) => "\uC5F0\uACB0\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uB124\uD2B8\uC6CC\uD06C\uB97C \uD655\uC778\uD55C \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.",
-      "@view.error.notFound": (a, f) => "\uB354 \uC774\uC0C1 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.",
-      "@view.error.permission": (a, f) => "\uAD8C\uD55C\uC774 \uD544\uC694\uD569\uB2C8\uB2E4. \uC124\uC815\uC5D0\uC11C \uD5C8\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.",
-      "@view.error.timeout": (a, f) => "\uC2DC\uAC04\uC774 \uB108\uBB34 \uC624\uB798 \uAC78\uB9BD\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694.",
-      "@view.error.unsupported": (a, f) => "\uC774 \uAE30\uAE30\uC5D0\uC11C\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4.",
-      "@view.hour": (a, f) => "\uC2DC",
-      "@view.minute": (a, f) => "\uBD84",
-      "@view.nextMonth": (a, f) => "\uB2E4\uC74C \uB2EC",
-      "@view.now": (a, f) => "\uC9C0\uAE08",
-      "@view.options": (a, f) => "\uC635\uC158",
-      "@view.period": (a, f) => "\uC624\uC804/\uC624\uD6C4",
-      "@view.previousMonth": (a, f) => "\uC774\uC804 \uB2EC",
-      "@view.second": (a, f) => "\uCD08",
-      "@view.today": (a, f) => "\uC624\uB298"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uCDE8\uC18C"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC9C0\uC6B0\uAE30"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC644\uB8CC"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC791\uC5C5\uC744 \uC644\uB8CC\uD558\uC9C0 \uBABB\uD588\uC2B5\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uD55C\uB3C4\uC5D0 \uB3C4\uB2EC\uD588\uC2B5\uB2C8\uB2E4. \uB098\uC911\uC5D0 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC5F0\uACB0\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4. \uB124\uD2B8\uC6CC\uD06C\uB97C \uD655\uC778\uD55C \uD6C4 \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uB354 \uC774\uC0C1 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uAD8C\uD55C\uC774 \uD544\uC694\uD569\uB2C8\uB2E4. \uC124\uC815\uC5D0\uC11C \uD5C8\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC2DC\uAC04\uC774 \uB108\uBB34 \uC624\uB798 \uAC78\uB9BD\uB2C8\uB2E4. \uB2E4\uC2DC \uC2DC\uB3C4\uD558\uC138\uC694."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC774 \uAE30\uAE30\uC5D0\uC11C\uB294 \uC0AC\uC6A9\uD560 \uC218 \uC5C6\uC2B5\uB2C8\uB2E4."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC2DC"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uBD84"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uB2E4\uC74C \uB2EC"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC9C0\uAE08"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC635\uC158"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC624\uC804/\uC624\uD6C4"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC774\uC804 \uB2EC"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uCD08"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\uC624\uB298"}
     },
     "pt": {
-      "@view.cancel": (a, f) => "Cancelar",
-      "@view.clear": (a, f) => "Limpar",
-      "@view.done": (a, f) => "OK",
-      "@view.error.failed": (a, f) => "N\xE3o funcionou. Tente novamente.",
-      "@view.error.limit": (a, f) => "Voc\xEA atingiu um limite. Tente novamente mais tarde.",
-      "@view.error.network": (a, f) => "N\xE3o foi poss\xEDvel conectar. Verifique sua conex\xE3o e tente novamente.",
-      "@view.error.notFound": (a, f) => "Isto n\xE3o est\xE1 mais dispon\xEDvel.",
-      "@view.error.permission": (a, f) => "\xC9 necess\xE1ria sua permiss\xE3o. Voc\xEA pode conced\xEA-la em Ajustes.",
-      "@view.error.timeout": (a, f) => "Est\xE1 demorando demais. Tente novamente.",
-      "@view.error.unsupported": (a, f) => "N\xE3o dispon\xEDvel neste dispositivo.",
-      "@view.hour": (a, f) => "Hora",
-      "@view.minute": (a, f) => "Minuto",
-      "@view.nextMonth": (a, f) => "Pr\xF3ximo m\xEAs",
-      "@view.now": (a, f) => "Agora",
-      "@view.options": (a, f) => "Op\xE7\xF5es",
-      "@view.period": (a, f) => "AM/PM",
-      "@view.previousMonth": (a, f) => "M\xEAs anterior",
-      "@view.second": (a, f) => "Segundo",
-      "@view.today": (a, f) => "Hoje"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Cancelar"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Limpar"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "OK"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "N\xE3o funcionou. Tente novamente."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Voc\xEA atingiu um limite. Tente novamente mais tarde."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "N\xE3o foi poss\xEDvel conectar. Verifique sua conex\xE3o e tente novamente."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Isto n\xE3o est\xE1 mais dispon\xEDvel."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\xC9 necess\xE1ria sua permiss\xE3o. Voc\xEA pode conced\xEA-la em Ajustes."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Est\xE1 demorando demais. Tente novamente."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "N\xE3o dispon\xEDvel neste dispositivo."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Hora"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Minuto"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Pr\xF3ximo m\xEAs"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Agora"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Op\xE7\xF5es"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "AM/PM"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "M\xEAs anterior"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Segundo"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "Hoje"}
     },
     "ru": {
-      "@view.cancel": (a, f) => "\u041E\u0442\u043C\u0435\u043D\u0430",
-      "@view.clear": (a, f) => "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C",
-      "@view.done": (a, f) => "\u0413\u043E\u0442\u043E\u0432\u043E",
-      "@view.error.failed": (a, f) => "\u041D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u043B\u043E\u0441\u044C. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.",
-      "@view.error.limit": (a, f) => "\u0414\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442 \u043B\u0438\u043C\u0438\u0442. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435.",
-      "@view.error.network": (a, f) => "\u041D\u0435\u0442 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.",
-      "@view.error.notFound": (a, f) => "\u042D\u0442\u043E \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E.",
-      "@view.error.permission": (a, f) => "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u0432\u0430\u0448\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435. \u0415\u0433\u043E \u043C\u043E\u0436\u043D\u043E \u0434\u0430\u0442\u044C \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445.",
-      "@view.error.timeout": (a, f) => "\u042D\u0442\u043E \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.",
-      "@view.error.unsupported": (a, f) => "\u041D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043D\u0430 \u044D\u0442\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435.",
-      "@view.hour": (a, f) => "\u0427\u0430\u0441",
-      "@view.minute": (a, f) => "\u041C\u0438\u043D\u0443\u0442\u0430",
-      "@view.nextMonth": (a, f) => "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446",
-      "@view.now": (a, f) => "\u0421\u0435\u0439\u0447\u0430\u0441",
-      "@view.options": (a, f) => "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B",
-      "@view.period": (a, f) => "AM/PM",
-      "@view.previousMonth": (a, f) => "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446",
-      "@view.second": (a, f) => "\u0421\u0435\u043A\u0443\u043D\u0434\u0430",
-      "@view.today": (a, f) => "\u0421\u0435\u0433\u043E\u0434\u043D\u044F"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041E\u0442\u043C\u0435\u043D\u0430"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041E\u0447\u0438\u0441\u0442\u0438\u0442\u044C"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0413\u043E\u0442\u043E\u0432\u043E"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u043B\u043E\u0441\u044C. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437."},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0414\u043E\u0441\u0442\u0438\u0433\u043D\u0443\u0442 \u043B\u0438\u043C\u0438\u0442. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u043F\u043E\u0437\u0436\u0435."},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041D\u0435\u0442 \u043F\u043E\u0434\u043A\u043B\u044E\u0447\u0435\u043D\u0438\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0441\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u0438\u0435 \u0438 \u043F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437."},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u042D\u0442\u043E \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E."},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0422\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044F \u0432\u0430\u0448\u0435 \u0440\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435. \u0415\u0433\u043E \u043C\u043E\u0436\u043D\u043E \u0434\u0430\u0442\u044C \u0432 \u043D\u0430\u0441\u0442\u0440\u043E\u0439\u043A\u0430\u0445."},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u042D\u0442\u043E \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0441\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0432\u0440\u0435\u043C\u0435\u043D\u0438. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437."},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E \u043D\u0430 \u044D\u0442\u043E\u043C \u0443\u0441\u0442\u0440\u043E\u0439\u0441\u0442\u0432\u0435."},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0427\u0430\u0441"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041C\u0438\u043D\u0443\u0442\u0430"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0421\u043B\u0435\u0434\u0443\u044E\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0421\u0435\u0439\u0447\u0430\u0441"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "AM/PM"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u041F\u0440\u0435\u0434\u044B\u0434\u0443\u0449\u0438\u0439 \u043C\u0435\u0441\u044F\u0446"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0421\u0435\u043A\u0443\u043D\u0434\u0430"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u0421\u0435\u0433\u043E\u0434\u043D\u044F"}
     },
     "zh": {
-      "@view.cancel": (a, f) => "\u53D6\u6D88",
-      "@view.clear": (a, f) => "\u6E05\u9664",
-      "@view.done": (a, f) => "\u5B8C\u6210",
-      "@view.error.failed": (a, f) => "\u64CD\u4F5C\u6CA1\u6709\u6210\u529F\uFF0C\u8BF7\u91CD\u8BD5\u3002",
-      "@view.error.limit": (a, f) => "\u5DF2\u8FBE\u5230\u4F7F\u7528\u4E0A\u9650\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002",
-      "@view.error.network": (a, f) => "\u65E0\u6CD5\u8FDE\u63A5\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002",
-      "@view.error.notFound": (a, f) => "\u5185\u5BB9\u5DF2\u4E0D\u5B58\u5728\u3002",
-      "@view.error.permission": (a, f) => "\u9700\u8981\u4F60\u7684\u6388\u6743\uFF0C\u53EF\u4EE5\u5728\u201C\u8BBE\u7F6E\u201D\u4E2D\u5F00\u542F\u3002",
-      "@view.error.timeout": (a, f) => "\u7B49\u5F85\u65F6\u95F4\u8FC7\u957F\uFF0C\u8BF7\u91CD\u8BD5\u3002",
-      "@view.error.unsupported": (a, f) => "\u6B64\u8BBE\u5907\u4E0D\u652F\u6301\u8BE5\u529F\u80FD\u3002",
-      "@view.hour": (a, f) => "\u65F6",
-      "@view.minute": (a, f) => "\u5206",
-      "@view.nextMonth": (a, f) => "\u4E0B\u4E2A\u6708",
-      "@view.now": (a, f) => "\u6B64\u523B",
-      "@view.options": (a, f) => "\u9009\u9879",
-      "@view.period": (a, f) => "\u4E0A\u5348/\u4E0B\u5348",
-      "@view.previousMonth": (a, f) => "\u4E0A\u4E2A\u6708",
-      "@view.second": (a, f) => "\u79D2",
-      "@view.today": (a, f) => "\u4ECA\u5929"
+      "@view.cancel": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u53D6\u6D88"},
+      "@view.clear": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u6E05\u9664"},
+      "@view.done": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5B8C\u6210"},
+      "@view.error.failed": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u64CD\u4F5C\u6CA1\u6709\u6210\u529F\uFF0C\u8BF7\u91CD\u8BD5\u3002"},
+      "@view.error.limit": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5DF2\u8FBE\u5230\u4F7F\u7528\u4E0A\u9650\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002"},
+      "@view.error.network": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u65E0\u6CD5\u8FDE\u63A5\uFF0C\u8BF7\u68C0\u67E5\u7F51\u7EDC\u540E\u91CD\u8BD5\u3002"},
+      "@view.error.notFound": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5185\u5BB9\u5DF2\u4E0D\u5B58\u5728\u3002"},
+      "@view.error.permission": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u9700\u8981\u4F60\u7684\u6388\u6743\uFF0C\u53EF\u4EE5\u5728\u201C\u8BBE\u7F6E\u201D\u4E2D\u5F00\u542F\u3002"},
+      "@view.error.timeout": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u7B49\u5F85\u65F6\u95F4\u8FC7\u957F\uFF0C\u8BF7\u91CD\u8BD5\u3002"},
+      "@view.error.unsupported": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u6B64\u8BBE\u5907\u4E0D\u652F\u6301\u8BE5\u529F\u80FD\u3002"},
+      "@view.hour": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u65F6"},
+      "@view.minute": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u5206"},
+      "@view.nextMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u4E0B\u4E2A\u6708"},
+      "@view.now": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u6B64\u523B"},
+      "@view.options": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u9009\u9879"},
+      "@view.period": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u4E0A\u5348/\u4E0B\u5348"},
+      "@view.previousMonth": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u4E0A\u4E2A\u6708"},
+      "@view.second": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u79D2"},
+      "@view.today": (a, f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "\u4ECA\u5929"}
     }
   };
 
@@ -4978,27 +4978,27 @@
   var resolvedCatalogues = /* @__PURE__ */ new Map();
   var strictMissing = true;
   var warnedMissing = /* @__PURE__ */ new Set();
-  function configureI18n(strict) {
+  function configureI18n(strict) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     strictMissing = strict !== false;
   }
-  function registerCatalogues(compiled) {
+  function registerCatalogues(compiled) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     catalogues = compiled;
     formatters.clear();
     resolvedCatalogues.clear();
     warnedMissing.clear();
   }
-  function registerLanguageCatalogue(tag, messages, formatter3, source3, declared2) {
+  function registerLanguageCatalogue(tag, messages, formatter3, source3, declared2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     catalogues ?? (catalogues = { source: source3, declared: declared2, languages: {}, formatter: formatter3 });
     catalogues.languages[tag] = messages;
     formatters.clear();
     resolvedCatalogues.clear();
   }
-  function effectiveScript(tag) {
+  function effectiveScript(tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const parts2 = String(tag ?? "").toLowerCase().split(/[-_]/);
     const lang = parts2[0];
     let script = null;
     let region = null;
-    for (let i = 1; i < parts2.length; i++) {
+    for (let i = 1; i < parts2.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const p = parts2[i];
       if (!script && !region && p.length === 4 && /^[a-z]{4}$/.test(p)) script = p;
       else if (!region && (/^[a-z]{2}$/.test(p) || /^\d{3}$/.test(p))) region = p;
@@ -5010,15 +5010,15 @@
     }
     return null;
   }
-  function narrowTag(language, tags2, source3) {
+  function narrowTag(language, tags2, source3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const lower = String(language ?? "").toLowerCase();
-    const exact = tags2.find((tag) => tag.toLowerCase() === lower);
+    const exact = tags2.find((tag) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return tag.toLowerCase() === lower});
     if (exact) return exact;
     const primary = lower.split(/[-_]/)[0];
     const wantScript = effectiveScript(lower);
     let best = null;
     let bestScore = -1;
-    for (const tag of tags2) {
+    for (const tag of tags2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const candLower = tag.toLowerCase();
       if (candLower.split(/[-_]/)[0] !== primary) continue;
       const candScript = effectiveScript(candLower);
@@ -5085,16 +5085,16 @@
     Y: "\xDD",
     Z: "\u017D"
   };
-  function pseudoText(text) {
+  function pseudoText(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const s = String(text);
     let out = "";
-    for (let i = 0; i < s.length; i++) out += PSEUDO_MAP[s[i]] ?? s[i];
+    for (let i = 0; i < s.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;out += PSEUDO_MAP[s[i]] ?? s[i];}
     return `[${out}]`;
   }
-  function isPseudoEnXA(language) {
+  function isPseudoEnXA(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return String(language ?? "").toLowerCase() === "en-xa";
   }
-  function catalogueFor(language) {
+  function catalogueFor(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = String(language ?? "");
     let found = resolvedCatalogues.get(key);
     if (found) return found;
@@ -5104,16 +5104,16 @@
     resolvedCatalogues.set(key, found);
     return found;
   }
-  var join = (text) => Array.isArray(text) ? text.join("") : String(text);
-  function lxappText(key, language, args, timeZone) {
+  var join = (text) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(text) ? text.join("") : String(text)};
+  function lxappText(key, language, args, timeZone) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!catalogues) return void 0;
     const { tag, messages } = catalogueFor(language);
     const message = messages?.[key];
     return message ? join(message(args ?? {}, formatter(tag, timeZone))) : void 0;
   }
-  var zone = (timeZone) => timeZone || "UTC";
+  var zone = (timeZone) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return timeZone || "UTC"};
   var formatters = /* @__PURE__ */ new Map();
-  function formatter(tag, timeZone) {
+  function formatter(tag, timeZone) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = `${tag}\0${zone(timeZone)}`;
     let f = formatters.get(key);
     if (!f) formatters.set(key, f = catalogues.formatter(tag, zone(timeZone)));
@@ -5121,7 +5121,7 @@
   }
 
   // src/runtime/words.js
-  function word(key, language) {
+  function word(key, language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const own2 = lxappText(key, language);
     if (own2 !== void 0) return own2;
     const tag = narrowTag(language, Object.keys(words), source2);
@@ -5134,16 +5134,16 @@
   var dateFormatCache = /* @__PURE__ */ new Map();
   var periodCache = /* @__PURE__ */ new Map();
   var dateSizeCache = /* @__PURE__ */ new Map();
-  function normalizeLocale(language) {
+  function normalizeLocale(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const tag = String(language ?? "").trim().replace(/_/g, "-");
     if (!tag) return "en-US";
     try {
       return Intl.getCanonicalLocales(tag)[0] || "en-US";
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return "en-US";
     }
   }
-  function localeTable(language) {
+  function localeTable(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const locale = normalizeLocale(language);
     let table = localeCache.get(locale);
     if (table) return table;
@@ -5151,9 +5151,9 @@
     const fullFmt = new Intl.DateTimeFormat(locale, { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
     const shortDayFmt = new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" });
     const longDayFmt = new Intl.DateTimeFormat(locale, { weekday: "long", timeZone: "UTC" });
-    const months = Array.from({ length: 12 }, (_, m) => titleFmt.formatToParts(new Date(Date.UTC(2026, m, 15))).find((p) => p.type === "month")?.value ?? "");
-    const days = Array.from({ length: 7 }, (_, d) => shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
-    const longDays = Array.from({ length: 7 }, (_, d) => longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d))));
+    const months = Array.from({ length: 12 }, (_, m) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return titleFmt.formatToParts(new Date(Date.UTC(2026, m, 15))).find((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "month"})?.value ?? ""});
+    const days = Array.from({ length: 7 }, (_, d) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return shortDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d)))});
+    const longDays = Array.from({ length: 7 }, (_, d) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return longDayFmt.format(new Date(Date.UTC(2026, 2, 1 + d)))});
     const { am, pm } = periods(locale);
     table = {
       months,
@@ -5161,11 +5161,11 @@
       longDays,
       am,
       pm,
-      title: (month, year) => {
+      title: (month, year) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const idx = months.indexOf(month);
         return idx >= 0 ? titleFmt.format(new Date(Date.UTC(year, idx, 15))) : `${month} ${year}`;
       },
-      full: (day, month, year, weekdayName) => {
+      full: (day, month, year, weekdayName) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const idx = months.indexOf(month);
         return idx >= 0 ? fullFmt.format(new Date(Date.UTC(year, idx, day))) : `${weekdayName}, ${month} ${day}, ${year}`;
       }
@@ -5173,50 +5173,50 @@
     localeCache.set(locale, table);
     return table;
   }
-  function periods(locale) {
+  function periods(locale) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let found = periodCache.get(locale);
     if (found) return found;
     const fmt = new Intl.DateTimeFormat(locale, { hour: "numeric", hour12: true, timeZone: "UTC" });
-    const period = (hour) => fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find((p) => p.type === "dayPeriod")?.value;
+    const period = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fmt.formatToParts(new Date(Date.UTC(2026, 0, 1, hour))).find((p) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return p.type === "dayPeriod"})?.value};
     found = { am: period(9) || "AM", pm: period(21) || "PM" };
     periodCache.set(locale, found);
     return found;
   }
-  function clockText({ hour, minute, second }, words2, hourCycle) {
+  function clockText({ hour, minute, second }, words2, hourCycle) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const rest = `:${pad(minute)}${second === void 0 ? "" : `:${pad(second)}`}`;
     if (hourCycle !== "h12") return `${pad(hour)}${rest}`;
     return `${hour % 12 || 12}${rest} ${hour < 12 ? words2.am : words2.pm}`;
   }
-  function fieldText(kind, value, { seconds, language, hourCycle }) {
+  function fieldText(kind, value, { seconds, language, hourCycle }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (kind === "date") {
       const format = dateFormat(language);
       const date = parseDate(value);
       const locale = normalizeLocale(language);
       let sizeText2 = dateSizeCache.get(locale);
       if (sizeText2 === void 0) {
-        sizeText2 = [...new Set(Array.from({ length: 12 }, (_, month) => format({ year: 2e3, month: month + 1, day: 10 }).replace(/\d/g, "0")))].join("\n");
+        sizeText2 = [...new Set(Array.from({ length: 12 }, (_, month) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return format({ year: 2e3, month: month + 1, day: 10 }).replace(/\d/g, "0")}))].join("\n");
         dateSizeCache.set(locale, sizeText2);
       }
       return { displayValue: date ? format(date) : value, sizeText: sizeText2 };
     }
     const words2 = periods(normalizeLocale(language));
     const shown = parseTime(value);
-    const widest = (second) => [words2.am, words2.pm].map((period) => clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, "0"));
+    const widest = (second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [words2.am, words2.pm].map((period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, "0")})};
     const sizeText = [...new Set(widest(seconds || shown?.second !== void 0 ? 0 : void 0))].join("\n");
     return { displayValue: shown ? clockText(shown, words2, hourCycle) : value, sizeText };
   }
-  function dateFormat(language) {
+  function dateFormat(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const locale = normalizeLocale(language);
     let fn = dateFormatCache.get(locale);
     if (fn) return fn;
     const fmt = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" });
-    fn = ({ year, month, day }) => fmt.format(new Date(Date.UTC(year, month - 1, day)));
+    fn = ({ year, month, day }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fmt.format(new Date(Date.UTC(year, month - 1, day)))};
     dateFormatCache.set(locale, fn);
     return fn;
   }
-  function wordsFor(language) {
+  function wordsFor(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const table = localeTable(language);
-    const w = (key) => word(`@view.${key}`, language);
+    const w = (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return word(`@view.${key}`, language)};
     return {
       ...table,
       cancel: w("cancel"),
@@ -5233,22 +5233,22 @@
       options: w("options")
     };
   }
-  var pad = (value, width = 2) => String(value).padStart(width, "0");
-  var isLeap = (year) => year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-  var daysIn = (year, month) => [31, isLeap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
-  function weekday(year, month, day) {
+  var pad = (value, width = 2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return String(value).padStart(width, "0")};
+  var isLeap = (year) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)};
+  var daysIn = (year, month) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [31, isLeap(year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]};
+  function weekday(year, month, day) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
     const y = month < 3 ? year - 1 : year;
     return (y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + t[month - 1] + day) % 7;
   }
-  var iso2 = ({ year, month, day }) => `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
-  function parseDate(value) {
+  var iso2 = ({ year, month, day }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${pad(year, 4)}-${pad(month)}-${pad(day)}`};
+  function parseDate(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value ?? "");
     if (!match) return null;
     const [year, month, day] = match.slice(1).map(Number);
     return month >= 1 && month <= 12 && day >= 1 && day <= daysIn(year, month) ? { year, month, day } : null;
   }
-  function parseTime(value) {
+  function parseTime(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const match = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value ?? "");
     if (!match) return null;
     const [hour, minute] = match.slice(1, 3).map(Number);
@@ -5257,20 +5257,20 @@
     const second = Number(match[3]);
     return second < 60 ? { hour, minute, second } : null;
   }
-  function addDays({ year, month, day }, days) {
+  function addDays({ year, month, day }, days) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ordinal = toOrdinal(year, month, day) + days;
     return fromOrdinal(ordinal);
   }
-  function addMonths({ year, month, day }, months) {
+  function addMonths({ year, month, day }, months) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const index = year * 12 + (month - 1) + months;
     const y = Math.floor(index / 12), m = index - y * 12 + 1;
     return { year: y, month: m, day: Math.min(day, daysIn(y, m)) };
   }
-  function toOrdinal(year, month, day) {
+  function toOrdinal(year, month, day) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const y = month <= 2 ? year - 1 : year, m = month <= 2 ? month + 9 : month - 3;
     return 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) + Math.floor((153 * m + 2) / 5) + day - 1;
   }
-  function fromOrdinal(ordinal) {
+  function fromOrdinal(ordinal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let y = Math.floor((1e4 * ordinal + 14780) / 3652425);
     let rest = ordinal - (365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400));
     if (rest < 0) {
@@ -5281,17 +5281,17 @@
     const month = (mi + 2) % 12 + 1, year = y + Math.floor((mi + 2) / 12), day = rest - Math.floor((mi * 306 + 5) / 10) + 1;
     return { year, month, day };
   }
-  var compare = (a, b) => a.year - b.year || a.month - b.month || a.day - b.day;
-  function monthGrid({ year, month }, firstWeekday = 7) {
+  var compare = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a.year - b.year || a.month - b.month || a.day - b.day};
+  function monthGrid({ year, month }, firstWeekday = 7) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const lead = (weekday(year, month, 1) - firstWeekday % 7 + 7) % 7;
     const start = addDays({ year, month, day: 1 }, -lead);
-    return Array.from({ length: 42 }, (_, index) => {
+    return Array.from({ length: 42 }, (_, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const date = addDays(start, index);
       return { date, inMonth: date.month === month && date.year === year };
     });
   }
-  var weekdayOrder = (firstWeekday) => Array.from({ length: 7 }, (_, index) => (firstWeekday + index) % 7);
-  function moveDate(date, key, rtl = false) {
+  var weekdayOrder = (firstWeekday) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.from({ length: 7 }, (_, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (firstWeekday + index) % 7})};
+  function moveDate(date, key, rtl = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     switch (key) {
       case "ArrowLeft":
         return addDays(date, rtl ? 1 : -1);
@@ -5309,21 +5309,21 @@
         return null;
     }
   }
-  var within = (date, min, max) => (!min || compare(date, min) >= 0) && (!max || compare(date, max) <= 0);
-  var clampDate = (date, min, max) => min && compare(date, min) < 0 ? min : max && compare(date, max) > 0 ? max : date;
-  function hourValues(cycle) {
-    return cycle === "h12" ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : Array.from({ length: 24 }, (_, hour) => hour);
+  var within = (date, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (!min || compare(date, min) >= 0) && (!max || compare(date, max) <= 0)};
+  var clampDate = (date, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return min && compare(date, min) < 0 ? min : max && compare(date, max) > 0 ? max : date};
+  function hourValues(cycle) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return cycle === "h12" ? [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : Array.from({ length: 24 }, (_, hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hour});
   }
-  function minuteValues(step) {
+  function minuteValues(step) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const every = Number.isFinite(step) && step >= 60 ? Math.max(1, Math.round(step / 60)) : 1;
-    return Array.from({ length: Math.ceil(60 / every) }, (_, index) => index * every).filter((minute) => minute < 60);
+    return Array.from({ length: Math.ceil(60 / every) }, (_, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return index * every}).filter((minute) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return minute < 60});
   }
-  function secondValues(step) {
+  function secondValues(step) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!Number.isFinite(step) || step <= 0 || step >= 60) return null;
     const every = Math.max(1, Math.round(step));
-    return Array.from({ length: Math.ceil(60 / every) }, (_, index) => index * every).filter((second) => second < 60);
+    return Array.from({ length: Math.ceil(60 / every) }, (_, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return index * every}).filter((second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return second < 60});
   }
-  var timeIso = ({ hour, minute, second }) => `${pad(hour)}:${pad(minute)}${second === void 0 ? "" : `:${pad(second)}`}`;
+  var timeIso = ({ hour, minute, second }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${pad(hour)}:${pad(minute)}${second === void 0 ? "" : `:${pad(second)}`}`};
 
   // src/runtime/webview.js
   var fields2 = ["url", "title", "error", "fullscreen"];
@@ -5336,15 +5336,15 @@
   var NAME2 = /^[A-Za-z0-9_.-]{1,64}$/;
   var bareSessionMark = Symbol("bare fullscreen webview session");
   var fullscreenSession = null;
-  function resetWebViews() {
+  function resetWebViews() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     fullscreenSession = null;
     latest3.clear();
     latestSource.clear();
     latestLabel.clear();
   }
-  var webSessionName = (handle2) => sessions.get(handle2);
-  var same3 = (a, b) => Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b);
-  function updateStatus(name, patch) {
+  var webSessionName = (handle2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sessions.get(handle2)};
+  var same3 = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.is(a, b) || typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b)};
+  function updateStatus(name, patch) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const prev = latest3.get(name) ?? empty2;
     const session = `name:${name}`;
     const next = Object.freeze({
@@ -5355,43 +5355,43 @@
     });
     latest3.set(name, next);
     const named = readers2.get(name);
-    for (const reader of named ?? []) {
+    for (const reader of named ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
         named.delete(reader);
         continue;
       }
       const current2 = reader.binding.value;
-      if (page.updates.has(cell) || [...reader.read].some((field2) => !same3(current2[field2], next[field2]))) reader.binding.set(next);
+      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current2[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
-  function setWebFullscreen(session) {
+  function setWebFullscreen(session) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (fullscreenSession === session) return;
-    const touched = [fullscreenSession, session].filter((s) => s !== null);
+    const touched = [fullscreenSession, session].filter((s) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return s !== null});
     fullscreenSession = session;
     page.invalidated = true;
-    for (const each of touched) {
+    for (const each of touched) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (each.startsWith("name:")) {
         const name = each.slice(5);
         const prev = latest3.get(name) ?? empty2;
         const next = Object.freeze({ ...prev, fullscreen: fullscreenSession === each });
         latest3.set(name, next);
-        for (const reader of readers2.get(name) ?? []) {
+        for (const reader of readers2.get(name) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const { key, cell } = cellOf(reader.binding);
           if (page.locals.get(key) === cell) reader.binding.set(next);
         }
       }
-      for (const handler of page.committed?.webFullscreenHandlers?.get(each) ?? []) {
+      for (const handler of page.committed?.webFullscreenHandlers?.get(each) ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
           handler(Object.freeze({ fullscreen: fullscreenSession === each }));
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           report(sited(error));
         }
       }
     }
   }
-  function useWebView(name) {
+  function useWebView(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (name === void 0) name = useId();
     else if (typeof name !== "string" || !NAME2.test(name))
       throw Error('UI_WEBVIEW: useWebView takes a name of 1..64 letters, digits, "_", "." or "-"');
@@ -5406,17 +5406,17 @@
     }
     reader.read.clear();
     const handle2 = {};
-    for (const field2 of fields2) Object.defineProperty(handle2, field2, { enumerable: true, get() {
+    for (const field2 of fields2) {if(__lx_load(__lx_abort,0))throw __lx_abort;Object.defineProperty(handle2, field2, { enumerable: true, get() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (render.active) reader.read.add(field2);
       return field2 === "fullscreen" ? fullscreenSession === session : binding.value[field2];
-    } });
+    } });}
     Object.assign(handle2, {
-      requestFullscreen: () => {
+      requestFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("webview command");
         setWebFullscreen(session);
         return Promise.resolve();
       },
-      exitFullscreen: () => {
+      exitFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         outsideRender("webview command");
         if (fullscreenSession === session) setWebFullscreen(null);
         return Promise.resolve();
@@ -5426,30 +5426,30 @@
     sessions.set(handle2, name);
     return handle2;
   }
-  function shownWebInDialog(session) {
+  function shownWebInDialog(session) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
     ((_a = render.candidate).webFullscreenDrawn ?? (_a.webFullscreenDrawn = /* @__PURE__ */ new Set())).add(session);
   }
-  function webFullscreenDrawn() {
+  function webFullscreenDrawn() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return fullscreenSession !== null && render.candidate.webFullscreenDrawn?.has(fullscreenSession) === true;
   }
-  function resolveBareWeb(resolve) {
+  function resolveBareWeb(resolve) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const kept2 = render.candidate.webFullscreenDrawn;
     render.candidate.webFullscreenDrawn = new Set(kept2);
     try {
       return resolve();
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate.webFullscreenDrawn = kept2;
     }
   }
-  function BareWebFullscreen({ session }) {
+  function BareWebFullscreen({ session }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const src = render.candidate.webSources?.get(session) ?? latestSource.get(session);
     const label2 = latestLabel.get(session) ?? "Full screen web page";
     if (!src) return null;
     return h("dialog", {
       open: true,
       closedBy: "closerequest",
-      onClose: () => {
+      onClose: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (fullscreenSession === session) setWebFullscreen(null);
       },
       "aria-label": label2,
@@ -5477,11 +5477,11 @@
       style: { width: "100%", flexGrow: 1 }
     }));
   }
-  function webFullscreenFallback() {
+  function webFullscreenFallback() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (fullscreenSession === null || webFullscreenDrawn()) return null;
     return h(BareWebFullscreen, { session: fullscreenSession, key: `lx-web-fullscreen:${fullscreenSession}` });
   }
-  function resolveWebView(props, identity2, parent, wire, on) {
+  function resolveWebView(props, identity2, parent, wire, on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a, _b;
     const bareSession = props[bareSessionMark];
     const name = props.web === void 0 ? void 0 : webSessionName(props.web);
@@ -5507,10 +5507,10 @@
       handlers.get(session).push(props.onFullscreenChange);
     }
     if (bareSession !== void 0) return;
-    on("onWebEvent", (payload2) => {
+    on("onWebEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { events } = JSON.parse(payload2);
       if (!Array.isArray(events)) return;
-      for (const event of events) {
+      for (const event of events) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
           switch (event.type) {
             case "load":
@@ -5537,7 +5537,7 @@
               break;
             }
           }
-        } catch (error) {
+        } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           report(sited(error));
         }
       }
@@ -5562,10 +5562,10 @@
   ];
   var common2 = new Set(commonProps);
   var semanticStates = { pressed: "statePressed", selected: "stateSelected", expanded: "stateExpanded", busy: "stateBusy", invalid: "stateInvalid", required: "stateRequired", checked: "stateChecked" };
-  var acceptsState = (name, tag) => admission.states[name].includes(kindOf(tag).wire);
+  var acceptsState = (name, tag) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return admission.states[name].includes(kindOf(tag).wire)};
   var ignorable2 = new Set(ignorableFields);
   var warned = /* @__PURE__ */ new Set();
-  function dropped(key) {
+  function dropped(key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const host = globalThis.__lingxiaViewHost;
     if (!ignorable2.has(key) || !host || field[key] <= host.maxField) return false;
     if (!warned.has(key) && typeof globalThis.__lingxiaWarn === "function") {
@@ -5575,7 +5575,7 @@
     return true;
   }
   var warnedPicker = /* @__PURE__ */ new Set();
-  function warnNoPicker(identity2, tag, keyboard) {
+  function warnNoPicker(identity2, tag, keyboard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (warnedPicker.has(identity2) || typeof globalThis.__lingxiaWarn !== "function") return;
     warnedPicker.add(identity2);
     globalThis.__lingxiaWarn(`UI_INPUT: showPicker() does nothing on <${tag}${keyboard ? ` type="${keyboard}"` : ""}>; only a date or time editor opens a picker`);
@@ -5586,7 +5586,7 @@
   var componentIds = /* @__PURE__ */ new WeakMap();
   var componentNames = /* @__PURE__ */ new Map();
   var nextHandle = 1;
-  function componentId(tag) {
+  function componentId(tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof tag.__lxid === "string") return tag.__lxid;
     let id = componentIds.get(tag);
     if (id !== void 0) return id;
@@ -5597,9 +5597,9 @@
     componentIds.set(tag, id);
     return id;
   }
-  var handle = () => nextHandle++;
-  var handlesIssued = () => nextHandle;
-  var skipHandle = () => {
+  var handle = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return nextHandle++};
+  var handlesIssued = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return nextHandle};
+  var skipHandle = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     nextHandle++;
   };
   var pointerCrossing = ["onPointerEnter", "onPointerLeave"];
@@ -5628,11 +5628,11 @@
   ]);
   var pointerTags = /* @__PURE__ */ new Set(["view", "popover", "button", "vector"]);
   var pointerAxes = /* @__PURE__ */ new Set(["x", "y", "both"]);
-  var callbackOf = (callback, kind = "void", isolated = false, press = void 0, site = void 0) => ({ callback, kind, isolated, press, site });
+  var callbackOf = (callback, kind = "void", isolated = false, press = void 0, site = void 0) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ callback, kind, isolated, press, site })};
   var dataProp = /^data-[a-z][a-z0-9-]*$/;
-  function dataOf(props) {
+  function dataOf(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let data;
-    for (const key in props) {
+    for (const key in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[key];
       if (!key.startsWith("data-") || !dataProp.test(key) || value === false || value == null) continue;
       (data ?? (data = {}))[key.slice(5)] = value === true ? "" : String(value);
@@ -5640,19 +5640,19 @@
     return data;
   }
   var linkKeys = ["page", "tab", "app", "url", "back"];
-  function linkTarget(to, props) {
+  function linkTarget(to, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.onClick !== void 0 || props.popoverTarget !== void 0) throw Error("UI_PROP: a link takes to, onClick or popoverTarget, not two");
     if (!to || typeof to !== "object" || Array.isArray(to)) throw Error("UI_PROP: to is a target object");
-    const named = linkKeys.filter((key2) => to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0));
+    const named = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
     if (named.length !== 1) throw Error("UI_PROP: to names exactly one of page, tab, app, url or back");
     const [key] = named;
     if (key === "back" ? !Number.isInteger(to.back) || to.back < 1 : typeof to[key] !== "string" || !to[key])
       throw Error(`UI_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
     return to;
   }
-  function admit2(tag, element, props) {
+  function admit2(tag, element, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let data = 0;
-    for (const key in props) {
+    for (const key in props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (common2.has(key) || has(element.props, key)) continue;
       const value = props[key];
       if (dataProp.test(key)) {
@@ -5670,7 +5670,7 @@
     if (props.style !== void 0 && (!props.style || typeof props.style !== "object" || Array.isArray(props.style))) throw Error("UI_PROP: style");
   }
   var nativeDefaultTags = /* @__PURE__ */ new Set(["checkbox", "switch", "slider", "select"]);
-  function bind(tag, element, props, identity2) {
+  function bind(tag, element, props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { type, event } = element.binding;
     const code = bindCodes[tag];
     if (props.bind !== void 0) {
@@ -5680,20 +5680,20 @@
       if (props[event] !== void 0 && typeof props[event] !== "function") throw Error(`${code}: ${event}`);
       const binding = props.bind, heard = props[event];
       props.value = binding.value;
-      props[event] = heard ? (value) => {
+      props[event] = heard ? (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         binding.set(value);
         heard(value);
-      } : (value) => binding.set(value);
+      } : (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return binding.set(value)};
     } else if (props.defaultValue !== void 0 && !nativeDefaultTags.has(tag)) {
       if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);
       if (props.value !== void 0) throw Error(`${code}: defaultValue starts a control without value or bind`);
       const binding = local(identity2, props.defaultValue, "default");
       const heard = props[event];
       props.value = binding.value;
-      props[event] = heard ? (value) => {
+      props[event] = heard ? (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         binding.set(value);
         heard(value);
-      } : (value) => binding.set(value);
+      } : (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return binding.set(value)};
     }
     if (props[event] !== void 0 && typeof props[event] !== "function") throw Error(`${code}: ${event}`);
   }
@@ -5703,8 +5703,8 @@
   var fresh = /* @__PURE__ */ new Set();
   var seeded = null;
   var loweringFields = ["appearance", "viewport", "pointer", "reducedMotion", "highContrast", "insets", "safeArea", "keyboard", "sizeClass", "hinge"];
-  var loweringEnv = (env, scoped, modal, direction) => {
-    const base = Object.fromEntries(loweringFields.map((name) => [name, env?.[name]]));
+  var loweringEnv = (env, scoped, modal, direction) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const base = Object.fromEntries(loweringFields.map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [name, env?.[name]]}));
     if (scoped) base.sizeClass = scoped;
     if (modal && base.safeArea) base.insets = base.safeArea;
     const fold2 = modal ? foldInsets(base, direction === "rtl") : null;
@@ -5713,48 +5713,48 @@
   };
   var keyedEnv = {};
   var keyedEnvKey;
-  function envKey(env) {
+  function envKey(env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (env !== keyedEnv) {
       keyedEnv = env;
-      keyedEnvKey = JSON.stringify(loweringFields.map((name) => env?.[name]));
+      keyedEnvKey = JSON.stringify(loweringFields.map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return env?.[name]}));
     }
     return keyedEnvKey;
   }
-  function visibleEvent({ items = [], timeStamp }, keys2) {
-    const shown = items.map(({ id, index, ratio, top }) => Object.freeze(index === void 0 ? { id: String(id), ratio, top } : { id: keys2 ? String(keys2[index]) : String(index), index, ratio, top }));
+  function visibleEvent({ items = [], timeStamp }, keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const shown = items.map(({ id, index, ratio, top }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(index === void 0 ? { id: String(id), ratio, top } : { id: keys2 ? String(keys2[index]) : String(index), index, ratio, top })});
     let current2 = shown[0];
-    for (const item of shown) if (item.top <= 0) current2 = item;
+    for (const item of shown) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current2 = item;}
     return Object.freeze({
       items: Object.freeze(shown),
       ...current2 ? { current: current2.id } : {},
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     });
   }
-  function takeLowered() {
+  function takeLowered() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!fresh.size) return "";
     fresh.clear();
     if (lowered.size > 400) return "";
-    return JSON.stringify({ env: loweredEnv, entries: [...lowered].filter(([, style2]) => portable(style2)) });
+    return JSON.stringify({ env: loweredEnv, entries: [...lowered].filter(([, style2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return portable(style2)}) });
   }
   var droppable = /* @__PURE__ */ new Set(["children", "every", "release", "descendants"]);
-  function portable(style2) {
-    return Object.entries(style2).every(([name, value]) => value === void 0 ? droppable.has(name) : name === "typography" ? Object.entries(value).every(([field2, size]) => size === void 0 ? field2 === "lineHeight" : plainJson(size)) : plainJson(value));
+  function portable(style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return Object.entries(style2).every(([name, value]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === void 0 ? droppable.has(name) : name === "typography" ? Object.entries(value).every(([field2, size]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return size === void 0 ? field2 === "lineHeight" : plainJson(size)}) : plainJson(value)});
   }
-  function plainJson(value) {
+  function plainJson(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === null || typeof value === "string" || typeof value === "boolean") return true;
     if (typeof value === "number") return Number.isFinite(value) && !Object.is(value, -0);
     if (Array.isArray(value)) return value.every(plainJson);
     if (typeof value !== "object" || Object.getPrototypeOf(value) !== Object.prototype) return false;
     return Object.values(value).every(plainJson);
   }
-  function seedLowered(text) {
+  function seedLowered(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let value;
     try {
       value = JSON.parse(text);
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return false;
     }
-    const entry = (item) => Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && item[1] !== null && typeof item[1] === "object";
+    const entry = (item) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && item[1] !== null && typeof item[1] === "object"};
     if (typeof value?.env !== "string" || !Array.isArray(value.entries) || !value.entries.every(entry)) return false;
     seeded = value;
     if (loweredClasses !== classGeneration) {
@@ -5762,25 +5762,25 @@
       loweredEnv = null;
     }
     if (value.env === loweredEnv) {
-      for (const [key, style2] of value.entries) if (!lowered.has(key)) lowered.set(key, style2);
+      for (const [key, style2] of value.entries) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!lowered.has(key)) lowered.set(key, style2);}
     }
     return true;
   }
   var warnedClamp = /* @__PURE__ */ new Set();
   var loggedRefusals = /* @__PURE__ */ new Set();
   var LOGGED_REFUSALS = 256;
-  var isolatesRefusals = () => typeof globalThis.__lingxiaViewHost?.version === "string";
-  function refuseStyle(name, message) {
+  var isolatesRefusals = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof globalThis.__lingxiaViewHost?.version === "string"};
+  function refuseStyle(name, message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const line = `${message}; ${name} was left off its node`;
     if (loggedRefusals.size >= LOGGED_REFUSALS || loggedRefusals.has(line)) return;
     loggedRefusals.add(line);
     globalThis.console?.error(line);
   }
-  function resetStyleWarnings() {
+  function resetStyleWarnings() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     warnedClamp.clear();
     loggedRefusals.clear();
   }
-  function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {
+  function nodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof props.className === "string") noteEnv(classEnvFields(props.className));
     if (usesViewportUnits(props.style) || usesViewportUnits(extra) || usesViewportUnits(every)) {
       noteViewportRead();
@@ -5798,7 +5798,7 @@
       lowered.clear();
       fresh.clear();
       loweredEnv = environment;
-      if (seeded?.env === environment) for (const [key2, style3] of seeded.entries) lowered.set(key2, style3);
+      if (seeded?.env === environment) for (const [key2, style3] of seeded.entries) {if(__lx_load(__lx_abort,0))throw __lx_abort;lowered.set(key2, style3);}
     }
     const reads = classNodeReads(props.className);
     const key = `${tag}\0${props.className}\0${reads & 2 && data ? JSON.stringify(data) : ""}\0${props.disabled === true}\0${mixedCheckbox(tag, props)}\0${direction}\0${sizeClass ?? ""}\0${reads & 1 ? (structure2 ?? []).join(",") : ""}\0${inherited2.fontSize}\0${JSON.stringify(inherited2.lineHeight)}\0${inline}\0${modal ? 1 : 0}`;
@@ -5809,7 +5809,7 @@
       if (lowered.size >= 2048) lowered.delete(lowered.keys().next().value);
       lowered.set(key, style2);
     } else if (style2.clampWarnings?.length && typeof globalThis.__lingxiaWarn === "function") {
-      for (const [name, message] of style2.clampWarnings) {
+      for (const [name, message] of style2.clampWarnings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const warnKey = `${identity2 ?? ""}\0${name}`;
         if (warnedClamp.has(warnKey)) continue;
         warnedClamp.add(warnKey);
@@ -5818,8 +5818,8 @@
     }
     return { ...style2, fields: { ...style2.fields } };
   }
-  function authoredClass(className, key, env) {
-    for (const token of className.split(/\s+/).filter(Boolean)) {
+  function authoredClass(className, key, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const token of className.split(/\s+/).filter(Boolean)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const one = resolveClasses(token, env);
       if (one?.base && key in one.base || one?.disabled && key in one.disabled) return token;
     }
@@ -5829,33 +5829,33 @@
   var runTags = /* @__PURE__ */ new Set(["span", "link"]);
   var disabledField = { color: "text-muted", backgroundColor: "surface-sunken", borderColor: "line" };
   var videoBacking = { backgroundColor: "#000000" };
-  var mixedCheckbox = (tag, props) => tag === "checkbox" && props.indeterminate === true;
-  function flatStyleKey(style2) {
+  var mixedCheckbox = (tag, props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return tag === "checkbox" && props.indeterminate === true};
+  function flatStyleKey(style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (style2 === null || typeof style2 !== "object") return null;
     let key = "";
-    for (const name in style2) {
+    for (const name in style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = style2[name];
       if (value !== void 0 && typeof value !== "string" && typeof value !== "number") return null;
       key += `${name}:${value};`;
     }
     return key;
   }
-  function lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {
+  function lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const env = { ...loweringEnv(envOf(render.view), sizeClass, modal, direction), direction, structure: structure2, data, indeterminate: mixedCheckbox(tag, props) };
     const classes = resolveClasses(props.className, env);
     if (classes?.pairedLeading && runTags.has(tag)) delete classes.base.lineHeight;
     const disabled = props.disabled === true;
     const muted = disabled && !classes?.disabled && fieldTags.has(tag) ? disabledField : void 0;
     const base = disabled && classes?.disabled ? classes.disabled : classes?.base;
-    const stray = base && Object.keys(base).find((key) => !kindOf(tag).style.includes(key) && !(props.style && key in props.style));
+    const stray = base && Object.keys(base).find((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !kindOf(tag).style.includes(key) && !(props.style && key in props.style)});
     if (stray) throw Error(classElementProblem(authoredClass(props.className, stray, env), stray, tag));
     const author = mergeStyle(direction, tag === "video" ? videoBacking : void 0, extra, base, every, muted, props.style);
-    const flexOnly = author?.display === "grid" && base && gridRefuses(Object.keys(base).filter((key) => !(props.style && key in props.style)));
+    const flexOnly = author?.display === "grid" && base && gridRefuses(Object.keys(base).filter((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !(props.style && key in props.style)}));
     if (flexOnly) throw Error(gridProblem(authoredClass(props.className, flexOnly, env), flexOnly));
     if ((tag === "view" || tag === "page") && (author?.display === "flex" || author?.display === "inline-flex") && author.flexDirection === void 0)
       author.flexDirection = "row";
     const clampWarnings = [];
-    const warn = typeof globalThis.__lingxiaWarn === "function" ? (name, message) => {
+    const warn = typeof globalThis.__lingxiaWarn === "function" ? (name, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       clampWarnings.push([name, message]);
       const key = `${identity2 ?? ""}\0${name}`;
       if (warnedClamp.has(key)) return;
@@ -5865,7 +5865,7 @@
     const refuse = isolatesRefusals() ? refuseStyle : void 0;
     const { fields: fields3, typography } = lowerStyle(tag, author, env, inherited2, warn, refuse);
     const states2 = {};
-    const state2 = (name, wire, allowed, requirement) => {
+    const state2 = (name, wire, allowed, requirement) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const delta = classes?.[name];
       if (!delta || !Object.keys(delta).length) return;
       if (!allowed) throw Error(`UI_STYLE: ${name}: requires ${requirement}, not <${tag}>`);
@@ -5882,14 +5882,14 @@
     state2("starting", "starting", true);
     state2("exit", "exit", true);
     const presence = props[presenceStyle];
-    if (presence) for (const name of ["starting", "exit"]) {
+    if (presence) for (const name of ["starting", "exit"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!presence[name] || !Object.keys(presence[name]).length) continue;
       paintOnly(`backdrop:${name}`, tag, presence[name]);
       states2[name] = lowerStyle(tag, presence[name], env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
     state2("focusWithin", "focusWithin", true);
     state2("groupActive", "groupPressed", true);
-    for (const side of ["Top", "Bottom", "Start", "End"]) {
+    for (const side of ["Top", "Bottom", "Start", "End"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const delta = classes?.[`side${side}`];
       if (!delta || !Object.keys(delta).length) continue;
       paintOnly(`side-${side.toLowerCase()}`, tag, delta);
@@ -5912,12 +5912,12 @@
     return { fields: fields3, states: states2, typography, author, children: classes?.children, every: classes?.every, descendants, release: classes?.release, ...clampWarnings.length ? { clampWarnings } : {} };
   }
   var listTag = Object.freeze({});
-  function resolveNode(node, identity2, depth = 0, parent = {}) {
+  function resolveNode(node, identity2, depth = 0, parent = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (depth > limits.depth) throw Error("UI_LIMIT: children too deep");
     if (node == null || typeof node === "boolean" || node === "") return null;
     if (typeof node === "string" || typeof node === "number") node = h("text", {}, node);
     if (Array.isArray(node)) return { fragment: entries(node) };
-    if (isFragment(node)) return { fragment: entries([node]).map((entry) => entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry) };
+    if (isFragment(node)) return { fragment: entries([node]).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry}) };
     if (!isNode(node)) throw Error("UI_ROOT: expected one node");
     const record = readNode(node);
     const authored2 = record[0], original = record[1], children = record[2], location = record[3];
@@ -5934,7 +5934,7 @@
           original,
           children,
           parent.contexts,
-          (child, contexts) => resolveNode(child, scope, depth + 1, { ...parent, contexts })
+          (child, contexts) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveNode(child, scope, depth + 1, { ...parent, contexts })}
         );
         const recalled = recall(scope, tag, original, children, parent);
         if (recalled !== void 0) return recalled;
@@ -5946,15 +5946,15 @@
           const output = tag({ ...original, children: supplied });
           render.contexts = outerContexts;
           result = resolveNode(output, scope, depth + 1, parent);
-        } finally {
+        } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
           render.contexts = outerContexts;
           leave(frame);
         }
         remember(frame, tag, original, children, parent, result);
         return result;
-      } catch (error) {
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         throw located(error, `${tag.name || "<anonymous>"}${location ? ` (${location})` : ""}`);
-      } finally {
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         render.scope = previous;
       }
     }
@@ -5969,15 +5969,15 @@
         return result;
       }
       return resolveElement(tag, original, children, identity2, depth, parent);
-    } catch (error) {
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw located(error, `<${tag}>${location ? ` (${location})` : ""}`);
     }
   }
   var rtlScripts = /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/u;
-  function strongDirection(children, depth = 0) {
-    for (const child of Array.isArray(children) ? children : [children]) {
+  function strongDirection(children, depth = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const child of Array.isArray(children) ? children : [children]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof child === "string") {
-        const letter = child.match(/\p{L}/u)?.[0];
+        const letter = child.match(/[A-Za-z\xAA\xB5\xBA\xC0-\xD6\xD8-\xF6\xF8-\u02C1\u02C6-\u02D1\u02E0-\u02E4\u02EC\u02EE\u0370-\u0374\u0376\u0377\u037A-\u037D\u037F\u0386\u0388-\u038A\u038C\u038E-\u03A1\u03A3-\u03F5\u03F7-\u0481\u048A-\u052F\u0531-\u0556\u0558\u0559\u0560-\u0588\u058B\u058C\u05D0-\u05EA\u05EF-\u05F2\u0620-\u064A\u066E\u066F\u0671-\u06D3\u06D5\u06E5\u06E6\u06EE\u06EF\u06FA-\u06FC\u06FF\u0710\u0712-\u072F\u074D-\u07A5\u07B1\u07CA-\u07EA\u07F4\u07F5\u07FA\u0800-\u0815\u081A\u0824\u0828\u0840-\u0858\u0860-\u086A\u0870-\u0887\u0889-\u088F\u08A0-\u08C9\u0904-\u0939\u093D\u0950\u0958-\u0961\u0971-\u0980\u0985-\u098C\u098F\u0990\u0993-\u09A8\u09AA-\u09B0\u09B2\u09B6-\u09B9\u09BD\u09CE\u09DC\u09DD\u09DF-\u09E1\u09F0\u09F1\u09FC\u0A05-\u0A0A\u0A0F\u0A10\u0A13-\u0A28\u0A2A-\u0A30\u0A32\u0A33\u0A35\u0A36\u0A38\u0A39\u0A59-\u0A5C\u0A5E\u0A72-\u0A74\u0A85-\u0A8D\u0A8F-\u0A91\u0A93-\u0AA8\u0AAA-\u0AB0\u0AB2\u0AB3\u0AB5-\u0AB9\u0ABD\u0AD0\u0AE0\u0AE1\u0AF9\u0B05-\u0B0C\u0B0F\u0B10\u0B13-\u0B28\u0B2A-\u0B30\u0B32\u0B33\u0B35-\u0B39\u0B3D\u0B5C\u0B5D\u0B5F-\u0B61\u0B71\u0B83\u0B85-\u0B8A\u0B8E-\u0B90\u0B92-\u0B95\u0B99\u0B9A\u0B9C\u0B9E\u0B9F\u0BA3\u0BA4\u0BA8-\u0BAA\u0BAE-\u0BB9\u0BD0\u0C05-\u0C0C\u0C0E-\u0C10\u0C12-\u0C28\u0C2A-\u0C39\u0C3D\u0C58-\u0C5A\u0C5C\u0C5D\u0C60\u0C61\u0C80\u0C85-\u0C8C\u0C8E-\u0C90\u0C92-\u0CA8\u0CAA-\u0CB3\u0CB5-\u0CB9\u0CBD\u0CDC-\u0CDE\u0CE0\u0CE1\u0CF1\u0CF2\u0D04-\u0D0C\u0D0E-\u0D10\u0D12-\u0D3A\u0D3D\u0D4E\u0D54-\u0D56\u0D5F-\u0D61\u0D7A-\u0D7F\u0D85-\u0D96\u0D9A-\u0DB1\u0DB3-\u0DBB\u0DBD\u0DC0-\u0DC6\u0E01-\u0E30\u0E32\u0E33\u0E40-\u0E46\u0E81\u0E82\u0E84\u0E86-\u0E8A\u0E8C-\u0EA3\u0EA5\u0EA7-\u0EB0\u0EB2\u0EB3\u0EBD\u0EC0-\u0EC4\u0EC6\u0EDC-\u0EDF\u0F00\u0F40-\u0F47\u0F49-\u0F6C\u0F88-\u0F8C\u1000-\u102A\u103F\u1050-\u1055\u105A-\u105D\u1061\u1065\u1066\u106E-\u1070\u1075-\u1081\u108E\u10A0-\u10C5\u10C7\u10CD\u10D0-\u10FA\u10FC-\u1248\u124A-\u124D\u1250-\u1256\u1258\u125A-\u125D\u1260-\u1288\u128A-\u128D\u1290-\u12B0\u12B2-\u12B5\u12B8-\u12BE\u12C0\u12C2-\u12C5\u12C8-\u12D6\u12D8-\u1310\u1312-\u1315\u1318-\u135A\u1380-\u138F\u13A0-\u13F5\u13F8-\u13FD\u1401-\u166C\u166F-\u167F\u1681-\u169A\u16A0-\u16EA\u16F1-\u16F8\u1700-\u1711\u171F-\u1731\u1740-\u1751\u1760-\u176C\u176E-\u1770\u1780-\u17B3\u17D7\u17DC\u1820-\u1878\u1880-\u1884\u1887-\u18A8\u18AA\u18B0-\u18F5\u1900-\u191E\u1950-\u196D\u1970-\u1974\u1980-\u19AB\u19B0-\u19C9\u1A00-\u1A16\u1A20-\u1A54\u1AA7\u1B05-\u1B33\u1B45-\u1B4C\u1B83-\u1BA0\u1BAE\u1BAF\u1BBA-\u1BE5\u1C00-\u1C23\u1C4D-\u1C4F\u1C5A-\u1C7D\u1C80-\u1C8A\u1C90-\u1CBA\u1CBD-\u1CBF\u1CE9-\u1CEC\u1CEE-\u1CF3\u1CF5\u1CF6\u1CFA\u1D00-\u1DBF\u1E00-\u1F15\u1F18-\u1F1D\u1F20-\u1F45\u1F48-\u1F4D\u1F50-\u1F57\u1F59\u1F5B\u1F5D\u1F5F-\u1F7D\u1F80-\u1FB4\u1FB6-\u1FBC\u1FBE\u1FC2-\u1FC4\u1FC6-\u1FCC\u1FD0-\u1FD3\u1FD6-\u1FDB\u1FE0-\u1FEC\u1FF2-\u1FF4\u1FF6-\u1FFC\u2071\u207F\u208F-\u209F\u2102\u2107\u210A-\u2113\u2115\u2119-\u211D\u2124\u2126\u2128\u212A-\u212D\u212F-\u2139\u213C-\u213F\u2145-\u2149\u214E\u2183\u2184\u2C00-\u2CE4\u2CEB-\u2CEE\u2CF2\u2CF3\u2D00-\u2D25\u2D27\u2D2D\u2D30-\u2D67\u2D6F\u2D80-\u2D96\u2DA0-\u2DA6\u2DA8-\u2DAE\u2DB0-\u2DB6\u2DB8-\u2DBE\u2DC0-\u2DC6\u2DC8-\u2DCE\u2DD0-\u2DD6\u2DD8-\u2DDE\u2E2F\u3005\u3006\u3031-\u3035\u303B\u303C\u3041-\u3096\u309D-\u309F\u30A1-\u30FA\u30FC-\u30FF\u3105-\u312F\u3131-\u318E\u31A0-\u31BF\u31F0-\u31FF\u3400-\u4DBF\u4E00-\uA48C\uA4D0-\uA4FD\uA500-\uA60C\uA610-\uA61F\uA62A\uA62B\uA640-\uA66E\uA67F-\uA69D\uA6A0-\uA6E5\uA717-\uA71F\uA722-\uA788\uA78B-\uA7DD\uA7E2\uA7F1-\uA801\uA803-\uA805\uA807-\uA80A\uA80C-\uA822\uA840-\uA873\uA882-\uA8B3\uA8F2-\uA8F7\uA8FB\uA8FD\uA8FE\uA90A-\uA925\uA930-\uA946\uA960-\uA97C\uA984-\uA9B2\uA9CF\uA9E0-\uA9E4\uA9E6-\uA9EF\uA9FA-\uA9FE\uAA00-\uAA28\uAA40-\uAA42\uAA44-\uAA4B\uAA60-\uAA76\uAA7A\uAA7E-\uAAAF\uAAB1\uAAB5\uAAB6\uAAB9-\uAABD\uAAC0\uAAC2\uAADB-\uAADD\uAAE0-\uAAEA\uAAF2-\uAAF4\uAB01-\uAB06\uAB09-\uAB0E\uAB11-\uAB16\uAB20-\uAB26\uAB28-\uAB2E\uAB30-\uAB5A\uAB5C-\uAB69\uAB6C\uAB6D\uAB70-\uABE2\uAC00-\uD7A3\uD7B0-\uD7C6\uD7CB-\uD7FB\uF900-\uFA6D\uFA70-\uFAD9\uFB00-\uFB06\uFB13-\uFB17\uFB1D\uFB1F-\uFB28\uFB2A-\uFB36\uFB38-\uFB3C\uFB3E\uFB40\uFB41\uFB43\uFB44\uFB46-\uFBB1\uFBD3-\uFD3D\uFD50-\uFD8F\uFD92-\uFDC7\uFDF0-\uFDFB\uFE70-\uFE74\uFE76-\uFEFC\uFF21-\uFF3A\uFF41-\uFF5A\uFF66-\uFFBE\uFFC2-\uFFC7\uFFCA-\uFFCF\uFFD2-\uFFD7\uFFDA-\uFFDC\u{10000}-\u{1000B}\u{1000D}-\u{10026}\u{10028}-\u{1003A}\u{1003C}\u{1003D}\u{1003F}-\u{1004D}\u{10050}-\u{1005D}\u{10080}-\u{100FA}\u{10280}-\u{1029C}\u{102A0}-\u{102D0}\u{10300}-\u{1031F}\u{1032D}-\u{10340}\u{10342}-\u{10349}\u{10350}-\u{10375}\u{10380}-\u{1039D}\u{103A0}-\u{103C3}\u{103C8}-\u{103CF}\u{10400}-\u{1049D}\u{104B0}-\u{104D3}\u{104D8}-\u{104FB}\u{10500}-\u{10527}\u{10530}-\u{10563}\u{10570}-\u{1057A}\u{1057C}-\u{1058A}\u{1058C}-\u{10592}\u{10594}\u{10595}\u{10597}-\u{105A1}\u{105A3}-\u{105B1}\u{105B3}-\u{105B9}\u{105BB}\u{105BC}\u{105C0}-\u{105F3}\u{10600}-\u{10736}\u{10740}-\u{10755}\u{10760}-\u{10767}\u{10780}-\u{10785}\u{10787}-\u{107B0}\u{107B2}-\u{107BF}\u{10800}-\u{10805}\u{10808}\u{1080A}-\u{10835}\u{10837}\u{10838}\u{1083C}\u{1083F}-\u{10855}\u{10860}-\u{10876}\u{10880}-\u{1089E}\u{108E0}-\u{108F2}\u{108F4}\u{108F5}\u{10900}-\u{10915}\u{10920}-\u{10939}\u{10940}-\u{10959}\u{10980}-\u{109B7}\u{109BE}\u{109BF}\u{10A00}\u{10A10}-\u{10A13}\u{10A15}-\u{10A17}\u{10A19}-\u{10A35}\u{10A60}-\u{10A7C}\u{10A80}-\u{10A9C}\u{10AC0}-\u{10AC7}\u{10AC9}-\u{10AE4}\u{10B00}-\u{10B35}\u{10B40}-\u{10B55}\u{10B60}-\u{10B72}\u{10B80}-\u{10B91}\u{10C00}-\u{10C48}\u{10C80}-\u{10CB2}\u{10CC0}-\u{10CF2}\u{10D00}-\u{10D23}\u{10D4A}-\u{10D65}\u{10D6F}-\u{10D85}\u{10E80}-\u{10EA9}\u{10EB0}\u{10EB1}\u{10EC2}-\u{10EC7}\u{10ED9}-\u{10EEE}\u{10F00}-\u{10F1C}\u{10F27}\u{10F30}-\u{10F45}\u{10F70}-\u{10F81}\u{10FB0}-\u{10FC4}\u{10FE0}-\u{10FF6}\u{11003}-\u{11037}\u{11071}\u{11072}\u{11075}\u{11083}-\u{110AF}\u{110D0}-\u{110E8}\u{11103}-\u{11126}\u{11144}\u{11147}\u{11150}-\u{11172}\u{11176}\u{11183}-\u{111B2}\u{111C1}-\u{111C4}\u{111DA}\u{111DC}\u{11200}-\u{11211}\u{11213}-\u{1122B}\u{1123F}\u{11240}\u{11280}-\u{11286}\u{11288}\u{1128A}-\u{1128D}\u{1128F}-\u{1129D}\u{1129F}-\u{112A8}\u{112B0}-\u{112DE}\u{11305}-\u{1130C}\u{1130F}\u{11310}\u{11313}-\u{11328}\u{1132A}-\u{11330}\u{11332}\u{11333}\u{11335}-\u{11339}\u{1133D}\u{11350}\u{1135D}-\u{11361}\u{11380}-\u{11389}\u{1138B}\u{1138E}\u{11390}-\u{113B5}\u{113B7}\u{113D1}\u{113D3}\u{11400}-\u{11434}\u{11447}-\u{1144A}\u{1145F}-\u{11461}\u{11480}-\u{114AF}\u{114C4}\u{114C5}\u{114C7}\u{11580}-\u{115AE}\u{115D8}-\u{115DB}\u{11600}-\u{1162F}\u{11644}\u{11680}-\u{116AA}\u{116B8}\u{11700}-\u{1171A}\u{11740}-\u{11746}\u{11800}-\u{1182B}\u{118A0}-\u{118DF}\u{118FF}-\u{11906}\u{11909}\u{1190C}-\u{11913}\u{11915}\u{11916}\u{11918}-\u{1192F}\u{1193F}\u{11941}\u{119A0}-\u{119A7}\u{119AA}-\u{119D0}\u{119E1}\u{119E3}\u{11A00}\u{11A0B}-\u{11A32}\u{11A3A}\u{11A50}\u{11A5C}-\u{11A89}\u{11A9D}\u{11AB0}-\u{11AF8}\u{11B0A}\u{11BC0}-\u{11BE0}\u{11C00}-\u{11C08}\u{11C0A}-\u{11C2E}\u{11C40}\u{11C72}-\u{11C8F}\u{11D00}-\u{11D06}\u{11D08}\u{11D09}\u{11D0B}-\u{11D30}\u{11D46}\u{11D60}-\u{11D65}\u{11D67}\u{11D68}\u{11D6A}-\u{11D89}\u{11D98}\u{11DB0}-\u{11DDB}\u{11DF1}\u{11EE0}-\u{11EF2}\u{11F02}\u{11F04}-\u{11F10}\u{11F12}-\u{11F33}\u{11FB0}\u{12000}-\u{12399}\u{12480}-\u{12543}\u{12F90}-\u{12FF0}\u{13000}-\u{1342F}\u{13441}-\u{13446}\u{13460}-\u{143FA}\u{14400}-\u{14646}\u{16100}-\u{1611D}\u{16800}-\u{16A38}\u{16A40}-\u{16A5E}\u{16A70}-\u{16ABE}\u{16AD0}-\u{16AED}\u{16B00}-\u{16B2F}\u{16B40}-\u{16B43}\u{16B63}-\u{16B77}\u{16B7D}-\u{16B8F}\u{16D40}-\u{16D6C}\u{16E40}-\u{16E7F}\u{16EA0}-\u{16EB8}\u{16EBB}-\u{16ED3}\u{16F00}-\u{16F4A}\u{16F50}\u{16F93}-\u{16F9F}\u{16FE0}\u{16FE1}\u{16FE3}\u{16FF2}\u{16FF3}\u{17000}-\u{18CDA}\u{18CFF}-\u{18D20}\u{18D80}-\u{18DF2}\u{18E00}-\u{19191}\u{191A0}-\u{191D2}\u{1AFF0}-\u{1AFF3}\u{1AFF5}-\u{1AFFB}\u{1AFFD}\u{1AFFE}\u{1B000}-\u{1B128}\u{1B132}\u{1B150}-\u{1B152}\u{1B155}\u{1B164}-\u{1B168}\u{1B170}-\u{1B2FB}\u{1BC00}-\u{1BC6A}\u{1BC70}-\u{1BC7C}\u{1BC80}-\u{1BC88}\u{1BC90}-\u{1BC99}\u{1D400}-\u{1D454}\u{1D456}-\u{1D49C}\u{1D49E}\u{1D49F}\u{1D4A2}\u{1D4A5}\u{1D4A6}\u{1D4A9}-\u{1D4AC}\u{1D4AE}-\u{1D4B9}\u{1D4BB}\u{1D4BD}-\u{1D4C3}\u{1D4C5}-\u{1D505}\u{1D507}-\u{1D50A}\u{1D50D}-\u{1D514}\u{1D516}-\u{1D51C}\u{1D51E}-\u{1D539}\u{1D53B}-\u{1D53E}\u{1D540}-\u{1D544}\u{1D546}\u{1D54A}-\u{1D550}\u{1D552}-\u{1D6A6}\u{1D6A8}-\u{1D6C0}\u{1D6C2}-\u{1D6DA}\u{1D6DC}-\u{1D6FA}\u{1D6FC}-\u{1D714}\u{1D716}-\u{1D734}\u{1D736}-\u{1D74E}\u{1D750}-\u{1D76E}\u{1D770}-\u{1D788}\u{1D78A}-\u{1D7A8}\u{1D7AA}-\u{1D7C2}\u{1D7C4}-\u{1D7CB}\u{1DF00}-\u{1DF81}\u{1DF90}-\u{1DF96}\u{1DFCD}-\u{1DFFF}\u{1E030}-\u{1E06D}\u{1E100}-\u{1E12C}\u{1E137}-\u{1E13D}\u{1E14E}\u{1E290}-\u{1E2AD}\u{1E2C0}-\u{1E2EB}\u{1E4D0}-\u{1E4EB}\u{1E5D0}-\u{1E5ED}\u{1E5F0}\u{1E6C0}-\u{1E6DE}\u{1E6E0}-\u{1E6E2}\u{1E6E4}\u{1E6E5}\u{1E6E7}-\u{1E6ED}\u{1E6F0}-\u{1E6F4}\u{1E6FE}\u{1E6FF}\u{1E7E0}-\u{1E7E6}\u{1E7E8}-\u{1E7EB}\u{1E7ED}\u{1E7EE}\u{1E7F0}-\u{1E7FE}\u{1E800}-\u{1E8C4}\u{1E900}-\u{1E943}\u{1E94B}\u{1EE00}-\u{1EE03}\u{1EE05}-\u{1EE1F}\u{1EE21}\u{1EE22}\u{1EE24}\u{1EE27}\u{1EE29}-\u{1EE32}\u{1EE34}-\u{1EE37}\u{1EE39}\u{1EE3B}\u{1EE42}\u{1EE47}\u{1EE49}\u{1EE4B}\u{1EE4D}-\u{1EE4F}\u{1EE51}\u{1EE52}\u{1EE54}\u{1EE57}\u{1EE59}\u{1EE5B}\u{1EE5D}\u{1EE5F}\u{1EE61}\u{1EE62}\u{1EE64}\u{1EE67}-\u{1EE6A}\u{1EE6C}-\u{1EE72}\u{1EE74}-\u{1EE77}\u{1EE79}-\u{1EE7C}\u{1EE7E}\u{1EE80}-\u{1EE89}\u{1EE8B}-\u{1EE9B}\u{1EEA1}-\u{1EEA3}\u{1EEA5}-\u{1EEA9}\u{1EEAB}-\u{1EEBB}\u{20000}-\u{2A6DF}\u{2A700}-\u{2B81E}\u{2B820}-\u{2CEAD}\u{2CEB0}-\u{2EBE0}\u{2EBF0}-\u{2EE5D}\u{2F800}-\u{2FA1D}\u{30000}-\u{3134A}\u{31350}-\u{33479}\u{3D000}-\u{3FC3F}]/u)?.[0];
         if (letter) return rtlScripts.test(letter) ? "rtl" : "ltr";
       } else if (Array.isArray(child) && depth < 32) {
         const found = strongDirection(child, depth + 1);
@@ -6009,8 +6009,8 @@
     ["aria-required", "required"],
     ["aria-checked", "checked"]
   ];
-  function ariaProps(props) {
-    for (let i = 0; i < ariaNames.length; i++) {
+  function ariaProps(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = 0; i < ariaNames.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const authored2 = ariaNames[i][0];
       if (!(authored2 in props)) continue;
       const value = props[authored2];
@@ -6019,7 +6019,7 @@
       props[ariaNames[i][1]] = value;
     }
     let state2;
-    for (let i = 0; i < ariaStates.length; i++) {
+    for (let i = 0; i < ariaStates.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const authored2 = ariaStates[i][0];
       if (props[authored2] === void 0) continue;
       (state2 ?? (state2 = {}))[ariaStates[i][1]] = props[authored2];
@@ -6027,7 +6027,7 @@
     }
     if (state2) props.accessibilityState = state2;
   }
-  function resolveElement(tag, original, children, identity2, depth, parent) {
+  function resolveElement(tag, original, children, identity2, depth, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof tag !== "string" || !has(elements, tag)) throw Error(`UI_TAG: ${String(tag)}${tagHint(tag)}`);
     const block = tag === "link" && !parent.inText;
     const kind = block ? "link-box" : tag;
@@ -6049,18 +6049,18 @@
     if (props.dir === "auto" && !editor2) props.dir = own2;
     if (own2 === void 0 && parent.direction === void 0) noteEnv("direction");
     const direction = own2 ?? parent.direction ?? (envOf(render.view)?.direction === "rtl" ? "rtl" : "ltr");
-    const authored2 = entries(children), flat = authored2.map((entry) => entry.child);
+    const authored2 = entries(children), flat = authored2.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.child});
     const data = dataOf(props);
     const rootFamily = !parent.typography && pageFamily && element.style.includes("fontFamily") ? { fontFamily: pageFamily } : void 0;
     const scopedSize = scopedSizeClass(parent.contexts, classesUseSizeClass(props.className));
     const style2 = nodeStyle(kind, props, data, parent.extra ?? rootFamily, parent.typography ?? { fontSize: 14 }, direction, structure(parent.sibling, flat), parent.every, scopedSize, identity2, parent.inDialog || tag === "dialog");
-    const inline = (child) => typeof child === "string" || typeof child === "number";
+    const inline = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof child === "string" || typeof child === "number"};
     if (admission.tags[element.wire].parent === "text" && !parent.inText) throw Error(`UI_TEXT: <${tag}> belongs inside <text>; wrap it in a <text>`);
     if (tag === "link" && parent.inLink) throw Error("UI_TEXT: links do not nest");
-    const composed = element.children === "content" && flat.some((child) => !inline(child));
-    const runs = element.children === "runs" && flat.some((child) => !inline(child));
+    const composed = element.children === "content" && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)});
+    const runs = element.children === "runs" && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !inline(child)});
     const leaf = element.children === "text" || element.children === "content" && !composed || element.children === "runs" && !runs;
-    if (leaf && flat.some((child) => typeof child !== "string" && typeof child !== "number")) throw Error(`UI_CHILD: <${tag}> accepts only text`);
+    if (leaf && flat.some((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof child !== "string" && typeof child !== "number"})) throw Error(`UI_CHILD: <${tag}> accepts only text`);
     if (element.children === "none" && flat.length) throw Error(`UI_CHILD: <${tag}> takes no children`);
     const disabled = props.disabled === true;
     const result = {
@@ -6076,10 +6076,10 @@
       handlers: [],
       children: []
     };
-    const wire = (key, value) => {
+    const wire = (key, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!dropped(key)) result.wire.push([key, value]);
     };
-    const on = (key, callback, kind2, isolated) => result.handlers.push([key, handle(), callbackOf(callback, kind2, isolated, void 0, [key, tag, props.testId])]);
+    const on = (key, callback, kind2, isolated) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return result.handlers.push([key, handle(), callbackOf(callback, kind2, isolated, void 0, [key, tag, props.testId])])};
     if (disabled) wire("enabled", 0);
     if (tag === "page" && props.title !== void 0) {
       if (typeof props.title !== "string") throw Error("UI_PROP: <page> title must be a string");
@@ -6105,10 +6105,10 @@
       if (onSnapChange !== void 0 && typeof onSnapChange !== "function") throw Error("UI_PROP: onSnapChange takes a function");
       const key = `${identity2}#scroll`;
       wire("snapIndex", controlledSnap(key, snapIndex));
-      if (onSnapChange) on("onSnapChange", (payload2) => {
+      if (onSnapChange) on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const index = Number(payload2);
         if (!Number.isInteger(index) || index < 0) return;
-        snapSettled(key, index, snapIndex, index !== snapIndex ? () => onSnapChange(index) : void 0);
+        snapSettled(key, index, snapIndex, index !== snapIndex ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSnapChange(index)} : void 0);
       }, "text");
     }
     if (tag === "scroll" && props.snapBind !== void 0) {
@@ -6116,13 +6116,13 @@
       if (!bound || render.candidate.locals.get(bound.key) !== bound.cell || !Number.isInteger(cell.value) || cell.value < 0)
         throw Error("UI_PROP: snapBind on a <scroll> takes a mounted useLocal cell holding a snap index");
       wire("snapIndex", cell.value);
-      on("onSnapChange", (payload2) => {
+      on("onSnapChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const index = Number(payload2);
         if (Number.isInteger(index) && index >= 0 && cell.value !== index) cell.set(index);
       }, "text");
     }
     if (props[scrimMark]) wire("dragScrim", 1);
-    for (const key of pointerCrossing) {
+    for (const key of pointerCrossing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[key] === void 0) continue;
       if (tag !== "view" && tag !== "button") throw Error(`UI_PROP: ${key} belongs to a <view> or <button>`);
       if (typeof props[key] !== "function") throw Error(`UI_PROP: ${key} takes a function`);
@@ -6134,19 +6134,19 @@
       if (onPointer === void 0) throw Error("UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis");
       if (typeof onPointer !== "function") throw Error("UI_PROP: onPointer takes a function");
       if (!pointerAxes.has(pointerAxis)) throw Error('UI_PROP: pointerAxis must be "x", "y" or "both"');
-      on("onPointer", (payload2) => onPointer(Object.freeze(JSON.parse(payload2))), "text");
+      on("onPointer", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onPointer(Object.freeze(JSON.parse(payload2)))}, "text");
       if (pointerAxis !== "both") wire("pointerAxis", pointerAxis);
     }
     if (props.onPage !== void 0) {
       const { onPage } = props;
       if (typeof onPage !== "function") throw Error("UI_PROP: onPage takes a function");
-      on("onPage", (direction2) => onPage(direction2), "text");
+      on("onPage", (direction2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onPage(direction2)}, "text");
     }
     if (props.onContextMenu !== void 0) {
       if (!["view", "button", "link", "text"].includes(tag)) throw Error("UI_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>");
       const { onContextMenu } = props;
       if (typeof onContextMenu !== "function") throw Error("UI_PROP: onContextMenu takes a function");
-      on("onContextMenu", (payload2) => onContextMenu(Object.freeze(JSON.parse(payload2))), "text");
+      on("onContextMenu", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onContextMenu(Object.freeze(JSON.parse(payload2)))}, "text");
     }
     if (props.onLayout !== void 0 || props.box !== void 0) {
       if (!boxTags.has(tag)) throw Error("UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot> or <scroll>");
@@ -6154,10 +6154,10 @@
       if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("UI_PROP: onLayout takes a function");
       const binding = props.box === void 0 ? void 0 : boxBinding(props.box);
       if (props.box !== void 0 && !binding) throw Error("UI_PROP: box takes the handle useBox(name) returns");
-      on("onLayout", (payload2) => {
+      on("onLayout", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload2);
         const size = { width, height, minContentWidth, maxContentWidth }, held2 = binding?.value;
-        if (binding && !(held2 && Object.keys(size).every((key) => held2[key] === size[key]))) binding.set(size);
+        if (binding && !(held2 && Object.keys(size).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return held2[key] === size[key]}))) binding.set(size);
         onLayout?.(size);
       }, "text");
     }
@@ -6168,12 +6168,12 @@
     }
     if (props["aria-actions"] !== void 0) {
       const ids2 = typeof props["aria-actions"] === "string" ? props["aria-actions"].trim().split(/\s+/) : [];
-      if (!ids2.length || ids2.length > 8 || ids2.some((id) => !id || id.length > 256)) throw Error("UI_PROP: aria-actions lists 1..8 element ids");
+      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("UI_PROP: aria-actions lists 1..8 element ids");
       wire("ariaActions", ids2.join(" "));
     }
     if (props["aria-describedby"] !== void 0) {
       const ids2 = typeof props["aria-describedby"] === "string" ? props["aria-describedby"].trim().split(/\s+/) : [];
-      if (!ids2.length || ids2.length > 8 || ids2.some((id) => !id || id.length > 256)) throw Error("UI_PROP: aria-describedby lists 1..8 element ids");
+      if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("UI_PROP: aria-describedby lists 1..8 element ids");
       wire("ariaDescribedBy", ids2.join(" "));
     }
     if (props.id !== void 0) {
@@ -6185,8 +6185,8 @@
       wire("role", props.role ?? "dialog");
       wire("modal", 1);
     }
-    const focusEvents = () => {
-      for (const name of ["onFocus", "onBlur"]) {
+    const focusEvents = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      for (const name of ["onFocus", "onBlur"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (props[name] === void 0) continue;
         if (typeof props[name] !== "function") throw Error(`UI_PROP: ${name} takes a function`);
         if (!disabled) on(name, props[name], "focus");
@@ -6199,7 +6199,7 @@
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         const to = props.to === void 0 ? void 0 : linkTarget(props.to, props);
         if (!to && props.onClick === void 0 && props.popoverTarget === void 0 && props.interestFor === void 0) throw Error("UI_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press");
-        const click = invokerHandler(to ? { ...props, onClick: () => requestNavigation(to) } : props, identity2, parent.popovers ?? []);
+        const click = invokerHandler(to ? { ...props, onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requestNavigation(to)} } : props, identity2, parent.popovers ?? []);
         interestTrigger(props, identity2, parent.popovers ?? []);
         if (props.interestFor !== void 0) wire("interestFor", props.interestFor);
         if (click && !disabled) on("onClick", click, "press");
@@ -6236,13 +6236,13 @@
         }
         if (!disabled && (props.onChange || props.value === void 0)) {
           const { onChange, value, indeterminate } = props;
-          on("onCheckedChange", (next) => onChange?.(next ?? (indeterminate === true || !value)), "check");
+          on("onCheckedChange", (next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onChange?.(next ?? (indeterminate === true || !value))}, "check");
         }
         break;
       case "slider": {
         slider(props);
         const thumb = props[thumbMark];
-        const within2 = (value) => !thumb ? value : thumb.upper ? Math.max(value, thumb.other) : Math.min(value, thumb.other);
+        const within2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !thumb ? value : thumb.upper ? Math.max(value, thumb.other) : Math.min(value, thumb.other)};
         const unbound = props.value === void 0;
         if (!unbound) {
           props.value = within2(props.value);
@@ -6253,7 +6253,7 @@
           wire("defaultValue", sliderDefault(props));
         }
         for (const [key, name] of [["sliderMin", "min"], ["sliderMax", "max"], ["sliderStep", "step"], ["accessibilityLabel", "accessibilityLabel"]])
-          wire(key, props[name]);
+          {if(__lx_load(__lx_abort,0))throw __lx_abort;wire(key, props[name]);}
         if (thumb) {
           wire("sliderOther", thumb.other);
           wire("sliderThumb", thumb.upper ? "upper" : "lower");
@@ -6261,7 +6261,7 @@
         if (props.secondaryValue !== void 0) wire("sliderSecondary", sliderSecondary(props));
         const { onChange, onChangeEnd, onPressChange } = props;
         if (onChangeEnd !== void 0 && typeof onChangeEnd !== "function") throw Error("UI_SLIDER: onChangeEnd takes a function");
-        if ((onChange || onChangeEnd || unbound) && !disabled) on("onSliderChange", (value) => {
+        if ((onChange || onChangeEnd || unbound) && !disabled) on("onSliderChange", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const next = within2(sliderValue(props, value));
           if (!unbound && next === props.value) return;
           onChange?.(next);
@@ -6269,14 +6269,14 @@
         }, "number");
         if (onPressChange !== void 0 || onChangeEnd) {
           if (onPressChange !== void 0 && typeof onPressChange !== "function") throw Error("UI_SLIDER: onPressChange takes a function");
-          const report2 = (pressed) => {
+          const report2 = (pressed) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (onChangeEnd) pressEnd(identity2, pressed, onChangeEnd);
             return onPressChange?.(pressed);
           };
           result.handlers.push([
             "onSliderPress",
             handle(),
-            callbackOf(() => pressChange(identity2, report2), "void", false, { identity: identity2, callback: report2 })
+            callbackOf(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pressChange(identity2, report2)}, "void", false, { identity: identity2, callback: report2 })
           ]);
         }
         break;
@@ -6316,31 +6316,31 @@
             if (!disabled && props.readOnly !== true) wire("pickerRequest", request);
           } else warnNoPicker(identity2, tag, keyboard);
         }
-        for (const [key, value] of attributes) wire(key, value);
+        for (const [key, value] of attributes) {if(__lx_load(__lx_abort,0))throw __lx_abort;wire(key, value);}
         if (tag === "textarea") {
           const { rows, maxRows } = props;
-          const valid = (value) => value === void 0 || Number.isInteger(value) && value >= 1 && value <= 100;
+          const valid = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === void 0 || Number.isInteger(value) && value >= 1 && value <= 100};
           if (!valid(rows) || !valid(maxRows) || maxRows !== void 0 && (rows === void 0 || maxRows < rows))
             throw Error("UI_INPUT: rows and maxRows are integers 1..100, maxRows needs rows and is at least rows");
           if (rows !== void 0) wire("rows", rows);
           if (maxRows !== void 0) wire("maxRows", maxRows);
         }
         if (!disabled) {
-          for (const name of ["onInput", "onSubmit"]) if (props[name]) on(name, props[name], "text");
+          for (const name of ["onInput", "onSubmit"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name]) on(name, props[name], "text");}
         }
         if (props.onKeyDown !== void 0) {
           const map = props.onKeyDown, keys2 = map && typeof map === "object" ? Object.keys(map) : null;
-          if (!keys2 || !keys2.length || keys2.some((key) => !editorKeys.has(key) || typeof map[key] !== "function"))
+          if (!keys2 || !keys2.length || keys2.some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !editorKeys.has(key) || typeof map[key] !== "function"}))
             throw Error(`UI_INPUT: onKeyDown maps ${[...editorKeys].join(", ")} to functions`);
           if (!disabled) {
             wire("keyMap", keys2.join(" "));
-            on("onKeyDown", (key) => Object.hasOwn(map, key) ? map[key]() !== false : false, "key");
+            on("onKeyDown", (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(map, key) ? map[key]() !== false : false}, "key");
           }
         }
         if (props.onSelectionChange !== void 0) {
           if (typeof props.onSelectionChange !== "function") throw Error("UI_INPUT: onSelectionChange takes a function");
           const { onSelectionChange } = props;
-          if (!disabled) on("onSelectionChange", (payload2) => {
+          if (!disabled) on("onSelectionChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             const { start, end, caret, rects } = JSON.parse(payload2);
             onSelectionChange({ start, end, caret, rects });
           }, "text");
@@ -6361,15 +6361,15 @@
           else {
             try {
               got = (JSON.stringify(props.placeholder) ?? typeof props.placeholder).slice(0, 40);
-            } catch {
+            } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
               got = typeof props.placeholder;
             }
           }
           throw Error(`UI_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got ${got}`);
         }
-        if (props.defaultValue !== void 0 && (props.value !== void 0 || !options2.some((option2) => option2.value === props.defaultValue)))
+        if (props.defaultValue !== void 0 && (props.value !== void 0 || !options2.some((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return option2.value === props.defaultValue})))
           throw Error("UI_SELECT: defaultValue names an option of a select without value or bind");
-        const chosen = options2.find((option2) => option2.value === (props.value ?? props.defaultValue));
+        const chosen = options2.find((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return option2.value === (props.value ?? props.defaultValue)});
         result.text = chosen?.label ?? props.placeholder ?? "";
         if (props.accessibilityLabel !== void 0) wire("accessibilityLabel", props.accessibilityLabel);
         const unbound = props.value === void 0;
@@ -6385,7 +6385,7 @@
         wire("selectOptions", options2);
         if ((props.onChange || unbound) && !disabled) {
           const { onChange } = props;
-          on("onSelect", (value) => {
+          on("onSelect", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (unbound || value !== props.value) onChange?.(value);
           }, "text");
         }
@@ -6407,12 +6407,12 @@
         const source3 = props.src ?? props.sources;
         if (source3 === void 0 && name === void 0) throw Error(`UI_PROP: ${authoringRules.exclusive.videoSource.missing}`);
         if (props.src !== void 0) wire("videoSrc", props.src);
-        if (props.sources !== void 0) wire("videoSources", props.sources.map(({ src, label: label2 }) => ({ src, label: label2 })));
+        if (props.sources !== void 0) wire("videoSources", props.sources.map(({ src, label: label2 }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ src, label: label2 })}));
         wire("videoPlayer", name === void 0 ? `el:${identity2}` : `name:${name}`);
         if (name !== void 0 && parent.inDialog) shownInDialog(name);
         if (props.poster !== void 0) wire("videoPoster", props.poster);
         if (source3 !== void 0) wire("videoPaused", +(props.paused ?? !props.autoPlay));
-        for (const [key, prop] of videoFlags) if (props[prop] !== void 0) wire(key, +props[prop]);
+        for (const [key, prop] of videoFlags) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[prop] !== void 0) wire(key, +props[prop]);}
         if (props.playbackRate !== void 0) wire("videoRate", props.playbackRate);
         if (props.volume !== void 0) wire("videoVolume", props.volume);
         if (props.accessibilityLabel !== void 0) {
@@ -6423,12 +6423,12 @@
           if (typeof props.onFullscreenChange !== "function") throw Error("UI_VIDEO: onFullscreenChange takes a function");
           fullscreenHandler(name, props.onFullscreenChange);
         }
-        const handlers = videoEvents.filter(([, prop]) => props[prop]);
-        if (name !== void 0 || handlers.length) on("onVideoEvent", (payload2) => {
+        const handlers = videoEvents.filter(([, prop]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return props[prop]});
+        if (name !== void 0 || handlers.length) on("onVideoEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const { status, events, timeStamp = Date.now() } = JSON.parse(payload2);
           if (name !== void 0) videoStatus(name, status);
-          for (const { type, ...detail } of events) {
-            const handler = props[videoEvents.find(([event]) => event === type)?.[1]];
+          for (const { type, ...detail } of events) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            const handler = props[videoEvents.find(([event]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return event === type})?.[1]];
             if (handler) handler(Object.freeze({ ...type === "error" ? status.error : detail, timeStamp }));
           }
         }, "text", true);
@@ -6451,13 +6451,13 @@
         wire("plotKind", props.kind);
         wire("plotColors", props.colors ?? defaultSeries);
         wire("accessibilityLabel", props.accessibilityLabel);
-        for (const name of ["smooth", "area"]) if (props[name] !== void 0) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);
+        for (const name of ["smooth", "area"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);}
         for (const [key, name] of [["plotDomainMin", "domainMin"], ["plotDomainMax", "domainMax"], ["plotMarkerEmphasisScale", "markerEmphasisScale"], ["plotSelectedIndex", "selectedIndex"]])
-          if (props[name] !== void 0) wire(key, props[name]);
+          {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[name] !== void 0) wire(key, props[name]);}
         if (props.pieLayout !== void 0) wire("plotPieLayout", props.pieLayout);
         if (props.onSelect) {
           const { onSelect, values } = props;
-          on("onPlotSelect", (index) => {
+          on("onPlotSelect", (index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (Number.isInteger(index) && index >= -1 && index < values.length) onSelect(index);
           }, "number");
         }
@@ -6472,7 +6472,7 @@
         result.children = radioOptions(props, identity2, result.fields, disabled);
         break;
     }
-    if (tag === "scroll" || tag === "list") for (const name of ["onReachStart", "onReachEnd"]) {
+    if (tag === "scroll" || tag === "list") for (const name of ["onReachStart", "onReachEnd"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (props[name] === void 0) continue;
       if (typeof props[name] !== "function") throw Error(`UI_PROP: ${name}`);
       on(name, props[name]);
@@ -6480,7 +6480,7 @@
     if ((tag === "scroll" || tag === "list") && props.onScrollEdge !== void 0) {
       const { onScrollEdge } = props;
       if (typeof onScrollEdge !== "function") throw Error("UI_PROP: onScrollEdge takes a function");
-      on("onScrollEdge", (payload2) => {
+      on("onScrollEdge", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const { edge, at } = JSON.parse(payload2);
         if ((edge === "start" || edge === "end") && typeof at === "boolean") onScrollEdge(Object.freeze({ edge, at }));
       }, "text");
@@ -6488,7 +6488,7 @@
     if ((tag === "scroll" || tag === "list") && props.onVisibleChange !== void 0) {
       const { onVisibleChange, itemKeys: itemKeys2 } = props;
       if (typeof onVisibleChange !== "function") throw Error("UI_PROP: onVisibleChange takes a function");
-      on("onVisibleChange", (payload2) => onVisibleChange(visibleEvent(JSON.parse(payload2), tag === "list" ? itemKeys2 : void 0)), "text");
+      on("onVisibleChange", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onVisibleChange(visibleEvent(JSON.parse(payload2), tag === "list" ? itemKeys2 : void 0))}, "text");
     }
     if (tag === "list") {
       listKeys(props);
@@ -6497,7 +6497,7 @@
     } else if (runs) {
       const extra = tag === "span" || tag === "link" ? style2.author : void 0;
       const lifted = [];
-      const runOf = (child, slot, key, inFragment, nesting) => {
+      const runOf = (child, slot, key, inFragment, nesting) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (nesting > 128) throw Error("UI_LIMIT: children too deep");
         const part = slot === void 0 ? `key:${JSON.stringify(key)}` : `position:${slot}`;
         const run = resolveNode(inline(child) ? h("span", {}, child) : child, `${identity2}/${tag}/${part}`, depth + 1, {
@@ -6513,9 +6513,9 @@
           contexts: parent.contexts
         });
         if (run === null) return [];
-        if (run.fragment) return run.fragment.flatMap((inner) => key === void 0 ? runOf(inner.child, inner.slot === void 0 ? void 0 : `${slot}.${inner.slot}`, inner.key, true, nesting + 1) : runOf(inner.child, void 0, JSON.stringify([key, inner.key ?? `#${inner.slot}`]), true, nesting + 1));
+        if (run.fragment) return run.fragment.flatMap((inner) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key === void 0 ? runOf(inner.child, inner.slot === void 0 ? void 0 : `${slot}.${inner.slot}`, inner.key, true, nesting + 1) : runOf(inner.child, void 0, JSON.stringify([key, inner.key ?? `#${inner.slot}`]), true, nesting + 1)});
         if (run.lifted) lifted.push(...run.lifted);
-        if (run.wire.some(([name]) => name === "topLayer")) {
+        if (run.wire.some(([name]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name === "topLayer"})) {
           lifted.push(run);
           return [];
         }
@@ -6523,21 +6523,21 @@
           throw Error(`UI_TEXT: a component inside <${tag}> returns a <${run.element}> beside its text; with text it may return <span>, <link>, a popover or a <dialog>`);
         return (run.element === "span" || run.element === "link") && run.children.length ? run.children : [run];
       };
-      result.children = flat.flatMap((child, position) => runOf(child, authored2[position].slot, authored2[position].key, false, 0));
+      result.children = flat.flatMap((child, position) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return runOf(child, authored2[position].slot, authored2[position].key, false, 0)});
       if (lifted.length) result.lifted = lifted;
-      if (tag === "link") result.children = result.children.map((piece, i) => ({
+      if (tag === "link") result.children = result.children.map((piece, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
         ...piece,
         tag: "link",
         element: "link",
         states: result.states,
-        handlers: result.handlers.map((entry) => [...entry]),
+        handlers: result.handlers.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [...entry]}),
         // The first piece stands for the whole link, so it answers to the link's test id.
         props: i === 0 && props.testId !== void 0 ? { ...piece.props, testId: props.testId } : piece.props,
-        wire: [...piece.wire, ...result.wire.filter(([key]) => i === 0 || key !== "accessibilityLabel")]
-      }));
+        wire: [...piece.wire, ...result.wire.filter(([key]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return i === 0 || key !== "accessibilityLabel"})]
+      })});
     } else if (!leaf && tag !== "radio") {
       const keys2 = /* @__PURE__ */ new Set(), last = flat.length - 1, placed = [], slots = [];
-      const place = ({ child, slot: at, key }, position, nesting) => {
+      const place = ({ child, slot: at, key }, position, nesting) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (nesting > 128) throw Error("UI_LIMIT: children too deep");
         if (key !== void 0 && typeof key !== "string") throw Error("UI_KEY: expected string");
         if (key !== void 0 && keys2.has(key)) throw Error(`UI_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
@@ -6557,7 +6557,7 @@
           contexts: parent.contexts
         });
         if (node?.fragment) {
-          for (const inner of node.fragment) place(key === void 0 ? { ...inner, slot: inner.slot === void 0 ? void 0 : `${at}.${inner.slot}`, key: inner.key } : { child: inner.child, key: JSON.stringify([key, inner.key ?? `#${inner.slot}`]) }, position, nesting + 1);
+          for (const inner of node.fragment) {if(__lx_load(__lx_abort,0))throw __lx_abort;place(key === void 0 ? { ...inner, slot: inner.slot === void 0 ? void 0 : `${at}.${inner.slot}`, key: inner.key } : { child: inner.child, key: JSON.stringify([key, inner.key ?? `#${inner.slot}`]) }, position, nesting + 1);}
           return;
         }
         if (node === null) return;
@@ -6568,16 +6568,16 @@
           placed.push(node.props.key === key ? node : { ...node, props: { ...node.props, key } });
           slots.push(void 0);
         }
-        for (const layer of liftedFrom(node, key === void 0 ? `position:${at}` : `key:${key}`)) {
+        for (const layer of liftedFrom(node, key === void 0 ? `position:${at}` : `key:${key}`)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           placed.push(layer);
           slots.push(void 0);
         }
       };
-      for (let position = 0; position < authored2.length; position++) place(authored2[position], position, 0);
+      for (let position = 0; position < authored2.length; position++) {if(__lx_load(__lx_abort,0))throw __lx_abort;place(authored2[position], position, 0);}
       result.children = placed;
       if ((tag === "button" || tag === "checkbox") && result.children.length === 1 && interactiveTags.has(result.children[0].tag))
         throw Error(`UI_BUTTON: <${tag}> holds only a <${result.children[0].tag}>; put the action on that control`);
-      for (let ordinal = 0; ordinal < placed.length; ordinal++) {
+      for (let ordinal = 0; ordinal < placed.length; ordinal++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = slots[ordinal];
         if (at !== void 0 && at !== String(ordinal)) placed[ordinal] = { ...placed[ordinal], slot: at };
       }
@@ -6585,11 +6585,11 @@
     if (style2.descendants && result.children.some(holdsDisabled)) Object.assign(result.fields, style2.descendants);
     return result;
   }
-  function liftedFrom(node, part) {
-    return (node.lifted ?? []).map((layer) => ({ ...layer, props: { ...layer.props, key: `lx-lifted:${part}${layer.identity.slice(node.identity.length)}` } }));
+  function liftedFrom(node, part) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return (node.lifted ?? []).map((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ ...layer, props: { ...layer.props, key: `lx-lifted:${part}${layer.identity.slice(node.identity.length)}` } })});
   }
-  var holdsDisabled = (node) => node.props?.disabled === true || (node.children ?? []).some(holdsDisabled);
-  function structure(sibling, flat) {
+  var holdsDisabled = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return node.props?.disabled === true || (node.children ?? []).some(holdsDisabled)};
+  function structure(sibling, flat) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = flat.length ? [] : ["empty"];
     if (!sibling) return out;
     const { index, count } = sibling;
@@ -6599,7 +6599,7 @@
     out.push(index % 2 === 0 ? "odd" : "even");
     return out;
   }
-  function progressValues(role, props, wire, tag) {
+  function progressValues(role, props, wire, tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { ariaValueNow: now3, ariaValueMin: min, ariaValueMax: max, ariaValueText: text } = props;
     if (now3 === void 0 && min === void 0 && max === void 0 && text === void 0) return;
     if (tag === "slider" && now3 === void 0 && min === void 0 && max === void 0) {
@@ -6612,7 +6612,7 @@
       wire("ariaValueText", text);
       return;
     }
-    const number = (value, name) => {
+    const number = (value, name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (value !== void 0 && (typeof value !== "number" || !Number.isFinite(value))) throw Error(`UI_PROP: ${name} must be a finite number`);
     };
     number(now3, "aria-valuenow");
@@ -6625,31 +6625,31 @@
     if (max !== void 0) wire("ariaValueMax", max);
     if (text !== void 0) wire("ariaValueText", text);
   }
-  var present = (value) => value !== void 0 && value !== false && !(typeof value === "string" && !value.trim());
-  var breaks = (rule, kind, role, props) => rule.tags && !rule.tags.includes(kind) || rule.role && !rule.role.includes(role) || rule.with?.some((name) => !present(props[name])) || rule.not && Object.keys(rule.not).some((name) => rule.not[name].includes(props[name])) || rule.any?.every((alternative) => breaks(alternative, kind, role, props)) || rule.without?.some((name) => present(props[name]));
-  function authoredRules(tag, props, parent) {
+  var present = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value !== void 0 && value !== false && !(typeof value === "string" && !value.trim())};
+  var breaks = (rule, kind, role, props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.tags && !rule.tags.includes(kind) || rule.role && !rule.role.includes(role) || rule.with?.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !present(props[name])}) || rule.not && Object.keys(rule.not).some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rule.not[name].includes(props[name])}) || rule.any?.every((alternative) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return breaks(alternative, kind, role, props)}) || rule.without?.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return present(props[name])})};
+  function authoredRules(tag, props, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof tag !== "string" || !has(elements, tag)) return;
     const kind = tag === "link" && !parent.inText ? "link-box" : tag;
     const run = has(authoringRules.run, kind) ? authoringRules.run[kind] : void 0;
     if (run) {
       for (const key in props)
-        if (props[key] !== void 0 && common2.has(key) && !run.includes(key)) throw Error(`UI_PROP: <${tag}> is a run of its <text>; put ${key} on the <text>`);
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (props[key] !== void 0 && common2.has(key) && !run.includes(key)) throw Error(`UI_PROP: <${tag}> is a run of its <text>; put ${key} on the <text>`);}
     }
     const only = authoringRules.elementRole[kind];
     const role = props.role ?? only?.implied;
     if (props.role !== void 0) {
       for (const rule of has(authoringRules.role, role) ? authoringRules.role[role] : [])
-        if (breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if (breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);}
       if (only && !only.roles.includes(props.role)) throw Error(`UI_PROP: ${only.error}`);
     }
-    for (const name in authoringRules.prop) {
+    for (const name in authoringRules.prop) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name];
       if (value === void 0) continue;
       for (const rule of authoringRules.prop[name])
-        if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);
+        {if(__lx_load(__lx_abort,0))throw __lx_abort;if ((!rule.on || rule.on.includes(kind)) && (!("value" in rule) || rule.value === value) && breaks(rule, kind, role, props)) throw Error(`UI_PROP: ${rule.error}`);}
     }
   }
-  function semantics(tag, props, wire) {
+  function semantics(tag, props, wire) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { role, headingLevel, ariaLevel, accessibilityHidden, accessibilityLiveRegion } = props;
     if (role !== void 0) {
       if (!fieldOptions.role.includes(role)) throw Error(`UI_PROP: role must be one of ${fieldOptions.role.join(", ")}`);
@@ -6660,7 +6660,7 @@
       if (tag !== "dialog" && props.ariaModal) wire("modal", 1);
     }
     progressValues(role, props, wire, tag);
-    const idOf = (name) => {
+    const idOf = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const value = props[name];
       if (typeof value !== "string" || !value.length || value.length > 256 || /\s/.test(value)) throw Error(`UI_ID: ${name} names an element id`);
       return value;
@@ -6671,7 +6671,7 @@
     if (props["aria-controls"] !== void 0 || props["aria-autocomplete"] !== void 0) {
       if (props["aria-controls"] !== void 0) {
         const ids2 = typeof props["aria-controls"] === "string" ? props["aria-controls"].trim().split(/\s+/) : [];
-        if (!ids2.length || ids2.length > 8 || ids2.some((id) => !id || id.length > 256)) throw Error("UI_ID: aria-controls lists 1..8 element ids");
+        if (!ids2.length || ids2.length > 8 || ids2.some((id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !id || id.length > 256})) throw Error("UI_ID: aria-controls lists 1..8 element ids");
         wire("ariaControls", ids2.join(" "));
       }
       if (props["aria-autocomplete"] !== void 0) {
@@ -6714,7 +6714,7 @@
     const { accessibilityState: state2 } = props;
     if (state2 !== void 0) {
       if (!state2 || typeof state2 !== "object" || Array.isArray(state2)) throw Error("UI_PROP: accessibilityState must be an object");
-      for (const [name, value] of Object.entries(state2)) {
+      for (const [name, value] of Object.entries(state2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!has(semanticStates, name)) throw Error(`UI_PROP: accessibilityState.${name}; known: ${Object.keys(semanticStates).join(", ")}`);
         if (value === void 0) continue;
         if (name === "checked" && value === "mixed") {
@@ -6732,15 +6732,15 @@
     }
   }
   var dragPoint = /^-?\d+(\.\d+)?%$/;
-  function dragElement(tag, props, wire, on, release, key) {
+  function dragElement(tag, props, wire, on, release, key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { drag: axis, dragSnapPoints: points = [0], snapBind: cell, snapIndex, onSnapChange, onDragStart, onDragEnd } = props;
     if (axis !== "x" && axis !== "y") throw Error('UI_PROP: drag is "x" or "y"');
-    if (!Array.isArray(points) || !points.length || points.length > limits.dragSnapPoints || points.some((point) => typeof point === "number" ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber : typeof point !== "string" || !dragPoint.test(point) || Math.abs(parseFloat(point)) > 1e3))
+    if (!Array.isArray(points) || !points.length || points.length > limits.dragSnapPoints || points.some((point) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof point === "number" ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber : typeof point !== "string" || !dragPoint.test(point) || Math.abs(parseFloat(point)) > 1e3}))
       throw Error(`UI_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
     if (tag !== "dialog" && tag !== "button" && !props.accessibilityLabel)
       throw Error("UI_A11Y: an element with drag needs aria-label, so assistive tech can move it");
     for (const [name, value] of [["onDragStart", onDragStart], ["onDragEnd", onDragEnd], ["onSnapChange", onSnapChange]])
-      if (value !== void 0 && typeof value !== "function") throw Error(`UI_PROP: ${name}`);
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value !== void 0 && typeof value !== "function") throw Error(`UI_PROP: ${name}`);}
     let index = 0;
     if (cell !== void 0) {
       const bound = cellOf(cell);
@@ -6752,35 +6752,35 @@
     const sent = cell === void 0 && snapIndex !== void 0 ? controlledSnap(key, index) : index;
     wire("drag", { axis, points, index: sent, ...release ? { release } : {} });
     const close = props[dragClose];
-    on("onDragEvent", (payload2) => {
+    on("onDragEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const event = JSON.parse(payload2);
       if (event.phase === "start") onDragStart?.();
       else if (event.phase === "end") onDragEnd?.({ index: event.index, velocity: event.velocity });
       else if (event.phase === "settle" && Number.isInteger(event.index) && event.index >= 0 && event.index < points.length) {
         if (cell !== void 0 && cell.value !== event.index) cell.set(event.index);
         else if (snapIndex !== void 0) {
-          snapSettled(key, event.index, index, onSnapChange && event.index !== index ? () => onSnapChange(event.index) : void 0);
+          snapSettled(key, event.index, index, onSnapChange && event.index !== index ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSnapChange(event.index)} : void 0);
         } else if (onSnapChange && event.index !== index) onSnapChange(event.index);
         if (event.hidden === true) close?.();
       }
     }, "text");
   }
-  function selectOptions(props) {
+  function selectOptions(props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error("UI_SELECT: expected 1..64 options");
     const values = /* @__PURE__ */ new Set();
-    return props.options.map((option2) => {
-      if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => !["value", "label", "disabled", "data-testid"].includes(k)) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || !validInputText(option2.label) || option2.disabled !== void 0 && typeof option2.disabled !== "boolean")
+    return props.options.map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["value", "label", "disabled", "data-testid"].includes(k)}) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || !validInputText(option2.label) || option2.disabled !== void 0 && typeof option2.disabled !== "boolean")
         throw Error("UI_SELECT: invalid or duplicate option");
       values.add(option2.value);
       return option2.disabled ? { value: option2.value, label: option2.label, disabled: true } : { value: option2.value, label: option2.label };
     });
   }
-  function radioOptions(props, identity2, fields3, disabled) {
+  function radioOptions(props, identity2, fields3, disabled) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error("UI_RADIO: expected 1..64 options");
     const values = /* @__PURE__ */ new Set();
-    const style2 = Object.fromEntries(Object.entries(fields3).filter(([name]) => optionStyle.includes(name)));
-    return props.options.map((option2) => {
-      if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => !["value", "label", "disabled", "data-testid"].includes(k)) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || option2.disabled !== void 0 && typeof option2.disabled !== "boolean" || option2["data-testid"] !== void 0 && typeof option2["data-testid"] !== "string") throw Error("UI_RADIO: invalid or duplicate option");
+    const style2 = Object.fromEntries(Object.entries(fields3).filter(([name]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return optionStyle.includes(name)}));
+    return props.options.map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!option2 || typeof option2 !== "object" || Object.keys(option2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["value", "label", "disabled", "data-testid"].includes(k)}) || typeof option2.value !== "string" || !option2.value.length || option2.value.length > 256 || values.has(option2.value) || typeof option2.label !== "string" || option2.disabled !== void 0 && typeof option2.disabled !== "boolean" || option2["data-testid"] !== void 0 && typeof option2["data-testid"] !== "string") throw Error("UI_RADIO: invalid or duplicate option");
       values.add(option2.value);
       const { value } = option2, selected = props.value === value, enabled = !disabled && option2.disabled !== true;
       const child = {
@@ -6795,26 +6795,26 @@
         handlers: [],
         children: []
       };
-      if (enabled && props.onChange) child.handlers.push(["onCheckedChange", handle(), callbackOf(() => {
+      if (enabled && props.onChange) child.handlers.push(["onCheckedChange", handle(), callbackOf(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!selected) return props.onChange(value);
       })]);
       return child;
     });
   }
-  function reusableRows(old, props, rowEnv, direction) {
+  function reusableRows(old, props, rowEnv, direction) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const source3 = props.row?.__lxRows, before = old?.rowSource;
     if (!source3 || !before || before.site !== source3.site || before.height !== source3.height || old.rowEnv !== rowEnv || old.direction !== direction || !old.pure?.size) return null;
     const same4 = before.items === source3.items;
     const rows = /* @__PURE__ */ new Map();
     const recount = old.count !== props.count;
-    for (const i of old.pure) {
+    for (const i of old.pure) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!old.cache.has(i) || i >= props.count || recount && (i === old.count - 1 || i === props.count - 1)) continue;
       const item = source3.items[i];
       if (same4 || item === before.items[i] && isFrozen(item)) rows.set(i, old.cache.get(i));
     }
     return rows.size ? { rows, typography: old.typography } : null;
   }
-  function listState(props, identity2, direction, contexts) {
+  function listState(props, identity2, direction, contexts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const old = page.committed?.lists.get(identity2);
     const rowSource = props.row?.__lxRows, rowEnv = rowSource ? JSON.stringify(envOf(render.view) ?? null) : void 0;
     if (rowSource) {
@@ -6823,7 +6823,7 @@
     }
     const anchor = props.anchor === void 0 ? null : JSON.stringify(props.anchor);
     const positions2 = props.itemKeys && old?.states?.size ? keyPositions(props.itemKeys) : null;
-    const states2 = positions2 ? new Map([...old?.states ?? []].flatMap(([, state2]) => positions2.has(state2.key) ? [[positions2.get(state2.key), state2]] : [])) : new Map([...old?.states ?? []].filter(([i]) => i < props.count));
+    const states2 = positions2 ? new Map([...old?.states ?? []].flatMap(([, state2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return positions2.has(state2.key) ? [[positions2.get(state2.key), state2]] : []})) : new Map([...old?.states ?? []].filter(([i]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return i < props.count}));
     const anchorChanged = Boolean(old && old.count === props.count && anchor !== null && anchor !== old.anchor);
     if (anchorChanged && !props.anchor.duration) render.candidate?.movedAnchors?.set(identity2, anchor);
     return {
@@ -6849,27 +6849,27 @@
   var waiting2 = /* @__PURE__ */ new Map();
   var nextToken2 = 1;
   var LONGEST_MS = 6e4;
-  function measureFrames(ms) {
+  function measureFrames(ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0 || ms > LONGEST_MS) {
       return Promise.reject(new RangeError(`UI_PROP: measureFrames takes 1\u2013${LONGEST_MS} ms`));
     }
     const token = nextToken2++;
     pending.push([token, Math.round(ms)]);
-    return new Promise((resolve) => waiting2.set(token, resolve));
+    return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return waiting2.set(token, resolve)});
   }
-  function takeFrameMeasures() {
+  function takeFrameMeasures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const result = pending;
     pending = [];
     return JSON.stringify(result);
   }
-  function frameMeasured(token, stats) {
+  function frameMeasured(token, stats) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const resolve = waiting2.get(token);
     if (!resolve) return false;
     waiting2.delete(token);
     resolve(stats);
     return true;
   }
-  function resetFrameMeasures() {
+  function resetFrameMeasures() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     pending = [];
     waiting2 = /* @__PURE__ */ new Map();
   }
@@ -6877,19 +6877,19 @@
   // src/runtime/reveal.js
   var pending2 = [];
   var MOST = 16;
-  function reveal(id, options2) {
+  function reveal(id, options2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("reveal");
     if (typeof id !== "string" || !id.length || id.length > 256) throw Error("UI_ID: reveal takes an element id of 1..256 characters");
     const block = options2?.block ?? "nearest";
     if (block !== "nearest" && block !== "start") throw Error("UI_PROP: reveal options.block must be 'nearest' or 'start'");
     if (pending2.length < MOST) pending2.push(block === "start" ? { id, block: "start" } : id);
   }
-  function takeReveals() {
+  function takeReveals() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = pending2;
     pending2 = [];
     return JSON.stringify(out);
   }
-  function resetReveals() {
+  function resetReveals() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     pending2 = [];
   }
 
@@ -6897,7 +6897,7 @@
   var LxError = globalThis[Symbol.for("lingxia.LxError")] ?? class LxError2 extends Error {
     // The host builds its errors as `new LxError(message)` and sets the fields after, so the
     // options are optional at run time though the type requires them.
-    constructor(message, options2) {
+    constructor(message, options2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       super(message);
       if (!options2)
         return;
@@ -6916,7 +6916,7 @@
   var DAY_MS = 864e5;
   var WEEKDAYS = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
   var formatters2 = /* @__PURE__ */ new Map();
-  function formatter2(timeZone) {
+  function formatter2(timeZone) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let found = formatters2.get(timeZone);
     if (found)
       return found;
@@ -6935,29 +6935,29 @@
         minute: "numeric",
         second: "numeric"
       });
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return null;
     }
     formatters2.set(timeZone, found);
     return found;
   }
-  function invalid2(argument, expected, got) {
+  function invalid2(argument, expected, got) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return new LxError(`${argument}: expected ${expected}, got ${JSON.stringify(got)}`, {
       code: "E_INVALID_ARG",
       data: { argument, expected, got }
     });
   }
-  function zone2(options2) {
+  function zone2(options2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const timeZone = options2?.timeZone;
     const found = typeof timeZone === "string" ? formatter2(timeZone) : null;
     if (!found)
       throw invalid2("timeZone", "an IANA time zone name", timeZone);
     return found;
   }
-  function read(ms, format) {
+  function read(ms, format) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const field2 = {};
     for (const part of format.formatToParts(ms))
-      field2[part.type] = part.value;
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;field2[part.type] = part.value;}
     const year = Number(field2.year), month = Number(field2.month), day = Number(field2.day);
     const hour = Number(field2.hour) % 24, minute = Number(field2.minute), second = Number(field2.second);
     return {
@@ -6972,7 +6972,7 @@
       dayNumber: Math.floor(Date.UTC(year, month - 1, day) / DAY_MS)
     };
   }
-  function dateParts(at, options2) {
+  function dateParts(at, options2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const format = zone2(options2);
     const ms = at instanceof Date ? at.getTime() : at;
     if (typeof ms !== "number" || !Number.isFinite(ms))
@@ -6985,36 +6985,36 @@
   var results = [];
   var nextKey = 1;
   var fixedToday = null;
-  var wallNow = () => {
+  var wallNow = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const view = render.active ? render.view : page.committed?.view;
     try {
       return dateParts(Date.now(), { timeZone: envOf(view)?.timeZone || "UTC" });
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return dateParts(Date.now(), { timeZone: "UTC" });
     }
   };
-  var today = () => {
+  var today = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (fixedToday) return fixedToday;
     const { year, month, day } = wallNow();
     return { year, month, day };
   };
-  var nearest = (values, target) => values.reduce((best, value) => Math.abs(value - target) < Math.abs(best - target) ? value : best, values[0]);
-  var snappedNow = () => {
+  var nearest = (values, target) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return values.reduce((best, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(value - target) < Math.abs(best - target) ? value : best}, values[0])};
+  var snappedNow = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const now3 = wallNow();
     const hour = now3.hour;
     const minute = nearest(picker.minutes, now3.minute);
     return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now3.second) } : { hour, minute };
   };
-  function openPicker({ identity: identity2, kind, value, min, max, step, today: day, options: options2, selected, label: label2, anchorWidth } = {}) {
+  function openPicker({ identity: identity2, kind, value, min, max, step, today: day, options: options2, selected, label: label2, anchorWidth } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof identity2 !== "string" || !["date", "time", "select"].includes(kind)) return false;
     fixedToday = parseDate(day);
     const key = nextKey++;
     if (kind === "select") {
-      const list = Array.isArray(options2) ? options2.slice(0, 1024).map((option2) => ({
+      const list = Array.isArray(options2) ? options2.slice(0, 1024).map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
         value: String(option2.value),
         label: String(option2.label),
         enabled: option2.enabled !== false
-      })) : [];
+      })}) : [];
       if (!list.length) return false;
       const chosen = Number.isInteger(selected) && list[selected] ? selected : -1;
       const width = Number.isFinite(anchorWidth) ? Math.min(Math.max(anchorWidth, 0), 360) : 0;
@@ -7025,7 +7025,7 @@
         options: list,
         selected: chosen,
         pick: chosen,
-        focus: chosen >= 0 ? chosen : list.findIndex((o) => o.enabled),
+        focus: chosen >= 0 ? chosen : list.findIndex((o) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return o.enabled}),
         label: typeof label2 === "string" ? label2 : "",
         typed: "",
         typedAt: 0,
@@ -7064,53 +7064,53 @@
     }
     return true;
   }
-  var daySeconds = ({ hour, minute, second = 0 }) => hour * 3600 + minute * 60 + second;
-  function timeAllowed(time) {
+  var daySeconds = ({ hour, minute, second = 0 }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hour * 3600 + minute * 60 + second};
+  function timeAllowed(time) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { min, max } = picker;
     if (!min && !max) return true;
     const at = daySeconds(time), low = min ? daySeconds(min) : 0, high = max ? daySeconds(max) : 86399;
     return low <= high ? at >= low && at <= high : at >= low || at <= high;
   }
-  var hourTimes = (hour) => picker.minutes.flatMap((minute) => picker.seconds ? picker.seconds.map((second) => ({ hour, minute, second })) : [{ hour, minute }]);
-  function firstAllowed(from) {
-    for (let offset = 0; offset < 25; offset++) {
+  var hourTimes = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker.minutes.flatMap((minute) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker.seconds ? picker.seconds.map((second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ hour, minute, second })}) : [{ hour, minute }]})};
+  function firstAllowed(from) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let offset = 0; offset < 25; offset++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const hour = (from.hour + offset) % 24;
-      const found = hourTimes(hour).find((time) => (offset > 0 || daySeconds(time) >= daySeconds(from)) && timeAllowed(time));
+      const found = hourTimes(hour).find((time) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (offset > 0 || daySeconds(time) >= daySeconds(from)) && timeAllowed(time)});
       if (found) return found;
     }
     return null;
   }
-  var hourAllowed = (hour) => hourTimes(hour).some(timeAllowed);
-  var hasPicker = () => picker !== null;
-  var pickerIdentity = () => picker?.identity ?? null;
-  function settle(value) {
+  var hourAllowed = (hour) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hourTimes(hour).some(timeAllowed)};
+  var hasPicker = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker !== null};
+  var pickerIdentity = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker?.identity ?? null};
+  function settle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return;
     results.push({ identity: picker.identity, value });
     picker = null;
   }
-  function closePicker() {
+  function closePicker() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     picker = null;
   }
-  function takePickerResults() {
+  function takePickerResults() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = results;
     results = [];
     return JSON.stringify(out);
   }
-  function settleSelect(index) {
+  function settleSelect(index) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const option2 = picker.options[index];
     if (!option2?.enabled) return;
     results.push({ identity: picker.identity, value: option2.value, index });
     picker = null;
   }
-  function selectKey(key) {
+  function selectKey(key) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { options: options2 } = picker;
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[key];
     if (step !== void 0) {
       let next = picker.focus;
-      for (let moved = 0; moved < Math.abs(step); moved++) {
+      for (let moved = 0; moved < Math.abs(step); moved++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         let probe = next;
         do
-          probe += Math.sign(step);
+          {if(__lx_load(__lx_abort,0))throw __lx_abort;probe += Math.sign(step);}
         while (probe >= 0 && probe < options2.length && !options2[probe].enabled);
         if (probe < 0 || probe >= options2.length) break;
         next = probe;
@@ -7126,13 +7126,13 @@
       const now3 = Date.now();
       picker.typed = (now3 - picker.typedAt < 1e3 ? picker.typed : "") + key.toLowerCase();
       picker.typedAt = now3;
-      const found = options2.findIndex((o) => o.enabled && o.label.toLowerCase().startsWith(picker.typed));
+      const found = options2.findIndex((o) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return o.enabled && o.label.toLowerCase().startsWith(picker.typed)});
       if (found >= 0) picker.focus = found;
       return true;
     }
     return false;
   }
-  function pickerKey(key, rtl = false) {
+  function pickerKey(key, rtl = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return false;
     if (key === "Escape") {
       settle(null);
@@ -7177,25 +7177,25 @@
     picker.value = minuteTime(hour, minute) ?? picker.value;
     return true;
   }
-  function minuteTime(hour, minute) {
+  function minuteTime(hour, minute) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker.seconds) return timeAllowed({ hour, minute }) ? { hour, minute } : null;
     const kept2 = { hour, minute, second: picker.value.second };
     if (timeAllowed(kept2)) return kept2;
-    const second = picker.seconds.find((value) => timeAllowed({ hour, minute, second: value }));
+    const second = picker.seconds.find((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return timeAllowed({ hour, minute, second: value })});
     return second === void 0 ? null : { hour, minute, second };
   }
-  function dateBody(words2, env, titled) {
+  function dateBody(words2, env, titled) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { focus, value, min, max } = picker;
     const first = env?.firstWeekday ?? 7, now3 = today();
-    const shift = (months) => {
+    const shift = (months) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       picker.focus = clampDate(addMonths(picker.focus, months), min, max);
     };
-    const iconButton = (testId, label2, d, months) => h(
+    const iconButton = (testId, label2, d, months) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h(
       "button",
       {
         "data-testid": testId,
         "aria-label": label2,
-        onClick: () => shift(months),
+        onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return shift(months)},
         style: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", color: "text" }
       },
       h("vector", {
@@ -7203,11 +7203,11 @@
         paths: [{ d, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }],
         style: { width: 20, height: 20 }
       })
-    );
+    )};
     const title = words2.title(words2.months[focus.month - 1], focus.year);
     const cells2 = monthGrid(focus, first);
-    const rows = Array.from({ length: 6 }, (_, week) => cells2.slice(week * 7, week * 7 + 7));
-    const cell = ({ date, inMonth }) => {
+    const rows = Array.from({ length: 6 }, (_, week) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cells2.slice(week * 7, week * 7 + 7)});
+    const cell = ({ date, inMonth }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const id = iso2(date), enabled = within(date, min, max);
       const selected = titled ? value && compare(date, value) === 0 : picker.pick !== null && compare(date, picker.pick) === 0;
       const focused = (titled || picker.keyed) && compare(date, focus) === 0, isToday = compare(date, now3) === 0;
@@ -7221,7 +7221,7 @@
           "aria-label": name,
           "aria-selected": Boolean(selected),
           disabled: !enabled,
-          onClick: () => {
+          onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (titled) settle(id);
             else picker.pick = picker.focus = date;
           },
@@ -7255,17 +7255,17 @@
       h(
         "view",
         { role: "grid", "aria-label": title, style: { gap: 2 } },
-        h("view", { "aria-hidden": true, style: { flexDirection: "row", gap: 2 } }, ...weekdayOrder(first).map((day) => h("text", {
+        h("view", { "aria-hidden": true, style: { flexDirection: "row", gap: 2 } }, ...weekdayOrder(first).map((day) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("text", {
           key: `w${day}`,
           style: { width: 36, textAlign: "center", fontSize: 12, color: "text-muted" }
-        }, words2.days[day]))),
-        ...rows.map((week, index) => h("view", { key: `r${index}`, style: { flexDirection: "row", gap: 2 } }, ...week.map(cell)))
+        }, words2.days[day])})),
+        ...rows.map((week, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("view", { key: `r${index}`, style: { flexDirection: "row", gap: 2 } }, ...week.map(cell))})
       )
     );
   }
   var ROW = 40;
   var VISIBLE = 5;
-  function timeColumn(testId, label2, values, selected, format, choose, cyclic = false, enabled = () => true) {
+  function timeColumn(testId, label2, values, selected, format, choose, cyclic = false, enabled = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return true}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const copies = cyclic ? 3 : 1, middle = cyclic ? 1 : 0;
     const index = middle * values.length + Math.max(0, values.indexOf(selected));
     const pad2 = cyclic ? 0 : ROW * Math.floor(VISIBLE / 2);
@@ -7275,11 +7275,11 @@
       { "data-testid": testId, role: "listbox", "aria-label": label2, style: { width: 64 } },
       h(listTag, {
         count: values.length * copies,
-        itemKeys: Array.from({ length: values.length * copies }, (_, i) => `${Math.floor(i / values.length)}:${values[i % values.length]}`),
-        height: () => ROW,
+        itemKeys: Array.from({ length: values.length * copies }, (_, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${Math.floor(i / values.length)}:${values[i % values.length]}`}),
+        height: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ROW},
         anchor: { index: Math.max(0, index - offset), align: "start", seq: index },
         style: { height: ROW * VISIBLE, paddingTop: pad2, paddingBottom: pad2, scrollSnapType: "y" },
-        row: (i) => {
+        row: (i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const value = values[i % values.length], copy2 = Math.floor(i / values.length), on = value === selected, live = enabled(value);
           const id = copy2 === middle ? `${testId}-${value}` : `${testId}-${value}-${copy2}`;
           return h("button", {
@@ -7289,7 +7289,7 @@
             "aria-selected": on && copy2 === middle,
             "aria-hidden": copy2 !== middle,
             disabled: !live,
-            onClick: () => choose(value),
+            onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return choose(value)},
             style: {
               height: ROW,
               alignItems: "center",
@@ -7307,16 +7307,16 @@
       })
     );
   }
-  function timeBody(words2, env) {
+  function timeBody(words2, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const cycle = env?.hourCycle === "h12" ? "h12" : "h23";
     const { hour, minute, second } = picker.value;
-    const two = (value) => String(value).padStart(2, "0");
-    const set = (next) => {
+    const two = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return String(value).padStart(2, "0")};
+    const set = (next) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const wanted = { ...picker.value, ...next };
       picker.value = timeAllowed(wanted) ? wanted : "second" in next ? picker.value : "minute" in next ? minuteTime(wanted.hour, wanted.minute) ?? picker.value : hourTimes(wanted.hour).find(timeAllowed) ?? picker.value;
       picker.typed = "";
     };
-    const hour12 = (value) => value % 12 + (hour >= 12 ? 12 : 0);
+    const hour12 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value % 12 + (hour >= 12 ? 12 : 0)};
     const columns = [
       timeColumn(
         "lx-picker-hour",
@@ -7324,9 +7324,9 @@
         hourValues(cycle),
         cycle === "h12" ? hour % 12 || 12 : hour,
         cycle === "h12" ? String : two,
-        (value) => set({ hour: cycle === "h12" ? hour12(value) : value }),
+        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set({ hour: cycle === "h12" ? hour12(value) : value })},
         true,
-        (value) => hourAllowed(cycle === "h12" ? hour12(value) : value)
+        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hourAllowed(cycle === "h12" ? hour12(value) : value)}
       ),
       timeColumn(
         "lx-picker-minute",
@@ -7334,9 +7334,9 @@
         picker.minutes,
         minute,
         two,
-        (value) => set({ minute: value }),
+        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set({ minute: value })},
         true,
-        (value) => minuteTime(hour, value) !== null
+        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return minuteTime(hour, value) !== null}
       )
     ];
     if (picker.seconds) columns.push(timeColumn(
@@ -7345,34 +7345,34 @@
       picker.seconds,
       second,
       two,
-      (value) => set({ second: value }),
+      (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set({ second: value })},
       true,
-      (value) => timeAllowed({ hour, minute, second: value })
+      (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return timeAllowed({ hour, minute, second: value })}
     ));
-    const halfHours = (period) => Array.from({ length: 12 }, (_, index) => index + (period === "pm" ? 12 : 0));
+    const halfHours = (period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.from({ length: 12 }, (_, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return index + (period === "pm" ? 12 : 0)})};
     if (cycle === "h12") columns.push(timeColumn(
       "lx-picker-period",
       words2.period,
       ["am", "pm"],
       hour >= 12 ? "pm" : "am",
-      (period) => words2[period],
-      (period) => {
+      (period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return words2[period]},
+      (period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const moved = hour % 12 + (period === "pm" ? 12 : 0);
         set({ hour: hourAllowed(moved) ? moved : halfHours(period).find(hourAllowed) ?? moved });
       },
       false,
-      (period) => halfHours(period).some(hourAllowed)
+      (period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return halfHours(period).some(hourAllowed)}
     ));
     return h("view", { style: { flexDirection: "row", gap: 8, justifyContent: "center" } }, ...columns);
   }
-  function selectBody(touch, words2) {
+  function selectBody(touch, words2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { options: options2, focus } = picker;
     const selected = touch ? picker.pick : picker.selected;
     const check = "M4 10.5l4 4 8-9";
     return h(
       "view",
       { role: "listbox", "aria-label": picker.label || words2.options, style: { gap: 2, minWidth: Math.max(160, picker.width - 24) } },
-      ...options2.map((option2, index) => h(
+      ...options2.map((option2, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h(
         "button",
         {
           key: `o${index}`,
@@ -7380,7 +7380,7 @@
           role: "option",
           "aria-selected": index === selected,
           disabled: !option2.enabled,
-          onClick: () => {
+          onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (touch) picker.pick = picker.focus = index;
             else settleSelect(index);
           },
@@ -7406,26 +7406,26 @@
           strokeLinecap: "round",
           strokeLinejoin: "round"
         }], style: { width: 18, height: 18, color: "accent" } }) : h("view", { style: { width: 18, height: 18 } })
-      ))
+      )})
     );
   }
-  var pickerAnchor = (env) => picker && (env?.pointer ?? "coarse") !== "coarse" ? picker.identity : null;
-  var sheetStyle = ({ borderRadius, ...rest }) => rest;
-  var clock3 = (time, words2, env) => clockText(time, words2, env?.hourCycle);
-  function pickerNode(env) {
+  var pickerAnchor = (env) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return picker && (env?.pointer ?? "coarse") !== "coarse" ? picker.identity : null};
+  var sheetStyle = ({ borderRadius, ...rest }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rest};
+  var clock3 = (time, words2, env) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText(time, words2, env?.hourCycle)};
+  function pickerNode(env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!picker) return null;
     const words2 = wordsFor(env?.language);
     const touch = (env?.pointer ?? "coarse") === "coarse";
     const body = picker.kind === "date" ? dateBody(words2, env, !touch) : picker.kind === "time" ? timeBody(words2, env) : selectBody(touch, words2);
     const unpicked = picker.kind === "date" ? picker.pick === null : picker.kind === "time" && !timeAllowed(picker.value);
-    const commit2 = () => unpicked ? void 0 : picker.kind === "date" ? settle(iso2(picker.pick)) : picker.kind === "time" ? settle(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle(null);
-    const cancel = (style2) => h("button", { "data-testid": "lx-picker-cancel", onClick: () => settle(null), style: style2 }, words2.cancel);
-    const done = (style2) => h("button", {
+    const commit2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return unpicked ? void 0 : picker.kind === "date" ? settle(iso2(picker.pick)) : picker.kind === "time" ? settle(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle(null)};
+    const cancel = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-cancel", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle(null)}, style: style2 }, words2.cancel)};
+    const done = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
       "data-testid": "lx-picker-done",
       onClick: commit2,
       disabled: unpicked,
       style: unpicked ? { ...style2, color: "text-faint" } : style2
-    }, words2.done);
+    }, words2.done)};
     const monthTitle = picker.kind === "date" && words2.title(words2.months[picker.focus.month - 1], picker.focus.year);
     const text = { paddingTop: 8, paddingBottom: 8, paddingLeft: 4, paddingRight: 4, fontSize: 16, backgroundColor: "transparent" };
     const toolbar = touch && h(
@@ -7444,31 +7444,31 @@
       done({ ...text, color: "accent", fontWeight: 600 })
     );
     const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: 15 };
-    const clearButton = (style2) => h("button", { "data-testid": "lx-picker-clear", onClick: () => settle(""), style: style2 }, words2.clear);
+    const clearButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", { "data-testid": "lx-picker-clear", onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle("")}, style: style2 }, words2.clear)};
     const currentDay = picker.kind === "date" ? today() : null;
     const todayAllowed = currentDay !== null && within(currentDay, picker.min, picker.max);
-    const todayButton = (style2) => h("button", {
+    const todayButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
       "data-testid": "lx-picker-today",
       disabled: !todayAllowed,
-      onClick: () => {
+      onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!todayAllowed) return;
         if (touch) picker.pick = picker.focus = currentDay;
         else settle(iso2(currentDay));
       },
       style: todayAllowed ? style2 : { ...style2, color: "text-faint" }
-    }, words2.today);
+    }, words2.today)};
     const currentTime = picker.kind === "time" ? snappedNow() : null;
     const nowAllowed = currentTime !== null && timeAllowed(currentTime);
-    const nowButton = (style2) => h("button", {
+    const nowButton = (style2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h("button", {
       "data-testid": "lx-picker-now",
       disabled: !nowAllowed,
-      onClick: () => {
+      onClick: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!nowAllowed) return;
         picker.value = currentTime;
         picker.typed = "";
       },
       style: nowAllowed ? style2 : { ...style2, color: "text-faint" }
-    }, words2.now);
+    }, words2.now)};
     const touchFooter = touch && picker.kind !== "select" && h(
       "view",
       { style: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 } },
@@ -7507,7 +7507,7 @@
       ...panel,
       open: true,
       closedBy: "any",
-      onClose: () => settle(null),
+      onClose: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return settle(null)},
       // Edge to edge and flush with the bottom; the content clears the home indicator.
       style: {
         ...sheetStyle(panel.style),
@@ -7527,41 +7527,41 @@
       id: "lx-picker",
       mode: "auto",
       open: true,
-      onToggle: (open2) => {
+      onToggle: (open2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!open2) settle(null);
       },
       style: { ...panel.style, position: "absolute", top: 0, left: 0 }
     }, body, footer);
   }
-  function resetPicker() {
+  function resetPicker() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     picker = null;
     results = [];
   }
 
   // src/runtime/tree.js
-  function List({ items, getKey, renderItem, getItemHeight, ...props }) {
+  function List({ items, getKey, renderItem, getItemHeight, ...props }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!isFrozen(items) && items.length && !isFrozen(items[0]) && typeof globalThis.__lingxiaWarn === "function") warnUnfrozen(props, renderItem);
     const itemKeys2 = keysOf(items, getKey);
-    const row = (index) => renderItem(items[index], index);
+    const row = (index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return renderItem(items[index], index)};
     if (typeof renderItem === "function") row.__lxRows = { items: isFrozen(items) ? items : items.slice(), site: renderItem, height: getItemHeight };
     return h(listTag, {
       ...props,
       count: items.length,
       itemKeys: itemKeys2,
       row,
-      ...getItemHeight ? { height: (index) => getItemHeight(items[index], index) } : {}
+      ...getItemHeight ? { height: (index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return getItemHeight(items[index], index)} } : {}
     });
   }
   List.__lxid = "@lingxia/view#List";
   var warnedLists = /* @__PURE__ */ new Set();
-  function warnUnfrozen(props, renderItem) {
+  function warnUnfrozen(props, renderItem) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const site = props["data-testid"] ?? String(renderItem).slice(0, 120);
     if (warnedLists.has(site)) return;
     warnedLists.add(site);
     const name = props["data-testid"] ? ` "${props["data-testid"]}"` : "";
     globalThis.__lingxiaWarn(`UI_LIST: <List>${name} got items that are not frozen, so every row renders again on every render; pass the Logic data rows through (filtering or slicing them keeps reuse), or Object.freeze each item the View builds`);
   }
-  function runCandidate(view, lookup2, build, recall2 = null) {
+  function runCandidate(view, lookup2, build, recall2 = null) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (render.active) throw Error("UI_RENDER: recursive render");
     view = ensureNormalizedView(view);
     render.thrown = "";
@@ -7582,28 +7582,28 @@
     try {
       render.scope = "root";
       return build(render.candidate);
-    } catch (error) {
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.thrown = error instanceof Error ? error.message : "JavaScript threw a value";
       discard();
       throw error;
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       clearArena();
       Object.assign(render, { active: false, scope: null, view: null, lookupLocals: null, collectors: [], recall: null, recallClosures: null, frames: [], site: null });
     }
   }
   var movedAnchors = "";
-  function takeThrown() {
+  function takeThrown() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const thrown = render.thrown;
     render.thrown = "";
     return thrown;
   }
-  function takeMovedAnchors() {
+  function takeMovedAnchors() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const moved = movedAnchors;
     movedAnchors = "";
     return moved;
   }
-  function prepare(renderPage, view, windows = {}, deferAnchors = false) {
-    return runCandidate(view, null, (candidate) => {
+  function prepare(renderPage, view, windows = {}, deferAnchors = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return runCandidate(view, null, (candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (deferAnchors) candidate.movedAnchors = /* @__PURE__ */ new Map();
       render.clockStep = 0;
       let since = now();
@@ -7618,20 +7618,20 @@
       candidate.tree = { ...candidate.tree, children: [...candidate.tree.children] };
       const env = envOf(view);
       const fallback = fullscreenFallback();
-      const bare = fallback && resolveBare(() => resolveNode(
+      const bare = fallback && resolveBare(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveNode(
         fallback,
         `root/${candidate.tree.element}/key:"lx-fullscreen"`,
         1,
         { tag: candidate.tree.element, typography: candidate.tree.typography }
-      ));
+      )});
       if (bare) candidate.tree.children.push(bare);
       const webFallback = webFullscreenFallback();
-      const bareWeb = webFallback && resolveBareWeb(() => resolveNode(
+      const bareWeb = webFallback && resolveBareWeb(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;return resolveNode(
         webFallback,
         `root/${candidate.tree.element}/key:"lx-web-fullscreen"`,
         1,
         { tag: candidate.tree.element, typography: candidate.tree.typography }
-      ));
+      )});
       if (bareWeb) candidate.tree.children.push(bareWeb);
       const picker2 = pickerNode(env);
       if (picker2) {
@@ -7642,7 +7642,7 @@
           { tag: candidate.tree.element, typography: candidate.tree.typography }
         );
         const anchor = pickerAnchor(env);
-        const panel = layer.children.find((child) => child.props?.testId === "lx-picker");
+        const panel = layer.children.find((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return child.props?.testId === "lx-picker"});
         if (anchor && panel) panel.wire.push(["anchorTo", anchor]);
         candidate.tree.children.push(layer);
       }
@@ -7658,17 +7658,17 @@
         const retireVideo = bare && fullscreenDrawn();
         const retireWeb = bareWeb && webFullscreenDrawn();
         if (!retireVideo && !retireWeb) return wire;
-        candidate.tree.children = candidate.tree.children.filter((child) => (!retireVideo || child !== bare) && (!retireWeb || child !== bareWeb));
+        candidate.tree.children = candidate.tree.children.filter((child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (!retireVideo || child !== bare) && (!retireWeb || child !== bareWeb)});
         return encodeTree(candidate.tree, windows);
-      } finally {
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         spent("encode", encoding);
       }
     }, page.committed ?? { memo: /* @__PURE__ */ new Map(), closures: /* @__PURE__ */ new Map() });
   }
-  function prepareWindows(windows) {
+  function prepareWindows(windows) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = render.candidate ?? page.committed;
     if (!base) throw Error("UI_LIST: no retained description");
-    return runCandidate(base.view, base.locals, (candidate) => {
+    return runCandidate(base.view, base.locals, (candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       candidate.resources = new Map(base.resources);
       candidate.topLayer = base.topLayer;
       candidate.fullscreenHandlers = base.fullscreenHandlers;
@@ -7682,24 +7682,24 @@
       const encoding = now();
       try {
         return encodeTree(candidate.tree, windows);
-      } finally {
+      } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
         spent("windows", encoding);
       }
     }, base);
   }
-  function commit() {
+  function commit() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const since = now();
     try {
       commitCandidate();
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       spent("commit", since);
     }
   }
-  function commitCandidate() {
+  function commitCandidate() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { candidate } = render;
     if (!candidate) throw Error("UI_COMMIT: no candidate");
     const previous = page.committed;
-    for (const cell of candidate.locals.values()) if (page.updates.has(cell)) cell.value = page.updates.get(cell);
+    for (const cell of candidate.locals.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) cell.value = page.updates.get(cell);}
     commitClock();
     page.locals = candidate.locals;
     page.callbacks = candidate.callbacks;
@@ -7707,14 +7707,14 @@
     render.candidate = null;
     page.updates.clear();
     page.invalidated = candidate.invalidateAfterCommit === true;
-    for (const { key, cell, index } of candidate.dragResets ?? []) {
+    for (const { key, cell, index } of candidate.dragResets ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (page.locals.get(key) !== cell || cell.value === index) continue;
       page.updates.set(cell, index);
       page.invalidated = true;
     }
     const retained = new Set(page.locals.values()), next = /* @__PURE__ */ new Map(), definitions = /* @__PURE__ */ new Map();
-    for (const [cell, resource] of page.resources) if (!retained.has(cell)) resource.dispose();
-    for (const cell of retained) {
+    for (const [cell, resource] of page.resources) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!retained.has(cell)) resource.dispose();}
+    for (const cell of retained) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const entry = candidate.resources.get(cell) ?? previous?.resources.get(cell);
       if (!entry) continue;
       definitions.set(cell, entry);
@@ -7724,54 +7724,54 @@
     candidate.resources = definitions;
     page.resources = next;
     const pressable = /* @__PURE__ */ new Map();
-    for (const entry of candidate.callbacks.values()) if (entry.press) pressable.set(entry.press.identity, entry.press.callback);
+    for (const entry of candidate.callbacks.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.press) pressable.set(entry.press.identity, entry.press.callback);}
     refreshPresses(pressable);
     syncPageTitle(pageTitleOf(candidate));
   }
-  var pageTitleOf = (candidate) => candidate.tree?.wire?.find(([key]) => key === "pageTitle")?.[1];
+  var pageTitleOf = (candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return candidate.tree?.wire?.find(([key]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key === "pageTitle"})?.[1]};
   var probeRows = 2e3;
-  function probeListRow(testId) {
+  function probeListRow(testId) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = page.committed;
     if (!base || render.active || typeof testId !== "string") return "null";
     const lists = [];
-    const walk = (node, depth) => {
+    const walk = (node, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!node || depth > 256) return;
       if (node.list && typeof node.props?.row === "function") lists.push([node, depth]);
-      for (const child of node.children ?? []) walk(child, depth + 1);
+      for (const child of node.children ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;walk(child, depth + 1);}
     };
     walk(base.tree, 0);
-    const holds = (node) => node?.props?.testId === testId || (node?.children ?? []).some(holds);
+    const holds = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return node?.props?.testId === testId || (node?.children ?? []).some(holds)};
     const saved = render.candidate;
     try {
-      return JSON.stringify(runCandidate(base.view, base.locals, () => {
-        for (const [node, depth] of lists) {
+      return JSON.stringify(runCandidate(base.view, base.locals, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        for (const [node, depth] of lists) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const { window } = node.list;
-          for (let i = 0; i < Math.min(node.props.count, probeRows); i++) {
+          for (let i = 0; i < Math.min(node.props.count, probeRows); i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (window && i >= window.start && i < window.end) continue;
             const cells2 = /* @__PURE__ */ new Map();
             render.collectors.push(cells2);
             try {
               if (holds(renderRow(node, i, cells2, depth).row)) return { list: node.identity, index: i };
-            } catch {
-            } finally {
+            } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
               render.collectors.pop();
             }
           }
         }
         return null;
       }));
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return "null";
-    } finally {
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate = saved;
     }
   }
-  function discard(keepUpdates = false) {
+  function discard(keepUpdates = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (keepUpdates && render.candidate) syncPageTitle(pageTitleOf(render.candidate));
     render.candidate = null;
     if (!keepUpdates) page.updates.clear();
   }
-  function reset() {
+  function reset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("reset");
     discard();
     page.updates.clear();
@@ -7779,7 +7779,7 @@
     page.locals.clear();
     page.callbacks.clear();
     resetPresses();
-    for (const resource of page.resources.values()) resource.dispose();
+    for (const resource of page.resources.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;resource.dispose();}
     page.resources.clear();
     resetActions();
     resetOverlays();
@@ -7795,10 +7795,10 @@
     resetClock();
     wireReset();
   }
-  var accepts = (kind, value) => kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 : kind === "text" ? validInputText(value) : kind === "paste" || kind === "key" ? typeof value === "string" : kind === "check" || kind === "focus" ? value === void 0 || typeof value === "boolean" : value === void 0;
-  var pressEvent = (timeStamp) => Object.freeze({ timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now() });
-  var focusEvent = (focusVisible, timeStamp) => Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now() });
-  function pasteEvent(payload2, timeStamp) {
+  var accepts = (kind, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 : kind === "text" ? validInputText(value) : kind === "paste" || kind === "key" ? typeof value === "string" : kind === "check" || kind === "focus" ? value === void 0 || typeof value === "boolean" : value === void 0};
+  var pressEvent = (timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now() })};
+  var focusEvent = (focusVisible, timeStamp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now() })};
+  function pasteEvent(payload2, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { text, html, selection, plain: plain3, omitted = [] } = JSON.parse(payload2);
     const state2 = { prevented: false, open: true };
     const event = Object.freeze({
@@ -7809,18 +7809,18 @@
       selection: Object.freeze({ start: selection[0], end: selection[1] }),
       plain: plain3 === true,
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now(),
-      get defaultPrevented() {
+      get defaultPrevented() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.prevented;
       },
-      preventDefault() {
+      preventDefault() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (state2.open) state2.prevented = true;
       }
     });
     return { event, state: state2 };
   }
-  var where = ({ site }) => site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler";
-  var messageOf = (error) => error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error);
-  function dispatch(handle2, value, timeStamp) {
+  var where = ({ site }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler"};
+  var messageOf = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  function dispatch(handle2, value, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("dispatch");
     const entry = page.callbacks.get(handle2);
     if (!entry || !accepts(entry.kind, value)) return false;
@@ -7830,7 +7830,7 @@
       const paste = entry.kind === "paste" ? pasteEvent(value, timeStamp) : null;
       const result = entry.kind === "void" ? entry.callback() : entry.kind === "press" ? entry.callback(pressEvent(timeStamp)) : entry.kind === "focus" ? entry.callback(focusEvent(value, timeStamp)) : paste ? entry.callback(paste.event) : entry.callback(value);
       if (paste) paste.state.open = false;
-      if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown) => {
+      if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!hasActionEpoch(epoch2)) return;
         reportHandlerFailure(entry.site, sited(thrown));
         const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf(sited(thrown))}`;
@@ -7838,7 +7838,7 @@
         else failHandler(message);
       });
       return paste?.state.prevented ? "prevented" : entry.kind === "key" ? result !== false : true;
-    } catch (thrown) {
+    } catch (thrown) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = sited(thrown);
       reportHandlerFailure(entry.site, error);
       if (error instanceof Error && entry.site) error.message = `UI_HANDLER: ${where(entry)} threw: ${error.message}`;
@@ -7848,34 +7848,34 @@
         report(error instanceof Error ? error.message : String(error));
         return true;
       }
-      for (const [cell, kept2] of previous) page.updates.set(cell, kept2);
+      for (const [cell, kept2] of previous) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.updates.set(cell, kept2);}
       report(error);
       return true;
     }
   }
-  function describe(renderPage, view) {
+  function describe(renderPage, view) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const output = prepare(renderPage, view);
     commit();
     return output;
   }
 
   // src/runtime/hot-swap.js
-  function exportState() {
+  function exportState() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const locals = [];
     for (const [key, cell] of page.locals)
-      if (JSON.parse(key).length === 2) locals.push([key, page.updates.has(cell) ? page.updates.get(cell) : cell.value]);
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (JSON.parse(key).length === 2) locals.push([key, page.updates.has(cell) ? page.updates.get(cell) : cell.value]);}
     return JSON.stringify(locals);
   }
-  function importState(text) {
-    for (const [key, value] of JSON.parse(text)) page.locals.set(key, { value: immutable(value, 0, true) });
+  function importState(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const [key, value] of JSON.parse(text)) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.locals.set(key, { value: immutable(value, 0, true) });}
   }
-  function enableHotSwap() {
+  function enableHotSwap() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     Object.assign(globalThis, { __lingxiaExportState: exportState, __lingxiaImportState: importState });
   }
 
   // src/host.js
   globalThis.__lingxiaRegisterCatalogue = registerLanguageCatalogue;
-  function unboundFieldText(kind, iso3, opts) {
+  function unboundFieldText(kind, iso3, opts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof iso3 !== "string") return "";
     try {
       if (kind !== "date" && kind !== "time") return iso3;
@@ -7885,17 +7885,17 @@
         language: opts?.language || env?.language,
         hourCycle: opts?.hourCycle || env?.hourCycle
       }).displayValue;
-    } catch {
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return iso3;
     }
   }
-  function pageLeft() {
+  function pageLeft() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const picker2 = hasPicker();
     if (picker2) closePicker();
     const popovers = closePassing();
     return picker2 || popovers;
   }
-  function publishHost(render2, catalog2, page2) {
+  function publishHost(render2, catalog2, page2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     setActionPage(page2);
     Object.assign(globalThis, {
       __lingxiaRender: render2,
@@ -7937,8 +7937,8 @@
       __lingxiaClosePicker: closePicker,
       __lingxiaTakePickerResults: takePickerResults,
       __lingxiaPickerIdentity: pickerIdentity,
-      __lingxiaOwnedOverlays: () => JSON.stringify({ picker: pickerIdentity(), popovers: ownedPopovers() }),
-      __lingxiaCloseOrphans: (picker2, ids2) => {
+      __lingxiaOwnedOverlays: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return JSON.stringify({ picker: pickerIdentity(), popovers: ownedPopovers() })},
+      __lingxiaCloseOrphans: (picker2, ids2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (picker2) closePicker();
         closeOrphans(ids2);
       },

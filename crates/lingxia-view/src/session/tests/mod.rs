@@ -2076,14 +2076,27 @@ fn a_render_that_runs_out_of_time_names_the_element_it_was_building() {
         let mut page = ViewSession::new(&module).unwrap();
         let error = page.layout(100, 100, 1.0).err().unwrap();
         assert!(error.starts_with("UI_TIMEOUT"), "{error}");
-        // This runtime carries no checkpoints, so on an engine without a native interrupt its
-        // `finally` clears the site; a built runtime throws at that cleanup's first checkpoint.
-        if <crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
-            assert!(
-                error.ends_with("while rendering Spin (page.tsx:3:5)"),
-                "{error}"
-            );
-        }
+        // Whether a checkpoint or the engine stops it, the runtime's cleanup throws at its own
+        // first checkpoint and keeps the site.
+        assert!(
+            error.ends_with("while rendering Spin (page.tsx:3:5)"),
+            "{error}"
+        );
+    });
+}
+
+#[test]
+fn a_loop_without_checkpoints_is_stopped_where_the_engine_preempts() {
+    if !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
+        return;
+    }
+    hard_deadline(|| {
+        short_limit();
+        // Hand-written code no compiler reached: only a native interrupt can stop it.
+        let module = source("function render(){for(;;){}}");
+        let mut page = ViewSession::new(&module).unwrap();
+        let error = page.layout(100, 100, 1.0).err().unwrap();
+        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
     });
 }
 
@@ -2548,7 +2561,9 @@ fn burn_for(
 #[test]
 fn a_frame_past_its_budget_is_kept_and_warned_about_however_often() {
     let mut page = ViewSession::new_with_logic(
-        &source("function render({data}){return h('text',{},String(data.label))}"),
+        // A slow render spins: a thread clock that ticks only at the scheduler quantum
+        // (Windows: ~15.6 ms) reads a quick render, or a short spin under load, as no time.
+        &source("function render({data}){if(String(data.label).startsWith('slow')){const t=Date.now();while(Date.now()-t<100){}}return h('text',{},String(data.label))}"),
         true,
     )
     .unwrap();

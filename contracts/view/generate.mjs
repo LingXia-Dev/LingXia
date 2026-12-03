@@ -2,7 +2,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   contractsRoot,
   repositoryRoot,
@@ -901,7 +901,9 @@ async function nativeTestRuntime(generated) {
   } };
   const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
     target: 'es2020', legalComments: 'none', absWorkingDir: packageRoot, plugins: [plugin] });
-  return header + result.outputFiles[0].text;
+  // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would clear.
+  const { insertCheckpoints } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
+  return header + insertCheckpoints(result.outputFiles[0].text).code;
 }
 
 const constant = name => screaming(name).replace(/__+/g, '_');
