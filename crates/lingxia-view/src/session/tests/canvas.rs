@@ -190,3 +190,29 @@ fn a_drawn_image_loads_through_the_image_pipeline_and_shows_once_bound() {
     display.bind_images(&images).unwrap();
     assert_eq!(pixel(display, 20, 20), [255, 0, 0, 255]);
 }
+
+#[test]
+fn a_theme_change_recolours_a_drawing_natively_without_a_new_drawing_or_a_render() {
+    let env = |appearance: &str| serde_json::json!({"appearance":appearance,"insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":true});
+    let mut page = ViewSession::new(&source(
+        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='accent';ctx.fillRect(0,0,40,40)});return h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}})}",
+    ))
+    .unwrap();
+    page.set_environment(env("light")).unwrap();
+    let light = pixel(page.layout(100, 100, 1.0).unwrap(), 20, 20);
+    let drawing = std::sync::Arc::clone(page.renderer.canvases.get(1).unwrap());
+    page.set_environment(env("dark")).unwrap();
+    assert!(!page.canvas_due(), "the View queued no drawing");
+    let dark = pixel(
+        page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap(),
+        20,
+        20,
+    );
+    assert_ne!(light, dark, "the accent role resolves in the dark palette");
+    assert!(
+        std::sync::Arc::ptr_eq(&drawing, page.renderer.canvases.get(1).unwrap()),
+        "the same decoded drawing paints"
+    );
+    page.eval("if(renders!==1)throw Error('the page rendered again')")
+        .unwrap();
+}
