@@ -141,10 +141,8 @@ pub(super) struct AndroidAdapter {
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     /// CPU frames waiting for the raster pool.
     raster: OnceLock<Arc<lingxia_view::renderer::pool::Mailbox<(DisplayList, CommitTicket)>>>,
-    /// What the next CPU frame reuses; out of the lock while a frame draws.
-    scratch: Mutex<lingxia_view::renderer::cpu::Scratch>,
-    /// Bumped by each release, so a frame drawing meanwhile does not put its scratch back.
-    scratch_epoch: AtomicU64,
+    /// What the next CPU frame reuses.
+    scratch: Arc<CpuScratch>,
     /// UI-thread time of the last frame handoff to Java, for the present log.
     reconcile_us: AtomicU64,
     /// A dialog of the top layer is open: the page sits above the host's bars.
@@ -214,8 +212,7 @@ impl AndroidAdapter {
             host: OnceLock::new(),
             images: Mutex::new(HashMap::new()),
             raster: OnceLock::new(),
-            scratch: Default::default(),
-            scratch_epoch: AtomicU64::new(0),
+            scratch: CpuScratch::registered(),
             reconcile_us: AtomicU64::new(0),
             modal: Default::default(),
             fullscreen: Default::default(),
@@ -390,13 +387,65 @@ impl Presenter for AndroidAdapter {
     }
 
     fn release_transient(&self) {
-        self.scratch_epoch.fetch_add(1, Ordering::AcqRel);
-        *self.scratch.lock().unwrap_or_else(|p| p.into_inner()) = Default::default();
+        self.scratch.release();
         #[cfg(all(feature = "gpu", target_os = "android"))]
         {
             let surface = self.gpu.load(Ordering::Acquire);
             super::render::run(move || super::gpu_surface::release_transient(surface));
         }
+    }
+}
+
+/// What one page's next CPU frame reuses; out of the lock while a frame draws.
+#[derive(Default)]
+pub(super) struct CpuScratch {
+    scratch: Mutex<lingxia_view::renderer::cpu::Scratch>,
+    /// Bumped by each release, so a frame drawing meanwhile does not put its scratch back.
+    epoch: AtomicU64,
+}
+
+/// Every live page's scratch, for memory pressure, which reaches no page by itself.
+static SCRATCHES: Mutex<Vec<std::sync::Weak<CpuScratch>>> = Mutex::new(Vec::new());
+
+impl CpuScratch {
+    fn registered() -> Arc<Self> {
+        let scratch = Arc::new(Self::default());
+        let mut all = SCRATCHES.lock().unwrap_or_else(|p| p.into_inner());
+        all.retain(|weak| weak.strong_count() > 0);
+        all.push(Arc::downgrade(&scratch));
+        scratch
+    }
+
+    fn take(&self) -> (u64, lingxia_view::renderer::cpu::Scratch) {
+        let epoch = self.epoch.load(Ordering::Acquire);
+        let scratch = std::mem::take(&mut *self.scratch.lock().unwrap_or_else(|p| p.into_inner()));
+        (epoch, scratch)
+    }
+
+    fn put(&self, epoch: u64, scratch: lingxia_view::renderer::cpu::Scratch) {
+        let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
+        if self.epoch.load(Ordering::Acquire) == epoch {
+            *kept = scratch;
+        }
+    }
+
+    fn release(&self) {
+        let mut kept = self.scratch.lock().unwrap_or_else(|p| p.into_inner());
+        self.epoch.fetch_add(1, Ordering::AcqRel);
+        *kept = Default::default();
+    }
+}
+
+/// Memory pressure: every page drops what its CPU frames reuse.
+pub(super) fn release_scratch_all() {
+    let all: Vec<_> = SCRATCHES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .iter()
+        .filter_map(std::sync::Weak::upgrade)
+        .collect();
+    for scratch in all {
+        scratch.release();
     }
 }
 
@@ -406,10 +455,7 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let Some(host) = host.upgrade() else {
         return;
     };
-    let adapter = host.adapter();
-    let epoch = adapter.scratch_epoch.load(Ordering::Acquire);
-    let mut scratch =
-        std::mem::take(&mut *adapter.scratch.lock().unwrap_or_else(|p| p.into_inner()));
+    let (epoch, mut scratch) = host.adapter().scratch.take();
     let started = Instant::now();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
@@ -467,9 +513,7 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
         started.elapsed().as_micros()
     ));
     scratch.recycle(pixels);
-    if adapter.scratch_epoch.load(Ordering::Acquire) == epoch {
-        *adapter.scratch.lock().unwrap_or_else(|p| p.into_inner()) = scratch;
-    }
+    host.adapter().scratch.put(epoch, scratch);
     host.deferred_presented(generation, presented);
 }
 

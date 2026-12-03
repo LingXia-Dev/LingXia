@@ -32,8 +32,9 @@ use adapter::AndroidAdapter;
 pub use adapter::{ImageLoader, StateListener, set_image_loader, set_state_listener};
 pub use lingxia_view;
 
-/// Memory pressure: GPU pages drop memory kept only to speed up coming frames.
+/// Memory pressure: pages drop memory kept only to speed up coming frames.
 pub fn release_transient() {
+    adapter::release_scratch_all();
     #[cfg(all(feature = "gpu", target_os = "android"))]
     render::run(gpu_surface::release_transient_all);
 }
