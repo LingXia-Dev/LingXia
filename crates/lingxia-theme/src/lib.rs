@@ -2,6 +2,7 @@
 //! preferences into one palette every renderer and host chrome paints from.
 
 mod color;
+mod colorspace;
 mod derive;
 mod generated;
 mod looks;
@@ -11,7 +12,11 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 
-pub use color::{Oklch, Rgba, contrast, distance, ensure_contrast, over};
+pub use color::{
+    Color, ColorError, ColorMix, Oklch, Rgba, SYSTEM_COLORS, contrast, distance, ensure_contrast,
+    over, parse_color,
+};
+pub use colorspace::{ColorSpace, HueMethod, mix_rgba};
 pub use generated::{COMPOSITE_CONTRAST, CONTRAST, ROLE_COUNT, Role, SCALE_STEPS, Tier};
 pub use looks::{ThemeLooks, looks};
 

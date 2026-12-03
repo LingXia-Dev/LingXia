@@ -133,9 +133,8 @@ pub fn color(value: &str) -> Result<[u8; 4], String> {
         crate::theme::WireColor::Literal(rgba) => Ok(rgba),
         crate::theme::WireColor::Role(..)
         | crate::theme::WireColor::App(..)
-        | crate::theme::WireColor::Look(..) => {
-            Err("UI_COLOR: expected #rrggbb or #rrggbbaa".into())
-        }
+        | crate::theme::WireColor::Look(..)
+        | crate::theme::WireColor::Mix(..) => Err("UI_COLOR: expected #rrggbb or #rrggbbaa".into()),
     }
 }
 
