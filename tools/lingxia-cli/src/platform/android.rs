@@ -82,16 +82,16 @@ gradle.allprojects { proj ->
                 ext.defaultConfig.versionCode = code.toString().toInteger()
                 proj.logger.lifecycle("[lingxia] versionCode set to ${code}")
             }
+            // Here too, not when the plugin applies: the project's own
+            // `abiFilters += ...` runs after that and would add its ABIs back.
+            def raw = proj.findProperty("lingxia.abis")
+            def abis = raw == null ? [] : raw.toString().split(',').collect { it.trim() }.findAll { it }
+            if (!abis.isEmpty()) {
+                ext.defaultConfig.ndk.abiFilters.clear()
+                ext.defaultConfig.ndk.abiFilters.addAll(abis)
+                proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
+            }
         }
-        def raw = proj.findProperty("lingxia.abis")
-        if (raw == null) return
-        def abis = raw.toString().split(',').collect { it.trim() }.findAll { it }
-        if (abis.isEmpty()) return
-        proj.android.defaultConfig.ndk {
-            abiFilters.clear()
-            abiFilters.addAll(abis)
-        }
-        proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
     }
 }
 "#;
