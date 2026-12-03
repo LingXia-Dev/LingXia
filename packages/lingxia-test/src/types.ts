@@ -1343,6 +1343,7 @@ export interface RetryMatchers<T> extends NeedsMatcher<"expect.poll(read) checks
   toBeFalsy(): Promise<void>;
   toBeDefined(): Promise<void>;
   toBeUndefined(): Promise<void>;
+  toBeNull(): Promise<void>;
   toBeInstanceOf(expected: Function): Promise<void>;
   toHaveLength(expected: number): Promise<void>;
   toBeGreaterThan(expected: number): Promise<void>;
@@ -1545,6 +1546,7 @@ export interface Matchers<T> extends NeedsMatcher<"expect(value) checks nothing 
   toBeFalsy(): void;
   toBeDefined(): void;
   toBeUndefined(): void;
+  toBeNull(): void;
   toBeInstanceOf(expected: Function): void;
   /** A string's or array's `length`. */
   toHaveLength(expected: number): void;

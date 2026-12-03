@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isEqual } from "../dist/equal.js";
+import { expect } from "../dist/expect.js";
 import { normalizeText } from "../dist/locator.js";
 
 test("a Set element answers for one element on the other side", () => {
@@ -83,4 +84,13 @@ test("expect.objectContaining matches the keys it names, at any depth, and says 
 
 test("text and accessible names compare without the bidi isolates around a message's arguments", () => {
   assert.equal(normalizeText("Hello, \u2068דוד\u2069!  You have \u20663\u2069 new."), "Hello, דוד! You have 3 new.");
+});
+
+test("toBeNull takes null alone: undefined, 0 and '' are not null", () => {
+  expect(null).toBeNull();
+  for (const value of [undefined, 0, "", false]) {
+    assert.throws(() => expect(value).toBeNull(), (error) => error.matcher === "toBeNull");
+    expect(value).not.toBeNull();
+  }
+  assert.throws(() => expect(null).not.toBeNull(), /not\.toBeNull/);
 });

@@ -316,6 +316,9 @@ function createMatchers<T>(actual: T, inverted: boolean): Matchers<T> {
     toBeUndefined() {
       settle("toBeUndefined", actual, undefined, inverted, actual === undefined);
     },
+    toBeNull() {
+      settle("toBeNull", actual, null, inverted, actual === null);
+    },
     toBeInstanceOf(expected: Function) {
       const pass = actual instanceof (expected as new (...args: never[]) => unknown);
       settle("toBeInstanceOf", actual, expected, inverted, pass);
@@ -551,6 +554,9 @@ export function applyMatcher(
       return;
     case "toBeUndefined":
       assertion.toBeUndefined();
+      return;
+    case "toBeNull":
+      assertion.toBeNull();
       return;
     case "toBeInstanceOf":
       assertion.toBeInstanceOf(expected as Function);

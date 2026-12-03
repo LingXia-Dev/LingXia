@@ -1893,6 +1893,7 @@ export class LiveFixture implements Fixture {
       toBeFalsy: () => run("toBeFalsy"),
       toBeDefined: () => run("toBeDefined"),
       toBeUndefined: () => run("toBeUndefined"),
+      toBeNull: () => run("toBeNull"),
       toBeInstanceOf: (expected: Function) => run("toBeInstanceOf", expected),
       toHaveLength: (expected: number) => run("toHaveLength", expected),
       toBeGreaterThan: (expected: number) => run("toBeGreaterThan", expected),
