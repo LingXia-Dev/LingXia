@@ -13,6 +13,10 @@ default = ["standard"]
 # Route tests (`lingxia::test_host!`): a dev-dependency feature; `lingxia build` refuses it.
 testing = ["lxapp/testing", "lingxia-platform/testing"]
 standard = ["lxapp/standard", "lxapp/rejection-tracking", "dep:lingxia-logic"]
+# Android: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
+# library carries no GPU code. Host native crates forward it as `android-gpu`, which the CLI
+# enables per ABI from `android.gpu` in lingxia.yaml.
+android-gpu = ["lingxia-view-android/gpu"]
 automation = ["dep:lingxia-automation", "dep:base64"]
 # Sessionless local-OS automation is an explicit host capability; the base JS
 # automation facade does not pull native input, AX, clipboard, or snapshot code.
@@ -100,7 +104,7 @@ zstd = "0.14"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 android_logger = "0.15.1"
-lingxia-view-android = { workspace = true, features = ["gpu"] }
+lingxia-view-android = { workspace = true }
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 rong_jscore = { workspace = true, optional = true, features = ["rejection-spi"] }

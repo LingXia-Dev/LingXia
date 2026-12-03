@@ -1565,6 +1565,27 @@ pub struct AndroidConfig {
     /// Honor AppGallery identity for `lingxia store --platform honor`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub honor_store: Option<HonorStoreConfig>,
+    /// Whether the GPU renderer is built in: `true` (the default), `false`, or the ABIs that
+    /// carry it. Without it pages draw on the CPU and the library is much smaller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<AndroidGpu>,
+}
+
+/// `android.gpu`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum AndroidGpu {
+    All(bool),
+    Abis(Vec<String>),
+}
+
+impl AndroidGpu {
+    pub fn built_for(&self, abi: &str) -> bool {
+        match self {
+            Self::All(on) => *on,
+            Self::Abis(abis) => abis.iter().any(|a| a == abi),
+        }
+    }
 }
 
 /// Google Play submission identity. Lives in `lingxia.yaml` under
@@ -2222,6 +2243,7 @@ impl LingXiaConfig {
                 xiaomi_store: None,
                 oppo_store: None,
                 honor_store: None,
+                gpu: None,
             }),
             ios: None,
             macos: None,
@@ -2320,6 +2342,15 @@ impl LingXiaConfig {
             update.validate()?;
         }
         validate_capability_dependencies(self.capabilities.as_ref())?;
+        if let Some(AndroidGpu::Abis(abis)) = self.android.as_ref().and_then(|a| a.gpu.as_ref()) {
+            for abi in abis {
+                if !matches!(abi.as_str(), "arm64-v8a" | "armeabi-v7a") {
+                    return Err(anyhow!(
+                        "android.gpu lists `{abi}`; the ABIs are arm64-v8a and armeabi-v7a"
+                    ));
+                }
+            }
+        }
         if let Some(destination) = self.settings_destination.as_ref() {
             destination.validate().map_err(|message| anyhow!(message))?;
             if matches!(destination, SettingsDestination::BrowserControlPage { .. })
@@ -3165,6 +3196,23 @@ mod tests {
     }
 
     #[test]
+    fn android_gpu_is_built_per_abi() {
+        let android = |yaml: &str| {
+            load_config_yaml(&format!(
+                "app:\n  projectName: a\n  packageId: com.example.a\n  productName: A\n  \
+                 productVersion: 0.0.1\n  platforms: [android]\n  homeAppId: a\n\
+                 android:\n  gpu: {yaml}\n"
+            ))
+            .map(|config| config.android.unwrap().gpu.unwrap())
+        };
+        let listed = android("[arm64-v8a]").unwrap();
+        assert!(listed.built_for("arm64-v8a"));
+        assert!(!listed.built_for("armeabi-v7a"));
+        assert!(!android("false").unwrap().built_for("arm64-v8a"));
+        assert!(android("[x86]").is_err());
+    }
+
+    #[test]
     fn test_android_api_level_derivation() {
         let config = AndroidConfig {
             package_id: Some("com.example.app".to_string()),
@@ -3177,6 +3225,7 @@ mod tests {
             xiaomi_store: None,
             oppo_store: None,
             honor_store: None,
+            gpu: None,
         };
         assert_eq!(config.get_api_level(), 28);
 
@@ -3191,6 +3240,7 @@ mod tests {
             xiaomi_store: None,
             oppo_store: None,
             honor_store: None,
+            gpu: None,
         };
         assert_eq!(config_explicit.get_api_level(), 33);
     }

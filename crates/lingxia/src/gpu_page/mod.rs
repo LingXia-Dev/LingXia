@@ -966,8 +966,9 @@ pub(crate) fn warm() {
 /// Connects GPU `<video>` audibility and focus-loss pause to the host audio coordinator. Only
 /// once the coordinator runs: a change reported before it attaches would be latched but lost.
 pub(crate) fn wire_video_audio_focus() {
+    // A CPU-only Android build has no video player.
     #[cfg(any(
-        target_os = "android",
+        all(target_os = "android", feature = "android-gpu"),
         target_os = "ios",
         target_os = "macos",
         target_env = "ohos",

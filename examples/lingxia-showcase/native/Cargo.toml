@@ -47,6 +47,8 @@ harmony-capture = ["realtime-capture", "lingxia/harmony-capture"]
 browser-use = ["control", "lingxia-control-runtime/browser"]
 devtools = ["dep:lingxia-control-runtime", "lingxia/devtool", "lingxia-control-runtime/dev-bridge", "lingxia-control-runtime/browser", "lingxia-control-runtime/test-runtime"]
 webview-input = ["lingxia/webview-input"]
+# Android GPU renderer; the CLI enables it per ABI unless `android.gpu` in lingxia.yaml says otherwise.
+android-gpu = ["lingxia/android-gpu"]
 # Derived from `macos.scriptInterrupt`; links JavaScriptCore private SPI on macOS only.
 jscore-interrupt = ["lingxia/jscore-interrupt"]
 # Derived from `windows.jsEngine: jscore`: Logic and View on JavaScriptCore in place of QuickJS.

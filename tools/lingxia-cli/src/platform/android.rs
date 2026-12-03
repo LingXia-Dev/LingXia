@@ -184,6 +184,18 @@ gradle.settingsEvaluated {{ settings ->
         Ok(())
     }
 
+    /// Whether the host native crate forwards `android-gpu` to `lingxia`.
+    fn declares_android_gpu(manifest: &Path) -> Result<bool> {
+        let content = fs::read_to_string(manifest)
+            .with_context(|| format!("Failed to read {}", manifest.display()))?;
+        let value = toml::from_str::<toml::Value>(&content)
+            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
+        Ok(value
+            .get("features")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|features| features.contains_key("android-gpu")))
+    }
+
     /// Build Rust for a specific target
     fn build_rust_target(
         &self,
@@ -213,6 +225,26 @@ gradle.settingsEvaluated {{ settings ->
                 rust_manifest.display()
             ));
         }
+        // `android.gpu` decides per ABI; the GPU renderer is built in unless it says otherwise.
+        let gpu = Self::target_to_abi(target).is_some_and(|abi| {
+            lingxia_config
+                .android
+                .as_ref()
+                .and_then(|android| android.gpu.as_ref())
+                .is_none_or(|gpu| gpu.built_for(abi))
+        });
+        if gpu && !Self::declares_android_gpu(&rust_manifest)? {
+            return Err(anyhow!(
+                "{} has no `android-gpu` feature, so this build would carry no GPU renderer. \
+                 Add `android-gpu = [\"lingxia/android-gpu\"]` under [features], or set \
+                 `android.gpu: false` in lingxia.yaml for a CPU-only build.",
+                rust_manifest.display()
+            ));
+        }
+        println!(
+            "  • {target}: {}",
+            if gpu { "GPU renderer" } else { "CPU only" }
+        );
 
         // Get API level from config or default to 33 for arm64, 21 for armv7
         let default_api_level = if target == "armv7-linux-androideabi" {
@@ -298,8 +330,12 @@ gradle.settingsEvaluated {{ settings ->
                 if !config.native_default_features {
                     cmd.arg("--no-default-features");
                 }
-                if !config.native_features.is_empty() {
-                    cmd.arg("--features").arg(config.native_features.join(","));
+                let mut features = config.native_features.clone();
+                if gpu {
+                    features.push("android-gpu".to_string());
+                }
+                if !features.is_empty() {
+                    cmd.arg("--features").arg(features.join(","));
                 }
 
                 // Set Android NDK environment variables

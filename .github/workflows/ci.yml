@@ -662,7 +662,9 @@ jobs:
           } >> "$GITHUB_ENV"
 
       - name: Check Rust compiles for Android target
-        run: cargo check --target aarch64-linux-android -p lingxia --lib
+        run: |
+          cargo check --target aarch64-linux-android -p lingxia --lib --features android-gpu
+          cargo check --target aarch64-linux-android -p lingxia --lib
 
   # The Windows host stack (lingxia-windows-sdk / -contract / -build and the Windows
   # backends of lingxia-platform / lingxia-webview / lingxia-shell) is
