@@ -197,6 +197,7 @@ pub(super) fn log(message: &str) {
     write(5, message);
 }
 
+#[cfg(all(feature = "gpu", target_os = "android"))]
 pub(super) fn info(message: &str) {
     write(4, message);
 }
@@ -462,11 +463,14 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
         )?
         .z()
     });
-    info(&format!(
-        "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} shown={presented}",
-        generation.get(),
-        started.elapsed().as_micros()
-    ));
+    write(
+        3,
+        &format!(
+            "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} shown={presented}",
+            generation.get(),
+            started.elapsed().as_micros()
+        ),
+    );
     scratch.recycle(pixels);
     host.adapter().scratch.put(epoch, scratch);
     host.deferred_presented(generation, presented);
