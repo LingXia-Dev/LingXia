@@ -70,6 +70,7 @@ impl DisplayList {
                     resources,
                     self.transform_before(paints.start),
                     self.commands[paints].iter().cloned(),
+                    None,
                 )
             },
         );
@@ -106,11 +107,13 @@ impl DisplayList {
             ));
         }
         let commands = std::mem::take(&mut self.commands);
+        let frame = PaintRect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
         self.paint_cpu(
             &mut context,
             &mut scratch.resources,
             Affine::IDENTITY,
             commands,
+            Some(frame),
         )?;
         context.flush();
         let mut pixels = scratch.pixmap(self.width, self.height);
@@ -128,9 +131,11 @@ impl DisplayList {
         resources: &mut Resources,
         initial_transform: Affine,
         commands: impl IntoIterator<Item = Paint>,
+        cull: Option<PaintRect>,
     ) -> Result<(), String> {
-        let mut transform =
-            Affine::scale(self.scale as f64) * checked_paint_transform(initial_transform)?;
+        let device = Affine::scale(self.scale as f64);
+        let mut logical = checked_paint_transform(initial_transform)?;
+        let mut transform = device * logical;
         context.set_transform(transform);
         let commands: Vec<Paint> = commands.into_iter().collect();
         let early = self.early_holes(initial_transform, &commands);
@@ -142,9 +147,25 @@ impl DisplayList {
                 cut_hole(context, &shape.path());
                 context.set_transform(transform);
             }
+            // Outside the device box `cull` it would draw nothing, yet vello would still
+            // flatten its path: skip it.
+            if let Some(area) = cull
+                && let Ok(Some(Some([x, y, w, h]))) = self.paint_box(&command, logical)
+            {
+                let painted = device.transform_rect_bbox(PaintRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + w),
+                    f64::from(y + h),
+                ));
+                if painted.intersect(area).is_zero_area() {
+                    continue;
+                }
+            }
             match command {
                 Paint::Transform(matrix) => {
-                    transform = Affine::scale(self.scale as f64) * checked_paint_transform(matrix)?;
+                    logical = checked_paint_transform(matrix)?;
+                    transform = device * logical;
                     context.set_transform(transform);
                 }
                 Paint::Vector {
@@ -267,8 +288,8 @@ impl DisplayList {
                 }
                 Paint::PopBlur => context.pop_layer(),
                 Paint::PopMask(mask) => {
-                    transform =
-                        Affine::scale(self.scale as f64) * checked_paint_transform(mask.transform)?;
+                    logical = checked_paint_transform(mask.transform)?;
+                    transform = device * logical;
                     context.set_transform(transform);
                     let [x, y, w, h] = mask.bounds.map(f64::from);
                     for layer in &mask.layers {
