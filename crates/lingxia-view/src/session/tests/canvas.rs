@@ -87,8 +87,8 @@ fn a_queue_that_is_not_the_runtime_s_shape_is_dropped_and_the_page_still_paints(
     page.layout(100, 100, 1.0).unwrap();
     // A plain array where a Float64Array belongs, then a stream cut off inside its command.
     for queue in [
-        "[[1,0,[23,0,0,40,40],[]]]",
-        "[[1,0,new Float64Array([23,0,0]),[]]]",
+        "[[1,0,[23,0,0,40,40],[],[]]]",
+        "[[1,0,new Float64Array([23,0,0]),[],[]]]",
     ] {
         page.eval(&format!(
             "globalThis.__lingxiaTakeCanvas=()=>{queue};__lingxiaCanvasQueued()"
@@ -134,4 +134,26 @@ fn a_gradient_fill_runs_between_its_stops_in_the_transform_it_was_filled_under()
     let (left, right) = (at(2, 30), at(37, 30));
     assert!(left[0] > 200 && left[2] < 60, "{left:?}");
     assert!(right[2] > 200 && right[0] < 60, "{right:?}");
+}
+
+#[test]
+fn fill_text_draws_glyph_outlines_where_it_is_aligned() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.font='bold 30px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText('MM',80,20)});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:80,height:40}}))}",
+    ))
+    .unwrap();
+    let display = page.layout(100, 100, 1.0).unwrap();
+    let frame = display.rasterize().unwrap();
+    let red = |x0: usize, x1: usize| {
+        (5..35)
+            .flat_map(|y| (x0..x1).map(move |x| (x, y)))
+            .filter(|&(x, y)| {
+                let at = (y * 100 + x) * 4;
+                let pixel = &frame.pixels.data_as_u8_slice()[at..at + 4];
+                pixel[0] > 200 && pixel[1] < 80
+            })
+            .count()
+    };
+    assert!(red(40, 80) > 50, "the glyphs end at the right edge");
+    assert_eq!(red(0, 15), 0, "nothing far left of a right-aligned line");
 }

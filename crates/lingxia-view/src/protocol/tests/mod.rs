@@ -809,6 +809,7 @@ fn contract_drift(schema: &Value) -> Vec<String> {
             ("canvasStyleBytes", limits::CANVAS_STYLE_BYTES),
             ("canvasWork", limits::CANVAS_WORK),
             ("canvasSegments", limits::CANVAS_SEGMENTS),
+            ("canvasTextBytes", limits::CANVAS_TEXT_BYTES),
             ("shadowMaskBytes", limits::SHADOW_MASK_BYTES),
             ("compositeFrames", limits::COMPOSITE_FRAMES),
             ("leaseFrames", limits::LEASE_FRAMES),

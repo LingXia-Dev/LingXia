@@ -259,7 +259,7 @@
   var blocks = { "link-box": { "wire": "link-box", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false }, "of": "link" } };
   var kindOf = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(elements, name) ? elements[name] : blocks[name]};
   var style = { "width": { "lower": "dimension", "wire": "width" }, "height": { "lower": "dimension", "wire": "height" }, "minWidth": { "lower": "dimension", "wire": "minWidth" }, "minHeight": { "lower": "dimension", "wire": "minHeight" }, "maxWidth": { "lower": "dimension", "wire": "maxWidth" }, "aspectRatio": { "lower": "aspect-ratio", "wire": "aspectRatio" }, "maxHeight": { "lower": "dimension", "wire": "maxHeight" }, "margin": { "lower": "margin", "wire": ["marginTop", "marginRight", "marginBottom", "marginLeft"] }, "marginTop": { "lower": "margin", "wire": "marginTop" }, "marginRight": { "lower": "margin", "wire": "marginRight" }, "marginBottom": { "lower": "margin", "wire": "marginBottom" }, "marginLeft": { "lower": "margin", "wire": "marginLeft" }, "marginInlineStart": { "lower": "margin", "wire": "marginInlineStart" }, "marginInlineEnd": { "lower": "margin", "wire": "marginInlineEnd" }, "position": { "lower": "option", "wire": "position" }, "inset": { "lower": "inset", "wire": ["insetTop", "insetRight", "insetBottom", "insetLeft"] }, "top": { "lower": "inset", "wire": "insetTop" }, "right": { "lower": "inset", "wire": "insetRight" }, "bottom": { "lower": "inset", "wire": "insetBottom" }, "left": { "lower": "inset", "wire": "insetLeft" }, "insetInlineStart": { "lower": "inset", "wire": "insetInlineStart" }, "insetInlineEnd": { "lower": "inset", "wire": "insetInlineEnd" }, "zIndex": { "lower": "z-index", "wire": "zIndex" }, "positionArea": { "lower": "option", "wire": "anchorArea" }, "positionTry": { "lower": "string", "wire": "anchorTry" }, "pointerEvents": { "lower": "option", "wire": "pointerEvents" }, "flexGrow": { "lower": "number", "wire": "grow" }, "flexShrink": { "lower": "number", "wire": "shrink" }, "flexBasis": { "lower": "basis", "wire": "flexBasis" }, "alignSelf": { "lower": "alignment", "wire": "alignSelf" }, "gridColumn": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnStart": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnEnd": { "lower": "grid-line", "wire": "gridColumn" }, "gridRow": { "lower": "grid-line", "wire": "gridRow" }, "gridRowStart": { "lower": "grid-line", "wire": "gridRow" }, "gridRowEnd": { "lower": "grid-line", "wire": "gridRow" }, "justifySelf": { "lower": "alignment", "wire": "justifySelf" }, "order": { "lower": "order", "wire": "order" }, "opacity": { "lower": "opacity", "wire": "opacity", "paint": true }, "overflow": { "lower": "option", "wire": "overflow" }, "backgroundColor": { "lower": "color", "wire": "background", "paint": true }, "backgroundImage": { "lower": "gradient", "wire": "backgroundGradient", "paint": true }, "borderRadius": { "lower": "length", "wire": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"] }, "borderTopLeftRadius": { "lower": "length", "wire": "radiusTopLeft" }, "borderTopRightRadius": { "lower": "length", "wire": "radiusTopRight" }, "borderBottomRightRadius": { "lower": "length", "wire": "radiusBottomRight" }, "borderBottomLeftRadius": { "lower": "length", "wire": "radiusBottomLeft" }, "borderStartStartRadius": { "lower": "length", "wire": "radiusStartStart" }, "borderStartEndRadius": { "lower": "length", "wire": "radiusStartEnd" }, "borderEndStartRadius": { "lower": "length", "wire": "radiusEndStart" }, "borderEndEndRadius": { "lower": "length", "wire": "radiusEndEnd" }, "borderWidth": { "lower": "length", "wire": ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] }, "borderTopWidth": { "lower": "length", "wire": "borderTopWidth" }, "borderRightWidth": { "lower": "length", "wire": "borderRightWidth" }, "borderBottomWidth": { "lower": "length", "wire": "borderBottomWidth" }, "borderLeftWidth": { "lower": "length", "wire": "borderLeftWidth" }, "borderInlineStartWidth": { "lower": "length", "wire": "borderInlineStartWidth" }, "borderInlineEndWidth": { "lower": "length", "wire": "borderInlineEndWidth" }, "borderStyle": { "lower": "option", "wire": "borderStyle" }, "borderColor": { "lower": "color", "wire": "borderColor", "paint": true }, "boxShadow": { "lower": "shadow", "wire": "boxShadow", "paint": true }, "ring": { "lower": "ring", "wire": "ring", "paint": true }, "backdropFilter": { "lower": "backdrop", "wire": ["backdropBlur", "backdropSaturation"] }, "translate": { "lower": "transform", "wire": "transform", "paint": true }, "rotate": { "lower": "transform", "wire": "transform", "paint": true }, "scale": { "lower": "transform", "wire": "transform", "paint": true }, "transformOrigin": { "lower": "transform", "wire": "transform", "paint": true }, "animation": { "lower": "animation", "wire": "animation", "internal": true }, "transition": { "lower": "transition", "wire": "transition", "internal": true }, "maskImage": { "lower": "mask", "wire": "maskImage", "internal": true }, "filter": { "lower": "filter", "wire": "filterBlur" }, "padding": { "lower": "length", "wire": ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] }, "paddingTop": { "lower": "length", "wire": "paddingTop" }, "paddingRight": { "lower": "length", "wire": "paddingRight" }, "paddingBottom": { "lower": "length", "wire": "paddingBottom" }, "paddingLeft": { "lower": "length", "wire": "paddingLeft" }, "paddingInlineStart": { "lower": "length", "wire": "paddingInlineStart" }, "paddingInlineEnd": { "lower": "length", "wire": "paddingInlineEnd" }, "display": { "lower": "option", "wire": "display" }, "touchTarget": { "lower": "option", "wire": "touchTarget" }, "flexDirection": { "lower": "option", "wire": "flexDirection" }, "alignItems": { "lower": "alignment", "wire": "align" }, "justifyContent": { "lower": "justification", "wire": "justify" }, "alignContent": { "lower": "align-content", "wire": "alignContent" }, "flexWrap": { "lower": "option", "wire": "flexWrap" }, "gap": { "lower": "length", "wire": "gap" }, "rowGap": { "lower": "length", "wire": "rowGap" }, "columnGap": { "lower": "length", "wire": "columnGap" }, "gridTemplateColumns": { "lower": "grid-template", "wire": "gridTemplateColumns" }, "gridTemplateRows": { "lower": "grid-template", "wire": "gridTemplateRows" }, "gridAutoColumns": { "lower": "grid-auto", "wire": "gridAutoColumns" }, "gridAutoRows": { "lower": "grid-auto", "wire": "gridAutoRows" }, "gridAutoFlow": { "lower": "grid-flow", "wire": "gridAutoFlow" }, "justifyItems": { "lower": "alignment", "wire": "justifyItems" }, "color": { "lower": "color", "wire": "color", "paint": true }, "fontSize": { "lower": "font-size", "wire": "fontSize" }, "textScaleMax": { "lower": "text-scale-max", "wire": "textScaleMax" }, "fontWeight": { "lower": "font-weight", "wire": "fontWeight" }, "fontFamily": { "lower": "family", "wire": "fontFamily" }, "fontStyle": { "lower": "option", "wire": "fontStyle" }, "lineHeight": { "lower": "line-height", "wire": "lineHeight" }, "letterSpacing": { "lower": "letter-spacing", "wire": "letterSpacing" }, "fontVariantNumeric": { "lower": "font-variant-numeric", "wire": "fontVariantNumeric" }, "userSelect": { "lower": "option", "wire": "userSelect" }, "textAlign": { "lower": "option", "wire": "textAlign" }, "textDecorationLine": { "lower": "option", "wire": "textDecorationLine" }, "textDecorationStyle": { "lower": "option", "wire": "textDecorationStyle" }, "textDecorationColor": { "lower": "color", "wire": "textDecorationColor" }, "textTransform": { "lower": "option", "wire": "textTransform" }, "backgroundClip": { "lower": "option", "wire": "backgroundClip" }, "whiteSpace": { "lower": "option", "wire": "whiteSpace" }, "wordBreak": { "lower": "option", "wire": "wordBreak" }, "overflowWrap": { "lower": "option", "wire": "overflowWrap" }, "lineClamp": { "lower": "line-clamp", "wire": "textLines" }, "textOverflow": { "lower": "option", "wire": "textOverflow" }, "overflowX": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overflowY": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overscrollBehavior": { "lower": "option", "wire": "overscroll" }, "scrollSnapStop": { "lower": "option", "wire": "snapStop" }, "scrollSnapType": { "lower": "snap-type", "wire": "scrollSnap" }, "scrollSnapAlign": { "lower": "option", "wire": "snapAlign" }, "placeholderColor": { "lower": "color", "wire": "placeholderColor", "paint": true }, "trackPart": { "lower": "part", "wire": "trackStyle", "paint": true, "internal": true }, "rangePart": { "lower": "part", "wire": "rangeStyle", "paint": true, "internal": true }, "secondaryPart": { "lower": "part", "wire": "secondaryStyle", "paint": true, "internal": true }, "thumbPart": { "lower": "part", "wire": "thumbStyle", "paint": true, "internal": true }, "objectFit": { "lower": "fit", "wire": "imageFit" }, "objectPosition": { "lower": "object-position", "wire": "imagePosition" } };
-  var limits = { "nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "canvasOps": 65536, "canvasValues": 262144, "canvasMarks": 65536, "canvasStyleBytes": 4096, "canvasWork": 524288, "canvasSegments": 4194304, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4 };
+  var limits = { "nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "canvasOps": 65536, "canvasValues": 262144, "canvasMarks": 65536, "canvasStyleBytes": 4096, "canvasWork": 524288, "canvasSegments": 4194304, "canvasTextBytes": 65536, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4 };
   var admission = { "tags": { "column": { "children": "any", "content": true }, "reserved-1": { "children": "none" }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "reserved-4": { "children": "none" }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "none" }, "textarea": { "children": "none" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "radio": { "children": "options" }, "radio-option": { "children": "text", "parent": "radio", "keyed": true, "requires": ["checked"] }, "search": { "children": "none" }, "slider": { "children": "none" }, "link-box": { "children": "content" }, "reserved-17": { "children": "none" }, "plot": { "children": "none" }, "vector": { "children": "none", "content": true }, "page": { "children": "any", "root": true }, "span": { "children": "text", "content": true, "parent": "text" }, "link": { "children": "text", "parent": "text" }, "select": { "children": "text" }, "video": { "children": "none", "content": true }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"] }, "canvas": { "children": "none", "content": true, "requires": ["accessibilityLabel"] } }, "fields": { "onClick": ["button", "link", "link-box"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "select", "link", "link-box"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["column"], "listAnchor": ["list"], "onReachStart": ["scroll", "list"], "onReachEnd": ["scroll", "list"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "search", "select"], "placeholder": ["input", "textarea", "search", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea", "search"], "autoFocus": ["input", "textarea", "search"], "onInput": ["input", "textarea", "search"], "onSubmit": ["input", "textarea", "search"], "checked": ["checkbox", "switch", "radio-option"], "onCheckedChange": ["checkbox", "switch", "radio-option"], "accessibilityLabel": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box", "canvas"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "textLines": ["text"], "plotValues": ["plot"], "plotKind": ["plot"], "plotColors": ["plot"], "plotSmooth": ["plot"], "plotArea": ["plot"], "onPlotSelect": ["plot"], "plotSelectedIndex": ["plot"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "plotDomainMin": ["plot"], "plotDomainMax": ["plot"], "plotPieLayout": ["plot"], "plotMarkerEmphasisScale": ["plot"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["column", "page", "button", "link-box"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea", "search"], "autoComplete": ["input", "textarea", "search"], "enterKeyHint": ["input", "textarea", "search"], "autoCapitalize": ["input", "textarea", "search"], "spellCheck": ["input", "textarea", "search"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["column"], "scrollSnap": ["scroll", "list"], "topLayer": ["column"], "anchorArea": ["column"], "drag": ["column", "button"], "onDragEvent": ["column", "button"], "dragScrim": ["button"], "elementId": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box", "canvas"], "ariaActions": ["column", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "videoRate": ["video"], "videoVolume": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box", "canvas"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "link-box"], "onPointerEnter": ["column", "button", "link-box"], "onPointerLeave": ["column", "button", "link-box"], "hint": ["column"], "onSliderPress": ["slider"], "closeAfter": ["column"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["column", "text", "button", "vector", "plot", "scroll", "canvas"], "onPointer": ["column", "button", "vector", "canvas"], "pointerAxis": ["column", "button", "vector", "canvas"], "onFocus": ["button", "input", "textarea", "search", "link", "link-box"], "onBlur": ["button", "input", "textarea", "search", "link", "link-box"], "readOnly": ["input", "textarea", "search"], "keyMap": ["input", "textarea", "search"], "onKeyDown": ["input", "textarea", "search"], "ariaActiveDescendant": ["input", "textarea", "search"], "mixed": ["checkbox", "button", "column"], "onContextMenu": ["column", "button", "link", "text", "link-box"], "onPage": ["column"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "onScrollEdge": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "modal": ["column"], "bleed": ["column", "scroll", "list", "image", "video", "webview", "vector", "canvas"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "link-box"], "keepsFocus": ["button"], "selectionRequest": ["input", "textarea", "search"], "onSelectionChange": ["input", "textarea", "search"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea", "search"], "inputFilter": ["input", "textarea", "search"], "endInset": ["select"], "inert": ["column"], "canvasDrawing": ["canvas"] }, "states": { "focus": ["input", "textarea", "search", "select"], "focusVisible": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "select", "video", "webview", "link-box"], "pressed": ["button", "checkbox", "switch", "radio", "link", "slider", "link-box"], "checked": ["checkbox", "switch", "radio-option"] } };
   var options = { "snap-stop": ["normal", "always"], "aria-current": ["page", "step", "true"], "font-family": ["sans", "mono", "serif"], "font-style": ["normal", "italic"], "flex-wrap": ["nowrap", "wrap", "wrap-reverse"], "flex-direction": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block"], "scroll-axis": ["horizontal", "vertical"], "word-break": ["normal", "break-all", "keep-all"], "overflow-wrap": ["normal", "break-word", "anywhere"], "text-decoration-line": ["none", "line-through", "underline"], "text-alignment": ["start", "end", "left", "center", "right", "justify"], "alignment": ["start", "center", "end", "stretch", "baseline"], "justification": ["start", "center", "end", "between", "around", "evenly"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "text-transform": ["none", "uppercase", "lowercase", "capitalize"], "background-clip": ["border-box", "text"], "white-space": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "text-overflow": ["clip", "ellipsis"], "sizing-keyword": ["fit-content", "max-content", "min-content"], "border-style": ["solid", "dashed", "dotted"], "slider-thumb": ["lower", "upper"], "overscroll": ["auto", "contain", "none"], "scroll-snap": ["none", "x", "y"], "snap-align": ["none", "start", "center", "end"], "grid-auto-flow": ["row", "column", "row-dense", "column-dense"], "align-content": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "pointer-events": ["auto", "none"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "anchor-area": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "live-region": ["off", "polite", "assertive"], "input-keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "input-filter": ["number"], "auto-complete-mode": ["none", "list"], "auto-complete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enter-key-hint": ["enter", "done", "go", "next", "previous", "search", "send"], "auto-capitalize": ["none", "sentences", "words", "characters"], "transition-property": ["opacity", "transform", "bg", "fg", "border", "shadow", "layout", "size", "d"], "user-select": ["none", "text", "all"], "touch-target": ["auto", "none"], "pointer-axis": ["x", "y", "both"], "bleed": ["all", "top", "bottom", "horizontal"] };
   var commonProps = ["style", "className", "key", "data-testid", "dir", "children", "id", "role", "aria-hidden", "aria-live", "aria-pressed", "aria-selected", "aria-expanded", "aria-busy", "aria-invalid", "aria-required", "aria-describedby", "tabIndex", "focusHandle"];
@@ -4742,7 +4742,13 @@
     CLEAR_RECT: 30,
     GRADIENT: 31,
     FILL_GRADIENT: 32,
-    STROKE_GRADIENT: 33
+    STROKE_GRADIENT: 33,
+    FONT: 34,
+    TEXT_ALIGN: 35,
+    TEXT_BASELINE: 36,
+    DIRECTION: 37,
+    FILL_TEXT: 38,
+    STROKE_TEXT: 39
   });
   var COORD = 1e7;
   var SAVE_DEPTH = 64;
@@ -4762,6 +4768,42 @@
   ]};
   var caps = ["butt", "round", "square"];
   var joins = ["miter", "round", "bevel"];
+  var aligns = ["start", "end", "left", "right", "center"];
+  var baselines = ["top", "hanging", "middle", "alphabetic", "ideographic", "bottom"];
+  var directions2 = ["ltr", "rtl", "inherit"];
+  var FONT_SIZE = 1e4;
+  var utf8 = (text) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let n = 0;
+    for (const ch of text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const c = ch.codePointAt(0);
+      n += c < 128 ? 1 : c < 2048 ? 2 : c < 65536 ? 3 : 4;
+    }
+    return n;
+  };
+  var generics2 = { "sans-serif": "sans", "system-ui": "sans", "ui-sans-serif": "sans", serif: "serif", "ui-serif": "serif", monospace: "mono", "ui-monospace": "mono" };
+  function parseFont(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof value !== "string") return null;
+    const match = /^\s*((?:[a-z0-9-]+\s+)*?)(\d*\.?\d+)px(?:\/\S+)?\s+(.+?)\s*$/i.exec(value);
+    if (!match) return null;
+    let italic = false, weight = 400;
+    for (const word2 of match[1].trim().split(/\s+/).filter(Boolean)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const lower = word2.toLowerCase();
+      if (lower === "normal") continue;
+      if (lower === "italic" || lower === "oblique") italic = true;
+      else if (lower === "bold") weight = 700;
+      else if (/^\d+$/.test(word2) && +word2 >= 1 && +word2 <= 1e3) weight = +word2;
+      else return null;
+    }
+    const size = +match[2];
+    if (!(size > 0 && size <= FONT_SIZE)) return null;
+    const families = match[3].split(",").map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name.trim().replace(/^(["'])(.*)\1$/, "$2")}).filter(Boolean);
+    if (!families.length || families.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /["',]/.test(name)})) return null;
+    const named = families.find((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !generics2[name.toLowerCase()]});
+    const generic = generics2[families.find((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return generics2[name.toLowerCase()]})?.toLowerCase()] ?? "sans";
+    const shown = `${italic ? "italic " : ""}${weight === 400 ? "" : weight === 700 ? "bold " : `${weight} `}${size}px ${families.join(", ")}`;
+    return Object.freeze({ size, weight, italic, family: named ? `${named},${generic}` : generic, shown });
+  }
+  var defaultFont = parseFont("10px sans-serif");
   var hexColor2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)};
   var finite2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= COORD};
   var show4 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4801,10 +4843,38 @@
     return object;
   }
   var solid = Object.freeze([]);
-  var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ fill: "currentColor", stroke: "currentColor", alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY })};
+  var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
+    fill: "currentColor",
+    stroke: "currentColor",
+    alpha: 1,
+    width: 1,
+    cap: 0,
+    join: 0,
+    miter: 10,
+    dash: solid,
+    dashOffset: 0,
+    matrix: IDENTITY,
+    font: defaultFont,
+    align: 0,
+    baseline: 3,
+    direction: 2,
+    rtl: 0
+  })};
   function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ops = new Float64Array(256), length2 = 0;
     const styles = [], styleIndex = /* @__PURE__ */ new Map();
+    const texts = [], textIndex = /* @__PURE__ */ new Map();
+    let textBytes = 0;
+    const textOf = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let index = textIndex.get(value);
+      if (index === void 0) {
+        textBytes += utf8(value);
+        if (textBytes > limits.canvasTextBytes) throw Error(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
+        textIndex.set(value, index = texts.length);
+        texts.push(value);
+      }
+      return index;
+    };
     const defined = /* @__PURE__ */ new Map();
     let definitions = 0;
     let commands = 0, marks = 0, styleBytes = 0, depth = 0;
@@ -4851,6 +4921,37 @@
       const [code, arg] = gradients.has(value) ? [gradientOp, define2(value)] : [colorOp, style2(value)];
       command();
       push2(code, arg);
+    };
+    const syncText = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (state2.font !== sent.font) {
+        const { size, weight, italic, family: family2 } = state2.font;
+        command();
+        push2(OP.FONT, size, weight, italic ? 1 : 0, textOf(family2));
+        sent.font = state2.font;
+      }
+      if (state2.align !== sent.align) {
+        command();
+        push2(OP.TEXT_ALIGN, sent.align = state2.align);
+      }
+      if (state2.baseline !== sent.baseline) {
+        command();
+        push2(OP.TEXT_BASELINE, sent.baseline = state2.baseline);
+      }
+      const rtl = state2.direction === 1 ? 1 : 0;
+      if (rtl !== sent.rtl) {
+        command();
+        push2(OP.DIRECTION, sent.rtl = rtl);
+      }
+    };
+    const text = (code, value, x, y, maxWidth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!all(maxWidth === void 0 ? [x, y] : [x, y, maxWidth])) return;
+      if (maxWidth !== void 0 && maxWidth <= 0) return;
+      const shown = String(value).replace(/[\t\n\f\r]/g, " ");
+      if (!shown.length) return;
+      sync(code === OP.STROKE_TEXT);
+      syncText();
+      command();
+      push2(code, textOf(shown), x, y, ...maxWidth === void 0 ? [0] : [1, maxWidth]);
     };
     const sync = (stroking) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.alpha !== sent.alpha) {
@@ -4980,6 +5081,41 @@
       set lineJoin(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = joins.indexOf(value);
         if (at >= 0) state2.join = at;
+      },
+      get font() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.font.shown;
+      },
+      set font(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const font = parseFont(value);
+        if (!font) throw Error(`UI_CANVAS: font takes '[italic] [bold|<weight>] <size>px <family>[, <generic>]'; got ${show4(value)}`);
+        state2.font = font;
+      },
+      get textAlign() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return aligns[state2.align];
+      },
+      set textAlign(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = aligns.indexOf(value);
+        if (at >= 0) state2.align = at;
+      },
+      get textBaseline() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return baselines[state2.baseline];
+      },
+      set textBaseline(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = baselines.indexOf(value);
+        if (at >= 0) state2.baseline = at;
+      },
+      get direction() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return directions2[state2.direction];
+      },
+      set direction(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = directions2.indexOf(value);
+        if (at >= 0) state2.direction = at;
+      },
+      fillText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        text(OP.FILL_TEXT, value, x, y, maxWidth);
+      },
+      strokeText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        text(OP.STROKE_TEXT, value, x, y, maxWidth);
       },
       get miterLimit() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.miter;
@@ -5134,7 +5270,7 @@
       command();
       push2(OP.RESTORE);
     }
-    return Object.freeze({ ops: ops.slice(0, length2), styles: Object.freeze(styles), commands, marks });
+    return Object.freeze({ ops: ops.slice(0, length2), styles: Object.freeze(styles), texts: Object.freeze(texts), commands, marks, textBytes });
   }
   function holding(drawing, held2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const names2 = new Set(held2?.names);
@@ -5148,13 +5284,15 @@
       values: (held2?.values ?? 0) + (drawing?.ops.length ?? 0),
       marks: (held2?.marks ?? 0) + (drawing?.marks ?? 0),
       names: names2,
-      styleBytes
+      styleBytes,
+      textBytes: (held2?.textBytes ?? 0) + (drawing?.textBytes ?? 0)
     };
   }
   var sameDrawing = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (a === b) return true;
-    if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length) return false;
+    if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length || a.texts.length !== b.texts.length) return false;
     for (let i = 0; i < a.styles.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.styles[i] !== b.styles[i]) return false;}
+    for (let i = 0; i < a.texts.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.texts[i] !== b.texts[i]) return false;}
     for (let i = 0; i < a.ops.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.ops[i] !== b.ops[i]) return false;}
     return true;
   };
@@ -5168,7 +5306,7 @@
     }
     if (queuedWork + drawing.ops.length > limits.canvasWork)
       throw Error(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
-    queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles]);
+    queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts]);
     queuedWork += drawing.ops.length;
     globalThis.__lingxiaCanvasQueued?.();
   }
@@ -5212,7 +5350,7 @@
           const drawing = record(canvas.size.width, canvas.size.height, paintFn);
           if (!drawing.ops.length) return;
           const held2 = holding(drawing, canvas.held);
-          const over2 = held2.commands > limits.canvasOps ? `${limits.canvasOps} commands` : held2.values > limits.canvasValues ? `${limits.canvasValues} numbers` : held2.marks > limits.canvasMarks ? `${limits.canvasMarks} marks` : held2.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : "";
+          const over2 = held2.commands > limits.canvasOps ? `${limits.canvasOps} commands` : held2.values > limits.canvasValues ? `${limits.canvasValues} numbers` : held2.marks > limits.canvasMarks ? `${limits.canvasMarks} marks` : held2.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : held2.textBytes > limits.canvasTextBytes ? `${limits.canvasTextBytes} bytes of text` : "";
           if (over2) throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} holds at most ${over2} across its appends; redraw it with draw`);
           enqueue(canvas.id, true, drawing);
           canvas.shown = null;

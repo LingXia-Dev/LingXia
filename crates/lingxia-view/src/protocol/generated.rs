@@ -742,6 +742,7 @@ pub mod limits {
     pub const CANVAS_STYLE_BYTES: usize = 4096;
     pub const CANVAS_WORK: usize = 524288;
     pub const CANVAS_SEGMENTS: usize = 4194304;
+    pub const CANVAS_TEXT_BYTES: usize = 65536;
     pub const SHADOW_MASK_BYTES: usize = 16777216;
     pub const COMPOSITE_FRAMES: usize = 6;
     pub const LEASE_FRAMES: usize = 6;

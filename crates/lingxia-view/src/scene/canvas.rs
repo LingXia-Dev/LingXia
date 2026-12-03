@@ -45,14 +45,21 @@ const CLEAR_RECT: u64 = 30;
 const GRADIENT: u64 = 31;
 const FILL_GRADIENT: u64 = 32;
 const STROKE_GRADIENT: u64 = 33;
+const FONT: u64 = 34;
+const TEXT_ALIGN: u64 = 35;
+const TEXT_BASELINE: u64 = 36;
+const DIRECTION: u64 = 37;
+const FILL_TEXT: u64 = 38;
+const STROKE_TEXT: u64 = 39;
 /// The highest op code.
-const LAST_OP: u64 = STROKE_GRADIENT;
+const LAST_OP: u64 = STROKE_TEXT;
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
 const SAVE_DEPTH: usize = 64;
 const DASHES: usize = 16;
 const GRADIENT_STOPS: usize = 64;
+const FONT_SIZE_MAX: f64 = 1e4;
 const LINE_WIDTH_MAX: f64 = 1e4;
 const RADIUS_MAX: f64 = 1e4;
 const TOLERANCE: f64 = 0.1;
@@ -85,6 +92,58 @@ enum Geometry {
 pub(crate) struct Gradient {
     geometry: Geometry,
     stops: Vec<(f32, usize)>,
+}
+
+/// A font as the context's `font` sets it, in pixels; the system text scale does not apply.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Font {
+    pub size: f32,
+    pub weight: f32,
+    pub italic: bool,
+    pub family: crate::text::style::Family,
+}
+
+impl Default for Font {
+    // The context's default, `10px sans-serif`.
+    fn default() -> Self {
+        Self {
+            size: 10.0,
+            weight: 400.0,
+            italic: false,
+            family: crate::text::style::Family::Sans,
+        }
+    }
+}
+
+/// One line of text shaped and outlined: pixels from its start on the baseline, y down.
+pub(crate) struct Shaped {
+    pub outline: BezPath,
+    /// The advance of the whole line.
+    pub width: f64,
+    /// The first available font's ascent and descent, both down from the baseline positive.
+    pub ascent: f64,
+    pub descent: f64,
+}
+
+/// Shapes canvas text with the page's fonts, at the time the drawing is decoded.
+pub(crate) trait Shaper {
+    fn shape(&mut self, text: &str, font: &Font, rtl: bool) -> Shaped;
+}
+
+/// A shaper for a drawing that has no text.
+#[cfg(test)]
+pub(crate) struct NoText;
+
+#[cfg(test)]
+impl Shaper for NoText {
+    fn shape(&mut self, _: &str, _: &Font, _: bool) -> Shaped {
+        Shaped {
+            outline: BezPath::new(),
+            width: 0.0,
+            ascent: 0.0,
+            descent: 0.0,
+        }
+    }
 }
 
 /// One paint step. Paths are in the space `transform` maps into content-box points.
@@ -142,6 +201,7 @@ struct Totals {
     values: usize,
     marks: usize,
     style_bytes: usize,
+    text_bytes: usize,
     segments: usize,
 }
 
@@ -185,6 +245,12 @@ struct State {
     alpha: f32,
     stroke: Stroke,
     clips: usize,
+    font: Font,
+    /// `start`, `end`, `left`, `right`, `center`.
+    align: usize,
+    /// `top`, `hanging`, `middle`, `alphabetic`, `ideographic`, `bottom`.
+    baseline: usize,
+    rtl: bool,
 }
 
 struct Reader<'a> {
@@ -290,6 +356,36 @@ fn bounded(ctm: Affine) -> Result<Affine, String> {
     } else {
         Err("UI_CANVAS: a transform scales past 1e4 or moves past 1e7".into())
     }
+}
+
+/// Glyph space to user space for a line drawn at `at`: aligned, dropped to its baseline and,
+/// past `max_width`, narrowed to fit, as the context does.
+fn text_placement(
+    shaped: &Shaped,
+    (x, y): (f64, f64),
+    max_width: Option<f64>,
+    state: &State,
+) -> Affine {
+    let squeeze = match max_width {
+        Some(max) if shaped.width > max => max / shaped.width,
+        _ => 1.0,
+    };
+    let shown = shaped.width * squeeze;
+    let left = match (state.align, state.rtl) {
+        (2, _) | (0, false) | (1, true) => 0.0,
+        (4, _) => -shown / 2.0,
+        _ => -shown,
+    };
+    let (ascent, descent) = (shaped.ascent, shaped.descent);
+    let drop = match state.baseline {
+        0 => ascent,
+        // Hanging scripts sit about four fifths of the ascent up.
+        1 => ascent * 0.8,
+        2 => (ascent - descent) / 2.0,
+        3 => 0.0,
+        _ => -descent,
+    };
+    Affine::translate((x + left, y + drop)) * Affine::scale_non_uniform(squeeze, 1.0)
 }
 
 /// `ink` for a path whose points `transform` already mapped out of user space.
@@ -471,13 +567,36 @@ impl Drawing {
     }
 
     /// Decodes one recorded stream and its colour table into a drawing of its own.
+    #[cfg(test)]
     pub(crate) fn parse(ops: &[f64], names: &[String]) -> Result<Self, String> {
-        Self::empty().extend(ops, names, false)
+        Self::empty().extend(ops, names, &[], false, &mut NoText)
+    }
+
+    /// Decodes one stream with its colour and text tables; `shaper` shapes its text.
+    pub(crate) fn parse_with(
+        ops: &[f64],
+        names: &[String],
+        texts: &[String],
+        shaper: &mut dyn Shaper,
+    ) -> Result<Self, String> {
+        Self::empty().extend(ops, names, texts, false, shaper)
     }
 
     /// This drawing with one more recorded stream on top; what is already decoded is shared.
+    #[cfg(test)]
     pub(crate) fn append(&self, ops: &[f64], names: &[String]) -> Result<Self, String> {
-        self.extend(ops, names, true)
+        self.extend(ops, names, &[], true, &mut NoText)
+    }
+
+    /// `append` with the stream's text table and a shaper for its text.
+    pub(crate) fn append_with(
+        &self,
+        ops: &[f64],
+        names: &[String],
+        texts: &[String],
+        shaper: &mut dyn Shaper,
+    ) -> Result<Self, String> {
+        self.extend(ops, names, texts, true, shaper)
     }
 
     /// Whether an item erases: the drawing must then paint in a layer of its own.
@@ -500,7 +619,14 @@ impl Drawing {
     }
 
     /// Every count is bounded, across the appends too, before it sizes anything.
-    fn extend(&self, ops: &[f64], names: &[String], appending: bool) -> Result<Self, String> {
+    fn extend(
+        &self,
+        ops: &[f64],
+        names: &[String],
+        texts: &[String],
+        appending: bool,
+        shaper: &mut dyn Shaper,
+    ) -> Result<Self, String> {
         let over = |what: String| {
             if appending {
                 format!(
@@ -530,6 +656,10 @@ impl Drawing {
         };
         let mut totals = self.totals;
         totals.values += ops.len();
+        totals.text_bytes += texts.iter().map(String::len).sum::<usize>();
+        if totals.text_bytes > limits::CANVAS_TEXT_BYTES {
+            return Err(over(format!("{} bytes of text", limits::CANVAS_TEXT_BYTES)));
+        }
         if totals.values > limits::CANVAS_VALUES {
             return Err(over(format!("{} numbers", limits::CANVAS_VALUES)));
         }
@@ -581,6 +711,10 @@ impl Drawing {
                 .with_join(Join::Miter)
                 .with_miter_limit(10.0),
             clips: 0,
+            font: Font::default(),
+            align: 0,
+            baseline: 3,
+            rtl: false,
         };
         let mut saved: Vec<State> = Vec::new();
         let mut elements = 0;
@@ -870,6 +1004,71 @@ impl Drawing {
                             stroke: state.stroke.clone(),
                         }
                     });
+                }
+                FONT => {
+                    let size = reader.number()?;
+                    let weight = reader.number()?;
+                    let italic = reader.count(1)? == 1;
+                    let family = reader.count(texts.len().saturating_sub(1))?;
+                    let family = texts.get(family).ok_or("UI_CANVAS: unknown font family")?;
+                    if !(size > 0.0 && size <= FONT_SIZE_MAX) || !(1.0..=1000.0).contains(&weight) {
+                        return Err(
+                            "UI_CANVAS: a font is above 0px up to 1e4px, weight 1..1000".into()
+                        );
+                    }
+                    state.font = Font {
+                        size: size as f32,
+                        weight: weight as f32,
+                        italic,
+                        family: crate::text::style::Family::parse(family),
+                    };
+                }
+                TEXT_ALIGN => state.align = reader.count(4)?,
+                TEXT_BASELINE => state.baseline = reader.count(5)?,
+                DIRECTION => state.rtl = reader.count(1)? == 1,
+                FILL_TEXT | STROKE_TEXT => {
+                    let index = reader.count(texts.len().saturating_sub(1))?;
+                    let text = texts.get(index).ok_or("UI_CANVAS: unknown text")?;
+                    let (x, y) = (reader.number()?, reader.number()?);
+                    let max_width = if reader.count(1)? == 1 {
+                        let max = reader.number()?;
+                        if max <= 0.0 {
+                            return Err("UI_CANVAS: maxWidth is above 0".into());
+                        }
+                        Some(max)
+                    } else {
+                        None
+                    };
+                    let shaped = shaper.shape(text, &state.font, state.rtl);
+                    if shaped.outline.is_empty() || shaped.width <= 0.0 {
+                        continue;
+                    }
+                    let local = text_placement(&shaped, (x, y), max_width, &state);
+                    let transform = ctm * local;
+                    elements += shaped.outline.elements().len();
+                    if code == FILL_TEXT {
+                        charge(&mut totals, flattened(&shaped.outline, stretch(transform)))?;
+                        items.push(Item::Fill {
+                            path: shaped.outline,
+                            transform,
+                            // The outline is in glyph space; its gradient stays in user space.
+                            ink: placed(state.fill, local.inverse()),
+                            alpha: state.alpha,
+                            rule: Fill::NonZero,
+                        });
+                    } else if transform.determinant().abs() > 1e-12 {
+                        charge(
+                            &mut totals,
+                            stroked(&shaped.outline, transform, &state.stroke),
+                        )?;
+                        items.push(Item::Stroke {
+                            path: shaped.outline,
+                            transform,
+                            ink: placed(state.stroke_style, local.inverse()),
+                            alpha: state.alpha,
+                            stroke: state.stroke.clone(),
+                        });
+                    }
                 }
                 CLEAR_RECT => {
                     let (x, y, w, h) = (
@@ -1505,6 +1704,88 @@ mod tests {
         for ops in refused {
             assert!(Drawing::parse(&ops, &red).is_err(), "{ops:?}");
         }
+    }
+
+    /// Each character a 10-wide box from the baseline up 8; ascent 8, descent 2.
+    struct Boxes(Vec<(String, Font, bool)>);
+
+    impl Shaper for Boxes {
+        fn shape(&mut self, text: &str, font: &Font, rtl: bool) -> Shaped {
+            self.0.push((text.to_owned(), font.clone(), rtl));
+            let width = 10.0 * text.chars().count() as f64;
+            Shaped {
+                outline: rect_path(0.0, -8.0, width, 8.0),
+                width,
+                ascent: 8.0,
+                descent: 2.0,
+            }
+        }
+    }
+
+    fn text_transform(ops: &[f64], texts: &[&str]) -> Affine {
+        let texts: Vec<String> = texts.iter().map(|text| text.to_string()).collect();
+        let drawing = Drawing::parse_with(ops, &[], &texts, &mut Boxes(Vec::new())).unwrap();
+        match drawing.items().next() {
+            Some(Item::Fill { transform, .. }) | Some(Item::Stroke { transform, .. }) => *transform,
+            _ => panic!("expected the text"),
+        }
+    }
+
+    #[test]
+    fn text_is_aligned_dropped_to_its_baseline_and_narrowed_to_its_max_width() {
+        // Left aligned on the alphabetic baseline: as shaped, at (5, 20).
+        let plain = text_transform(&[38., 0., 5., 20., 0.], &["abcd"]);
+        assert_eq!(plain, Affine::translate((5., 20.)));
+        // Centred, from the top: half the 40 wide line left, the ascent down.
+        let centred = text_transform(&[35., 4., 36., 0., 38., 0., 50., 20., 0.], &["abcd"]);
+        assert_eq!(centred, Affine::translate((30., 28.)));
+        // `end` in right-to-left is the left edge; bottom raises it by the descent.
+        let end = text_transform(
+            &[37., 1., 35., 1., 36., 5., 38., 0., 50., 20., 0.],
+            &["abcd"],
+        );
+        assert_eq!(end, Affine::translate((50., 18.)));
+        // Past maxWidth the line narrows to fit, then right-aligns at its narrowed width.
+        let narrow = text_transform(&[35., 3., 38., 0., 50., 20., 1., 20.], &["abcd"]);
+        assert_eq!(
+            narrow,
+            Affine::translate((30., 20.)) * Affine::scale_non_uniform(0.5, 1.)
+        );
+    }
+
+    #[test]
+    fn text_takes_its_font_and_a_bad_text_op_is_refused() {
+        let texts = vec!["Inter,serif".to_string(), "Hi".to_string()];
+        let mut shaper = Boxes(Vec::new());
+        let ops = [34., 16., 700., 1., 0., 37., 1., 39., 1., 0., 0., 0.];
+        Drawing::parse_with(&ops, &[], &texts, &mut shaper).unwrap();
+        let (text, font, rtl) = &shaper.0[0];
+        assert_eq!((text.as_str(), *rtl), ("Hi", true));
+        assert_eq!(
+            *font,
+            Font {
+                size: 16.0,
+                weight: 700.0,
+                italic: true,
+                family: crate::text::style::Family::parse("Inter,serif"),
+            }
+        );
+        let refused: [&[f64]; 5] = [
+            &[38., 2., 0., 0., 0.],
+            &[38., 1., 0., 0., 1., 0.],
+            &[34., 0., 400., 0., 0.],
+            &[34., 16., 2000., 0., 0.],
+            &[38., 1., 0., 0.],
+        ];
+        for ops in refused {
+            assert!(
+                Drawing::parse_with(ops, &[], &texts, &mut NoText).is_err(),
+                "{ops:?}"
+            );
+        }
+        let long = vec!["x".repeat(limits::CANVAS_TEXT_BYTES + 1)];
+        let error = Drawing::parse_with(&[], &[], &long, &mut NoText).unwrap_err();
+        assert!(error.contains("bytes of text"), "{error}");
     }
 
     #[test]

@@ -601,6 +601,18 @@ export interface CanvasContext {
   strokeRect(x: number, y: number, width: number, height: number): void;
   /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
   clearRect(x: number, y: number, width: number, height: number): void;
+  /**
+   * `[italic] [bold|<weight>] <size>px <family>[, <generic>]`; another form throws. A family the
+   * page declared draws once loaded, else the generic (`sans-serif`, `serif` or `monospace`).
+   */
+  font: string;
+  textAlign: "start" | "end" | "left" | "right" | "center";
+  textBaseline: "top" | "hanging" | "middle" | "alphabetic" | "ideographic" | "bottom";
+  /** `inherit` draws left to right. */
+  direction: "ltr" | "rtl" | "inherit";
+  /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill. */
+  fillText(text: string, x: number, y: number, maxWidth?: number): void;
+  strokeText(text: string, x: number, y: number, maxWidth?: number): void;
   /** Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot. */
   points(xy: ArrayLike<number>, radius: number): void;
   /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */

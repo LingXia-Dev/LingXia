@@ -14,6 +14,7 @@ struct Queued {
     append: bool,
     ops: Vec<f64>,
     styles: Vec<String>,
+    texts: Vec<String>,
 }
 
 /// Lets the isolate say a drawing waits, so frames take drawings only when there are some.
@@ -59,6 +60,7 @@ impl ViewSession {
             append,
             ops,
             styles,
+            texts,
         } in taken
         {
             let Some(record) = shown.get(&id) else {
@@ -72,12 +74,12 @@ impl ViewSession {
             let drawing = if work > limits::CANVAS_WORK {
                 Err("UI_CANVAS: canvas drawing budget of the frame exceeded".into())
             } else if append {
-                match self.renderer.canvases.get(id) {
-                    Some(shown) => shown.append(&ops, &styles),
-                    None => Drawing::empty().append(&ops, &styles),
-                }
+                // Text shapes with the renderer's fonts as it decodes.
+                let held = self.renderer.canvases.get(id).cloned();
+                let held = held.unwrap_or_else(|| Arc::new(Drawing::empty()));
+                held.append_with(&ops, &styles, &texts, &mut self.renderer)
             } else {
-                Drawing::parse(&ops, &styles)
+                Drawing::parse_with(&ops, &styles, &texts, &mut self.renderer)
             };
             match drawing {
                 Ok(drawing) => {
@@ -130,7 +132,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
     let mut taken = Vec::with_capacity(len as usize);
     for index in 0..len {
         let entry = array(queue.get_value(index).map_err(fail)?)?;
-        if entry.len().map_err(|e| e.to_string())? != 4 {
+        if entry.len().map_err(|e| e.to_string())? != 5 {
             return Err("UI_CANVAS: malformed queued drawing".into());
         }
         let id = entry
@@ -151,7 +153,16 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
             id: id as u64,
             append,
             ops: numbers(entry.get_value(2).map_err(fail)?)?,
-            styles: names(entry.get_value(3).map_err(fail)?, context)?,
+            styles: strings(
+                entry.get_value(3).map_err(fail)?,
+                context,
+                limits::CANVAS_STYLE_BYTES,
+            )?,
+            texts: strings(
+                entry.get_value(4).map_err(fail)?,
+                context,
+                limits::CANVAS_TEXT_BYTES,
+            )?,
         });
     }
     Ok(taken)
@@ -186,18 +197,20 @@ fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
     Ok(out)
 }
 
-fn names(value: JSValue, context: &JSContext) -> Result<Vec<String>, String> {
+/// A drawing's colour or text table, its count bounded by `bytes` before it is read; the
+/// decoder bounds the bytes.
+fn strings(value: JSValue, context: &JSContext, bytes: usize) -> Result<Vec<String>, String> {
     let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
     let styles = array(value)?;
     let len = styles.len().map_err(|e| e.to_string())?;
-    if len as usize > limits::CANVAS_STYLE_BYTES {
-        return Err("UI_CANVAS: drawing names too many colours".into());
+    if len as usize > bytes {
+        return Err("UI_CANVAS: a drawing's table has too many entries".into());
     }
     let mut out = Vec::with_capacity(len as usize);
     for index in 0..len {
         let value = styles.get_value(index).map_err(fail)?;
         if !value.is_string() {
-            return Err("UI_CANVAS: a colour is a string".into());
+            return Err("UI_CANVAS: malformed queued drawing".into());
         }
         out.push(value.to_rust::<String>().map_err(fail)?);
     }

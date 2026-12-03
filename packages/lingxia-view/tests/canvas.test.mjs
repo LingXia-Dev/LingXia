@@ -316,3 +316,36 @@ test('gradients refuse what the standard refuses', () => {
     assert.throws(() => g.addColorStop(1, 'accent'), /UI_CANVAS: a gradient takes at most 64 colour stops/);
   });
 });
+
+test('text sends its font, alignment and baseline once, its strings through one table', () => {
+  const { ops, texts } = record(100, 100, ctx => {
+    assert.equal(ctx.font, '10px sans-serif');
+    ctx.font = 'italic bold 16px/2 "Inter", sans-serif';
+    assert.equal(ctx.font, 'italic bold 16px Inter, sans-serif');
+    ctx.textAlign = 'center'; ctx.textAlign = 'middle';
+    ctx.textBaseline = 'top';
+    ctx.fillText('Hi\tthere', 10, 20);
+    ctx.fillText('Hi\tthere', 10, 40, 50);
+    ctx.fillText('', 0, 0);
+    ctx.fillText('x', 0, 0, 0);
+    ctx.fillText('x', NaN, 0);
+    ctx.direction = 'rtl';
+    ctx.strokeText(42, 0, 0);
+  });
+  assert.deepEqual(texts, ['Inter,sans', 'Hi there', '42']);
+  assert.deepEqual(ops, [
+    OP.FONT, 16, 700, 1, 0, OP.TEXT_ALIGN, 4, OP.TEXT_BASELINE, 0, OP.FILL_TEXT, 1, 10, 20, 0,
+    OP.FILL_TEXT, 1, 10, 40, 1, 50,
+    OP.DIRECTION, 1, OP.STROKE_TEXT, 2, 0, 0, 0,
+  ]);
+});
+
+test('a font outside the supported shorthand throws and keeps the font', () => {
+  record(10, 10, ctx => {
+    for (const bad of ['16pt serif', 'small-caps 12px serif', '12px', 'bold serif', 20000 + 'px serif'])
+      assert.throws(() => { ctx.font = bad; }, /UI_CANVAS: font takes/, bad);
+    assert.equal(ctx.font, '10px sans-serif');
+    ctx.font = '300 12px monospace';
+    assert.equal(ctx.font, '300 12px monospace');
+  });
+});

@@ -13,7 +13,8 @@ export const OP = Object.freeze({
   LINE_WIDTH: 7, LINE_CAP: 8, LINE_JOIN: 9, LINE_DASH: 10, BEGIN_PATH: 11, MOVE: 12, LINE: 13,
   QUAD: 14, CUBIC: 15, ARC: 16, RECT: 17, ROUND_RECT: 18, CLOSE: 19, FILL: 20, STROKE: 21,
   CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
-  MITER_LIMIT: 29, CLEAR_RECT: 30, GRADIENT: 31, FILL_GRADIENT: 32, STROKE_GRADIENT: 33,
+  MITER_LIMIT: 29, CLEAR_RECT: 30, GRADIENT: 31, FILL_GRADIENT: 32, STROKE_GRADIENT: 33, FONT: 34,
+  TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39,
 });
 
 // Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
@@ -26,6 +27,38 @@ const times = (m, [a, b, c, d, e, f]) => [
   m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5],
 ];
 const caps = ['butt', 'round', 'square'], joins = ['miter', 'round', 'bevel'];
+const aligns = ['start', 'end', 'left', 'right', 'center'];
+const baselines = ['top', 'hanging', 'middle', 'alphabetic', 'ideographic', 'bottom'];
+const directions = ['ltr', 'rtl', 'inherit'];
+const FONT_SIZE = 1e4;
+const utf8 = text => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; };
+
+// The `font` shorthand the text stack draws: `[italic|oblique] [bold|<1..1000>] <n>px[/<lh>]
+// <family>[, …]`. The first named family is tried, then the first generic (sans by default).
+const generics = { 'sans-serif': 'sans', 'system-ui': 'sans', 'ui-sans-serif': 'sans', serif: 'serif', 'ui-serif': 'serif', monospace: 'mono', 'ui-monospace': 'mono' };
+function parseFont(value) {
+  if (typeof value !== 'string') return null;
+  const match = /^\s*((?:[a-z0-9-]+\s+)*?)(\d*\.?\d+)px(?:\/\S+)?\s+(.+?)\s*$/i.exec(value);
+  if (!match) return null;
+  let italic = false, weight = 400;
+  for (const word of match[1].trim().split(/\s+/).filter(Boolean)) {
+    const lower = word.toLowerCase();
+    if (lower === 'normal') continue;
+    if (lower === 'italic' || lower === 'oblique') italic = true;
+    else if (lower === 'bold') weight = 700;
+    else if (/^\d+$/.test(word) && +word >= 1 && +word <= 1000) weight = +word;
+    else return null;
+  }
+  const size = +match[2];
+  if (!(size > 0 && size <= FONT_SIZE)) return null;
+  const families = match[3].split(',').map(name => name.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean);
+  if (!families.length || families.some(name => /["',]/.test(name))) return null;
+  const named = families.find(name => !generics[name.toLowerCase()]);
+  const generic = generics[families.find(name => generics[name.toLowerCase()])?.toLowerCase()] ?? 'sans';
+  const shown = `${italic ? 'italic ' : ''}${weight === 400 ? '' : weight === 700 ? 'bold ' : `${weight} `}${size}px ${families.join(', ')}`;
+  return Object.freeze({ size, weight, italic, family: named ? `${named},${generic}` : generic, shown });
+}
+const defaultFont = parseFont('10px sans-serif');
 const hexColor = value => /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= COORD;
 const show = value => { try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); } catch { return typeof value; } };
@@ -65,13 +98,28 @@ function gradient(kind, geometry) {
 
 // The paint state the stream has set natively, which save and restore carry as the context does.
 const solid = Object.freeze([]);
-const initial = () => ({ fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY });
+const initial = () => ({
+  fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY,
+  font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0,
+});
 
 /** Records one `draw` or `append` callback from the default paint state. */
 export function record(width, height, paintFn) {
   // Grown by doubling, so a mark set of a quarter of a million numbers is no boxed array.
   let ops = new Float64Array(256), length = 0;
   const styles = [], styleIndex = new Map();
+  const texts = [], textIndex = new Map();
+  let textBytes = 0;
+  const textOf = value => {
+    let index = textIndex.get(value);
+    if (index === undefined) {
+      textBytes += utf8(value);
+      if (textBytes > limits.canvasTextBytes) throw Error(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
+      textIndex.set(value, index = texts.length);
+      texts.push(value);
+    }
+    return index;
+  };
   // Gradients this stream defined, by object: the index and version it was sent at.
   const defined = new Map();
   let definitions = 0;
@@ -119,6 +167,27 @@ export function record(width, height, paintFn) {
   const ink = (value, colorOp, gradientOp) => {
     const [code, arg] = gradients.has(value) ? [gradientOp, define(value)] : [colorOp, style(value)];
     command(); push(code, arg);
+  };
+  // Text state reaches the stream only when text is drawn.
+  const syncText = () => {
+    if (state.font !== sent.font) {
+      const { size, weight, italic, family } = state.font;
+      command(); push(OP.FONT, size, weight, italic ? 1 : 0, textOf(family)); sent.font = state.font;
+    }
+    if (state.align !== sent.align) { command(); push(OP.TEXT_ALIGN, sent.align = state.align); }
+    if (state.baseline !== sent.baseline) { command(); push(OP.TEXT_BASELINE, sent.baseline = state.baseline); }
+    // `inherit` draws left to right: the canvas does not read its element's direction.
+    const rtl = state.direction === 1 ? 1 : 0;
+    if (rtl !== sent.rtl) { command(); push(OP.DIRECTION, sent.rtl = rtl); }
+  };
+  const text = (code, value, x, y, maxWidth) => {
+    if (!all(maxWidth === undefined ? [x, y] : [x, y, maxWidth])) return;
+    if (maxWidth !== undefined && maxWidth <= 0) return;
+    // As the context does, each ASCII whitespace character draws as a space.
+    const shown = String(value).replace(/[\t\n\f\r]/g, ' ');
+    if (!shown.length) return;
+    sync(code === OP.STROKE_TEXT); syncText();
+    command(); push(code, textOf(shown), x, y, ...(maxWidth === undefined ? [0] : [1, maxWidth]));
   };
   // Paint state reaches the stream only when a fill or stroke needs it.
   const sync = (stroking) => {
@@ -184,6 +253,20 @@ export function record(width, height, paintFn) {
     set lineCap(value) { const at = caps.indexOf(value); if (at >= 0) state.cap = at; },
     get lineJoin() { return joins[state.join]; },
     set lineJoin(value) { const at = joins.indexOf(value); if (at >= 0) state.join = at; },
+    get font() { return state.font.shown; },
+    set font(value) {
+      const font = parseFont(value);
+      if (!font) throw Error(`UI_CANVAS: font takes '[italic] [bold|<weight>] <size>px <family>[, <generic>]'; got ${show(value)}`);
+      state.font = font;
+    },
+    get textAlign() { return aligns[state.align]; },
+    set textAlign(value) { const at = aligns.indexOf(value); if (at >= 0) state.align = at; },
+    get textBaseline() { return baselines[state.baseline]; },
+    set textBaseline(value) { const at = baselines.indexOf(value); if (at >= 0) state.baseline = at; },
+    get direction() { return directions[state.direction]; },
+    set direction(value) { const at = directions.indexOf(value); if (at >= 0) state.direction = at; },
+    fillText(value, x, y, maxWidth) { text(OP.FILL_TEXT, value, x, y, maxWidth); },
+    strokeText(value, x, y, maxWidth) { text(OP.STROKE_TEXT, value, x, y, maxWidth); },
     get miterLimit() { return state.miter; },
     set miterLimit(value) { if (finite(value) && value > 0) state.miter = value; },
     get lineDashOffset() { return state.dashOffset; },
@@ -271,7 +354,7 @@ export function record(width, height, paintFn) {
   paintFn(ctx);
   while (depth) { depth--; command(); push(OP.RESTORE); }
   // A copy of the used part: a typed array cannot be frozen, and nothing else holds this one.
-  return Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), commands, marks });
+  return Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), commands, marks, textBytes });
 }
 
 // What a drawing adds to `held`, the totals of the drawing it is appended to.
@@ -282,20 +365,22 @@ function holding(drawing, held) {
   return {
     commands: (held?.commands ?? 0) + (drawing?.commands ?? 0), values: (held?.values ?? 0) + (drawing?.ops.length ?? 0),
     marks: (held?.marks ?? 0) + (drawing?.marks ?? 0), names, styleBytes,
+    textBytes: (held?.textBytes ?? 0) + (drawing?.textBytes ?? 0),
   };
 }
 
 const sameDrawing = (a, b) => {
   if (a === b) return true;
-  if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length) return false;
+  if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length || a.texts.length !== b.texts.length) return false;
   for (let i = 0; i < a.styles.length; i++) if (a.styles[i] !== b.styles[i]) return false;
+  for (let i = 0; i < a.texts.length; i++) if (a.texts[i] !== b.texts[i]) return false;
   for (let i = 0; i < a.ops.length; i++) if (a.ops[i] !== b.ops[i]) return false;
   return true;
 };
 
 // Ids are never reused in an isolate, so a drawing for a canvas that is gone cannot reach another.
 let nextCanvas = 1;
-// Drawings waiting for native, in order: `[id, append, ops, styles]`.
+// Drawings waiting for native, in order: `[id, append, ops, styles, texts]`.
 let queue = [], queuedWork = 0;
 
 function enqueue(id, append, drawing) {
@@ -306,7 +391,7 @@ function enqueue(id, append, drawing) {
   }
   if (queuedWork + drawing.ops.length > limits.canvasWork)
     throw Error(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
-  queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles]);
+  queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts]);
   queuedWork += drawing.ops.length;
   globalThis.__lingxiaCanvasQueued?.();
 }
@@ -352,7 +437,8 @@ export function useCanvas(name) {
         const over = held.commands > limits.canvasOps ? `${limits.canvasOps} commands`
           : held.values > limits.canvasValues ? `${limits.canvasValues} numbers`
           : held.marks > limits.canvasMarks ? `${limits.canvasMarks} marks`
-          : held.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : '';
+          : held.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours`
+          : held.textBytes > limits.canvasTextBytes ? `${limits.canvasTextBytes} bytes of text` : '';
         if (over) throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} holds at most ${over} across its appends; redraw it with draw`);
         enqueue(canvas.id, true, drawing);
         canvas.shown = null;
