@@ -2427,6 +2427,10 @@
     "defaultMessage": "Append",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.savePicture": {
+    "defaultMessage": "Save picture",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.apply": {
     "defaultMessage": "Apply",
     "description": "A label inside a View lab demo."

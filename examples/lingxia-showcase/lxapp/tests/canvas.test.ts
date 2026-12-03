@@ -290,6 +290,70 @@ test('compositing, Path2D, lines, letter spacing and measured text draw as the s
   }
 });
 
+const PINK = [255, 128, 128];
+const grey = ([r, g, b]: number[]) => r > 110 && r < 240 && Math.abs(r - g) < 12 && Math.abs(r - b) < 12;
+const halfRed = ([r, g, b]: number[]) => r > 200 && g > 60 && g < 200 && Math.abs(g - b) < 20;
+
+/** The effects canvas's squares, as drawn; the saved picture shows the same. */
+const EFFECT_PROBES: Probe[] = [
+  { square: 0, at: [20, 20], is: RED, what: 'a shadowed fill draws its shape' },
+  { square: 0, at: [56, 56], is: BLUE, what: 'the shadow falls by its offset' },
+  { square: 0, at: [66, 12], is: WHITE, what: 'the shadow is only where the shape lands' },
+  { square: 1, at: [38, 38], is: RED, what: 'a blurred shadow keeps its shape on top' },
+  { square: 1, at: [14, 38], is: grey, what: 'shadowBlur fades the shadow out past the edge' },
+  { square: 2, at: [18, 38], is: halfRed, what: 'filter blur softens the edge' },
+  { square: 2, at: [4, 38], is: WHITE, what: 'filter blur fades out' },
+  { square: 3, at: [20, 20], is: RED, what: 'drop-shadow keeps the shape' },
+  { square: 3, at: [56, 56], is: BLUE, what: 'drop-shadow falls by its offset' },
+  { square: 4, at: [38, 38], is: PINK, what: 'filter opacity halves the fill' },
+  { square: 5, at: [5, 5], is: RED, what: 'a pattern starts at its origin' },
+  { square: 5, at: [15, 5], is: LIME, what: 'a pattern scales by its transform' },
+  { square: 5, at: [25, 5], is: RED, what: 'a repeating pattern tiles across' },
+  { square: 5, at: [5, 25], is: RED, what: 'a repeating pattern tiles down' },
+  { square: 6, at: [25, 25], is: RED, what: 'a no-repeat pattern sits where its transform puts it' },
+  { square: 6, at: [35, 35], is: YELLOW, what: 'a no-repeat pattern shows the whole image' },
+  { square: 6, at: [60, 60], is: WHITE, what: 'a no-repeat pattern does not tile' },
+  { square: 7, at: [38, 24], is: BLUE, what: 'putImageData lands at canvas points at full alpha' },
+  { square: 7, at: [38, 50], is: GREEN, what: 'putImageData puts every row' },
+  { square: 7, at: [10, 10], is: WHITE, what: 'putImageData puts only its rectangle' },
+];
+
+test('shadows, filters, patterns and put pixels draw as the standard says', {
+  id: 'CANVAS-EFFECTS-001', covers: ['view:canvas'], start: openDemo('calls'),
+}, async (t) => {
+  await t.app.view.environment({ appearance: 'light', still: true });
+  try {
+    await probe(t, 'lab-calls-effects', EFFECT_PROBES);
+    await t.attach('canvas-effects.png', await t.app.view.screenshot());
+  } finally {
+    await t.app.view.environment(null);
+  }
+});
+
+test('toImage saves the picture to a file the page shows, and the effect settings read back as set', {
+  id: 'CANVAS-PICTURE-001', covers: ['view:canvas'], start: openDemo('calls'),
+  // Valid CSS the canvas does not draw, and an invalid value: each ignored and reported once.
+  expectErrors: [/filter = "grayscale\(1\)" was ignored \(valid CSS, not supported\)/, /filter = "blur\(-1px\)" was ignored \(invalid\)/],
+}, async (t) => {
+  await t.app.view.environment({ appearance: 'light', still: true });
+  try {
+    const save = t.app.view.testId('lab-calls-picture');
+    await save.scrollIntoView();
+    await save.click();
+    await expect(t.app.view.testId('lab-calls-effect-reads')).not.toHaveAttribute('data-state', '');
+    expect(await state(t, 'lab-calls-effect-reads')).toBe([
+      'shadow=rgba(0, 0, 0, 0),0,0,0', 'filter=none',
+      // A negative blur and the refused filters are ignored; the last accepted value stays.
+      'set=accent,0,4,blur(2px) opacity(50%)',
+      'image=3,2,24,srgb', 'repetition=SyntaxError', 'size=IndexSizeError', 'put=TypeError',
+    ].join(';'));
+    await expect.poll(async () => state(t, 'lab-calls-picture-path'), { timeout: 15_000 }).toMatch(/^lx:\/\/temp\/./);
+    await probe(t, 'lab-calls-picture-image', EFFECT_PROBES);
+  } finally {
+    await t.app.view.environment(null);
+  }
+});
+
 test('hit tests, measured text and the text settings read back as the standard defines them', {
   id: 'CANVAS-MORE-002', covers: ['view:canvas'], start: openDemo('calls'),
   expectErrors: CHECK_REPORTS,

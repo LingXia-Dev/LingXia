@@ -159,7 +159,7 @@ export function KaleidoscopeDemo() {
   const sectors = useLocal(6);
   const strokes = useLocal(0);
   const playing = useLocal(false);
-  const kaleido = useRef({ strokes: [] as Stroke[], last: null as Point | null, appended: 0, seconds: 0 });
+  const kaleido = useRef({ strokes: [] as Stroke[], last: null as Point | null, seconds: 0 });
   // Paused, the pattern stays where it stopped; before it first plays, the guides show.
   const still = (ctx: CanvasContext, size: CanvasSize) => kaleido.current.seconds
     ? pattern(ctx, size, sectors.value, kaleido.current.seconds) : backdrop(ctx, size, sectors.value);
@@ -178,15 +178,14 @@ export function KaleidoscopeDemo() {
       const segment = [...k.last, ...at];
       k.last = at;
       stroke.points.push(...at);
-      // Each move sends one segment's copies; after many, one draw replaces the appends.
-      if (++k.appended > 400) { k.appended = 0; ink.draw(drawn); }
-      else ink.append((ctx, size) => mirrored(ctx, size, sectors.value, stroke.ink, segment));
+      // Each move sends one segment's copies; native flattens a long chain.
+      ink.append((ctx, size) => mirrored(ctx, size, sectors.value, stroke.ink, segment));
     } else if (event.phase === 'up' || event.phase === 'cancel') {
       k.last = null;
       strokes.set(k.strokes.length);
     }
   };
-  const clear = () => { kaleido.current.strokes = []; kaleido.current.appended = 0; strokes.set(0); ink.draw(drawn); };
+  const clear = () => { kaleido.current.strokes = []; strokes.set(0); ink.draw(drawn); };
   const more = () => sectors.set(sectors.value === 12 ? 4 : sectors.value + 2);
   return (
     <>

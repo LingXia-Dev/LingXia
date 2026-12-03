@@ -266,6 +266,7 @@ export const labels = {
   repaint: 'lab.label.repaint',
   check: 'lab.label.check',
   append: 'lab.label.append',
+  savePicture: 'lab.label.savePicture',
   scratchPrize: 'lab.label.scratchPrize',
   sectors: 'lab.label.sectors',
   canvasLimits: 'lab.label.canvasLimits',

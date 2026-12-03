@@ -1820,6 +1820,9 @@
   "lab.label.append": {
     "defaultMessage": "追加"
   },
+  "lab.label.savePicture": {
+    "defaultMessage": "存为图片"
+  },
   "lab.label.apply": {
     "defaultMessage": "应用"
   },

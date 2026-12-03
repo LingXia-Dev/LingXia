@@ -1,5 +1,5 @@
 // Every call of the canvas context, one per square, each where a spec reads back what it drew.
-import { Path2D, useCanvas, useLocal, type CanvasContext } from '@lingxia/view';
+import { ImageData, Path2D, useCanvas, useLocal, type CanvasContext } from '@lingxia/view';
 import { Button } from '../ui';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -154,6 +154,25 @@ export const more: readonly Call[] = [
   },
 ];
 
+/** Shadows, filters, patterns and put pixels. */
+export const effects: readonly Call[] = [
+  ctx => { ctx.shadowColor = blue; ctx.shadowOffsetX = 16; ctx.shadowOffsetY = 16; ctx.fillStyle = red; ctx.fillRect(8, 8, 40, 40); },
+  ctx => { ctx.shadowColor = black; ctx.shadowBlur = 12; ctx.fillStyle = red; ctx.fillRect(18, 18, 40, 40); },
+  ctx => { ctx.filter = 'blur(4px)'; ctx.fillStyle = red; ctx.fillRect(18, 18, 40, 40); },
+  ctx => { ctx.filter = 'drop-shadow(16px 16px 0 #0000ff)'; ctx.fillStyle = red; ctx.fillRect(8, 8, 40, 40); },
+  ctx => { ctx.filter = 'opacity(50%)'; ctx.fillStyle = red; ctx.fillRect(0, 0, SIDE, SIDE); },
+  // The 2×2 image as 10-point quadrants, tiled, then once at (20, 20).
+  ctx => { const tiles = ctx.createPattern(QUADRANTS, 'repeat'); tiles.setTransform({ a: 10, d: 10 }); ctx.fillStyle = tiles; ctx.fillRect(0, 0, SIDE, SIDE); },
+  ctx => { const once = ctx.createPattern(QUADRANTS, 'no-repeat'); once.setTransform({ a: 10, d: 10, e: 20, f: 20 }); ctx.fillStyle = once; ctx.fillRect(0, 0, SIDE, SIDE); },
+  // Put pixels ignore the transform and alpha: canvas points, at full strength.
+  (ctx, x, y) => {
+    const image = ctx.createImageData(40, 40);
+    for (let i = 0; i < 1600; i++) image.data.set(i < 800 ? [0, 0, 255, 255] : [0, 170, 0, 255], i * 4);
+    ctx.globalAlpha = 0.3;
+    ctx.putImageData(image, x + 18, y + 18);
+  },
+];
+
 // The standard's error name, or UI_CANVAS for a LingXia limit.
 const caught = (run: () => void) => {
   try { run(); return 'none'; } catch (error) {
@@ -204,6 +223,24 @@ function standard(ctx: CanvasContext): { reads: string; styles: string; refusals
   read('depth', depth);
   for (let i = 0; i < depth; i++) ctx.restore();
   return { reads: reads.join(';'), styles: styles.join(';'), refusals: refusals.join(';') };
+}
+
+/** Shadow, filter and pixel settings read back, and what they refuse, as `name=value` pairs. */
+function effectReads(ctx: CanvasContext): string {
+  const reads = [`shadow=${ctx.shadowColor},${ctx.shadowBlur},${ctx.shadowOffsetX},${ctx.shadowOffsetY}`, `filter=${ctx.filter}`];
+  ctx.save();
+  ctx.shadowColor = 'accent'; ctx.shadowBlur = -1; ctx.shadowOffsetX = 4;
+  ctx.filter = 'blur(2px) opacity(50%)';
+  // Valid CSS the canvas does not draw, and a negative blur: both ignored and reported.
+  ctx.filter = 'grayscale(1)'; ctx.filter = 'blur(-1px)';
+  reads.push(`set=${ctx.shadowColor},${ctx.shadowBlur},${ctx.shadowOffsetX},${ctx.filter}`);
+  ctx.restore();
+  const image = ctx.createImageData(3, 2);
+  reads.push(`image=${image.width},${image.height},${image.data.length},${image.colorSpace}`);
+  reads.push(`repetition=${caught(() => ctx.createPattern(QUADRANTS, 'tile' as never))}`);
+  reads.push(`size=${caught(() => new ImageData(0, 1))}`);
+  reads.push(`put=${caught(() => ctx.putImageData({} as ImageData, 0, 0))}`);
+  return reads.join(';');
 }
 
 /** Hit tests, measured text and the text settings, read back as `name=value` pairs. */
@@ -266,6 +303,8 @@ export function CallsDemo() {
   const small = useCanvas();
   const painted = useCanvas();
   const extra = useCanvas();
+  const effected = useCanvas();
+  const effectChecked = useLocal({ reads: '', picture: '' });
   // What the context reads back, found by a check from a handler: `paint` only draws.
   const checked = useLocal({ reads: '', styles: '', refusals: '' });
   const extraChecked = useLocal({ hits: '', metrics: '', settings: '' });
@@ -275,6 +314,17 @@ export function CallsDemo() {
     painted.draw(ctx => { checked.set(standard(ctx)); squares(ctx, paints); });
     // The check ends in `reset`, which clears this canvas: its squares draw after.
     extra.draw(ctx => { extraChecked.set(extras(ctx)); squares(ctx, more); });
+  };
+  // Reads the effect settings back, then saves the picture and shows the file it wrote.
+  const picture = async () => {
+    let reads = '';
+    effected.draw(ctx => { reads = effectReads(ctx); squares(ctx, effects); });
+    effectChecked.set({ reads, picture: '' });
+    try {
+      effectChecked.set({ reads, picture: await effected.toImage({ scale: 2 }) });
+    } catch (error) {
+      effectChecked.set({ reads, picture: `failed: ${(error as Error).message}` });
+    }
   };
   const repaint = () => { live.tone = live.tone === red ? blue : red; small.draw(toned); };
   const append = () => small.append(ctx => { ctx.fillStyle = green; ctx.fillRect(CELL + 18, 18, 40, 40); });
@@ -289,6 +339,15 @@ export function CallsDemo() {
       <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label="Paths, strokes and transforms" className="w-80 h-80 bg-surface-sunken" />
       <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label="Paint, text and images" className="w-80 h-120 bg-surface-sunken text-danger" />
       <canvas data-testid="lab-calls-more" ref={extra} paint={ctx => squares(ctx, more)} aria-label="Compositing, paths and measured text" className="w-80 h-60 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-effects" ref={effected} paint={ctx => squares(ctx, effects)} aria-label="Shadows, filters, patterns and pixels" className="w-80 h-40 bg-surface-sunken" />
+      <view className="flex-row items-center gap-3">
+        <Button testId="lab-calls-picture" size="sm" onClick={picture}>{t(labels.savePicture)}</Button>
+        <Readout testId="lab-calls-effect-reads" state={effectChecked.value.reads} />
+        <Readout testId="lab-calls-picture-path" state={effectChecked.value.picture} />
+      </view>
+      {effectChecked.value.picture.startsWith('lx://') && (
+        <image data-testid="lab-calls-picture-image" src={effectChecked.value.picture} alt="" className="w-80 h-40" />
+      )}
       <view className="flex-row items-center gap-3">
         <view data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
         <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />

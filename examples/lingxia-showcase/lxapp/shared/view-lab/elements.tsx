@@ -359,15 +359,15 @@ const ink = (ctx: CanvasContext, lines: readonly (readonly number[])[]) => {
 };
 
 // A pad drawn from its pointer handler: a move appends one segment and the page does not render;
-// the stroke is kept when it ends, and `paint` draws every kept stroke. After many appends one
-// draw replaces them all.
+// the stroke is kept when it ends, and `paint` draws every kept stroke. Native flattens a long
+// append chain, so the pad never redraws its history.
 const pad = (ctx: CanvasContext) => {
   ctx.strokeStyle = 'accent'; ctx.lineWidth = 3; ctx.lineCap = 'round';
 };
 
 export function SketchDemo() {
   const canvas = useCanvas();
-  const pen = useRef({ line: [] as number[], appended: 0 });
+  const pen = useRef({ line: [] as number[] });
   const strokes = useLocal<readonly (readonly number[])[]>('sketch-strokes', []);
   const t = useSay();
   const onPointer = (event: PointerEvent) => {
@@ -379,18 +379,13 @@ export function SketchDemo() {
     } else if (event.phase === 'move' && p.line.length) {
       const [x0, y0] = p.line.slice(-2);
       p.line.push(x, y);
-      if (++p.appended > 2000) {
-        p.appended = 0;
-        canvas.draw(ctx => ink(ctx, [...strokes.value, p.line]));
-      } else {
-        canvas.append(ctx => { pad(ctx); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); });
-      }
+      canvas.append(ctx => { pad(ctx); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); });
     } else if ((event.phase === 'up' || event.phase === 'cancel') && p.line.length) {
       strokes.set([...strokes.value, p.line]);
       p.line = [];
     }
   };
-  const clear = () => { strokes.set([]); pen.current = { line: [], appended: 0 }; canvas.draw(() => {}); };
+  const clear = () => { strokes.set([]); pen.current = { line: [] }; canvas.draw(() => {}); };
   return (
     <>
       <canvas data-testid="lab-sketch-pad" ref={canvas} paint={ctx => ink(ctx, strokes.value)} aria-label="Drawing pad" onPointer={onPointer}
