@@ -359,7 +359,7 @@ impl DisplayList {
                     position,
                 } => {
                     if let Some(bitmap) = self.images.get(&src) {
-                        let (rect, transform, clip) = image_geometry(
+                        let (rect, image, clip) = image_geometry(
                             bitmap,
                             pixel_snapped(bounds, transform),
                             radius,
@@ -369,9 +369,9 @@ impl DisplayList {
                         context.push_clip_path(&clip);
                         context.set_paint(vello_cpu::Image {
                             image: vello_cpu::ImageSource::Pixmap(bitmap.pixels().clone()),
-                            sampler: Default::default(),
+                            sampler: sampler(device * logical * image),
                         });
-                        context.set_paint_transform(transform);
+                        context.set_paint_transform(image);
                         context.fill_rect(&rect);
                         context.reset_paint_transform();
                         context.pop_clip();
@@ -480,6 +480,19 @@ impl DisplayList {
             }
         }
         Ok(())
+    }
+}
+
+/// Images are decoded at their display size, so most land near 1:1 on device pixels: those
+/// sample the nearest texel rather than filtering four.
+fn sampler(to_device: Affine) -> vello_cpu::peniko::ImageSampler {
+    let [a, b, c, d, _, _] = to_device.as_coeffs();
+    let unit = b.abs() < 1e-6 && c.abs() < 1e-6 && (a - 1.0).abs() < 0.01 && (d - 1.0).abs() < 0.01;
+    let sampler = vello_cpu::peniko::ImageSampler::default();
+    if unit {
+        sampler.with_quality(vello_cpu::peniko::ImageQuality::Low)
+    } else {
+        sampler
     }
 }
 
