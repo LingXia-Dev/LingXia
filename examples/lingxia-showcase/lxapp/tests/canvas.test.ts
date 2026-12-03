@@ -1,0 +1,256 @@
+import { expect, test } from '@lingxia/test';
+import { openDemo } from './open-demo';
+import { apart, reveal, sample, type Fixture } from './pixels';
+
+// The squares of the "Every drawing call" demo: square `i` of a canvas sits `CELL` points apart
+// in rows of four, each drawn white before its call, with the element's background in between.
+const CELL = 80;
+const WHITE = [255, 255, 255], RED = [255, 0, 0], GREEN = [0, 170, 0], BLUE = [0, 0, 255];
+const BLACK = [0, 0, 0], LIME = [0, 255, 0], YELLOW = [255, 255, 0];
+
+const near = (pixel: number[], rgb: number[], within = 48) => rgb.every((value, i) => Math.abs(pixel[i] - value) <= within);
+const isRed = ([r, g, b]: number[]) => r > 180 && g < 100 && b < 100;
+
+type Probe = { square: number; at: [number, number]; is: number[] | ((pixel: number[]) => boolean); what: string };
+
+/** Reads every probe's pixel off one screenshot of `canvas`, brought on screen first. */
+async function probe(t: Fixture, canvas: string, probes: Probe[]) {
+  const locator = t.app.view.testId(canvas);
+  // The demo ends a long page: past the reach of `reveal`'s swipes alone.
+  await locator.scrollIntoView();
+  await reveal(t, locator);
+  const box = await locator.boundingBox();
+  const point = (square: number, [x, y]: [number, number]): [number, number] =>
+    [box.x + (square % 4) * CELL + x, box.y + Math.floor(square / 4) * CELL + y];
+  const pixels = await sample(t, probes.map(({ square, at }) => point(square, at)));
+  probes.forEach(({ is, what }, i) => {
+    const pixel = pixels[i];
+    const ok = typeof is === 'function' ? is(pixel) : near(pixel, is);
+    expect(ok, `${what}: got rgb(${pixel.slice(0, 3).join(', ')})`).toBe(true);
+  });
+  return { box, point };
+}
+
+/** How many red pixels a square has inside `[x0, x1) × [y0, y1)`, sampled every point. */
+async function redIn(t: Fixture, canvas: string, square: number, [x0, x1]: [number, number], [y0, y1]: [number, number]) {
+  const box = await t.app.view.testId(canvas).boundingBox();
+  const points: [number, number][] = [];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++)
+    points.push([box.x + (square % 4) * CELL + x + 0.5, box.y + Math.floor(square / 4) * CELL + y + 0.5]);
+  return (await sample(t, points)).filter(isRed).length;
+}
+
+const state = async (t: Fixture, id: string) => (await t.app.view.testId(id).getAttribute('data-state')) ?? '';
+
+test('every path, stroke and transform call draws where the standard puts it', {
+  id: 'CANVAS-SHAPES-001', covers: ['view:canvas'], start: openDemo('calls'),
+}, async (t) => {
+  await t.app.view.environment({ appearance: 'light', still: true });
+  try {
+    const canvas = 'lab-calls-shapes';
+    const box = await t.app.view.testId(canvas).boundingBox();
+    expect([box.width, box.height]).toEqual([320, 320]);
+    const { point } = await probe(t, canvas, [
+      { square: 0, at: [38, 38], is: RED, what: 'fillRect fills its rectangle' },
+      { square: 0, at: [6, 6], is: WHITE, what: 'fillRect leaves the rest' },
+      { square: 1, at: [16, 38], is: BLUE, what: 'strokeRect strokes its edge' },
+      { square: 1, at: [38, 38], is: WHITE, what: 'strokeRect leaves the inside' },
+      { square: 2, at: [6, 6], is: BLUE, what: 'clearRect keeps the fill around it' },
+      { square: 3, at: [14, 38], is: GREEN, what: 'an evenodd fill fills the ring' },
+      { square: 3, at: [38, 38], is: WHITE, what: 'an evenodd fill leaves the hole' },
+      { square: 4, at: [38, 38], is: RED, what: 'arc fills its circle' },
+      { square: 4, at: [66, 66], is: WHITE, what: 'arc stops at its radius' },
+      { square: 5, at: [38, 64], is: BLUE, what: 'a rotated ellipse runs its long radius down' },
+      { square: 5, at: [64, 38], is: WHITE, what: 'a rotated ellipse is narrow across' },
+      { square: 6, at: [30, 40], is: GREEN, what: 'arcTo fills inside the corner' },
+      { square: 6, at: [64, 12], is: WHITE, what: 'arcTo rounds the corner off' },
+      { square: 7, at: [38, 38], is: RED, what: 'roundRect fills its middle' },
+      { square: 7, at: [10, 10], is: WHITE, what: 'roundRect rounds its corners' },
+      { square: 8, at: [38, 38], is: BLUE, what: 'quadraticCurveTo passes its midpoint' },
+      { square: 8, at: [38, 20], is: WHITE, what: 'quadraticCurveTo stays below its control point' },
+      { square: 9, at: [38, 30], is: RED, what: 'bezierCurveTo passes its midpoint' },
+      { square: 9, at: [38, 50], is: WHITE, what: 'bezierCurveTo leaves the inside' },
+      { square: 10, at: [9, 38], is: BLACK, what: 'setLineDash draws a dash' },
+      { square: 10, at: [19, 38], is: WHITE, what: 'setLineDash leaves a gap, with butt caps by default' },
+      { square: 11, at: [14, 38], is: BLACK, what: 'a square cap reaches past the end' },
+      { square: 11, at: [6, 38], is: WHITE, what: 'a square cap reaches half the width' },
+      { square: 12, at: [38, 13], is: BLACK, what: 'a miter join comes to a point' },
+      { square: 13, at: [38, 13], is: WHITE, what: 'miterLimit 1 bevels the join' },
+      { square: 13, at: [38, 24], is: BLACK, what: 'a bevelled join still joins' },
+      { square: 14, at: [38, 38], is: BLACK, what: 'transform moves what follows' },
+      { square: 14, at: [8, 8], is: WHITE, what: 'transform moves it off its origin' },
+      { square: 15, at: [48, 48], is: BLACK, what: 'rotate and scale turn a bar onto the diagonal' },
+      { square: 15, at: [48, 28], is: WHITE, what: 'rotate turns it off the horizontal' },
+    ]);
+    // A cleared rectangle shows what lies under the canvas: its background, as in the gaps.
+    const [cleared, gap] = await sample(t, [point(2, [38, 38]), point(2, [78, 38])]);
+    expect(near(cleared, gap, 6), `clearRect shows the background: rgb(${cleared}) against rgb(${gap})`).toBe(true);
+    expect(near(cleared, WHITE, 6)).toBe(false);
+    await t.attach('canvas-shapes.png', await t.app.view.screenshot());
+  } finally {
+    await t.app.view.environment(null);
+  }
+});
+
+test('gradients, text, images and state draw as the standard says', {
+  id: 'CANVAS-PAINTS-001', covers: ['view:canvas'], start: openDemo('calls'),
+}, async (t) => {
+  await t.app.view.environment({ appearance: 'light', still: true });
+  try {
+    const canvas = 'lab-calls-paints';
+    const reddish = ([r, g, b]: number[]) => r > 180 && g < 80 && b < 90;
+    const bluish = ([r, g, b]: number[]) => b > 180 && r < 90 && g < 80;
+    const blended = ([r, g]: number[]) => r > 60 && g > 60 && r < 230 && g < 230;
+    await probe(t, canvas, [
+      { square: 0, at: [4, 15], is: reddish, what: 'a linear gradient starts at its first stop' },
+      { square: 0, at: [72, 15], is: bluish, what: 'a linear gradient ends at its last stop' },
+      { square: 0, at: [4, 56], is: reddish, what: 'a gradient stroke starts at its first stop' },
+      { square: 0, at: [72, 56], is: bluish, what: 'a gradient stroke ends at its last stop' },
+      { square: 0, at: [38, 42], is: WHITE, what: 'the gradient stroke keeps to its width' },
+      { square: 1, at: [38, 38], is: reddish, what: 'a radial gradient starts at its centre' },
+      { square: 1, at: [74, 38], is: bluish, what: 'a radial gradient ends at its radius' },
+      { square: 2, at: [70, 38], is: reddish, what: 'a conic gradient starts at angle 0, to the right' },
+      { square: 2, at: [6, 38], is: bluish, what: 'a conic gradient is halfway round on the left' },
+      { square: 8, at: [20, 20], is: RED, what: 'drawImage scales the top-left pixel' },
+      { square: 8, at: [56, 20], is: LIME, what: 'drawImage scales the top-right pixel' },
+      { square: 8, at: [20, 56], is: BLUE, what: 'drawImage scales the bottom-left pixel' },
+      { square: 8, at: [56, 56], is: YELLOW, what: 'drawImage scales the bottom-right pixel' },
+      { square: 9, at: [12, 12], is: YELLOW, what: 'drawImage with a source rectangle draws only that part' },
+      { square: 9, at: [64, 64], is: YELLOW, what: 'drawImage with a source rectangle fills its destination' },
+      { square: 10, at: [30, 30], is: RED, what: 'drawImage at a point draws its own size, scaled by the transform' },
+      { square: 10, at: [50, 50], is: YELLOW, what: 'drawImage at a point draws the whole image' },
+      { square: 10, at: [10, 10], is: WHITE, what: 'drawImage at a point starts at the point' },
+      { square: 11, at: [38, 20], is: blended, what: 'imageSmoothingEnabled blends neighbouring pixels' },
+      { square: 12, at: [20, 20], is: BLACK, what: 'points draws its first dot' },
+      { square: 12, at: [56, 56], is: BLACK, what: 'points draws its second dot' },
+      { square: 12, at: [58, 16], is: BLACK, what: 'rects draws its rectangle' },
+      { square: 12, at: [38, 38], is: WHITE, what: 'points and rects draw nothing between' },
+      { square: 13, at: [38, 38], is: [128, 128, 128], what: 'globalAlpha 0.5 lets half the white through' },
+      { square: 14, at: [38, 38], is: RED, what: 'restore brings the saved fill back' },
+      { square: 15, at: [19, 38], is: RED, what: 'resetTransform drops the moves before it' },
+      { square: 15, at: [57, 38], is: BLUE, what: 'setTransform takes a matrix object' },
+      { square: 16, at: [38, 38], is: RED, what: 'clip keeps the fill inside its circle' },
+      { square: 16, at: [6, 6], is: WHITE, what: 'clip drops the fill outside its circle' },
+      { square: 18, at: [24, 38], is: BLACK, what: 'lineDashOffset shifts the dashes' },
+      { square: 18, at: [14, 38], is: WHITE, what: 'lineDashOffset shifts the gaps' },
+      { square: 19, at: [38, 66], is: BLACK, what: 'closePath strokes the closing side' },
+      { square: 19, at: [38, 44], is: WHITE, what: 'a stroked path is not filled' },
+    ]);
+    // Text: where its alignment, baseline, direction and maxWidth put it.
+    expect(await redIn(t, canvas, 4, [41, 76], [20, 56]), 'left-aligned text starts at x').toBeGreaterThan(20);
+    expect(await redIn(t, canvas, 4, [0, 37], [0, 76]), 'left-aligned text draws nothing before x').toBe(0);
+    expect(await redIn(t, canvas, 5, [0, 36], [40, 76]), 'rtl start text ends at x, below a top baseline').toBeGreaterThan(20);
+    expect(await redIn(t, canvas, 5, [39, 76], [0, 76]), 'rtl start text draws nothing after x').toBe(0);
+    expect(await redIn(t, canvas, 5, [0, 76], [0, 37]), 'top-baseline text draws nothing above y').toBe(0);
+    expect(await redIn(t, canvas, 17, [5, 35], [20, 56]), 'maxWidth text still draws').toBeGreaterThan(10);
+    expect(await redIn(t, canvas, 17, [38, 76], [0, 76]), 'maxWidth squeezes the text into its width').toBe(0);
+    const stroked = await redIn(t, canvas, 6, [0, 76], [0, 76]);
+    const filled = await redIn(t, canvas, 7, [0, 76], [0, 76]);
+    expect(stroked, 'strokeText draws the outline').toBeGreaterThan(20);
+    expect(stroked, 'strokeText leaves the glyph hollow').toBeLessThan(filled * 0.6);
+    await t.attach('canvas-paints.png', await t.app.view.screenshot());
+  } finally {
+    await t.app.view.environment(null);
+  }
+});
+
+test('theme colours in a drawing resolve to the page palette in light and in dark', {
+  id: 'CANVAS-THEME-001', covers: ['view:canvas', 'view:environment'], start: openDemo('calls'),
+}, async (t) => {
+  const view = t.app.view;
+  const canvas = view.testId('lab-calls-paints');
+  const read = async () => {
+    await canvas.scrollIntoView();
+    await reveal(t, canvas);
+    const box = await canvas.boundingBox();
+    const accentBox = await view.testId('lab-calls-accent').boundingBox();
+    const dangerBox = await view.testId('lab-calls-danger').boundingBox();
+    const [accent, current, accentSwatch, dangerSwatch] = await sample(t, [
+      [box.x + 3 * CELL + 19, box.y + 38], [box.x + 3 * CELL + 57, box.y + 38],
+      [accentBox.x + accentBox.width / 2, accentBox.y + accentBox.height / 2],
+      [dangerBox.x + dangerBox.width / 2, dangerBox.y + dangerBox.height / 2],
+    ]);
+    return { accent, current, accentSwatch, dangerSwatch };
+  };
+  try {
+    await view.environment({ appearance: 'light', still: true });
+    await view.settled();
+    const light = await read();
+    await t.attach('canvas-light.png', await view.screenshot());
+    await view.environment({ appearance: 'dark', still: true });
+    await view.settled();
+    const dark = await read();
+    await t.attach('canvas-dark.png', await view.screenshot());
+    for (const [theme, seen] of [['light', light], ['dark', dark]] as const) {
+      expect(near(seen.accent, seen.accentSwatch, 8), `${theme}: 'accent' is the accent role: rgb(${seen.accent}) against rgb(${seen.accentSwatch})`).toBe(true);
+      expect(near(seen.current, seen.dangerSwatch, 8), `${theme}: currentColor is the element's text colour: rgb(${seen.current}) against rgb(${seen.dangerSwatch})`).toBe(true);
+    }
+    expect(apart(light.accent, dark.accent) || apart(light.current, dark.current), 'the theme colours change with the appearance').toBe(true);
+  } finally {
+    await view.environment(null);
+  }
+});
+
+test('a draw or an append from a handler repaints only its canvas', {
+  id: 'CANVAS-LIVE-001', covers: ['view:canvas', 'view:button'], start: openDemo('calls'),
+}, async (t) => {
+  const view = t.app.view;
+  const small = view.testId('lab-calls-small');
+  await small.scrollIntoView();
+  await reveal(t, small);
+  // Measured at each read: a click may scroll the page.
+  const halves = async () => {
+    const box = await small.boundingBox();
+    const [left, right] = await sample(t, [[box.x + 38, box.y + 38], [box.x + CELL + 38, box.y + 38]]);
+    return { left, right };
+  };
+  const renders = await state(t, 'lab-calls-runs');
+  // The tone alternates between red and blue; a page opened before may have left either.
+  const first = near((await halves()).left, RED) ? RED : BLUE;
+  const second = first === RED ? BLUE : RED;
+  expect(near((await halves()).left, first)).toBe(true);
+  const poll = { timeout: 15_000 };
+  await view.testId('lab-calls-repaint').click();
+  await expect.poll(async () => near((await halves()).left, second), { ...poll, message: 'Repaint redraws the canvas' }).toBe(true);
+  await view.testId('lab-calls-append').click();
+  await expect.poll(async () => near((await halves()).right, GREEN), { ...poll, message: 'Append adds to what the canvas shows' }).toBe(true);
+  expect(near((await halves()).left, second), 'an append keeps what was drawn').toBe(true);
+  await view.testId('lab-calls-repaint').click();
+  await expect.poll(async () => near((await halves()).right, WHITE), { ...poll, message: 'a draw replaces the appends' }).toBe(true);
+  expect(near((await halves()).left, first)).toBe(true);
+  expect(await state(t, 'lab-calls-runs'), 'neither rendered the page or recorded its other canvases').toBe(renders);
+});
+
+test('the context reads back the standard defaults and refuses what it cannot draw', {
+  id: 'CANVAS-STATE-001', covers: ['view:canvas'], start: openDemo('calls'),
+}, async (t) => {
+  expect(await state(t, 'lab-calls-reads')).toBe([
+    'lw=1', 'ml=10', 'ga=1', 'ta=start', 'tb=alphabetic', 'font=10px sans-serif', 'ldo=0', 'is=true',
+    // An out-of-range value is ignored, as on the web.
+    'kept=1,1,start,10',
+    'm=2,0,0,3,5,6', 'id=false', 'reset=true',
+    // An odd dash list repeats; an empty one draws solid.
+    'dash=1,2,3,1,2,3', 'solid=0',
+    'depth=64',
+  ].join(';'));
+  expect(await state(t, 'lab-calls-refusals')).toBe(
+    'colour=UI_CANVAS;font=UI_CANVAS;image=TypeError;radius=UI_CANVAS;save=UI_CANVAS;append=UI_CANVAS');
+});
+
+test('a finger on the drawing pad draws a stroke where it moved', {
+  id: 'CANVAS-PAD-001', covers: ['view:canvas', 'view:pointer'], start: openDemo('sketch'),
+}, async (t) => {
+  const view = t.app.view;
+  const pad = view.testId('lab-sketch-pad');
+  const strokes = view.testId('lab-sketch-strokes');
+  await reveal(t, view.testId('lab-sketch-clear'));
+  await view.testId('lab-sketch-clear').click();
+  await expect(strokes).toHaveAttribute('data-state', 'strokes=0');
+  const box = await pad.boundingBox();
+  const y = box.y + box.height / 2;
+  const [before] = await sample(t, [[box.x + box.width / 2, y]]);
+  await view.swipe({ from: [box.x + 24, y], to: [box.x + box.width - 24, y], durationMs: 600 });
+  await expect(strokes).toHaveAttribute('data-state', 'strokes=1');
+  const [after] = await sample(t, [[box.x + box.width / 2, y]]);
+  expect(apart(before, after), `the stroke crosses the middle: rgb(${after})`).toBe(true);
+});

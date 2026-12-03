@@ -1671,6 +1671,14 @@
     "defaultMessage": "Dashed and dotted lines, and a box with a border on two sides only.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.drawing.calls.title": {
+    "defaultMessage": "Every drawing call",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.calls.try": {
+    "defaultMessage": "Each square draws one call of the canvas context. Repaint redraws only the small canvas and Append adds to it, and the page does not render again; switch between light and dark and the theme colours change without a redraw.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.drawing.card.title": {
     "defaultMessage": "Text, gradients and an image",
     "description": "A View lab demo heading."
@@ -2399,6 +2407,10 @@
     "defaultMessage": "All toppings",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.append": {
+    "defaultMessage": "Append",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.apply": {
     "defaultMessage": "Apply",
     "description": "A label inside a View lab demo."
@@ -2947,6 +2959,10 @@
     "defaultMessage": "Remove",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.repaint": {
+    "defaultMessage": "Repaint",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.reset": {
     "defaultMessage": "Reset",
     "description": "A label inside a View lab demo."
@@ -3210,6 +3226,14 @@
   "lab.readout.box": {
     "defaultMessage": "{size, select, none {Not measured yet} other {The box is {size}}}",
     "description": "The box demo's state, in words."
+  },
+  "lab.readout.callsChecked": {
+    "defaultMessage": "{count} calls checked",
+    "description": "How many context calls the drawing demo checked."
+  },
+  "lab.readout.callsRuns": {
+    "defaultMessage": "Page rendered {renders} times · picture drawn {draws} times",
+    "description": "How often the drawing demo's page rendered and its picture was recorded."
   },
   "lab.readout.chain": {
     "defaultMessage": "Panel at stop {at}",

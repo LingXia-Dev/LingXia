@@ -1253,6 +1253,12 @@
   "lab.demo.drawing.borders.try": {
     "defaultMessage": "虚线与点线，以及只有两条边有边框的方块。"
   },
+  "lab.demo.drawing.calls.title": {
+    "defaultMessage": "每个绘图调用"
+  },
+  "lab.demo.drawing.calls.try": {
+    "defaultMessage": "每个方格画一个画布上下文调用。“重画”只重画小画布，“追加”在它上面添加内容，页面都不会重新渲染；切换浅色与深色，主题颜色随之改变，无需重新绘制。"
+  },
   "lab.demo.drawing.card.title": {
     "defaultMessage": "文字、渐变与图片"
   },
@@ -1799,6 +1805,9 @@
   "lab.label.allToppings": {
     "defaultMessage": "全部配料"
   },
+  "lab.label.append": {
+    "defaultMessage": "追加"
+  },
   "lab.label.apply": {
     "defaultMessage": "应用"
   },
@@ -2210,6 +2219,9 @@
   "lab.label.remove": {
     "defaultMessage": "移除"
   },
+  "lab.label.repaint": {
+    "defaultMessage": "重画"
+  },
   "lab.label.reset": {
     "defaultMessage": "重置"
   },
@@ -2407,6 +2419,12 @@
   },
   "lab.readout.box": {
     "defaultMessage": "{size, select, none {尚未测量} other {方块为 {size}}}"
+  },
+  "lab.readout.callsChecked": {
+    "defaultMessage": "已检查 {count} 项"
+  },
+  "lab.readout.callsRuns": {
+    "defaultMessage": "页面渲染 {renders} 次 · 画面录制 {draws} 次"
   },
   "lab.readout.chain": {
     "defaultMessage": "面板在停靠点 {at}"

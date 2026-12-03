@@ -5,6 +5,7 @@ import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
 import { Term } from './text-input';
 import { ProgressBar, ProgressRing } from './kit';
+import { CallsDemo } from './canvas-calls';
 
 export function GradientsDemo() {
   const t = useSay();
@@ -617,6 +618,7 @@ export const drawingDemos = {
   sketch: SketchDemo,
   card: CardDemo,
   live: LiveDemo,
+  calls: CallsDemo,
 };
 export const mediaDemos = {
   video: VideoDemo,
