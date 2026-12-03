@@ -149,7 +149,7 @@ export interface HostRunAutomation extends Automation {
   lxapp(): LxAppDriver;
   /** Drive a specific running lxapp. */
   lxapp(appid: string): LxAppDriver;
-  /** What went wrong on any page of any lxapp while the run is active. */
+  /** What went wrong on any page of any lxapp, and every host error log record, while the run is active. */
   readonly pageEvents: PageEventDriver;
 }
 
@@ -162,7 +162,12 @@ export type PageEventKind =
   /** A visible page had a frame requested and none presented for over 1 s. */
   | 'frame_gap'
   /** A settled page area was one colour while its tree had visible content. */
-  | 'blank_page';
+  | 'blank_page'
+  /**
+   * An error-level record reached the host log (native, Logic or page console). A page's
+   * recovery panel is its `page_failed` event, not also an `error_log`.
+   */
+  | 'error_log';
 
 /** One page event. */
 export interface PageEvent {
@@ -171,7 +176,8 @@ export interface PageEvent {
   /** Host milliseconds since the run started. */
   atMs: number;
   kind: PageEventKind;
-  appId: string;
+  /** Absent for a host `error_log` record no app wrote. */
+  appId?: string;
   /** Page path, when the event belongs to a page. */
   page?: string;
   instance?: string;
@@ -182,6 +188,10 @@ export interface PageEvent {
   message: string;
   /** `frame_gap`: how long the frame was owed, in ms. */
   gapMs?: number;
+  /** `error_log`: who wrote it: `Native`, `LXLogic` (Logic console) or `LXView` (page console). */
+  source?: string;
+  /** `error_log`: the log target, when it has one. */
+  target?: string;
 }
 
 /** The run's page events; every call rejects with `E_AUTOMATION` outside a host test run. */

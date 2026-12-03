@@ -121,6 +121,18 @@ and produces a client-side partial report.
   under `test.fail`) and skips forensics, while in cleanup it fails `defer`. `test.fail` inverts
   body failures; with `expected` (`code` or `message` pattern), only matching failures pass and
   mismatches fail with the expectation attached. Setup failures and timeouts keep their status.
+- **Page health and logged errors**: while a run is active the host keeps one bounded,
+  sequence-numbered ring of page events (`rawAutomation().pageEvents`, armed by the run, one
+  atomic load when idle). Besides page failures, frame gaps and blank pages it holds every
+  `Error`-level record that reaches `lingxia-log` as kind `error_log`, except browser-tab
+  consoles (web content) and the run's own `Automation` output. A GPU page's recovery panel
+  writes an `Error` record too, but in the ring it is only the `page_failed` event, so
+  `expectPageFailure` alone declares it. The runner reads the ring between specs and after each
+  spec's cleanup: undeclared page events fail the spec (`E_PAGE_HEALTH`), undeclared
+  `error_log` records fail it (`E_UNEXPECTED_ERROR`), each `expectErrors` entry must match a
+  record, and a spec that already failed gets them appended to its error. Between specs either
+  fails the run (`page_health` / `error_log` diagnostic, listed in the report's
+  `page_health.outside`), since nothing could declare it. Neither is absorbed by `test.fail`.
 - **Actionability & gestures**: locators require a unique match, enabled/editable state, stable
   geometry, and an unobscured hit point before dispatch, retrying transient page-transition errors
   (`E_PAGE_NOT_ACTIVE`, `E_PAGE_NOT_READY`) and element refusals, but **never** retrying an
@@ -251,5 +263,7 @@ cleanup, captured JSON responses drain past a run-wide watermark: routed/patched
   after dispatch may already have triggered UI side effects.
 - **Never fake framework timers**: `setData` debounce and network wrapper timers must capture
   native timers before test clocks can install.
+- **Never let an error the user or the log saw go ungraded**: a page failure or `Error` log
+  record during a spec fails it unless the spec declares it; outside specs it fails the run.
 - **Never let a partial or leaked run pass**: persist events before consumption, mask secrets at
   the data level, and fail any incomplete run or failed run-level artifact step.

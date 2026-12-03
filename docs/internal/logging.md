@@ -114,6 +114,12 @@ initialization; a second call panics. Without one, buffering and platform
 output still work. Infrastructure crates such as a cloud provider depend on
 `lingxia-log` directly, not on the `lingxia` facade.
 
+## Error observer
+
+`lingxia_log::observe_errors(fn)` registers one function that receives every dispatched `Error`
+record, synchronously, under the same no-logging rule as `on_log`. The automation page-event
+ring uses it while a test run is armed, so a run grades errors without tailing logs.
+
 ## Downstream logger
 
 `lingxia::log::register_downstream_logger` installs a second Rust `log` logger

@@ -19,6 +19,7 @@ import type {
   FileOptions,
   Fixture,
   PageFailureMatch,
+  ErrorLogMatch,
   PageHealthOptions,
   RejectExpected,
   TestBody,
@@ -86,6 +87,7 @@ interface RegisteredSpec {
   requires: Requirements;
   expectPageFailure?: PageFailureMatch;
   pageHealth?: PageHealthOptions;
+  expectErrors?: readonly ErrorLogMatch[];
   /**
    * The options the spec was registered with. The fields above are settled
    * from them and its file's `test.configure()` defaults when the run starts
@@ -252,7 +254,7 @@ function validateOptions(options: FileOptions, where: string): void {
   }
   validateTags(options.tags, where);
   validateRequires(options.requires, where);
-  validatePageHealthOptions(options.expectPageFailure, options.pageHealth, where);
+  validatePageHealthOptions(options.expectPageFailure, options.pageHealth, options.expectErrors, where);
   if (options.covers !== undefined && (!Array.isArray(options.covers) || options.covers.some((id) => typeof id !== "string"))) {
     throw new TypeError(`${where} covers must be an array of strings`);
   }
@@ -282,6 +284,7 @@ function settle(item: RegisteredSpec, file: FileOptions | undefined): void {
   item.reason = item.skip ?? pick("reason");
   item.expectPageFailure = pick("expectPageFailure");
   item.pageHealth = pick("pageHealth");
+  item.expectErrors = pick("expectErrors");
   item.requires = {
     args: [...new Set([...fileRequires.args, ...ownRequires.args])],
     openapi: fileRequires.openapi || ownRequires.openapi,
@@ -760,7 +763,20 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     const graded = gradePageHealth({ ...read, events }, undefined, undefined).record;
     for (const event of graded.events) pageOutside.push({ ...(after !== undefined ? { after } : {}), event });
     const where = after !== undefined ? `after "${after}" finished, ${before}` : before;
-    const lines = graded.events.slice(0, 5).map((event) => `  ${describeEvent(event)}`);
+    const list = (picked: typeof graded.events) => {
+      const lines = picked.slice(0, 5).map((event) => `  ${describeEvent(event)}`);
+      if (picked.length > 5) lines.push(`  …and ${picked.length - 5} more`);
+      return lines;
+    };
+    // An error no test owns belongs to no case, so it fails the run: nothing could declare it.
+    const errors = graded.events.filter((event) => event.kind === "error_log");
+    if (errors.length > 0) {
+      await host.emit({ type: "diagnostic", phase: "error_log",
+        message: `The host logged ${errors.length === 1 ? "an error" : `${errors.length} errors`} ${where}; the run cannot pass:\n${list(errors).join("\n")}` });
+    }
+    const failures = graded.events.filter((event) => event.kind !== "error_log");
+    if (failures.length === 0 && graded.dropped === 0) return;
+    const lines = list(failures);
     if (graded.dropped > 0) lines.push(`  ${graded.dropped} more were lost to the host's bound`);
     await host.emit({ type: "diagnostic", phase: "page_health",
       message: `A page failed ${where}; the run cannot pass:\n${lines.join("\n")}` });
@@ -1430,8 +1446,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       }
     }
 
-    // A page failure is never the one `test.fail` declared: it has its own
-    // declaration, `expectPageFailure`.
+    // A page failure or a logged error is never the one `test.fail` declared:
+    // they have their own declarations, `expectPageFailure` and `expectErrors`.
     if (status !== "skipped") {
       let pageRead;
       try { pageRead = await pageEvents.read(automationRoot); }
@@ -1440,17 +1456,18 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
           message: `"${record.full_name}": page events could not be read: ${readError instanceof Error ? readError.message : String(readError)}` });
       }
       if (pageEvents.available) {
-        const graded = gradePageHealth(pageRead, item.expectPageFailure, item.pageHealth);
+        const graded = gradePageHealth(pageRead, item.expectPageFailure, item.pageHealth, item.expectErrors);
         if (graded.record.events.length > 0 || graded.record.opted_out.length > 0 || graded.record.unavailable) {
           record.page_health = graded.record;
         }
-        if (graded.error) {
+        for (const found of [graded.error, graded.errorLog]) {
+          if (!found) continue;
           if (status === "failed" || status === "timeout") {
-            if (error instanceof Error) error.message += `\n${graded.error.message}`;
-            else error = graded.error;
+            if (error instanceof Error) error.message += `\n${found.message}`;
+            else error = found;
           } else {
             status = "failed";
-            error = graded.error;
+            error = found;
             fixture.failurePhase = "page";
           }
         }
@@ -2097,7 +2114,7 @@ function pageHealthSummary(cases: readonly CaseRecord[], outside: PageHealthSumm
   for (const entry of cases) {
     const graded = entry.page_health?.events.filter((event) => !event.expected && !event.opted_out).length ?? 0;
     events += graded;
-    if (entry.error?.code === "E_PAGE_HEALTH" || (graded > 0 && entry.status === "failed")) failed += 1;
+    if (entry.error?.code === "E_PAGE_HEALTH" || entry.error?.code === "E_UNEXPECTED_ERROR" || (graded > 0 && entry.status === "failed")) failed += 1;
   }
   if (events === 0 && outside.length === 0) return undefined;
   return { events, cases: failed, outside };

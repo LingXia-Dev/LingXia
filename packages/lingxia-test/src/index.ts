@@ -38,6 +38,7 @@ export type {
   NetworkCall,
   OpenApiRun,
   PageFailureMatch,
+  ErrorLogMatch,
   PageHealthOptions,
   ProfileCheckpoint,
   ProfileFixture,

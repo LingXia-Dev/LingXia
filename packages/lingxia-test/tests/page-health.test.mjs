@@ -113,6 +113,59 @@ test("a page failure between tests names the test before it", async () => {
   assert.match(note.message, /after "first" finished, before "second" started; the run cannot pass/);
 });
 
+test("an undeclared error log record fails the test; expectErrors declares exactly what the test causes", async () => {
+  const ring = pageEvents();
+  installFakeHost(createWorld(), { pageEvents: ring });
+  const error = (message, extra = {}) => ring.push({ kind: "error_log", source: "LXLogic", message, ...extra });
+  lxTest("logs one", async () => { error("Unhandled failure: AbortError", { page: undefined }); });
+  lxTest("declared", { expectErrors: [/aborted on purpose/, "bad link"] }, async () => {
+    error("aborted on purpose");
+    error("Unhandled failure: bad link");
+  });
+  lxTest("declared but absent", { expectErrors: ["never logged"] }, async () => {});
+  lxTest("declared one, logged another", { expectErrors: ["expected"] }, async () => {
+    error("expected");
+    error("swap_buffers failed", { source: "Native", appId: undefined, page: undefined });
+  });
+  lxTest("already failing", async () => {
+    error("late failure");
+    throw new Error("its own failure");
+  });
+  const report = await run();
+  const [one, declared, absent, other, failing] = report.cases;
+  assert.equal(one.status, "failed");
+  assert.equal(one.error.code, "E_UNEXPECTED_ERROR");
+  assert.equal(one.error.phase, "page");
+  assert.match(one.error.message, /The host logged an error during the test:\n  LXLogic error on app: Unhandled failure: AbortError/);
+  assert.equal(one.page_health.events[0].kind, "error_log");
+  assert.equal(one.page_health.events[0].source, "LXLogic");
+  assert.equal(declared.status, "passed", JSON.stringify(declared.error));
+  assert.ok(declared.page_health.events.every((event) => event.expected));
+  assert.equal(absent.status, "failed");
+  assert.match(absent.error.message, /expectErrors "never logged": no such error was logged during the test/);
+  assert.equal(other.status, "failed");
+  assert.match(other.error.message, /Native error: swap_buffers failed/);
+  assert.match(other.error.message, /expectErrors does not match them/);
+  assert.equal(failing.status, "failed");
+  assert.match(failing.error.message, /its own failure[\s\S]*LXLogic error on app pages\/home: late failure/);
+  assert.equal(report.page_health.cases, 4);
+});
+
+test("an error log record between tests fails the run, naming the test before it", async () => {
+  const ring = pageEvents((n, self) => { if (n === 3) self.push({ kind: "error_log", source: "Native", appId: undefined, page: undefined, message: "icon load error" }); });
+  const { events } = installFakeHost(createWorld(), { pageEvents: ring });
+  lxTest("first", async () => {});
+  lxTest("second", async () => {});
+  const report = await run();
+  assert.deepEqual(report.cases.map((entry) => entry.status), ["passed", "passed"]);
+  assert.equal(report.page_health.outside[0].event.kind, "error_log");
+  assert.equal(report.page_health.outside[0].after, "first");
+  const note = events.find((event) => event.type === "diagnostic" && event.phase === "error_log");
+  assert.equal(note.level, undefined);
+  assert.match(note.message, /The host logged an error after "first" finished, before "second" started; the run cannot pass:\n  Native error: icon load error/);
+  assert.equal(events.some((event) => event.type === "diagnostic" && event.phase === "page_health"), false);
+});
+
 test("a host without page events grades nothing", async () => {
   installFakeHost(createWorld());
   lxTest("plain", { expectPageFailure: /UI_TIMEOUT/ }, async () => {});
@@ -124,4 +177,7 @@ test("a host without page events grades nothing", async () => {
 test("malformed page health options are refused at registration", () => {
   assert.throws(() => lxTest("bad", { expectPageFailure: 3 }, async () => {}), /expectPageFailure must be/);
   assert.throws(() => lxTest("bad", { pageHealth: { frameGap: true } }, async () => {}), /pageHealth takes only/);
+  assert.throws(() => lxTest("bad", { expectErrors: /x/ }, async () => {}), /expectErrors must be/);
+  assert.throws(() => lxTest("bad", { expectErrors: [] }, async () => {}), /expectErrors must be/);
+  assert.throws(() => lxTest("bad", { expectErrors: [""] }, async () => {}), /expectErrors must be/);
 });

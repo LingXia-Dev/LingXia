@@ -23,6 +23,7 @@ static GLOBAL_LOG_MANAGER: OnceLock<Arc<LogManager>> = OnceLock::new();
 static TRACING_SUBSCRIBER_READY: OnceLock<()> = OnceLock::new();
 static LOG_PROVIDER: OnceLock<Box<dyn LogProvider>> = OnceLock::new();
 static NO_OP_LOG_PROVIDER: NoOpLogProvider = NoOpLogProvider;
+static ERROR_OBSERVER: OnceLock<fn(&LogMessage)> = OnceLock::new();
 
 /// Log levels that match Android/iOS common levels.
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -390,6 +391,11 @@ impl LogManager {
         }
 
         let _reset_guard = DispatchGuardReset;
+        if matches!(message.level, LogLevel::Error)
+            && let Some(observer) = ERROR_OBSERVER.get()
+        {
+            observer(&message);
+        }
         self.buffer.push(message.clone());
         get_log_provider().on_log(&message);
         (self.logger)(&message);
@@ -401,6 +407,12 @@ pub fn register_log_provider(provider: Box<dyn LogProvider>) {
     if LOG_PROVIDER.set(provider).is_err() {
         panic!("register_log_provider called more than once");
     }
+}
+
+/// Hand every dispatched `Error` record to `observer`, synchronously on the caller's thread.
+/// The first registration wins. Like `LogProvider::on_log`, it must not log.
+pub fn observe_errors(observer: fn(&LogMessage)) {
+    let _ = ERROR_OBSERVER.set(observer);
 }
 
 fn get_log_provider() -> &'static dyn LogProvider {

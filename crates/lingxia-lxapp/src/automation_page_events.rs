@@ -1,5 +1,5 @@
-//! Page failures recorded while a host test run is active, for the runner to grade.
-//! Outside a run nothing is kept and recording is one atomic load.
+//! Page failures and host `Error` log records, recorded while a host test run is active for
+//! the runner to grade. Outside a run nothing is kept and recording is one atomic load.
 
 use serde::Serialize;
 use std::collections::VecDeque;
@@ -9,6 +9,10 @@ use std::time::Instant;
 
 const CAPACITY: usize = 512;
 
+/// Log target of the `Error` record a page's recovery panel writes; its `page_failed` event
+/// already stands for it in the ring.
+pub const PAGE_FAILED_LOG_TARGET: &str = "lingxia::page_failed";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PageEventKind {
@@ -17,19 +21,25 @@ pub enum PageEventKind {
     WebviewLoadFailed,
     FrameGap,
     BlankPage,
+    /// An `Error` record reached the host log.
+    ErrorLog,
 }
 
 /// What a hook reports; the ring adds `seq` and the time.
 #[derive(Clone, Debug)]
 pub struct PageEventInput {
     pub kind: PageEventKind,
-    pub app_id: String,
+    pub app_id: Option<String>,
     pub page: Option<String>,
     pub instance: Option<String>,
     pub surface: Option<String>,
     pub code: Option<String>,
     pub message: String,
     pub gap_ms: Option<u64>,
+    /// `error_log`: the log tag (`Native`, `LXLogic`, `LXView`).
+    pub source: Option<String>,
+    /// `error_log`: the log target.
+    pub target: Option<String>,
 }
 
 impl PageEventInput {
@@ -44,13 +54,15 @@ impl PageEventInput {
         let (code, message) = split_code(error);
         Self {
             kind,
-            app_id,
+            app_id: Some(app_id),
             page: Some(page),
             instance: Some(instance),
             surface: None,
             code,
             message,
             gap_ms: None,
+            source: None,
+            target: None,
         }
     }
 }
@@ -61,7 +73,8 @@ pub struct PageEvent {
     pub seq: u64,
     pub at_ms: u64,
     pub kind: PageEventKind,
-    pub app_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -73,6 +86,10 @@ pub struct PageEvent {
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gap_ms: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
 }
 
 struct Ring {
@@ -92,6 +109,7 @@ fn ring() -> std::sync::MutexGuard<'static, Option<Ring>> {
 
 /// Start recording for a run, dropping whatever an earlier run left.
 pub fn arm() -> u64 {
+    lingxia_log::observe_errors(record_error_log);
     let token = TOKENS.fetch_add(1, Ordering::Relaxed);
     *ring() = Some(Ring {
         token,
@@ -141,6 +159,32 @@ pub fn record(input: PageEventInput) {
         code: input.code,
         message: input.message,
         gap_ms: input.gap_ms,
+        source: input.source,
+        target: input.target,
+    });
+}
+
+/// An `Error` log record. Browser-tab consoles are web content and `Automation` is the
+/// run's own output: neither is a failure of the host or the app under test.
+fn record_error_log(message: &lingxia_log::LogMessage) {
+    use lingxia_log::LogTag;
+    if !armed()
+        || matches!(message.tag, LogTag::BrowserConsole | LogTag::Automation)
+        || message.target.as_deref() == Some(PAGE_FAILED_LOG_TARGET)
+    {
+        return;
+    }
+    record(PageEventInput {
+        kind: PageEventKind::ErrorLog,
+        app_id: message.appid.clone(),
+        page: message.path.clone(),
+        instance: None,
+        surface: None,
+        code: None,
+        message: message.message.clone(),
+        gap_ms: None,
+        source: Some(message.tag.as_str().to_owned()),
+        target: message.target.clone(),
     });
 }
 
@@ -209,6 +253,32 @@ mod tests {
         assert_eq!(events.len(), CAPACITY);
         assert_eq!(dropped, 3);
         assert_eq!(events[0].code, None);
+
+        let last = events.last().unwrap().seq;
+        let log = |tag, target: Option<&str>, text: &str| {
+            let mut message = lingxia_log::LogMessage::new(tag, text)
+                .with_level(lingxia_log::LogLevel::Error)
+                .with_appid("app");
+            message.target = target.map(str::to_owned);
+            record_error_log(&message);
+        };
+        log(
+            lingxia_log::LogTag::LxAppServiceConsole,
+            None,
+            "Unhandled failure",
+        );
+        log(lingxia_log::LogTag::BrowserConsole, None, "web content");
+        log(lingxia_log::LogTag::Automation, None, "the run's own");
+        log(
+            lingxia_log::LogTag::Native,
+            Some(PAGE_FAILED_LOG_TARGET),
+            "shown as page_failed",
+        );
+        let (events, _) = read(last).unwrap();
+        assert_eq!(events.len(), 1, "only the app's own error is kept");
+        assert_eq!(events[0].kind, PageEventKind::ErrorLog);
+        assert_eq!(events[0].source.as_deref(), Some("LXLogic"));
+        assert_eq!(events[0].app_id.as_deref(), Some("app"));
 
         let later = arm();
         disarm(token);

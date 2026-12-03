@@ -852,19 +852,31 @@ pub(crate) fn page_of(token: Token) -> Option<PageInstance> {
     live(token).and_then(|endpoint| lxapp::find_page_by_instance_id(&endpoint.lease.page))
 }
 
-/// Page `token`'s View failed and shows recovery; a running test hears it.
+/// Page `token`'s View failed and shows recovery: a failure the user sees, logged as an error.
+/// A running test hears it as the page's `page_failed` event.
 pub(crate) fn failed(token: Token, error: &str) {
+    let Some(page) = page_of(token) else {
+        log::error!(target: "lingxia::gpu_page", "GPU page {token} shows recovery: {error}");
+        return;
+    };
     #[cfg(feature = "automation")]
-    if lxapp::automation::page_events::armed()
-        && let Some(page) = page_of(token)
-    {
+    let target = {
         page.note_page_event(
             lxapp::automation::page_events::PageEventKind::PageFailed,
             error,
         );
-    }
+        lxapp::automation::page_events::PAGE_FAILED_LOG_TARGET
+    };
     #[cfg(not(feature = "automation"))]
-    let _ = (token, error);
+    let target = "lingxia::gpu_page";
+    lingxia_log::LogBuilder::new(
+        lingxia_log::LogTag::Native,
+        format_args!("{} {} shows recovery: {error}", page.appid(), page.path()),
+    )
+    .with_level(lingxia_log::LogLevel::Error)
+    .with_appid(page.appid())
+    .with_path(page.path())
+    .with_target(target);
 }
 
 /// Page `token` was shown and owed a frame for `owed_ms`; a running test hears it.

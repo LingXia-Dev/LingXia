@@ -1,6 +1,6 @@
 import type { HostRunAutomation, PageEvent } from "@lingxia/logic/automation";
 import type { CasePageHealth, PageHealthEvent } from "./report-types.js";
-import type { PageFailureMatch, PageHealthOptions } from "./types.js";
+import type { ErrorLogMatch, PageFailureMatch, PageHealthOptions } from "./types.js";
 
 /** Bounds each read of the host's page events. */
 export const PAGE_EVENTS_CALL_MS = 5_000;
@@ -10,12 +10,18 @@ type Check = typeof CHECKS[number];
 
 const OPT_OUT_KIND: Partial<Record<PageEvent["kind"], Check>> = { frame_gap: "frameGap", blank_page: "blank" };
 
-/** Throws on a malformed `expectPageFailure` or `pageHealth`. */
+/** Throws on a malformed `expectPageFailure`, `pageHealth` or `expectErrors`. */
 export function validatePageHealthOptions(
   expect: unknown,
   health: unknown,
+  errors: unknown,
   where: string,
 ): void {
+  if (errors !== undefined) {
+    const ok = Array.isArray(errors) && errors.length > 0
+      && errors.every((entry) => entry instanceof RegExp || (typeof entry === "string" && entry.length > 0));
+    if (!ok) throw new TypeError(`${where} expectErrors must be a non-empty array of RegExps or non-empty strings`);
+  }
   if (expect !== undefined && !(expect instanceof RegExp) && !(typeof expect === "string" && expect.length > 0)) {
     const ok = expect !== null && typeof expect === "object" && !Array.isArray(expect)
       && Object.keys(expect).every((key) => key === "code" || key === "page")
@@ -55,7 +61,8 @@ function describeMatch(match: PageFailureMatch): string {
 }
 
 export function describeEvent(event: PageEvent | PageHealthEvent): string {
-  const where = [("appId" in event ? event.appId : event.app_id), event.page, event.surface].filter(Boolean).join(" ");
+  const where = [("atMs" in event ? event.appId : event.app_id), event.page, event.surface].filter(Boolean).join(" ");
+  if (event.kind === "error_log") return `${event.source ?? "host"} error${where ? ` on ${where}` : ""}: ${event.message}`;
   const code = event.code ? ` ${event.code}` : "";
   return `${event.kind}${code} on ${where}: ${event.message}`;
 }
@@ -64,6 +71,24 @@ export function describeEvent(event: PageEvent | PageHealthEvent): string {
 export class PageHealthError extends Error {
   override readonly name = "PageHealthError";
   readonly code = "E_PAGE_HEALTH";
+}
+
+/** An error log record the test did not declare. */
+export class UnexpectedErrorLogError extends Error {
+  override readonly name = "UnexpectedErrorLogError";
+  readonly code = "E_UNEXPECTED_ERROR";
+}
+
+function matchesErrorLog(match: ErrorLogMatch, event: PageEvent): boolean {
+  if (typeof match === "string") return event.message.includes(match);
+  match.lastIndex = 0;
+  return match.test(event.message);
+}
+
+function listEvents(head: string, events: readonly PageEvent[]): string[] {
+  const lines = [head, ...events.slice(0, 5).map((event) => `  ${describeEvent(event)}`)];
+  if (events.length > 5) lines.push(`  …and ${events.length - 5} more`);
+  return lines;
 }
 
 /** Reads the host's run-wide page events from where the last read stopped. */
@@ -104,29 +129,41 @@ export class PageEventReader {
 
 /**
  * Grades one attempt's page events. Undeclared events fail it; with
- * `expectPageFailure`, every event must match and one must occur. Events
- * of an opted-out check are recorded, not graded.
+ * `expectPageFailure`, every page event must match and one must occur, and
+ * with `expectErrors` every `error_log` record must match an entry and every
+ * entry a record. Events of an opted-out check are recorded, not graded.
  */
 export function gradePageHealth(
   read: { events: PageEvent[]; dropped: number } | undefined,
   expect: PageFailureMatch | undefined,
   health: PageHealthOptions | undefined,
-): { record: CasePageHealth; error?: PageHealthError } {
+  expectErrors?: readonly ErrorLogMatch[],
+): { record: CasePageHealth; error?: PageHealthError; errorLog?: UnexpectedErrorLogError } {
   const optedOut = CHECKS.filter((check) => health?.[check as keyof PageHealthOptions] === false);
   const events = read?.events ?? [];
   const graded: PageHealthEvent[] = [];
   const unexpected: PageEvent[] = [];
+  const unexpectedErrors: PageEvent[] = [];
+  const unmatchedErrors = new Set(expectErrors ?? []);
   let matched = 0;
   for (const event of events) {
     const optOut = OPT_OUT_KIND[event.kind];
     const skipped = optOut !== undefined && optedOut.includes(optOut);
-    const expected = !skipped && expect !== undefined && matchesPageFailure(expect, event);
-    if (expected) matched += 1;
-    else if (!skipped) unexpected.push(event);
+    let expected: boolean;
+    if (event.kind === "error_log") {
+      const hits = (expectErrors ?? []).filter((match) => matchesErrorLog(match, event));
+      for (const hit of hits) unmatchedErrors.delete(hit);
+      expected = hits.length > 0;
+      if (!expected) unexpectedErrors.push(event);
+    } else {
+      expected = !skipped && expect !== undefined && matchesPageFailure(expect, event);
+      if (expected) matched += 1;
+      else if (!skipped) unexpected.push(event);
+    }
     graded.push({
       seq: event.seq,
       run_ms: event.atMs,
-      app_id: event.appId,
+      ...(event.appId !== undefined ? { app_id: event.appId } : {}),
       ...(event.page !== undefined ? { page: event.page } : {}),
       ...(event.instance !== undefined ? { instance: event.instance } : {}),
       ...(event.surface !== undefined ? { surface: event.surface } : {}),
@@ -134,6 +171,8 @@ export function gradePageHealth(
       ...(event.code !== undefined ? { code: event.code } : {}),
       message: event.message,
       ...(event.gapMs !== undefined ? { gap_ms: event.gapMs } : {}),
+      ...(event.source !== undefined ? { source: event.source } : {}),
+      ...(event.target !== undefined ? { target: event.target } : {}),
       expected,
       ...(skipped ? { opted_out: true } : {}),
     });
@@ -148,15 +187,24 @@ export function gradePageHealth(
   if (!read) return { record };
   const lines: string[] = [];
   if (unexpected.length > 0) {
-    const head = unexpected.length === 1 ? "A page failed during the test:" : `${unexpected.length} page failures during the test:`;
-    lines.push(head, ...unexpected.slice(0, 5).map((event) => `  ${describeEvent(event)}`));
-    if (unexpected.length > 5) lines.push(`  …and ${unexpected.length - 5} more`);
+    lines.push(...listEvents(unexpected.length === 1 ? "A page failed during the test:" : `${unexpected.length} page failures during the test:`, unexpected));
     if (expect !== undefined) lines.push(`expectPageFailure ${describeMatch(expect)} does not match them.`);
   } else if (expect !== undefined && matched === 0) {
     lines.push(`expectPageFailure ${describeMatch(expect)}: no page failed during the test.`);
   }
   // Hundreds of events in one test are a failure even if the lost ones matched.
   if (record.dropped > 0) lines.push(`${record.dropped} page events were lost to the host's bound.`);
-  if (lines.length === 0) return { record };
-  return { record, error: new PageHealthError(lines.join("\n")) };
+  const errorLines: string[] = [];
+  if (unexpectedErrors.length > 0) {
+    errorLines.push(...listEvents(unexpectedErrors.length === 1 ? "The host logged an error during the test:" : `The host logged ${unexpectedErrors.length} errors during the test:`, unexpectedErrors));
+    errorLines.push(expectErrors === undefined
+      ? "Fix it, or declare it with expectErrors if the test causes it on purpose."
+      : "expectErrors does not match them.");
+  }
+  for (const match of unmatchedErrors) errorLines.push(`expectErrors ${typeof match === "string" ? JSON.stringify(match) : String(match)}: no such error was logged during the test.`);
+  return {
+    record,
+    ...(lines.length > 0 ? { error: new PageHealthError(lines.join("\n")) } : {}),
+    ...(errorLines.length > 0 ? { errorLog: new UnexpectedErrorLogError(errorLines.join("\n")) } : {}),
+  };
 }

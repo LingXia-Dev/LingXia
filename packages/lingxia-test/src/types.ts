@@ -55,6 +55,7 @@ export type TestErrorCode =
   | Exclude<AutomationErrorCode, "E_AUTOMATION_TIMEOUT" | "E_EVAL_TIMEOUT" | "E_DESKTOP_TIMEOUT" | "timeout">
   | "E_OPENAPI_CONTRACT"
   | "E_PAGE_HEALTH"
+  | "E_UNEXPECTED_ERROR"
   | "E_TIMEOUT"
   | "E_SKIPPED";
 
@@ -139,7 +140,18 @@ export interface TestOptions {
   expectPageFailure?: PageFailureMatch;
   /** Turn off a page health check: `frameGap` (a visible page stopped presenting) or `blank` (a one-colour page). */
   pageHealth?: PageHealthOptions;
+  /**
+   * The error log records this test causes on purpose. Any error the host
+   * logs during a test (native, Logic or page console) fails it; with this
+   * set, each record must match an entry and each entry must match a record.
+   * A RegExp tests the record's text, a string must occur in it. A page's
+   * recovery panel is graded by `expectPageFailure`, not here.
+   */
+  expectErrors?: readonly ErrorLogMatch[];
 }
+
+/** One `expectErrors` entry. */
+export type ErrorLogMatch = RegExp | string;
 
 /** `expectPageFailure`: which page failures the test causes. */
 export type PageFailureMatch = RegExp | string | { code?: RegExp | string; page?: RegExp | string };

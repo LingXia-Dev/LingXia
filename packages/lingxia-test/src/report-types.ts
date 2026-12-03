@@ -180,7 +180,10 @@ export interface CaseRecord {
    * `warnings` (the real server's) did not.
    */
   contract?: CaseContract;
-  /** Page failures the host recorded during the test, graded against `expectPageFailure`. */
+  /**
+   * Page failures and host error log records (`error_log`) during the test,
+   * graded against `expectPageFailure` and `expectErrors`.
+   */
   page_health?: CasePageHealth;
   /**
    * `lx.*` members the spec's evals actually reached, observed by the runtime
@@ -229,7 +232,8 @@ export interface PageHealthEvent {
   seq: number;
   /** Host milliseconds since the run started; the host's clock, not the test's. */
   run_ms: number;
-  app_id: string;
+  /** Absent for an `error_log` record no app wrote. */
+  app_id?: string;
   page?: string;
   instance?: string;
   surface?: string;
@@ -237,7 +241,11 @@ export interface PageHealthEvent {
   code?: string;
   message: string;
   gap_ms?: number;
-  /** Matched `expectPageFailure`. */
+  /** `error_log`: the log tag (`Native`, `LXLogic`, `LXView`). */
+  source?: string;
+  /** `error_log`: the log target. */
+  target?: string;
+  /** Matched `expectPageFailure`, or for `error_log`, `expectErrors`. */
   expected: boolean;
   /** Its check was turned off; not graded. */
   opted_out?: true;
@@ -249,7 +257,10 @@ export interface PageHealthSummary {
   events: number;
   /** Tests failed by them. */
   cases: number;
-  /** Events outside any test, each naming the test before it. */
+  /**
+   * Events outside any test, each naming the test before it. Each fails the
+   * run: no test could declare it.
+   */
   outside: Array<{ after?: string; event: PageHealthEvent }>;
 }
 
