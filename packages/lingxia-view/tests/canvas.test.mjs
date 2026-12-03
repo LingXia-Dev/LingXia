@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, prepare, commit, discard, dispatch, useCanvas, useLocal, reset, takeCanvas } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { record as recordStream, OP } from '../src/runtime/canvas.js';
+import { record as recordStream, OP, canvasFrame } from '../src/runtime/canvas.js';
 import { limits } from '../src/generated/contract.js';
 import { decode } from './support/wire.mjs';
 
@@ -12,8 +12,8 @@ const byId = (nodes, id) => nodes.find(node => node.testId === id);
 const record = (...args) => { const drawing = recordStream(...args); assert.ok(drawing.ops instanceof Float64Array); return { ...drawing, ops: [...drawing.ops] }; };
 const layout = (width, height) => JSON.stringify({ width, height, minContentWidth: 0, maxContentWidth: 0 });
 
-test('paint state reaches the stream only when a fill or stroke uses it, colours through one table', () => {
-  const { ops, styles } = record(100, 50, ctx => {
+test('paint state reaches the stream only when a fill or stroke uses it; theme colours through one table, fixed ones inline', () => {
+  const { ops, styles } = record(ctx => {
     ctx.fillStyle = 'accent';
     ctx.strokeStyle = '#ff0000';
     ctx.lineWidth = 3;
@@ -23,16 +23,16 @@ test('paint state reaches the stream only when a fill or stroke uses it, colours
     ctx.fillStyle = '#ff0000';
     ctx.fill('evenodd');
   });
-  assert.deepEqual(styles, ['accent', '#ff0000']);
+  assert.deepEqual(styles, ['accent']);
   assert.deepEqual(ops, [
     OP.FILL_STYLE, 0, OP.FILL_RECT, 0, 0, 10, 10, OP.FILL_RECT, 10, 0, 10, 10,
-    OP.BEGIN_PATH, OP.MOVE, 0, 0, OP.LINE, 5, 5, OP.STROKE_STYLE, 1, OP.LINE_WIDTH, 3, OP.STROKE,
-    OP.FILL_STYLE, 1, OP.FILL, 1,
+    OP.BEGIN_PATH, OP.MOVE, 0, 0, OP.LINE, 5, 5, OP.STROKE_RGBA, 0xff0000ff, OP.LINE_WIDTH, 3, OP.STROKE,
+    OP.FILL_RGBA, 0xff0000ff, OP.FILL, 1,
   ]);
 });
 
 test('restore brings back the paint state, so the next fill sends its colour again', () => {
-  const { ops } = record(10, 10, ctx => {
+  const { ops } = record(ctx => {
     ctx.save(); ctx.fillStyle = 'danger'; ctx.fillRect(0, 0, 1, 1); ctx.restore();
     ctx.fillRect(0, 0, 1, 1);
   });
@@ -40,11 +40,11 @@ test('restore brings back the paint state, so the next fill sends its colour aga
 });
 
 test('an unmatched restore does nothing and open saves close at the end, so native always sees them balanced', () => {
-  const { ops } = record(10, 10, ctx => { ctx.restore(); ctx.save(); ctx.save(); ctx.translate(2, 3); });
+  const { ops } = record(ctx => { ctx.restore(); ctx.save(); ctx.save(); ctx.translate(2, 3); });
   assert.deepEqual(ops, [OP.SAVE, OP.SAVE, OP.TRANSFORM, 1, 0, 0, 1, 2, 3, OP.RESTORE, OP.RESTORE]);
-  assert.throws(() => record(10, 10, ctx => { for (let i = 0; i < 65; i++) ctx.save(); }), /UI_CANVAS: save nests at most 64/);
+  assert.throws(() => record(ctx => { for (let i = 0; i < 65; i++) ctx.save(); }), /UI_CANVAS: save nests at most 64/);
   // A refused save is not counted: the drawing still closes with as many restores as saves.
-  const refused = record(10, 10, ctx => {
+  const refused = record(ctx => {
     assert.throws(() => { for (let i = 0; i < 65; i++) ctx.save(); }, /UI_CANVAS: save nests at most 64/);
     for (let i = 0; i < 70; i++) ctx.restore();
     ctx.save();
@@ -54,7 +54,7 @@ test('an unmatched restore does nothing and open saves close at the end, so nati
 });
 
 test('a call with a non-finite or far-off number is dropped, as on the web; a mark with one is skipped', () => {
-  const { ops } = record(10, 10, ctx => {
+  const { ops } = record(ctx => {
     ctx.moveTo(NaN, 1); ctx.lineTo(1, Infinity); ctx.lineTo(2e7, 0); ctx.rect(0, 0, 4, 4);
     ctx.points([1, 2, NaN, 4, 5, 6], 2);
   });
@@ -62,139 +62,173 @@ test('a call with a non-finite or far-off number is dropped, as on the web; a ma
 });
 
 test('batch marks take any list of numbers, typed arrays too, and carry one header for the whole set', () => {
-  const { ops } = record(10, 10, ctx => { ctx.rects(new Float32Array([0, 0, 1, 2, 3, 3, 1, 1])); });
+  const { ops } = record(ctx => { ctx.rects(new Float32Array([0, 0, 1, 2, 3, 3, 1, 1])); });
   assert.deepEqual(ops, [OP.RECTS, 2, 0, 0, 1, 2, 3, 3, 1, 1]);
-  assert.throws(() => record(10, 10, ctx => ctx.rects([1, 2, 3])), /UI_CANVAS: rects takes a flat list of numbers, 4 per mark/);
-  assert.throws(() => record(10, 10, ctx => ctx.points([1, 2], 0)), /UI_CANVAS: points takes a radius above 0/);
+  assert.throws(() => record(ctx => ctx.rects([1, 2, 3])), /UI_CANVAS: rects takes a flat list of numbers, 4 per mark/);
+  assert.throws(() => record(ctx => ctx.points([1, 2], 0)), /UI_CANVAS: points takes a radius above 0/);
 });
 
 test('an odd dash list repeats, a solid one clears, and more than 16 lengths are refused', () => {
-  const { ops } = record(10, 10, ctx => {
+  const { ops } = record(ctx => {
     ctx.setLineDash([4, 2, 1]); ctx.lineDashOffset = 1; ctx.strokeRect(0, 0, 5, 5);
     ctx.setLineDash([]); ctx.strokeRect(0, 0, 5, 5);
   });
   assert.deepEqual(ops, [OP.LINE_DASH, 1, 6, 4, 2, 1, 4, 2, 1, OP.STROKE_RECT, 0, 0, 5, 5,
     OP.LINE_DASH, 1, 0, OP.STROKE_RECT, 0, 0, 5, 5]);
-  assert.throws(() => record(10, 10, ctx => ctx.setLineDash(new Array(17).fill(1))), /UI_CANVAS: setLineDash takes up to 16/);
+  assert.throws(() => record(ctx => ctx.setLineDash(new Array(17).fill(1))), /UI_CANVAS: setLineDash takes up to 16/);
 });
 
 test('roundRect radii follow the CSS shorthand and an arc remembers its direction', () => {
-  const { ops } = record(10, 10, ctx => { ctx.roundRect(0, 0, 8, 8, [1, 2]); ctx.arc(5, 5, 3, 0, Math.PI, true); });
+  const { ops } = record(ctx => { ctx.roundRect(0, 0, 8, 8, [1, 2]); ctx.arc(5, 5, 3, 0, Math.PI, true); });
   assert.deepEqual(ops, [OP.ROUND_RECT, 0, 0, 8, 8, 1, 2, 1, 2, OP.ARC, 5, 5, 3, 0, Math.PI, 1]);
-  assert.throws(() => record(10, 10, ctx => ctx.arc(0, 0, -1, 0, 1)), /UI_CANVAS: arc takes a radius of 0 or more/);
+  assert.throws(() => record(ctx => ctx.arc(0, 0, -1, 0, 1)), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+  record(ctx => ctx.arc(0, 0, -1, NaN, 1));
+  record(ctx => {
+    assert.throws(() => ctx.roundRect(0, 0, 1, 1, -1), RangeError);
+    assert.throws(() => ctx.roundRect(0, 0, 1, 1, [1, 2, 3, 4, 5]), RangeError);
+    assert.throws(() => ctx.roundRect(0, 0, 1, 1, ['1']), TypeError);
+    ctx.roundRect(NaN, 0, 1, 1, -1);
+    ctx.roundRect(0, 0, 1, 1, [NaN]);
+    assert.throws(() => ctx.fill('both'), { name: 'TypeError', code: 'UI_CANVAS' });
+    assert.throws(() => ctx.setLineDash(5), TypeError);
+  });
 });
 
-test('a colour that is neither a theme role, a hex colour nor currentColor is refused', () => {
-  assert.throws(() => record(10, 10, ctx => { ctx.fillStyle = 'rgb(1, 2, 3)'; }), /UI_CANVAS: fillStyle takes a theme colour/);
-  assert.throws(() => record(10, 10, ctx => { ctx.strokeStyle = '#123'; }), /UI_CANVAS: strokeStyle/);
+test('every CSS colour is taken; one the canvas cannot take is ignored, keeps the previous value and is said once', t => {
+  const failures = [];
+  globalThis.__lingxiaCanvasFailed = message => failures.push(message);
+  t.after(() => { delete globalThis.__lingxiaCanvasFailed; });
+  reset();
+  const { ops, styles } = record(ctx => {
+    for (const [value, shown] of [['#f00', '#ff0000'], ['rgb(0 0 255 / 50%)', 'rgba(0, 0, 255, 0.5)'], ['#00000003', 'rgba(0, 0, 0, 0.01)'], ['hsl(120 100% 25%)', '#008000'],
+      ['rebeccapurple', '#663399'], ['Canvas', 'canvas'], ['accent/40', 'accent/40'], ['light-dark(#fff, #000)', 'light-dark(#ffffff,#000000)'],
+      ['color-mix(in oklab, accent 40%, surface)', 'color-mix(in oklab, accent 40%, surface 60%)']]) {
+      ctx.fillStyle = value;
+      assert.equal(ctx.fillStyle, shown, value);
+      ctx.fillRect(0, 0, 1, 1);
+    }
+    ctx.strokeStyle = 'accent';
+    for (const bad of ['not a colour', 'rgb(from red r g b)', 42, 'not a colour']) ctx.strokeStyle = bad;
+    assert.equal(ctx.strokeStyle, 'accent', 'an ignored value keeps the previous one');
+  });
+  assert.deepEqual(styles, ['canvas', 'accent/40', 'light-dark(#ffffff,#000000)', 'color-mix(in oklab, accent 40%, surface 60%)']);
+  assert.deepEqual(ops.slice(0, 12), [OP.FILL_RGBA, 0xff0000ff, OP.FILL_RECT, 0, 0, 1, 1, OP.FILL_RGBA, 0x0000ff80, OP.FILL_RECT, 0, 0]);
+  assert.equal(failures.length, 3, 'once per distinct value');
+  assert.match(failures[0], /UI_CANVAS: strokeStyle = "not a colour" was ignored \(invalid\); the previous value stays/);
+  assert.match(failures[1], /\(valid CSS, not supported\)/);
+  assert.match(failures[2], /strokeStyle = 42 was ignored \(invalid\)/);
 });
 
 test('a drawing past its own limits fails with UI_CANVAS', () => {
   const marks = new Array((limits.canvasMarks + 1) * 2).fill(1);
-  assert.throws(() => record(10, 10, ctx => ctx.points(marks, 1)), /UI_CANVAS: a drawing adds at most/);
-  assert.throws(() => record(10, 10, ctx => { for (let i = 0; i <= limits.canvasOps; i++) ctx.beginPath(); }), /UI_CANVAS: a drawing records at most \d+ commands/);
-  const colours = Array.from({ length: 600 }, (_, i) => `#${i.toString(16).padStart(6, '0')}`);
-  assert.throws(() => record(10, 10, ctx => { for (const colour of colours) { ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1); } }),
+  assert.throws(() => record(ctx => ctx.points(marks, 1)), /UI_CANVAS: a drawing adds at most/);
+  assert.throws(() => record(ctx => { for (let i = 0; i <= limits.canvasOps; i++) ctx.beginPath(); }), /UI_CANVAS: a drawing records at most \d+ commands/);
+  const colours = Array.from({ length: 600 }, (_, i) => `app.colour-${i}`);
+  assert.throws(() => record(ctx => { for (const colour of colours) { ctx.fillStyle = colour; ctx.fillRect(0, 0, 1, 1); } }),
     /UI_CANVAS: a drawing names at most/);
 });
 
-test('<canvas> needs a useCanvas handle and an aria-label', () => {
+test('<canvas> needs an aria-label, and ref takes a useCanvas handle on one canvas', () => {
   reset();
-  assert.throws(() => render(() => { const canvas = useCanvas('c'); return h('page', {}, h('canvas', { canvas })); }), /UI_CANVAS: aria-label is required/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', {}))), /UI_CANVAS: aria-label is required/);
   discard(); reset();
-  assert.throws(() => render(() => h('page', {}, h('canvas', { canvas: {}, 'aria-label': 'Chart' }))), /UI_CANVAS: canvas takes the handle useCanvas/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: {}, 'aria-label': 'Chart' }))), /UI_CANVAS: ref takes the handle useCanvas\(\) returns/);
+  discard(); reset();
+  assert.throws(() => render(() => h('page', {}, h('canvas', { canvas: {}, 'aria-label': 'Chart' }))), /UI_PROP: canvas is not a property of <canvas>/);
+  discard(); reset();
+  assert.throws(() => render(() => { const pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'A' }), h('canvas', { ref: pad, 'aria-label': 'B' })); }),
+    /UI_CANVAS: a canvas is attached to two <canvas> elements/);
   discard();
 });
 
-test('a render-time drawing fits the laid-out size and goes beside the frame; the element names only its canvas', () => {
+test('paint records the picture once laid out, again on a new size, and an identical render sends nothing', () => {
   reset();
+  const sizes = [];
+  let renders = 0;
   const view = () => {
-    const canvas = useCanvas('pad');
-    canvas.draw(ctx => ctx.fillRect(0, 0, ctx.width, ctx.height));
-    return h('page', {}, h('canvas', { canvas, 'aria-label': 'Pad', 'data-testid': 'pad' }));
+    renders++;
+    return h('page', {}, h('canvas', { 'aria-label': 'Pad', 'data-testid': 'pad', paint: (ctx, size) => { sizes.push(size); ctx.fillRect(0, 0, size.width, size.height); } }));
   };
   let nodes = render(view);
   const id = byId(nodes, 'pad').props.canvasDrawing;
   assert.ok(Number.isInteger(id) && id > 0, 'the wire carries the canvas id');
-  let taken = takeCanvas();
-  assert.deepEqual(taken.map(([at, append, ops]) => [at, append, [...ops]]), [[id, 0, [OP.FILL_RECT, 0, 0, 0, 0]]], 'no size before the first layout');
+  assert.deepEqual(sizes, [], 'never called before the canvas has a size');
   dispatch(byId(nodes, 'pad').props.onLayout, layout(320, 200));
-  assert.equal(hasLocalUpdates(), true, 'a new size re-runs the drawing');
+  assert.equal(hasLocalUpdates(), false, 'a new size repaints without a render');
+  assert.deepEqual(takeCanvas().map(([at, append, ops]) => [at, append, [...ops]]), [[id, 0, [OP.FILL_RECT, 0, 0, 320, 200]]]);
+  assert.deepEqual(sizes, [{ width: 320, height: 200 }]);
   nodes = render(view);
-  assert.equal(byId(nodes, 'pad').props.canvasDrawing, id);
-  taken = takeCanvas();
-  assert.deepEqual([...taken[0][2]], [OP.FILL_RECT, 0, 0, 320, 200]);
+  assert.equal(byId(nodes, 'pad').props.canvasDrawing, id, 'the same canvas across renders');
+  assert.deepEqual(takeCanvas(), [], 'the same picture sends nothing');
+  assert.equal(sizes.length, 2, 'paint runs on each render');
   dispatch(byId(nodes, 'pad').props.onLayout, layout(320, 200));
-  assert.equal(hasLocalUpdates(), false, 'the same size draws nothing again');
+  assert.equal(sizes.length, 2, 'the same size paints nothing');
+  assert.equal(renders, 2);
 });
 
-test('a drawing outside render queues for native and renders nothing', () => {
+test('a handle draws and appends from handlers only, and after its canvas left does nothing, said once', t => {
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  t.after(() => { delete globalThis.__lingxiaWarn; });
   reset();
-  let canvasRef, renders = 0;
+  let pad, shown = true, renders = 0;
   const view = () => {
     renders++;
-    const canvas = canvasRef = useCanvas('live');
-    return h('page', {}, h('canvas', { canvas, 'aria-label': 'Live' }));
+    pad = useCanvas();
+    return h('page', {}, shown ? h('canvas', { ref: pad, 'aria-label': 'Live', 'data-testid': 'live' }) : null);
   };
-  render(view); takeCanvas();
-  canvasRef.draw(ctx => ctx.points([1, 1], 2));
+  const nodes = render(view); takeCanvas();
+  pad.draw((ctx, size) => ctx.fillRect(0, 0, size.width, 1));
+  assert.deepEqual(takeCanvas(), [], 'a drawing waits for the first layout');
+  dispatch(byId(nodes, 'live').props.onLayout, layout(30, 10));
+  assert.deepEqual(takeCanvas().map(([, , ops]) => [...ops]), [[OP.FILL_RECT, 0, 0, 30, 1]]);
+  pad.draw(ctx => ctx.points([1, 1], 2));
+  pad.draw(ctx => ctx.points([2, 2], 2));
   assert.equal(hasLocalUpdates(), false, 'no render follows a drawing');
-  canvasRef.draw(ctx => ctx.points([2, 2], 2));
   const taken = takeCanvas();
-  assert.equal(taken.length, 1, 'a replacement supersedes the drawing still waiting');
-  assert.deepEqual([...taken[0][2]], [OP.POINTS, 2, 1, 2, 2]);
-  assert.equal(renders, 1);
-  assert.deepEqual(takeCanvas(), []);
-});
-
-test('drawing the same picture again sends nothing', () => {
-  reset();
-  let canvasRef;
-  const view = () => {
-    const canvas = canvasRef = useCanvas('same');
-    return h('page', {}, h('canvas', { canvas, 'aria-label': 'Same' }));
-  };
-  render(view);
-  canvasRef.draw(ctx => ctx.fillRect(0, 0, 1, 1));
-  assert.equal(takeCanvas().length, 1);
-  canvasRef.draw(ctx => ctx.fillRect(0, 0, 1, 1));
-  assert.deepEqual(takeCanvas(), []);
-});
-
-test('a canvas that is no longer mounted refuses a drawing, and its id is never reused', () => {
-  reset();
-  let canvasRef, shown = true;
-  const Pad = () => { canvasRef = useCanvas('gone'); return h('canvas', { canvas: canvasRef, 'aria-label': 'Gone', 'data-testid': 'gone' }); };
-  const view = () => h('page', {}, shown ? h(Pad, {}) : null);
-  const first = byId(render(view), 'gone').props.canvasDrawing;
-  const stale = canvasRef;
+  assert.deepEqual(taken.map(([, , ops]) => [...ops]), [[OP.POINTS, 2, 1, 2, 2]], 'a replacement supersedes the drawing still waiting');
+  pad.draw(ctx => ctx.points([2, 2], 2));
+  assert.deepEqual(takeCanvas(), [], 'the same picture sends nothing');
+  assert.throws(() => render(() => { useCanvas().draw(() => {}); return h('page', {}); }), /UI_CANVAS: draw runs in a handler; in render, pass the picture as the <canvas> paint prop/);
+  discard();
   shown = false; render(view);
-  assert.throws(() => stale.draw(ctx => ctx.fillRect(0, 0, 1, 1)), /UI_CANVAS: canvas "gone" is no longer mounted; draw reaches only a shown canvas/);
+  pad.draw(ctx => ctx.fillRect(0, 0, 1, 1));
+  pad.append(ctx => ctx.fillRect(0, 0, 1, 1));
+  assert.deepEqual(takeCanvas(), []);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /UI_CANVAS: draw on a canvas did nothing: its <canvas> is not on the page/);
+  assert.equal(renders, 2, 'drawing never rendered the page');
+});
+
+test('a canvas id is never reused', () => {
+  reset();
+  let shown = true;
+  const view = () => h('page', {}, shown ? h('canvas', { 'aria-label': 'Gone', 'data-testid': 'gone', key: 'a' }) : null);
+  const first = byId(render(view), 'gone').props.canvasDrawing;
+  shown = false; render(view);
   shown = true;
   assert.ok(byId(render(view), 'gone').props.canvasDrawing > first);
-  takeCanvas();
 });
 
 test('the canvases of one frame share a budget', () => {
   reset();
   const big = Array.from({ length: 2 * 65000 }, (_, i) => i % 50);
   const many = Math.floor(limits.canvasWork / (big.length + 3)) + 1;
-  const Each = ({ i }) => {
-    const canvas = useCanvas(`c${i}`);
-    canvas.draw(ctx => ctx.points(big, 1));
-    return h('canvas', { canvas, 'aria-label': `Canvas ${i}` });
-  };
-  assert.throws(() => render(() => h('page', {}, ...Array.from({ length: many }, (_, i) => h(Each, { i, key: `c${i}` })))),
-    /UI_CANVAS: the canvases of one frame send at most/);
-  discard();
+  const pads = [];
+  const nodes = render(() => h('page', {}, ...Array.from({ length: many }, (_, i) => {
+    const pad = pads[i] = useCanvas(`c${i}`);
+    return h('canvas', { ref: pad, 'aria-label': `Canvas ${i}`, 'data-testid': `c${i}` });
+  })));
+  pads.forEach((_, i) => dispatch(byId(nodes, `c${i}`).props.onLayout, layout(10, 10)));
+  assert.throws(() => pads.forEach(pad => pad.draw(ctx => ctx.points(big, 1))), /UI_CANVAS: the canvases of one frame send at most/);
   takeCanvas();
 });
 
 test('append sends only its own calls, from the default state, and a draw replaces everything appended', () => {
   reset();
   let pad;
-  const view = () => { pad = useCanvas('ink'); return h('page', {}, h('canvas', { canvas: pad, 'aria-label': 'Ink' })); };
-  render(view); takeCanvas();
+  const nodes = render(() => { pad = useCanvas('ink'); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Ink', 'data-testid': 'ink' })); });
+  dispatch(byId(nodes, 'ink').props.onLayout, layout(10, 10));
   pad.draw(ctx => { ctx.strokeStyle = 'accent'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 1); ctx.stroke(); });
   pad.append(ctx => { ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(2, 2); ctx.stroke(); });
   let taken = takeCanvas();
@@ -208,26 +242,27 @@ test('append sends only its own calls, from the default state, and a draw replac
   assert.deepEqual(takeCanvas(), [], 'an empty append sends nothing');
 });
 
-test('append runs outside render, and the limits bound everything appended since the last draw', () => {
+test('the limits bound everything appended since the last whole picture, and a paint prop replaces appends on render', () => {
   reset();
-  let pad;
-  const view = () => { pad = useCanvas('full'); return h('page', {}, h('canvas', { canvas: pad, 'aria-label': 'Full' })); };
-  render(view); takeCanvas();
-  assert.throws(() => render(() => { const c = useCanvas('x'); c.append(ctx => ctx.fillRect(0, 0, 1, 1)); return h('page', {}, h('canvas', { canvas: c, 'aria-label': 'X' })); }),
-    /UI_CANVAS: append runs in a handler/);
+  let pad, n = 0;
+  const view = () => { pad = useCanvas('full'); return h('page', {}, h('text', {}, `n ${n}`), h('canvas', { ref: pad, 'aria-label': 'Full', 'data-testid': 'full', paint: ctx => ctx.points([0, 0], 1) })); };
+  const nodes = render(view);
+  dispatch(byId(nodes, 'full').props.onLayout, layout(10, 10));
+  takeCanvas();
+  assert.throws(() => render(() => { useCanvas().append(() => {}); return h('page', {}); }), /UI_CANVAS: append runs in a handler/);
   discard();
-  render(view);
-  const every = new Array(limits.canvasMarks * 2).fill(1);
+  const every = new Array(limits.canvasMarks * 2 - 2).fill(1);
   pad.append(ctx => ctx.points(every, 1));
   takeCanvas();
   assert.throws(() => pad.append(ctx => ctx.points([1, 1], 1)), /UI_CANVAS: canvas "full" holds at most 65536 marks across its appends; redraw it with draw/);
-  pad.draw(ctx => ctx.points([1, 1], 1));
+  n++; render(view);
+  assert.deepEqual(takeCanvas().map(([, append, ops]) => [append, [...ops]]), [[0, [OP.POINTS, 1, 1, 0, 0]]], 'the render repaints from paint');
   pad.append(ctx => ctx.points([2, 2], 1));
-  assert.equal(takeCanvas().length, 2, 'a draw starts the count over');
+  assert.equal(takeCanvas().length, 1, 'the count starts over');
 });
 
 test('ellipse and arcTo record as the context takes them, and negative radii throw', () => {
-  const { ops } = record(100, 100, ctx => {
+  const { ops } = record(ctx => {
     ctx.beginPath();
     ctx.ellipse(50, 50, 20, 10, Math.PI / 4, 0, Math.PI, true);
     ctx.arcTo(0, 0, 10, 0, 5);
@@ -235,12 +270,13 @@ test('ellipse and arcTo record as the context takes them, and negative radii thr
     ctx.arcTo(0, 0, 1, Infinity, 1);
   });
   assert.deepEqual(ops, [OP.BEGIN_PATH, OP.ELLIPSE, 50, 50, 20, 10, Math.PI / 4, 0, Math.PI, 1, OP.ARC_TO, 0, 0, 10, 0, 5], 'a non-finite argument drops the call');
-  assert.throws(() => record(1, 1, ctx => ctx.ellipse(0, 0, -1, 1, 0, 0, 1)), /UI_CANVAS: ellipse takes radii of 0 or more/);
-  assert.throws(() => record(1, 1, ctx => ctx.arcTo(0, 0, 1, 1, -1)), /UI_CANVAS: arcTo takes a radius of 0 or more/);
+  assert.throws(() => record(ctx => ctx.ellipse(0, 0, -1, 1, 0, 0, 1)), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+  assert.throws(() => record(ctx => ctx.arcTo(0, 0, 1, 1, -1)), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+  record(ctx => { ctx.ellipse(0, 0, -1, 1, 0, Infinity, 1); ctx.arcTo(NaN, 0, 1, 1, -1); });
 });
 
 test('transform multiplies, resetTransform and setTransform replace, and save keeps the matrix', () => {
-  const { ops } = record(100, 100, ctx => {
+  const { ops } = record(ctx => {
     ctx.translate(10, 0);
     ctx.transform(2, 0, 0, 2, 0, 0);
     ctx.save();
@@ -252,11 +288,11 @@ test('transform multiplies, resetTransform and setTransform replace, and save ke
     OP.TRANSFORM, 1, 0, 0, 1, 10, 0, OP.TRANSFORM, 2, 0, 0, 2, 0, 0,
     OP.SAVE, OP.SET_TRANSFORM, 1, 0, 0, 1, 0, 0, OP.RESTORE,
   ]);
-  assert.throws(() => record(1, 1, ctx => { ctx.scale(100, 100); ctx.scale(1000, 1); }), /UI_CANVAS: a transform scales past 10000/);
+  assert.throws(() => record(ctx => { ctx.scale(100, 100); ctx.scale(1000, 1); }), /UI_CANVAS: a transform scales past 10000/);
 });
 
 test('miterLimit starts at 10, ignores a value that is not above 0, and reaches the stream with a stroke', () => {
-  const { ops } = record(10, 10, ctx => {
+  const { ops } = record(ctx => {
     assert.equal(ctx.miterLimit, 10);
     ctx.miterLimit = 0; ctx.miterLimit = -1; ctx.miterLimit = NaN;
     assert.equal(ctx.miterLimit, 10);
@@ -269,7 +305,7 @@ test('miterLimit starts at 10, ignores a value that is not above 0, and reaches 
 });
 
 test('clearRect records without paint state and drops a non-finite call', () => {
-  const { ops, styles } = record(10, 10, ctx => {
+  const { ops, styles } = record(ctx => {
     ctx.fillStyle = 'accent'; ctx.globalAlpha = 0.5;
     ctx.clearRect(1, 1, 2, 2);
     ctx.clearRect(NaN, 0, 1, 1);
@@ -280,7 +316,7 @@ test('clearRect records without paint state and drops a non-finite call', () => 
 
 test('a gradient goes ahead of the fill that uses it, its stops sorted, and again once a stop is added', () => {
   let shown;
-  const { ops, styles } = record(100, 100, ctx => {
+  const { ops, styles } = record(ctx => {
     const g = ctx.createLinearGradient(0, 0, 100, 0);
     g.addColorStop(1, 'accent');
     g.addColorStop(0, '#ff0000');
@@ -295,33 +331,36 @@ test('a gradient goes ahead of the fill that uses it, its stops sorted, and agai
     ctx.strokeRect(0, 0, 1, 1);
   });
   assert.equal(typeof shown.addColorStop, 'function', 'fillStyle reads back the gradient');
-  assert.deepEqual(styles, ['#ff0000', '#00ff00', 'accent']);
+  assert.deepEqual(styles, ['accent']);
+  const red = [1, 0xff0000ff], green = [1, 0x00ff00ff], accent = [0, 0];
   assert.deepEqual(ops, [
-    OP.GRADIENT, 0, 0, 0, 100, 0, 3, 0, 0, 0, 1, 1, 2, OP.FILL_GRADIENT, 0, OP.FILL_RECT, 0, 0, 1, 1,
+    OP.GRADIENT, 0, 0, 0, 100, 0, 3, 0, ...red, 0, ...green, 1, ...accent, OP.FILL_GRADIENT, 0, OP.FILL_RECT, 0, 0, 1, 1,
     OP.FILL_RECT, 1, 1, 1, 1,
-    OP.GRADIENT, 0, 0, 0, 100, 0, 4, 0, 0, 0, 1, 0.5, 2, 1, 2, OP.FILL_GRADIENT, 1, OP.FILL_RECT, 2, 2, 1, 1,
+    OP.GRADIENT, 0, 0, 0, 100, 0, 4, 0, ...red, 0, ...green, 0.5, ...accent, 1, ...accent, OP.FILL_GRADIENT, 1, OP.FILL_RECT, 2, 2, 1, 1,
     OP.GRADIENT, 2, 1, 50, 50, 0, OP.STROKE_GRADIENT, 2, OP.STROKE_RECT, 0, 0, 1, 1,
   ]);
 });
 
 test('gradients refuse what the standard refuses', () => {
-  record(10, 10, ctx => {
+  record(ctx => {
     assert.throws(() => ctx.createLinearGradient(0, 0, NaN, 0), TypeError);
-    assert.throws(() => ctx.createRadialGradient(0, 0, -1, 0, 0, 1), RangeError);
+    assert.throws(() => ctx.createRadialGradient(0, 0, -1, 0, 0, 1), { name: 'IndexSizeError', code: 'UI_CANVAS' });
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 5);
-    assert.throws(() => g.addColorStop(1.5, 'accent'), RangeError);
-    assert.throws(() => g.addColorStop(Infinity, 'accent'), TypeError);
-    assert.throws(() => g.addColorStop(0, 'not a colour'), SyntaxError);
-    for (let i = 0; i < 64; i++) g.addColorStop(i / 64, 'accent');
+    assert.throws(() => g.addColorStop(1.5, 'accent'), { name: 'IndexSizeError', code: 'UI_CANVAS' });
+    assert.throws(() => g.addColorStop(Infinity, 'accent'), { name: 'TypeError', code: 'UI_CANVAS' });
+    assert.throws(() => g.addColorStop(0, 'not a colour'), { name: 'SyntaxError', code: 'UI_CANVAS' });
+    assert.throws(() => g.addColorStop(0, 'color(--brand 1 0 0)'), { name: 'SyntaxError' });
+    g.addColorStop(0, 'rgb(255 0 0)'); g.addColorStop(0, 'currentColor');
+    for (let i = 2; i < 64; i++) g.addColorStop(i / 64, 'accent');
     assert.throws(() => g.addColorStop(1, 'accent'), /UI_CANVAS: a gradient takes at most 64 colour stops/);
   });
 });
 
 test('text sends its font, alignment and baseline once, its strings through one table', () => {
-  const { ops, texts } = record(100, 100, ctx => {
+  const { ops, texts } = record(ctx => {
     assert.equal(ctx.font, '10px sans-serif');
     ctx.font = 'italic bold 16px/2 "Inter", sans-serif';
-    assert.equal(ctx.font, 'italic bold 16px Inter, sans-serif');
+    assert.equal(ctx.font, 'italic bold 16px "Inter", sans-serif');
     ctx.textAlign = 'center'; ctx.textAlign = 'middle';
     ctx.textBaseline = 'top';
     ctx.fillText('Hi\tthere', 10, 20);
@@ -332,26 +371,49 @@ test('text sends its font, alignment and baseline once, its strings through one 
     ctx.direction = 'rtl';
     ctx.strokeText(42, 0, 0);
   });
-  assert.deepEqual(texts, ['Inter,sans', 'Hi there', '42']);
+  assert.deepEqual(texts, ['Inter\nsans', 'Hi there', '42']);
   assert.deepEqual(ops, [
-    OP.FONT, 16, 700, 1, 0, OP.TEXT_ALIGN, 4, OP.TEXT_BASELINE, 0, OP.FILL_TEXT, 1, 10, 20, 0,
+    OP.FONT, 16, 0, 700, 1, 0, 0, OP.TEXT_ALIGN, 4, OP.TEXT_BASELINE, 0, OP.FILL_TEXT, 1, 10, 20, 0,
     OP.FILL_TEXT, 1, 10, 40, 1, 50,
     OP.DIRECTION, 1, OP.STROKE_TEXT, 2, 0, 0, 0,
   ]);
 });
 
-test('a font outside the supported shorthand throws and keeps the font', () => {
-  record(10, 10, ctx => {
-    for (const bad of ['16pt serif', 'small-caps 12px serif', '12px', 'bold serif', 20000 + 'px serif'])
-      assert.throws(() => { ctx.font = bad; }, /UI_CANVAS: font takes/, bad);
+test('font takes the CSS shorthand; one it cannot take is ignored and keeps the font', t => {
+  const failures = [];
+  globalThis.__lingxiaCanvasFailed = message => failures.push(message);
+  t.after(() => { delete globalThis.__lingxiaCanvasFailed; });
+  reset();
+  const { ops, texts } = record(ctx => {
+    for (const bad of ['12px', 'bold serif', 'caption', 20000 + 'px serif', 'small-caps small-caps 12px serif']) ctx.font = bad;
     assert.equal(ctx.font, '10px sans-serif');
-    ctx.font = '300 12px monospace';
-    assert.equal(ctx.font, '300 12px monospace');
+    ctx.font = '12pt serif';
+    assert.equal(ctx.font, '16px serif');
+    ctx.font = 'bolder 1.5em/3 "Noto Sans SC", Inter, system-ui, monospace';
+    assert.equal(ctx.font, 'bold 1.5em "Noto Sans SC", Inter, system-ui, monospace', 'em stays: the element resolves it');
+    ctx.fillText('a', 0, 0);
+    ctx.font = 'oblique 10deg large ui-monospace';
+    ctx.fillText('b', 0, 0);
   });
+  assert.deepEqual(texts, ['Noto Sans SC\nInter\nsans', 'a', 'mono', 'b']);
+  assert.deepEqual(ops, [OP.FONT, 1.5, 1, 700, 0, 0, 0, OP.FILL_TEXT, 1, 0, 0, 0, OP.FONT, 1.2, 2, 400, 2, 10, 2, OP.FILL_TEXT, 3, 0, 0, 0]);
+  assert.equal(failures.length, 5);
+  assert.match(failures.find(m => m.includes('caption')), /\(valid CSS, not supported\)/);
+  assert.match(failures.find(m => m.includes('"12px"')), /\(invalid\)/);
+});
+
+test('a drawing with a relative font size is sent again on each paint, so native re-resolves it', () => {
+  reset();
+  const view = () => h('page', {}, h('canvas', { 'aria-label': 'Em', 'data-testid': 'em', paint: ctx => { ctx.font = '2em serif'; ctx.fillText('A', 0, 10); } }));
+  const nodes = render(view);
+  dispatch(byId(nodes, 'em').props.onLayout, layout(10, 10));
+  assert.equal(takeCanvas().length, 1);
+  render(view);
+  assert.equal(takeCanvas().length, 1, 'the same recording, sent again');
 });
 
 test('drawImage takes its three forms, a source string, and sends smoothing and alpha with it', () => {
-  const { ops, texts } = record(100, 100, ctx => {
+  const { ops, texts } = record(ctx => {
     ctx.drawImage('public/a.png', 1, 2);
     ctx.globalAlpha = 0.5;
     ctx.imageSmoothingEnabled = 0;
@@ -366,7 +428,7 @@ test('drawImage takes its three forms, a source string, and sends smoothing and 
     OP.ALPHA, 0.5, OP.SMOOTHING, 0, OP.DRAW_IMAGE, 0, 1, 1, 2, 3, 4,
     OP.DRAW_IMAGE, 1, 2, 0, 0, 5, 5, 1, 2, 3, 4,
   ]);
-  record(1, 1, ctx => {
+  record(ctx => {
     assert.throws(() => ctx.drawImage('a.png', 1, 2, 3), TypeError);
     assert.throws(() => ctx.drawImage({}, 1, 2), TypeError);
     assert.throws(() => ctx.drawImage('', 1, 2), /UI_CANVAS: drawImage takes a source/);
@@ -374,7 +436,7 @@ test('drawImage takes its three forms, a source string, and sends smoothing and 
 });
 
 test('getTransform and getLineDash read back what was set, and setTransform takes a matrix too', () => {
-  const { ops } = record(10, 10, ctx => {
+  const { ops } = record(ctx => {
     assert.equal(ctx.getTransform().isIdentity, true);
     ctx.translate(5, 0);
     ctx.scale(2, 3);
@@ -400,7 +462,7 @@ test('getTransform and getLineDash read back what was set, and setTransform take
 });
 
 test('every settable property reads back its default and what it was set to', () => {
-  record(10, 10, ctx => {
+  record(ctx => {
     const defaults = {
       fillStyle: 'currentColor', strokeStyle: 'currentColor', globalAlpha: 1, lineWidth: 1, lineCap: 'butt', lineJoin: 'miter',
       miterLimit: 10, lineDashOffset: 0, font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic',
@@ -414,4 +476,139 @@ test('every settable property reads back its default and what it was set to', ()
     };
     for (const [key, value] of Object.entries(set)) { ctx[key] = value; assert.equal(ctx[key], value, key); }
   });
+});
+
+
+// Frames: native hears which canvases animate, then asks for the frames of those it shows.
+function heard(t) {
+  const out = { ids: [], failures: [] };
+  globalThis.__lingxiaCanvasAnimating = ids => out.ids.push(ids);
+  globalThis.__lingxiaCanvasFailed = message => out.failures.push(message);
+  t.after(() => { delete globalThis.__lingxiaCanvasAnimating; delete globalThis.__lingxiaCanvasFailed; });
+  return out;
+}
+const ops = () => takeCanvas().map(([, , stream]) => [...stream]);
+
+test('onFrame runs on the canvas clock: 0 first, time only by delivered frames, delta clamped to 100 ms', t => {
+  const native = heard(t);
+  reset();
+  const frames = [];
+  let on = true;
+  const view = () => h('page', {}, h('canvas', { 'aria-label': 'Spin', 'data-testid': 'spin',
+    onFrame: on ? (ctx, frame) => { frames.push(frame); ctx.fillRect(0, 0, frame.time, 1); } : undefined }));
+  const nodes = render(view);
+  const id = byId(nodes, 'spin').props.canvasDrawing;
+  assert.equal(native.ids.at(-1), String(id), 'native hears the animated canvas');
+  assert.equal(canvasFrame(1000, [id]), 0, 'never called before the canvas has a size; asked again next frame');
+  assert.deepEqual(frames, []);
+  dispatch(byId(nodes, 'spin').props.onLayout, layout(40, 20));
+  assert.equal(canvasFrame(5000, [id]), 0, 'the next frame is due');
+  canvasFrame(5016, [id]);
+  canvasFrame(5033, [id + 1]);
+  canvasFrame(9000, [id]);
+  assert.deepEqual(frames, [
+    { width: 40, height: 20, time: 0, delta: 0 },
+    { width: 40, height: 20, time: 16, delta: 16 },
+    { width: 40, height: 20, time: 116, delta: 100 },
+  ], 'a canvas native does not show gets no frame; a long gap counts 100 ms');
+  assert.deepEqual(ops().at(-1), [OP.FILL_RECT, 0, 0, 116, 1]);
+  on = false; render(view);
+  assert.equal(native.ids.at(-1), '', 'removing onFrame stops it');
+  assert.equal(canvasFrame(9016, [id]), -1);
+  assert.deepEqual(takeCanvas(), [], 'the last frame stays');
+  on = true; render(view);
+  canvasFrame(9500, [id]);
+  assert.equal(frames.at(-1).time, 0, 'a new onFrame starts its clock again');
+});
+
+test('frameRate caps the frames and says when the next is due; a still page gets only the first frame', t => {
+  heard(t);
+  reset();
+  const times = [];
+  const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Slow', 'data-testid': 'slow', frameRate: 30, onFrame: (ctx, frame) => times.push(frame.time) })));
+  const id = byId(nodes, 'slow').props.canvasDrawing;
+  dispatch(byId(nodes, 'slow').props.onLayout, layout(10, 10));
+  assert.equal(canvasFrame(0, [id], true), -1, 'the first frame runs even when still, and nothing more is due');
+  assert.equal(canvasFrame(16, [id], true), -1);
+  assert.deepEqual(times, [0]);
+  const due = canvasFrame(16.7, [id]);
+  assert.ok(due > 16.7 && due <= 33.4, `due at ${due}`);
+  canvasFrame(33.4, [id]);
+  canvasFrame(50, [id]);
+  canvasFrame(66.8, [id]);
+  assert.deepEqual(times.map(Math.round), [0, 33, 67]);
+});
+
+test('with paint and onFrame, paint shows until a frame runs and again once onFrame stops', t => {
+  heard(t);
+  reset();
+  let on = true, n = 0;
+  const view = () => h('page', {}, h('text', {}, `n ${n}`), h('canvas', { 'aria-label': 'Both', 'data-testid': 'both',
+    paint: ctx => ctx.fillRect(0, 0, 1, 1), onFrame: on ? (ctx, frame) => ctx.fillRect(0, 0, 2, frame.time + 1) : undefined }));
+  const nodes = render(view);
+  const id = byId(nodes, 'both').props.canvasDrawing;
+  dispatch(byId(nodes, 'both').props.onLayout, layout(10, 10));
+  assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 1, 1]], 'paint before any frame');
+  canvasFrame(0, [id]);
+  assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 2, 1]]);
+  n++; render(view);
+  assert.deepEqual(takeCanvas(), [], 'a render does not put paint over the running frames');
+  on = false; render(view);
+  assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 1, 1]], 'paint shows once no frame runs');
+});
+
+test('an onFrame that throws stops, shows paint and is reported, until a render passes a new one', t => {
+  const native = heard(t);
+  reset();
+  let boom = false, fresh = false, n = 0;
+  const failing = (ctx, frame) => { if (boom) throw Error('bad'); ctx.fillRect(0, 0, frame.width, 1); };
+  const steady = (ctx, frame) => ctx.fillRect(0, 0, frame.width, 2);
+  const other = (ctx, frame) => ctx.fillRect(0, 0, frame.width, 3);
+  const view = () => h('page', {}, h('text', {}, `n ${n}`),
+    h('canvas', { 'aria-label': 'A', 'data-testid': 'a', paint: ctx => ctx.fillRect(0, 0, 1, 1), onFrame: fresh ? other : failing }),
+    h('canvas', { 'aria-label': 'B', 'data-testid': 'b', onFrame: steady }));
+  const nodes = render(view);
+  const a = byId(nodes, 'a').props.canvasDrawing, b = byId(nodes, 'b').props.canvasDrawing;
+  dispatch(byId(nodes, 'a').props.onLayout, layout(10, 10));
+  dispatch(byId(nodes, 'b').props.onLayout, layout(10, 10));
+  canvasFrame(0, [a, b]);
+  takeCanvas();
+  boom = true;
+  canvasFrame(8, [a, b]);
+  assert.equal(native.failures.length, 1);
+  assert.match(native.failures[0], /^UI_CANVAS: onFrame of a canvas threw and stopped until a render passes a new one: bad/);
+  assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 1, 1]], 'paint shows for the stopped canvas; the other runs on, unchanged');
+  assert.equal(native.ids.at(-1), String(b), 'only the failed canvas stops');
+  n++; render(view);
+  canvasFrame(16, [a, b]);
+  assert.equal(native.failures.length, 1, 'the same onFrame stays stopped across renders');
+  fresh = true; n++; render(view);
+  assert.equal(native.ids.at(-1), `${a},${b}`, 'a new onFrame runs again');
+  takeCanvas();
+  canvasFrame(33, [a, b]);
+  assert.deepEqual(ops()[0], [OP.FILL_RECT, 0, 0, 10, 3]);
+});
+
+test('a frame past a recording limit is skipped, keeps the picture and the clock, and is reported once a second', t => {
+  const native = heard(t);
+  reset();
+  let big = false;
+  const every = new Array(limits.canvasMarks * 2 + 2).fill(1);
+  const times = [];
+  const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Big', 'data-testid': 'big',
+    onFrame: (ctx, frame) => { times.push(frame.time); ctx.points(big ? every : [1, 1], 1); } })));
+  const id = byId(nodes, 'big').props.canvasDrawing;
+  dispatch(byId(nodes, 'big').props.onLayout, layout(10, 10));
+  canvasFrame(0, [id]);
+  takeCanvas();
+  big = true;
+  assert.equal(canvasFrame(16, [id]), 0, 'the next frame tries again');
+  canvasFrame(33, [id]);
+  assert.deepEqual(takeCanvas(), [], 'the picture stays');
+  assert.equal(native.failures.length, 1, 'reported at most once a second');
+  assert.match(native.failures[0], /^UI_CANVAS: a frame of a canvas was skipped: UI_CANVAS: a drawing adds at most/);
+  assert.equal(native.ids.at(-1), String(id), 'it keeps animating');
+  big = false;
+  canvasFrame(50, [id]);
+  assert.deepEqual(times, [0, 16, 33, 50], 'skipped frames do not advance the clock past the gap');
 });

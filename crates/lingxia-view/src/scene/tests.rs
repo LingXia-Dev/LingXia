@@ -233,10 +233,10 @@ fn vector_paths_inherit_color_fit_clip_and_move_with_retained_scroll() {
 #[test]
 fn a_canvas_paints_in_its_content_box_inherits_color_and_moves_with_retained_scroll() {
     let source = crate::session::tests::source(
-        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(-10,-10,100,20);ctx.points([30,40],5);ctx.save();ctx.translate(45,20);ctx.rotate(Math.PI/4);ctx.strokeStyle='#0000ff';ctx.lineWidth=4;ctx.strokeRect(-5,-5,10,10);ctx.restore();ctx.fillStyle='currentColor';ctx.points([30,40],5)});return h('view',{style:{backgroundColor:'#ffffff',color:'#00ff00'}},h('scroll',{style:{height:60}},h('canvas',{canvas:c,'aria-label':'Shapes',style:{width:80,height:80,padding:10,flexShrink:0}}),h('view',{style:{height:80,flexShrink:0}})))}",
+        "function render(){const paint=ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(-10,-10,100,20);ctx.points([30,40],5);ctx.save();ctx.translate(45,20);ctx.rotate(Math.PI/4);ctx.strokeStyle='#0000ff';ctx.lineWidth=4;ctx.strokeRect(-5,-5,10,10);ctx.restore();ctx.fillStyle='currentColor';ctx.points([30,40],5)};return h('view',{style:{backgroundColor:'#ffffff',color:'#00ff00'}},h('scroll',{style:{height:60}},h('canvas',{paint,'aria-label':'Shapes',style:{width:80,height:80,padding:10,flexShrink:0}}),h('view',{style:{height:80,flexShrink:0}})))}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
-    let display = page.layout(100, 100, 1.0).unwrap();
+    let display = crate::session::tests::painted(&mut page, 100, 100).unwrap();
     let scroll = display
         .nodes
         .iter()

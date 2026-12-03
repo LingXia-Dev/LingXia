@@ -349,6 +349,49 @@ async fn pin_state(
 }
 
 #[derive(FromJSObject)]
+struct JSAdvanceFramesOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    count: Option<f64>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[js_name = "deltaMs"]
+    delta_ms: Option<f64>,
+}
+
+#[cfg(feature = "runtime")]
+async fn advance_frames(
+    ctx: &JSContext,
+    app: &std::sync::Arc<lxapp::LxApp>,
+    options: &JSAdvanceFramesOptions,
+) -> Result<(), String> {
+    let (_, page) = auto::page_gpu(app, options.page.as_deref())
+        .map_err(|_| "E_UNSUPPORTED: advanceFrames steps a GPU page's canvases".to_owned())?;
+    let count = options
+        .count
+        .filter(|n| n.fract() == 0.0 && (1.0..=600.0).contains(n))
+        .ok_or("E_INVALID_ARG: advanceFrames takes a count of 1 to 600")?;
+    let delta = options
+        .delta_ms
+        .filter(|ms| ms.is_finite() && (0.0..=1000.0).contains(ms))
+        .ok_or("E_INVALID_ARG: advanceFrames takes deltaMs of 0 to 1000")?;
+    crate::view_env::in_run(ctx, "canvas frames are stepped")?;
+    page.advance_frames(count as u32, delta).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn advance_frames(
+    _: &JSContext,
+    _: &std::sync::Arc<lxapp::LxApp>,
+    _: &JSAdvanceFramesOptions,
+) -> Result<(), String> {
+    Err(
+        "E_UNSUPPORTED: canvas frames are stepped only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
 struct JSAdvanceMotionOptions {
     page: Option<String>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
@@ -978,6 +1021,20 @@ impl JSPageDriver {
     async fn pin_state(&self, ctx: JSContext, options: JSPinStateOptions) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         pin_state(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
+    }
+
+    /// On a still GPU page, run `count` canvas frames `deltaMs` apart.
+    #[js_method(rename = "advanceFrames")]
+    async fn advance_frames(
+        &self,
+        ctx: JSContext,
+        options: JSAdvanceFramesOptions,
+    ) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        advance_frames(&ctx, &app, &options)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
         Ok(())

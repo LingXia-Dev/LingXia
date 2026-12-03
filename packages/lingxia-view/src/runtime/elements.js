@@ -21,7 +21,7 @@ import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, fullscreenHandler } from './video.js';
 import { boxBinding } from './box.js';
-import { canvasId, canvasLayout } from './canvas.js';
+import { canvasCell, resolveCanvas, canvasLayout } from './canvas.js';
 import { shownInDialog } from './fullscreen.js';
 import { fieldText } from './calendar.js';
 import { resolveWebView } from './webview.js';
@@ -648,14 +648,14 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     on('onContextMenu', payload => onContextMenu(Object.freeze(JSON.parse(payload))), 'text');
   }
   // The element's content box once laid out, and after each change.
-  // A canvas always hears its layout: `ctx.width` and `ctx.height` come from it.
+  // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
   if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas') {
     if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>');
     const { onLayout } = props;
     if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('UI_PROP: onLayout takes a function');
     const binding = props.box === undefined ? undefined : boxBinding(props.box);
     if (props.box !== undefined && !binding) throw Error('UI_PROP: box takes the handle useBox(name) returns');
-    const sized = tag === 'canvas' ? props.canvas : undefined;
+    const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
     on('onLayout', payload => {
       const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload);
       const size = { width, height, minContentWidth, maxContentWidth }, held = binding?.value;
@@ -948,10 +948,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     case 'canvas': {
       check.label(props.accessibilityLabel, 'UI_CANVAS', true);
-      const id = canvasId(props.canvas);
-      if (id === undefined) throw Error('UI_CANVAS: canvas takes the handle useCanvas(name) returns');
       wire('accessibilityLabel', props.accessibilityLabel);
-      wire('canvasDrawing', id);
+      wire('canvasDrawing', resolveCanvas(props, identity));
       break;
     }
     case 'vector': {

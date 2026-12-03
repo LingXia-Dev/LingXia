@@ -53,8 +53,10 @@ const FILL_TEXT: u64 = 38;
 const STROKE_TEXT: u64 = 39;
 const DRAW_IMAGE: u64 = 40;
 const SMOOTHING: u64 = 41;
+const FILL_RGBA: u64 = 42;
+const STROKE_RGBA: u64 = 43;
 /// The highest op code.
-const LAST_OP: u64 = SMOOTHING;
+const LAST_OP: u64 = STROKE_RGBA;
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
@@ -77,6 +79,8 @@ const FLATTEN_TOLERANCE: f64 = 0.25;
 pub(crate) enum Ink {
     /// A colour-table slot; `None` is `currentColor`.
     Color(Option<usize>),
+    /// A fixed colour the stream carries inline.
+    Rgba([u8; 4]),
     /// One of the drawing's gradients, placed by `transform` in the item's path space.
     Gradient { index: usize, transform: Affine },
 }
@@ -89,20 +93,38 @@ enum Geometry {
     Conic([f64; 3]),
 }
 
-/// A gradient as recorded: its geometry and its stops, sorted, each naming a colour slot.
+/// A gradient stop's colour: a colour-table slot, or a fixed colour carried inline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum StopColor {
+    Slot(usize),
+    Rgba([u8; 4]),
+}
+
+/// A gradient as recorded: its geometry and its stops, sorted.
 #[derive(Debug)]
 pub(crate) struct Gradient {
     geometry: Geometry,
-    stops: Vec<(f32, usize)>,
+    stops: Vec<(f32, StopColor)>,
 }
 
-/// A font as the context's `font` sets it, in pixels; the system text scale does not apply.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Slant {
+    Normal,
+    Italic,
+    /// An oblique angle in degrees.
+    Oblique(f32),
+}
+
+/// A font as the context's `font` sets it, resolved to pixels. A px size is fixed; an em, rem
+/// or % size resolved against the `<canvas>` element, so it follows the system text scale.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Font {
     pub size: f32,
     pub weight: f32,
-    pub italic: bool,
-    pub family: crate::text::style::Family,
+    pub slant: Slant,
+    /// Declared family names, in order, then the generic the list falls back to.
+    pub families: Vec<Arc<str>>,
+    pub generic: crate::text::style::Family,
 }
 
 impl Default for Font {
@@ -111,11 +133,32 @@ impl Default for Font {
         Self {
             size: 10.0,
             weight: 400.0,
-            italic: false,
-            family: crate::text::style::Family::Sans,
+            slant: Slant::Normal,
+            families: Vec::new(),
+            generic: crate::text::style::Family::Sans,
         }
     }
 }
+
+/// What a relative font size resolves against: the `<canvas>` element's font size after the
+/// text scale, and the root size (16px) after it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct FontBase {
+    pub em: f32,
+    pub rem: f32,
+}
+
+impl Default for FontBase {
+    fn default() -> Self {
+        Self {
+            em: 14.0,
+            rem: 16.0,
+        }
+    }
+}
+
+/// Declared families a font names at most, besides its generic.
+const FAMILIES: usize = 4;
 
 /// One line of text shaped and outlined: pixels from its start on the baseline, y down.
 pub(crate) struct Shaped {
@@ -295,6 +338,16 @@ impl Reader<'_> {
 
     fn point(&mut self) -> Result<Point, String> {
         Ok(Point::new(self.number()?, self.number()?))
+    }
+
+    /// A colour packed as `0xRRGGBBAA`.
+    fn rgba(&mut self) -> Result<[u8; 4], String> {
+        let value = *self.ops.get(self.at).ok_or("UI_CANVAS: truncated op")?;
+        if !(0.0..=f64::from(u32::MAX)).contains(&value) || value.fract() != 0.0 {
+            return Err("UI_CANVAS: expected a packed colour".into());
+        }
+        self.at += 1;
+        Ok((value as u32).to_be_bytes())
     }
 
     fn left(&self) -> usize {
@@ -624,7 +677,7 @@ impl Drawing {
     /// Decodes one recorded stream and its colour table into a drawing of its own.
     #[cfg(test)]
     pub(crate) fn parse(ops: &[f64], names: &[String]) -> Result<Self, String> {
-        Self::empty().extend(ops, names, &[], false, &mut NoText)
+        Self::empty().extend(ops, names, &[], false, FontBase::default(), &mut NoText)
     }
 
     /// Decodes one stream with its colour and text tables; `shaper` shapes its text.
@@ -632,15 +685,16 @@ impl Drawing {
         ops: &[f64],
         names: &[String],
         texts: &[String],
+        base: FontBase,
         shaper: &mut dyn Shaper,
     ) -> Result<Self, String> {
-        Self::empty().extend(ops, names, texts, false, shaper)
+        Self::empty().extend(ops, names, texts, false, base, shaper)
     }
 
     /// This drawing with one more recorded stream on top; what is already decoded is shared.
     #[cfg(test)]
     pub(crate) fn append(&self, ops: &[f64], names: &[String]) -> Result<Self, String> {
-        self.extend(ops, names, &[], true, &mut NoText)
+        self.extend(ops, names, &[], true, FontBase::default(), &mut NoText)
     }
 
     /// `append` with the stream's text table and a shaper for its text.
@@ -649,9 +703,10 @@ impl Drawing {
         ops: &[f64],
         names: &[String],
         texts: &[String],
+        base: FontBase,
         shaper: &mut dyn Shaper,
     ) -> Result<Self, String> {
-        self.extend(ops, names, texts, true, shaper)
+        self.extend(ops, names, texts, true, base, shaper)
     }
 
     /// Whether an item erases: the drawing must then paint in a layer of its own.
@@ -685,6 +740,7 @@ impl Drawing {
         names: &[String],
         texts: &[String],
         appending: bool,
+        base: FontBase,
         shaper: &mut dyn Shaper,
     ) -> Result<Self, String> {
         let over = |what: String| {
@@ -834,7 +890,7 @@ impl Drawing {
                         _ => Geometry::Conic(numbers(&mut reader)?),
                     };
                     let count = reader.count(GRADIENT_STOPS)?;
-                    if reader.left() < count * 2 {
+                    if reader.left() < count * 3 {
                         return Err("UI_CANVAS: truncated op".into());
                     }
                     let mut stops = Vec::with_capacity(count);
@@ -843,14 +899,26 @@ impl Drawing {
                         if !(0.0..=1.0).contains(&offset) {
                             return Err("UI_CANVAS: a colour stop's offset is 0..1".into());
                         }
-                        let index = reader.count(slots.len().saturating_sub(1))?;
-                        let slot = *slots.get(index).ok_or("UI_CANVAS: unknown colour")?;
-                        stops.push((offset as f32, slot));
+                        let color = if reader.count(1)? == 1 {
+                            StopColor::Rgba(reader.rgba()?)
+                        } else {
+                            let index = reader.count(slots.len().saturating_sub(1))?;
+                            StopColor::Slot(*slots.get(index).ok_or("UI_CANVAS: unknown colour")?)
+                        };
+                        stops.push((offset as f32, color));
                     }
                     // Stable: stops at one offset keep the order they were added in.
                     stops.sort_by(|a, b| a.0.total_cmp(&b.0));
                     gradients.push(Arc::new(Gradient { geometry, stops }));
                     gradient_slots.push(gradients.len() - 1);
+                }
+                FILL_RGBA | STROKE_RGBA => {
+                    let ink = Ink::Rgba(reader.rgba()?);
+                    if code == FILL_RGBA {
+                        state.fill = ink;
+                    } else {
+                        state.stroke_style = ink;
+                    }
                 }
                 FILL_GRADIENT | STROKE_GRADIENT => {
                     let index = reader.count(gradient_slots.len().saturating_sub(1))?;
@@ -1069,20 +1137,44 @@ impl Drawing {
                 }
                 FONT => {
                     let size = reader.number()?;
+                    let unit = reader.count(3)?;
                     let weight = reader.number()?;
-                    let italic = reader.count(1)? == 1;
+                    let slant = reader.count(2)?;
+                    let angle = reader.number()?;
                     let family = reader.count(texts.len().saturating_sub(1))?;
                     let family = texts.get(family).ok_or("UI_CANVAS: unknown font family")?;
-                    if !(size > 0.0 && size <= FONT_SIZE_MAX) || !(1.0..=1000.0).contains(&weight) {
-                        return Err(
-                            "UI_CANVAS: a font is above 0px up to 1e4px, weight 1..1000".into()
-                        );
+                    if !(0.0..=FONT_SIZE_MAX).contains(&size)
+                        || !(1.0..=1000.0).contains(&weight)
+                        || !(-90.0..=90.0).contains(&angle)
+                    {
+                        return Err("UI_CANVAS: a font is 0 up to 1e4 in size, weight 1..1000, \
+                             oblique within ±90deg"
+                            .into());
                     }
+                    // Declared names, then the generic slot, one a line.
+                    let mut names: Vec<&str> = family.split('\n').collect();
+                    let generic = names.pop().unwrap_or("sans");
+                    if names.len() > FAMILIES || names.iter().any(|name| name.is_empty()) {
+                        return Err(format!(
+                            "UI_CANVAS: a font names at most {FAMILIES} families"
+                        ));
+                    }
+                    let size = match unit {
+                        0 => size as f32,
+                        1 => size as f32 * base.em,
+                        2 => size as f32 * base.rem,
+                        _ => size as f32 / 100.0 * base.em,
+                    };
                     state.font = Font {
-                        size: size as f32,
+                        size: size.min(FONT_SIZE_MAX as f32),
                         weight: weight as f32,
-                        italic,
-                        family: crate::text::style::Family::parse(family),
+                        slant: match slant {
+                            0 => Slant::Normal,
+                            1 => Slant::Italic,
+                            _ => Slant::Oblique(angle as f32),
+                        },
+                        families: names.into_iter().map(Arc::from).collect(),
+                        generic: crate::text::style::Family::parse(generic),
                     };
                 }
                 TEXT_ALIGN => state.align = reader.count(4)?,
@@ -1101,6 +1193,10 @@ impl Drawing {
                     } else {
                         None
                     };
+                    // A 0px font draws nothing, as on the web.
+                    if state.font.size <= 0.0 {
+                        continue;
+                    }
                     let shaped = shaper.shape(text, &state.font, state.rtl);
                     if shaped.outline.is_empty() || shaped.width <= 0.0 {
                         continue;
@@ -1278,6 +1374,11 @@ impl Inks {
                 let color = vello_cpu::color::AlphaColor::from_rgba8(r, g, b, a);
                 (a > 0).then_some(Paint::Color(color))
             }
+            Ink::Rgba([r, g, b, a]) => {
+                let a = (f32::from(*a) * alpha).round() as u8;
+                let color = vello_cpu::color::AlphaColor::from_rgba8(*r, *g, *b, a);
+                (a > 0).then_some(Paint::Color(color))
+            }
             Ink::Gradient { index, transform } => {
                 let (gradient, local) = self.gradients.get(*index)?.as_ref()?;
                 (alpha > 0.0).then(|| {
@@ -1319,8 +1420,11 @@ fn brush(gradient: &Gradient, colors: &[[u8; 4]]) -> Option<(vello_cpu::peniko::
     let mut stops: Vec<(f32, AlphaColor<Srgb>)> = gradient
         .stops
         .iter()
-        .map(|(offset, slot)| {
-            let [r, g, b, a] = colors[*slot];
+        .map(|(offset, color)| {
+            let [r, g, b, a] = match color {
+                StopColor::Slot(slot) => colors[*slot],
+                StopColor::Rgba(rgba) => *rgba,
+            };
             (*offset, AlphaColor::from_rgba8(r, g, b, a))
         })
         .collect();
@@ -1735,8 +1839,36 @@ mod tests {
         let red_blue = vec!["#ff0000".to_string(), "#0000ff".to_string()];
         // translate(10, 0); a linear gradient with its stops added out of order; fill a path.
         let ops = [
-            2., 1., 0., 0., 1., 10., 0., 31., 0., 0., 0., 40., 0., 2., 1., 1., 0., 0., 32., 0.,
-            11., 17., 0., 0., 40., 40., 20., 0.,
+            2.,
+            1.,
+            0.,
+            0.,
+            1.,
+            10.,
+            0.,
+            31.,
+            0.,
+            0.,
+            0.,
+            40.,
+            0.,
+            2.,
+            1.,
+            0.,
+            1.,
+            0.,
+            1.,
+            4278190335.,
+            32.,
+            0.,
+            11.,
+            17.,
+            0.,
+            0.,
+            40.,
+            40.,
+            20.,
+            0.,
         ];
         let drawing = Drawing::parse(&ops, &red_blue).unwrap();
         let transform = match drawing.items().next() {
@@ -1751,7 +1883,14 @@ mod tests {
             _ => panic!("expected a gradient fill"),
         };
         assert_eq!(transform, Affine::translate((10., 0.)));
-        assert_eq!(drawing.gradients[0].stops, [(0.0, 0), (1.0, 1)]);
+        // The fixed red travels inline; the blue names a table slot.
+        assert_eq!(
+            drawing.gradients[0].stops,
+            [
+                (0.0, StopColor::Rgba([255, 0, 0, 255])),
+                (1.0, StopColor::Slot(1))
+            ]
+        );
         let inks = inks(&drawing, [0, 0, 0, 255], |_| Ok([0, 0, 0, 255])).unwrap();
         assert!(matches!(
             inks.paint(
@@ -1779,7 +1918,8 @@ mod tests {
     fn a_gradient_without_stops_or_extent_paints_nothing_and_a_bad_one_is_refused() {
         let red = vec!["#ff0000".to_string()];
         let none = Drawing::parse(&[31., 0., 0., 0., 1., 0., 0.], &red).unwrap();
-        let flat = Drawing::parse(&[31., 1., 5., 5., 2., 5., 5., 2., 1., 0., 0.], &red).unwrap();
+        let flat =
+            Drawing::parse(&[31., 1., 5., 5., 2., 5., 5., 2., 1., 0., 0., 0.], &red).unwrap();
         for drawing in [none, flat] {
             let inks = inks(&drawing, [0; 4], |_| Ok([255, 0, 0, 255])).unwrap();
             let ink = Ink::Gradient {
@@ -1790,8 +1930,11 @@ mod tests {
         }
         let refused = [
             vec![31., 1., 0., 0., -1., 0., 0., 1., 0.],
-            vec![31., 0., 0., 0., 1., 0., 1., 2., 0.],
-            vec![31., 0., 0., 0., 1., 0., 1., 0.5, 3.],
+            vec![31., 0., 0., 0., 1., 0., 1., 2., 0., 0.],
+            vec![31., 0., 0., 0., 1., 0., 1., 0.5, 0., 3.],
+            vec![31., 0., 0., 0., 1., 0., 1., 0.5, 2., 0.],
+            vec![31., 0., 0., 0., 1., 0., 1., 0.5, 1., -1.],
+            vec![31., 0., 0., 0., 1., 0., 1., 0.5, 1., 4294967296.],
             vec![31., 2., 0., 0., 0., 1., 0.5],
             vec![32., 0.],
         ];
@@ -1818,7 +1961,14 @@ mod tests {
 
     fn text_transform(ops: &[f64], texts: &[&str]) -> Affine {
         let texts: Vec<String> = texts.iter().map(|text| text.to_string()).collect();
-        let drawing = Drawing::parse_with(ops, &[], &texts, &mut Boxes(Vec::new())).unwrap();
+        let drawing = Drawing::parse_with(
+            ops,
+            &[],
+            &texts,
+            FontBase::default(),
+            &mut Boxes(Vec::new()),
+        )
+        .unwrap();
         match drawing.items().next() {
             Some(Item::Fill { transform, .. }) | Some(Item::Stroke { transform, .. }) => *transform,
             _ => panic!("expected the text"),
@@ -1849,10 +1999,10 @@ mod tests {
 
     #[test]
     fn text_takes_its_font_and_a_bad_text_op_is_refused() {
-        let texts = vec!["Inter,serif".to_string(), "Hi".to_string()];
+        let texts = vec!["Inter\nserif".to_string(), "Hi".to_string()];
         let mut shaper = Boxes(Vec::new());
-        let ops = [34., 16., 700., 1., 0., 37., 1., 39., 1., 0., 0., 0.];
-        Drawing::parse_with(&ops, &[], &texts, &mut shaper).unwrap();
+        let ops = [34., 16., 0., 700., 1., 0., 0., 37., 1., 39., 1., 0., 0., 0.];
+        Drawing::parse_with(&ops, &[], &texts, FontBase::default(), &mut shaper).unwrap();
         let (text, font, rtl) = &shaper.0[0];
         assert_eq!((text.as_str(), *rtl), ("Hi", true));
         assert_eq!(
@@ -1860,25 +2010,40 @@ mod tests {
             Font {
                 size: 16.0,
                 weight: 700.0,
-                italic: true,
-                family: crate::text::style::Family::parse("Inter,serif"),
+                slant: Slant::Italic,
+                families: vec![Arc::from("Inter")],
+                generic: crate::text::style::Family::Serif,
             }
         );
-        let refused: [&[f64]; 5] = [
+        let five = vec!["a\nb\nc\nd\ne\nsans".to_string()];
+        assert!(
+            Drawing::parse_with(
+                &[34., 9., 0., 400., 0., 0., 0.],
+                &[],
+                &five,
+                FontBase::default(),
+                &mut NoText
+            )
+            .is_err()
+        );
+        let refused: [&[f64]; 7] = [
             &[38., 2., 0., 0., 0.],
             &[38., 1., 0., 0., 1., 0.],
-            &[34., 0., 400., 0., 0.],
-            &[34., 16., 2000., 0., 0.],
+            &[34., 16., 4., 400., 0., 0., 0.],
+            &[34., -1., 0., 400., 0., 0., 0.],
+            &[34., 16., 0., 2000., 0., 0., 0.],
+            &[34., 16., 0., 400., 2., 91., 0.],
             &[38., 1., 0., 0.],
         ];
         for ops in refused {
             assert!(
-                Drawing::parse_with(ops, &[], &texts, &mut NoText).is_err(),
+                Drawing::parse_with(ops, &[], &texts, FontBase::default(), &mut NoText).is_err(),
                 "{ops:?}"
             );
         }
         let long = vec!["x".repeat(limits::CANVAS_TEXT_BYTES + 1)];
-        let error = Drawing::parse_with(&[], &[], &long, &mut NoText).unwrap_err();
+        let error =
+            Drawing::parse_with(&[], &[], &long, FontBase::default(), &mut NoText).unwrap_err();
         assert!(error.contains("bytes of text"), "{error}");
     }
 
@@ -1889,7 +2054,8 @@ mod tests {
             40., 0., 0., 1., 2., 40., 0., 1., 1., 2., 3., 4., 41., 0., 40., 1., 2., 0., 0., 5., 5.,
             1., 2., 3., 4.,
         ];
-        let drawing = Drawing::parse_with(&ops, &[], &texts, &mut NoText).unwrap();
+        let drawing =
+            Drawing::parse_with(&ops, &[], &texts, FontBase::default(), &mut NoText).unwrap();
         assert_eq!(drawing.image_sources(), ["a.png", "b.png"]);
         let forms: Vec<_> = drawing
             .items()
@@ -1914,10 +2080,21 @@ mod tests {
             ]
         );
         for bad in [vec![40., 0., 3., 0., 0.], vec![40., 0., 1., 0., 0., 1.]] {
-            assert!(Drawing::parse_with(&bad, &[], &texts, &mut NoText).is_err());
+            assert!(
+                Drawing::parse_with(&bad, &[], &texts, FontBase::default(), &mut NoText).is_err()
+            );
         }
         let nul = vec!["a\0".to_string()];
-        assert!(Drawing::parse_with(&[40., 0., 0., 0., 0.], &[], &nul, &mut NoText).is_err());
+        assert!(
+            Drawing::parse_with(
+                &[40., 0., 0., 0., 0.],
+                &[],
+                &nul,
+                FontBase::default(),
+                &mut NoText
+            )
+            .is_err()
+        );
     }
 
     #[test]
@@ -1967,5 +2144,59 @@ mod tests {
         store.keep_shown(&[canvas(2)]);
         assert!(store.get(1).is_none());
         assert!(store.get(2).is_some());
+    }
+
+    #[test]
+    fn a_relative_font_size_resolves_against_the_element_and_px_stays_fixed() {
+        let texts = vec!["sans".to_string(), "A".to_string()];
+        let base = FontBase {
+            em: 20.0,
+            rem: 18.0,
+        };
+        let sizes: Vec<f32> = [(12., 0.), (1.5, 1.), (1., 2.), (50., 3.)]
+            .into_iter()
+            .map(|(size, unit)| {
+                let mut shaper = Boxes(Vec::new());
+                let ops = [34., size, unit, 400., 2., -10., 0., 38., 1., 0., 0., 0.];
+                Drawing::parse_with(&ops, &[], &texts, base, &mut shaper).unwrap();
+                assert_eq!(shaper.0[0].1.slant, Slant::Oblique(-10.0));
+                shaper.0[0].1.size
+            })
+            .collect();
+        assert_eq!(sizes, [12.0, 30.0, 18.0, 10.0]);
+        // A 0px font draws nothing and is no error.
+        let mut shaper = Boxes(Vec::new());
+        let ops = [34., 0., 0., 400., 0., 0., 0., 38., 1., 0., 0., 0.];
+        let drawing = Drawing::parse_with(&ops, &[], &texts, base, &mut shaper).unwrap();
+        assert!(shaper.0.is_empty() && drawing.items().next().is_none());
+    }
+
+    #[test]
+    fn a_fixed_colour_travels_inline_and_paints_under_the_alpha() {
+        // fillStyle = #10203080; fillRect; strokeStyle = accent (slot 0); strokeRect.
+        let ops = [
+            42., 270545024., 23., 0., 0., 1., 1., 6., 0., 24., 0., 0., 1., 1.,
+        ];
+        let drawing = Drawing::parse(&ops, &["accent".into()]).unwrap();
+        let kinds: Vec<Ink> = drawing
+            .items()
+            .map(|item| match item {
+                Item::Fill { ink, .. } | Item::Stroke { ink, .. } => *ink,
+                _ => panic!("expected a fill and a stroke"),
+            })
+            .collect();
+        assert_eq!(
+            kinds,
+            [Ink::Rgba([0x10, 0x20, 0x30, 0x80]), Ink::Color(Some(0))]
+        );
+        assert_eq!(drawing.styles, ["accent"]);
+        let inks = inks(&drawing, [0; 4], |_| Ok([1, 2, 3, 255])).unwrap();
+        let Some(Paint::Color(color)) = inks.paint(&kinds[0], 0.5) else {
+            panic!("expected a colour");
+        };
+        assert_eq!(color.to_rgba8().to_u8_array(), [0x10, 0x20, 0x30, 64]);
+        for bad in [-1., 0.5, 4294967296., f64::NAN] {
+            assert!(Drawing::parse(&[42., bad], &[]).is_err(), "{bad}");
+        }
     }
 }

@@ -516,6 +516,8 @@ export interface FrameStats {
   readonly firstPresentMs: number | null; readonly firstPresentReason: string | null; readonly reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   readonly revealMs: Percentiles | null;
+  /** Renders and `onFrame` runs that overran the JavaScript budget. */
+  readonly overruns: number;
 }
 /** Measure this page's frames for `ms` (at most 60000) from now; resolves when the window ends. */
 export declare function measureFrames(ms: number): Promise<FrameStats>;
@@ -559,29 +561,30 @@ export interface VectorGradient {
   units?: "objectBoundingBox" | "userSpaceOnUse"; spread?: "pad" | "reflect" | "repeat";
   stops: ReadonlyArray<{ offset: number; color: ColorValue | `#${string}`; opacity?: number }>;
 }
-/** A canvas paint: a page colour (it follows light and dark without a redraw), a hex colour or `currentColor`. */
-export type CanvasPaint = ColorValue | `#${string}` | "currentColor";
+/** A canvas paint: any CSS colour or page colour; a page colour follows light and dark without a redraw. */
+export type CanvasPaint = Color;
 /** The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen. */
 export interface CanvasMatrix {
   readonly a: number; readonly b: number; readonly c: number; readonly d: number; readonly e: number; readonly f: number;
   readonly m11: number; readonly m12: number; readonly m21: number; readonly m22: number; readonly m41: number; readonly m42: number;
   readonly is2D: true; readonly isIdentity: boolean;
 }
-/** A gradient for `fillStyle` or `strokeStyle`; its stops are read when a fill or stroke uses it. Up to 64 stops. */
+/** A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops. */
 export interface CanvasGradient {
   addColorStop(offset: number, color: CanvasPaint): void;
 }
 /**
- * The recording 2D context `draw` and `append` hand their callback: a subset of the web's
- * `CanvasRenderingContext2D`. A member that exists has the standard's signature and behaviour; a
- * missing member does not exist here. The only extensions are `points` and `rects` (and `width`/
- * `height`). Colours are theme roles, hex or `currentColor`; `drawImage` takes a source string.
- * Coordinates are points from the content box's top-left. Each callback starts from the default
- * state; no pixels are read back.
+ * The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their
+ * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
+ * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
+ * roles and app colours as colours, `drawImage(src)` taking a source string, `points` and `rects`,
+ * the size as the callback's second argument, and `currentColor` as the default fill and stroke.
+ * A call throws where the standard throws, with its error name and `code: 'UI_CANVAS'`; a colour
+ * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
+ * are points from the content box's top-left. Each callback starts from the default state; no
+ * pixels are read back.
  */
 export interface CanvasContext {
-  /** The content box size, in points; 0 until the element's first layout. */
-  readonly width: number; readonly height: number;
   fillStyle: CanvasPaint | CanvasGradient; strokeStyle: CanvasPaint | CanvasGradient;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
@@ -616,8 +619,10 @@ export interface CanvasContext {
   /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
   clearRect(x: number, y: number, width: number, height: number): void;
   /**
-   * `[italic] [bold|<weight>] <size>px <family>[, <generic>]`; another form throws. A family the
-   * page declared draws once loaded, else the generic (`sans-serif`, `serif` or `monospace`).
+   * The CSS `font` shorthand; it reads back serialised. `px`/`pt` sizes are fixed; `em`, `%`, `rem`
+   * and size keywords follow the `<canvas>` element's font size and so the system text size. Up
+   * to 4 families the page declared, each drawn once loaded, then the generic; line height is
+   * ignored.
    */
   font: string;
   textAlign: "start" | "end" | "left" | "right" | "center";
@@ -641,21 +646,31 @@ export interface CanvasContext {
   /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */
   rects(xywh: ArrayLike<number>): void;
 }
-/** A drawing surface: pass it as `canvas` to one `<canvas>`. */
+/** A canvas's content box in points. */
+export interface CanvasSize { readonly width: number; readonly height: number }
+/**
+ * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
+ * advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).
+ */
+export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }
+/** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
 export interface Canvas {
   /**
-   * Records `paint` and shows it in place of the previous drawing. Outside render (a handler, a
-   * stream callback) it repaints only this canvas: the page does not render again.
+   * Records `paint` in place of the picture, from a handler; the page does not render. A
+   * `<canvas>` with a `paint` prop is redrawn from it on its next render. Throws in render: there
+   * the picture is the `paint` prop. On a canvas no longer on the page it does nothing.
    */
-  draw(paint: (ctx: CanvasContext) => void): void;
+  draw(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;
   /**
-   * Records `paint` on top of what the canvas shows, sending only the new calls; outside render
-   * only. `paint` starts from the default state, as a `draw` does. The canvas's limits bound
-   * everything shown since the last `draw`.
+   * Records `paint` on top of the picture, sending only the new calls; from handlers only. Its
+   * limits bound everything shown since the last whole picture; a `paint` prop or the next
+   * `onFrame` replaces what was appended.
    */
-  append(paint: (ctx: CanvasContext) => void): void;
+  append(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;
 }
 export declare function useCanvas(name?: string): Canvas;
+/** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
+export declare function useRef<T>(initial: T): { current: T };
 /** One choice of a `<radio>` or `<select>`. */
 export interface ChoiceOption { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly "data-testid"?: string }
 /** HTML autocomplete tokens; Android maps them to autofill hints. */
@@ -714,6 +729,18 @@ export type AppColor = `app.${string}`;
 export type ColorValue = ColorRole | ColorAlpha | AppColor | "transparent";
 /** A `<plot>` series colour: a role, usually `'chart-1'` to `'chart-8'`, or an app colour, either at an alpha percent. */
 export type ColorSeries = ColorRole | ColorAlpha | AppColor;
+/** A CSS named colour; any case is taken. */
+export type NamedColor = "aliceblue" | "antiquewhite" | "aqua" | "aquamarine" | "azure" | "beige" | "bisque" | "black" | "blanchedalmond" | "blue" | "blueviolet" | "brown" | "burlywood" | "cadetblue" | "chartreuse" | "chocolate" | "coral" | "cornflowerblue" | "cornsilk" | "crimson" | "cyan" | "darkblue" | "darkcyan" | "darkgoldenrod" | "darkgray" | "darkgreen" | "darkgrey" | "darkkhaki" | "darkmagenta" | "darkolivegreen" | "darkorange" | "darkorchid" | "darkred" | "darksalmon" | "darkseagreen" | "darkslateblue" | "darkslategray" | "darkslategrey" | "darkturquoise" | "darkviolet" | "deeppink" | "deepskyblue" | "dimgray" | "dimgrey" | "dodgerblue" | "firebrick" | "floralwhite" | "forestgreen" | "fuchsia" | "gainsboro" | "ghostwhite" | "gold" | "goldenrod" | "gray" | "green" | "greenyellow" | "grey" | "honeydew" | "hotpink" | "indianred" | "indigo" | "ivory" | "khaki" | "lavender" | "lavenderblush" | "lawngreen" | "lemonchiffon" | "lightblue" | "lightcoral" | "lightcyan" | "lightgoldenrodyellow" | "lightgray" | "lightgreen" | "lightgrey" | "lightpink" | "lightsalmon" | "lightseagreen" | "lightskyblue" | "lightslategray" | "lightslategrey" | "lightsteelblue" | "lightyellow" | "lime" | "limegreen" | "linen" | "magenta" | "maroon" | "mediumaquamarine" | "mediumblue" | "mediumorchid" | "mediumpurple" | "mediumseagreen" | "mediumslateblue" | "mediumspringgreen" | "mediumturquoise" | "mediumvioletred" | "midnightblue" | "mintcream" | "mistyrose" | "moccasin" | "navajowhite" | "navy" | "oldlace" | "olive" | "olivedrab" | "orange" | "orangered" | "orchid" | "palegoldenrod" | "palegreen" | "paleturquoise" | "palevioletred" | "papayawhip" | "peachpuff" | "peru" | "pink" | "plum" | "powderblue" | "purple" | "rebeccapurple" | "red" | "rosybrown" | "royalblue" | "saddlebrown" | "salmon" | "sandybrown" | "seagreen" | "seashell" | "sienna" | "silver" | "skyblue" | "slateblue" | "slategray" | "slategrey" | "snow" | "springgreen" | "steelblue" | "tan" | "teal" | "thistle" | "tomato" | "turquoise" | "violet" | "wheat" | "white" | "whitesmoke" | "yellow" | "yellowgreen";
+/** A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark. */
+export type SystemColor = "Canvas" | "CanvasText" | "AccentColor" | "AccentColorText" | "Field" | "FieldText" | "GrayText" | "Highlight" | "HighlightText" | "LinkText" | "VisitedText" | "ActiveText" | "Mark" | "MarkText" | "ButtonFace" | "ButtonText" | "ButtonBorder" | "SelectedItem" | "SelectedItemText";
+/**
+ * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `currentColor`, a colour
+ * function, `light-dark()` or `color-mix()`, and a page colour. A role, an app colour or a
+ * `light-dark()` or `color-mix()` of them follows light and dark without a redraw; wide gamut
+ * maps to sRGB. Relative colour syntax is not supported.
+ */
+export type Color = ColorValue | NamedColor | SystemColor | "currentColor" | `#${string}`
+  | `${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(${string})`;
 
 /** CSS-named style; each element accepts the subset its `*Style` type lists. */
 export interface Style {
@@ -1722,7 +1749,10 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The axis `onPointer` keeps; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
   /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
-  /** A `useCanvas` handle: the element shows the handle's latest drawing. */ canvas: Canvas;
+  /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
+  /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ onFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
+  /** The most frames a second `onFrame` runs at; default the display's rate. */ frameRate?: number;
+  /** A `useCanvas` handle, for `draw` and `append` from handlers. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 };
 

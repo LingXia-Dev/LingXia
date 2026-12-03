@@ -173,14 +173,14 @@ impl crate::scene::canvas::Shaper for Renderer {
         builder.push_default(StyleProperty::FontSize(font.size));
         builder.push_default(optical_size(font.size));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(font.weight)));
-        builder.push_default(StyleProperty::FontStyle(if font.italic {
-            FontStyle::Italic
-        } else {
-            FontStyle::Normal
+        builder.push_default(StyleProperty::FontStyle(match font.slant {
+            crate::scene::canvas::Slant::Normal => FontStyle::Normal,
+            crate::scene::canvas::Slant::Italic => FontStyle::Italic,
+            crate::scene::canvas::Slant::Oblique(angle) => FontStyle::Oblique(Some(angle)),
         }));
         builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
         builder.push_default(StyleProperty::Locale(self.locale));
-        builder.push_default(Self::font_stack(&self.font_faces, &font.family));
+        builder.push_default(Self::canvas_stack(&self.font_faces, font));
         let mut layout = builder.build(text);
         layout.break_all_lines(None);
         let mut outline = vello_cpu::kurbo::BezPath::new();
@@ -250,6 +250,23 @@ impl Renderer {
             },
             generic => FontFamily::Single(FontFamilyName::Generic(generic.generic())),
         }
+    }
+
+    /// A canvas font's families in order: each declared face the page registered, then the generic.
+    fn canvas_stack(
+        faces: &std::collections::HashMap<String, Vec<String>>,
+        font: &crate::scene::canvas::Font,
+    ) -> parley::style::FontFamily<'static> {
+        use parley::style::{FontFamily, FontFamilyName};
+        let names: Vec<FontFamilyName<'static>> = font
+            .families
+            .iter()
+            .filter_map(|name| faces.get(name.as_ref()))
+            .flatten()
+            .map(|face| FontFamilyName::Named(std::borrow::Cow::Owned(face.clone())))
+            .chain([FontFamilyName::Generic(font.generic.generic())])
+            .collect();
+        FontFamily::List(std::borrow::Cow::Owned(names))
     }
 
     /// Shape one record's text at the system text scale; the cache keys every shaping input.

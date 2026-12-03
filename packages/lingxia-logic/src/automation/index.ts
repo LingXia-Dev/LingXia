@@ -871,6 +871,8 @@ export interface PageDriver {
   pinState(options: PageRef & { css: string; index?: number; hover: boolean }): Promise<void>;
   /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
   advanceMotion?(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
+  /** On a still GPU page, run `count` canvas frames `deltaMs` apart; resolves once the last presented. */
+  advanceFrames?(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev lxapp page pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev lxapp page key`). */

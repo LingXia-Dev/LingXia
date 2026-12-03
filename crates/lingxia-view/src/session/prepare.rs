@@ -363,6 +363,8 @@ impl ViewSession {
         } else {
             None
         };
+        let time = self.animations.sample_time(now, sample)?;
+        self.canvas_frame(time)?;
         let mut timeline = self.animations.fork();
         // A zero scale already reads as reduced motion in the environment.
         let duration_scale = self.environment["animatorDurationScale"]
@@ -423,8 +425,10 @@ impl ViewSession {
     }
 
     pub fn view_animation_wakeup(&self, now: Duration) -> Result<crate::animation::Wakeup, String> {
-        self.animations
-            .next_wakeup(now, self.animation_visible.iter().map(|id| &**id))
+        let next = self
+            .animations
+            .next_wakeup(now, self.animation_visible.iter().map(|id| &**id))?;
+        Ok(next.earliest(self.canvas_wakeup(now)?))
     }
 
     /// Whether motion that ends is still running: endless animations do not count.
@@ -611,8 +615,13 @@ impl ViewSession {
                     metrics.top_layer_open = display.top_layer_open();
                     metrics.chrome_snapshot = self.chrome.attach(&mut display);
                     let visible = crate::session::visibility::measure(&display);
+                    let canvases = super::canvas::shown(
+                        self.input_records.as_deref().unwrap_or_default(),
+                        &display,
+                    );
                     let started = std::time::Instant::now();
                     let frame = build(display)?;
+                    self.canvas_frames.shown = canvases;
                     metrics.build_us += crate::session::metrics::micros(started);
                     let time = self.event_time();
                     self.visibility.note(visible, time);
@@ -646,6 +655,7 @@ impl ViewSession {
         let mut keyboard_reveal = self.keyboard_reveal.clone();
         let mut active_shown = self.active_shown.clone();
         let mut visible = Vec::new();
+        let mut canvases = Vec::new();
         let candidate = (|| {
             let mut records = if native_input {
                 self.input_records.as_ref().unwrap().clone()
@@ -938,6 +948,7 @@ impl ViewSession {
                     metrics.top_layer_open = display.top_layer_open();
                     metrics.chrome_snapshot = self.chrome.attach(&mut display);
                     visible = crate::session::visibility::measure(&display);
+                    canvases = super::canvas::shown(&records, &display);
                     let started = std::time::Instant::now();
                     let frame = build(display)?;
                     metrics.build_us += crate::session::metrics::micros(started);
@@ -1015,6 +1026,7 @@ impl ViewSession {
                 self.lists = lists;
                 let time = self.event_time();
                 self.visibility.note(std::mem::take(&mut visible), time);
+                self.canvas_frames.shown = std::mem::take(&mut canvases);
                 self.viewport = Some((width, height, scale));
                 self.scroll_offsets = applied;
                 self.keyboard_reveal = keyboard_reveal;

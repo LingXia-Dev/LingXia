@@ -19,7 +19,7 @@ import { resetVideos } from './video.js';
 import { webFullscreenFallback, webFullscreenDrawn, resolveBareWeb, resetWebViews } from './webview.js';
 import { now, spent } from './profile.js';
 import { commitClock, resetClock } from './clock.js';
-import { resetCanvas } from './canvas.js';
+import { resetCanvas, commitCanvases } from './canvas.js';
 
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
@@ -55,7 +55,7 @@ function runCandidate(view, lookup, build, recall = null) {
   resetArena();
   Object.assign(render, { active: true, view, lookupLocals: lookup, recall: recall?.memo, recallClosures: recall?.closures });
   render.candidate = { locals: new Map(), declarations: new Set(), callbacks: new Map(), lists: new Map(), resources: new Map(), resourceNames: new Set(), view,
-    memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map() };
+    memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map(), canvases: new Map() };
   try { render.scope = 'root'; return build(render.candidate); }
   // A render that throws reverts to the committed page: every pending update is dropped,
   // not only the one that threw, so state that makes render fail cannot wedge each retry.
@@ -143,6 +143,7 @@ export function prepareWindows(windows) {
     candidate.tree = copyTree(base.tree);
     candidate.memo = new Map(base.memo);
     candidate.closures = new Map(base.closures);
+    candidate.canvases = new Map(base.canvases);
     candidate.baseLocals = new Map(base.baseLocals);
     retainCells(candidate.baseLocals);
     const encoding = now();
@@ -170,6 +171,7 @@ function commitCandidate() {
     page.invalidated = true;
   }
   const retained = new Set(page.locals.values()), next = new Map(), definitions = new Map();
+  commitCanvases(candidate.canvases, retained);
   for (const [cell, resource] of page.resources) if (!retained.has(cell)) resource.dispose();
   for (const cell of retained) {
     const entry = candidate.resources.get(cell) ?? previous?.resources.get(cell);

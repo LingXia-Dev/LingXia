@@ -726,6 +726,7 @@ export interface GpuFrameFramePacing {
   firstPresentReason?: string | null;
   reveals: number;
   revealMs?: GpuFramePercentiles | null;
+  overruns: number;
 }
 
 /** `Percentiles` in the frame contract. */

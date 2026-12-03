@@ -127,6 +127,17 @@ cannot state.
 - `useLocal([name,] initial)` holds JSON state, keyed by name or by call
   order. `set` on a prepared candidate's cell applies when that candidate
   commits; `set` on an unmounted cell throws `UI_LOCAL` naming its scope.
+- `useRef(initial)` is a sealed `{ current }` on a call-order cell: writes never
+  render, and a recalled subtree keeps it; hot swap carries `current` only when it
+  round-trips as JSON, as a copy.
+- A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
+  component renders (a recalled subtree keeps its canvases through the memo frame)
+  and from the element's layout event; `pad.draw`/`append` throw in render and, once the element
+  left, do nothing and warn once. Commit tells native which canvases have `onFrame`.
+  The context parses colours and fonts with the shared CSS parsers: a value it cannot
+  take is ignored and reported once per distinct value through `__lingxiaCanvasFailed`
+  (an error log, so a test fails); errors the standard throws carry its name and
+  `code: 'UI_CANVAS'`.
 - `useRequest(name, action, params?)` starts after commit and repeats on new
   params or a new action catalog. A reload keeps the previous `value` and sets
   `stale`.

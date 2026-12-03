@@ -1,10 +1,12 @@
 //! `<canvas>` drawings: taken from the isolate beside its frames and kept by canvas id, so a
 //! drawing made outside render repaints its canvas without a render or a layout.
 use super::*;
+use crate::animation::Wakeup;
 use crate::engine::{JSArray, JSContext, JSTypedArray, JSValue};
 use crate::protocol::{Record, limits};
 use crate::scene::canvas::Drawing;
 use std::collections::HashSet;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// One drawing the isolate queued for a canvas.
@@ -17,19 +19,223 @@ struct Queued {
     texts: Vec<String>,
 }
 
-/// Lets the isolate say a drawing waits, so frames take drawings only when there are some.
-pub(super) fn install(context: &JSContext, due: &Arc<AtomicBool>) -> Result<(), String> {
+/// Ids of the canvases the committed render animates, as the isolate last said.
+pub(super) type Animating = Arc<Mutex<Vec<u64>>>;
+
+/// Lets the isolate say a drawing waits, so frames take drawings only when there are some, and
+/// which canvases animate, so frames come only while one of them shows.
+pub(super) fn install(
+    context: &JSContext,
+    due: &Arc<AtomicBool>,
+    animating: &Animating,
+) -> Result<(), String> {
     let due = Arc::clone(due);
     let queued = crate::engine::JSFunc::new(context, move || due.store(true, Ordering::Release))
         .map_err(|e| e.to_string())?;
-    context
-        .global()
+    let animating = Arc::clone(animating);
+    let animated = crate::engine::JSFunc::new(context, move |ids: String| {
+        let ids = ids.split(',').filter_map(|id| id.parse().ok()).collect();
+        *animating.lock().unwrap_or_else(|e| e.into_inner()) = ids;
+    })
+    .map_err(|e| e.to_string())?;
+    let failed = crate::engine::JSFunc::new(context, |message: String| {
+        log::error!(target: "lingxia_view", "{message}");
+    })
+    .map_err(|e| e.to_string())?;
+    let global = context.global();
+    global
         .set("__lingxiaCanvasQueued", queued)
+        .map_err(|e| e.to_string())?;
+    global
+        .set("__lingxiaCanvasAnimating", animated)
+        .map_err(|e| e.to_string())?;
+    global
+        .set("__lingxiaCanvasFailed", failed)
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
 
+/// The canvases a frame shows on screen, by id.
+pub(super) fn shown(records: &[Record], display: &crate::DisplayList) -> Vec<u64> {
+    records
+        .iter()
+        .zip(&display.nodes)
+        .filter_map(|(record, node)| {
+            let id = crate::scene::canvas::id_of(record)?;
+            (node.visible_bounds[2] > 0.0 && node.visible_bounds[3] > 0.0).then_some(id)
+        })
+        .collect()
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Overrun,
+    Failed,
+}
+
+/// The native half of `onFrame`.
+#[derive(Default)]
+pub(super) struct Frames {
+    /// The canvases the last prepared frame showed on screen.
+    pub(super) shown: Vec<u64>,
+    /// The animated canvases the last frame ran, and when one is next due in its time.
+    asked: Vec<u64>,
+    due: Option<f64>,
+    /// A still test page: after a canvas's first frame, frames run only when stepped.
+    still: bool,
+    still_ms: Option<f64>,
+    step: Option<f64>,
+    stepped: bool,
+    overruns: u32,
+    said: [Option<std::time::Instant>; 2],
+}
+
+impl Frames {
+    /// Whether a report of `kind` may go out: at most one a second.
+    fn warned(&mut self, kind: Kind) -> bool {
+        let said = &mut self.said[kind as usize];
+        if said.is_some_and(|at| at.elapsed() < Duration::from_secs(1)) {
+            return false;
+        }
+        *said = Some(std::time::Instant::now());
+        true
+    }
+}
+
 impl ViewSession {
+    /// Animated canvases the last prepared frame showed on screen.
+    fn animated_shown(&self) -> Vec<u64> {
+        let animating = self
+            .canvas_animating
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        self.canvas_frames
+            .shown
+            .iter()
+            .copied()
+            .filter(|id| animating.contains(id))
+            .collect()
+    }
+
+    fn frames_run(&self) -> bool {
+        self.animations.visible() && !self.animations.covered()
+    }
+
+    /// When an animated canvas wants a frame: it shows on a visible, uncovered page and its
+    /// `onFrame` is due. One that came on screen since the last frame asks for the next.
+    pub(super) fn canvas_wakeup(&self, now: Duration) -> Result<Wakeup, String> {
+        let shown = self.animated_shown();
+        if !self.frames_run() || shown.is_empty() {
+            return Ok(Wakeup::None);
+        }
+        if shown != self.canvas_frames.asked {
+            return Ok(Wakeup::NextFrame);
+        }
+        // A still page's frames run only when stepped, and a step schedules its own frame.
+        if self.canvas_frames.still {
+            return Ok(Wakeup::None);
+        }
+        let Some(due) = self.canvas_frames.due else {
+            return Ok(Wakeup::None);
+        };
+        let at = self.animations.sample_time(now, now)?.as_secs_f64() * 1000.0;
+        Ok(if due <= at + 1.0 {
+            Wakeup::NextFrame
+        } else {
+            Wakeup::After(Duration::from_secs_f64((due - at) / 1000.0))
+        })
+    }
+
+    /// A still test page runs a canvas's first frame, then one frame per step.
+    pub fn set_canvas_still(&mut self, still: bool) {
+        self.canvas_frames.still = still;
+        if !still {
+            self.canvas_frames.step = None;
+            self.canvas_frames.still_ms = None;
+        }
+    }
+
+    /// The next frame runs `onFrame` once, `delta_ms` on.
+    pub fn step_canvas_frames(&mut self, delta_ms: f64) {
+        self.canvas_frames.step = Some(delta_ms);
+    }
+
+    /// Whether the last prepared frame took a step.
+    pub fn take_canvas_stepped(&mut self) -> bool {
+        std::mem::take(&mut self.canvas_frames.stepped)
+    }
+
+    /// Frame-budget overruns of `onFrame` since the last call.
+    pub fn take_canvas_overruns(&mut self) -> u32 {
+        std::mem::take(&mut self.canvas_frames.overruns)
+    }
+
+    /// Before a frame takes the canvas queue: runs `onFrame` of each animated canvas it shows,
+    /// at `time`, the frame's timeline time, and learns when one is next due.
+    pub(super) fn canvas_frame(&mut self, time: Duration) -> Result<(), String> {
+        let ids = if self.frames_run() {
+            self.animated_shown()
+        } else {
+            Vec::new()
+        };
+        let frames = &mut self.canvas_frames;
+        let step = if frames.still {
+            frames.step.take()
+        } else {
+            None
+        };
+        frames.stepped = step.is_some();
+        if ids.is_empty() {
+            frames.asked = ids;
+            frames.due = None;
+            return Ok(());
+        }
+        let ms = time.as_secs_f64() * 1000.0;
+        let (ms, first_only) = if frames.still {
+            let at = frames.still_ms.unwrap_or(ms) + step.unwrap_or(0.0);
+            frames.still_ms = Some(at);
+            (at, step.is_none())
+        } else {
+            (ms, false)
+        };
+        let list = ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",");
+        let source = format!(
+            "typeof __lingxiaCanvasFrame === 'function' ? __lingxiaCanvasFrame({ms}, [{list}], {first_only}) : -1"
+        );
+        let started = std::time::Instant::now();
+        let due = self.execute(|| {
+            self.context
+                .eval::<f64>(Source::from_bytes(source.as_bytes()))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        });
+        let spent = started.elapsed();
+        let frames = &mut self.canvas_frames;
+        frames.asked = ids;
+        frames.due = match due {
+            Ok(due) => (due >= 0.0).then_some(due),
+            // An interrupted page is discarded as for a render.
+            Err(error) if error.starts_with("UI_TIMEOUT:") => return Err(error),
+            Err(error) => {
+                if frames.warned(Kind::Failed) {
+                    log::error!(target: "lingxia_view", "UI_CANVAS: a canvas frame failed: {error}");
+                }
+                Some(0.0)
+            }
+        };
+        if spent > super::frame_budget() {
+            frames.overruns += 1;
+            // A slow `onFrame` overruns every frame: say so once a second.
+            if frames.warned(Kind::Overrun) && self.overrun.borrow().is_none() {
+                *self.overrun.borrow_mut() = Some(format!(
+                    "{} onFrame overran its budget ({} ms)",
+                    super::OVERRUN,
+                    spent.as_millis()
+                ));
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the isolate queued a drawing that no frame took yet.
     pub fn canvas_due(&self) -> bool {
         self.canvas_due.load(Ordering::Acquire)
@@ -49,9 +255,10 @@ impl ViewSession {
                 return Ok(());
             }
         };
-        let shown: HashMap<u64, &Record> = records
+        let shown: HashMap<u64, usize> = records
             .iter()
-            .filter_map(|record| crate::scene::canvas::id_of(record).map(|id| (id, record)))
+            .enumerate()
+            .filter_map(|(at, record)| crate::scene::canvas::id_of(record).map(|id| (id, at)))
             .collect();
         let mut changed = HashSet::new();
         let mut work = 0;
@@ -63,13 +270,15 @@ impl ViewSession {
             texts,
         } in taken
         {
-            let Some(record) = shown.get(&id) else {
+            let Some(&at) = shown.get(&id) else {
                 log::error!(
                     target: "lingxia_view",
                     "UI_CANVAS: a drawing for a canvas no longer shown was dropped"
                 );
                 continue;
             };
+            let record = &records[at];
+            let base = font_base(records, at, &self.renderer.text_scale);
             work += ops.len();
             let drawing = if work > limits::CANVAS_WORK {
                 Err("UI_CANVAS: canvas drawing budget of the frame exceeded".into())
@@ -77,9 +286,9 @@ impl ViewSession {
                 // Text shapes with the renderer's fonts as it decodes.
                 let held = self.renderer.canvases.get(id).cloned();
                 let held = held.unwrap_or_else(|| Arc::new(Drawing::empty()));
-                held.append_with(&ops, &styles, &texts, &mut self.renderer)
+                held.append_with(&ops, &styles, &texts, base, &mut self.renderer)
             } else {
-                Drawing::parse_with(&ops, &styles, &texts, &mut self.renderer)
+                Drawing::parse_with(&ops, &styles, &texts, base, &mut self.renderer)
             };
             match drawing {
                 Ok(drawing) => {
@@ -103,6 +312,26 @@ impl ViewSession {
             )?);
         }
         Ok(())
+    }
+}
+
+/// The `<canvas>` element's font size and the root's, through the text scale as its text would be.
+fn font_base(
+    records: &[Record],
+    at: usize,
+    scale: &crate::text::scale::TextScale,
+) -> crate::scene::canvas::FontBase {
+    use crate::protocol::field;
+    let (mut size, mut cap, mut node) = (None, None, Some(at));
+    while let Some(index) = node {
+        let record = &records[index];
+        size = size.or_else(|| record.number(field::FONT_SIZE));
+        cap = cap.or_else(|| record.number(field::TEXT_SCALE_MAX));
+        node = record.parent;
+    }
+    crate::scene::canvas::FontBase {
+        em: scale.map_capped(size.unwrap_or(14.0), cap),
+        rem: scale.map_capped(16.0, cap),
     }
 }
 

@@ -57,6 +57,7 @@
     useLeaveGuard: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useLeaveGuard},
     useLocal: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useLocal},
     useNow: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useNow},
+    useRef: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRef},
     useRequest: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRequest},
     useStream: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useStream},
     useVideo: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useVideo},
@@ -117,15 +118,15 @@
   // src/runtime/cx.js
   function cx(...values) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const out = [];
-    const add = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const add2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!value) return;
       if (typeof value === "string" || typeof value === "number") out.push(String(value));
-      else if (Array.isArray(value)) value.forEach(add);
+      else if (Array.isArray(value)) value.forEach(add2);
       else if (typeof value === "object") {
         for (const key of Object.keys(value)) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (value[key]) out.push(key);}
       }
     };
-    values.forEach(add);
+    values.forEach(add2);
     return out.join(" ");
   }
 
@@ -197,8 +198,8 @@
       if (isFragment(child)) {
         const record2 = readNode(child), props = record2[1];
         if (props.key !== void 0 && typeof props.key !== "string") throw Error("UI_KEY: expected string");
-        const named = props.key === void 0 ? scope : grouped(scope, slot, props.key);
-        entries(record2[2], props.key === void 0 ? slot : "", named, depth + 1, result);
+        const named2 = props.key === void 0 ? scope : grouped(scope, slot, props.key);
+        entries(record2[2], props.key === void 0 ? slot : "", named2, depth + 1, result);
         continue;
       }
       if (!kept(child)) continue;
@@ -255,7 +256,7 @@
   };
 
   // src/generated/contract.js
-  var elements = { "view": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "inert": false, "headingLevel": false, "aria-valuenow": false, "aria-valuemin": false, "aria-valuemax": false, "aria-valuetext": false, "bleed": false, "onPage": false, "onContextMenu": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "aria-label": false, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false, "aria-actions": false, "onPointerEnter": false, "onPointerLeave": false } }, "popover": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "mode": false, "open": false, "onToggle": false, "closeAfter": false, "anchor": false, "onCloseRequest": false, "aria-modal": false, "aria-label": false, "onLayout": false, "box": false, "onContextMenu": false, "onPointer": false, "pointerAxis": false, "onPointerEnter": false, "onPointerLeave": false } }, "page": { "wire": "page", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "title": false, "aria-label": false } }, "text": { "wire": "text", "children": "runs", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "backgroundClip", "lineClamp", "textOverflow"], "props": { "headingLevel": false, "onContextMenu": false, "onLayout": false, "box": false, "aria-label": false } }, "button": { "wire": "button", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "aria-level": false, "aria-controls": false, "aria-valuetext": false, "aria-checked": false, "onContextMenu": false, "onLayout": false, "box": false, "onPointer": false, "pointerAxis": false, "onClick": false, "onFocus": false, "onBlur": false, "disabled": false, "aria-label": false, "popoverTarget": false, "interestFor": false, "aria-current": false, "keepOpen": false, "keepsFocus": false, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false, "aria-actions": false, "onPointerEnter": false, "onPointerLeave": false } }, "scroll": { "wire": "scroll", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "overflowX", "overflowY", "overscrollBehavior", "scrollSnapStop", "scrollSnapType"], "props": { "bleed": false, "onLayout": false, "box": false, "onReachStart": false, "onReachEnd": false, "onScrollEdge": false, "onVisibleChange": false, "snapBind": false, "snapIndex": false, "onSnapChange": false } }, "list": { "wire": "list", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "overscrollBehavior", "scrollSnapStop", "scrollSnapType"], "props": { "bleed": false, "count": true, "row": true, "height": false, "anchor": false, "itemKeys": false, "onReachStart": false, "onReachEnd": false, "onScrollEdge": false, "onVisibleChange": false, "aria-label": false }, "component": "List" }, "image": { "wire": "image", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "objectFit", "objectPosition"], "props": { "bleed": false, "src": true, "placeholder": false, "alt": false, "retryKey": false, "onLoad": false, "onError": false } }, "input": { "wire": "input", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "placeholderColor", "textOverflow"], "props": { "aria-valuenow": false, "aria-valuemin": false, "aria-valuemax": false, "aria-valuetext": false, "aria-activedescendant": false, "aria-controls": false, "aria-autocomplete": false, "onKeyDown": false, "readOnly": false, "onFocus": false, "onBlur": false, "onSelectionChange": false, "onPaste": false, "aria-label": false, "placeholder": false, "type": false, "inputMode": false, "autoFocus": false, "disabled": false, "onSubmit": false, "maxLength": false, "autoComplete": false, "enterKeyHint": false, "autoCapitalize": false, "spellCheck": false, "min": false, "max": false, "step": false }, "binding": { "type": "string", "event": "onInput" } }, "textarea": { "wire": "textarea", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "placeholderColor"], "props": { "aria-activedescendant": false, "aria-controls": false, "onKeyDown": false, "readOnly": false, "onFocus": false, "onBlur": false, "onSelectionChange": false, "onPaste": false, "rows": false, "maxRows": false, "aria-label": false, "placeholder": false, "inputMode": false, "autoFocus": false, "disabled": false, "onSubmit": false, "maxLength": false, "autoComplete": false, "enterKeyHint": false, "autoCapitalize": false, "spellCheck": false }, "binding": { "type": "string", "event": "onInput" } }, "checkbox": { "wire": "checkbox", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"], "props": { "indeterminate": false, "aria-label": false, "disabled": false }, "binding": { "type": "boolean", "event": "onChange" } }, "switch": { "wire": "switch", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "trackPart", "rangePart", "secondaryPart", "thumbPart"], "props": { "aria-label": false, "disabled": false }, "binding": { "type": "boolean", "event": "onChange" } }, "radio": { "wire": "radio", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"], "props": { "options": true, "aria-label": false, "disabled": false }, "binding": { "type": "string", "event": "onChange" } }, "slider": { "wire": "slider", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "trackPart", "rangePart", "secondaryPart", "thumbPart"], "props": { "min": false, "max": false, "step": false, "secondaryValue": false, "aria-label": true, "aria-valuetext": false, "disabled": false, "onPressChange": false }, "binding": { "type": "number", "event": "onChange", "end": "onChangeEnd", "pair": { "values": "values", "labels": "thumbLabels" } } }, "dialog": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "aria-modal": false, "open": false, "onClose": false, "closedBy": false, "aria-label": true, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false } }, "plot": { "wire": "plot", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign"], "props": { "onLayout": false, "box": false, "kind": true, "values": true, "colors": true, "aria-label": true, "smooth": false, "area": false, "selectedIndex": false, "domainMin": false, "domainMax": false, "onSelect": false, "pieLayout": false, "markerEmphasisScale": false } }, "vector": { "wire": "vector", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "objectFit"], "props": { "bleed": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "paths": true, "gradients": false, "viewBox": false } }, "span": { "wire": "span", "children": "runs", "style": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"], "props": {} }, "link": { "wire": "link", "children": "runs", "style": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false } }, "select": { "wire": "select", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "backgroundClip", "lineClamp", "textOverflow", "placeholderColor"], "props": { "options": true, "placeholder": false, "endInset": false, "aria-label": false, "disabled": false }, "binding": { "type": "string", "event": "onChange" } }, "video": { "wire": "video", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "objectFit", "objectPosition"], "props": { "bleed": false, "src": false, "sources": false, "player": false, "poster": false, "autoPlay": false, "paused": false, "muted": false, "loop": false, "playbackRate": false, "volume": false, "aria-label": false, "onLoadedMetadata": false, "onPlay": false, "onPlaying": false, "onPause": false, "onWaiting": false, "onSeeked": false, "onTimeUpdate": false, "onEnded": false, "onError": false, "onRateChange": false, "onVolumeChange": false, "onQualityChange": false, "onFullscreenChange": false } }, "webview": { "wire": "webview", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign"], "props": { "bleed": false, "src": false, "web": false, "aria-label": true, "handlesDrags": false, "onFullscreenChange": false, "onLoad": false, "onMessage": false, "onBlocked": false, "onError": false } }, "canvas": { "wire": "canvas", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color"], "props": { "bleed": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "canvas": true, "aria-label": true } } };
+  var elements = { "view": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "inert": false, "headingLevel": false, "aria-valuenow": false, "aria-valuemin": false, "aria-valuemax": false, "aria-valuetext": false, "bleed": false, "onPage": false, "onContextMenu": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "aria-label": false, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false, "aria-actions": false, "onPointerEnter": false, "onPointerLeave": false } }, "popover": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "mode": false, "open": false, "onToggle": false, "closeAfter": false, "anchor": false, "onCloseRequest": false, "aria-modal": false, "aria-label": false, "onLayout": false, "box": false, "onContextMenu": false, "onPointer": false, "pointerAxis": false, "onPointerEnter": false, "onPointerLeave": false } }, "page": { "wire": "page", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "title": false, "aria-label": false } }, "text": { "wire": "text", "children": "runs", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "backgroundClip", "lineClamp", "textOverflow"], "props": { "headingLevel": false, "onContextMenu": false, "onLayout": false, "box": false, "aria-label": false } }, "button": { "wire": "button", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "aria-level": false, "aria-controls": false, "aria-valuetext": false, "aria-checked": false, "onContextMenu": false, "onLayout": false, "box": false, "onPointer": false, "pointerAxis": false, "onClick": false, "onFocus": false, "onBlur": false, "disabled": false, "aria-label": false, "popoverTarget": false, "interestFor": false, "aria-current": false, "keepOpen": false, "keepsFocus": false, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false, "aria-actions": false, "onPointerEnter": false, "onPointerLeave": false } }, "scroll": { "wire": "scroll", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "overflowX", "overflowY", "overscrollBehavior", "scrollSnapStop", "scrollSnapType"], "props": { "bleed": false, "onLayout": false, "box": false, "onReachStart": false, "onReachEnd": false, "onScrollEdge": false, "onVisibleChange": false, "snapBind": false, "snapIndex": false, "onSnapChange": false } }, "list": { "wire": "list", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "overscrollBehavior", "scrollSnapStop", "scrollSnapType"], "props": { "bleed": false, "count": true, "row": true, "height": false, "anchor": false, "itemKeys": false, "onReachStart": false, "onReachEnd": false, "onScrollEdge": false, "onVisibleChange": false, "aria-label": false }, "component": "List" }, "image": { "wire": "image", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "objectFit", "objectPosition"], "props": { "bleed": false, "src": true, "placeholder": false, "alt": false, "retryKey": false, "onLoad": false, "onError": false } }, "input": { "wire": "input", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "placeholderColor", "textOverflow"], "props": { "aria-valuenow": false, "aria-valuemin": false, "aria-valuemax": false, "aria-valuetext": false, "aria-activedescendant": false, "aria-controls": false, "aria-autocomplete": false, "onKeyDown": false, "readOnly": false, "onFocus": false, "onBlur": false, "onSelectionChange": false, "onPaste": false, "aria-label": false, "placeholder": false, "type": false, "inputMode": false, "autoFocus": false, "disabled": false, "onSubmit": false, "maxLength": false, "autoComplete": false, "enterKeyHint": false, "autoCapitalize": false, "spellCheck": false, "min": false, "max": false, "step": false }, "binding": { "type": "string", "event": "onInput" } }, "textarea": { "wire": "textarea", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "placeholderColor"], "props": { "aria-activedescendant": false, "aria-controls": false, "onKeyDown": false, "readOnly": false, "onFocus": false, "onBlur": false, "onSelectionChange": false, "onPaste": false, "rows": false, "maxRows": false, "aria-label": false, "placeholder": false, "inputMode": false, "autoFocus": false, "disabled": false, "onSubmit": false, "maxLength": false, "autoComplete": false, "enterKeyHint": false, "autoCapitalize": false, "spellCheck": false }, "binding": { "type": "string", "event": "onInput" } }, "checkbox": { "wire": "checkbox", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"], "props": { "indeterminate": false, "aria-label": false, "disabled": false }, "binding": { "type": "boolean", "event": "onChange" } }, "switch": { "wire": "switch", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "trackPart", "rangePart", "secondaryPart", "thumbPart"], "props": { "aria-label": false, "disabled": false }, "binding": { "type": "boolean", "event": "onChange" } }, "radio": { "wire": "radio", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap"], "props": { "options": true, "aria-label": false, "disabled": false }, "binding": { "type": "string", "event": "onChange" } }, "slider": { "wire": "slider", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "trackPart", "rangePart", "secondaryPart", "thumbPart"], "props": { "min": false, "max": false, "step": false, "secondaryValue": false, "aria-label": true, "aria-valuetext": false, "disabled": false, "onPressChange": false }, "binding": { "type": "number", "event": "onChange", "end": "onChangeEnd", "pair": { "values": "values", "labels": "thumbLabels" } } }, "dialog": { "wire": "column", "children": "any", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "aria-modal": false, "open": false, "onClose": false, "closedBy": false, "aria-label": true, "drag": false, "dragSnapPoints": false, "snapBind": false, "snapIndex": false, "onSnapChange": false, "onDragStart": false, "onDragEnd": false } }, "plot": { "wire": "plot", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign"], "props": { "onLayout": false, "box": false, "kind": true, "values": true, "colors": true, "aria-label": true, "smooth": false, "area": false, "selectedIndex": false, "domainMin": false, "domainMax": false, "onSelect": false, "pieLayout": false, "markerEmphasisScale": false } }, "vector": { "wire": "vector", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "objectFit"], "props": { "bleed": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "paths": true, "gradients": false, "viewBox": false } }, "span": { "wire": "span", "children": "runs", "style": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"], "props": {} }, "link": { "wire": "link", "children": "runs", "style": ["color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "letterSpacing", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "fontVariantNumeric", "backgroundColor"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false } }, "select": { "wire": "select", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "backgroundClip", "lineClamp", "textOverflow", "placeholderColor"], "props": { "options": true, "placeholder": false, "endInset": false, "aria-label": false, "disabled": false }, "binding": { "type": "string", "event": "onChange" } }, "video": { "wire": "video", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "objectFit", "objectPosition"], "props": { "bleed": false, "src": false, "sources": false, "player": false, "poster": false, "autoPlay": false, "paused": false, "muted": false, "loop": false, "playbackRate": false, "volume": false, "aria-label": false, "onLoadedMetadata": false, "onPlay": false, "onPlaying": false, "onPause": false, "onWaiting": false, "onSeeked": false, "onTimeUpdate": false, "onEnded": false, "onError": false, "onRateChange": false, "onVolumeChange": false, "onQualityChange": false, "onFullscreenChange": false } }, "webview": { "wire": "webview", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign"], "props": { "bleed": false, "src": false, "web": false, "aria-label": true, "handlesDrags": false, "onFullscreenChange": false, "onLoad": false, "onMessage": false, "onBlocked": false, "onError": false } }, "canvas": { "wire": "canvas", "children": "none", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "color"], "props": { "bleed": false, "onPointer": false, "pointerAxis": false, "onLayout": false, "box": false, "paint": false, "onFrame": false, "frameRate": false, "ref": false, "aria-label": true } } };
   var blocks = { "link-box": { "wire": "link-box", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false }, "of": "link" } };
   var kindOf = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(elements, name) ? elements[name] : blocks[name]};
   var style = { "width": { "lower": "dimension", "wire": "width" }, "height": { "lower": "dimension", "wire": "height" }, "minWidth": { "lower": "dimension", "wire": "minWidth" }, "minHeight": { "lower": "dimension", "wire": "minHeight" }, "maxWidth": { "lower": "dimension", "wire": "maxWidth" }, "aspectRatio": { "lower": "aspect-ratio", "wire": "aspectRatio" }, "maxHeight": { "lower": "dimension", "wire": "maxHeight" }, "margin": { "lower": "margin", "wire": ["marginTop", "marginRight", "marginBottom", "marginLeft"] }, "marginTop": { "lower": "margin", "wire": "marginTop" }, "marginRight": { "lower": "margin", "wire": "marginRight" }, "marginBottom": { "lower": "margin", "wire": "marginBottom" }, "marginLeft": { "lower": "margin", "wire": "marginLeft" }, "marginInlineStart": { "lower": "margin", "wire": "marginInlineStart" }, "marginInlineEnd": { "lower": "margin", "wire": "marginInlineEnd" }, "position": { "lower": "option", "wire": "position" }, "inset": { "lower": "inset", "wire": ["insetTop", "insetRight", "insetBottom", "insetLeft"] }, "top": { "lower": "inset", "wire": "insetTop" }, "right": { "lower": "inset", "wire": "insetRight" }, "bottom": { "lower": "inset", "wire": "insetBottom" }, "left": { "lower": "inset", "wire": "insetLeft" }, "insetInlineStart": { "lower": "inset", "wire": "insetInlineStart" }, "insetInlineEnd": { "lower": "inset", "wire": "insetInlineEnd" }, "zIndex": { "lower": "z-index", "wire": "zIndex" }, "positionArea": { "lower": "option", "wire": "anchorArea" }, "positionTry": { "lower": "string", "wire": "anchorTry" }, "pointerEvents": { "lower": "option", "wire": "pointerEvents" }, "flexGrow": { "lower": "number", "wire": "grow" }, "flexShrink": { "lower": "number", "wire": "shrink" }, "flexBasis": { "lower": "basis", "wire": "flexBasis" }, "alignSelf": { "lower": "alignment", "wire": "alignSelf" }, "gridColumn": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnStart": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnEnd": { "lower": "grid-line", "wire": "gridColumn" }, "gridRow": { "lower": "grid-line", "wire": "gridRow" }, "gridRowStart": { "lower": "grid-line", "wire": "gridRow" }, "gridRowEnd": { "lower": "grid-line", "wire": "gridRow" }, "justifySelf": { "lower": "alignment", "wire": "justifySelf" }, "order": { "lower": "order", "wire": "order" }, "opacity": { "lower": "opacity", "wire": "opacity", "paint": true }, "overflow": { "lower": "option", "wire": "overflow" }, "backgroundColor": { "lower": "color", "wire": "background", "paint": true }, "backgroundImage": { "lower": "gradient", "wire": "backgroundGradient", "paint": true }, "borderRadius": { "lower": "length", "wire": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"] }, "borderTopLeftRadius": { "lower": "length", "wire": "radiusTopLeft" }, "borderTopRightRadius": { "lower": "length", "wire": "radiusTopRight" }, "borderBottomRightRadius": { "lower": "length", "wire": "radiusBottomRight" }, "borderBottomLeftRadius": { "lower": "length", "wire": "radiusBottomLeft" }, "borderStartStartRadius": { "lower": "length", "wire": "radiusStartStart" }, "borderStartEndRadius": { "lower": "length", "wire": "radiusStartEnd" }, "borderEndStartRadius": { "lower": "length", "wire": "radiusEndStart" }, "borderEndEndRadius": { "lower": "length", "wire": "radiusEndEnd" }, "borderWidth": { "lower": "length", "wire": ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] }, "borderTopWidth": { "lower": "length", "wire": "borderTopWidth" }, "borderRightWidth": { "lower": "length", "wire": "borderRightWidth" }, "borderBottomWidth": { "lower": "length", "wire": "borderBottomWidth" }, "borderLeftWidth": { "lower": "length", "wire": "borderLeftWidth" }, "borderInlineStartWidth": { "lower": "length", "wire": "borderInlineStartWidth" }, "borderInlineEndWidth": { "lower": "length", "wire": "borderInlineEndWidth" }, "borderStyle": { "lower": "option", "wire": "borderStyle" }, "borderColor": { "lower": "color", "wire": "borderColor", "paint": true }, "boxShadow": { "lower": "shadow", "wire": "boxShadow", "paint": true }, "ring": { "lower": "ring", "wire": "ring", "paint": true }, "backdropFilter": { "lower": "backdrop", "wire": ["backdropBlur", "backdropSaturation"] }, "translate": { "lower": "transform", "wire": "transform", "paint": true }, "rotate": { "lower": "transform", "wire": "transform", "paint": true }, "scale": { "lower": "transform", "wire": "transform", "paint": true }, "transformOrigin": { "lower": "transform", "wire": "transform", "paint": true }, "animation": { "lower": "animation", "wire": "animation", "internal": true }, "transition": { "lower": "transition", "wire": "transition", "internal": true }, "maskImage": { "lower": "mask", "wire": "maskImage", "internal": true }, "filter": { "lower": "filter", "wire": "filterBlur" }, "padding": { "lower": "length", "wire": ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] }, "paddingTop": { "lower": "length", "wire": "paddingTop" }, "paddingRight": { "lower": "length", "wire": "paddingRight" }, "paddingBottom": { "lower": "length", "wire": "paddingBottom" }, "paddingLeft": { "lower": "length", "wire": "paddingLeft" }, "paddingInlineStart": { "lower": "length", "wire": "paddingInlineStart" }, "paddingInlineEnd": { "lower": "length", "wire": "paddingInlineEnd" }, "display": { "lower": "option", "wire": "display" }, "touchTarget": { "lower": "option", "wire": "touchTarget" }, "flexDirection": { "lower": "option", "wire": "flexDirection" }, "alignItems": { "lower": "alignment", "wire": "align" }, "justifyContent": { "lower": "justification", "wire": "justify" }, "alignContent": { "lower": "align-content", "wire": "alignContent" }, "flexWrap": { "lower": "option", "wire": "flexWrap" }, "gap": { "lower": "length", "wire": "gap" }, "rowGap": { "lower": "length", "wire": "rowGap" }, "columnGap": { "lower": "length", "wire": "columnGap" }, "gridTemplateColumns": { "lower": "grid-template", "wire": "gridTemplateColumns" }, "gridTemplateRows": { "lower": "grid-template", "wire": "gridTemplateRows" }, "gridAutoColumns": { "lower": "grid-auto", "wire": "gridAutoColumns" }, "gridAutoRows": { "lower": "grid-auto", "wire": "gridAutoRows" }, "gridAutoFlow": { "lower": "grid-flow", "wire": "gridAutoFlow" }, "justifyItems": { "lower": "alignment", "wire": "justifyItems" }, "color": { "lower": "color", "wire": "color", "paint": true }, "fontSize": { "lower": "font-size", "wire": "fontSize" }, "textScaleMax": { "lower": "text-scale-max", "wire": "textScaleMax" }, "fontWeight": { "lower": "font-weight", "wire": "fontWeight" }, "fontFamily": { "lower": "family", "wire": "fontFamily" }, "fontStyle": { "lower": "option", "wire": "fontStyle" }, "lineHeight": { "lower": "line-height", "wire": "lineHeight" }, "letterSpacing": { "lower": "letter-spacing", "wire": "letterSpacing" }, "fontVariantNumeric": { "lower": "font-variant-numeric", "wire": "fontVariantNumeric" }, "userSelect": { "lower": "option", "wire": "userSelect" }, "textAlign": { "lower": "option", "wire": "textAlign" }, "textDecorationLine": { "lower": "option", "wire": "textDecorationLine" }, "textDecorationStyle": { "lower": "option", "wire": "textDecorationStyle" }, "textDecorationColor": { "lower": "color", "wire": "textDecorationColor" }, "textTransform": { "lower": "option", "wire": "textTransform" }, "backgroundClip": { "lower": "option", "wire": "backgroundClip" }, "whiteSpace": { "lower": "option", "wire": "whiteSpace" }, "wordBreak": { "lower": "option", "wire": "wordBreak" }, "overflowWrap": { "lower": "option", "wire": "overflowWrap" }, "lineClamp": { "lower": "line-clamp", "wire": "textLines" }, "textOverflow": { "lower": "option", "wire": "textOverflow" }, "overflowX": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overflowY": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overscrollBehavior": { "lower": "option", "wire": "overscroll" }, "scrollSnapStop": { "lower": "option", "wire": "snapStop" }, "scrollSnapType": { "lower": "snap-type", "wire": "scrollSnap" }, "scrollSnapAlign": { "lower": "option", "wire": "snapAlign" }, "placeholderColor": { "lower": "color", "wire": "placeholderColor", "paint": true }, "trackPart": { "lower": "part", "wire": "trackStyle", "paint": true, "internal": true }, "rangePart": { "lower": "part", "wire": "rangeStyle", "paint": true, "internal": true }, "secondaryPart": { "lower": "part", "wire": "secondaryStyle", "paint": true, "internal": true }, "thumbPart": { "lower": "part", "wire": "thumbStyle", "paint": true, "internal": true }, "objectFit": { "lower": "fit", "wire": "imageFit" }, "objectPosition": { "lower": "object-position", "wire": "imagePosition" } };
@@ -280,7 +281,7 @@
   }
   function clearOfFold(insets, fold2, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!fold2) return insets;
-    const edge = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(insets?.[side] ?? 0, fold2[side])};
+    const edge = (side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(insets?.[side2] ?? 0, fold2[side2])};
     const grown = { top: edge("top"), right: edge("right"), bottom: edge("bottom"), left: edge("left") };
     return { ...grown, inlineStart: rtl ? grown.right : grown.left, inlineEnd: rtl ? grown.left : grown.right };
   }
@@ -322,7 +323,7 @@
   function isPaintColor(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "string") return false;
     const pair = look.exec(value);
-    return pair ? [pair[1], pair[2]].every((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hex.test(side.trim()) || isColorName(side.trim())}) : hex.test(value) || isColorName(value);
+    return pair ? [pair[1], pair[2]].every((side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hex.test(side2.trim()) || isColorName(side2.trim())}) : hex.test(value) || isColorName(value);
   }
   var appList = (appColors) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return appColors?.size ? `; this app's colours: ${[...appColors].map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `app.${name}`}).join(", ")}` : ""};
   function colorProblem(value, where2 = "a page colour", appColors) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -354,46 +355,46 @@
   var COLOR_FORMS = "'currentColor', #RRGGBB/#RRGGBBAA or a theme role";
   function normalizeShadows(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
-    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const invalid5 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`);
     };
-    if (!Array.isArray(value) || value.length > 8) invalid3();
+    if (!Array.isArray(value) || value.length > 8) invalid5();
     return value.map((shadow) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!shadow || typeof shadow !== "object" || Array.isArray(shadow) || Object.keys(shadow).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offsetX", "offsetY", "blur", "spread", "color"].includes(key)})) invalid3();
+      if (!shadow || typeof shadow !== "object" || Array.isArray(shadow) || Object.keys(shadow).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offsetX", "offsetY", "blur", "spread", "color"].includes(key)})) invalid5();
       const result = {};
       for (const key of ["offsetX", "offsetY", "blur", "spread"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const number = shadow[key] === void 0 ? 0 : shadow[key];
-        if (typeof number !== "number" || !Number.isFinite(number) || (key === "blur" ? number < 0 || number > 256 : Math.abs(number) > 1024)) invalid3();
-        result[key] = number;
+        const number2 = shadow[key] === void 0 ? 0 : shadow[key];
+        if (typeof number2 !== "number" || !Number.isFinite(number2) || (key === "blur" ? number2 < 0 || number2 > 256 : Math.abs(number2) > 1024)) invalid5();
+        result[key] = number2;
       }
       result.color = shadow.color === void 0 ? "currentColor" : shadow.color;
-      if (result.color !== "currentColor" && !isPaintColor(result.color)) invalid3();
+      if (result.color !== "currentColor" && !isPaintColor(result.color)) invalid5();
       return result;
     });
   }
-  var ringColor = (value, invalid3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  var ringColor = (value, invalid5) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const color = value === void 0 ? "currentColor" : value;
-    if (color !== "currentColor" && !isPaintColor(color)) invalid3();
+    if (color !== "currentColor" && !isPaintColor(color)) invalid5();
     return color;
   };
   function normalizeRing(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
-    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const invalid5 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_SHADOW: ring takes 'none' or { outer?: { width: 0..1024, offset?: 0..1024, color?: ${COLOR_FORMS}, offsetColor?: ${COLOR_FORMS} }, inner?: { width: 0..1024, color?: ${COLOR_FORMS} } }; got ${show(value)}`);
     };
     const plain3 = (object, keys2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return object && typeof object === "object" && !Array.isArray(object) && Object.keys(object).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return keys2.includes(key)})};
-    const size = (number) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1024};
-    if (!plain3(value, ["outer", "inner"])) invalid3();
+    const size = (number2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof number2 === "number" && Number.isFinite(number2) && number2 >= 0 && number2 <= 1024};
+    if (!plain3(value, ["outer", "inner"])) invalid5();
     const result = {};
     if (value.outer !== void 0) {
       const { width, offset = 0, color, offsetColor } = value.outer;
-      if (!plain3(value.outer, ["width", "offset", "color", "offsetColor"]) || !size(width) || !size(offset)) invalid3();
-      result.outer = { width, offset, color: ringColor(color, invalid3) };
-      if (offsetColor !== void 0) result.outer.offsetColor = ringColor(offsetColor, invalid3);
+      if (!plain3(value.outer, ["width", "offset", "color", "offsetColor"]) || !size(width) || !size(offset)) invalid5();
+      result.outer = { width, offset, color: ringColor(color, invalid5) };
+      if (offsetColor !== void 0) result.outer.offsetColor = ringColor(offsetColor, invalid5);
     }
     if (value.inner !== void 0) {
-      if (!plain3(value.inner, ["width", "color"]) || !size(value.inner.width)) invalid3();
-      result.inner = { width: value.inner.width, color: ringColor(value.inner.color, invalid3) };
+      if (!plain3(value.inner, ["width", "color"]) || !size(value.inner.width)) invalid5();
+      result.inner = { width: value.inner.width, color: ringColor(value.inner.color, invalid5) };
     }
     return result;
   }
@@ -462,18 +463,18 @@
   var angle = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 36e3};
   function normalizeGradient(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return value;
-    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const invalid5 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error("UI_GRADIENT: invalid gradient");
     };
-    if (!value || typeof value !== "object" || Array.isArray(value)) invalid3();
+    if (!value || typeof value !== "object" || Array.isArray(value)) invalid5();
     const kind = value.kind ?? "linear";
-    const keys2 = geometry[kind] ?? invalid3();
+    const keys2 = geometry[kind] ?? invalid5();
     const pair = (v, low2, high2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(v) && v.length === 2 && v.every((n) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof n === "number" && Number.isFinite(n) && n > low2 && n <= high2})};
-    if (Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["kind", "colorSpace", "stops", "layerSize", "layerPosition", ...keys2].includes(key)}) || value.layerSize !== void 0 && !pair(value.layerSize, 0, 16) || value.layerPosition !== void 0 && !pair(value.layerPosition, -16.0001, 16) || value.direction !== void 0 && !directions.includes(value.direction) || value.angle !== void 0 && !angle(value.angle) || value.direction !== void 0 && value.angle !== void 0 || value.from !== void 0 && !angle(value.from) || value.shape !== void 0 && !["circle", "ellipse"].includes(value.shape) || value.size !== void 0 && !sizes.includes(value.size) || value.radii !== void 0 && (value.size !== void 0 || value.shape !== void 0 || !Array.isArray(value.radii) || value.radii.length !== 2 || value.radii.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 16})) || value.at !== void 0 && (!Array.isArray(value.at) || value.at.length !== 2 || value.at.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 16})) || value.colorSpace !== void 0 && !["srgb", "oklab"].includes(value.colorSpace) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 16) invalid3();
+    if (Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["kind", "colorSpace", "stops", "layerSize", "layerPosition", ...keys2].includes(key)}) || value.layerSize !== void 0 && !pair(value.layerSize, 0, 16) || value.layerPosition !== void 0 && !pair(value.layerPosition, -16.0001, 16) || value.direction !== void 0 && !directions.includes(value.direction) || value.angle !== void 0 && !angle(value.angle) || value.direction !== void 0 && value.angle !== void 0 || value.from !== void 0 && !angle(value.from) || value.shape !== void 0 && !["circle", "ellipse"].includes(value.shape) || value.size !== void 0 && !sizes.includes(value.size) || value.radii !== void 0 && (value.size !== void 0 || value.shape !== void 0 || !Array.isArray(value.radii) || value.radii.length !== 2 || value.radii.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v <= 0 || v > 16})) || value.at !== void 0 && (!Array.isArray(value.at) || value.at.length !== 2 || value.at.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || Math.abs(v) > 16})) || value.colorSpace !== void 0 && !["srgb", "oklab"].includes(value.colorSpace) || !Array.isArray(value.stops) || value.stops.length < 2 || value.stops.length > 16) invalid5();
     const [low, high] = kind === "linear" ? [-16, 16] : kind === "radial" ? [0, 16] : [0, 1];
     let previous = -Infinity;
     const stops = value.stops.map((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!stop || typeof stop !== "object" || Array.isArray(stop) || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key !== "offset" && key !== "color"}) || typeof stop.offset !== "number" || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous || typeof stop.color !== "string" || !(hex2.test(stop.color) || isColorName(stop.color))) invalid3();
+      if (!stop || typeof stop !== "object" || Array.isArray(stop) || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return key !== "offset" && key !== "color"}) || typeof stop.offset !== "number" || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous || typeof stop.color !== "string" || !(hex2.test(stop.color) || isColorName(stop.color))) invalid5();
       previous = stop.offset;
       return { offset: stop.offset, color: stop.color };
     });
@@ -719,15 +720,15 @@
   var isStep = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== void 0 && finite(value[1]) && finite(value[2])};
   var fold = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) && finite(scaleDefaults[value[0]]) ? value[1] * scaleDefaults[value[0]] + value[2] : value};
   var times = (value, factor) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(value) ? [value[0], value[1] * factor, value[2] * factor] : value * factor};
-  function length(name, value, { signed = false, max = limits.styleNumber, clamp = max === limits.styleNumber } = {}, warn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function length(name, value, { signed: signed2 = false, max = limits.styleNumber, clamp: clamp2 = max === limits.styleNumber } = {}, warn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (isStep(value)) {
-      if (!signed && value[1] < 0 && value[2] <= 0) invalid(name, value, "a step that resolves to 0 or more");
+      if (!signed2 && value[1] < 0 && value[2] <= 0) invalid(name, value, "a step that resolves to 0 or more");
       return value;
     }
-    const min = signed ? -max : 0;
+    const min = signed2 ? -max : 0;
     if (!finite(value)) invalid(name, value, `a number from ${min} to ${max}`);
     if (value > max || value < min) {
-      if (!clamp) invalid(name, value, `a number from ${min} to ${max}`);
+      if (!clamp2) invalid(name, value, `a number from ${min} to ${max}`);
       const bound = value < min ? min : max;
       warn?.(name, `UI_STYLE_VALUE: ${name} takes a number from ${min} to ${max}; got ${value}; clamped to ${bound}`);
       return bound;
@@ -834,22 +835,22 @@
   }
   function maskValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return void 0;
-    const fail = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }")};
+    const fail2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid("maskImage", value, "'none' or 1..4 layers of { to: 'top'|'bottom'|'left'|'right', stops: 2..16 { alpha: 0..1, offset | px } }")};
     const position = (stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return stop.offset !== void 0 !== (stop.px !== void 0) && (stop.offset === void 0 || finite(stop.offset) && Math.abs(stop.offset) <= 16) && (stop.px === void 0 || finite(stop.px) && Math.abs(stop.px) <= limits.styleNumber)};
-    if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["to", "stops"].includes(key)}) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !stop || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["alpha", "offset", "px"].includes(key)}) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)})})) fail();
+    if (!Array.isArray(value) || !value.length || value.length > 4 || value.some((layer) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !layer || !["top", "bottom", "left", "right"].includes(layer.to) || Object.keys(layer).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["to", "stops"].includes(key)}) || !Array.isArray(layer.stops) || layer.stops.length < 2 || layer.stops.length > 16 || layer.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !stop || Object.keys(stop).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["alpha", "offset", "px"].includes(key)}) || !finite(stop.alpha) || stop.alpha < 0 || stop.alpha > 1 || !position(stop)})})) fail2();
     return value.map(({ to, stops }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ to, stops: stops.map(({ alpha: alpha2, offset, px }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return offset === void 0 ? { px, alpha: alpha2 } : { offset, alpha: alpha2 }}) })});
   }
   function transitionValue(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (value === "none") return void 0;
-    const fail = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid("transition", value, `'none' or { properties: 1..${options["transition-property"].length} of ${options["transition-property"].join("|")}, durationMs: 1..${limits.transitionMs} or duration step, delayMs?: 0..${limits.transitionMs}, easing?: 'linear'|'step-end'|[x1,y1,x2,y2]|{ spring: 0..0.9 }|ease step }`)};
-    if (!value || typeof value !== "object" || Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["properties", "durationMs", "delayMs", "easing"].includes(key)})) fail();
+    const fail2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return invalid("transition", value, `'none' or { properties: 1..${options["transition-property"].length} of ${options["transition-property"].join("|")}, durationMs: 1..${limits.transitionMs} or duration step, delayMs?: 0..${limits.transitionMs}, easing?: 'linear'|'step-end'|[x1,y1,x2,y2]|{ spring: 0..0.9 }|ease step }`)};
+    if (!value || typeof value !== "object" || Object.keys(value).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["properties", "durationMs", "delayMs", "easing"].includes(key)})) fail2();
     const { properties, delayMs = 0 } = value;
     let { durationMs, easing = [0.4, 0, 0.2, 1] } = value;
     const step = (ref, family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isStep(ref) && scales[ref[0]].family === family2 && ref[1] === 1 && ref[2] === 0};
     const durationStep = step(durationMs, "duration"), easingStep = step(easing, "ease");
     if (durationStep) durationMs = 1;
     if (easingStep) easing = "linear";
-    if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !options["transition-property"].includes(name)}) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail();
+    if (!Array.isArray(properties) || !properties.length || properties.length > options["transition-property"].length || new Set(properties).size !== properties.length || properties.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !options["transition-property"].includes(name)}) || !finite(durationMs) || durationMs <= 0 || durationMs > limits.transitionMs || !finite(delayMs) || delayMs < 0 || delayMs > limits.transitionMs || !(easing === "linear" || easing === "step-end" || Array.isArray(easing) && easing.length === 4 && easing.every(finite) || easing && typeof easing === "object" && Object.keys(easing).join() === "spring" && finite(easing.spring) && easing.spring >= 0 && easing.spring <= 0.9)) fail2();
     return { properties, durationMs: durationStep ? value.durationMs : durationMs, delayMs, easing: easingStep ? value.easing : easing };
   }
   function animation(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -917,7 +918,7 @@
           break;
         case "margin": {
           const lowered2 = value === "auto" ? value : length(name, value, { signed: true }, warn);
-          for (const side of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side] = lowered2;}
+          for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
         case "inset": {
@@ -927,12 +928,12 @@
             const clamped = length(name, pct !== void 0 ? pct : value, { signed: true }, warn);
             lowered2 = pct !== void 0 ? `${clamped}%` : clamped;
           }
-          for (const side of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side] = lowered2;}
+          for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
         case "length": {
           const lowered2 = length(name, value, void 0, warn);
-          for (const side of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side] = lowered2;}
+          for (const side2 of [key].flat()) {if(__lx_load(__lx_abort,0))throw __lx_abort;out[side2] = lowered2;}
           break;
         }
         case "z-index":
@@ -1270,9 +1271,9 @@
     if (mask.none) style2.maskImage = "none";
     else if (mask.fixed) style2.maskImage = copy(mask.fixed);
     else if (mask.edges) {
-      const layers = ["top", "bottom", "left", "right"].filter((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mask[side]}).map((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ to: side, stops: [
-        { alpha: mask[`${side}-from-color`] ?? 1, ...mask[`${side}-from-position`] ?? { offset: 0 } },
-        { alpha: mask[`${side}-to-color`] ?? 0, ...mask[`${side}-to-position`] ?? { offset: 1 } }
+      const layers = ["top", "bottom", "left", "right"].filter((side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mask[side2]}).map((side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ to: side2, stops: [
+        { alpha: mask[`${side2}-from-color`] ?? 1, ...mask[`${side2}-from-position`] ?? { offset: 0 } },
+        { alpha: mask[`${side2}-to-color`] ?? 0, ...mask[`${side2}-to-position`] ?? { offset: 1 } }
       ] })});
       if (layers.length) style2.maskImage = layers;
     }
@@ -1557,7 +1558,7 @@
         }
       }
     };
-    const finish = (ok, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const finish2 = (ok, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (done) return;
       done = true;
       if (ok) {
@@ -1616,8 +1617,8 @@
     });
     return {
       handle: handle2,
-      resolve: (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(true, value)},
-      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(false, cause)},
+      resolve: (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish2(true, value)},
+      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish2(false, cause)},
       push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (done) return;
         if (reads.length) reads.shift().resolve({ done: false, value });
@@ -1647,7 +1648,7 @@
         report2(cause);
       }
     };
-    const finish = (cause, failed, discard2 = false) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const finish2 = (cause, failed, discard2 = false) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (closed) return;
       closed = true;
       failure2 = cause;
@@ -1713,8 +1714,8 @@
     });
     return {
       handle: handle2,
-      finish: (failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(void 0, failed, discard2)},
-      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish(cause, cause)},
+      finish: (failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish2(void 0, failed, discard2)},
+      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish2(cause, cause)},
       push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (closed) return;
         if (reads.length) reads.shift().resolve({ done: false, value });
@@ -1737,7 +1738,7 @@
   }
 
   // src/runtime/leave-guard.js
-  function createLeaveGuards(callHost, report2, fail) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function createLeaveGuards(callHost, report2, fail2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const holders = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
     let epoch2 = 0, sent = false, sentBack = false, asking = false, tail = Promise.resolve();
     const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1859,7 +1860,7 @@
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled || reason !== "back") return Promise.resolve(true);
-            const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail(`UI_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
+            const failed = (verb, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return fail2(`UI_HANDLER: onBack ${verb}: ${error instanceof Error ? error.message : String(error)}`)};
             try {
               const result = callback?.();
               if (result && typeof result.then === "function") Promise.resolve(result).catch((error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return failed("rejected", error)});
@@ -2506,13 +2507,13 @@
     }
     if (!node.list) return children === node.children ? node : { ...node, children };
     const list = page.committed?.lists.get(node.identity) ?? node.list;
-    const { pure } = list, cache2 = /* @__PURE__ */ new Map();
-    for (const [i, row] of list.cache) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (pure.has(i)) cache2.set(i, row);}
+    const { pure } = list, cache4 = /* @__PURE__ */ new Map();
+    for (const [i, row] of list.cache) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (pure.has(i)) cache4.set(i, row);}
     return { ...node, children, list: {
       ...list,
       states: new Map(list.states),
-      cache: cache2,
-      pure: new Set(cache2.keys()),
+      cache: cache4,
+      pure: new Set(cache4.keys()),
       reusable: null,
       anchorChanged: false,
       anchorCache: null
@@ -2521,10 +2522,11 @@
   function keep(record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     render.candidate.memo.set(record2.scope, record2);
     for (const [key, entry] of record2.closures) {if(__lx_load(__lx_abort,0))throw __lx_abort;render.candidate.closures?.set(key, entry);}
+    for (const [cell, entry] of record2.canvases) {if(__lx_load(__lx_abort,0))throw __lx_abort;render.candidate.canvases.set(cell, entry);}
     for (const nested of record2.nested) {if(__lx_load(__lx_abort,0))throw __lx_abort;keep(nested);}
   }
   function enter(scope, contexts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const frame = { scope, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), view: false, nested: [], closures: [], handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
+    const frame = { scope, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), view: false, nested: [], closures: [], canvases: /* @__PURE__ */ new Map(), handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
     render.frames.push(frame);
     render.collectors.push(frame.cells);
     return frame;
@@ -2575,6 +2577,7 @@
       contextReads: frame.contextReads,
       nested: frame.nested,
       closures: frame.closures,
+      canvases: frame.canvases,
       view: viewStamp(render.view),
       env: new Map([...frame.env.has("*") ? ["*"] : frame.env].map((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [key, envValue(render.view, key)]})),
       handles: handlesIssued() !== frame.handles,
@@ -2632,10 +2635,10 @@
   function placement(props, env) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const set = { ...resolveClasses(props.className, env)?.base, ...props.style };
     const margins = {};
-    for (const side of ["Top", "Bottom", "Left", "Right"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const inline = side === "Left" || side === "Right";
-      if (set[`margin${side}`] === void 0 && !(inline && (set.marginInlineStart !== void 0 || set.marginInlineEnd !== void 0)))
-        margins[`margin${side}`] = "auto";
+    for (const side2 of ["Top", "Bottom", "Left", "Right"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const inline = side2 === "Left" || side2 === "Right";
+      if (set[`margin${side2}`] === void 0 && !(inline && (set.marginInlineStart !== void 0 || set.marginInlineEnd !== void 0)))
+        margins[`margin${side2}`] = "auto";
     }
     return margins;
   }
@@ -2656,10 +2659,10 @@
     };
   }
   var zero = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value === 0 || Array.isArray(value) && value[1] === 0 && value[2] === 0};
-  function inlineField(set, prefix, side, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function inlineField(set, prefix, side2, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const logical2 = `${prefix}InlineStart`, other = `${prefix}InlineEnd`;
-    const mapped = side === "Left" !== rtl ? logical2 : other;
-    return set[mapped] !== void 0 ? mapped : `${prefix}${side}`;
+    const mapped = side2 === "Left" !== rtl ? logical2 : other;
+    return set[mapped] !== void 0 ? mapped : `${prefix}${side2}`;
   }
   function docked(set, env, rtl) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const viewport = env?.viewport;
@@ -2670,11 +2673,11 @@
       Left: full("width", "maxWidth", viewport?.width),
       Right: full("width", "maxWidth", viewport?.width)
     };
-    const inline = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return side === "Left" || side === "Right"};
-    const inset = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set[side.toLowerCase()] ?? (inline(side) ? set[side === "Left" !== rtl ? "start" : "end"] : void 0)};
-    const meets = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return zero(set[inline(side) ? inlineField(set, "margin", side, rtl) : `margin${side}`]) || set.position === "absolute" && zero(inset(side))};
-    const spans2 = (side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return inline(side) ? set.height === "100%" || set.position === "absolute" && zero(inset("Top")) && zero(inset("Bottom")) : set.width === "100%" || set.position === "absolute" && zero(inset("Left")) && zero(inset("Right"))};
-    return new Set(sides2.filter((side) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reaches[side] || meets(side) && spans2(side)}));
+    const inline = (side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return side2 === "Left" || side2 === "Right"};
+    const inset = (side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return set[side2.toLowerCase()] ?? (inline(side2) ? set[side2 === "Left" !== rtl ? "start" : "end"] : void 0)};
+    const meets = (side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return zero(set[inline(side2) ? inlineField(set, "margin", side2, rtl) : `margin${side2}`]) || set.position === "absolute" && zero(inset(side2))};
+    const spans2 = (side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return inline(side2) ? set.height === "100%" || set.position === "absolute" && zero(inset("Top")) && zero(inset("Bottom")) : set.width === "100%" || set.position === "absolute" && zero(inset("Left")) && zero(inset("Right"))};
+    return new Set(sides2.filter((side2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reaches[side2] || meets(side2) && spans2(side2)}));
   }
   function dock(props, env, rtl, modal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const insets = barInsets(env, modal, rtl);
@@ -2683,16 +2686,16 @@
     const set = { ...resolveClasses(props.className, { ...env, direction: rtl ? "rtl" : "ltr" })?.base, ...props.style };
     const edges = docked(set, env, rtl);
     const layer = {}, panel = {};
-    for (const side of sides2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!edges.has(side) || fold2?.[side.toLowerCase()]) {
-        layer[`padding${side}`] = insets[side];
+    for (const side2 of sides2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!edges.has(side2) || fold2?.[side2.toLowerCase()]) {
+        layer[`padding${side2}`] = insets[side2];
         continue;
       }
-      if (!insets[side]) continue;
-      const field2 = side === "Left" || side === "Right" ? inlineField(set, "padding", side, rtl) : `padding${side}`;
+      if (!insets[side2]) continue;
+      const field2 = side2 === "Left" || side2 === "Right" ? inlineField(set, "padding", side2, rtl) : `padding${side2}`;
       const own2 = set[field2] ?? set.padding ?? 0;
-      if (typeof own2 === "number") panel[field2] = own2 + insets[side];
-      else if (Array.isArray(own2)) panel[field2] = [own2[0], own2[1], own2[2] + insets[side]];
+      if (typeof own2 === "number") panel[field2] = own2 + insets[side2];
+      else if (Array.isArray(own2)) panel[field2] = [own2[0], own2[1], own2[2] + insets[side2]];
     }
     return { layer, panel };
   }
@@ -2938,11 +2941,11 @@
   function wireInvokers(top, tree) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const invokers = new Map(top.invokers.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
     const interests = new Map(top.interests.map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [entry.identity, entry]}));
-    const named = /* @__PURE__ */ new Map();
-    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named.set(entry.anchorId, [...named.get(entry.anchorId) ?? [], id]);}
+    const named2 = /* @__PURE__ */ new Map();
+    for (const [id, entry] of top.popovers) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (entry.open && entry.anchorId) named2.set(entry.anchorId, [...named2.get(entry.anchorId) ?? [], id]);}
     const walk = (node) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const names2 = [];
-      const anchored = named.size && typeof node.props?.id === "string" ? named.get(node.props.id) : void 0;
+      const anchored = named2.size && typeof node.props?.id === "string" ? named2.get(node.props.id) : void 0;
       if (anchored !== void 0) for (const id of anchored) {if(__lx_load(__lx_abort,0))throw __lx_abort;names2.push(anchorName(id));}
       const interest2 = interests.get(node.identity);
       if (interest2) {
@@ -3468,7 +3471,7 @@
         update({ status: "canceled" });
       }
     };
-    const fail = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fail2 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       stream = void 0;
       update({ status: "failed", error: resourceError(error) });
     };
@@ -3492,7 +3495,7 @@
               definition.onData?.(value);
             } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
               cancel();
-              fail(error);
+              fail2(error);
             }
           });
           stream.result.then((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -3504,10 +3507,10 @@
             if (error.code === "E_ABORT") {
               stream = void 0;
               update({ status: "canceled", error: resourceError(error) });
-            } else fail(error);
+            } else fail2(error);
           });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          fail(error);
+          fail2(error);
         }
       },
       commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -3764,6 +3767,15 @@
     const splits = (at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at])};
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
       throw Error(`UI_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
+  }
+  function useRef(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    var _a;
+    if (!render.active || render.scope === null) throw Error("UI_SCOPE: useRef outside render");
+    const counts = (_a = render.candidate).refOrder ?? (_a.refOrder = /* @__PURE__ */ new Map());
+    const order = counts.get(render.scope) ?? 0;
+    counts.set(render.scope, order + 1);
+    const { cell } = bindings.get(local(`#ref:${order}`, null));
+    return cell.ref ?? (cell.ref = Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial2 }));
   }
   function useLocal(...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
@@ -4152,7 +4164,7 @@
     return env === view.env ? view : { ...view, env };
   }
   function createView(data, env, revision) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const { actions: actions2, channels: channels2 } = currentActions();
+    const { actions: actions2, channels: channels3 } = currentActions();
     hostContextRead = false;
     const withCapsule = env && typeof env === "object" && !Object.hasOwn(env, "capsule") ? { ...env, capsule: null } : env;
     const frozen2 = immutable(normalizeEnv(withCapsule));
@@ -4179,7 +4191,7 @@
         return Reflect.ownKeys(target);
       }
     }) : frozen2;
-    const view = Object.freeze({ data: data === void 0 ? lastData : shared(data, lastData), env: watched, actions: actions2, channels: channels2 });
+    const view = Object.freeze({ data: data === void 0 ? lastData : shared(data, lastData), env: watched, actions: actions2, channels: channels3 });
     if (data !== void 0) lastRevision = typeof revision === "number" ? revision : null;
     lastData = view.data;
     rawEnvs.set(view, frozen2);
@@ -4230,10 +4242,10 @@
     }
   };
   function vectorGradient(id, gradient2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const invalid5 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_VECTOR: invalid gradient ${id}`);
     };
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient2) || Object.keys(gradient2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient2.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient2.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0}) || gradient2.from !== void 0 && !finiteWithin(gradient2.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && !finiteWithin(gradient2[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && (!finiteWithin(gradient2[k], 16384) || gradient2[k] < 0)}) || gradient2.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient2.units) || gradient2.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient2.spread) || !Array.isArray(gradient2.stops) || !gradient2.stops.length || gradient2.stops.length > 16 || gradient2.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid3();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient2) || Object.keys(gradient2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient2.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient2.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0}) || gradient2.from !== void 0 && !finiteWithin(gradient2.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && !finiteWithin(gradient2[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && (!finiteWithin(gradient2[k], 16384) || gradient2[k] < 0)}) || gradient2.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient2.units) || gradient2.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient2.spread) || !Array.isArray(gradient2.stops) || !gradient2.stops.length || gradient2.stops.length > 16 || gradient2.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid5();
   }
   function vector(props, fit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const box = props.viewBox ?? [0, 0, 24, 24];
@@ -4635,20 +4647,20 @@
       const [code] = failure2.split(":", 1);
       return Promise.reject(Object.assign(Error(failure2), { code, recoverable: code === "VIDEO_NETWORK" }));
     };
-    const number = (what, value, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const number2 = (what, value, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`UI_VIDEO: ${what} takes a number in ${min}..${max}`);
       return value;
     };
     Object.assign(handle2, {
       play: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("play")},
       pause: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("pause")},
-      seek: (seconds) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("seek", number("seek", seconds, 0, 1e7))},
+      seek: (seconds) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("seek", number2("seek", seconds, 0, 1e7))},
       setMuted: (muted) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof muted !== "boolean") throw Error("UI_VIDEO: setMuted takes a boolean");
         return command("muted", +muted);
       },
-      setVolume: (volume) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("volume", number("setVolume", volume, 0, 1))},
-      setPlaybackRate: (rate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("rate", number("setPlaybackRate", rate, 0.25, 4))},
+      setVolume: (volume) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("volume", number2("setVolume", volume, 0, 1))},
+      setPlaybackRate: (rate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("rate", number2("setPlaybackRate", rate, 0.25, 4))},
       setQuality: (quality) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof quality !== "string" || !quality) throw Error('UI_VIDEO: setQuality takes "auto" or a label of sources');
         return command("quality", quality);
@@ -4674,11 +4686,11 @@
     const next = Object.freeze({ ...status, fullscreen: fullscreenName === name, qualities: Object.freeze([...status.qualities ?? []]), error: status.error ? Object.freeze({ ...status.error }) : null });
     latest2.set(name, next);
     if (name === fullscreenName) syncOrientation();
-    const named = readers.get(name);
-    for (const reader of named ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const named2 = readers.get(name);
+    for (const reader of named2 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
-        named.delete(reader);
+        named2.delete(reader);
         continue;
       }
       const current2 = reader.binding.value;
@@ -4705,6 +4717,965 @@
       written.set(handle2, binding);
     }
     return handle2;
+  }
+
+  // src/style/colorspace.js
+  var mul = (m, [a, b, c]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [m[0][0] * a + m[0][1] * b + m[0][2] * c, m[1][0] * a + m[1][1] * b + m[1][2] * c, m[2][0] * a + m[2][1] * b + m[2][2] * c]};
+  var SRGB_XYZ = [[0.41239079926595934, 0.357584339383878, 0.1804807884018343], [0.21263900587151027, 0.715168678767756, 0.07219231536073371], [0.01933081871559182, 0.11919477979462598, 0.9505321522496607]];
+  var XYZ_SRGB = [[3.2409699419045226, -1.537383177570094, -0.4986107602930034], [-0.9692436362808796, 1.8759675015077202, 0.04155505740717559], [0.05563007969699366, -0.20397695888897652, 1.0569715142428786]];
+  var P3_XYZ = [[0.4865709486482162, 0.26566769316909306, 0.1982172852343625], [0.2289745640697488, 0.6917385218365064, 0.079286914093745], [0, 0.04511338185890264, 1.043944368900976]];
+  var XYZ_P3 = [[2.4934969119414254, -0.9313836179191239, -0.40271078445071684], [-0.8294889695615747, 1.7626640603183463, 0.023624685841943577], [0.03584583024378447, -0.07617238926804182, 0.9568845240076872]];
+  var A98_XYZ = [[0.5766690429101305, 0.1855582379065463, 0.1882286462349947], [0.29734497525053605, 0.6273635662554661, 0.0752914584939978], [0.02703136138641234, 0.07068885253582723, 0.9913375368376388]];
+  var XYZ_A98 = [[2.0415879038107465, -0.5650069742788596, -0.34473135077832956], [-0.9692436362808795, 1.8759675015077202, 0.04155505740717557], [0.013444280632031142, -0.11836239223101838, 1.0151749943912054]];
+  var PRO_XYZ50 = [[0.7977666449006423, 0.13518129740053308, 0.0313477341283922], [0.2880748288194013, 0.711835234241873, 8993693872564e-17], [0, 0, 0.8251046025104602]];
+  var XYZ50_PRO = [[1.3457868816471583, -0.25557208737979464, -0.05110186497554526], [-0.5446307051249019, 1.5082477428451468, 0.02052744743642139], [0, 0, 1.2119675456389452]];
+  var R2020_XYZ = [[0.6369580483012914, 0.14461690358620832, 0.1688809751641721], [0.2627002120112671, 0.6779980715188708, 0.05930171646986196], [0, 0.028072693049087428, 1.060985057710791]];
+  var XYZ_R2020 = [[1.716651187971268, -0.355670783776392, -0.25336628137366], [-0.666684351832489, 1.616481236634939, 0.0157685458139111], [0.017639857445311, -0.042770613257809, 0.942103121235474]];
+  var D65_D50 = [[1.0479297925449969, 0.022946870601609652, -0.05019226628920524], [0.02962780877005599, 0.9904344267538799, -0.017073799063418826], [-0.009243040646204504, 0.015055191490298152, 0.7518742814281371]];
+  var D50_D65 = [[0.955473421488075, -0.02309845494876471, 0.06325924320057072], [-0.0283697093338637, 1.0099953980813041, 0.021041441191917323], [0.012314014864481998, -0.020507649298898964, 1.330365926242124]];
+  var XYZ_LMS = [[0.819022437996703, 0.3619062600528904, -0.1288737815209879], [0.0329836539323885, 0.9292868615863434, 0.0361446663506424], [0.0481771893596242, 0.2642395317527308, 0.6335478284694309]];
+  var LMS_OKLAB = [[0.210454268309314, 0.7936177747023054, -0.0040720430116193], [1.9779985324311684, -2.42859224204858, 0.450593709617411], [0.0259040424655478, 0.7827717124575296, -0.8086757549230774]];
+  var OKLAB_LMS = [[1, 0.3963377773761749, 0.2158037573099136], [1, -0.1055613458156586, -0.0638541728258133], [1, -0.0894841775298119, -1.2914855480194092]];
+  var LMS_XYZ = [[1.2268798758459243, -0.5578149944602171, 0.2813910456659647], [-0.0405757452148008, 1.112286803280317, -0.0717110580655164], [-0.0763729366746601, -0.4214933324022432, 1.5869240198367816]];
+  var D50 = [0.3457 / 0.3585, 1, (1 - 0.3457 - 0.3585) / 0.3585];
+  var EPSILON = 216 / 24389;
+  var KAPPA = 24389 / 27;
+  var signed = (f) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.sign(c) * f(Math.abs(c))}};
+  var srgbToLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4});
+  var srgbFromLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c <= 31308e-7 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055});
+  var a98ToLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c ** (563 / 256)});
+  var a98FromLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c ** (256 / 563)});
+  var proToLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c <= 16 / 512 ? c / 16 : c ** 1.8});
+  var proFromLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c >= 1 / 512 ? c ** (1 / 1.8) : 16 * c});
+  var R2020_A = 1.09929682680944;
+  var R2020_B = 0.018053968510807;
+  var r2020ToLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c < R2020_B * 4.5 ? c / 4.5 : ((c + R2020_A - 1) / R2020_A) ** (1 / 0.45)});
+  var r2020FromLinear = signed((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c > R2020_B ? R2020_A * c ** 0.45 - (R2020_A - 1) : 4.5 * c});
+  function hslToSrgb([h2, s, l]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    h2 = (h2 % 360 + 360) % 360;
+    const f = (n) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const k = (n + h2 / 30) % 12;
+      return l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+    };
+    return [f(0), f(8), f(4)];
+  }
+  function srgbToHsl([r, g, b]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), l = (min + max) / 2, d = max - min;
+    let h2 = NaN, s = 0;
+    if (d !== 0) {
+      s = l === 0 || l === 1 ? 0 : (max - l) / Math.min(l, 1 - l);
+      h2 = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      h2 *= 60;
+    }
+    if (s < 0) {
+      h2 += 180;
+      s = -s;
+    }
+    return [(h2 % 360 + 360) % 360, s, l];
+  }
+  function hwbToSrgb([h2, w, b]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (w + b >= 1) {
+      const gray = w / (w + b);
+      return [gray, gray, gray];
+    }
+    return hslToSrgb([h2, 1, 0.5]).map((c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c * (1 - w - b) + w});
+  }
+  function srgbToHwb(rgb) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const [h2] = srgbToHsl(rgb);
+    return [h2, Math.min(...rgb), 1 - Math.max(...rgb)];
+  }
+  function xyz50ToLab(xyz) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const [fx, fy, fz] = xyz.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v / D50[i]}).map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v > EPSILON ? Math.cbrt(v) : (KAPPA * v + 16) / 116});
+    return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  }
+  function labToXyz50([l, a, b]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const fy = (l + 16) / 116, fx = a / 500 + fy, fz = fy - b / 200;
+    const x = fx ** 3 > EPSILON ? fx ** 3 : (116 * fx - 16) / KAPPA;
+    const y = l > KAPPA * EPSILON ? fy ** 3 : l / KAPPA;
+    const z = fz ** 3 > EPSILON ? fz ** 3 : (116 * fz - 16) / KAPPA;
+    return [x * D50[0], y * D50[1], z * D50[2]];
+  }
+  var toPolar = ([l, a, b]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [l, Math.hypot(a, b), (Math.atan2(b, a) * 180 / Math.PI % 360 + 360) % 360]};
+  var fromPolar = ([l, c, h2]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [l, c * Math.cos(h2 * Math.PI / 180), c * Math.sin(h2 * Math.PI / 180)]};
+  var xyzToOklab = (xyz) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(LMS_OKLAB, mul(XYZ_LMS, xyz).map(Math.cbrt))};
+  var oklabToXyz = (lab) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(LMS_XYZ, mul(OKLAB_LMS, lab).map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v ** 3}))};
+  var SPACES = {
+    "srgb": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(SRGB_XYZ, c.map(srgbToLinear))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(XYZ_SRGB, x).map(srgbFromLinear)}],
+    "srgb-linear": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(SRGB_XYZ, c)}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(XYZ_SRGB, x)}],
+    "display-p3": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(P3_XYZ, c.map(srgbToLinear))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(XYZ_P3, x).map(srgbFromLinear)}],
+    "a98-rgb": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(A98_XYZ, c.map(a98ToLinear))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(XYZ_A98, x).map(a98FromLinear)}],
+    "prophoto-rgb": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(D50_D65, mul(PRO_XYZ50, c.map(proToLinear)))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(XYZ50_PRO, mul(D65_D50, x)).map(proFromLinear)}],
+    "rec2020": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(R2020_XYZ, c.map(r2020ToLinear))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(XYZ_R2020, x).map(r2020FromLinear)}],
+    "xyz-d65": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return c}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return x}],
+    "xyz-d50": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(D50_D65, c)}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(D65_D50, x)}],
+    "lab": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(D50_D65, labToXyz50(c))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return xyz50ToLab(mul(D65_D50, x))}],
+    "lch": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mul(D50_D65, labToXyz50(fromPolar(c)))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return toPolar(xyz50ToLab(mul(D65_D50, x)))}],
+    "oklab": [oklabToXyz, xyzToOklab],
+    "oklch": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return oklabToXyz(fromPolar(c))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return toPolar(xyzToOklab(x))}],
+    "hsl": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return SPACES.srgb[0](hslToSrgb(c))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return srgbToHsl(SPACES.srgb[1](x))}],
+    "hwb": [(c) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return SPACES.srgb[0](hwbToSrgb(c))}, (x) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return srgbToHwb(SPACES.srgb[1](x))}]
+  };
+  var spaceNames = Object.freeze(Object.keys(SPACES));
+  var polarSpaces = /* @__PURE__ */ new Set(["hsl", "hwb", "lch", "oklch"]);
+  var HUE = { hsl: 0, hwb: 0, lch: 2, oklch: 2 };
+  var CATEGORY = {
+    srgb: ["r", "g", "b"],
+    "srgb-linear": ["r", "g", "b"],
+    "display-p3": ["r", "g", "b"],
+    "a98-rgb": ["r", "g", "b"],
+    "prophoto-rgb": ["r", "g", "b"],
+    rec2020: ["r", "g", "b"],
+    "xyz-d65": ["r", "g", "b"],
+    "xyz-d50": ["r", "g", "b"],
+    lab: ["l", "oa", "ob"],
+    oklab: ["l", "oa", "ob"],
+    lch: ["l", "c", "h"],
+    oklch: ["l", "c", "h"],
+    hsl: ["h", "c", "l"],
+    hwb: ["h", null, null]
+  };
+  function convert(color, space) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (color.space === space) return color;
+    const c = SPACES[space][1](SPACES[color.space][0](color.c.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v ?? 0})));
+    const from = CATEGORY[color.space], to = CATEGORY[space];
+    const out = c.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const j = to[i] ? from.indexOf(to[i]) : -1;
+      return j >= 0 && color.c[j] === null ? null : v;
+    });
+    if (space in HUE && out[HUE[space]] !== null) {
+      const chroma = space === "hwb" ? 1 - out[1] - out[2] : space === "hsl" ? out[1] * Math.min(out[2], 1 - out[2]) : out[1] / (space === "lch" ? 150 : 0.4);
+      if (Math.abs(chroma) < 1e-4 || Number.isNaN(out[HUE[space]])) out[HUE[space]] = null;
+    }
+    return { space, c: out, alpha: color.alpha };
+  }
+  function fixHues(a, b, method) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    a = (a % 360 + 360) % 360;
+    b = (b % 360 + 360) % 360;
+    const d = b - a;
+    if (method === "shorter") {
+      if (d > 180) a += 360;
+      else if (d < -180) b += 360;
+    } else if (method === "longer") {
+      if (d > 0 && d < 180) a += 360;
+      else if (d > -180 && d <= 0) b += 360;
+    } else if (method === "increasing") {
+      if (d < 0) b += 360;
+    } else if (d > 0) a += 360;
+    return [a, b];
+  }
+  function mix(space, hue, a, p, b, q) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const sum = p + q, t = q / sum;
+    a = convert(a, space);
+    b = convert(b, space);
+    const alphaA = a.alpha ?? b.alpha ?? 1, alphaB = b.alpha ?? a.alpha ?? 1;
+    const hueIndex = HUE[space];
+    const ca = a.c.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v ?? b.c[i]}), cb = b.c.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v ?? a.c[i]});
+    if (hueIndex !== void 0 && ca[hueIndex] !== null && cb[hueIndex] !== null) [ca[hueIndex], cb[hueIndex]] = fixHues(ca[hueIndex], cb[hueIndex], hue);
+    const alpha2 = alphaA * (1 - t) + alphaB * t;
+    const c = ca.map((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (v === null) return null;
+      if (i === hueIndex) return ((v * (1 - t) + cb[i] * t) % 360 + 360) % 360;
+      const mixed = v * alphaA * (1 - t) + cb[i] * alphaB * t;
+      return alpha2 === 0 ? mixed : mixed / alpha2;
+    });
+    const both = a.alpha === null && b.alpha === null;
+    return { space, c, alpha: both ? null : alpha2 * Math.min(sum, 100) / 100 };
+  }
+  var inGamut = (rgb) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rgb.every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v >= -1e-6 && v <= 1 + 1e-6})};
+  var clip = (rgb) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return rgb.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(1, Math.max(0, v))})};
+  function deltaEOK(a, b) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const x = xyzToOklab(SPACES.srgb[0](a)), y = fromPolar(b);
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+  }
+  function toSrgb(color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const rgb = SPACES.srgb[1](SPACES[color.space][0](color.c.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v ?? 0})));
+    if (inGamut(rgb)) return clip(rgb);
+    const origin = toPolar(xyzToOklab(SPACES[color.space][0](color.c.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v ?? 0}))));
+    if (origin[0] >= 1) return [1, 1, 1];
+    if (origin[0] <= 0) return [0, 0, 0];
+    const JND = 0.02, EPS = 1e-4;
+    const srgbOf = (lch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return SPACES.srgb[1](oklabToXyz(fromPolar(lch)))};
+    let current2 = origin.slice();
+    let clipped = clip(srgbOf(current2));
+    if (deltaEOK(clipped, current2) < JND) return clipped;
+    let min = 0, max = origin[1], minInGamut = true;
+    while (max - min > EPS) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const chroma = (min + max) / 2;
+      current2 = [origin[0], chroma, origin[2]];
+      const rgbNow = srgbOf(current2);
+      if (minInGamut && inGamut(rgbNow)) {
+        min = chroma;
+        continue;
+      }
+      clipped = clip(rgbNow);
+      const e = deltaEOK(clipped, current2);
+      if (e < JND) {
+        if (JND - e < EPS) return clipped;
+        minInGamut = false;
+        min = chroma;
+      } else max = chroma;
+    }
+    return clipped;
+  }
+  function toRgba8(color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const [r, g, b] = toSrgb(color).map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.round(v * 255)});
+    return [r, g, b, Math.round(Math.min(1, Math.max(0, color.alpha ?? 0)) * 255)];
+  }
+
+  // src/style/css-color.js
+  var namedColors = Object.freeze(Object.fromEntries("aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b darkgray a9a9a9 darkgreen 006400 darkgrey a9a9a9 darkkhaki bdb76b darkmagenta 8b008b darkolivegreen 556b2f darkorange ff8c00 darkorchid 9932cc darkred 8b0000 darksalmon e9967a darkseagreen 8fbc8f darkslateblue 483d8b darkslategray 2f4f4f darkslategrey 2f4f4f darkturquoise 00ced1 darkviolet 9400d3 deeppink ff1493 deepskyblue 00bfff dimgray 696969 dimgrey 696969 dodgerblue 1e90ff firebrick b22222 floralwhite fffaf0 forestgreen 228b22 fuchsia ff00ff gainsboro dcdcdc ghostwhite f8f8ff gold ffd700 goldenrod daa520 gray 808080 green 008000 greenyellow adff2f grey 808080 honeydew f0fff0 hotpink ff69b4 indianred cd5c5c indigo 4b0082 ivory fffff0 khaki f0e68c lavender e6e6fa lavenderblush fff0f5 lawngreen 7cfc00 lemonchiffon fffacd lightblue add8e6 lightcoral f08080 lightcyan e0ffff lightgoldenrodyellow fafad2 lightgray d3d3d3 lightgreen 90ee90 lightgrey d3d3d3 lightpink ffb6c1 lightsalmon ffa07a lightseagreen 20b2aa lightskyblue 87cefa lightslategray 778899 lightslategrey 778899 lightsteelblue b0c4de lightyellow ffffe0 lime 00ff00 limegreen 32cd32 linen faf0e6 magenta ff00ff maroon 800000 mediumaquamarine 66cdaa mediumblue 0000cd mediumorchid ba55d3 mediumpurple 9370db mediumseagreen 3cb371 mediumslateblue 7b68ee mediumspringgreen 00fa9a mediumturquoise 48d1cc mediumvioletred c71585 midnightblue 191970 mintcream f5fffa mistyrose ffe4e1 moccasin ffe4b5 navajowhite ffdead navy 000080 oldlace fdf5e6 olive 808000 olivedrab 6b8e23 orange ffa500 orangered ff4500 orchid da70d6 palegoldenrod eee8aa palegreen 98fb98 paleturquoise afeeee palevioletred db7093 papayawhip ffefd5 peachpuff ffdab9 peru cd853f pink ffc0cb plum dda0dd powderblue b0e0e6 purple 800080 rebeccapurple 663399 red ff0000 rosybrown bc8f8f royalblue 4169e1 saddlebrown 8b4513 salmon fa8072 sandybrown f4a460 seagreen 2e8b57 seashell fff5ee sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 slategrey 708090 snow fffafa springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32".split(" ").reduce((pairs, word2, i, all) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return i % 2 ? pairs : [...pairs, [word2, all[i + 1]]]}, [])));
+  var NAMED = namedColors;
+  var systemColors = Object.freeze({
+    canvas: "canvas",
+    canvastext: "text",
+    accentcolor: "accent-solid",
+    accentcolortext: "on-accent-solid",
+    field: "surface",
+    fieldtext: "text",
+    graytext: "text-faint",
+    highlight: "selection",
+    highlighttext: "text",
+    linktext: "accent",
+    visitedtext: "accent",
+    activetext: "accent",
+    mark: "warning-soft",
+    marktext: "text",
+    buttonface: "neutral-soft",
+    buttontext: "text",
+    buttonborder: "line-strong",
+    selecteditem: "accent-solid",
+    selecteditemtext: "on-accent-solid"
+  });
+  var DEPRECATED_SYSTEM = /* @__PURE__ */ new Set([
+    "activeborder",
+    "activecaption",
+    "appworkspace",
+    "background",
+    "buttonhighlight",
+    "buttonshadow",
+    "captiontext",
+    "inactiveborder",
+    "inactivecaption",
+    "inactivecaptiontext",
+    "infobackground",
+    "infotext",
+    "menu",
+    "menutext",
+    "scrollbar",
+    "threeddarkshadow",
+    "threedface",
+    "threedhighlight",
+    "threedlightshadow",
+    "threedshadow",
+    "window",
+    "windowframe",
+    "windowtext"
+  ]);
+  var ROLES = new Set(roles);
+  var KEBAB = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+  var ANGLE = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+  var MIX_SPACES = /* @__PURE__ */ new Set([...spaceNames, "xyz"]);
+  var Refusal = class extends Error {
+    constructor(kind, message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(message);
+      this.kind = kind;
+    }
+  };
+  var invalid2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    throw new Refusal("invalid", message);
+  };
+  var unsupported = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    throw new Refusal("unsupported", message);
+  };
+  function tokenize(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const tokens = [];
+    let i = 0;
+    while (i < text.length) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const rest = text.slice(i), ch = text[i];
+      let m;
+      if (/\s/.test(ch)) {
+        if (tokens.at(-1)?.t !== "ws") tokens.push({ t: "ws", at: i });
+        i++;
+        continue;
+      }
+      if (rest.startsWith("/*")) {
+        const end = text.indexOf("*/", i + 2);
+        if (end < 0) invalid2("an unclosed comment");
+        i = end + 2;
+        continue;
+      }
+      if (m = /^[+-]?(?:\d*\.\d+|\d+)(?:[eE][+-]?\d+)?/.exec(rest)) {
+        const after = text.slice(i + m[0].length);
+        const unit = after[0] === "%" ? "%" : /^-?[a-zA-Z_][a-zA-Z0-9_-]*/.exec(after)?.[0] ?? "";
+        tokens.push({ t: "num", v: Number(m[0]), unit: unit.toLowerCase(), integer: /^\d+$/.test(m[0]), at: i, end: i + m[0].length + unit.length });
+        i += m[0].length + unit.length;
+        continue;
+      }
+      if (m = /^#([a-zA-Z0-9_-]*)/.exec(rest)) {
+        tokens.push({ t: "hash", v: m[1], at: i });
+        i += m[0].length;
+        continue;
+      }
+      if (m = /^-{0,2}[a-zA-Z_][a-zA-Z0-9_.-]*/.exec(rest)) {
+        const fn = text[i + m[0].length] === "(";
+        tokens.push({ t: fn ? "fn" : "ident", v: m[0].toLowerCase(), raw: m[0], at: i, end: i + m[0].length });
+        i += m[0].length + (fn ? 1 : 0);
+        continue;
+      }
+      tokens.push({ t: ch, at: i, end: i + 1 });
+      i++;
+    }
+    return tokens;
+  }
+  var Cursor = class {
+    constructor(tokens) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      this.tokens = tokens;
+      this.i = 0;
+    }
+    peek() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      while (this.tokens[this.i]?.t === "ws") {if(__lx_load(__lx_abort,0))throw __lx_abort;this.i++;}
+      return this.tokens[this.i];
+    }
+    next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const token = this.peek();
+      this.i++;
+      return token;
+    }
+    expect(t, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const token = this.next();
+      if (token?.t !== t) invalid2(`expected ${what}`);
+      return token;
+    }
+  };
+  var hexTable = { 3: 1, 4: 1, 6: 2, 8: 2 };
+  function hexColor2(digits) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const width = hexTable[digits.length];
+    if (!width || !/^[0-9a-f]+$/i.test(digits)) invalid2(`#${digits} is not a hex colour; write #rgb, #rgba, #rrggbb or #rrggbbaa`);
+    const parts2 = digits.match(width === 1 ? /./g : /../g).map((part) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return parseInt(part.repeat(3 - width), 16) / 255});
+    return fixed("srgb", parts2.slice(0, 3), parts2[3] ?? 1);
+  }
+  var fixed = (space, c, alpha2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ kind: "fixed", color: { space, c, alpha: alpha2 } })};
+  function distance(a, b) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const row = Array.from({ length: b.length + 1 }, (_, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return i});
+    for (let i = 1; i <= a.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let diagonal = row[0];
+      row[0] = i;
+      for (let j = 1; j <= b.length; j++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const above = row[j];
+        row[j] = Math.min(row[j] + 1, row[j - 1] + 1, diagonal + (a[i - 1] === b[j - 1] ? 0 : 1));
+        diagonal = above;
+      }
+    }
+    return row[b.length];
+  }
+  function nearest(word2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let best, score = Infinity;
+    for (const name of [...roles, ...Object.keys(NAMED), "transparent", "currentColor"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const d = distance(word2, name.toLowerCase());
+      if (d < score) {
+        best = name;
+        score = d;
+      }
+    }
+    return score <= Math.max(1, Math.floor(word2.length / 3)) ? `; did you mean '${best}'?` : "";
+  }
+  function alphaSuffix(cursor, name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const slash = cursor.tokens[cursor.i];
+    if (slash?.t !== "/" || slash.at !== name.end) return 100;
+    const number2 = cursor.tokens[cursor.i + 1];
+    if (number2?.t !== "num" || number2.at !== slash.end || number2.unit || !number2.integer || number2.v > 100)
+      invalid2(`${name.raw}/\u2026 takes an alpha percent 0-100, as in ${name.raw}/40`);
+    cursor.i += 2;
+    return number2.v;
+  }
+  function identColor(cursor, token) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const word2 = token.v;
+    if (word2 === "currentcolor") return { kind: "current" };
+    if (word2 === "transparent") return fixed("srgb", [0, 0, 0], 0);
+    if (word2.startsWith("app.")) {
+      const name = word2.slice(4);
+      if (!KEBAB.test(name)) invalid2(`${token.raw} is not an app colour name; app colours are kebab-case, as in app.trend-up`);
+      return { kind: "app", app: name, alpha: alphaSuffix(cursor, token) };
+    }
+    const role = systemColors[word2] ?? (ROLES.has(word2) ? word2 : void 0);
+    if (role) return { kind: "role", role, alpha: alphaSuffix(cursor, token) };
+    if (NAMED[word2]) return hexColor2(NAMED[word2]);
+    if (DEPRECATED_SYSTEM.has(word2)) unsupported(`${token.raw} is a deprecated CSS system colour; use a role such as 'surface' or 'text'`);
+    invalid2(`'${token.raw}' is not a colour${nearest(word2)}`);
+  }
+  function functionArgs(cursor, name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const items = [];
+    let commas = 0, slash = -1;
+    for (; ; ) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const token = cursor.next();
+      if (!token) invalid2(`${name}() is not closed`);
+      if (token.t === ")") break;
+      if (token.t === ",") {
+        commas++;
+        items.push(",");
+        continue;
+      }
+      if (token.t === "/") {
+        if (slash >= 0) invalid2(`${name}() takes one '/'`);
+        slash = items.length;
+        items.push("/");
+        continue;
+      }
+      if (token.t === "fn") {
+        if (["calc", "min", "max", "clamp", "var", "env", "attr", "round", "mod", "rem", "abs", "sign", "sin", "cos", "tan", "pow", "sqrt", "exp", "log", "hypot", "atan2", "asin", "acos", "atan"].includes(token.v))
+          unsupported(`${token.v}() inside ${name}() is not supported; write the number`);
+        invalid2(`${token.raw}() is not a ${name}() argument`);
+      }
+      if (token.t === "ident" && token.v === "from" && !items.length) unsupported("relative colour syntax (from \u2026) is valid CSS but not supported; use a role with /NN for alpha, or color-mix()");
+      if (token.t !== "num" && token.t !== "ident") invalid2(`unexpected '${token.t === "hash" ? "#" + token.v : token.t}' in ${name}()`);
+      items.push(token);
+    }
+    return { items, commas, slash };
+  }
+  function channels2(name, { items, commas, slash }, legacyAllowed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (commas) {
+      if (!legacyAllowed) invalid2(`${name}() separates values with spaces, not commas`);
+      if (slash >= 0) invalid2(`${name}() with commas takes alpha as a fourth value, not after '/'`);
+      const values2 = [];
+      for (let i = 0; i < items.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        values2.push(items[i]);
+        if (i + 1 < items.length && items[i + 1] !== ",") invalid2(`${name}() with commas needs a comma between every value`);
+      }
+      if (items.length % 2 === 0 || values2.length !== 3 && values2.length !== 4 || values2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === "," || v === void 0})) invalid2(`${name}() takes three values and an optional alpha`);
+      if (values2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v.t === "ident"})) invalid2(`${name}() with commas does not take 'none'`);
+      return { legacy: true, values: values2.slice(0, 3), alpha: values2[3] };
+    }
+    const values = slash >= 0 ? items.slice(0, slash) : items;
+    const alpha2 = slash >= 0 ? items.slice(slash + 1) : [];
+    if (values.length !== 3 || slash >= 0 && alpha2.length !== 1) invalid2(`${name}() takes three values and an optional '/ alpha'`);
+    return { legacy: false, values, alpha: alpha2[0] };
+  }
+  function component(token, name, { percent: percent2, number: number2 = 1, angle: angle2 = false, none = true }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (token.t === "ident") {
+      if (token.v === "none" && none) return null;
+      invalid2(`'${token.raw}' is not a ${name}() value`);
+    }
+    if (token.unit === "%") {
+      if (percent2 === void 0) invalid2(`${name}() does not take a percentage here`);
+      return token.v / 100 * percent2;
+    }
+    if (token.unit === "") {
+      if (number2 === null) invalid2(`${name}() needs a percentage here`);
+      return token.v * number2;
+    }
+    if (angle2 && ANGLE[token.unit]) return token.v * ANGLE[token.unit];
+    invalid2(`${name}() does not take ${token.v}${token.unit}`);
+  }
+  var alphaOf = (token, name, legacy) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!token) return 1;
+    const value = component(token, name, { percent: 1, none: !legacy });
+    return value === null ? null : Math.min(1, Math.max(0, value));
+  };
+  var clamp = (v, lo, hi) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === null ? null : Math.min(hi, Math.max(lo, v))};
+  function colorFunction(cursor, token) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const name = token.v;
+    const args = functionArgs(cursor, name);
+    if (name === "rgb" || name === "rgba") {
+      const { legacy, values: values2, alpha: alpha3 } = channels2(name, args, true);
+      if (legacy && new Set(values2.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v.unit})).size !== 1) invalid2(`${name}() with commas takes three numbers or three percentages`);
+      const c = values2.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clamp(component(v, name, { percent: 1, number: 1 / 255, none: !legacy }), 0, 1)});
+      return fixed("srgb", c, alphaOf(alpha3, name, legacy));
+    }
+    if (name === "hsl" || name === "hsla" || name === "hwb") {
+      const { legacy, values: values2, alpha: alpha3 } = channels2(name, args, name !== "hwb");
+      const hue = component(values2[0], name, { angle: true, none: !legacy });
+      const [x, y] = values2.slice(1).map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return component(v, name, { percent: 1, number: legacy ? null : 1 / 100, none: !legacy })});
+      const space2 = name === "hwb" ? "hwb" : "hsl";
+      return fixed(space2, [hue, space2 === "hsl" ? clamp(x, 0, Infinity) : x, y], alphaOf(alpha3, name, legacy));
+    }
+    if (name === "lab" || name === "oklab") {
+      const { values: values2, alpha: alpha3 } = channels2(name, args, false);
+      const [l, a, b] = name === "lab" ? [clamp(component(values2[0], name, { percent: 100 }), 0, 100), ...values2.slice(1).map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return component(v, name, { percent: 125 })})] : [clamp(component(values2[0], name, { percent: 1 }), 0, 1), ...values2.slice(1).map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return component(v, name, { percent: 0.4 })})];
+      return fixed(name, [l, a, b], alphaOf(alpha3, name));
+    }
+    if (name === "lch" || name === "oklch") {
+      const { values: values2, alpha: alpha3 } = channels2(name, args, false);
+      const lab = name === "lch";
+      const l = clamp(component(values2[0], name, { percent: lab ? 100 : 1 }), 0, lab ? 100 : 1);
+      const c = clamp(component(values2[1], name, { percent: lab ? 150 : 0.4 }), 0, Infinity);
+      return fixed(name, [l, c, component(values2[2], name, { angle: true })], alphaOf(alpha3, name));
+    }
+    const [space, ...rest] = args.items;
+    if (space?.t !== "ident") invalid2("color() names a colour space first, as in color(display-p3 1 0 0)");
+    const known = space.v === "xyz" ? "xyz-d65" : space.v;
+    if (!spaceNames.includes(known) || polarSpaces.has(known) || known === "lab" || known === "lch" || known === "oklab" || known === "oklch") {
+      if (space.v.startsWith("--")) unsupported(`color(${space.raw} \u2026) needs @color-profile, which is not supported`);
+      invalid2(`${space.raw} is not a color() space; use srgb, srgb-linear, display-p3, a98-rgb, prophoto-rgb, rec2020, xyz, xyz-d50 or xyz-d65`);
+    }
+    const slash = args.slash >= 0 ? args.slash - 1 : -1;
+    const { values, alpha: alpha2 } = channels2("color", { items: rest, commas: args.commas, slash }, false);
+    return fixed(known, values.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return component(v, "color", { percent: 1 })}), alphaOf(alpha2, "color"));
+  }
+  function lightDark(cursor, token) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const light = operand(cursor, "light-dark()");
+    cursor.expect(",", "two colours in light-dark()");
+    const dark = operand(cursor, "light-dark()");
+    if (cursor.next()?.t !== ")") invalid2("light-dark() takes exactly two colours");
+    return look2(side(light, 0), side(dark, 1));
+  }
+  var side = (value, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value.kind === "look" ? index ? value.dark : value.light : value};
+  function look2(light, dark) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (light.kind === "mix") light = pickSides(light, 0);
+    if (dark.kind === "mix") dark = pickSides(dark, 1);
+    return { kind: "look", light, dark };
+  }
+  var pickSides = (node, index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mixNode(node.space, node.hue, { ...node.a, color: side(node.a.color, index) }, { ...node.b, color: side(node.b.color, index) })};
+  function operand(cursor, where2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const value = colorAt(cursor);
+    if (value.kind === "current") unsupported(`currentColor inside ${where2} is valid CSS but not supported`);
+    return value;
+  }
+  function colorMix(cursor) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let space = "oklab", hue = "shorter";
+    if (cursor.peek()?.t === "ident" && cursor.peek().v === "in") {
+      cursor.next();
+      const name = cursor.next();
+      if (name?.t !== "ident" || !MIX_SPACES.has(name.v)) {
+        if (name?.t === "ident" && name.v.startsWith("--")) unsupported(`color-mix(in ${name.raw}) needs @color-profile, which is not supported`);
+        invalid2(`color-mix() mixes in srgb, srgb-linear, display-p3, a98-rgb, prophoto-rgb, rec2020, lab, oklab, xyz, xyz-d50, xyz-d65, hsl, hwb, lch or oklch`);
+      }
+      space = name.v === "xyz" ? "xyz-d65" : name.v;
+      if (cursor.peek()?.t === "ident") {
+        const method = cursor.next();
+        if (!polarSpaces.has(space)) invalid2(`a hue method needs a polar space (hsl, hwb, lch, oklch), not ${space}`);
+        if (!["shorter", "longer", "increasing", "decreasing"].includes(method.v)) invalid2(`${method.raw} is not a hue method; use shorter, longer, increasing or decreasing`);
+        const word2 = cursor.next();
+        if (word2?.t !== "ident" || word2.v !== "hue") invalid2(`write the hue method as '${method.v} hue'`);
+        hue = method.v;
+      }
+      cursor.expect(",", "',' after the colour space");
+    }
+    const sides3 = [];
+    for (; ; ) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let percent2;
+      const take = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const token2 = cursor.peek();
+        if (token2?.t !== "num" || token2.unit !== "%") return false;
+        if (percent2 !== void 0) invalid2("a color-mix() colour takes one percentage");
+        cursor.next();
+        if (token2.v < 0 || token2.v > 100) invalid2("color-mix() percentages are 0%-100%");
+        percent2 = token2.v;
+        return true;
+      };
+      take();
+      const color = operand(cursor, "color-mix()");
+      take();
+      sides3.push({ color, percent: percent2 });
+      const token = cursor.next();
+      if (token?.t === ")") break;
+      if (token?.t !== ",") invalid2("color-mix() separates its colours with commas");
+      if (sides3.length === 2) unsupported("color-mix() of more than two colours is not supported");
+    }
+    if (sides3.length !== 2) unsupported("color-mix() of one colour is not supported; write the colour");
+    let [{ percent: p }, { percent: q }] = sides3;
+    if (p === void 0 && q === void 0) p = q = 50;
+    else if (p === void 0) p = 100 - q;
+    else if (q === void 0) q = 100 - p;
+    if (p + q === 0) invalid2("color-mix() percentages cannot both be 0%");
+    if (p + q > 100) {
+      const sum = p + q;
+      p = p * 100 / sum;
+      q = q * 100 / sum;
+    }
+    return mixNode(space, hue, { color: sides3[0].color, percent: p }, { color: sides3[1].color, percent: q });
+  }
+  function mixNode(space, hue, a, b) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const kinds = [a.color.kind, b.color.kind];
+    if (kinds.includes("mix")) unsupported("a color-mix() of a theme colour cannot be mixed again");
+    if (kinds.every((kind) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "fixed"})) return { kind: "fixed", color: mix(space, hue, a.color.color, a.percent, b.color.color, b.percent) };
+    const fixedLook = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value.kind === "look" && value.light.kind === "fixed" && value.dark.kind === "fixed"};
+    if (kinds.every((kind, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "fixed" || fixedLook([a, b][i].color)}))
+      return look2(...[0, 1].map((index) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return mixNode(space, hue, { ...a, color: side(a.color, index) }, { ...b, color: side(b.color, index) })}));
+    for (const [live, other] of [[a, b], [b, a]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const clear = other.color.kind === "fixed" && other.color.color.alpha === 0;
+      const alpha2 = live.color.alpha * live.percent / 100;
+      if (clear && (live.color.kind === "role" || live.color.kind === "app") && a.percent + b.percent === 100 && Number.isInteger(alpha2))
+        return { ...live.color, alpha: alpha2 };
+    }
+    return { kind: "mix", space, hue, a, b };
+  }
+  function colorAt(cursor) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const token = cursor.next();
+    if (!token) invalid2("expected a colour");
+    if (token.t === "hash") return hexColor2(token.v);
+    if (token.t === "ident") return identColor(cursor, token);
+    if (token.t === "fn") {
+      switch (token.v) {
+        case "rgb":
+        case "rgba":
+        case "hsl":
+        case "hsla":
+        case "hwb":
+        case "lab":
+        case "lch":
+        case "oklab":
+        case "oklch":
+        case "color":
+          return colorFunction(cursor, token);
+        case "light-dark":
+          return lightDark(cursor, token);
+        case "color-mix":
+          return colorMix(cursor);
+        case "var":
+        case "env":
+        case "attr":
+          unsupported(`${token.v}() is not a colour here; the stylesheet resolves var()`);
+        case "device-cmyk":
+        case "contrast-color":
+        case "color-contrast":
+          unsupported(`${token.v}() is valid CSS but not supported`);
+        default:
+          invalid2(`${token.raw}() is not a colour function`);
+      }
+    }
+    if (token.t === "num") invalid2(`${token.v}${token.unit} is not a colour`);
+    invalid2(`unexpected '${token.t}'`);
+  }
+  function finish(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    switch (value.kind) {
+      case "fixed":
+        return { kind: "rgba", rgba: toRgba8(value.color) };
+      case "look":
+        return { kind: "light-dark", light: finish(value.light), dark: finish(value.dark) };
+      case "mix":
+        return { kind: "mix", space: value.space, hue: value.hue, a: { color: finish(value.a.color), percent: value.a.percent }, b: { color: finish(value.b.color), percent: value.b.percent } };
+      case "role":
+        return { kind: "role", role: value.role, alpha: value.alpha };
+      case "app":
+        return { kind: "app", app: value.app, alpha: value.alpha };
+      default:
+        return value;
+    }
+  }
+  var deepFreeze = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (value && typeof value === "object") {
+      Object.values(value).forEach(deepFreeze);
+      Object.freeze(value);
+    }
+    return value;
+  };
+  var CACHE_SIZE = 512;
+  var cache2 = /* @__PURE__ */ new Map();
+  function parseColor(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof text !== "string") return { kind: "invalid", message: `a colour is a string, not ${typeof text}` };
+    const hit = cache2.get(text);
+    if (hit) return hit;
+    let result;
+    try {
+      const cursor = new Cursor(tokenize(text));
+      const value = colorAt(cursor);
+      const extra = cursor.peek();
+      if (extra) invalid2(`unexpected text after the colour in ${JSON.stringify(text.trim())}`);
+      result = finish(value);
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!(error instanceof Refusal)) throw error;
+      result = { kind: error.kind, message: `UI_COLOR: ${error.message}` };
+    }
+    deepFreeze(result);
+    if (cache2.size >= CACHE_SIZE) cache2.delete(cache2.keys().next().value);
+    cache2.set(text, result);
+    return result;
+  }
+  var hex22 = (n) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return n.toString(16).padStart(2, "0")};
+  var number = (n) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return String(Math.round(n * 1e3) / 1e3)};
+  var withAlpha = (name, alpha2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return alpha2 === 100 ? name : `${name}/${alpha2}`};
+  function wireColor(parsed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    switch (parsed?.kind) {
+      case "rgba": {
+        const [r, g, b, a] = parsed.rgba;
+        return `#${hex22(r)}${hex22(g)}${hex22(b)}${a === 255 ? "" : hex22(a)}`;
+      }
+      case "role":
+        return withAlpha(parsed.role, parsed.alpha);
+      case "app":
+        return withAlpha(`app.${parsed.app}`, parsed.alpha);
+      case "current":
+        return "currentColor";
+      case "light-dark":
+        return `light-dark(${wireColor(parsed.light)},${wireColor(parsed.dark)})`;
+      case "mix": {
+        const method = parsed.hue === "shorter" ? "" : ` ${parsed.hue} hue`;
+        return `color-mix(in ${parsed.space}${method}, ${wireColor(parsed.a.color)} ${number(parsed.a.percent)}%, ${wireColor(parsed.b.color)} ${number(parsed.b.percent)}%)`;
+      }
+      default:
+        return void 0;
+    }
+  }
+
+  // src/style/font.js
+  var genericFamilies = Object.freeze([
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "system-ui",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+    "emoji",
+    "math",
+    "fangsong"
+  ]);
+  var GENERIC = new Set(genericFamilies);
+  var WIDE = /* @__PURE__ */ new Set(["inherit", "initial", "unset", "revert", "revert-layer", "default"]);
+  var SYSTEM = /* @__PURE__ */ new Set(["caption", "icon", "menu", "message-box", "small-caption", "status-bar"]);
+  var stretchKeywords = Object.freeze({
+    "ultra-condensed": 50,
+    "extra-condensed": 62.5,
+    condensed: 75,
+    "semi-condensed": 87.5,
+    normal: 100,
+    "semi-expanded": 112.5,
+    expanded: 125,
+    "extra-expanded": 150,
+    "ultra-expanded": 200
+  });
+  var SIZE_KEYWORDS = { "xx-small": 3 / 5, "x-small": 3 / 4, small: 8 / 9, medium: 1, large: 6 / 5, "x-large": 3 / 2, "xx-large": 2, "xxx-large": 3 };
+  var ABSOLUTE = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6 };
+  var RELATIVE = /* @__PURE__ */ new Set(["em", "rem", "%"]);
+  var ANGLE2 = { deg: 1, grad: 0.9, rad: 180 / Math.PI, turn: 360 };
+  var FAMILY_LIMIT = 4;
+  var DEFAULT_OBLIQUE = 14;
+  var Refusal2 = class extends Error {
+    constructor(kind, message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      super(message);
+      this.kind = kind;
+    }
+  };
+  var invalid3 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    throw new Refusal2("invalid", message);
+  };
+  var unsupported2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    throw new Refusal2("unsupported", message);
+  };
+  var refusal = (error, code = "UI_FONT") => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!(error instanceof Refusal2)) throw error;
+    return { kind: error.kind, message: `${code}: ${error.message}` };
+  };
+  var dimension2 = (text) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const match = /^([+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?)([a-z%]*)$/i.exec(text);
+    return match && { value: Number(match[1]), unit: match[2].toLowerCase() };
+  };
+  function length2(text, what, { unitless = false } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const parsed = dimension2(text);
+    if (!parsed) return void 0;
+    const { value, unit } = parsed;
+    if (value < 0) invalid3(`${what} cannot be negative: ${text}`);
+    if (unit === "") {
+      if (unitless) return { value, unit: "" };
+      if (value === 0) return { value: 0, unit: "px" };
+      invalid3(`${what} needs a unit: ${text}px`);
+    }
+    if (ABSOLUTE[unit]) return { value: round(value * ABSOLUTE[unit]), unit: "px" };
+    if (RELATIVE.has(unit)) return { value, unit };
+    unsupported2(`${what} in ${unit} is not supported; use px, pt, em, rem or %`);
+  }
+  function sizeOf(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const word2 = text.toLowerCase();
+    if (SIZE_KEYWORDS[word2]) return { value: SIZE_KEYWORDS[word2], unit: "rem", keyword: word2 };
+    if (word2 === "smaller") return { value: 1 / 1.2, unit: "em", keyword: word2 };
+    if (word2 === "larger") return { value: 1.2, unit: "em", keyword: word2 };
+    return length2(text, "a font size");
+  }
+  function lineHeightOf(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (text.toLowerCase() === "normal") return "normal";
+    const value = length2(text, "a line height", { unitless: true });
+    if (!value) invalid3(`'${text}' is not a line height; use normal, a number, a length or a percentage`);
+    return value;
+  }
+  function weightOf(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const word2 = String(text).toLowerCase();
+    if (word2 === "normal") return 400;
+    if (word2 === "bold") return 700;
+    if (word2 === "bolder" || word2 === "lighter") return word2;
+    const parsed = typeof text === "number" ? { value: text, unit: "" } : dimension2(word2);
+    if (!parsed || parsed.unit) return void 0;
+    if (!(parsed.value >= 1 && parsed.value <= 1e3)) invalid3(`font weight ${text} is outside 1-1000`);
+    return parsed.value;
+  }
+  function angleOf(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const parsed = dimension2(text);
+    if (!parsed || !ANGLE2[parsed.unit]) return void 0;
+    const degrees = parsed.value * ANGLE2[parsed.unit];
+    if (degrees < -90 || degrees > 90) invalid3(`an oblique angle is -90deg to 90deg, not ${text}`);
+    return round(degrees);
+  }
+  var IDENT = /^-?(?:[a-zA-Z_\u0080-\uffff]|\\.)(?:[\w\u0080-\uffff-]|\\.)*$/;
+  function familiesOf(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entries2 = [];
+    let i = 0;
+    const source3 = text.trim();
+    if (!source3) invalid3("a font needs a family, such as sans-serif");
+    while (i <= source3.length) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      while (/\s/.test(source3[i] ?? "")) {if(__lx_load(__lx_abort,0))throw __lx_abort;i++;}
+      let entry;
+      if (source3[i] === '"' || source3[i] === "'") {
+        const quote2 = source3[i];
+        let end = i + 1, name = "";
+        while (end < source3.length && source3[end] !== quote2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (source3[end] === "\\") end++;
+          name += source3[end++] ?? "";
+        }
+        if (end >= source3.length) invalid3("an unclosed quote in the font family");
+        if (!name) invalid3("an empty font family name");
+        entry = { name, generic: false, quoted: true };
+        i = end + 1;
+        while (/\s/.test(source3[i] ?? "")) {if(__lx_load(__lx_abort,0))throw __lx_abort;i++;}
+      } else {
+        const end = source3.indexOf(",", i);
+        const words2 = source3.slice(i, end < 0 ? source3.length : end).trim().split(/\s+/).filter(Boolean);
+        if (!words2.length) invalid3("an empty entry in the font family list");
+        for (const word2 of words2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (!IDENT.test(word2)) invalid3(`'${word2}' is not a family name; quote it, as in "${words2.join(" ")}"`);
+          if (WIDE.has(word2.toLowerCase())) invalid3(`'${word2}' cannot be a family name; quote it to mean a font`);
+        }
+        const lower = words2[0].toLowerCase();
+        entry = words2.length === 1 && GENERIC.has(lower) ? { name: lower, generic: true } : { name: words2.join(" "), generic: false };
+        i = end < 0 ? source3.length : end;
+      }
+      entries2.push(entry);
+      if (i >= source3.length) break;
+      if (source3[i] !== ",") invalid3(`expected ',' between font families`);
+      i++;
+      if (i >= source3.length || !source3.slice(i).trim()) invalid3("a trailing comma in the font family list");
+    }
+    if (entries2.length > FAMILY_LIMIT) unsupported2(`a font family list takes up to ${FAMILY_LIMIT} entries`);
+    return entries2;
+  }
+  function styleOf(words2, at) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const word2 = words2[at].toLowerCase();
+    if (word2 === "italic" || word2 === "normal") return { style: word2, used: 1 };
+    if (word2 !== "oblique") return void 0;
+    const angle2 = words2[at + 1] !== void 0 ? angleOf(words2[at + 1]) : void 0;
+    return { style: "oblique", obliqueAngle: angle2 ?? DEFAULT_OBLIQUE, used: angle2 === void 0 ? 1 : 2 };
+  }
+  var CACHE_SIZE2 = 256;
+  var cache3 = /* @__PURE__ */ new Map();
+  var remember2 = (text, result) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    Object.freeze(result);
+    result.families?.forEach(Object.freeze);
+    if (result.families) Object.freeze(result.families);
+    if (result.size) Object.freeze(result.size);
+    if (typeof result.lineHeight === "object") Object.freeze(result.lineHeight);
+    if (cache3.size >= CACHE_SIZE2) cache3.delete(cache3.keys().next().value);
+    cache3.set(text, result);
+    return result;
+  };
+  function parseFont(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof text !== "string") return { kind: "invalid", message: `UI_FONT: a font is a string, not ${typeof text}` };
+    const hit = cache3.get(text);
+    if (hit) return hit;
+    let result;
+    try {
+      result = shorthand2(text);
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      result = refusal(error);
+    }
+    return remember2(text, result);
+  }
+  function shorthand2(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const source3 = text.trim();
+    const single = source3.toLowerCase();
+    if (SYSTEM.has(single)) unsupported2(`the system font '${single}' differs per platform; write a size and family, as in 13px system-ui`);
+    if (WIDE.has(single)) invalid3(`'${single}' is not a font`);
+    const head = /^[^"',]*/.exec(source3)[0];
+    const words2 = head.split(/\s+|(?=\/)|(?<=\/)/).filter(Boolean);
+    const font = { kind: "font", style: "normal", variantCaps: "normal", weight: 400, stretch: 100, size: void 0, lineHeight: "normal", families: void 0 };
+    const seen = /* @__PURE__ */ new Set();
+    let at = 0, normals = 0;
+    const once = (slot) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (seen.has(slot)) invalid3(`the font ${slot} is given twice`);
+      seen.add(slot);
+    };
+    for (; at < words2.length; at++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const word2 = words2[at], lower = word2.toLowerCase();
+      if (lower === "normal") {
+        normals++;
+        continue;
+      }
+      const style2 = styleOf(words2, at);
+      if (style2) {
+        once("style");
+        font.style = style2.style;
+        if (style2.obliqueAngle !== void 0) font.obliqueAngle = style2.obliqueAngle;
+        at += style2.used - 1;
+        continue;
+      }
+      if (lower === "small-caps") {
+        once("variant");
+        font.variantCaps = "small-caps";
+        continue;
+      }
+      if (["all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"].includes(lower))
+        invalid3(`the font shorthand takes small-caps only; set fontVariantCaps: '${lower}' separately`);
+      if (lower in stretchKeywords) {
+        once("stretch");
+        font.stretch = stretchKeywords[lower];
+        continue;
+      }
+      const weight = /^(bold|bolder|lighter)$/.test(lower) || /^[+-]?(?:\d*\.\d+|\d+)(?:e[+-]?\d+)?$/.test(word2) && word2 !== "0" ? weightOf(word2) : void 0;
+      if (weight !== void 0) {
+        once("weight");
+        font.weight = weight;
+        continue;
+      }
+      break;
+    }
+    if (seen.size + normals > 4) invalid3("the font shorthand takes at most four style, variant, weight and stretch values");
+    const sizeWord = words2[at];
+    if (sizeWord === void 0) invalid3(`a font needs a size and a family, as in 16px ${source3 || "sans-serif"}`);
+    const size = sizeOf(sizeWord);
+    if (!size) invalid3(`'${sizeWord}' is not a font size; a font is [style] [weight] <size> <family>, as in 16px ${sizeWord}`);
+    font.size = size;
+    at++;
+    if (words2[at] === "/") {
+      if (words2[at + 1] === void 0) invalid3("a line height follows the /");
+      font.lineHeight = lineHeightOf(words2[at + 1]);
+      at += 2;
+    }
+    const consumed = words2.slice(0, at);
+    let index = 0;
+    for (const word2 of consumed) {if(__lx_load(__lx_abort,0))throw __lx_abort;index = source3.indexOf(word2, index) + word2.length;}
+    font.families = familiesOf(source3.slice(index));
+    if (!/^\s/.test(source3.slice(index)) && !/^["']/.test(source3.slice(index))) invalid3("a space separates the font size from the family");
+    return font;
+  }
+  function resolveWeight(weight, parent = 400) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (weight === "bolder") return parent < 350 ? 400 : parent < 550 ? 700 : parent < 900 ? 900 : parent;
+    if (weight === "lighter") return parent < 100 ? parent : parent < 550 ? 100 : parent < 750 ? 400 : 700;
+    return weight;
+  }
+  function resolveSize(size, emPx, remPx = 16) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return size.unit === "px" ? size.value : size.unit === "rem" ? size.value * remPx : size.unit === "%" ? size.value / 100 * emPx : size.value * emPx;
+  }
+  function round(n) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return Math.round(n * 1e4) / 1e4;
+  }
+  var quote = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `"${name.replace(/(["\\])/g, "\\$1")}"`};
+  var sizeText = (size) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return size.keyword ?? `${round(size.value)}${size.unit}`};
+  function serializeFont(font, { lineHeight = true, emPx, remPx = 16, parentWeight } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const parts2 = [];
+    if (font.style === "italic") parts2.push("italic");
+    if (font.style === "oblique") parts2.push(font.obliqueAngle === DEFAULT_OBLIQUE ? "oblique" : `oblique ${font.obliqueAngle}deg`);
+    if (font.variantCaps === "small-caps") parts2.push("small-caps");
+    const weight = parentWeight === void 0 ? font.weight : resolveWeight(font.weight, parentWeight);
+    if (weight !== 400) parts2.push(weight === 700 ? "bold" : String(weight));
+    if (font.stretch !== 100) {
+      const keyword = Object.keys(stretchKeywords).find((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return stretchKeywords[name] === font.stretch});
+      parts2.push(keyword ?? `${font.stretch}%`);
+    }
+    let size = emPx === void 0 ? sizeText(font.size) : `${round(resolveSize(font.size, emPx, remPx))}px`;
+    if (lineHeight && font.lineHeight !== "normal") size += `/${round(font.lineHeight.value)}${font.lineHeight.unit}`;
+    parts2.push(size);
+    parts2.push(font.families.map((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family2.quoted || !family2.generic && GENERIC.has(family2.name.toLowerCase()) ? quote(family2.name) : family2.name}).join(", "));
+    return parts2.join(" ");
   }
 
   // src/runtime/canvas.js
@@ -4750,7 +5721,9 @@
     FILL_TEXT: 38,
     STROKE_TEXT: 39,
     DRAW_IMAGE: 40,
-    SMOOTHING: 41
+    SMOOTHING: 41,
+    FILL_RGBA: 42,
+    STROKE_RGBA: 43
   });
   var COORD = 1e7;
   var SAVE_DEPTH = 64;
@@ -4782,31 +5755,40 @@
     }
     return n;
   };
-  var generics2 = { "sans-serif": "sans", "system-ui": "sans", "ui-sans-serif": "sans", serif: "serif", "ui-serif": "serif", monospace: "mono", "ui-monospace": "mono" };
-  function parseFont(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof value !== "string") return null;
-    const match = /^\s*((?:[a-z0-9-]+\s+)*?)(\d*\.?\d+)px(?:\/\S+)?\s+(.+?)\s*$/i.exec(value);
-    if (!match) return null;
-    let italic = false, weight = 400;
-    for (const word2 of match[1].trim().split(/\s+/).filter(Boolean)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const lower = word2.toLowerCase();
-      if (lower === "normal") continue;
-      if (lower === "italic" || lower === "oblique") italic = true;
-      else if (lower === "bold") weight = 700;
-      else if (/^\d+$/.test(word2) && +word2 >= 1 && +word2 <= 1e3) weight = +word2;
-      else return null;
-    }
-    const size = +match[2];
-    if (!(size > 0 && size <= FONT_SIZE)) return null;
-    const families = match[3].split(",").map((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name.trim().replace(/^(["'])(.*)\1$/, "$2")}).filter(Boolean);
-    if (!families.length || families.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /["',]/.test(name)})) return null;
-    const named = families.find((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !generics2[name.toLowerCase()]});
-    const generic = generics2[families.find((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return generics2[name.toLowerCase()]})?.toLowerCase()] ?? "sans";
-    const shown = `${italic ? "italic " : ""}${weight === 400 ? "" : weight === 700 ? "bold " : `${weight} `}${size}px ${families.join(", ")}`;
-    return Object.freeze({ size, weight, italic, family: named ? `${named},${generic}` : generic, shown });
+  var FONT_UNITS = { px: 0, em: 1, rem: 2, "%": 3 };
+  var GENERIC_SLOT = {
+    "sans-serif": "sans",
+    "system-ui": "sans",
+    "ui-sans-serif": "sans",
+    "ui-rounded": "sans",
+    emoji: "sans",
+    serif: "serif",
+    "ui-serif": "serif",
+    cursive: "serif",
+    fantasy: "serif",
+    math: "serif",
+    fangsong: "serif",
+    monospace: "mono",
+    "ui-monospace": "mono"
+  };
+  function canvasFont(parsed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { size, families } = parsed;
+    if (!(size.value <= FONT_SIZE)) return { kind: "unsupported", message: `UI_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
+    const names2 = families.filter((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !family2.generic}).map((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family2.name});
+    if (names2.some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name.includes("\n")})) return { kind: "invalid", message: "UI_FONT: a family name has a line break" };
+    const generic = GENERIC_SLOT[families.find((family2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return family2.generic})?.name] ?? "sans";
+    return Object.freeze({
+      size: size.value,
+      unit: FONT_UNITS[size.unit],
+      weight: resolveWeight(parsed.weight, 400),
+      style: parsed.style === "italic" ? 1 : parsed.style === "oblique" ? 2 : 0,
+      angle: parsed.obliqueAngle ?? 0,
+      family: [...names2, generic].join("\n"),
+      relative: size.unit !== "px",
+      shown: serializeFont(parsed, { lineHeight: false, parentWeight: 400 })
+    });
   }
-  var defaultFont = parseFont("10px sans-serif");
-  var hexColor2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)};
+  var defaultFont = canvasFont(parseFont("10px sans-serif"));
   var finite2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= COORD};
   var show4 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     try {
@@ -4817,27 +5799,54 @@
   };
   var handles2 = /* @__PURE__ */ new WeakMap();
   var sources = /* @__PURE__ */ new WeakMap();
-  var isPaint = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && (value === "currentColor" || hexColor2(value) || isColorName(value))};
-  function paint(value, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!isPaint(value) && !gradients.has(value))
-      throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour, 'currentColor' or a gradient; got ${show4(value)}`);
-    return value;
+  var thrown = (name, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const error = name === "TypeError" ? TypeError(message) : name === "RangeError" ? RangeError(message) : Error(message);
+    if (error.name !== name) error.name = name;
+    error.code = "UI_CANVAS";
+    return error;
+  };
+  var canvasError = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return thrown("Error", message)};
+  var reported = /* @__PURE__ */ new Set();
+  var REPORTED = 256;
+  function ignored(what, value, refusal2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const key = `${what}\0${typeof value === "string" ? value : show4(value)}`;
+    if (reported.has(key)) return;
+    if (reported.size < REPORTED) reported.add(key);
+    const why = refusal2.kind === "unsupported" ? "valid CSS, not supported" : "invalid";
+    fail(`UI_CANVAS: ${what} = ${show4(value)} was ignored (${why}); the previous value stays. ${refusal2.message}`);
+  }
+  function wirePaint(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof value !== "string") return { kind: "invalid", message: `UI_COLOR: a colour is a string, not ${value === null ? "null" : typeof value}` };
+    const parsed = parseColor(value);
+    return wireColor(parsed) ?? parsed;
+  }
+  var packed = (hex3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return parseInt(hex3.slice(1, 7), 16) * 256 + (hex3.length === 9 ? parseInt(hex3.slice(7), 16) : 255)};
+  function shownPaint(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof value !== "string" || !value.startsWith("#") || value.length === 7) return value;
+    const [r, g, b, a] = value.slice(1).match(/../g).map((pair) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return parseInt(pair, 16)});
+    let alpha2 = a / 255;
+    for (const digits of [1, 2, 3]) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (Math.round(Number(alpha2.toFixed(digits)) * 255) === a) {
+      alpha2 = Number(alpha2.toFixed(digits));
+      break;
+    }}
+    return `rgba(${r}, ${g}, ${b}, ${Number(alpha2.toFixed(3))})`;
   }
   var gradients = /* @__PURE__ */ new WeakMap();
   var KINDS = { linear: 0, radial: 1, conic: 2 };
   function gradient(kind, geometry2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)}))
-      throw TypeError(`create${kind[0].toUpperCase()}${kind.slice(1)}Gradient takes finite numbers`);
-    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw Error(`UI_CANVAS: a gradient's numbers are within \xB1${COORD}`);
-    if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw RangeError("createRadialGradient takes radii of 0 or more");
+    const name = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
+    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)})) throw thrown("TypeError", `${name} takes finite numbers`);
+    if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw thrown("IndexSizeError", `${name} takes radii of 0 or more`);
+    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw canvasError(`UI_CANVAS: a gradient's numbers are within \xB1${COORD}`);
     const data = { kind: KINDS[kind], geometry: geometry2, stops: [], version: 0 };
     const object = Object.freeze({
       addColorStop(offset, color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof offset !== "number" || !Number.isFinite(offset)) throw TypeError("addColorStop takes a finite offset");
-        if (offset < 0 || offset > 1) throw RangeError("addColorStop takes an offset from 0 to 1");
-        if (!isPaint(color)) throw SyntaxError(`UI_CANVAS: addColorStop takes a theme colour, a hex colour or 'currentColor'; got ${show4(color)}`);
-        if (data.stops.length >= GRADIENT_STOPS) throw Error(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
-        data.stops.push([offset, color]);
+        if (typeof offset !== "number" || !Number.isFinite(offset)) throw thrown("TypeError", "addColorStop takes a finite offset");
+        if (offset < 0 || offset > 1) throw thrown("IndexSizeError", "addColorStop takes an offset from 0 to 1");
+        const wire = wirePaint(color);
+        if (typeof wire !== "string") throw thrown("SyntaxError", `addColorStop: ${show4(color)} is not a colour the canvas takes. ${wire.message}`);
+        if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+        data.stops.push([offset, wire]);
         data.version++;
       }
     });
@@ -4863,8 +5872,10 @@
     rtl: 0,
     smooth: true
   })};
-  function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let ops = new Float64Array(256), length2 = 0;
+  var LIMIT = Symbol("canvas limit");
+  var over2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.assign(Error(message), { [LIMIT]: true })};
+  function record(paintFn, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let ops = new Float64Array(256), length3 = 0;
     const styles = [], styleIndex = /* @__PURE__ */ new Map();
     const texts = [], textIndex = /* @__PURE__ */ new Map();
     let textBytes = 0;
@@ -4872,7 +5883,7 @@
       let index = textIndex.get(value);
       if (index === void 0) {
         textBytes += utf8(value);
-        if (textBytes > limits.canvasTextBytes) throw Error(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
+        if (textBytes > limits.canvasTextBytes) throw over2(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
         textIndex.set(value, index = texts.length);
         texts.push(value);
       }
@@ -4880,28 +5891,28 @@
     };
     const defined = /* @__PURE__ */ new Map();
     let definitions = 0;
-    let commands = 0, marks = 0, styleBytes = 0, depth = 0;
+    let commands = 0, marks = 0, styleBytes = 0, depth = 0, relative = false;
     let state2 = initial(), sent = initial();
     const stack = [];
     const command = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (++commands > limits.canvasOps) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+      if (++commands > limits.canvasOps) throw over2(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
     };
     const pushAll = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const end = length2 + values.length;
-      if (end > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+      const end = length3 + values.length;
+      if (end > limits.canvasValues) throw over2(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
       if (end > ops.length) {
         const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
-        grown.set(ops.subarray(0, length2));
+        grown.set(ops.subarray(0, length3));
         ops = grown;
       }
-      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ops[length2++] = values[i];}
+      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ops[length3++] = values[i];}
     };
     const push2 = (...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushAll(values)};
     const style2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       let index = styleIndex.get(value);
       if (index === void 0) {
         styleBytes += value.length;
-        if (styleBytes > limits.canvasStyleBytes) throw Error(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+        if (styleBytes > limits.canvasStyleBytes) throw over2(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
         styleIndex.set(value, index = styles.length);
         styles.push(value);
       }
@@ -4913,24 +5924,25 @@
       if (known?.version === data.version) return known.index;
       const stops = data.stops.map(([offset, color], at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [offset, at, color]}).sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a[0] - b[0] || a[1] - b[1]});
       const values = [OP.GRADIENT, data.kind, ...data.geometry, stops.length];
-      for (const [offset, , color] of stops) {if(__lx_load(__lx_abort,0))throw __lx_abort;values.push(offset, style2(color));}
+      for (const [offset, , color] of stops) {if(__lx_load(__lx_abort,0))throw __lx_abort;values.push(offset, ...color.startsWith("#") ? [1, packed(color)] : [0, style2(color)]);}
       command();
       pushAll(values);
       const index = definitions++;
       defined.set(value, { index, version: data.version });
       return index;
     };
-    const ink = (value, colorOp, gradientOp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const [code, arg] = gradients.has(value) ? [gradientOp, define2(value)] : [colorOp, style2(value)];
+    const ink = (value, colorOp, gradientOp, rgbaOp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [code, arg] = gradients.has(value) ? [gradientOp, define2(value)] : value.startsWith("#") ? [rgbaOp, packed(value)] : [colorOp, style2(value)];
       command();
       push2(code, arg);
     };
     const syncText = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.font !== sent.font) {
-        const { size, weight, italic, family: family2 } = state2.font;
+        const { size, unit, weight, style: slant, angle: angle2, family: family2 } = state2.font;
         command();
-        push2(OP.FONT, size, weight, italic ? 1 : 0, textOf(family2));
+        push2(OP.FONT, size, unit, weight, slant, angle2, textOf(family2));
         sent.font = state2.font;
+        relative || (relative = state2.font.relative);
       }
       if (state2.align !== sent.align) {
         command();
@@ -4963,14 +5975,14 @@
       }
       if (!stroking) {
         if (state2.fill !== sent.fill || version(state2.fill) !== sent.fillVersion) {
-          ink(state2.fill, OP.FILL_STYLE, OP.FILL_GRADIENT);
+          ink(state2.fill, OP.FILL_STYLE, OP.FILL_GRADIENT, OP.FILL_RGBA);
           sent.fill = state2.fill;
           sent.fillVersion = version(state2.fill);
         }
         return;
       }
       if (state2.stroke !== sent.stroke || version(state2.stroke) !== sent.strokeVersion) {
-        ink(state2.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT);
+        ink(state2.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT, OP.STROKE_RGBA);
         sent.stroke = state2.stroke;
         sent.strokeVersion = version(state2.stroke);
       }
@@ -5002,24 +6014,24 @@
       for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!finite2(values[i])) return false;}
       return true;
     };
-    const op = (code, ...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (all(args)) {
+    const op = (code, ...args2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (all(args2)) {
         command();
-        push2(code, ...args);
+        push2(code, ...args2);
       }
     };
     const transform = (code, matrix) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!all(matrix)) return;
       const next = code === OP.SET_TRANSFORM ? matrix : times2(state2.matrix, matrix);
       if (next.slice(0, 4).some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > SCALE}) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
-        throw Error(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
+        throw canvasError(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
       command();
       push2(code, ...matrix);
       state2.matrix = next;
     };
     const marksOf = (values, stride, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (values === null || typeof values !== "object" || typeof values.length !== "number" || values.length % stride)
-        throw Error(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
+        throw canvasError(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
       const out = [];
       for (let i = 0; i < values.length; i += stride) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         let ok = true;
@@ -5028,21 +6040,24 @@
         for (let j = 0; j < stride; j++) {if(__lx_load(__lx_abort,0))throw __lx_abort;out.push(values[i + j]);}
       }
       marks += out.length / stride;
-      if (marks > limits.canvasMarks) throw Error(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
+      if (marks > limits.canvasMarks) throw over2(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
       return out;
     };
+    const setPaint = (key, what, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (gradients.has(value)) {
+        state2[key] = value;
+        return;
+      }
+      const wire = wirePaint(value);
+      if (typeof wire === "string") state2[key] = wire;
+      else ignored(what, value, wire);
+    };
     const ctx = Object.freeze({
-      get width() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return width;
-      },
-      get height() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return height;
-      },
       get fillStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return state2.fill;
+        return shownPaint(state2.fill);
       },
       set fillStyle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        state2.fill = paint(value, "fillStyle");
+        setPaint("fill", "fillStyle", value);
       },
       createLinearGradient(x0, y0, x1, y1) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return gradient("linear", [x0, y0, x1, y1]);
@@ -5054,10 +6069,10 @@
         return gradient("conic", [startAngle, x, y]);
       },
       get strokeStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return state2.stroke;
+        return shownPaint(state2.stroke);
       },
       set strokeStyle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        state2.stroke = paint(value, "strokeStyle");
+        setPaint("stroke", "strokeStyle", value);
       },
       get globalAlpha() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.alpha;
@@ -5089,9 +6104,10 @@
         return state2.font.shown;
       },
       set font(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const font = parseFont(value);
-        if (!font) throw Error(`UI_CANVAS: font takes '[italic] [bold|<weight>] <size>px <family>[, <generic>]'; got ${show4(value)}`);
-        state2.font = font;
+        const parsed = parseFont(value);
+        const font = parsed.kind === "font" ? canvasFont(parsed) : parsed;
+        if (font.kind) ignored("font", value, font);
+        else state2.font = font;
       },
       get textAlign() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return aligns[state2.align];
@@ -5121,12 +6137,12 @@
         state2.smooth = Boolean(value);
       },
       // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
-      drawImage(src, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (args.length !== 2 && args.length !== 4 && args.length !== 8)
-          throw TypeError(`drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
-        if (typeof src !== "string") throw TypeError(`UI_CANVAS: drawImage takes an image source string; got ${show4(src)}`);
-        if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw Error("UI_CANVAS: drawImage takes a source of 1..8192 bytes");
-        if (!all(args)) return;
+      drawImage(src, ...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (args2.length !== 2 && args2.length !== 4 && args2.length !== 8)
+          throw thrown("TypeError", `drawImage takes 3, 5 or 9 arguments; got ${args2.length + 1}`);
+        if (typeof src !== "string") throw thrown("TypeError", `UI_CANVAS: drawImage takes an image source string; got ${show4(src)}`);
+        if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("UI_CANVAS: drawImage takes a source of 1..8192 bytes");
+        if (!all(args2)) return;
         if (state2.alpha !== sent.alpha) {
           command();
           push2(OP.ALPHA, sent.alpha = state2.alpha);
@@ -5136,7 +6152,7 @@
           push2(OP.SMOOTHING, (sent.smooth = state2.smooth) ? 1 : 0);
         }
         command();
-        push2(OP.DRAW_IMAGE, textOf(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
+        push2(OP.DRAW_IMAGE, textOf(src), args2.length === 2 ? 0 : args2.length === 4 ? 1 : 2, ...args2);
       },
       fillText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         text(OP.FILL_TEXT, value, x, y, maxWidth);
@@ -5160,14 +6176,15 @@
         return [...state2.dash];
       },
       setLineDash(segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!Array.isArray(segments) || segments.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+        if (!Array.isArray(segments)) throw thrown("TypeError", "setLineDash takes an array of lengths");
+        if (segments.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
         if (segments.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > COORD})) return;
         const dash = segments.length % 2 ? [...segments, ...segments] : [...segments];
-        if (dash.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+        if (dash.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
         state2.dash = dash.every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === 0}) ? solid : dash;
       },
       save() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (depth >= SAVE_DEPTH) throw Error(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
+        if (depth >= SAVE_DEPTH) throw canvasError(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
         depth++;
         stack.push([state2, sent]);
         state2 = { ...state2 };
@@ -5200,8 +6217,9 @@
           return;
         }
         const pick2 = (short, long, fallback) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (a[short] !== void 0 && a[long] !== void 0 && !Object.is(a[short], a[long]))
-            throw TypeError(`setTransform takes ${short} and ${long} equal when both are given`);
+          const [x, y] = [a[short], a[long]];
+          if (x !== void 0 && y !== void 0 && x !== y && !(x !== x && y !== y))
+            throw thrown("TypeError", `setTransform takes ${short} and ${long} equal when both are given`);
           return a[short] ?? a[long] ?? fallback;
         };
         transform(OP.SET_TRANSFORM, [pick2("a", "m11", 1), pick2("b", "m12", 0), pick2("c", "m21", 0), pick2("d", "m22", 1), pick2("e", "m41", 0), pick2("f", "m42", 0)]);
@@ -5233,31 +6251,38 @@
       bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         op(OP.CUBIC, c1x, c1y, c2x, c2y, x, y);
       },
+      // As the standard orders it: a non-finite argument ignores the call before a negative radius throws.
       arc(x, y, radius, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof radius === "number" && radius < 0) throw Error("UI_CANVAS: arc takes a radius of 0 or more");
-        if (finite2(radius) && radius <= COORD) op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+        if (!all([x, y, radius, start, end])) return;
+        if (radius < 0) throw thrown("IndexSizeError", "arc takes a radius of 0 or more");
+        op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
       },
       ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof radiusX === "number" && radiusX < 0 || typeof radiusY === "number" && radiusY < 0)
-          throw Error("UI_CANVAS: ellipse takes radii of 0 or more");
+        if (!all([x, y, radiusX, radiusY, rotation, start, end])) return;
+        if (radiusX < 0 || radiusY < 0) throw thrown("IndexSizeError", "ellipse takes radii of 0 or more");
         op(OP.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
       },
       arcTo(x1, y1, x2, y2, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof radius === "number" && radius < 0) throw Error("UI_CANVAS: arcTo takes a radius of 0 or more");
+        if (!all([x1, y1, x2, y2, radius])) return;
+        if (radius < 0) throw thrown("IndexSizeError", "arcTo takes a radius of 0 or more");
         op(OP.ARC_TO, x1, y1, x2, y2, radius);
       },
       rect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         op(OP.RECT, x, y, w, h2);
       },
       roundRect(x, y, w, h2, radii = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x, y, w, h2])) return;
         const list = typeof radii === "number" ? [radii] : Array.isArray(radii) ? radii : null;
-        if (!list || !list.length || list.length > 4 || list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number" || r < 0}))
-          throw Error("UI_CANVAS: roundRect takes a radius or 1..4 radii of 0 or more");
+        if (!list) throw thrown("TypeError", "roundRect takes a radius or a list of radii");
+        if (!list.length || list.length > 4) throw thrown("RangeError", "roundRect takes 1 to 4 radii");
+        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number"})) throw thrown("TypeError", "roundRect takes radii as numbers");
+        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !Number.isFinite(r)})) return;
+        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return r < 0})) throw thrown("RangeError", "roundRect takes radii of 0 or more");
         const [a, b = a, c = a, d = b] = list;
         op(OP.ROUND_RECT, x, y, w, h2, ...[a, b, c, d].map((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(r, RADIUS)}));
       },
       fill(rule = "nonzero") {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (rule !== "nonzero" && rule !== "evenodd") throw Error('UI_CANVAS: fill takes "nonzero" or "evenodd"');
+        if (rule !== "nonzero" && rule !== "evenodd") throw thrown("TypeError", 'fill takes "nonzero" or "evenodd"');
         sync(false);
         command();
         push2(OP.FILL, rule === "evenodd" ? 1 : 0);
@@ -5268,7 +6293,7 @@
         push2(OP.STROKE);
       },
       clip(rule = "nonzero") {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (rule !== "nonzero" && rule !== "evenodd") throw Error('UI_CANVAS: clip takes "nonzero" or "evenodd"');
+        if (rule !== "nonzero" && rule !== "evenodd") throw thrown("TypeError", 'clip takes "nonzero" or "evenodd"');
         command();
         push2(OP.CLIP, rule === "evenodd" ? 1 : 0);
       },
@@ -5290,7 +6315,7 @@
       },
       points(xy, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
-          throw Error(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
+          throw canvasError(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
         const values = marksOf(xy, 2, "points");
         if (!values.length) return;
         sync(false);
@@ -5307,13 +6332,13 @@
         pushAll(values);
       }
     });
-    paintFn(ctx);
+    paintFn(ctx, ...args);
     while (depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       depth--;
       command();
       push2(OP.RESTORE);
     }
-    return Object.freeze({ ops: ops.slice(0, length2), styles: Object.freeze(styles), texts: Object.freeze(texts), commands, marks, textBytes });
+    return Object.freeze({ ops: ops.slice(0, length3), styles: Object.freeze(styles), texts: Object.freeze(texts), commands, marks, textBytes, relative });
   }
   function holding(drawing, held2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const names2 = new Set(held2?.names);
@@ -5348,7 +6373,7 @@
       queuedWork = queue.reduce((sum, entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + entry[2].length}, 0);
     }
     if (queuedWork + drawing.ops.length > limits.canvasWork)
-      throw Error(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
+      throw over2(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
     queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts]);
     queuedWork += drawing.ops.length;
     globalThis.__lingxiaCanvasQueued?.();
@@ -5359,62 +6384,183 @@
     queuedWork = 0;
     return taken;
   }
+  var canvasOf = (cell, name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cell.canvas ?? (cell.canvas = { id: nextCanvas++, name, size: null, shown: null, held: holding(), clock: null, waiting: [], warned: false })};
+  var named = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas.name === void 0 ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
+  function replace(canvas, drawing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!drawing.relative && sameDrawing(drawing, canvas.shown)) return;
+    enqueue(canvas.id, false, drawing);
+    canvas.shown = drawing;
+    canvas.held = holding(drawing);
+  }
+  function add(canvas, drawing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!drawing.ops.length) return;
+    const held2 = holding(drawing, canvas.held);
+    const over3 = held2.commands > limits.canvasOps ? `${limits.canvasOps} commands` : held2.values > limits.canvasValues ? `${limits.canvasValues} numbers` : held2.marks > limits.canvasMarks ? `${limits.canvasMarks} marks` : held2.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : held2.textBytes > limits.canvasTextBytes ? `${limits.canvasTextBytes} bytes of text` : "";
+    if (over3) throw canvasError(`UI_CANVAS: ${named(canvas)} holds at most ${over3} across its appends; redraw it with draw`);
+    enqueue(canvas.id, true, drawing);
+    canvas.shown = null;
+    canvas.held = held2;
+  }
+  var paintNow = (canvas, paintFn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return replace(canvas, record(paintFn, canvas.size))};
+  var committed = /* @__PURE__ */ new Map();
+  var sentAnimating = "";
+  var lastSkipReport = -Infinity;
+  var animated = (entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof entry?.onFrame === "function" && !entry.failed};
+  var framing = (entry, canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return animated(entry) && canvas.clock !== null};
+  function publishAnimating() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const ids2 = [];
+    for (const [cell, entry] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (animated(entry)) ids2.push(cell.canvas.id);}
+    const sent = ids2.join(",");
+    if (sent === sentAnimating) return;
+    sentAnimating = sent;
+    globalThis.__lingxiaCanvasAnimating?.(sent);
+  }
+  var fail = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
+  var messageOf = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
+  function canvasCell(props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (props.ref === void 0) return cellOf(local(identity2, null, "canvas-element")).cell;
+    const cell = sources.get(props.ref);
+    if (!cell) throw Error("UI_CANVAS: ref takes the handle useCanvas() returns");
+    return cell;
+  }
+  function resolveCanvas(props, identity2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { paint, onFrame, frameRate } = props;
+    if (paint !== void 0 && typeof paint !== "function") throw Error("UI_CANVAS: paint takes a function (ctx, size) => void");
+    if (onFrame !== void 0 && typeof onFrame !== "function") throw Error("UI_CANVAS: onFrame takes a function (ctx, frame) => void");
+    if (frameRate !== void 0 && !(typeof frameRate === "number" && frameRate > 0 && frameRate <= 1e3))
+      throw Error("UI_CANVAS: frameRate takes frames a second, above 0");
+    const cell = canvasCell(props, identity2);
+    const canvas = canvasOf(cell, props.ref === void 0 ? void 0 : cell.canvas?.name);
+    const { candidate } = render;
+    if (candidate.canvases.has(cell)) throw Error(`UI_CANVAS: ${named(canvas)} is attached to two <canvas> elements; a useCanvas handle shows in one`);
+    const held2 = committed.get(cell);
+    const entry = { paint, onFrame, rate: frameRate ?? 0, failed: onFrame !== void 0 && held2?.onFrame === onFrame && held2.failed };
+    for (const set of [candidate.canvases, ...render.frames.map((frame) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return frame.canvases})]) {if(__lx_load(__lx_abort,0))throw __lx_abort;set.set(cell, entry);}
+    if (paint) {
+      noteEnv("textScale");
+      if (canvas.size && !framing(entry, canvas)) paintNow(canvas, paint);
+    }
+    return canvas.id;
+  }
+  function commitCanvases(canvases, mounted) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const next = /* @__PURE__ */ new Map();
+    for (const [cell, entry] of canvases ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (mounted.has(cell)) next.set(cell, entry);}
+    for (const [cell] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!animated(next.get(cell))) cell.canvas.clock = null;}
+    committed = next;
+    publishAnimating();
+  }
+  function canvasLayout(cell, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const canvas = cell?.canvas;
+    if (!canvas || !Number.isFinite(width) || !Number.isFinite(height)) return;
+    if (canvas.size?.width === width && canvas.size?.height === height) return;
+    canvas.size = Object.freeze({ width, height });
+    const entry = committed.get(cell) ?? render.candidate?.canvases?.get(cell);
+    if (entry?.paint && !framing(entry, canvas)) paintNow(canvas, entry.paint);
+    const waiting3 = canvas.waiting;
+    canvas.waiting = [];
+    for (const [append, paintFn] of waiting3)
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (append) add(canvas, record(paintFn, canvas.size));
+      else paintNow(canvas, paintFn);}
+  }
+  var SLACK_MS = 2;
+  var DELTA_MS = 100;
+  var earliest = (due, at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return due < 0 ? at : Math.min(due, at)};
+  function canvasFrame(time, ids2, firstOnly = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let due = -1, stopped = false;
+    if (render.active || typeof time !== "number" || !Number.isFinite(time) || !Array.isArray(ids2) || !ids2.length) return due;
+    const shown = new Set(ids2);
+    for (const [cell, entry] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const canvas = cell.canvas;
+      if (!animated(entry) || !shown.has(canvas.id)) continue;
+      if (!canvas.size) {
+        due = earliest(due, 0);
+        continue;
+      }
+      const { clock: clock4 } = canvas;
+      if (clock4 && firstOnly) continue;
+      const period = entry.rate ? 1e3 / entry.rate : 0;
+      if (clock4 && period && time < clock4.at + period - SLACK_MS) {
+        due = earliest(due, clock4.at + period - SLACK_MS);
+        continue;
+      }
+      const delta = clock4 ? Math.min(Math.max(time - clock4.at, 0), DELTA_MS) : 0;
+      const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock4?.time ?? 0) + delta, delta });
+      try {
+        replace(canvas, record(entry.onFrame, frame));
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (error?.[LIMIT]) {
+          if (time - lastSkipReport >= 1e3) {
+            lastSkipReport = time;
+            fail(`UI_CANVAS: a frame of ${named(canvas)} was skipped: ${messageOf(error)}`);
+          }
+          if (!firstOnly) due = earliest(due, 0);
+          continue;
+        }
+        entry.failed = stopped = true;
+        fail(`UI_CANVAS: onFrame of ${named(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
+        if (entry.paint) {
+          try {
+            paintNow(canvas, entry.paint);
+          } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            fail(`UI_CANVAS: paint of ${named(canvas)} threw: ${messageOf(cause)}`);
+          }
+        }
+        continue;
+      }
+      canvas.clock = { time: frame.time, at: time };
+      if (!firstOnly) due = earliest(due, period ? time + period - SLACK_MS : 0);
+    }
+    if (stopped) publishAnimating();
+    return due;
+  }
   function resetCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     queue = [];
     queuedWork = 0;
+    committed = /* @__PURE__ */ new Map();
+    reported = /* @__PURE__ */ new Set();
+    publishAnimating();
   }
   function useCanvas(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const given = name;
     if (name === void 0) name = nextHookOrder("canvasOrder", "UI_SCOPE: useCanvas outside render");
     else if (typeof name !== "string" || !name.length || name.length > 64) throw Error("UI_CANVAS: useCanvas takes a name of 1..64 characters");
     const binding = local(name, null, "canvas");
-    const { cell, key } = cellOf(binding);
+    const { cell } = cellOf(binding);
     let handle2 = handles2.get(cell);
-    if (!handle2) {
-      const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null, held: holding() };
-      const mounted = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
-          throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted; ${what} reaches only a shown canvas`);
-      };
-      handle2 = Object.freeze({
-        draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx) => void");
-          mounted("draw");
-          if (render.active) noteRead(cell);
-          const drawing = record(canvas.size.width, canvas.size.height, paintFn);
-          if (sameDrawing(drawing, canvas.shown)) return;
-          enqueue(canvas.id, false, drawing);
-          canvas.shown = drawing;
-          canvas.held = holding(drawing);
-        },
-        append(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (typeof paintFn !== "function") throw Error("UI_CANVAS: append takes a function (ctx) => void");
-          if (render.active) throw Error("UI_CANVAS: append runs in a handler; in render, draw the whole picture with draw");
-          mounted("append");
-          const drawing = record(canvas.size.width, canvas.size.height, paintFn);
-          if (!drawing.ops.length) return;
-          const held2 = holding(drawing, canvas.held);
-          const over2 = held2.commands > limits.canvasOps ? `${limits.canvasOps} commands` : held2.values > limits.canvasValues ? `${limits.canvasValues} numbers` : held2.marks > limits.canvasMarks ? `${limits.canvasMarks} marks` : held2.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : held2.textBytes > limits.canvasTextBytes ? `${limits.canvasTextBytes} bytes of text` : "";
-          if (over2) throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} holds at most ${over2} across its appends; redraw it with draw`);
-          enqueue(canvas.id, true, drawing);
-          canvas.shown = null;
-          canvas.held = held2;
+    if (handle2) return handle2;
+    const canvas = canvasOf(cell, given);
+    const reach = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (render.active) throw Error(`UI_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
+      if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
+      if (!canvas.warned) {
+        canvas.warned = true;
+        globalThis.__lingxiaWarn?.(`UI_CANVAS: ${what} on ${named(canvas)} did nothing: its <canvas> is not on the page`);
+      }
+      return false;
+    };
+    handle2 = Object.freeze({
+      draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx, size) => void");
+        if (!reach("draw")) return;
+        if (!canvas.size) {
+          canvas.waiting = [[false, paintFn]];
+          return;
         }
-      });
-      handles2.set(cell, handle2);
-      sources.set(handle2, cell);
-    }
+        paintNow(canvas, paintFn);
+      },
+      append(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof paintFn !== "function") throw Error("UI_CANVAS: append takes a function (ctx, size) => void");
+        if (!reach("append")) return;
+        if (!canvas.size) {
+          canvas.waiting.push([true, paintFn]);
+          return;
+        }
+        add(canvas, record(paintFn, canvas.size));
+      }
+    });
+    handles2.set(cell, handle2);
+    sources.set(handle2, cell);
     return handle2;
-  }
-  function canvasId(handle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    return sources.get(handle2)?.canvas.id;
-  }
-  function canvasLayout(handle2, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const cell = sources.get(handle2);
-    if (!cell || !Number.isFinite(width) || !Number.isFinite(height)) return;
-    const { size } = cell.canvas;
-    if (size.width === width && size.height === height) return;
-    cell.canvas.size = Object.freeze({ width, height });
-    page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
   }
 
   // src/runtime/fullscreen.js
@@ -5904,18 +7050,18 @@
       const format = dateFormat(language);
       const date = parseDate(value);
       const locale = normalizeLocale(language);
-      let sizeText2 = dateSizeCache.get(locale);
-      if (sizeText2 === void 0) {
-        sizeText2 = [...new Set(Array.from({ length: 12 }, (_, month) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return format({ year: 2e3, month: month + 1, day: 10 }).replace(/\d/g, "0")}))].join("\n");
-        dateSizeCache.set(locale, sizeText2);
+      let sizeText3 = dateSizeCache.get(locale);
+      if (sizeText3 === void 0) {
+        sizeText3 = [...new Set(Array.from({ length: 12 }, (_, month) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return format({ year: 2e3, month: month + 1, day: 10 }).replace(/\d/g, "0")}))].join("\n");
+        dateSizeCache.set(locale, sizeText3);
       }
-      return { displayValue: date ? format(date) : value, sizeText: sizeText2 };
+      return { displayValue: date ? format(date) : value, sizeText: sizeText3 };
     }
     const words2 = periods(normalizeLocale(language));
     const shown = parseTime(value);
     const widest = (second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [words2.am, words2.pm].map((period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, "0")})};
-    const sizeText = [...new Set(widest(seconds || shown?.second !== void 0 ? 0 : void 0))].join("\n");
-    return { displayValue: shown ? clockText(shown, words2, hourCycle) : value, sizeText };
+    const sizeText2 = [...new Set(widest(seconds || shown?.second !== void 0 ? 0 : void 0))].join("\n");
+    return { displayValue: shown ? clockText(shown, words2, hourCycle) : value, sizeText: sizeText2 };
   }
   function dateFormat(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const locale = normalizeLocale(language);
@@ -6066,11 +7212,11 @@
       fullscreen: fullscreenSession === session
     });
     latest3.set(name, next);
-    const named = readers2.get(name);
-    for (const reader of named ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const named2 = readers2.get(name);
+    for (const reader of named2 ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const { key, cell } = cellOf(reader.binding);
       if (page.locals.get(key) !== cell) {
-        named.delete(reader);
+        named2.delete(reader);
         continue;
       }
       const current2 = reader.binding.value;
@@ -6355,9 +7501,9 @@
   function linkTarget(to, props) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (props.onClick !== void 0 || props.popoverTarget !== void 0) throw Error("UI_PROP: a link takes to, onClick or popoverTarget, not two");
     if (!to || typeof to !== "object" || Array.isArray(to)) throw Error("UI_PROP: to is a target object");
-    const named = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
-    if (named.length !== 1) throw Error("UI_PROP: to names exactly one of page, tab, app, url or back");
-    const [key] = named;
+    const named2 = linkKeys.filter((key2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return to[key2] !== void 0 && !(key2 === "page" && to.app !== void 0)});
+    if (named2.length !== 1) throw Error("UI_PROP: to names exactly one of page, tab, app, url or back");
+    const [key] = named2;
     if (key === "back" ? !Number.isInteger(to.back) || to.back < 1 : typeof to[key] !== "string" || !to[key])
       throw Error(`UI_PROP: to.${key} must be ${key === "back" ? "a positive integer" : "a non-empty string"}`);
     return to;
@@ -6601,11 +7747,11 @@
     }
     state2("focusWithin", "focusWithin", true);
     state2("groupActive", "groupPressed", true);
-    for (const side of ["Top", "Bottom", "Start", "End"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const delta = classes?.[`side${side}`];
+    for (const side2 of ["Top", "Bottom", "Start", "End"]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const delta = classes?.[`side${side2}`];
       if (!delta || !Object.keys(delta).length) continue;
-      paintOnly(`side-${side.toLowerCase()}`, tag, delta);
-      states2[`side${side}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
+      paintOnly(`side-${side2.toLowerCase()}`, tag, delta);
+      states2[`side${side2}`] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, void 0, refuse).fields;
     }
     const checked2 = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
     if (checked2 && Object.keys(checked2).length) {
@@ -6866,7 +8012,7 @@
       if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("UI_PROP: onLayout takes a function");
       const binding = props.box === void 0 ? void 0 : boxBinding(props.box);
       if (props.box !== void 0 && !binding) throw Error("UI_PROP: box takes the handle useBox(name) returns");
-      const sized2 = tag === "canvas" ? props.canvas : void 0;
+      const sized2 = tag === "canvas" ? canvasCell(props, identity2) : void 0;
       on("onLayout", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload2);
         const size = { width, height, minContentWidth, maxContentWidth }, held2 = binding?.value;
@@ -7155,10 +8301,8 @@
         break;
       case "canvas": {
         label(props.accessibilityLabel, "UI_CANVAS", true);
-        const id = canvasId(props.canvas);
-        if (id === void 0) throw Error("UI_CANVAS: canvas takes the handle useCanvas(name) returns");
         wire("accessibilityLabel", props.accessibilityLabel);
-        wire("canvasDrawing", id);
+        wire("canvasDrawing", resolveCanvas(props, identity2));
         break;
       }
       case "vector": {
@@ -7334,12 +8478,12 @@
       wire("ariaValueText", text);
       return;
     }
-    const number = (value, name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const number2 = (value, name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (value !== void 0 && (typeof value !== "number" || !Number.isFinite(value))) throw Error(`UI_PROP: ${name} must be a finite number`);
     };
-    number(now3, "aria-valuenow");
-    number(min, "aria-valuemin");
-    number(max, "aria-valuemax");
+    number2(now3, "aria-valuenow");
+    number2(min, "aria-valuemin");
+    number2(max, "aria-valuemax");
     if ((min ?? 0) >= (max ?? 100)) throw Error("UI_PROP: aria-valuemin must be below aria-valuemax");
     if (text !== void 0 && typeof text !== "string") throw Error("UI_PROP: aria-valuetext must be a string");
     if (now3 !== void 0) wire("ariaValueNow", now3);
@@ -7663,7 +8807,7 @@
     formatters2.set(timeZone, found);
     return found;
   }
-  function invalid2(argument, expected, got) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function invalid4(argument, expected, got) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return new LxError(`${argument}: expected ${expected}, got ${JSON.stringify(got)}`, {
       code: "E_INVALID_ARG",
       data: { argument, expected, got }
@@ -7673,7 +8817,7 @@
     const timeZone = options2?.timeZone;
     const found = typeof timeZone === "string" ? formatter2(timeZone) : null;
     if (!found)
-      throw invalid2("timeZone", "an IANA time zone name", timeZone);
+      throw invalid4("timeZone", "an IANA time zone name", timeZone);
     return found;
   }
   function read(ms, format) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7698,7 +8842,7 @@
     const format = zone2(options2);
     const ms = at instanceof Date ? at.getTime() : at;
     if (typeof ms !== "number" || !Number.isFinite(ms))
-      throw invalid2("at", "a Date or epoch milliseconds", at);
+      throw invalid4("at", "a Date or epoch milliseconds", at);
     return read(ms, format);
   }
 
@@ -7720,12 +8864,12 @@
     const { year, month, day } = wallNow();
     return { year, month, day };
   };
-  var nearest = (values, target) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return values.reduce((best, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(value - target) < Math.abs(best - target) ? value : best}, values[0])};
+  var nearest2 = (values, target) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return values.reduce((best, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(value - target) < Math.abs(best - target) ? value : best}, values[0])};
   var snappedNow = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const now3 = wallNow();
     const hour = now3.hour;
-    const minute = nearest(picker.minutes, now3.minute);
-    return picker.seconds ? { hour, minute, second: nearest(picker.seconds, now3.second) } : { hour, minute };
+    const minute = nearest2(picker.minutes, now3.minute);
+    return picker.seconds ? { hour, minute, second: nearest2(picker.seconds, now3.second) } : { hour, minute };
   };
   function openPicker({ identity: identity2, kind, value, min, max, step, today: day, options: options2, selected, label: label2, anchorWidth } = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof identity2 !== "string" || !["date", "time", "select"].includes(kind)) return false;
@@ -8299,7 +9443,8 @@
       view,
       memo: recall2 && /* @__PURE__ */ new Map(),
       closures: recall2 && /* @__PURE__ */ new Map(),
-      closureCounts: /* @__PURE__ */ new Map()
+      closureCounts: /* @__PURE__ */ new Map(),
+      canvases: /* @__PURE__ */ new Map()
     };
     try {
       render.scope = "root";
@@ -8315,9 +9460,9 @@
   }
   var movedAnchors = "";
   function takeThrown() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const thrown = render.thrown;
+    const thrown2 = render.thrown;
     render.thrown = "";
-    return thrown;
+    return thrown2;
   }
   function takeMovedAnchors() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const moved = movedAnchors;
@@ -8399,6 +9544,7 @@
       candidate.tree = copyTree(base.tree);
       candidate.memo = new Map(base.memo);
       candidate.closures = new Map(base.closures);
+      candidate.canvases = new Map(base.canvases);
       candidate.baseLocals = new Map(base.baseLocals);
       retainCells(candidate.baseLocals);
       const encoding = now();
@@ -8435,6 +9581,7 @@
       page.invalidated = true;
     }
     const retained = new Set(page.locals.values()), next = /* @__PURE__ */ new Map(), definitions = /* @__PURE__ */ new Map();
+    commitCanvases(candidate.canvases, retained);
     for (const [cell, resource] of page.resources) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!retained.has(cell)) resource.dispose();}
     for (const cell of retained) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const entry = candidate.resources.get(cell) ?? previous?.resources.get(cell);
@@ -8542,7 +9689,7 @@
     return { event, state: state2 };
   }
   var where = ({ site }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler"};
-  var messageOf = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  var messageOf2 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function dispatch(handle2, value, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("dispatch");
     const entry = page.callbacks.get(handle2);
@@ -8553,16 +9700,16 @@
       const paste = entry.kind === "paste" ? pasteEvent(value, timeStamp) : null;
       const result = entry.kind === "void" ? entry.callback() : entry.kind === "press" ? entry.callback(pressEvent(timeStamp)) : entry.kind === "focus" ? entry.callback(focusEvent(value, timeStamp)) : paste ? entry.callback(paste.event) : entry.callback(value);
       if (paste) paste.state.open = false;
-      if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!hasActionEpoch(epoch2)) return;
-        reportHandlerFailure(entry.site, sited(thrown));
-        const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf(sited(thrown))}`;
+        reportHandlerFailure(entry.site, sited(thrown2));
+        const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf2(sited(thrown2))}`;
         if (entry.isolated) report(message);
         else failHandler(message);
       });
       return paste?.state.prevented ? "prevented" : entry.kind === "key" ? result !== false : true;
-    } catch (thrown) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const error = sited(thrown);
+    } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const error = sited(thrown2);
       reportHandlerFailure(entry.site, error);
       if (error instanceof Error && entry.site) error.message = `UI_HANDLER: ${where(entry)} threw: ${error.message}`;
       page.updates.clear();
@@ -8585,12 +9732,22 @@
   // src/runtime/hot-swap.js
   function exportState() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const locals = [];
-    for (const [key, cell] of page.locals)
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (JSON.parse(key).length === 2) locals.push([key, page.updates.has(cell) ? page.updates.get(cell) : cell.value]);}
+    for (const [key, cell] of page.locals) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (JSON.parse(key).length !== 2) continue;
+      if (!cell.ref) {
+        locals.push([key, page.updates.has(cell) ? page.updates.get(cell) : cell.value]);
+        continue;
+      }
+      try {
+        const text = JSON.stringify(cell.ref.current);
+        if (text !== void 0) locals.push([key, JSON.parse(text)]);
+      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      }
+    }
     return JSON.stringify(locals);
   }
   function importState(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (const [key, value] of JSON.parse(text)) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.locals.set(key, { value: immutable(value, 0, true) });}
+    for (const [key, value] of JSON.parse(text)) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.locals.set(key, { value: immutable(value, 0, true), imported: true });}
   }
   function enableHotSwap() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     Object.assign(globalThis, { __lingxiaExportState: exportState, __lingxiaImportState: importState });
@@ -8671,6 +9828,7 @@
       __lingxiaTakeReveals: takeReveals,
       __lingxiaEvalSpans: takeSpans,
       __lingxiaTakeCanvas: takeCanvas,
+      __lingxiaCanvasFrame: canvasFrame,
       __lingxiaTakeLowered: takeLowered,
       __lingxiaSeedLowered: seedLowered,
       __lingxiaFieldText: unboundFieldText,

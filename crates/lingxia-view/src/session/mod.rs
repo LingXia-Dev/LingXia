@@ -201,6 +201,9 @@ pub struct ViewSession {
     dev_warnings: crate::engine::DevWarnings,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
+    /// Set by this page's isolate when the canvases its committed render animates change.
+    canvas_animating: canvas::Animating,
+    canvas_frames: canvas::Frames,
     /// The host's bars, drawn under the top layer while the page is raised over them.
     chrome: chrome::ChromeSnapshots,
 }
@@ -419,6 +422,7 @@ impl ViewSession {
         let context = runtime.context();
         let dev_warnings = crate::engine::DevWarnings::default();
         let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let canvas_animating = canvas::Animating::default();
         let renderer = Renderer::default();
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
@@ -426,7 +430,7 @@ impl ViewSession {
         let (initialized, _) = budget.run(&abort, module_limit(), module_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
-            canvas::install(&context, &canvas_due)?;
+            canvas::install(&context, &canvas_due, &canvas_animating)?;
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
@@ -548,6 +552,8 @@ impl ViewSession {
             budget_warnings: Vec::new(),
             dev_warnings,
             canvas_due,
+            canvas_animating,
+            canvas_frames: Default::default(),
             chrome: Default::default(),
             environment: serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"safeArea":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"unknown","canDock":false,"language":"en","pointer":"coarse"}),
             last_environment: None,

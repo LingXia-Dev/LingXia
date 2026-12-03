@@ -3,9 +3,10 @@
 // names only its canvas, so drawing again repaints that canvas without rendering the page.
 import { local, cellOf, nextHookOrder } from './hooks.js';
 import { render, page } from './state.js';
-import { noteRead } from './memo.js';
+import { noteEnv } from './memo.js';
 import { limits } from '../generated/contract.js';
-import { isColorName } from '../style/color.js';
+import { parseColor, wireColor } from '../style/css-color.js';
+import { parseFont, serializeFont, resolveWeight } from '../style/font.js';
 
 /** Op codes of the stream; native decodes the same table. */
 export const OP = Object.freeze({
@@ -15,7 +16,7 @@ export const OP = Object.freeze({
   CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
   MITER_LIMIT: 29, CLEAR_RECT: 30, GRADIENT: 31, FILL_GRADIENT: 32, STROKE_GRADIENT: 33, FONT: 34,
   TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39, DRAW_IMAGE: 40,
-  SMOOTHING: 41,
+  SMOOTHING: 41, FILL_RGBA: 42, STROKE_RGBA: 43,
 });
 
 // Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
@@ -34,43 +35,65 @@ const directions = ['ltr', 'rtl', 'inherit'];
 const FONT_SIZE = 1e4;
 const utf8 = text => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; };
 
-// The `font` shorthand the text stack draws: `[italic|oblique] [bold|<1..1000>] <n>px[/<lh>]
-// <family>[, …]`. The first named family is tried, then the first generic (sans by default).
-const generics = { 'sans-serif': 'sans', 'system-ui': 'sans', 'ui-sans-serif': 'sans', serif: 'serif', 'ui-serif': 'serif', monospace: 'mono', 'ui-monospace': 'mono' };
-function parseFont(value) {
-  if (typeof value !== 'string') return null;
-  const match = /^\s*((?:[a-z0-9-]+\s+)*?)(\d*\.?\d+)px(?:\/\S+)?\s+(.+?)\s*$/i.exec(value);
-  if (!match) return null;
-  let italic = false, weight = 400;
-  for (const word of match[1].trim().split(/\s+/).filter(Boolean)) {
-    const lower = word.toLowerCase();
-    if (lower === 'normal') continue;
-    if (lower === 'italic' || lower === 'oblique') italic = true;
-    else if (lower === 'bold') weight = 700;
-    else if (/^\d+$/.test(word) && +word >= 1 && +word <= 1000) weight = +word;
-    else return null;
-  }
-  const size = +match[2];
-  if (!(size > 0 && size <= FONT_SIZE)) return null;
-  const families = match[3].split(',').map(name => name.trim().replace(/^(["'])(.*)\1$/, '$2')).filter(Boolean);
-  if (!families.length || families.some(name => /["',]/.test(name))) return null;
-  const named = families.find(name => !generics[name.toLowerCase()]);
-  const generic = generics[families.find(name => generics[name.toLowerCase()])?.toLowerCase()] ?? 'sans';
-  const shown = `${italic ? 'italic ' : ''}${weight === 400 ? '' : weight === 700 ? 'bold ' : `${weight} `}${size}px ${families.join(', ')}`;
-  return Object.freeze({ size, weight, italic, family: named ? `${named},${generic}` : generic, shown });
+// A font as the FONT op carries it: size with its unit (px, em, rem, %) for native to resolve
+// against the <canvas> element, declared families and one generic slot.
+const FONT_UNITS = { px: 0, em: 1, rem: 2, '%': 3 };
+const GENERIC_SLOT = { 'sans-serif': 'sans', 'system-ui': 'sans', 'ui-sans-serif': 'sans', 'ui-rounded': 'sans', emoji: 'sans',
+  serif: 'serif', 'ui-serif': 'serif', cursive: 'serif', fantasy: 'serif', math: 'serif', fangsong: 'serif',
+  monospace: 'mono', 'ui-monospace': 'mono' };
+function canvasFont(parsed) {
+  const { size, families } = parsed;
+  if (!(size.value <= FONT_SIZE)) return { kind: 'unsupported', message: `UI_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
+  const names = families.filter(family => !family.generic).map(family => family.name);
+  if (names.some(name => name.includes('\n'))) return { kind: 'invalid', message: 'UI_FONT: a family name has a line break' };
+  const generic = GENERIC_SLOT[families.find(family => family.generic)?.name] ?? 'sans';
+  return Object.freeze({
+    size: size.value, unit: FONT_UNITS[size.unit], weight: resolveWeight(parsed.weight, 400),
+    style: parsed.style === 'italic' ? 1 : parsed.style === 'oblique' ? 2 : 0, angle: parsed.obliqueAngle ?? 0,
+    family: [...names, generic].join('\n'), relative: size.unit !== 'px',
+    shown: serializeFont(parsed, { lineHeight: false, parentWeight: 400 }),
+  });
 }
-const defaultFont = parseFont('10px sans-serif');
-const hexColor = value => /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
+const defaultFont = canvasFont(parseFont('10px sans-serif'));
 const finite = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= COORD;
 const show = value => { try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); } catch { return typeof value; } };
 
 const handles = new WeakMap(), sources = new WeakMap();
 
-const isPaint = value => typeof value === 'string' && (value === 'currentColor' || hexColor(value) || isColorName(value));
-function paint(value, what) {
-  if (!isPaint(value) && !gradients.has(value))
-    throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour, 'currentColor' or a gradient; got ${show(value)}`);
-  return value;
+// Errors carry the web's name and LingXia's `code`.
+const thrown = (name, message) => {
+  const error = name === 'TypeError' ? TypeError(message) : name === 'RangeError' ? RangeError(message) : Error(message);
+  if (error.name !== name) error.name = name;
+  error.code = 'UI_CANVAS';
+  return error;
+};
+const canvasError = message => thrown('Error', message);
+
+// An ignored colour or font is reported once per distinct value; the web ignores it silently.
+let reported = new Set();
+const REPORTED = 256;
+function ignored(what, value, refusal) {
+  const key = `${what}\0${typeof value === 'string' ? value : show(value)}`;
+  if (reported.has(key)) return;
+  if (reported.size < REPORTED) reported.add(key);
+  const why = refusal.kind === 'unsupported' ? 'valid CSS, not supported' : 'invalid';
+  fail(`UI_CANVAS: ${what} = ${show(value)} was ignored (${why}); the previous value stays. ${refusal.message}`);
+}
+
+/** A colour's wire form, or the refusal; `#rrggbb[aa]` travels inline, the rest in the table. */
+function wirePaint(value) {
+  if (typeof value !== 'string') return { kind: 'invalid', message: `UI_COLOR: a colour is a string, not ${value === null ? 'null' : typeof value}` };
+  const parsed = parseColor(value);
+  return wireColor(parsed) ?? parsed;
+}
+const packed = hex => parseInt(hex.slice(1, 7), 16) * 256 + (hex.length === 9 ? parseInt(hex.slice(7), 16) : 255);
+// A fixed colour reads back as the web serialises it: alpha in the fewest digits that keep its byte.
+function shownPaint(value) {
+  if (typeof value !== 'string' || !value.startsWith('#') || value.length === 7) return value;
+  const [r, g, b, a] = value.slice(1).match(/../g).map(pair => parseInt(pair, 16));
+  let alpha = a / 255;
+  for (const digits of [1, 2, 3]) if (Math.round(Number(alpha.toFixed(digits)) * 255) === a) { alpha = Number(alpha.toFixed(digits)); break; }
+  return `rgba(${r}, ${g}, ${b}, ${Number(alpha.toFixed(3))})`;
 }
 
 // A gradient's kind, geometry and stops; `version` moves with each stop, so a fill after
@@ -78,18 +101,19 @@ function paint(value, what) {
 const gradients = new WeakMap();
 const KINDS = { linear: 0, radial: 1, conic: 2 };
 function gradient(kind, geometry) {
-  if (geometry.some(v => typeof v !== 'number' || !Number.isFinite(v)))
-    throw TypeError(`create${kind[0].toUpperCase()}${kind.slice(1)}Gradient takes finite numbers`);
-  if (geometry.some(v => Math.abs(v) > COORD)) throw Error(`UI_CANVAS: a gradient's numbers are within ±${COORD}`);
-  if (kind === 'radial' && (geometry[2] < 0 || geometry[5] < 0)) throw RangeError('createRadialGradient takes radii of 0 or more');
+  const name = `create${kind[0].toUpperCase()}${kind.slice(1)}Gradient`;
+  if (geometry.some(v => typeof v !== 'number' || !Number.isFinite(v))) throw thrown('TypeError', `${name} takes finite numbers`);
+  if (kind === 'radial' && (geometry[2] < 0 || geometry[5] < 0)) throw thrown('IndexSizeError', `${name} takes radii of 0 or more`);
+  if (geometry.some(v => Math.abs(v) > COORD)) throw canvasError(`UI_CANVAS: a gradient's numbers are within ±${COORD}`);
   const data = { kind: KINDS[kind], geometry, stops: [], version: 0 };
   const object = Object.freeze({
     addColorStop(offset, color) {
-      if (typeof offset !== 'number' || !Number.isFinite(offset)) throw TypeError('addColorStop takes a finite offset');
-      if (offset < 0 || offset > 1) throw RangeError('addColorStop takes an offset from 0 to 1');
-      if (!isPaint(color)) throw SyntaxError(`UI_CANVAS: addColorStop takes a theme colour, a hex colour or 'currentColor'; got ${show(color)}`);
-      if (data.stops.length >= GRADIENT_STOPS) throw Error(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
-      data.stops.push([offset, color]);
+      if (typeof offset !== 'number' || !Number.isFinite(offset)) throw thrown('TypeError', 'addColorStop takes a finite offset');
+      if (offset < 0 || offset > 1) throw thrown('IndexSizeError', 'addColorStop takes an offset from 0 to 1');
+      const wire = wirePaint(color);
+      if (typeof wire !== 'string') throw thrown('SyntaxError', `addColorStop: ${show(color)} is not a colour the canvas takes. ${wire.message}`);
+      if (data.stops.length >= GRADIENT_STOPS) throw canvasError(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+      data.stops.push([offset, wire]);
       data.version++;
     },
   });
@@ -104,8 +128,12 @@ const initial = () => ({
   font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0, smooth: true,
 });
 
-/** Records one `draw` or `append` callback from the default paint state. */
-export function record(width, height, paintFn) {
+// A recording past a limit: a frame that hits one is skipped, not stopped.
+const LIMIT = Symbol('canvas limit');
+const over = message => Object.assign(Error(message), { [LIMIT]: true });
+
+/** Records one paint callback from the default paint state; `args` follow the context. */
+export function record(paintFn, ...args) {
   // Grown by doubling, so a mark set of a quarter of a million numbers is no boxed array.
   let ops = new Float64Array(256), length = 0;
   const styles = [], styleIndex = new Map();
@@ -115,7 +143,7 @@ export function record(width, height, paintFn) {
     let index = textIndex.get(value);
     if (index === undefined) {
       textBytes += utf8(value);
-      if (textBytes > limits.canvasTextBytes) throw Error(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
+      if (textBytes > limits.canvasTextBytes) throw over(`UI_CANVAS: a drawing writes at most ${limits.canvasTextBytes} bytes of text`);
       textIndex.set(value, index = texts.length);
       texts.push(value);
     }
@@ -124,16 +152,16 @@ export function record(width, height, paintFn) {
   // Gradients this stream defined, by object: the index and version it was sent at.
   const defined = new Map();
   let definitions = 0;
-  let commands = 0, marks = 0, styleBytes = 0, depth = 0;
+  let commands = 0, marks = 0, styleBytes = 0, depth = 0, relative = false;
   let state = initial(), sent = initial();
   const stack = [];
   const command = () => {
-    if (++commands > limits.canvasOps) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+    if (++commands > limits.canvasOps) throw over(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
   };
   // Arrays, not spread arguments: a mark set may hold a quarter of a million numbers.
   const pushAll = values => {
     const end = length + values.length;
-    if (end > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+    if (end > limits.canvasValues) throw over(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
     if (end > ops.length) {
       const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
       grown.set(ops.subarray(0, length));
@@ -146,7 +174,7 @@ export function record(width, height, paintFn) {
     let index = styleIndex.get(value);
     if (index === undefined) {
       styleBytes += value.length;
-      if (styleBytes > limits.canvasStyleBytes) throw Error(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+      if (styleBytes > limits.canvasStyleBytes) throw over(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
       styleIndex.set(value, index = styles.length);
       styles.push(value);
     }
@@ -159,21 +187,23 @@ export function record(width, height, paintFn) {
     if (known?.version === data.version) return known.index;
     const stops = data.stops.map(([offset, color], at) => [offset, at, color]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     const values = [OP.GRADIENT, data.kind, ...data.geometry, stops.length];
-    for (const [offset, , color] of stops) values.push(offset, style(color));
+    // Each stop: offset, then 1 and packed RGBA inline, or 0 and a colour-table index.
+    for (const [offset, , color] of stops) values.push(offset, ...(color.startsWith('#') ? [1, packed(color)] : [0, style(color)]));
     command(); pushAll(values);
     const index = definitions++;
     defined.set(value, { index, version: data.version });
     return index;
   };
-  const ink = (value, colorOp, gradientOp) => {
-    const [code, arg] = gradients.has(value) ? [gradientOp, define(value)] : [colorOp, style(value)];
+  const ink = (value, colorOp, gradientOp, rgbaOp) => {
+    const [code, arg] = gradients.has(value) ? [gradientOp, define(value)] : value.startsWith('#') ? [rgbaOp, packed(value)] : [colorOp, style(value)];
     command(); push(code, arg);
   };
   // Text state reaches the stream only when text is drawn.
   const syncText = () => {
     if (state.font !== sent.font) {
-      const { size, weight, italic, family } = state.font;
-      command(); push(OP.FONT, size, weight, italic ? 1 : 0, textOf(family)); sent.font = state.font;
+      const { size, unit, weight, style: slant, angle, family } = state.font;
+      command(); push(OP.FONT, size, unit, weight, slant, angle, textOf(family)); sent.font = state.font;
+      relative ||= state.font.relative;
     }
     if (state.align !== sent.align) { command(); push(OP.TEXT_ALIGN, sent.align = state.align); }
     if (state.baseline !== sent.baseline) { command(); push(OP.TEXT_BASELINE, sent.baseline = state.baseline); }
@@ -195,13 +225,13 @@ export function record(width, height, paintFn) {
     if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
     if (!stroking) {
       if (state.fill !== sent.fill || version(state.fill) !== sent.fillVersion) {
-        ink(state.fill, OP.FILL_STYLE, OP.FILL_GRADIENT);
+        ink(state.fill, OP.FILL_STYLE, OP.FILL_GRADIENT, OP.FILL_RGBA);
         sent.fill = state.fill; sent.fillVersion = version(state.fill);
       }
       return;
     }
     if (state.stroke !== sent.stroke || version(state.stroke) !== sent.strokeVersion) {
-      ink(state.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT);
+      ink(state.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT, OP.STROKE_RGBA);
       sent.stroke = state.stroke; sent.strokeVersion = version(state.stroke);
     }
     if (state.width !== sent.width) { command(); push(OP.LINE_WIDTH, sent.width = state.width); }
@@ -220,13 +250,13 @@ export function record(width, height, paintFn) {
     if (!all(matrix)) return;
     const next = code === OP.SET_TRANSFORM ? matrix : times(state.matrix, matrix);
     if (next.slice(0, 4).some(v => Math.abs(v) > SCALE) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
-      throw Error(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
+      throw canvasError(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
     command(); push(code, ...matrix);
     state.matrix = next;
   };
   const marksOf = (values, stride, what) => {
     if (values === null || typeof values !== 'object' || typeof values.length !== 'number' || values.length % stride)
-      throw Error(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
+      throw canvasError(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
     const out = [];
     for (let i = 0; i < values.length; i += stride) {
       let ok = true;
@@ -235,17 +265,20 @@ export function record(width, height, paintFn) {
       for (let j = 0; j < stride; j++) out.push(values[i + j]);
     }
     marks += out.length / stride;
-    if (marks > limits.canvasMarks) throw Error(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
+    if (marks > limits.canvasMarks) throw over(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
     return out;
   };
+  const setPaint = (key, what, value) => {
+    if (gradients.has(value)) { state[key] = value; return; }
+    const wire = wirePaint(value);
+    if (typeof wire === 'string') state[key] = wire; else ignored(what, value, wire);
+  };
   const ctx = Object.freeze({
-    get width() { return width; },
-    get height() { return height; },
-    get fillStyle() { return state.fill; }, set fillStyle(value) { state.fill = paint(value, 'fillStyle'); },
+    get fillStyle() { return shownPaint(state.fill); }, set fillStyle(value) { setPaint('fill', 'fillStyle', value); },
     createLinearGradient(x0, y0, x1, y1) { return gradient('linear', [x0, y0, x1, y1]); },
     createRadialGradient(x0, y0, r0, x1, y1, r1) { return gradient('radial', [x0, y0, r0, x1, y1, r1]); },
     createConicGradient(startAngle, x, y) { return gradient('conic', [startAngle, x, y]); },
-    get strokeStyle() { return state.stroke; }, set strokeStyle(value) { state.stroke = paint(value, 'strokeStyle'); },
+    get strokeStyle() { return shownPaint(state.stroke); }, set strokeStyle(value) { setPaint('stroke', 'strokeStyle', value); },
     get globalAlpha() { return state.alpha; },
     set globalAlpha(value) { if (typeof value === 'number' && value >= 0 && value <= 1) state.alpha = value; },
     get lineWidth() { return state.width; },
@@ -256,9 +289,9 @@ export function record(width, height, paintFn) {
     set lineJoin(value) { const at = joins.indexOf(value); if (at >= 0) state.join = at; },
     get font() { return state.font.shown; },
     set font(value) {
-      const font = parseFont(value);
-      if (!font) throw Error(`UI_CANVAS: font takes '[italic] [bold|<weight>] <size>px <family>[, <generic>]'; got ${show(value)}`);
-      state.font = font;
+      const parsed = parseFont(value);
+      const font = parsed.kind === 'font' ? canvasFont(parsed) : parsed;
+      if (font.kind) ignored('font', value, font); else state.font = font;
     },
     get textAlign() { return aligns[state.align]; },
     set textAlign(value) { const at = aligns.indexOf(value); if (at >= 0) state.align = at; },
@@ -271,9 +304,9 @@ export function record(width, height, paintFn) {
     // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
     drawImage(src, ...args) {
       if (args.length !== 2 && args.length !== 4 && args.length !== 8)
-        throw TypeError(`drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
-      if (typeof src !== 'string') throw TypeError(`UI_CANVAS: drawImage takes an image source string; got ${show(src)}`);
-      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw Error('UI_CANVAS: drawImage takes a source of 1..8192 bytes');
+        throw thrown('TypeError', `drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
+      if (typeof src !== 'string') throw thrown('TypeError', `UI_CANVAS: drawImage takes an image source string; got ${show(src)}`);
+      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('UI_CANVAS: drawImage takes a source of 1..8192 bytes');
       if (!all(args)) return;
       if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
       if (state.smooth !== sent.smooth) { command(); push(OP.SMOOTHING, (sent.smooth = state.smooth) ? 1 : 0); }
@@ -288,15 +321,16 @@ export function record(width, height, paintFn) {
     set lineDashOffset(value) { if (finite(value)) state.dashOffset = value; },
     getLineDash() { return [...state.dash]; },
     setLineDash(segments) {
-      if (!Array.isArray(segments) || segments.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+      if (!Array.isArray(segments)) throw thrown('TypeError', 'setLineDash takes an array of lengths');
+      if (segments.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
       if (segments.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > COORD)) return;
       // An odd list repeats once, as on the web.
       const dash = segments.length % 2 ? [...segments, ...segments] : [...segments];
-      if (dash.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+      if (dash.length > DASHES) throw canvasError(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
       state.dash = dash.every(v => v === 0) ? solid : dash;
     },
     save() {
-      if (depth >= SAVE_DEPTH) throw Error(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
+      if (depth >= SAVE_DEPTH) throw canvasError(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
       depth++;
       stack.push([state, sent]); state = { ...state }; sent = { ...sent };
       command(); push(OP.SAVE);
@@ -315,8 +349,10 @@ export function record(width, height, paintFn) {
       if (typeof a !== 'object' || a === null) { transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]); return; }
       // A 2D matrix init: `a`..`f` or their `m11`..`m42` names, the identity where left out.
       const pick = (short, long, fallback) => {
-        if (a[short] !== undefined && a[long] !== undefined && !Object.is(a[short], a[long]))
-          throw TypeError(`setTransform takes ${short} and ${long} equal when both are given`);
+        const [x, y] = [a[short], a[long]];
+        // SameValueZero, as the matrix dictionary checks it.
+        if (x !== undefined && y !== undefined && x !== y && !(x !== x && y !== y))
+          throw thrown('TypeError', `setTransform takes ${short} and ${long} equal when both are given`);
         return a[short] ?? a[long] ?? fallback;
       };
       transform(OP.SET_TRANSFORM, [pick('a', 'm11', 1), pick('b', 'm12', 0), pick('c', 'm21', 0), pick('d', 'm22', 1), pick('e', 'm41', 0), pick('f', 'm42', 0)]);
@@ -332,35 +368,42 @@ export function record(width, height, paintFn) {
     lineTo(x, y) { op(OP.LINE, x, y); },
     quadraticCurveTo(cx, cy, x, y) { op(OP.QUAD, cx, cy, x, y); },
     bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { op(OP.CUBIC, c1x, c1y, c2x, c2y, x, y); },
+    // As the standard orders it: a non-finite argument ignores the call before a negative radius throws.
     arc(x, y, radius, start, end, counterclockwise = false) {
-      if (typeof radius === 'number' && radius < 0) throw Error('UI_CANVAS: arc takes a radius of 0 or more');
-      if (finite(radius) && radius <= COORD) op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+      if (!all([x, y, radius, start, end])) return;
+      if (radius < 0) throw thrown('IndexSizeError', 'arc takes a radius of 0 or more');
+      op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
     },
     ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {
-      if ((typeof radiusX === 'number' && radiusX < 0) || (typeof radiusY === 'number' && radiusY < 0))
-        throw Error('UI_CANVAS: ellipse takes radii of 0 or more');
+      if (!all([x, y, radiusX, radiusY, rotation, start, end])) return;
+      if (radiusX < 0 || radiusY < 0) throw thrown('IndexSizeError', 'ellipse takes radii of 0 or more');
       op(OP.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
     },
     arcTo(x1, y1, x2, y2, radius) {
-      if (typeof radius === 'number' && radius < 0) throw Error('UI_CANVAS: arcTo takes a radius of 0 or more');
+      if (!all([x1, y1, x2, y2, radius])) return;
+      if (radius < 0) throw thrown('IndexSizeError', 'arcTo takes a radius of 0 or more');
       op(OP.ARC_TO, x1, y1, x2, y2, radius);
     },
     rect(x, y, w, h) { op(OP.RECT, x, y, w, h); },
     roundRect(x, y, w, h, radii = 0) {
+      if (!all([x, y, w, h])) return;
       const list = typeof radii === 'number' ? [radii] : Array.isArray(radii) ? radii : null;
-      if (!list || !list.length || list.length > 4 || list.some(r => typeof r !== 'number' || r < 0))
-        throw Error('UI_CANVAS: roundRect takes a radius or 1..4 radii of 0 or more');
+      if (!list) throw thrown('TypeError', 'roundRect takes a radius or a list of radii');
+      if (!list.length || list.length > 4) throw thrown('RangeError', 'roundRect takes 1 to 4 radii');
+      if (list.some(r => typeof r !== 'number')) throw thrown('TypeError', 'roundRect takes radii as numbers');
+      if (list.some(r => !Number.isFinite(r))) return;
+      if (list.some(r => r < 0)) throw thrown('RangeError', 'roundRect takes radii of 0 or more');
       // CSS order: all; top-left/bottom-right and top-right/bottom-left; …; each corner.
       const [a, b = a, c = a, d = b] = list;
       op(OP.ROUND_RECT, x, y, w, h, ...[a, b, c, d].map(r => Math.min(r, RADIUS)));
     },
     fill(rule = 'nonzero') {
-      if (rule !== 'nonzero' && rule !== 'evenodd') throw Error('UI_CANVAS: fill takes "nonzero" or "evenodd"');
+      if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', 'fill takes "nonzero" or "evenodd"');
       sync(false); command(); push(OP.FILL, rule === 'evenodd' ? 1 : 0);
     },
     stroke() { sync(true); command(); push(OP.STROKE); },
     clip(rule = 'nonzero') {
-      if (rule !== 'nonzero' && rule !== 'evenodd') throw Error('UI_CANVAS: clip takes "nonzero" or "evenodd"');
+      if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', 'clip takes "nonzero" or "evenodd"');
       command(); push(OP.CLIP, rule === 'evenodd' ? 1 : 0);
     },
     fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
@@ -369,7 +412,7 @@ export function record(width, height, paintFn) {
     clearRect(x, y, w, h) { op(OP.CLEAR_RECT, x, y, w, h); },
     points(xy, radius) {
       if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
-        throw Error(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
+        throw canvasError(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
       const values = marksOf(xy, 2, 'points');
       if (!values.length) return;
       sync(false); command(); push(OP.POINTS, radius, values.length / 2); pushAll(values);
@@ -380,10 +423,10 @@ export function record(width, height, paintFn) {
       sync(false); command(); push(OP.RECTS, values.length / 4); pushAll(values);
     },
   });
-  paintFn(ctx);
+  paintFn(ctx, ...args);
   while (depth) { depth--; command(); push(OP.RESTORE); }
   // A copy of the used part: a typed array cannot be frozen, and nothing else holds this one.
-  return Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), commands, marks, textBytes });
+  return Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), texts: Object.freeze(texts), commands, marks, textBytes, relative });
 }
 
 // What a drawing adds to `held`, the totals of the drawing it is appended to.
@@ -419,7 +462,7 @@ function enqueue(id, append, drawing) {
     queuedWork = queue.reduce((sum, entry) => sum + entry[2].length, 0);
   }
   if (queuedWork + drawing.ops.length > limits.canvasWork)
-    throw Error(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
+    throw over(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
   queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles, drawing.texts]);
   queuedWork += drawing.ops.length;
   globalThis.__lingxiaCanvasQueued?.();
@@ -428,66 +471,191 @@ function enqueue(id, append, drawing) {
 /** The drawings recorded since the last call, for native to decode and paint. */
 export function takeCanvas() { const taken = queue; queue = []; queuedWork = 0; return taken; }
 
-export function resetCanvas() { queue = []; queuedWork = 0; }
+// A canvas's own state, on the cell of its handle or of its element: `size` is null until laid
+// out; `clock` is its `onFrame` time and the frame time it was last delivered at.
+const canvasOf = (cell, name) => cell.canvas ??= { id: nextCanvas++, name, size: null, shown: null, held: holding(), clock: null, waiting: [], warned: false };
+const named = canvas => canvas.name === undefined ? 'a canvas' : `canvas ${JSON.stringify(canvas.name)}`;
+
+function replace(canvas, drawing) {
+  // Relative font sizes resolve natively against the element, whose size may have changed.
+  if (!drawing.relative && sameDrawing(drawing, canvas.shown)) return;
+  enqueue(canvas.id, false, drawing);
+  canvas.shown = drawing;
+  canvas.held = holding(drawing);
+}
+
+function add(canvas, drawing) {
+  if (!drawing.ops.length) return;
+  const held = holding(drawing, canvas.held);
+  const over = held.commands > limits.canvasOps ? `${limits.canvasOps} commands`
+    : held.values > limits.canvasValues ? `${limits.canvasValues} numbers`
+    : held.marks > limits.canvasMarks ? `${limits.canvasMarks} marks`
+    : held.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours`
+    : held.textBytes > limits.canvasTextBytes ? `${limits.canvasTextBytes} bytes of text` : '';
+  if (over) throw canvasError(`UI_CANVAS: ${named(canvas)} holds at most ${over} across its appends; redraw it with draw`);
+  enqueue(canvas.id, true, drawing);
+  canvas.shown = null;
+  canvas.held = held;
+}
+
+const paintNow = (canvas, paintFn) => replace(canvas, record(paintFn, canvas.size));
+
+// The committed render's canvases (cell → `{ paint, onFrame, rate, failed }`): those whose element
+// is on the page. Native hears which of them animate.
+let committed = new Map(), sentAnimating = '', lastSkipReport = -Infinity;
+
+const animated = entry => typeof entry?.onFrame === 'function' && !entry.failed;
+// A frame shows instead of `paint` once one was delivered.
+const framing = (entry, canvas) => animated(entry) && canvas.clock !== null;
+
+function publishAnimating() {
+  const ids = [];
+  for (const [cell, entry] of committed) if (animated(entry)) ids.push(cell.canvas.id);
+  const sent = ids.join(',');
+  if (sent === sentAnimating) return;
+  sentAnimating = sent;
+  globalThis.__lingxiaCanvasAnimating?.(sent);
+}
+
+const fail = message => globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048));
+const messageOf = error => error instanceof Error ? error.message : String(error);
+
+/** The cell a `<canvas>` element draws through: its `ref` handle's, else one of its own. */
+export function canvasCell(props, identity) {
+  if (props.ref === undefined) return cellOf(local(identity, null, 'canvas-element')).cell;
+  const cell = sources.get(props.ref);
+  if (!cell) throw Error('UI_CANVAS: ref takes the handle useCanvas() returns');
+  return cell;
+}
+
+/** Resolves a `<canvas>` in render: its id on the wire, its props for frames and layout. */
+export function resolveCanvas(props, identity) {
+  const { paint, onFrame, frameRate } = props;
+  if (paint !== undefined && typeof paint !== 'function') throw Error('UI_CANVAS: paint takes a function (ctx, size) => void');
+  if (onFrame !== undefined && typeof onFrame !== 'function') throw Error('UI_CANVAS: onFrame takes a function (ctx, frame) => void');
+  if (frameRate !== undefined && !(typeof frameRate === 'number' && frameRate > 0 && frameRate <= 1000))
+    throw Error('UI_CANVAS: frameRate takes frames a second, above 0');
+  const cell = canvasCell(props, identity);
+  const canvas = canvasOf(cell, props.ref === undefined ? undefined : cell.canvas?.name);
+  const { candidate } = render;
+  if (candidate.canvases.has(cell)) throw Error(`UI_CANVAS: ${named(canvas)} is attached to two <canvas> elements; a useCanvas handle shows in one`);
+  const held = committed.get(cell);
+  // Only a new `onFrame` restarts one that threw.
+  const entry = { paint, onFrame, rate: frameRate ?? 0, failed: onFrame !== undefined && held?.onFrame === onFrame && held.failed };
+  // Every open component records it, so a subtree recalled without running keeps it.
+  for (const set of [candidate.canvases, ...render.frames.map(frame => frame.canvases)]) set.set(cell, entry);
+  if (paint) {
+    // Text in the picture follows the system text size.
+    noteEnv('textScale');
+    if (canvas.size && !framing(entry, canvas)) paintNow(canvas, paint);
+  }
+  return canvas.id;
+}
+
+export function commitCanvases(canvases, mounted) {
+  const next = new Map();
+  for (const [cell, entry] of canvases ?? []) if (mounted.has(cell)) next.set(cell, entry);
+  // A canvas that left, or whose `onFrame` went away, starts its clock at 0 again.
+  for (const [cell] of committed) if (!animated(next.get(cell))) cell.canvas.clock = null;
+  committed = next;
+  publishAnimating();
+}
+
+/** The content box a canvas was laid out at: `paint` and drawings waiting for a size run now. */
+export function canvasLayout(cell, width, height) {
+  const canvas = cell?.canvas;
+  if (!canvas || !Number.isFinite(width) || !Number.isFinite(height)) return;
+  if (canvas.size?.width === width && canvas.size?.height === height) return;
+  canvas.size = Object.freeze({ width, height });
+  const entry = committed.get(cell) ?? render.candidate?.canvases?.get(cell);
+  if (entry?.paint && !framing(entry, canvas)) paintNow(canvas, entry.paint);
+  const waiting = canvas.waiting;
+  canvas.waiting = [];
+  for (const [append, paintFn] of waiting)
+    if (append) add(canvas, record(paintFn, canvas.size)); else paintNow(canvas, paintFn);
+}
+
+const SLACK_MS = 2, DELTA_MS = 100;
+const earliest = (due, at) => due < 0 ? at : Math.min(due, at);
+
+/**
+ * Native, before each frame: `time` is the frame's time in ms, `ids` the animated canvases it
+ * shows. With `firstOnly` (a still test page) only a canvas that never had a frame gets one.
+ * Answers when a frame is next due in the same time, 0 for the next frame, -1 for none.
+ */
+export function canvasFrame(time, ids, firstOnly = false) {
+  let due = -1, stopped = false;
+  if (render.active || typeof time !== 'number' || !Number.isFinite(time) || !Array.isArray(ids) || !ids.length) return due;
+  const shown = new Set(ids);
+  for (const [cell, entry] of committed) {
+    const canvas = cell.canvas;
+    if (!animated(entry) || !shown.has(canvas.id)) continue;
+    // Its first frame waits for a size.
+    if (!canvas.size) { due = earliest(due, 0); continue; }
+    const { clock } = canvas;
+    if (clock && firstOnly) continue;
+    const period = entry.rate ? 1000 / entry.rate : 0;
+    if (clock && period && time < clock.at + period - SLACK_MS) { due = earliest(due, clock.at + period - SLACK_MS); continue; }
+    const delta = clock ? Math.min(Math.max(time - clock.at, 0), DELTA_MS) : 0;
+    const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock?.time ?? 0) + delta, delta });
+    try {
+      replace(canvas, record(entry.onFrame, frame));
+    } catch (error) {
+      if (error?.[LIMIT]) {
+        // The picture stays; the next frame tries again.
+        if (time - lastSkipReport >= 1000) { lastSkipReport = time; fail(`UI_CANVAS: a frame of ${named(canvas)} was skipped: ${messageOf(error)}`); }
+        if (!firstOnly) due = earliest(due, 0);
+        continue;
+      }
+      entry.failed = stopped = true;
+      fail(`UI_CANVAS: onFrame of ${named(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
+      if (entry.paint) {
+        try { paintNow(canvas, entry.paint); } catch (cause) { fail(`UI_CANVAS: paint of ${named(canvas)} threw: ${messageOf(cause)}`); }
+      }
+      continue;
+    }
+    canvas.clock = { time: frame.time, at: time };
+    if (!firstOnly) due = earliest(due, period ? time + period - SLACK_MS : 0);
+  }
+  if (stopped) publishAnimating();
+  return due;
+}
+
+export function resetCanvas() { queue = []; queuedWork = 0; committed = new Map(); reported = new Set(); publishAnimating(); }
 
 export function useCanvas(name) {
+  const given = name;
   if (name === undefined) name = nextHookOrder('canvasOrder', 'UI_SCOPE: useCanvas outside render');
   else if (typeof name !== 'string' || !name.length || name.length > 64) throw Error('UI_CANVAS: useCanvas takes a name of 1..64 characters');
   const binding = local(name, null, 'canvas');
-  const { cell, key } = cellOf(binding);
+  const { cell } = cellOf(binding);
   let handle = handles.get(cell);
-  if (!handle) {
-    // `held`: what the shown drawing adds up to across its appends, which the limits bound.
-    const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null, held: holding() };
-    const mounted = what => {
-      // A handler may draw on a canvas the prepared candidate mounts, as a cell set may.
-      if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
-        throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted; ${what} reaches only a shown canvas`);
-    };
-    handle = Object.freeze({
-      draw(paintFn) {
-        if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx) => void');
-        mounted('draw');
-        // A render-time drawing fits the laid-out size: a new size runs this component again.
-        if (render.active) noteRead(cell);
-        const drawing = record(canvas.size.width, canvas.size.height, paintFn);
-        if (sameDrawing(drawing, canvas.shown)) return;
-        enqueue(canvas.id, false, drawing);
-        canvas.shown = drawing;
-        canvas.held = holding(drawing);
-      },
-      append(paintFn) {
-        if (typeof paintFn !== 'function') throw Error('UI_CANVAS: append takes a function (ctx) => void');
-        if (render.active) throw Error('UI_CANVAS: append runs in a handler; in render, draw the whole picture with draw');
-        mounted('append');
-        const drawing = record(canvas.size.width, canvas.size.height, paintFn);
-        if (!drawing.ops.length) return;
-        const held = holding(drawing, canvas.held);
-        const over = held.commands > limits.canvasOps ? `${limits.canvasOps} commands`
-          : held.values > limits.canvasValues ? `${limits.canvasValues} numbers`
-          : held.marks > limits.canvasMarks ? `${limits.canvasMarks} marks`
-          : held.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours`
-          : held.textBytes > limits.canvasTextBytes ? `${limits.canvasTextBytes} bytes of text` : '';
-        if (over) throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} holds at most ${over} across its appends; redraw it with draw`);
-        enqueue(canvas.id, true, drawing);
-        canvas.shown = null;
-        canvas.held = held;
-      },
-    });
-    handles.set(cell, handle); sources.set(handle, cell);
-  }
+  if (handle) return handle;
+  const canvas = canvasOf(cell, given);
+  // From handlers only; on a canvas whose element has left, it does nothing.
+  const reach = what => {
+    if (render.active) throw Error(`UI_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
+    if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
+    if (!canvas.warned) {
+      canvas.warned = true;
+      globalThis.__lingxiaWarn?.(`UI_CANVAS: ${what} on ${named(canvas)} did nothing: its <canvas> is not on the page`);
+    }
+    return false;
+  };
+  handle = Object.freeze({
+    draw(paintFn) {
+      if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx, size) => void');
+      if (!reach('draw')) return;
+      if (!canvas.size) { canvas.waiting = [[false, paintFn]]; return; }
+      paintNow(canvas, paintFn);
+    },
+    append(paintFn) {
+      if (typeof paintFn !== 'function') throw Error('UI_CANVAS: append takes a function (ctx, size) => void');
+      if (!reach('append')) return;
+      if (!canvas.size) { canvas.waiting.push([true, paintFn]); return; }
+      add(canvas, record(paintFn, canvas.size));
+    },
+  });
+  handles.set(cell, handle); sources.set(handle, cell);
   return handle;
-}
-
-/** The id a `canvas` prop names on the wire; undefined when it is not a handle. */
-export function canvasId(handle) { return sources.get(handle)?.canvas.id; }
-
-/** The content box a canvas was laid out at; a change re-runs whoever draws in render so the drawing refits. */
-export function canvasLayout(handle, width, height) {
-  const cell = sources.get(handle);
-  if (!cell || !Number.isFinite(width) || !Number.isFinite(height)) return;
-  const { size } = cell.canvas;
-  if (size.width === width && size.height === height) return;
-  cell.canvas.size = Object.freeze({ width, height });
-  page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
 }

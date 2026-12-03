@@ -479,5 +479,8 @@ Children: none. `pointerAxis` need `onPointer`: the build refuses them otherwise
 | `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
-| `canvas` | `Canvas` | yes | A `useCanvas` handle: the element shows the handle's latest drawing. |
+| `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |
+| `onFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
+| `frameRate` | `number` |  | The most frames a second `onFrame` runs at; default the display's rate. |
+| `ref` | `Canvas` |  | A `useCanvas` handle, for `draw` and `append` from handlers. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |

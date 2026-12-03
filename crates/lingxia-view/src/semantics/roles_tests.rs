@@ -469,7 +469,7 @@ fn an_img_role_speaks_its_label_in_place_of_what_it_draws() {
 #[test]
 fn a_canvas_is_one_image_named_by_its_label() {
     let frame = frame(
-        "h('view',{},h('canvas',{'data-testid':'chart','aria-label':'Sales by month',canvas:(()=>{const c=useCanvas('c');c.draw(x=>x.points([1,2,3,4],2));return c})()}))",
+        "h('view',{},h('canvas',{'data-testid':'chart','aria-label':'Sales by month',paint:x=>x.points([1,2,3,4],2)}))",
     );
     let chart = semantic(&frame, "chart").unwrap();
     assert_eq!(

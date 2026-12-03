@@ -1,6 +1,6 @@
-//! A `<canvas>` drawing made outside render reaches its canvas beside the frame.
+//! A `<canvas>` picture reaches its canvas beside the frame: from `paint`, a handle or `onFrame`.
 use crate::ViewSession;
-use crate::session::tests::source;
+use crate::session::tests::{painted, source};
 
 fn pixel(display: crate::DisplayList, x: usize, y: usize) -> Vec<u8> {
     let frame = display.rasterize().unwrap();
@@ -11,10 +11,10 @@ fn pixel(display: crate::DisplayList, x: usize, y: usize) -> Vec<u8> {
 #[test]
 fn a_drawing_outside_render_repaints_its_canvas_without_a_render_or_a_layout() {
     let mut page = ViewSession::new(&source(
-        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
-    let first = page.layout(100, 100, 1.0).unwrap();
+    let first = painted(&mut page, 100, 100).unwrap();
     assert_eq!(pixel(first, 20, 20), [255, 255, 255, 255]);
     page.eval("pad.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40)})")
         .unwrap();
@@ -35,14 +35,14 @@ fn a_drawing_outside_render_repaints_its_canvas_without_a_render_or_a_layout() {
 #[test]
 fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
     let mut page = ViewSession::new(&source(
-        "function render(){const shown=useLocal('shown',true);globalThis.shown=shown;const Pad=({name})=>{const c=useCanvas(name);globalThis[name]=c;return h('canvas',{canvas:c,'aria-label':name,style:{width:40,height:40}})};return h('view',{style:{backgroundColor:'#ffffff'}},shown.value?h(Pad,{name:'a'}):null,h(Pad,{name:'b'}))}",
+        "function render(){const shown=useLocal('shown',true);globalThis.shown=shown;const Pad=({name})=>{const c=useCanvas(name);globalThis[name]=c;return h('canvas',{ref:c,'aria-label':name,style:{width:40,height:40}})};return h('view',{style:{backgroundColor:'#ffffff'}},shown.value?h(Pad,{name:'a'}):null,h(Pad,{name:'b'}))}",
     ))
     .unwrap();
-    page.layout(100, 100, 1.0).unwrap();
+    painted(&mut page, 100, 100).unwrap();
     // Drawn, then unmounted before any frame took the drawing.
     page.eval("a.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40)});shown.set(false)")
         .unwrap();
-    let display = page.layout(100, 100, 1.0).unwrap();
+    let display = painted(&mut page, 100, 100).unwrap();
     assert!(
         page.renderer.canvases.get(1).is_none(),
         "the gone canvas keeps nothing"
@@ -57,10 +57,10 @@ fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
 #[test]
 fn an_append_adds_to_the_shown_drawing_and_a_draw_replaces_it() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
-    page.layout(100, 100, 1.0).unwrap();
+    painted(&mut page, 100, 100).unwrap();
     page.eval("pad.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,10,10)})")
         .unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
@@ -81,10 +81,10 @@ fn an_append_adds_to_the_shown_drawing_and_a_draw_replaces_it() {
 #[test]
 fn a_queue_that_is_not_the_runtime_s_shape_is_dropped_and_the_page_still_paints() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
-    page.layout(100, 100, 1.0).unwrap();
+    painted(&mut page, 100, 100).unwrap();
     // A plain array where a Float64Array belongs, then a stream cut off inside its command.
     for queue in [
         "[[1,0,[23,0,0,40,40],[],[]]]",
@@ -103,10 +103,10 @@ fn a_queue_that_is_not_the_runtime_s_shape_is_dropped_and_the_page_still_paints(
 #[test]
 fn clear_rect_erases_the_canvas_within_its_clips_and_shows_the_page_beneath() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.clearRect(0,0,10,10);ctx.save();ctx.beginPath();ctx.rect(20,20,10,10);ctx.clip();ctx.clearRect(15,15,40,40);ctx.restore()});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.clearRect(0,0,10,10);ctx.save();ctx.beginPath();ctx.rect(20,20,10,10);ctx.clip();ctx.clearRect(15,15,40,40);ctx.restore()},'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
-    let display = page.layout(100, 100, 1.0).unwrap();
+    let display = painted(&mut page, 100, 100).unwrap();
     let frame = display.rasterize().unwrap();
     let at =
         |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
@@ -119,10 +119,10 @@ fn clear_rect_erases_the_canvas_within_its_clips_and_shows_the_page_beneath() {
 #[test]
 fn a_gradient_fill_runs_between_its_stops_in_the_transform_it_was_filled_under() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');c.draw(ctx=>{const g=ctx.createLinearGradient(0,0,40,0);g.addColorStop(0,'#ff0000');g.addColorStop(1,'#0000ff');ctx.fillStyle=g;ctx.translate(0,20);ctx.fillRect(0,0,40,20)});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{const g=ctx.createLinearGradient(0,0,40,0);g.addColorStop(0,'#ff0000');g.addColorStop(1,'#0000ff');ctx.fillStyle=g;ctx.translate(0,20);ctx.fillRect(0,0,40,20)},'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
-    let display = page.layout(100, 100, 1.0).unwrap();
+    let display = painted(&mut page, 100, 100).unwrap();
     let frame = display.rasterize().unwrap();
     let at =
         |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
@@ -139,10 +139,10 @@ fn a_gradient_fill_runs_between_its_stops_in_the_transform_it_was_filled_under()
 #[test]
 fn fill_text_draws_glyph_outlines_where_it_is_aligned() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.font='bold 30px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText('MM',80,20)});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:80,height:40}}))}",
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{ctx.fillStyle='#ff0000';ctx.font='bold 30px sans-serif';ctx.textAlign='right';ctx.textBaseline='middle';ctx.fillText('MM',80,20)},'aria-label':'Pad',style:{width:80,height:40}}))}",
     ))
     .unwrap();
-    let display = page.layout(100, 100, 1.0).unwrap();
+    let display = painted(&mut page, 100, 100).unwrap();
     let frame = display.rasterize().unwrap();
     let red = |x0: usize, x1: usize| {
         (5..35)
@@ -166,10 +166,10 @@ fn a_drawn_image_loads_through_the_image_pipeline_and_shows_once_bound() {
         .write_image(&[255, 0, 0, 255], 1, 1, ::image::ExtendedColorType::Rgba8)
         .unwrap();
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.imageSmoothingEnabled=false;ctx.drawImage('public/p.png',0,0,40,40)});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{paint:ctx=>{ctx.imageSmoothingEnabled=false;ctx.drawImage('public/p.png',0,0,40,40)},'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
-    let display = page.layout(100, 100, 1.0).unwrap();
+    let display = painted(&mut page, 100, 100).unwrap();
     assert!(display.image_sources().any(|src| src == "public/p.png"));
     assert!(
         page.image_requests()
@@ -195,11 +195,11 @@ fn a_drawn_image_loads_through_the_image_pipeline_and_shows_once_bound() {
 fn a_theme_change_recolours_a_drawing_natively_without_a_new_drawing_or_a_render() {
     let env = |appearance: &str| serde_json::json!({"appearance":appearance,"insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":true});
     let mut page = ViewSession::new(&source(
-        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='accent';ctx.fillRect(0,0,40,40)});return h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}})}",
+        "globalThis.renders=0;function render(){globalThis.renders++;return h('canvas',{paint:ctx=>{ctx.fillStyle='accent';ctx.fillRect(0,0,40,40)},'aria-label':'Pad',style:{width:40,height:40}})}",
     ))
     .unwrap();
     page.set_environment(env("light")).unwrap();
-    let light = pixel(page.layout(100, 100, 1.0).unwrap(), 20, 20);
+    let light = pixel(painted(&mut page, 100, 100).unwrap(), 20, 20);
     let drawing = std::sync::Arc::clone(page.renderer.canvases.get(1).unwrap());
     page.set_environment(env("dark")).unwrap();
     assert!(!page.canvas_due(), "the View queued no drawing");
@@ -215,4 +215,319 @@ fn a_theme_change_recolours_a_drawing_natively_without_a_new_drawing_or_a_render
     );
     page.eval("if(renders!==1)throw Error('the page rendered again')")
         .unwrap();
+}
+
+#[test]
+fn css_colours_paint_inline_and_a_live_mix_of_roles_follows_the_appearance() {
+    let env = |appearance: &str| serde_json::json!({"appearance":appearance,"insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":true});
+    let mut page = ViewSession::new(&source(
+        "globalThis.failures=[];globalThis.__lingxiaCanvasFailed=m=>failures.push(m);function render(){return h('canvas',{paint:ctx=>{\
+         ctx.fillStyle='#f00';ctx.fillRect(0,0,10,40);ctx.fillStyle='rgb(0 0 255)';ctx.fillRect(10,0,10,40);\
+         ctx.fillStyle='nope';ctx.fillRect(20,0,10,40);\
+         ctx.fillStyle='color-mix(in srgb, accent 50%, canvas)';ctx.fillRect(30,0,10,40)},'aria-label':'Pad',style:{width:40,height:40}})}",
+    ))
+    .unwrap();
+    page.set_environment(env("light")).unwrap();
+    let light = painted(&mut page, 100, 100).unwrap();
+    assert_eq!(pixel(light.clone(), 5, 20), [255, 0, 0, 255]);
+    assert_eq!(pixel(light.clone(), 15, 20), [0, 0, 255, 255]);
+    assert_eq!(
+        pixel(light.clone(), 25, 20),
+        [0, 0, 255, 255],
+        "an ignored colour keeps the previous one"
+    );
+    let styles = page.renderer.canvases.get(1).unwrap().styles.clone();
+    assert_eq!(
+        styles,
+        ["color-mix(in srgb, accent 50%, canvas 50%)"],
+        "fixed colours never reach the table"
+    );
+    page.eval("if(failures.length!==1||!/fillStyle = \"nope\" was ignored \\(invalid\\)/.test(failures[0]))throw Error(JSON.stringify(failures))")
+        .unwrap();
+    let mixed_light = pixel(light, 35, 20);
+    page.set_environment(env("dark")).unwrap();
+    let dark = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert_eq!(
+        pixel(dark.clone(), 15, 20),
+        [0, 0, 255, 255],
+        "a fixed colour stays"
+    );
+    assert_ne!(
+        pixel(dark, 35, 20),
+        mixed_light,
+        "the mix resolves its roles in the dark palette"
+    );
+}
+
+#[test]
+fn an_em_font_follows_the_canvas_font_size_and_the_system_text_scale() {
+    let env = |scale: f64| serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"android","language":"en","canDock":false,"reducedMotion":true,"textScale":[[0,0],[16384,16384.0*scale]]});
+    let mut page = ViewSession::new(&source(
+        "function render(){return h('view',{style:{backgroundColor:'#ffffff',fontSize:20}},\
+         h('canvas',{paint:ctx=>{ctx.fillStyle='#ff0000';ctx.font='1em sans-serif';ctx.textBaseline='top';ctx.fillText('M',0,0)},'aria-label':'Pad',style:{width:100,height:80}}),\
+         h('canvas',{paint:ctx=>{ctx.fillStyle='#ff0000';ctx.font='20px sans-serif';ctx.textBaseline='top';ctx.fillText('M',0,0)},'aria-label':'Fixed',style:{width:100,height:80}}))}",
+    ))
+    .unwrap();
+    // Rows of red, top canvas then the fixed one below it.
+    let rows = |display: crate::DisplayList| {
+        let frame = display.rasterize().unwrap();
+        let data = frame.pixels.data_as_u8_slice();
+        let red = |y: usize| {
+            (0..100).any(|x| {
+                let p = &data[(y * 100 + x) * 4..][..4];
+                p[0] > 200 && p[1] < 80
+            })
+        };
+        (
+            (0..80).filter(|&y| red(y)).count(),
+            (80..160).filter(|&y| red(y)).count(),
+        )
+    };
+    page.set_environment(env(1.0)).unwrap();
+    let (em, px) = rows(painted(&mut page, 100, 160).unwrap());
+    assert!(
+        em > 8 && em.abs_diff(px) <= 1,
+        "1em of a 20px element is 20px: {em} vs {px}"
+    );
+    page.set_environment(env(1.5)).unwrap();
+    let display = painted(&mut page, 100, 160).unwrap();
+    let (scaled, fixed) = rows(display);
+    assert_eq!(fixed, px, "a px font ignores the text scale");
+    assert!(
+        scaled as f32 >= em as f32 * 1.35,
+        "1em grows with the text scale: {em} -> {scaled}"
+    );
+}
+
+mod frames {
+    use super::pixel;
+    use crate::ViewSession;
+    use crate::animation::Wakeup;
+    use crate::session::lifecycle::SurfaceTicket;
+    use crate::session::tests::source;
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    /// A page whose `Pad` runs `onFrame` red before 50 ms of its clock and blue after, below a
+    /// `gap`, and throws at `boom` ms; failures land in `failures` rather than the log.
+    fn page() -> ViewSession {
+        let mut page = ViewSession::new(&source(
+            "globalThis.calls=[];globalThis.failures=[];globalThis.padRuns=0;globalThis.__lingxiaCanvasFailed=m=>failures.push(m);\
+             function Pad(){padRuns++;const on=useLocal('on',true);const n=useLocal('n',0);globalThis.on=on;globalThis.n=n;n.value;\
+             const tick=(ctx,f)=>{calls.push(f.time);if(globalThis.boom!=null&&f.time>=boom)throw Error('boom');ctx.fillStyle=f.time<50?'#ff0000':'#0000ff';ctx.fillRect(0,0,f.width,f.height)};\
+             return h('canvas',{paint:ctx=>{ctx.fillStyle='#00ff00';ctx.fillRect(0,0,40,40)},onFrame:on.value?tick:undefined,frameRate:globalThis.rate,'aria-label':'Pad',style:{width:40,height:40,flexShrink:0}})}\
+             function render(){const label=useLocal('label',0);const shown=useLocal('shown',true);globalThis.label=label;globalThis.shown=shown;\
+             return h('scroll',{style:{height:100,backgroundColor:'#ffffff'}},h('text',{style:{height:10,flexShrink:0}},'label '+label.value),h('view',{style:{height:globalThis.gap??0,flexShrink:0}}),shown.value?h(Pad,{}):null)}",
+        ))
+        .unwrap();
+        page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+            .unwrap();
+        frame(&mut page, 0, true, 0.0);
+        page
+    }
+
+    fn ms(time: u64) -> Duration {
+        Duration::from_millis(time)
+    }
+
+    /// Prepares and presents one frame at `at` ms, the root scrolled to `offset`.
+    fn frame(page: &mut ViewSession, at: u64, rebuild: bool, offset: f32) -> crate::DisplayList {
+        let scroll = page.scroll_offsets.keys().next().cloned();
+        let offsets = scroll.map(|id| HashMap::from([(id, offset)]));
+        let display = page
+            .prepare_view_animated(100, 100, 1.0, rebuild, offsets.as_ref(), ms(at), Ok)
+            .unwrap();
+        page.animation_presented(SurfaceTicket::new(1), page.generation(), ms(at))
+            .unwrap();
+        page.report_frame_events().unwrap();
+        display
+    }
+
+    fn calls(page: &ViewSession, expected: &str) {
+        page.eval(&format!(
+            "if(JSON.stringify(calls)!=={expected:?})throw Error('calls '+JSON.stringify(calls))"
+        ))
+        .unwrap();
+    }
+
+    fn wakeup(page: &ViewSession, at: u64) -> Wakeup {
+        page.view_animation_wakeup(ms(at)).unwrap()
+    }
+
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const GREEN: [u8; 4] = [0, 255, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+    #[test]
+    fn frames_run_on_the_canvas_clock_once_per_frame_and_show_in_that_frame_without_a_render() {
+        let mut page = page();
+        assert_eq!(wakeup(&page, 0), Wakeup::NextFrame);
+        let first = frame(&mut page, 16, false, 0.0);
+        assert_eq!(page.frame_metrics().view_passes, 0, "no render");
+        calls(&page, "[0]");
+        assert_eq!(pixel(first, 20, 20), RED, "time starts at 0");
+        let late = frame(&mut page, 90, false, 0.0);
+        assert_eq!(pixel(late, 20, 20), BLUE, "drawn in the frame it ran for");
+        // A long gap counts 100 ms.
+        frame(&mut page, 1000, false, 0.0);
+        calls(&page, "[0,74,174]");
+        assert_eq!(wakeup(&page, 1000), Wakeup::NextFrame);
+        page.eval("if(padRuns!==1)throw Error('runs '+padRuns)")
+            .unwrap();
+    }
+
+    #[test]
+    fn a_frame_rate_cap_wakes_when_the_next_frame_is_due() {
+        let mut page = page();
+        page.eval("globalThis.rate=20;n.set(1)").unwrap();
+        frame(&mut page, 8, true, 0.0);
+        frame(&mut page, 16, false, 0.0);
+        calls(&page, "[0]");
+        // 50 ms after the frame at 8, less a couple of ms of slack for vsync jitter.
+        let Wakeup::After(wait) = wakeup(&page, 16) else {
+            panic!("a capped canvas waits for its next frame");
+        };
+        assert!(wait >= ms(38) && wait <= ms(42), "{wait:?}");
+        frame(&mut page, 33, false, 0.0);
+        frame(&mut page, 66, false, 0.0);
+        calls(&page, "[0,58]");
+    }
+
+    #[test]
+    fn removing_on_frame_keeps_the_last_frame_and_unmounting_stops_it() {
+        let mut page = page();
+        frame(&mut page, 16, false, 0.0);
+        frame(&mut page, 100, false, 0.0);
+        page.eval("on.set(false)").unwrap();
+        // The frame that renders the removal still runs the old onFrame, before the render.
+        let stopped = frame(&mut page, 116, true, 0.0);
+        assert_eq!(wakeup(&page, 116), Wakeup::None, "no frame owed");
+        let kept = frame(&mut page, 133, false, 0.0);
+        calls(&page, "[0,84,100]");
+        // With `paint` too, `paint` shows once no frame runs.
+        assert_eq!(pixel(stopped, 20, 20), GREEN);
+        assert_eq!(pixel(kept, 20, 20), GREEN);
+
+        // Running again starts its clock over; then unmounted.
+        page.eval("on.set(true);calls.length=0").unwrap();
+        frame(&mut page, 150, true, 0.0);
+        frame(&mut page, 166, false, 0.0);
+        calls(&page, "[0]");
+        page.eval("shown.set(false);calls.length=0").unwrap();
+        frame(&mut page, 183, true, 0.0);
+        frame(&mut page, 200, false, 0.0);
+        assert_eq!(wakeup(&page, 200), Wakeup::None);
+        calls(&page, "[17]");
+    }
+
+    #[test]
+    fn a_recalled_subtree_keeps_its_frames() {
+        let mut page = page();
+        frame(&mut page, 16, false, 0.0);
+        page.eval("padRuns=0;label.set(1)").unwrap();
+        frame(&mut page, 33, true, 0.0);
+        page.eval("if(padRuns!==0)throw Error('Pad ran again')")
+            .unwrap();
+        assert_eq!(wakeup(&page, 33), Wakeup::NextFrame);
+        frame(&mut page, 50, false, 0.0);
+        calls(&page, "[0,17,34]");
+    }
+
+    #[test]
+    fn an_offscreen_canvas_gets_no_frames_and_resumes_when_scrolled_back() {
+        let mut page = page();
+        page.eval("globalThis.gap=200;label.set(1)").unwrap();
+        // The frame that moves it off screen runs it once more, at time 0.
+        frame(&mut page, 8, true, 0.0);
+        frame(&mut page, 16, false, 0.0);
+        frame(&mut page, 33, false, 0.0);
+        calls(&page, "[0]");
+        assert_eq!(wakeup(&page, 33), Wakeup::None, "nothing wakes for it");
+        // The frame that scrolls it in shows paint; the next one runs its first frame.
+        frame(&mut page, 50, false, 150.0);
+        assert_eq!(wakeup(&page, 50), Wakeup::NextFrame);
+        frame(&mut page, 66, false, 150.0);
+        frame(&mut page, 83, false, 0.0);
+        frame(&mut page, 100, false, 0.0);
+        // Its clock stood while off screen; the gap counts at most 100 ms.
+        calls(&page, "[0,58,75]");
+        assert_eq!(wakeup(&page, 100), Wakeup::None);
+    }
+
+    #[test]
+    fn a_hidden_page_parks_its_canvases_and_their_clocks() {
+        let mut page = page();
+        frame(&mut page, 16, false, 0.0);
+        page.set_animation_target(Some(SurfaceTicket::new(1)), false, ms(16))
+            .unwrap();
+        assert_eq!(wakeup(&page, 16), Wakeup::None);
+        frame(&mut page, 500, false, 0.0);
+        calls(&page, "[0]");
+        page.set_animation_target(Some(SurfaceTicket::new(1)), true, ms(1100))
+            .unwrap();
+        assert_eq!(wakeup(&page, 1100), Wakeup::NextFrame);
+        frame(&mut page, 1116, false, 0.0);
+        calls(&page, "[0,16]");
+    }
+
+    #[test]
+    fn a_throwing_on_frame_is_reported_shows_paint_and_stops_until_a_render_passes_a_new_one() {
+        let mut page = page();
+        page.eval("globalThis.boom=50").unwrap();
+        frame(&mut page, 16, false, 0.0);
+        let failed = frame(&mut page, 66, false, 0.0);
+        page.eval("if(failures.length!==1||!failures[0].startsWith('UI_CANVAS: onFrame of a canvas threw'))throw Error(JSON.stringify(failures))")
+            .unwrap();
+        assert_eq!(
+            pixel(failed, 20, 20),
+            GREEN,
+            "paint shows once no frame runs"
+        );
+        assert_eq!(wakeup(&page, 66), Wakeup::None);
+        frame(&mut page, 83, false, 0.0);
+        calls(&page, "[0,50]");
+        // A render passes a new onFrame.
+        page.eval("boom=null;n.set(1)").unwrap();
+        frame(&mut page, 100, true, 0.0);
+        assert_eq!(wakeup(&page, 100), Wakeup::NextFrame);
+        let resumed = frame(&mut page, 116, false, 0.0);
+        assert_eq!(pixel(resumed, 20, 20), BLUE);
+    }
+
+    #[test]
+    fn a_still_page_runs_the_first_frame_then_only_steps() {
+        let mut page = page();
+        page.set_canvas_still(true);
+        frame(&mut page, 16, false, 0.0);
+        assert_eq!(
+            wakeup(&page, 16),
+            Wakeup::None,
+            "nothing owed after the first frame"
+        );
+        frame(&mut page, 33, false, 0.0);
+        calls(&page, "[0]");
+        page.step_canvas_frames(60.0);
+        let stepped = frame(&mut page, 40, false, 0.0);
+        assert!(page.take_canvas_stepped());
+        assert_eq!(pixel(stepped, 20, 20), BLUE);
+        frame(&mut page, 50, false, 0.0);
+        assert!(!page.take_canvas_stepped());
+        calls(&page, "[0,60]");
+    }
+
+    #[test]
+    fn an_on_frame_past_its_budget_is_counted_each_frame_and_warned_once_a_second() {
+        let mut page = page();
+        frame(&mut page, 16, false, 0.0);
+        let _ = (page.take_overrun(), page.take_canvas_overruns());
+        crate::session::tests::FRAME_BUDGET.set(Some(Duration::from_nanos(1)));
+        frame(&mut page, 33, false, 0.0);
+        let warning = page.take_overrun().expect("an overrun is warned about");
+        assert!(warning.starts_with(crate::session::OVERRUN), "{warning}");
+        frame(&mut page, 50, false, 0.0);
+        crate::session::tests::FRAME_BUDGET.set(None);
+        assert_eq!(page.take_overrun(), None, "said at most once a second");
+        assert_eq!(page.take_canvas_overruns(), 2, "each overrun counts");
+        calls(&page, "[0,17,34]");
+    }
 }

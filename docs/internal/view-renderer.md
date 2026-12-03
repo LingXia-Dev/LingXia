@@ -176,17 +176,23 @@ string. Transforms (`uppercase` etc.) are paint-only.
   16,384 elements per vector, 32,768 per frame, coordinates checked before and
   after the viewBox transform; `non-scaling-stroke` expands strokes after it.
 - A `<canvas>` record carries only its canvas id. Drawings (a Float64Array op
-  stream plus colour and text tables, op codes shared with the runtime's recorder)
+  stream plus colour and text tables, op codes shared with the runtime's recorder;
+  a fixed colour rides inline as packed RGBA, only theme colours, `light-dark()` and
+  live `color-mix()` use the table)
   queue beside the frame; `session::canvas` takes them at each prepare, against the
   records being committed or, on a frame that does not render, the shown ones. A
-  draw outside render therefore patches `Paint::Canvas` in the retained layout
-  (`with_canvases`) with no View render and no layout. An id not in those records
+  `pad.draw`/`append` from a handler and an `onFrame` run therefore patch
+  `Paint::Canvas` in the retained layout (`with_canvases`) with no View render and no
+  layout. `paint` runs in the runtime on render and on the element's own layout event, so a
+  resize repaints without a render. An id not in those records
   is dropped and logged; ids are never reused in an isolate.
 - `Renderer.canvases` keeps each id's `Drawing`: a chain of decoded chunks behind
   `Arc`s with one colour table, so `append` decodes only its own stream. Limits
   (ops, values, marks, colours, text, flattened segments) bound the whole chain.
-  Build resolves `Inks` (colours and gradients) per appearance; text is shaped and
-  outlined at decode with the renderer's fonts; images join the display list's
+  Build resolves `Inks` (colours and gradients, stops in sRGB) per appearance; text
+  is shaped and outlined at decode with the renderer's fonts, an `em`/`rem`/`%` font
+  size resolved there against the element's font size through the text scale (the
+  runtime resends such a drawing on every paint, since only native knows the size); images join the display list's
   sources and paint once bound. Paths are in content-box points; transforms are
   bounded (scale ≤ 1e4, shift ≤ 1e7) and segments are estimated before flattening.
 - Both rasterizers walk a drawing through `paint_common::paint_canvas!`. Canvas

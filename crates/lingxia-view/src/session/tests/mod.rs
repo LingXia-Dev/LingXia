@@ -2526,6 +2526,18 @@ thread_local! {
     pub(crate) static LIMIT: std::cell::Cell<Option<std::time::Duration>> = const { std::cell::Cell::new(None) };
 }
 
+/// Lays the page out, reports its `onLayout` sizes (a canvas `paint` runs once sized) and
+/// paints the drawings that queued, as the host's next frame would.
+pub(crate) fn painted(
+    page: &mut ViewSession,
+    width: u16,
+    height: u16,
+) -> Result<crate::DisplayList, String> {
+    page.layout(width, height, 1.0)?;
+    page.report_frame_events()?;
+    page.prepare_native(width, height, 1.0, false, None, Ok)
+}
+
 thread_local! {
     /// This thread's frame budget, so a spec can make every render overrun.
     pub(crate) static FRAME_BUDGET: std::cell::Cell<Option<std::time::Duration>> = const { std::cell::Cell::new(None) };
