@@ -267,3 +267,13 @@ test('miterLimit starts at 10, ignores a value that is not above 0, and reaches 
   });
   assert.deepEqual(ops, [OP.FILL_RECT, 0, 0, 1, 1, OP.MITER_LIMIT, 3, OP.STROKE_RECT, 0, 0, 1, 1]);
 });
+
+test('clearRect records without paint state and drops a non-finite call', () => {
+  const { ops, styles } = record(10, 10, ctx => {
+    ctx.fillStyle = 'accent'; ctx.globalAlpha = 0.5;
+    ctx.clearRect(1, 1, 2, 2);
+    ctx.clearRect(NaN, 0, 1, 1);
+  });
+  assert.deepEqual(ops, [OP.CLEAR_RECT, 1, 1, 2, 2]);
+  assert.deepEqual(styles, []);
+});

@@ -13,7 +13,7 @@ export const OP = Object.freeze({
   LINE_WIDTH: 7, LINE_CAP: 8, LINE_JOIN: 9, LINE_DASH: 10, BEGIN_PATH: 11, MOVE: 12, LINE: 13,
   QUAD: 14, CUBIC: 15, ARC: 16, RECT: 17, ROUND_RECT: 18, CLOSE: 19, FILL: 20, STROKE: 21,
   CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
-  MITER_LIMIT: 29,
+  MITER_LIMIT: 29, CLEAR_RECT: 30,
 });
 
 // Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
@@ -199,6 +199,8 @@ export function record(width, height, paintFn) {
     },
     fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
     strokeRect(x, y, w, h) { if (all([x, y, w, h])) { sync(true); op(OP.STROKE_RECT, x, y, w, h); } },
+    // Neither alpha nor colour applies: it erases to transparent, within the transform and clips.
+    clearRect(x, y, w, h) { op(OP.CLEAR_RECT, x, y, w, h); },
     points(xy, radius) {
       if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
         throw Error(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);

@@ -41,8 +41,9 @@ const RECTS: u64 = 26;
 const ELLIPSE: u64 = 27;
 const ARC_TO: u64 = 28;
 const MITER_LIMIT: u64 = 29;
+const CLEAR_RECT: u64 = 30;
 /// The highest op code.
-const LAST_OP: u64 = MITER_LIMIT;
+const LAST_OP: u64 = CLEAR_RECT;
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
@@ -80,6 +81,11 @@ pub(crate) enum Item {
         rule: Fill,
     },
     Unclip,
+    /// Erases what the canvas holds under `path`, within the open clips.
+    Clear {
+        path: BezPath,
+        transform: Affine,
+    },
 }
 
 /// The items one `draw` or `append` added, after those of the drawing it extended.
@@ -119,6 +125,7 @@ pub(crate) struct Drawing {
     /// Path elements the items paint, for the frame cost estimate.
     pub elements: usize,
     totals: Totals,
+    clears: bool,
 }
 
 impl std::fmt::Debug for Drawing {
@@ -412,6 +419,7 @@ impl Drawing {
             styles: Vec::new(),
             elements: 0,
             totals: Totals::default(),
+            clears: false,
         }
     }
 
@@ -423,6 +431,11 @@ impl Drawing {
     /// This drawing with one more recorded stream on top; what is already decoded is shared.
     pub(crate) fn append(&self, ops: &[f64], names: &[String]) -> Result<Self, String> {
         self.extend(ops, names, true)
+    }
+
+    /// Whether an item erases: the drawing must then paint in a layer of its own.
+    pub(crate) fn clears(&self) -> bool {
+        self.clears
     }
 
     /// Every item, oldest first.
@@ -521,6 +534,7 @@ impl Drawing {
         };
         let mut saved: Vec<State> = Vec::new();
         let mut elements = 0;
+        let mut clears = self.clears;
         while reader.left() > 0 {
             totals.commands += 1;
             if totals.commands > limits::CANVAS_OPS {
@@ -758,6 +772,21 @@ impl Drawing {
                         }
                     });
                 }
+                CLEAR_RECT => {
+                    let (x, y, w, h) = (
+                        reader.number()?,
+                        reader.number()?,
+                        reader.number()?,
+                        reader.number()?,
+                    );
+                    elements += 5;
+                    charge(&mut totals, 5.0)?;
+                    clears = true;
+                    items.push(Item::Clear {
+                        path: rect_path(x, y, w, h),
+                        transform: ctm,
+                    });
+                }
                 POINTS | RECTS => {
                     let radius = if code == POINTS {
                         let radius = reader.number()?;
@@ -825,6 +854,7 @@ impl Drawing {
             styles,
             elements: self.elements + elements,
             totals,
+            clears,
         })
     }
 
@@ -863,6 +893,26 @@ pub(crate) fn colors(
     }
     table.push(current);
     Ok(table.into())
+}
+
+/// The end of the longest run from `start` of clips, unclips and clears that holds a clear and
+/// leaves the clip stack as it found it. One erasing layer paints such a run: a layer per clear
+/// costs the GPU a pass each, and a scratched card clears hundreds of times.
+pub(crate) fn clear_run(items: &[&Item], start: usize) -> Option<usize> {
+    let (mut depth, mut cleared, mut end) = (0usize, false, None);
+    for (index, item) in items.iter().enumerate().skip(start) {
+        match item {
+            Item::Clip { .. } => depth += 1,
+            Item::Unclip if depth == 0 => break,
+            Item::Unclip => depth -= 1,
+            Item::Clear { .. } => cleared = true,
+            _ => break,
+        }
+        if depth == 0 && cleared {
+            end = Some(index + 1);
+        }
+    }
+    end
 }
 
 /// The canvas a record shows, by the id its element carries.
@@ -991,9 +1041,46 @@ mod tests {
                 Item::Unclip => "unclip",
                 Item::Fill { .. } => "fill",
                 Item::Stroke { .. } => "stroke",
+                Item::Clear { .. } => "clear",
             })
             .collect();
         assert_eq!(kinds, ["clip", "fill", "unclip", "fill"]);
+    }
+
+    #[test]
+    fn a_clear_marks_the_drawing_and_every_append_after_it() {
+        let plain = parse(&[23., 0., 0., 4., 4.]).unwrap();
+        assert!(!plain.clears());
+        let cleared = plain.append(&[30., 1., 1., 2., 2.], &[]).unwrap();
+        assert!(cleared.clears());
+        assert!(
+            cleared
+                .append(&[23., 0., 0., 1., 1.], &[])
+                .unwrap()
+                .clears()
+        );
+        assert!(matches!(cleared.items().last(), Some(Item::Clear { .. })));
+        assert!(parse(&[30., 1., 1., 2.]).is_err(), "truncated");
+    }
+
+    #[test]
+    fn clipped_clears_in_a_row_erase_as_one_run_and_an_open_clip_is_left_outside() {
+        let clipped_clear = [0., 17., 0., 0., 5., 5., 22., 0., 30., 0., 0., 5., 5., 1.];
+        let mut ops = [clipped_clear, clipped_clear].concat();
+        ops.extend([23., 0., 0., 9., 9., 30., 0., 0., 1., 1.]);
+        let drawing = parse(&ops).unwrap();
+        let items: Vec<&Item> = drawing.items().collect();
+        assert_eq!(clear_run(&items, 0), Some(6), "both clipped clears");
+        assert_eq!(clear_run(&items, 6), None, "a fill");
+        assert_eq!(clear_run(&items, 7), Some(8), "a lone clear");
+        // The clip stays open past the fill: only the clear inside it forms a run.
+        let open = parse(&[
+            17., 0., 0., 5., 5., 22., 0., 30., 0., 0., 5., 5., 23., 0., 0., 9., 9.,
+        ])
+        .unwrap();
+        let items: Vec<&Item> = open.items().collect();
+        assert_eq!(clear_run(&items, 0), None);
+        assert_eq!(clear_run(&items, 1), Some(2));
     }
 
     #[test]

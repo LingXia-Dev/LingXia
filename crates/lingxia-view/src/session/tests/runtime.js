@@ -4738,7 +4738,8 @@
     RECTS: 26,
     ELLIPSE: 27,
     ARC_TO: 28,
-    MITER_LIMIT: 29
+    MITER_LIMIT: 29,
+    CLEAR_RECT: 30
   });
   var COORD = 1e7;
   var SAVE_DEPTH = 64;
@@ -5046,6 +5047,10 @@
           sync(true);
           op(OP.STROKE_RECT, x, y, w, h2);
         }
+      },
+      // Neither alpha nor colour applies: it erases to transparent, within the transform and clips.
+      clearRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.CLEAR_RECT, x, y, w, h2);
       },
       points(xy, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)

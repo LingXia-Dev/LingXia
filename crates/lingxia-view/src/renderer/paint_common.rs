@@ -95,3 +95,112 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
         vello_common::filter_effects::FilterFunction::Blur { radius },
     )
 }
+
+/// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
+/// rasterizers offer the same calls, so one walk serves them. The context must be isolated in
+/// its own layer when the drawing clears: a clear erases what that layer holds.
+macro_rules! paint_canvas {
+    ($context:expr, $drawing:expr, $colors:expr, $base:expr) => {{
+        use crate::scene::canvas::Item;
+        use vello_cpu::color::{AlphaColor, Srgb};
+        use vello_cpu::peniko::{BlendMode, Compose, Fill, Mix};
+        let context = &mut *$context;
+        let drawing: &crate::scene::canvas::Drawing = $drawing;
+        let colors: &[[u8; 4]] = &$colors[..];
+        let base: vello_cpu::kurbo::Affine = $base;
+        let kept_stroke = context.stroke().clone();
+        let items: Vec<&Item> = drawing.items().collect();
+        let mut index = 0;
+        while index < items.len() {
+            if let Some(end) = crate::scene::canvas::clear_run(&items, index) {
+                let run = &items[index..end];
+                index = end;
+                let bounds = run
+                    .iter()
+                    .filter_map(|item| match item {
+                        Item::Clear { path, transform } => {
+                            use vello_cpu::kurbo::Shape;
+                            Some((base * *transform).transform_rect_bbox(path.bounding_box()))
+                        }
+                        _ => None,
+                    })
+                    .reduce(|a, b| a.union(b))
+                    .unwrap_or_default();
+                // Black over the run's shapes, composed once to erase what lies under them.
+                context.set_transform(vello_cpu::kurbo::Affine::IDENTITY);
+                context.push_layer(
+                    Some(&vello_cpu::kurbo::Shape::to_path(&bounds, 0.1)),
+                    Some(BlendMode::new(Mix::Normal, Compose::DestOut)),
+                    None,
+                    None,
+                    None,
+                );
+                context.set_paint(AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 255));
+                for item in run {
+                    match item {
+                        Item::Clip { path, rule } => {
+                            context.set_transform(base);
+                            context.set_fill_rule(*rule);
+                            context.push_clip_path(path);
+                        }
+                        Item::Unclip => context.pop_clip(),
+                        Item::Clear { path, transform } => {
+                            context.set_transform(base * *transform);
+                            context.set_fill_rule(Fill::NonZero);
+                            context.fill_path(path);
+                        }
+                        _ => {}
+                    }
+                }
+                context.pop_layer();
+                continue;
+            }
+            let item = items[index];
+            index += 1;
+            match item {
+                Item::Fill {
+                    path,
+                    transform: at,
+                    style,
+                    alpha,
+                    rule,
+                } => {
+                    let Some([r, g, b, a]) = drawing.tint(colors, *style, *alpha) else {
+                        continue;
+                    };
+                    context.set_transform(base * *at);
+                    context.set_fill_rule(*rule);
+                    context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
+                    context.fill_path(path);
+                }
+                Item::Stroke {
+                    path,
+                    transform: at,
+                    style,
+                    alpha,
+                    stroke,
+                } => {
+                    let Some([r, g, b, a]) = drawing.tint(colors, *style, *alpha) else {
+                        continue;
+                    };
+                    context.set_transform(base * *at);
+                    context.set_stroke(stroke.clone());
+                    context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
+                    context.stroke_path(path);
+                }
+                // Clip paths, not clip layers: a later clear must reach what was drawn before.
+                Item::Clip { path, rule } => {
+                    context.set_transform(base);
+                    context.set_fill_rule(*rule);
+                    context.push_clip_path(path);
+                }
+                Item::Unclip => context.pop_clip(),
+                // Always inside a run.
+                Item::Clear { .. } => {}
+            }
+        }
+        context.set_fill_rule(Fill::NonZero);
+        context.set_stroke(kept_stroke);
+    }};
+}
+pub(crate) use paint_canvas;

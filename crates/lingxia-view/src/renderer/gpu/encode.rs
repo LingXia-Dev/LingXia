@@ -291,56 +291,23 @@ impl DisplayList {
                     ..
                 } => {
                     let [x, y, w, h] = bounds.map(f64::from);
-                    context.push_clip_rect(&PaintRect::new(x, y, x + w, y + h));
+                    let area = PaintRect::new(x, y, x + w, y + h);
+                    // A clear erases only the canvas: its drawing then needs a layer of its own.
+                    let clears = drawing.0.clears();
+                    if clears {
+                        context.push_clip_layer(&area.to_path(0.1));
+                    } else {
+                        context.push_clip_rect(&area);
+                    }
                     let base =
                         transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
-                    let kept_stroke = context.stroke().clone();
-                    for item in drawing.0.items() {
-                        match item {
-                            crate::scene::canvas::Item::Fill {
-                                path,
-                                transform: at,
-                                style,
-                                alpha,
-                                rule,
-                            } => {
-                                let Some([r, g, b, a]) = drawing.0.tint(colors, *style, *alpha)
-                                else {
-                                    continue;
-                                };
-                                context.set_transform(base * *at);
-                                context.set_fill_rule(*rule);
-                                context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
-                                context.fill_path(path);
-                            }
-                            crate::scene::canvas::Item::Stroke {
-                                path,
-                                transform: at,
-                                style,
-                                alpha,
-                                stroke,
-                            } => {
-                                let Some([r, g, b, a]) = drawing.0.tint(colors, *style, *alpha)
-                                else {
-                                    continue;
-                                };
-                                context.set_transform(base * *at);
-                                context.set_stroke(stroke.clone());
-                                context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
-                                context.stroke_path(path);
-                            }
-                            crate::scene::canvas::Item::Clip { path, rule } => {
-                                context.set_transform(base);
-                                context.set_fill_rule(*rule);
-                                context.push_clip_path(path);
-                            }
-                            crate::scene::canvas::Item::Unclip => context.pop_clip(),
-                        }
-                    }
-                    context.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
-                    context.set_stroke(kept_stroke);
+                    crate::renderer::paint_common::paint_canvas!(context, &drawing.0, colors, base);
                     context.set_transform(transform);
-                    context.pop_clip();
+                    if clears {
+                        context.pop_layer();
+                    } else {
+                        context.pop_clip();
+                    }
                 }
                 Paint::RasterShadow { raster } => {
                     let (rect, transform, clip) = image_geometry(

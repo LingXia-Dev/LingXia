@@ -591,6 +591,8 @@ export interface CanvasContext {
   fill(fillRule?: "nonzero" | "evenodd"): void; stroke(): void; clip(fillRule?: "nonzero" | "evenodd"): void;
   fillRect(x: number, y: number, width: number, height: number): void;
   strokeRect(x: number, y: number, width: number, height: number): void;
+  /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
+  clearRect(x: number, y: number, width: number, height: number): void;
   /** Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot. */
   points(xy: ArrayLike<number>, radius: number): void;
   /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */

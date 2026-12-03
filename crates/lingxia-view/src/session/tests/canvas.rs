@@ -99,3 +99,19 @@ fn a_queue_that_is_not_the_runtime_s_shape_is_dropped_and_the_page_still_paints(
         assert_eq!(pixel(display, 20, 20), [255, 255, 255, 255], "{queue}");
     }
 }
+
+#[test]
+fn clear_rect_erases_the_canvas_within_its_clips_and_shows_the_page_beneath() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.clearRect(0,0,10,10);ctx.save();ctx.beginPath();ctx.rect(20,20,10,10);ctx.clip();ctx.clearRect(15,15,40,40);ctx.restore()});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    let display = page.layout(100, 100, 1.0).unwrap();
+    let frame = display.rasterize().unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(at(5, 5), [255, 255, 255, 255], "cleared: the page shows");
+    assert_eq!(at(25, 25), [255, 255, 255, 255], "cleared inside the clip");
+    assert_eq!(at(17, 17), [255, 0, 0, 255], "kept outside the clip");
+    assert_eq!(at(35, 35), [255, 0, 0, 255], "kept outside the clip");
+}
