@@ -12,6 +12,10 @@
     native <methods>;
 }
 
+# The View host calls its platform's methods by name across JNI.
+-keep interface com.lingxia.view.GpuPlatform { *; }
+-keep class * implements com.lingxia.view.GpuPlatform { *; }
+
 # Classes the Rust runtime resolves by name to call their static methods.
 -keep class com.lingxia.view.GpuView { *; }
 -keep class com.lingxia.view.GpuVideo { *; }
