@@ -145,41 +145,41 @@ opt-level = 3
 [patch.crates-io]
 # rong master at one commit until GPU View is finished; replaced by the released
 # version numbers at the rong release.
-rong = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_abort = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_jsvm = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_jsvm_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_assert = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_buffer = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_command = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_compression = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_console = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_core = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_cron = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_crypto = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_encoding = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_event = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_exception = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_fs = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_http = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_jscore = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_jscore_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_macro = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_modules = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_quickjs = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_intl = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_quickjs_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_tz = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_redis = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_rt = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_s3 = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_sqlite = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_storage = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_stream = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_timer = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_typegen = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_url = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
-rong_worker = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "5ef43d1cca313226fe2000577f10739778565bb9" }
+rong = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_abort = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_jsvm = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_jsvm_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_assert = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_buffer = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_command = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_compression = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_console = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_core = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_cron = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_crypto = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_encoding = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_event = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_exception = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_fs = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_http = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_jscore = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_jscore_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_macro = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_modules = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_quickjs = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_intl = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_quickjs_sys = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_tz = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_redis = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_rt = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_s3 = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_sqlite = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_storage = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_stream = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_timer = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_typegen = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_url = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
+rong_worker = { git = "https://github.com/LingXia-Dev/Rong.git", rev = "a42f81136e50b117b0da68692197482021dfbed6" }
 # taffy 0.14 with two flexbox fixes (third_party/taffy/LINGXIA-PATCHES.md), until upstream takes them.
 taffy = { path = "../../../third_party/taffy" }
 lingxia-view = { path = "../../../crates/lingxia-view" }
