@@ -342,6 +342,21 @@ fn drop_elsewhere<T: Send + 'static>(value: T) {
         .spawn(move || drop(value));
 }
 
+/// Replaces `entry`'s state; a player it held closes off this thread, which holds `players()`
+/// and may be the View worker mid-layout.
+fn set_state(entry: &mut Entry, state: State) {
+    if let State::Ready(player) = std::mem::replace(&mut entry.state, state) {
+        drop_elsewhere(player);
+    }
+}
+
+/// Cancels a quality switch; its next player closes like [`set_state`]'s.
+fn cancel_switch(entry: &mut Entry) {
+    if let Some(player) = entry.switch.take().and_then(|switch| switch.player) {
+        drop_elsewhere(player);
+    }
+}
+
 fn sources() -> MutexGuard<'static, HashMap<String, Result<Source, VideoError>>> {
     SOURCES.lock().unwrap_or_else(|p| p.into_inner())
 }
@@ -383,7 +398,7 @@ pub(crate) fn configure(key: &str, source: Result<Source, VideoError>) {
         let mut players = players();
         if let Some(entry) = players.get_mut(key) {
             entry.applied = None;
-            entry.switch = None;
+            cancel_switch(entry);
             entry.quality = None;
             // A laid-out box picks the new source's file before it opens.
             entry.auto = entry.view.and_then(|(px, _, _)| {
@@ -391,7 +406,7 @@ pub(crate) fn configure(key: &str, source: Result<Source, VideoError>) {
             });
             entry.auto_decided = entry.view.is_some();
             entry.box_wait = false;
-            let _closed = std::mem::replace(&mut entry.state, State::Opening);
+            set_state(entry, State::Opening);
             request(key, &mut entry.state, Reason::Reopen);
             silence(key, entry);
         }
@@ -568,8 +583,7 @@ fn landed(key: &str) {
         matches!(entry.state, State::Ready(_)) && current.as_deref() == Some(&entry.url);
     if !satisfied {
         if matches!(entry.state, State::Ready(_)) {
-            let closed = std::mem::replace(&mut entry.state, State::Opening);
-            drop_elsewhere(closed);
+            set_state(entry, State::Opening);
         }
         request(key, &mut entry.state, Reason::Again);
     }
@@ -626,10 +640,8 @@ pub(crate) fn status(key: &str) -> Option<Status> {
             format!("no picture {} s after play", START_DEADLINE.as_secs()),
         );
         log::warn!(target: "lingxia_view", "video {key}: {}", error.message);
-        entry.switch = None;
-        let closed = std::mem::replace(&mut entry.state, State::Failed(error));
-        // Closing a player can wait on its decoder; the render thread does not.
-        drop_elsewhere(closed);
+        cancel_switch(entry);
+        set_state(entry, State::Failed(error));
     }
     let mut status = match &entry.state {
         State::Ready(player) => player.status(),
@@ -733,10 +745,10 @@ pub(crate) fn command(key: &str, op: VideoOp) -> Result<(), VideoError> {
     let outcome = match (&mut entry.state, op) {
         (_, VideoOp::Retry) => {
             entry.applied = None;
-            entry.switch = None;
+            cancel_switch(entry);
             entry.frame_errors = 0;
             entry.waiting = None;
-            let _closed = std::mem::replace(&mut entry.state, State::Opening);
+            set_state(entry, State::Opening);
             request(key, &mut entry.state, Reason::Retry);
             Ok(())
         }
@@ -808,7 +820,7 @@ fn choose_auto(key: &str, entry: &mut Entry, height: f32) {
     if matches!(entry.state, State::Ready(_)) {
         entry.url = url;
         entry.applied = None;
-        let _closed = std::mem::replace(&mut entry.state, State::Opening);
+        set_state(entry, State::Opening);
     }
     // An open in flight lands on the first file and reopens on this one.
     request(key, &mut entry.state, Reason::Quality);
@@ -844,7 +856,7 @@ fn set_quality(key: &str, entry: &mut Entry, label: Option<String>) -> Result<()
         if player.quality_in_place(label.as_deref()) || (now.paused && now.current_time == 0.0) {
             player.set_quality(label.as_deref())?;
             // The latest choice wins: a switch still opening for an earlier one is dropped.
-            entry.switch = None;
+            cancel_switch(entry);
             entry.quality = label;
             return Ok(());
         }
@@ -879,11 +891,11 @@ fn set_quality(key: &str, entry: &mut Entry, label: Option<String>) -> Result<()
     }
     if url == entry.url || !matches!(entry.state, State::Ready(_)) {
         // Same file, or nothing playing yet: the choice applies as the player opens.
-        entry.switch = None;
+        cancel_switch(entry);
         if url != entry.url {
             entry.url = url;
             entry.applied = None;
-            let _closed = std::mem::replace(&mut entry.state, State::Opening);
+            set_state(entry, State::Opening);
             request(key, &mut entry.state, Reason::Quality);
         }
         entry.quality = label;
@@ -898,6 +910,7 @@ fn start_switch(
     label: Option<String>,
     url: String,
 ) -> Result<(), VideoError> {
+    cancel_switch(entry);
     entry.switch = Some(Switch {
         label,
         url: url.clone(),
@@ -1667,9 +1680,7 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
     entry.frames += 1;
     entry.url = switch.url;
     entry.quality = switch.label;
-    let previous = std::mem::replace(&mut entry.state, State::Ready(switch.player.unwrap()));
-    // Closing a player can wait on its decoder; the render thread does not.
-    drop_elsewhere(previous);
+    set_state(entry, State::Ready(switch.player.unwrap()));
 }
 
 fn keys(display: &crate::DisplayList) -> Vec<&str> {
@@ -1945,9 +1956,7 @@ pub(crate) fn import_frames(
             Ok(None) => {}
             Err(error) => {
                 if let Some(failed) = frame_failed(&mut entry.frame_errors, key, &error) {
-                    let closed = std::mem::replace(&mut entry.state, State::Failed(failed));
-                    // Closing a player can wait on its decoder; the render thread does not.
-                    drop_elsewhere(closed);
+                    set_state(entry, State::Failed(failed));
                 }
             }
         }
@@ -3516,12 +3525,19 @@ mod opener_tests {
 
     /// Players closed, per URL.
     static CLOSED: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Default::default);
+    /// The thread each URL's player last closed on.
+    static CLOSED_ON: LazyLock<Mutex<HashMap<String, std::thread::ThreadId>>> =
+        LazyLock::new(Default::default);
 
     struct Idle(String);
 
     impl Drop for Idle {
         fn drop(&mut self) {
             *CLOSED.lock().unwrap().entry(self.0.clone()).or_default() += 1;
+            CLOSED_ON
+                .lock()
+                .unwrap()
+                .insert(self.0.clone(), std::thread::current().id());
         }
     }
 
@@ -3891,6 +3907,32 @@ mod opener_tests {
         let players = players();
         assert!(matches!(players[&key].state, State::Ready(_)));
         assert_eq!(players[&key].url, low);
+    }
+
+    #[test]
+    fn a_new_source_closes_the_old_player_off_the_thread_that_named_it() {
+        let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = TEST_OPENER.set(counted);
+        GATE.store(true, Ordering::SeqCst);
+        let key = crate::scene::video::key(7_700_013, "name:reopen-close");
+        let (old, new) = (
+            "https://example.invalid/reopen-old.mp4",
+            "https://example.invalid/reopen-new.mp4",
+        );
+        configure(&key, file(old));
+        settle();
+        assert!(matches!(players()[&key].state, State::Ready(_)));
+        // The View worker names sources mid-layout; a close blocking there freezes the page.
+        configure(&key, file(new));
+        let until = Instant::now() + Duration::from_secs(5);
+        while CLOSED_ON.lock().unwrap().get(old).is_none() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let closed_on = CLOSED_ON.lock().unwrap().get(old).copied();
+        assert!(closed_on.is_some(), "the old player closed");
+        assert_ne!(closed_on, Some(std::thread::current().id()));
+        settle();
+        forget(7_700_013);
     }
 
     #[test]
