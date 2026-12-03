@@ -11,6 +11,8 @@ async function dimsTheBar(t: Fixture) {
   const view = app.view;
   const os = await app.logic.eval(({ lx }) => String(lx.host.info.os || '').toLowerCase());
   if (os !== 'ios') t.skip('reads the UIKit tab bar from the iOS window capture');
+  // The dim is read against a lit page, whatever appearance the app was left in.
+  await view.environment({ appearance: 'light' });
   // iOS does not expose its chrome to automation: the bar is where the page's own insets put it.
   const lab = view.testId(rootOf('dialog'));
   // The View tab shows the group once its Logic has read the start query; a one-shot read can land first.
