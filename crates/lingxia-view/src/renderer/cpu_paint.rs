@@ -152,15 +152,8 @@ impl DisplayList {
                     gradient,
                     bounds,
                 } => {
-                    context.push_clip_layer(
-                        &ClipSnapshot {
-                            bounds,
-                            radius: 0.0,
-                            radii: None,
-                            transform: None,
-                        }
-                        .path(),
-                    );
+                    let [x, y, w, h] = bounds.map(f64::from);
+                    context.push_clip_rect(&PaintRect::new(x, y, x + w, y + h));
                     if let Some(brush) = gradient {
                         context.set_paint(brush.gradient.clone());
                         context.set_paint_transform(brush.transform);
@@ -169,7 +162,7 @@ impl DisplayList {
                     }
                     context.fill_path(&path);
                     context.reset_paint_transform();
-                    context.pop_layer();
+                    context.pop_clip();
                 }
                 Paint::Canvas {
                     drawing,
@@ -215,7 +208,7 @@ impl DisplayList {
                         crate::scene::image::Fit::Fill,
                         [0.5, 0.5],
                     )?;
-                    context.push_clip_layer(&clip);
+                    context.push_clip_path(&clip);
                     context.set_paint(vello_cpu::Image {
                         image: vello_cpu::ImageSource::Pixmap(raster.bitmap.pixels().clone()),
                         sampler: Default::default(),
@@ -223,7 +216,7 @@ impl DisplayList {
                     context.set_paint_transform(transform);
                     context.fill_rect(&rect);
                     context.reset_paint_transform();
-                    context.pop_layer();
+                    context.pop_clip();
                 }
                 Paint::Shadow {
                     shadow,
@@ -232,7 +225,7 @@ impl DisplayList {
                     radius,
                 } => {
                     if let Some(shape) = shadow.geometry(bounds, radius) {
-                        context.push_clip_layer(&shape.knockout());
+                        context.push_clip_path(&shape.knockout());
                         context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
                         if shape.sigma == 0.0 {
                             context.fill_path(&shape.shape().to_path(0.1));
@@ -243,7 +236,7 @@ impl DisplayList {
                                 shape.sigma,
                             );
                         }
-                        context.pop_layer();
+                        context.pop_clip();
                     }
                 }
                 Paint::Area {
@@ -264,10 +257,9 @@ impl DisplayList {
                     context.set_stroke(check_stroke(width, round));
                     context.stroke_path(&check_path(&points));
                 }
-                Paint::Clip(shape) => {
-                    context.push_clip_layer(&snapped_clip(&shape, transform).path())
-                }
-                Paint::PopClip | Paint::PopOpacity => context.pop_layer(),
+                Paint::Clip(shape) => push_clip(context, &snapped_clip(&shape, transform)),
+                Paint::PopClip => context.pop_clip(),
+                Paint::PopOpacity => context.pop_layer(),
                 Paint::Mask { .. } => context.push_layer(None, None, None, None, None),
                 Paint::Blur { radius, .. } => {
                     context.push_layer(None, None, None, None, Some(blur_filter(radius)))
@@ -319,14 +311,11 @@ impl DisplayList {
                     let brush = gradient.brush([x, y, w, h]);
                     context.set_paint(brush.gradient);
                     context.set_paint_transform(brush.transform);
-                    context.fill_path(
-                        &ClipSnapshot {
-                            bounds: pixel_snapped([x, y, w, h], transform),
-                            radius,
-                            radii: corners,
-                            transform: None,
-                        }
-                        .path(),
+                    fill_box(
+                        context,
+                        pixel_snapped([x, y, w, h], transform),
+                        radius,
+                        corners,
                     );
                     context.reset_paint_transform();
                 }
@@ -337,15 +326,7 @@ impl DisplayList {
                     radius,
                 } => {
                     context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
-                    context.fill_path(
-                        &ClipSnapshot {
-                            bounds: pixel_snapped(bounds, transform),
-                            radius,
-                            radii: corners,
-                            transform: None,
-                        }
-                        .path(),
-                    );
+                    fill_box(context, pixel_snapped(bounds, transform), radius, corners);
                 }
                 Paint::Image {
                     src,
@@ -362,7 +343,7 @@ impl DisplayList {
                             fit,
                             position,
                         )?;
-                        context.push_clip_layer(&clip);
+                        context.push_clip_path(&clip);
                         context.set_paint(vello_cpu::Image {
                             image: vello_cpu::ImageSource::Pixmap(bitmap.pixels().clone()),
                             sampler: Default::default(),
@@ -370,7 +351,7 @@ impl DisplayList {
                         context.set_paint_transform(transform);
                         context.fill_rect(&rect);
                         context.reset_paint_transform();
-                        context.pop_layer();
+                        context.pop_clip();
                     }
                 }
                 // No decoder feeds the CPU renderer: the box's own background shows.
@@ -401,8 +382,8 @@ impl DisplayList {
                             crate::scene::image::Fit::Fill,
                             [0.5, 0.5],
                         )?;
-                        context.push_clip_layer(&shape);
-                        context.push_clip_layer(&clip);
+                        context.push_clip_path(&shape);
+                        context.push_clip_path(&clip);
                         context.set_paint(vello_cpu::Image {
                             image: vello_cpu::ImageSource::Pixmap(bitmap.pixels().clone()),
                             sampler: Default::default(),
@@ -410,8 +391,8 @@ impl DisplayList {
                         context.set_paint_transform(transform);
                         context.fill_rect(&rect);
                         context.reset_paint_transform();
-                        context.pop_layer();
-                        context.pop_layer();
+                        context.pop_clip();
+                        context.pop_clip();
                     } else if !self.web_pictures && crate::scene::webview::is_ready_key(&key) {
                         // Live, or held live: the native view shows through.
                         cut_hole(context, &shape);
@@ -477,9 +458,39 @@ impl DisplayList {
     }
 }
 
-/// `bounds` with every edge moved to the nearest device pixel under an axis-aligned
-/// `transform`. Fills that share a fractional edge otherwise both draw it at partial
-/// coverage, and whatever lies under them shows through the seam.
+/// Clips without an isolated layer: a layer costs a buffer and a composite per clip.
+fn push_clip(context: &mut RenderContext, shape: &ClipSnapshot) {
+    if shape.radius == 0.0 && shape.radii.is_none() && shape.transform.is_none() {
+        let [x, y, w, h] = shape.bounds.map(f64::from);
+        context.push_clip_rect(&PaintRect::new(x, y, x + w, y + h));
+    } else {
+        context.push_clip_path(&shape.path());
+    }
+}
+
+/// A plain rectangle takes vello's rect fast path instead of a flattened path.
+fn fill_box(
+    context: &mut RenderContext,
+    bounds: [f32; 4],
+    radius: f32,
+    corners: Option<[[f32; 2]; 4]>,
+) {
+    if radius == 0.0 && corners.is_none() {
+        let [x, y, w, h] = bounds.map(f64::from);
+        context.fill_rect(&PaintRect::new(x, y, x + w, y + h));
+    } else {
+        context.fill_path(
+            &ClipSnapshot {
+                bounds,
+                radius,
+                radii: corners,
+                transform: None,
+            }
+            .path(),
+        );
+    }
+}
+
 /// Clears `shape` from what is drawn beneath it, so the native view under the surface shows.
 fn cut_hole(context: &mut RenderContext, shape: &vello_cpu::kurbo::BezPath) {
     context.push_layer(
