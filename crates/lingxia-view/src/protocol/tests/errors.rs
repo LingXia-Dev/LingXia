@@ -408,3 +408,73 @@ fn a_refused_list_field_still_fails_the_wire() {
     let buffer = json!([0, -1, "", "", "", 1, field::LIST_ID, 7]);
     assert!(crate::protocol::decode_wire(buffer.as_array().unwrap(), None).is_err());
 }
+
+#[test]
+fn a_bad_canvas_drawing_is_placed_at_its_element_and_left_off() {
+    use crate::protocol::{field, tag};
+    let canvas = |drawing: Value| {
+        json!([
+            0,
+            -1,
+            "",
+            "",
+            "",
+            0,
+            tag::CANVAS,
+            0,
+            "",
+            "pad",
+            "",
+            2,
+            field::ACCESSIBILITY_LABEL,
+            "Pad",
+            field::CANVAS_DRAWING,
+            drawing
+        ])
+    };
+    let bad = canvas(json!({"ops": [1], "styles": []}));
+    let strict = wire(bad.clone()).err().expect("strict decode refuses");
+    assert!(
+        strict.starts_with("UI_CANVAS") && strict.contains("data-testid=\"pad\""),
+        "{strict}"
+    );
+    let (records, _) = crate::protocol::decode_wire(bad.as_array().unwrap(), None).unwrap();
+    assert!(records[1].fields.canvas().is_none());
+    assert!(records[1].get(field::CANVAS_DRAWING).is_none());
+    let good = canvas(json!({"ops": [23, 0, 0, 4, 4], "styles": []}));
+    let (records, _) = crate::protocol::decode_wire(good.as_array().unwrap(), None).unwrap();
+    let drawing = records[1].fields.canvas().expect("decoded with its field");
+    assert_eq!(drawing.items.len(), 1);
+}
+
+#[test]
+fn the_canvases_of_one_frame_share_a_budget() {
+    use crate::protocol::{field, limits, tag};
+    let marks = 65_000;
+    let mut ops = vec![json!(25), json!(1), json!(marks)];
+    ops.extend((0..marks * 2).map(|i| json!(i % 50)));
+    let drawing = json!({"ops": ops, "styles": []});
+    let mut buffer = vec![
+        json!(0),
+        json!(-1),
+        json!(""),
+        json!(""),
+        json!(""),
+        json!(0),
+    ];
+    for _ in 0..=limits::CANVAS_WORK / (marks * 2 + 3) {
+        buffer.extend([
+            json!(tag::CANVAS),
+            json!(0),
+            json!(""),
+            json!(""),
+            json!(""),
+            json!(2),
+            json!(field::ACCESSIBILITY_LABEL),
+            json!("Dots"),
+            json!(field::CANVAS_DRAWING),
+            drawing.clone(),
+        ]);
+    }
+    assert_eq!(code(wire(Value::Array(buffer))), "UI_CANVAS");
+}

@@ -188,6 +188,7 @@ fn walk(
         let mut states = Vec::new();
         let mut seen_state_styles = false;
         let mut refused = Vec::new();
+        let mut canvas = None;
         let place = |error: String, field: Option<(usize, &Value)>| {
             placed_at(error, tag, &test_id, &key, field)
         };
@@ -210,6 +211,11 @@ fn walk(
                 }
                 match id {
                     field::LIST_ITEM_KEYS => page.item_keys(records.len(), value)?,
+                    field::CANVAS_DRAWING => {
+                        canvas = Some(std::sync::Arc::new(crate::scene::canvas::Drawing::parse(
+                            value,
+                        )?));
+                    }
                     field::ANIMATION => page.animation(value)?,
                     field::LIST_ID => page.list(value)?,
                     field::LIST_ROW_INDEX => {
@@ -258,13 +264,15 @@ fn walk(
         page.rows(records.len(), parent, &key, &fields)
             .map_err(|error| place(error, None))?;
         offsets.insert(start as i64, records.len());
+        let mut fields = super::Fields::with_decoded(fields, steps, states);
+        fields.set_canvas(canvas);
         records.push(Record {
             tag,
             parent,
             key,
             test_id,
             text,
-            fields: super::Fields::with_decoded(fields, steps, states),
+            fields,
             refused,
         });
         cursor += count * 2;
@@ -521,6 +529,13 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         vector_work += vector.work;
         if vector_work > limits::VECTOR_WORK {
             return Err("UI_LIMIT: vector geometry budget exceeded".into());
+        }
+    }
+    let mut canvas_work = 0;
+    for record in records.iter().filter(|r| r.tag == tag::CANVAS) {
+        canvas_work += record.fields.canvas().map_or(0, |drawing| drawing.work);
+        if canvas_work > limits::CANVAS_WORK {
+            return Err("UI_CANVAS: canvas drawing budget of the frame exceeded".into());
         }
     }
     let mut plot_work = 0;

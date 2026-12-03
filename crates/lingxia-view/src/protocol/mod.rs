@@ -39,6 +39,8 @@ pub struct Fields {
     steps: Option<Arc<[(usize, scales::Step)]>>,
     states: Option<Arc<[values::StateStyle]>>,
     state_mask: u32,
+    /// A `<canvas>` drawing, decoded once with the field that carries it.
+    canvas: Option<crate::scene::canvas::Shared>,
 }
 
 impl Fields {
@@ -60,7 +62,17 @@ impl Fields {
             steps: (!steps.is_empty()).then(|| steps.into()),
             states: (!states.is_empty()).then(|| states.into()),
             state_mask: mask,
+            canvas: None,
         }
+    }
+
+    /// The decoded `<canvas>` drawing these fields carry.
+    pub(crate) fn canvas(&self) -> Option<&Arc<crate::scene::canvas::Drawing>> {
+        self.canvas.as_ref().map(|shared| &shared.0)
+    }
+
+    pub(crate) fn set_canvas(&mut self, drawing: Option<Arc<crate::scene::canvas::Drawing>>) {
+        self.canvas = drawing.map(crate::scene::canvas::Shared);
     }
 
     /// The theme steps resolved into these fields, by field id.
@@ -186,6 +198,7 @@ impl From<Vec<(usize, Value)>> for Fields {
             steps: None,
             states: None,
             state_mask: 0,
+            canvas: None,
         }
     }
 }
