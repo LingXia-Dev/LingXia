@@ -1059,6 +1059,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             return manager == null ? 0 : manager.getRecommendedTimeoutMillis(0,
                 android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT | android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
         }
+        @Override public android.view.Surface cpuSurface() {
+            android.view.Surface target = surface.getHolder().getSurface();
+            return active && target.isValid() ? target : null;
+        }
         @Override public boolean presentPixels(java.nio.ByteBuffer rgba, int width, int height) {
             if (!active || !surface.getHolder().getSurface().isValid()) return false;
             synchronized (cpuFrameLock) {

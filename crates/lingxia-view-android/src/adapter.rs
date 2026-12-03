@@ -423,8 +423,30 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let (width, height) = (frame.pixels.width(), frame.pixels.height());
     let mut pixels = frame.pixels;
     let bytes = pixels.data_as_u8_slice_mut();
-    // Java copies the premultiplied RGBA bytes into its kept bitmap during the call.
     let presented = host.adapter().java(|env, platform| {
+        #[cfg(target_os = "android")]
+        {
+            let surface = env
+                .call_method(
+                    platform,
+                    jni_str!("cpuSurface"),
+                    jni_sig!("()Landroid/view/Surface;"),
+                    &[],
+                )?
+                .l()?;
+            if surface.is_null() {
+                return Ok(false);
+            }
+            // SAFETY: `env` is this thread's and `surface` a live Surface Java just returned.
+            match unsafe {
+                super::cpu_surface::present(env.get_raw(), surface.as_raw(), bytes, width, height)
+            } {
+                super::cpu_surface::Present::Shown => return Ok(true),
+                super::cpu_surface::Present::Refused => return Ok(false),
+                super::cpu_surface::Present::Unsupported => {}
+            }
+        }
+        // Java copies the premultiplied RGBA bytes into its kept bitmap during the call.
         // SAFETY: `bytes` outlives the call, and Java reads the buffer only inside it.
         let buffer = unsafe { env.new_direct_byte_buffer(bytes.as_mut_ptr(), bytes.len())? };
         env.call_method(

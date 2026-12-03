@@ -18,6 +18,8 @@ use lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view::session::state::StateWrite;
 
 mod adapter;
+#[cfg(target_os = "android")]
+mod cpu_surface;
 mod fonts;
 #[cfg(all(feature = "gpu", target_os = "android"))]
 mod gpu_surface;
