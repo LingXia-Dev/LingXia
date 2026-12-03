@@ -403,9 +403,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         host = nativeHostCreate(new Platform(), worker, logic, imageOwner);
         LIVE.add(this);
         ime.setCaretActive(false);
-        // The CPU route draws through lockCanvas, which uses the holder format (RGB_565 by
-        // default); a later change would recreate the surface.
-        surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
+        // CPU frames are 8888 rows (the holder defaults to RGB_565); a later change would
+        // recreate the surface. A page that is on the CPU from the start shows no WebView
+        // holes, so its frames are opaque and the compositor need not blend its layer;
+        // setSeeThrough switches an overlay to TRANSLUCENT before it attaches.
+        surface.getHolder().setFormat(gpuEnabled()
+            ? android.graphics.PixelFormat.RGBA_8888 : android.graphics.PixelFormat.RGBX_8888);
         surface.getHolder().addCallback(this);
         addView(webviews, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(surface, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
