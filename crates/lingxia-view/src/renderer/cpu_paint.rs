@@ -48,11 +48,6 @@ pub(crate) fn rasterize_canvas(
     Ok(output)
 }
 
-thread_local! {
-    /// Each thread's frames paint through one context, keeping the buffers it grew.
-    static CONTEXT: std::cell::RefCell<Option<RenderContext>> = const { std::cell::RefCell::new(None) };
-}
-
 impl DisplayList {
     /// CPU reference execution of the multipass path; ordinary pages retain
     /// the single-context fast path until backdrop authoring is integrated.
@@ -88,18 +83,19 @@ impl DisplayList {
         })
     }
 
-    pub fn rasterize(mut self) -> Result<Frame, String> {
+    pub fn rasterize(self) -> Result<Frame, String> {
+        self.rasterize_with(&mut crate::renderer::cpu::Scratch::default())
+    }
+
+    /// Like [`Self::rasterize`], reusing what the page's previous frame left in `scratch`.
+    pub fn rasterize_with(
+        mut self,
+        scratch: &mut crate::renderer::cpu::Scratch,
+    ) -> Result<Frame, String> {
         if self.requires_composition() {
             return self.rasterize_composited();
         }
-        let mut context = match CONTEXT.with_borrow_mut(Option::take) {
-            Some(mut context) => {
-                context.reset_and_resize(self.width, self.height);
-                context
-            }
-            None => RenderContext::new(self.width, self.height),
-        };
-        let mut resources = Resources::new();
+        let mut context = scratch.context(self.width, self.height);
         if !self.see_through {
             context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
             context.fill_rect(&PaintRect::new(
@@ -110,11 +106,16 @@ impl DisplayList {
             ));
         }
         let commands = std::mem::take(&mut self.commands);
-        self.paint_cpu(&mut context, &mut resources, Affine::IDENTITY, commands)?;
+        self.paint_cpu(
+            &mut context,
+            &mut scratch.resources,
+            Affine::IDENTITY,
+            commands,
+        )?;
         context.flush();
-        let mut pixels = Pixmap::new(self.width, self.height);
-        context.render(&mut pixels, &mut resources);
-        CONTEXT.with_borrow_mut(|held| *held = Some(context));
+        let mut pixels = scratch.pixmap(self.width, self.height);
+        context.render(&mut pixels, &mut scratch.resources);
+        scratch.context = Some(context);
         Ok(Frame {
             pixels,
             nodes: self.nodes,

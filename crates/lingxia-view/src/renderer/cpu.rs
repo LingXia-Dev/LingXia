@@ -4,6 +4,40 @@ use crate::scene::node::ClipSnapshot;
 use std::{ops::Range, sync::Arc};
 use vello_cpu::{Image, ImageSource, Pixmap, RenderContext, Resources, kurbo::Rect};
 
+/// What one page's CPU frames reuse: the context's strip buffers, glifo's outline and
+/// hinting caches in `Resources` (they age out per render), and the output pixmap.
+#[derive(Default)]
+pub struct Scratch {
+    pub(crate) context: Option<RenderContext>,
+    pub(crate) resources: Resources,
+    pixmap: Option<Pixmap>,
+}
+
+impl Scratch {
+    pub(crate) fn context(&mut self, width: u16, height: u16) -> RenderContext {
+        match self.context.take() {
+            Some(mut context) => {
+                context.reset_and_resize(width, height);
+                context
+            }
+            None => RenderContext::new(width, height),
+        }
+    }
+
+    /// Every pixel is written by the render, so a recycled pixmap needs no clearing.
+    pub(crate) fn pixmap(&mut self, width: u16, height: u16) -> Pixmap {
+        self.pixmap
+            .take()
+            .filter(|pixels| pixels.width() == width && pixels.height() == height)
+            .unwrap_or_else(|| Pixmap::new(width, height))
+    }
+
+    /// Takes back a presented frame's pixels for the next frame.
+    pub fn recycle(&mut self, pixels: Pixmap) {
+        self.pixmap = Some(pixels);
+    }
+}
+
 pub struct Cpu<F> {
     draw: F,
     resources: Resources,

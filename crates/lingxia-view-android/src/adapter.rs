@@ -141,6 +141,10 @@ pub(super) struct AndroidAdapter {
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     /// CPU frames waiting for the raster pool.
     raster: OnceLock<Arc<lingxia_view::renderer::pool::Mailbox<(DisplayList, CommitTicket)>>>,
+    /// What the next CPU frame reuses; out of the lock while a frame draws.
+    scratch: Mutex<lingxia_view::renderer::cpu::Scratch>,
+    /// Bumped by each release, so a frame drawing meanwhile does not put its scratch back.
+    scratch_epoch: AtomicU64,
     /// UI-thread time of the last frame handoff to Java, for the present log.
     reconcile_us: AtomicU64,
     /// A dialog of the top layer is open: the page sits above the host's bars.
@@ -210,6 +214,8 @@ impl AndroidAdapter {
             host: OnceLock::new(),
             images: Mutex::new(HashMap::new()),
             raster: OnceLock::new(),
+            scratch: Default::default(),
+            scratch_epoch: AtomicU64::new(0),
             reconcile_us: AtomicU64::new(0),
             modal: Default::default(),
             fullscreen: Default::default(),
@@ -384,6 +390,8 @@ impl Presenter for AndroidAdapter {
     }
 
     fn release_transient(&self) {
+        self.scratch_epoch.fetch_add(1, Ordering::AcqRel);
+        *self.scratch.lock().unwrap_or_else(|p| p.into_inner()) = Default::default();
         #[cfg(all(feature = "gpu", target_os = "android"))]
         {
             let surface = self.gpu.load(Ordering::Acquire);
@@ -398,8 +406,12 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let Some(host) = host.upgrade() else {
         return;
     };
+    let adapter = host.adapter();
+    let epoch = adapter.scratch_epoch.load(Ordering::Acquire);
+    let mut scratch =
+        std::mem::take(&mut *adapter.scratch.lock().unwrap_or_else(|p| p.into_inner()));
     let started = Instant::now();
-    let frame = match display.rasterize() {
+    let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
             host.deferred_presented(generation, false);
@@ -432,6 +444,10 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
         generation.get(),
         started.elapsed().as_micros()
     ));
+    scratch.recycle(pixels);
+    if adapter.scratch_epoch.load(Ordering::Acquire) == epoch {
+        *adapter.scratch.lock().unwrap_or_else(|p| p.into_inner()) = scratch;
+    }
     host.deferred_presented(generation, presented);
 }
 
