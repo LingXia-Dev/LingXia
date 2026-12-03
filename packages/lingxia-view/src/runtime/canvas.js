@@ -1,5 +1,6 @@
 // `useCanvas(name)`: a recorded 2D drawing that a `<canvas>` shows. `draw` records the calls into a
-// compact op stream (numbers plus a colour table) that native decodes once and paints as paths.
+// compact op stream (numbers plus a colour table) that travels beside the frame: the element names
+// only its canvas, so drawing again repaints that canvas without rendering the page.
 import { local, cellOf, nextHookOrder } from './hooks.js';
 import { render, page } from './state.js';
 import { noteRead } from './memo.js';
@@ -186,7 +187,28 @@ const sameDrawing = (a, b) => {
   return true;
 };
 
-const current = cell => page.updates.has(cell) ? page.updates.get(cell) : cell.value;
+// Ids are never reused in an isolate, so a drawing for a canvas that is gone cannot reach another.
+let nextCanvas = 1;
+// Drawings waiting for native, in order: `[id, append, ops, styles]`.
+let queue = [], queuedWork = 0;
+
+function enqueue(id, append, drawing) {
+  if (!append) {
+    // A replacement supersedes whatever this canvas still had waiting.
+    queue = queue.filter(entry => entry[0] !== id);
+    queuedWork = queue.reduce((sum, entry) => sum + entry[2].length, 0);
+  }
+  if (queuedWork + drawing.ops.length > limits.canvasWork)
+    throw Error(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
+  queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles]);
+  queuedWork += drawing.ops.length;
+  globalThis.__lingxiaCanvasQueued?.();
+}
+
+/** The drawings recorded since the last call, for native to decode and paint. */
+export function takeCanvas() { const taken = queue; queue = []; queuedWork = 0; return taken; }
+
+export function resetCanvas() { queue = []; queuedWork = 0; }
 
 export function useCanvas(name) {
   if (name === undefined) name = nextHookOrder('canvasOrder', 'UI_SCOPE: useCanvas outside render');
@@ -195,18 +217,19 @@ export function useCanvas(name) {
   const { cell, key } = cellOf(binding);
   let handle = handles.get(cell);
   if (!handle) {
+    const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null };
     handle = Object.freeze({
       draw(paintFn) {
         if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx) => void');
         // A handler may draw on a canvas the prepared candidate mounts, as a cell set may.
         if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
           throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted`);
-        const size = cell.canvasSize ?? { width: 0, height: 0 };
-        const drawing = record(size.width, size.height, paintFn);
-        // Unchanged, the held drawing stands, so a recalled subtree reuses its wire.
-        if (sameDrawing(drawing, current(cell))) return;
-        // In render too: readers of this cell, recalled or not, see the new drawing this frame.
-        page.updates.set(cell, drawing);
+        // A render-time drawing fits the laid-out size: a new size runs this component again.
+        if (render.active) noteRead(cell);
+        const drawing = record(canvas.size.width, canvas.size.height, paintFn);
+        if (sameDrawing(drawing, canvas.shown)) return;
+        enqueue(canvas.id, false, drawing);
+        canvas.shown = drawing;
       },
     });
     handles.set(cell, handle); sources.set(handle, cell);
@@ -214,22 +237,15 @@ export function useCanvas(name) {
   return handle;
 }
 
-/** The drawing a `canvas` prop shows, read as the cell it is; undefined when it is not a handle. */
-export function canvasDrawing(handle) {
-  const cell = sources.get(handle);
-  if (!cell) return undefined;
-  if (render.active) noteRead(cell);
-  return current(cell) ?? emptyDrawing;
-}
+/** The id a `canvas` prop names on the wire; undefined when it is not a handle. */
+export function canvasId(handle) { return sources.get(handle)?.canvas.id; }
 
-const emptyDrawing = Object.freeze({ ops: Object.freeze([]), styles: Object.freeze([]) });
-
-/** The content box a canvas was laid out at; a change re-runs whoever reads the canvas so a render-time draw refits. */
+/** The content box a canvas was laid out at; a change re-runs whoever draws in render so the drawing refits. */
 export function canvasLayout(handle, width, height) {
   const cell = sources.get(handle);
   if (!cell || !Number.isFinite(width) || !Number.isFinite(height)) return;
-  const size = cell.canvasSize;
-  if (size && size.width === width && size.height === height) return;
-  cell.canvasSize = Object.freeze({ width, height });
-  page.updates.set(cell, current(cell));
+  const { size } = cell.canvas;
+  if (size.width === width && size.height === height) return;
+  cell.canvas.size = Object.freeze({ width, height });
+  page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
 }

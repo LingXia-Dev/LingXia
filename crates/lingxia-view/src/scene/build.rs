@@ -723,41 +723,28 @@ impl Renderer {
                 }
                 paint_style.vector = Some(slot);
             }
-            if record.tag == tag::CANVAS {
-                // Fields rebuilt without the decoded drawing parse it again.
-                let drawing = match record.fields.canvas() {
-                    Some(drawing) => Some(Arc::clone(drawing)),
-                    None => record
-                        .get(field::CANVAS_DRAWING)
-                        .map(crate::scene::canvas::Drawing::parse)
-                        .transpose()?
-                        .map(Arc::new),
-                };
-                if let Some(drawing) = drawing.filter(|drawing| !drawing.items.is_empty()) {
-                    let content = [
-                        control_bounds[0] + layout.padding.left,
-                        control_bounds[1] + layout.padding.top,
-                        (control_bounds[2] - layout.padding.left - layout.padding.right).max(0.0),
-                        (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0),
-                    ];
-                    // Roles resolve here, so an appearance change repaints without a redraw.
-                    let current = color(colors[index])?;
-                    let mut table = Vec::with_capacity(drawing.styles.len() + 1);
-                    for style in &drawing.styles {
-                        table.push(if style == "currentColor" {
-                            current
-                        } else {
-                            color(style.as_str())?
-                        });
-                    }
-                    table.push(current);
-                    commands.push(Paint::Canvas {
-                        drawing: crate::scene::canvas::Shared(drawing),
-                        colors: table.into(),
-                        origin: [content[0], content[1]],
-                        bounds: content,
-                    });
-                }
+            // Always one canvas paint, drawn or not, so a new drawing replaces it in place.
+            if let Some(id) = crate::scene::canvas::id_of(record) {
+                let drawing = self
+                    .canvases
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
+                let content = [
+                    control_bounds[0] + layout.padding.left,
+                    control_bounds[1] + layout.padding.top,
+                    (control_bounds[2] - layout.padding.left - layout.padding.right).max(0.0),
+                    (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0),
+                ];
+                // Roles resolve here, so an appearance change repaints without a redraw.
+                let table = crate::scene::canvas::colors(&drawing, color(colors[index])?, color)?;
+                commands.push(Paint::Canvas {
+                    id,
+                    drawing: crate::scene::canvas::Shared(drawing),
+                    colors: table,
+                    origin: [content[0], content[1]],
+                    bounds: content,
+                });
             }
             let mut plot_snapshot = None;
             if record.tag == tag::PLOT {

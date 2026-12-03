@@ -157,6 +157,8 @@ pub(crate) enum Paint {
     },
     /// A `<canvas>` drawing placed at `origin`, its content box's top-left, clipped to `bounds`.
     Canvas {
+        /// The canvas whose drawing this is, so a new drawing replaces it in place.
+        id: u64,
         drawing: crate::scene::canvas::Shared,
         /// The drawing's colours resolved for this appearance, `currentColor` last.
         colors: Arc<[[u8; 4]]>,

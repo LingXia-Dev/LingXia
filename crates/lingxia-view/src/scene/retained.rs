@@ -176,6 +176,56 @@ impl RetainedLayout {
         Arc::new(next)
     }
 
+    /// This layout with the canvases in `changed` showing their drawings from `store`. A drawing
+    /// never moves a box, so nothing is laid out again.
+    pub(crate) fn with_canvases(
+        self: &Arc<Self>,
+        changed: &std::collections::HashSet<u64>,
+        store: &crate::scene::canvas::Store,
+        palette: &crate::theme::Palette,
+    ) -> Result<Arc<Self>, String> {
+        let hits: Vec<(usize, usize)> = self
+            .ranges
+            .iter()
+            .enumerate()
+            .flat_map(|(node, range)| range.clone().map(move |command| (node, command)))
+            .filter(|(_, command)| {
+                matches!(&self.commands[*command], Paint::Canvas { id, .. } if changed.contains(id))
+            })
+            .collect();
+        if hits.is_empty() {
+            return Ok(Arc::clone(self));
+        }
+        let mut next = self.as_ref().clone();
+        for (node, command) in hits {
+            // As the scene resolved it: the node's surface scopes its `line` roles.
+            let surface = next.surfaces[node];
+            let scoped = if lingxia_theme::Role::Line.under(surface) != lingxia_theme::Role::Line {
+                palette.under(surface)
+            } else {
+                palette.clone()
+            };
+            let current = next.paint_styles[node].foreground;
+            if let Paint::Canvas {
+                id,
+                drawing,
+                colors,
+                ..
+            } = &mut next.commands[command]
+            {
+                let fresh = store
+                    .get(*id)
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
+                *colors = crate::scene::canvas::colors(&fresh, current, |value: &str| {
+                    scoped.resolve(value)
+                })?;
+                *drawing = crate::scene::canvas::Shared(fresh);
+            }
+        }
+        Ok(Arc::new(next))
+    }
+
     pub(crate) fn rebind(
         self: &Arc<Self>,
         before: &[Record],
@@ -1173,6 +1223,7 @@ impl RetainedLayout {
                         }
                     }
                     Paint::Canvas {
+                        id,
                         drawing,
                         colors,
                         origin,
@@ -1188,6 +1239,7 @@ impl RetainedLayout {
                         {
                             // A scroll moves the origin; the decoded paths stand.
                             painted.push(Paint::Canvas {
+                                id: *id,
                                 drawing: drawing.clone(),
                                 colors: Arc::clone(colors),
                                 origin: [origin[0] - translation[0], origin[1] - translation[1]],

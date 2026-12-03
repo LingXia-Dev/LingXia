@@ -42,6 +42,7 @@
     setLoudFailures: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setLoudFailures},
     takeActionErrors: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeActionErrors},
     takeActionRequests: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeActionRequests},
+    takeCanvas: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeCanvas},
     takeHandlerFailure: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeHandlerFailure},
     takeLowered: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeLowered},
     takeMovedAnchors: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeMovedAnchors},
@@ -1538,7 +1539,7 @@
   // src/runtime/stream.js
   function createStream(id, cancel, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let done = false, failure2, finalValue, iterator = false, bytes = 0;
-    const queue = [], reads = [];
+    const queue2 = [], reads = [];
     const listeners = { data: /* @__PURE__ */ new Set(), end: /* @__PURE__ */ new Set(), error: /* @__PURE__ */ new Set() };
     let resolve, reject;
     const result = new Promise((yes, no) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1564,7 +1565,7 @@
         resolve(value);
       } else {
         failure2 = value;
-        queue.length = 0;
+        queue2.length = 0;
         bytes = 0;
         reject(value);
       }
@@ -1595,8 +1596,8 @@
         iterator = true;
         return {
           next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (queue.length) {
-              const item = queue.shift();
+            if (queue2.length) {
+              const item = queue2.shift();
               bytes -= item.bytes;
               return Promise.resolve({ done: false, value: item.value });
             }
@@ -1605,7 +1606,7 @@
             return new Promise((resolve2, reject2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reads.push({ resolve: resolve2, reject: reject2 })});
           },
           return() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            queue.length = 0;
+            queue2.length = 0;
             bytes = 0;
             handle2.cancel();
             return Promise.resolve({ done: true, value: void 0 });
@@ -1622,11 +1623,11 @@
         if (reads.length) reads.shift().resolve({ done: false, value });
         else if (iterator) {
           const size = JSON.stringify(value).length * 2;
-          if (queue.length >= 256 || bytes + size > 1048576) {
+          if (queue2.length >= 256 || bytes + size > 1048576) {
             cancel(error("UI_LIMIT", "Stream consumer queue exceeded"));
             return;
           }
-          queue.push({ value, bytes: size });
+          queue2.push({ value, bytes: size });
           bytes += size;
         }
         emit("data", value);
@@ -1637,7 +1638,7 @@
   // src/runtime/channel.js
   function createChannel(id, send, close, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let closed = false, failure2, iterator = false, bytes = 0;
-    const queue = [], reads = [];
+    const queue2 = [], reads = [];
     const listeners = { data: /* @__PURE__ */ new Set(), close: /* @__PURE__ */ new Set(), error: /* @__PURE__ */ new Set() };
     const invoke = (fn, ...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
@@ -1651,7 +1652,7 @@
       closed = true;
       failure2 = cause;
       if (cause || discard2) {
-        queue.length = 0;
+        queue2.length = 0;
         bytes = 0;
       }
       for (const read2 of reads.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1678,8 +1679,8 @@
         if (!closed) {
           if (listeners[kind].size >= 256) throw Error("UI_LIMIT: too many channel listeners");
           listeners[kind].add(fn);
-          if (kind === "data" && !iterator && queue.length) {
-            const buffered = queue.splice(0);
+          if (kind === "data" && !iterator && queue2.length) {
+            const buffered = queue2.splice(0);
             bytes = 0;
             for (const item of buffered) {if(__lx_load(__lx_abort,0))throw __lx_abort;
               if (closed) break;
@@ -1694,8 +1695,8 @@
         iterator = true;
         return {
           next() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (queue.length) {
-              const item = queue.shift();
+            if (queue2.length) {
+              const item = queue2.shift();
               bytes -= item.bytes;
               return Promise.resolve({ done: false, value: item.value });
             }
@@ -1719,12 +1720,12 @@
         if (reads.length) reads.shift().resolve({ done: false, value });
         else if (iterator || !listeners.data.size) {
           const size = JSON.stringify(value).length * 2;
-          if (queue.length >= 256 || bytes + size > 1048576) {
+          if (queue2.length >= 256 || bytes + size > 1048576) {
             const limit = error("UI_LIMIT", "Channel consumer queue exceeded");
             close(limit, limit);
             return;
           }
-          queue.push({ value, bytes: size });
+          queue2.push({ value, bytes: size });
           bytes += size;
         }
         for (const fn of [...listeners.data]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -1740,19 +1741,19 @@
     const holders = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
     let epoch2 = 0, sent = false, sentBack = false, asking = false, tail = Promise.resolve();
     const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const current3 = epoch2;
+      const current2 = epoch2;
       tail = tail.then(async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (current3 !== epoch2) return;
+        if (current2 !== epoch2) return;
         const want = holders.size > 0, wantBack = backHolders.size > 0;
         if (want === sent && wantBack === sentBack) return;
         try {
           await callHost("navigation.setLeaveGuard", wantBack ? { enabled: want, back: true } : { enabled: want });
-          if (current3 === epoch2) {
+          if (current2 === epoch2) {
             sent = want;
             sentBack = wantBack;
           }
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current3 !== epoch2) return;
+          if (current2 !== epoch2) return;
           for (const holder of holders) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder.fail(error);}
           report2(error);
         }
@@ -1765,17 +1766,17 @@
       if (asking) return;
       asking = true;
       const source3 = backOnly ? backHolders : holders;
-      const current3 = epoch2, pending3 = [...source3].reverse();
+      const current2 = epoch2, pending3 = [...source3].reverse();
       (async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
           for (const holder of pending3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (current3 !== epoch2 || !source3.has(holder) || !await holder.ask(reason)) return;
+            if (current2 !== epoch2 || !source3.has(holder) || !await holder.ask(reason)) return;
           }
-          if (current3 === epoch2) await callHost("navigation.leave", { reason });
+          if (current2 === epoch2) await callHost("navigation.leave", { reason });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current3 === epoch2) report2(error);
+          if (current2 === epoch2) report2(error);
         } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current3 === epoch2) asking = false;
+          if (current2 === epoch2) asking = false;
         }
       })();
     };
@@ -2044,13 +2045,12 @@
     };
     const serial = ++wireSerial;
     const output = [];
-    let count = 0, plotWork = 0, canvasWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
+    let count = 0, plotWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
     const heads = [], handled = [];
     let lists = 0, deepest = 0;
     const paste = (slice, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error("UI_LIMIT: candidate too large");
       if ((plotWork += slice.plotWork) > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
-      if ((canvasWork += slice.canvasWork) > limits.canvasWork) throw Error("UI_CANVAS: canvas drawing budget of the frame exceeded");
       if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error("UI_ANIMATION: page payload budget exceeded");
       if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error("UI_PROP: data-* page budget exceeded");
       for (let i = 0; i < slice.handlers.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2081,7 +2081,7 @@
       const slice = slices.get(node);
       if (slice) return paste(slice, parent, depth);
       if (!sliceable.has(node)) return writeNode(node, parent, depth);
-      const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, canvasWork, animationBytes, dataBytes };
+      const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, animationBytes, dataBytes };
       deepest = depth;
       writeNode(node, parent, depth);
       const heads2 = heads.slice(mark.heads);
@@ -2095,7 +2095,6 @@
           depth: deepest - depth,
           nodes: count - mark.count,
           plotWork: plotWork - mark.plotWork,
-          canvasWork: canvasWork - mark.canvasWork,
           animationBytes: animationBytes - mark.animationBytes,
           dataBytes: dataBytes - mark.dataBytes,
           serial,
@@ -2147,7 +2146,6 @@
         plotWork += node.plotWork;
         if (plotWork > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
       }
-      if (node.canvasWork && (canvasWork += node.canvasWork) > limits.canvasWork) throw Error("UI_CANVAS: canvas drawing budget of the frame exceeded");
       if (node.rowIndex !== void 0) put("listRowIndex", node.rowIndex);
       if (node.slot !== void 0) put("childSlot", node.slot);
       let window, seededAnchor = false;
@@ -3031,8 +3029,8 @@
     if (record2.ids.some(actionPending)) return true;
     return render.view?.data === record2.data;
   }
-  function snapSettled(key, index, current3, heard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (index === current3) {
+  function snapSettled(key, index, current2, heard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (index === current2) {
       settled2.delete(key);
       return;
     }
@@ -3042,7 +3040,7 @@
     } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const ids2 = [];
       for (let serial = first; serial < actionSerial(); serial++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ids2.push(serial);}
-      const record2 = { index, from: current3, ids: ids2, rejected: false, sent: false, data: page.committed?.view?.data, deadline: clock2() + CEILING_MS };
+      const record2 = { index, from: current2, ids: ids2, rejected: false, sent: false, data: page.committed?.view?.data, deadline: clock2() + CEILING_MS };
       settled2.set(key, record2);
       page.invalidated = true;
       if (ids2.length) requestWake(CEILING_MS, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -3482,13 +3480,13 @@
       start(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!mounted) return;
         cancel();
-        const current3 = ++ticket;
+        const current2 = ++ticket;
         update({ status: "streaming", error: null, result: null, data: null });
         try {
           if (!definition.action) throw Error("UI_STREAM: bridge not ready");
           stream = definition.action(...params);
           stream.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || current3 !== ticket) return;
+            if (!mounted || current2 !== ticket) return;
             update({ data: value ?? null });
             try {
               definition.onData?.(value);
@@ -3498,11 +3496,11 @@
             }
           });
           stream.result.then((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || current3 !== ticket) return;
+            if (!mounted || current2 !== ticket) return;
             stream = void 0;
             update({ status: "completed", result: value ?? null });
           }, (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || current3 !== ticket) return;
+            if (!mounted || current2 !== ticket) return;
             if (error.code === "E_ABORT") {
               stream = void 0;
               update({ status: "canceled", error: resourceError(error) });
@@ -3534,13 +3532,13 @@
     };
     const reload = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.action) return;
-      const current3 = ++ticket;
+      const current2 = ++ticket;
       update({ pending: true, stale: snapshot.value !== null, error: null });
       try {
         const value = await definition.action(...definition.params === void 0 ? [] : [definition.params]);
-        if (mounted && current3 === ticket) update({ pending: false, stale: false, value, error: null });
+        if (mounted && current2 === ticket) update({ pending: false, stale: false, value, error: null });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (mounted && current3 === ticket) update({ pending: false, stale: snapshot.value !== null, error: resourceError(error) });
+        if (mounted && current2 === ticket) update({ pending: false, stale: snapshot.value !== null, error: resourceError(error) });
       }
     };
     return {
@@ -3579,15 +3577,15 @@
       async run(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (params.length > 1) throw Error("UI_ACTION: expected at most one JSON payload");
         if (!mounted || !definition.action) return Object.freeze({ ok: false, error: Object.freeze({ code: "UI_ACTION", message: "the component is no longer mounted" }) });
-        const current3 = ++ticket;
+        const current2 = ++ticket;
         update({ pending: true, error: null });
         try {
           const value = await definition.action(...params);
-          if (mounted && current3 === ticket) update({ pending: false });
+          if (mounted && current2 === ticket) update({ pending: false });
           return Object.freeze({ ok: true, value });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const failure2 = resourceError(error);
-          if (mounted && current3 === ticket) update({ pending: false, error: failure2 });
+          if (mounted && current2 === ticket) update({ pending: false, error: failure2 });
           return Object.freeze({ ok: false, error: failure2 });
         }
       },
@@ -3619,30 +3617,30 @@
     };
     const connect = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.topic || snapshot.connecting || snapshot.connected) return;
-      const current3 = ++ticket;
+      const current2 = ++ticket;
       update({ connecting: true, connected: false, error: null });
       try {
         const opened2 = await definition.channels.open(definition.topic, definition.params);
-        if (!mounted || current3 !== ticket) {
+        if (!mounted || current2 !== ticket) {
           opened2.close();
           return;
         }
         channel = opened2;
         update({ connecting: false, connected: true });
         if (definition.onData) opened2.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current3 === ticket) definition.onData(value);
+          if (mounted && current2 === ticket) definition.onData(value);
         });
         opened2.on("error", (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current3 === ticket) update({ error: resourceError(error) });
+          if (mounted && current2 === ticket) update({ error: resourceError(error) });
         });
         opened2.on("close", ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current3 === ticket) {
+          if (mounted && current2 === ticket) {
             channel = void 0;
             update({ connecting: false, connected: false, ...error ? { error: resourceError(error) } : {} });
           }
         });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (mounted && current3 === ticket) {
+        if (mounted && current2 === ticket) {
           update({ connecting: false, connected: false, error: resourceError(error) });
         }
       }
@@ -4683,8 +4681,8 @@
         named.delete(reader);
         continue;
       }
-      const current3 = reader.binding.value;
-      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same2(current3[field2], next[field2])})) reader.binding.set(next);
+      const current2 = reader.binding.value;
+      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same2(current2[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -5029,7 +5027,30 @@
     for (let i = 0; i < a.ops.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.ops[i] !== b.ops[i]) return false;}
     return true;
   };
-  var current2 = (cell) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return page.updates.has(cell) ? page.updates.get(cell) : cell.value};
+  var nextCanvas = 1;
+  var queue = [];
+  var queuedWork = 0;
+  function enqueue(id, append, drawing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!append) {
+      queue = queue.filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry[0] !== id});
+      queuedWork = queue.reduce((sum, entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + entry[2].length}, 0);
+    }
+    if (queuedWork + drawing.ops.length > limits.canvasWork)
+      throw Error(`UI_CANVAS: the canvases of one frame send at most ${limits.canvasWork} numbers; draw less before the next frame`);
+    queue.push([id, append ? 1 : 0, drawing.ops, drawing.styles]);
+    queuedWork += drawing.ops.length;
+    globalThis.__lingxiaCanvasQueued?.();
+  }
+  function takeCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const taken = queue;
+    queue = [];
+    queuedWork = 0;
+    return taken;
+  }
+  function resetCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    queue = [];
+    queuedWork = 0;
+  }
   function useCanvas(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (name === void 0) name = nextHookOrder("canvasOrder", "UI_SCOPE: useCanvas outside render");
     else if (typeof name !== "string" || !name.length || name.length > 64) throw Error("UI_CANVAS: useCanvas takes a name of 1..64 characters");
@@ -5037,15 +5058,17 @@
     const { cell, key } = cellOf(binding);
     let handle2 = handles2.get(cell);
     if (!handle2) {
+      const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null };
       handle2 = Object.freeze({
         draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx) => void");
           if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
             throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted`);
-          const size = cell.canvasSize ?? { width: 0, height: 0 };
-          const drawing = record(size.width, size.height, paintFn);
-          if (sameDrawing(drawing, current2(cell))) return;
-          page.updates.set(cell, drawing);
+          if (render.active) noteRead(cell);
+          const drawing = record(canvas.size.width, canvas.size.height, paintFn);
+          if (sameDrawing(drawing, canvas.shown)) return;
+          enqueue(canvas.id, false, drawing);
+          canvas.shown = drawing;
         }
       });
       handles2.set(cell, handle2);
@@ -5053,20 +5076,16 @@
     }
     return handle2;
   }
-  function canvasDrawing(handle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const cell = sources.get(handle2);
-    if (!cell) return void 0;
-    if (render.active) noteRead(cell);
-    return current2(cell) ?? emptyDrawing;
+  function canvasId(handle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return sources.get(handle2)?.canvas.id;
   }
-  var emptyDrawing = Object.freeze({ ops: Object.freeze([]), styles: Object.freeze([]) });
   function canvasLayout(handle2, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const cell = sources.get(handle2);
     if (!cell || !Number.isFinite(width) || !Number.isFinite(height)) return;
-    const size = cell.canvasSize;
-    if (size && size.width === width && size.height === height) return;
-    cell.canvasSize = Object.freeze({ width, height });
-    page.updates.set(cell, current2(cell));
+    const { size } = cell.canvas;
+    if (size.width === width && size.height === height) return;
+    cell.canvas.size = Object.freeze({ width, height });
+    page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
   }
 
   // src/runtime/fullscreen.js
@@ -5725,8 +5744,8 @@
         named.delete(reader);
         continue;
       }
-      const current3 = reader.binding.value;
-      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current3[field2], next[field2])})) reader.binding.set(next);
+      const current2 = reader.binding.value;
+      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current2[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -6086,11 +6105,11 @@
   }
   function visibleEvent({ items = [], timeStamp }, keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const shown = items.map(({ id, index, ratio, top }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(index === void 0 ? { id: String(id), ratio, top } : { id: keys2 ? String(keys2[index]) : String(index), index, ratio, top })});
-    let current3 = shown[0];
-    for (const item of shown) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current3 = item;}
+    let current2 = shown[0];
+    for (const item of shown) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current2 = item;}
     return Object.freeze({
       items: Object.freeze(shown),
-      ...current3 ? { current: current3.id } : {},
+      ...current2 ? { current: current2.id } : {},
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     });
   }
@@ -6807,11 +6826,10 @@
         break;
       case "canvas": {
         label(props.accessibilityLabel, "UI_CANVAS", true);
-        const drawing = canvasDrawing(props.canvas);
-        if (drawing === void 0) throw Error("UI_CANVAS: canvas takes the handle useCanvas(name) returns");
+        const id = canvasId(props.canvas);
+        if (id === void 0) throw Error("UI_CANVAS: canvas takes the handle useCanvas(name) returns");
         wire("accessibilityLabel", props.accessibilityLabel);
-        wire("canvasDrawing", drawing);
-        result.canvasWork = drawing.ops.length;
+        wire("canvasDrawing", id);
         break;
       }
       case "vector": {
@@ -7054,10 +7072,10 @@
         wire("ariaAutocomplete", props["aria-autocomplete"]);
       }
     }
-    const current3 = props["aria-current"];
-    if (current3 !== void 0 && current3 !== false) {
-      if (current3 !== true && current3 !== "page" && current3 !== "step") throw Error('UI_PROP: aria-current is "page", "step" or a boolean');
-      wire("ariaCurrent", String(current3));
+    const current2 = props["aria-current"];
+    if (current2 !== void 0 && current2 !== false) {
+      if (current2 !== true && current2 !== "page" && current2 !== "step") throw Error('UI_PROP: aria-current is "page", "step" or a boolean');
+      wire("ariaCurrent", String(current2));
     }
     if (headingLevel !== void 0) {
       if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error("UI_PROP: headingLevel is an integer 1..6");
@@ -8168,6 +8186,7 @@
     resetSnaps();
     resetStyleWarnings();
     resetClock();
+    resetCanvas();
     wireReset();
   }
   var accepts = (kind, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 : kind === "text" ? validInputText(value) : kind === "paste" || kind === "key" ? typeof value === "string" : kind === "check" || kind === "focus" ? value === void 0 || typeof value === "boolean" : value === void 0};
@@ -8322,6 +8341,7 @@
       __lingxiaWireAck: wireAck,
       __lingxiaTakeReveals: takeReveals,
       __lingxiaEvalSpans: takeSpans,
+      __lingxiaTakeCanvas: takeCanvas,
       __lingxiaTakeLowered: takeLowered,
       __lingxiaSeedLowered: seedLowered,
       __lingxiaFieldText: unboundFieldText,

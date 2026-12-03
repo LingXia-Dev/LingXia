@@ -288,6 +288,7 @@ impl DisplayList {
                     colors,
                     origin,
                     bounds,
+                    ..
                 } => {
                     let [x, y, w, h] = bounds.map(f64::from);
                     context.push_clip_rect(&PaintRect::new(x, y, x + w, y + h));

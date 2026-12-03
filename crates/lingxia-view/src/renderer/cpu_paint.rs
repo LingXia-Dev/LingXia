@@ -126,6 +126,7 @@ impl DisplayList {
                     colors,
                     origin,
                     bounds,
+                    ..
                 } => {
                     context.push_clip_layer(
                         &ClipSnapshot {

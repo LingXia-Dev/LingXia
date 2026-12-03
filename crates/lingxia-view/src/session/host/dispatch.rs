@@ -36,6 +36,8 @@ pub(super) struct InputRun<A: PlatformAdapter> {
     ran: Vec<(Done<A>, Ran)>,
     /// Some input changed the View.
     pub(super) changed: bool,
+    /// Some input drew on a canvas: a frame repaints it without rendering the View.
+    canvas: bool,
     update: Result<super::bridge::Drained, String>,
 }
 
@@ -691,6 +693,7 @@ impl<A: PlatformAdapter> Inner<A> {
         InputRun {
             ran,
             changed,
+            canvas: session.canvas_due(),
             update,
         }
     }
@@ -698,7 +701,15 @@ impl<A: PlatformAdapter> Inner<A> {
     /// Finish queued input on the main thread; `rendered` when the frame that ran it
     /// already rebuilt with its change.
     pub(super) fn input_ran(self: &Arc<Self>, run: InputRun<A>, rendered: bool) {
-        let InputRun { ran, update, .. } = run;
+        let InputRun {
+            ran,
+            update,
+            canvas,
+            ..
+        } = run;
+        if canvas && !rendered && !self.main().disposed {
+            self.schedule();
+        }
         match update {
             Ok(Some((connection, mut update))) => {
                 // The frame that ran the input renders what it changed.

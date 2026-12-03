@@ -549,6 +549,10 @@ impl ViewSession {
         {
             return Err("UI_VIEWPORT: invalid dimensions".into());
         }
+        // Drawings made outside render repaint the canvases this layout already shows.
+        if !rebuild && let Some(records) = self.input_records.clone() {
+            self.take_canvas(&records)?;
+        }
         let mut window_only = None;
         if !rebuild
             && !self.input_dirty
@@ -661,6 +665,8 @@ impl ViewSession {
             let mut tried_caps = Vec::new();
             let mut settled_caps = false;
             for _ in 0..8 {
+                // Drawings the render made, or a handler made for a canvas it mounts.
+                self.take_canvas(&records)?;
                 animation.validate(&records)?;
                 inputs.reconcile(&records, &mut self.renderer)?;
                 uncontrolled.reconcile(&records);
@@ -983,6 +989,7 @@ impl ViewSession {
                 self.paint_records = Some(render_records);
                 self.inputs = inputs;
                 self.uncontrolled = uncontrolled;
+                self.renderer.canvases.keep_shown(&records);
                 let same_view = self
                     .input_records
                     .as_deref()

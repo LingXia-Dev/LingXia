@@ -1,5 +1,6 @@
 mod anchor_center;
 mod animation;
+mod canvas;
 mod checked_style;
 mod decoration;
 mod drag;

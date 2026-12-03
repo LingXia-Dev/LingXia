@@ -15,6 +15,7 @@ use crate::{DisplayList, Frame, Renderer};
 use rong::{JSEngine, Source};
 use std::{cell::Cell, collections::HashMap, sync::Arc, time::Duration};
 mod bridge;
+mod canvas;
 mod chrome;
 mod editing;
 mod environment;
@@ -198,6 +199,8 @@ pub struct ViewSession {
     budget_warnings: Vec<String>,
     /// What this page's isolate raised through `__lingxiaWarn`.
     dev_warnings: crate::engine::DevWarnings,
+    /// Set by this page's isolate when it queues a `<canvas>` drawing.
+    canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// The host's bars, drawn under the top layer while the page is raised over them.
     chrome: chrome::ChromeSnapshots,
 }
@@ -415,6 +418,7 @@ impl ViewSession {
             .unwrap_or_default();
         let context = runtime.context();
         let dev_warnings = crate::engine::DevWarnings::default();
+        let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let renderer = Renderer::default();
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
@@ -422,6 +426,7 @@ impl ViewSession {
         let (initialized, _) = budget.run(&abort, module_limit(), module_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
+            canvas::install(&context, &canvas_due)?;
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
@@ -542,6 +547,7 @@ impl ViewSession {
             refusals_logged: Default::default(),
             budget_warnings: Vec::new(),
             dev_warnings,
+            canvas_due,
             chrome: Default::default(),
             environment: serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"safeArea":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"unknown","canDock":false,"language":"en","pointer":"coarse"}),
             last_environment: None,
@@ -578,6 +584,7 @@ impl ViewSession {
         self.presenting_animation = None;
         self.renderer.clear_text_cache();
         self.renderer.webviews.clear();
+        self.renderer.canvases = Default::default();
         self.retained = None;
         self.input_hits = None;
         self.viewport = None;

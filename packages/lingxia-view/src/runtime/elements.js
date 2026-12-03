@@ -21,7 +21,7 @@ import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, fullscreenHandler } from './video.js';
 import { boxBinding } from './box.js';
-import { canvasDrawing, canvasLayout } from './canvas.js';
+import { canvasId, canvasLayout } from './canvas.js';
 import { shownInDialog } from './fullscreen.js';
 import { fieldText } from './calendar.js';
 import { resolveWebView } from './webview.js';
@@ -948,11 +948,10 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       break;
     case 'canvas': {
       check.label(props.accessibilityLabel, 'UI_CANVAS', true);
-      const drawing = canvasDrawing(props.canvas);
-      if (drawing === undefined) throw Error('UI_CANVAS: canvas takes the handle useCanvas(name) returns');
+      const id = canvasId(props.canvas);
+      if (id === undefined) throw Error('UI_CANVAS: canvas takes the handle useCanvas(name) returns');
       wire('accessibilityLabel', props.accessibilityLabel);
-      wire('canvasDrawing', drawing);
-      result.canvasWork = drawing.ops.length;
+      wire('canvasDrawing', id);
       break;
     }
     case 'vector': {

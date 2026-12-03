@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, discard, dispatch, useCanvas, useLocal, reset } from '../src/internal.js';
+import { h, prepare, commit, discard, dispatch, useCanvas, useLocal, reset, takeCanvas } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
 import { record, OP } from '../src/runtime/canvas.js';
-import { wireAck } from '../src/runtime/encode.js';
 import { limits } from '../src/generated/contract.js';
 import { decode } from './support/wire.mjs';
 
@@ -105,29 +104,48 @@ test('<canvas> needs a useCanvas handle and an aria-label', () => {
   discard();
 });
 
-test('a render-time drawing fits the laid-out size, and a handler drawing replaces it', () => {
+test('a render-time drawing fits the laid-out size and goes beside the frame; the element names only its canvas', () => {
   reset();
-  let fromHandler = false;
   const view = () => {
     const canvas = useCanvas('pad');
-    if (!fromHandler) canvas.draw(ctx => ctx.fillRect(0, 0, ctx.width, ctx.height));
-    return h('page', {}, h('canvas', { canvas, 'aria-label': 'Pad', 'data-testid': 'pad' }),
-      h('button', { 'data-testid': 'ink', onClick: () => { fromHandler = true; canvas.draw(ctx => ctx.points([1, 1], 2)); } }, 'Ink'));
+    canvas.draw(ctx => ctx.fillRect(0, 0, ctx.width, ctx.height));
+    return h('page', {}, h('canvas', { canvas, 'aria-label': 'Pad', 'data-testid': 'pad' }));
   };
   let nodes = render(view);
-  assert.deepEqual(byId(nodes, 'pad').props.canvasDrawing.ops, [OP.FILL_RECT, 0, 0, 0, 0], 'no size before the first layout');
+  const id = byId(nodes, 'pad').props.canvasDrawing;
+  assert.ok(Number.isInteger(id) && id > 0, 'the wire carries the canvas id');
+  let taken = takeCanvas();
+  assert.deepEqual(taken.map(([at, append, ops]) => [at, append, [...ops]]), [[id, 0, [OP.FILL_RECT, 0, 0, 0, 0]]], 'no size before the first layout');
   dispatch(byId(nodes, 'pad').props.onLayout, layout(320, 200));
   assert.equal(hasLocalUpdates(), true, 'a new size re-runs the drawing');
   nodes = render(view);
-  assert.deepEqual(byId(nodes, 'pad').props.canvasDrawing.ops, [OP.FILL_RECT, 0, 0, 320, 200]);
+  assert.equal(byId(nodes, 'pad').props.canvasDrawing, id);
+  taken = takeCanvas();
+  assert.deepEqual([...taken[0][2]], [OP.FILL_RECT, 0, 0, 320, 200]);
   dispatch(byId(nodes, 'pad').props.onLayout, layout(320, 200));
   assert.equal(hasLocalUpdates(), false, 'the same size draws nothing again');
-  dispatch(byId(nodes, 'ink').props.onClick);
-  nodes = render(view);
-  assert.deepEqual(byId(nodes, 'pad').props.canvasDrawing.ops, [OP.POINTS, 2, 1, 1, 1]);
 });
 
-test('drawing the same picture again changes nothing', () => {
+test('a drawing outside render queues for native and renders nothing', () => {
+  reset();
+  let canvasRef, renders = 0;
+  const view = () => {
+    renders++;
+    const canvas = canvasRef = useCanvas('live');
+    return h('page', {}, h('canvas', { canvas, 'aria-label': 'Live' }));
+  };
+  render(view); takeCanvas();
+  canvasRef.draw(ctx => ctx.points([1, 1], 2));
+  assert.equal(hasLocalUpdates(), false, 'no render follows a drawing');
+  canvasRef.draw(ctx => ctx.points([2, 2], 2));
+  const taken = takeCanvas();
+  assert.equal(taken.length, 1, 'a replacement supersedes the drawing still waiting');
+  assert.deepEqual([...taken[0][2]], [OP.POINTS, 2, 1, 2, 2]);
+  assert.equal(renders, 1);
+  assert.deepEqual(takeCanvas(), []);
+});
+
+test('drawing the same picture again sends nothing', () => {
   reset();
   let canvasRef;
   const view = () => {
@@ -136,30 +154,23 @@ test('drawing the same picture again changes nothing', () => {
   };
   render(view);
   canvasRef.draw(ctx => ctx.fillRect(0, 0, 1, 1));
-  assert.equal(hasLocalUpdates(), true);
-  render(view);
+  assert.equal(takeCanvas().length, 1);
   canvasRef.draw(ctx => ctx.fillRect(0, 0, 1, 1));
-  assert.equal(hasLocalUpdates(), false);
+  assert.deepEqual(takeCanvas(), []);
 });
 
-test('an unchanged drawing in a recalled subtree goes as a wire reuse, not its numbers again', () => {
+test('a canvas that is no longer mounted refuses a drawing, and its id is never reused', () => {
   reset();
-  const Chart = ({ canvas }) => h('canvas', { canvas, 'aria-label': 'Scatter', 'data-testid': 'chart' });
-  let bump;
-  const view = () => {
-    const canvas = useCanvas('scatter');
-    const count = useLocal('count', 0);
-    bump = () => count.set(n => n + 1);
-    canvas.draw(ctx => ctx.points(Array.from({ length: 2000 }, (_, i) => i % 97), 1));
-    return h('page', {}, h(Chart, { canvas }), h('text', {}, String(count.value)));
-  };
-  const first = prepare(view, { env: {} }); commit();
-  assert.equal(first[first.length - 6], -3);
-  wireAck(first[first.length - 5]);
-  bump();
-  const second = prepare(view, { env: {} }); commit();
-  assert.ok(second.includes(-2), 'the chart goes as a reuse reference');
-  assert.ok(second.length < 200, `the second buffer carries no marks (${second.length} values)`);
+  let canvasRef, shown = true;
+  const Pad = () => { canvasRef = useCanvas('gone'); return h('canvas', { canvas: canvasRef, 'aria-label': 'Gone', 'data-testid': 'gone' }); };
+  const view = () => h('page', {}, shown ? h(Pad, {}) : null);
+  const first = byId(render(view), 'gone').props.canvasDrawing;
+  const stale = canvasRef;
+  shown = false; render(view);
+  assert.throws(() => stale.draw(ctx => ctx.fillRect(0, 0, 1, 1)), /UI_CANVAS: canvas "gone" is no longer mounted/);
+  shown = true;
+  assert.ok(byId(render(view), 'gone').props.canvasDrawing > first);
+  takeCanvas();
 });
 
 test('the canvases of one frame share a budget', () => {
@@ -172,6 +183,7 @@ test('the canvases of one frame share a budget', () => {
     return h('canvas', { canvas, 'aria-label': `Canvas ${i}` });
   };
   assert.throws(() => render(() => h('page', {}, ...Array.from({ length: many }, (_, i) => h(Each, { i, key: `c${i}` })))),
-    /UI_CANVAS: canvas drawing budget of the frame exceeded/);
+    /UI_CANVAS: the canvases of one frame send at most/);
   discard();
+  takeCanvas();
 });

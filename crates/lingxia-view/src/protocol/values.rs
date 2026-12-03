@@ -330,7 +330,12 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "UI_PROP: invalid data-* attributes",
         ),
         field::VECTOR_SOURCE => ensure(value.is_object(), "UI_VECTOR: source requires vector node"),
-        field::CANVAS_DRAWING => crate::scene::canvas::Drawing::parse(value).map(drop),
+        field::CANVAS_DRAWING => ensure(
+            value
+                .as_u64()
+                .is_some_and(|id| (1..=MAX_HANDLE).contains(&id)),
+            "UI_CANVAS: expected the id of a useCanvas handle",
+        ),
         field::SUBMIT_ON_ENTER => ensure(flag(value), "UI_INPUT: invalid submitOnEnter"),
         field::HEIGHT_AUTO => ensure(
             value.as_u64() == Some(1),

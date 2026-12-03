@@ -1,0 +1,55 @@
+//! A `<canvas>` drawing made outside render reaches its canvas beside the frame.
+use crate::ViewSession;
+use crate::session::tests::source;
+
+fn pixel(display: crate::DisplayList, x: usize, y: usize) -> Vec<u8> {
+    let frame = display.rasterize().unwrap();
+    let at = (y * 100 + x) * 4;
+    frame.pixels.data_as_u8_slice()[at..at + 4].to_vec()
+}
+
+#[test]
+fn a_drawing_outside_render_repaints_its_canvas_without_a_render_or_a_layout() {
+    let mut page = ViewSession::new(&source(
+        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    let first = page.layout(100, 100, 1.0).unwrap();
+    assert_eq!(pixel(first, 20, 20), [255, 255, 255, 255]);
+    page.eval("pad.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40)})")
+        .unwrap();
+    assert!(page.canvas_due());
+    let drawn = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert_eq!(page.frame_metrics().view_passes, 0, "no render");
+    assert_eq!(page.frame_metrics().layout_passes, 0, "no layout");
+    assert!(!page.canvas_due());
+    page.eval("if(renders!==1)throw Error('the page rendered again')")
+        .unwrap();
+    assert_eq!(pixel(drawn, 20, 20), [255, 0, 0, 255]);
+    // A later render of the page keeps the drawing: the element carries only its canvas.
+    page.eval("globalThis.unrelated=1").unwrap();
+    let again = page.layout(100, 100, 1.0).unwrap();
+    assert_eq!(pixel(again, 20, 20), [255, 0, 0, 255]);
+}
+
+#[test]
+fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const shown=useLocal('shown',true);globalThis.shown=shown;const Pad=({name})=>{const c=useCanvas(name);globalThis[name]=c;return h('canvas',{canvas:c,'aria-label':name,style:{width:40,height:40}})};return h('view',{style:{backgroundColor:'#ffffff'}},shown.value?h(Pad,{name:'a'}):null,h(Pad,{name:'b'}))}",
+    ))
+    .unwrap();
+    page.layout(100, 100, 1.0).unwrap();
+    // Drawn, then unmounted before any frame took the drawing.
+    page.eval("a.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40)});shown.set(false)")
+        .unwrap();
+    let display = page.layout(100, 100, 1.0).unwrap();
+    assert!(
+        page.renderer.canvases.get(1).is_none(),
+        "the gone canvas keeps nothing"
+    );
+    assert!(
+        page.renderer.canvases.get(2).is_none(),
+        "the other canvas got nothing"
+    );
+    assert_eq!(pixel(display, 20, 20), [255, 255, 255, 255]);
+}

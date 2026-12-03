@@ -1,7 +1,8 @@
 //! A `<canvas>` drawing: the recorded op stream, decoded and checked once into paths in
-//! content-box points. Op codes match the runtime's recorder.
-use crate::protocol::limits;
-use serde_json::Value;
+//! content-box points. Op codes match the runtime's recorder. Drawings travel beside the frame,
+//! keyed by canvas id, so a new drawing repaints its canvas without a render or a layout.
+use crate::protocol::{Record, field, limits, tag};
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::TAU;
 use std::sync::Arc;
 use vello_cpu::kurbo::{
@@ -76,8 +77,6 @@ pub(crate) enum Item {
 pub(crate) struct Drawing {
     pub items: Vec<Item>,
     pub styles: Vec<String>,
-    /// Stream values, counted against the frame's `canvasWork`.
-    pub work: usize,
     /// Path elements the items paint, for the frame cost estimate.
     pub elements: usize,
 }
@@ -87,7 +86,6 @@ impl std::fmt::Debug for Drawing {
         f.debug_struct("Drawing")
             .field("items", &self.items.len())
             .field("styles", &self.styles)
-            .field("work", &self.work)
             .finish()
     }
 }
@@ -114,19 +112,16 @@ struct State {
 }
 
 struct Reader<'a> {
-    ops: &'a [Value],
+    ops: &'a [f64],
     at: usize,
 }
 
 impl Reader<'_> {
     fn number(&mut self) -> Result<f64, String> {
-        let value = self
-            .ops
-            .get(self.at)
-            .ok_or("UI_CANVAS: truncated op")?
-            .as_f64()
-            .filter(|v| v.is_finite() && v.abs() <= COORD)
-            .ok_or("UI_CANVAS: expected a finite number within ±1e7")?;
+        let value = *self.ops.get(self.at).ok_or("UI_CANVAS: truncated op")?;
+        if !(value.is_finite() && value.abs() <= COORD) {
+            return Err("UI_CANVAS: expected a finite number within ±1e7".into());
+        }
         self.at += 1;
         Ok(value)
     }
@@ -251,27 +246,24 @@ fn sweep(start: f64, end: f64, counterclockwise: bool) -> f64 {
 }
 
 impl Drawing {
-    /// Decodes a `{ops, styles}` stream; every count is bounded before it sizes anything.
-    pub(crate) fn parse(value: &Value) -> Result<Self, String> {
-        let object = value
-            .as_object()
-            .filter(|object| object.len() == 2)
-            .ok_or("UI_CANVAS: expected a recorded drawing")?;
-        let ops = object
-            .get("ops")
-            .and_then(Value::as_array)
-            .ok_or("UI_CANVAS: expected a recorded drawing")?;
-        let names = object
-            .get("styles")
-            .and_then(Value::as_array)
-            .ok_or("UI_CANVAS: expected a recorded drawing")?;
+    /// Nothing drawn: a canvas no drawing reached yet.
+    pub(crate) fn empty() -> Self {
+        Self {
+            items: Vec::new(),
+            styles: Vec::new(),
+            elements: 0,
+        }
+    }
+
+    /// Decodes one recorded stream and its colour table; every count is bounded before it
+    /// sizes anything.
+    pub(crate) fn parse(ops: &[f64], names: &[String]) -> Result<Self, String> {
         if ops.len() > limits::CANVAS_VALUES {
             return Err("UI_CANVAS: drawing has too many numbers".into());
         }
         let mut styles = Vec::with_capacity(names.len().min(limits::CANVAS_STYLE_BYTES));
         let mut style_bytes = 0;
         for name in names {
-            let name = name.as_str().ok_or("UI_CANVAS: a colour is a string")?;
             style_bytes += name.len();
             if style_bytes > limits::CANVAS_STYLE_BYTES {
                 return Err("UI_CANVAS: drawing names too many colours".into());
@@ -279,7 +271,7 @@ impl Drawing {
             if name != "currentColor" {
                 crate::theme::parse(name)?;
             }
-            styles.push(name.to_owned());
+            styles.push(name.clone());
         }
         let mut reader = Reader { ops, at: 0 };
         let mut items = Vec::new();
@@ -575,7 +567,6 @@ impl Drawing {
         Ok(Self {
             items,
             styles,
-            work: ops.len(),
             elements,
         })
     }
@@ -599,25 +590,73 @@ impl Drawing {
     }
 }
 
+/// A drawing's colour table: its named colours through `resolve`, `currentColor` last.
+pub(crate) fn colors(
+    drawing: &Drawing,
+    current: [u8; 4],
+    resolve: impl Fn(&str) -> Result<[u8; 4], String>,
+) -> Result<Arc<[[u8; 4]]>, String> {
+    let mut table = Vec::with_capacity(drawing.styles.len() + 1);
+    for style in &drawing.styles {
+        table.push(if style == "currentColor" {
+            current
+        } else {
+            resolve(style)?
+        });
+    }
+    table.push(current);
+    Ok(table.into())
+}
+
+/// The canvas a record shows, by the id its element carries.
+pub(crate) fn id_of(record: &Record) -> Option<u64> {
+    (record.tag == tag::CANVAS)
+        .then(|| record.get(field::CANVAS_DRAWING))
+        .flatten()
+        .and_then(serde_json::Value::as_u64)
+}
+
+/// The drawings a page's canvases show, by canvas id. Ids are never reused within an isolate,
+/// so a drawing for a canvas that went away cannot reach another.
+#[derive(Default)]
+pub(crate) struct Store {
+    drawings: HashMap<u64, Arc<Drawing>>,
+}
+
+impl Store {
+    pub(crate) fn get(&self, id: u64) -> Option<&Arc<Drawing>> {
+        self.drawings.get(&id)
+    }
+
+    pub(crate) fn insert(&mut self, id: u64, drawing: Arc<Drawing>) {
+        self.drawings.insert(id, drawing);
+    }
+
+    /// Keeps only the drawings of canvases in `records`.
+    pub(crate) fn keep_shown(&mut self, records: &[Record]) {
+        let shown: HashSet<u64> = records.iter().filter_map(id_of).collect();
+        self.drawings.retain(|id, _| shown.contains(id));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
-    fn parse(ops: Value) -> Result<Drawing, String> {
-        Drawing::parse(&json!({ "ops": ops, "styles": ["accent", "#ff0000"] }))
+    fn parse(ops: &[f64]) -> Result<Drawing, String> {
+        Drawing::parse(ops, &["accent".into(), "#ff0000".into()])
     }
 
     #[test]
     fn a_drawing_decodes_into_fills_strokes_and_one_path_per_mark_set() {
-        let drawing = parse(json!([
-            5, 0, 23, 0, 0, 10, 10, 11, 12, 0, 0, 13, 5, 5, 6, 1, 7, 3, 21, 25, 2, 3, 1, 1, 4, 4,
-            9, 9
-        ]))
+        let drawing = parse(&[
+            5., 0., 23., 0., 0., 10., 10., 11., 12., 0., 0., 13., 5., 5., 6., 1., 7., 3., 21., 25.,
+            2., 3., 1., 1., 4., 4., 9., 9.,
+        ])
         .unwrap();
         assert_eq!(drawing.items.len(), 3);
         assert!(matches!(
-            drawing.items[0],
+            &drawing.items[0],
             Item::Fill { style: Some(0), .. }
         ));
         match &drawing.items[1] {
@@ -638,18 +677,17 @@ mod tests {
             }
             _ => panic!("expected the mark set"),
         }
-        assert_eq!(drawing.work, 28);
     }
 
     #[test]
     fn a_truncated_op_is_refused() {
         assert!(
-            parse(json!([23, 0, 0, 10]))
+            parse(&[23., 0., 0., 10.])
                 .unwrap_err()
                 .contains("truncated")
         );
         assert!(
-            parse(json!([25, 1, 3, 0, 0, 1]))
+            parse(&[25., 1., 3., 0., 0., 1.])
                 .unwrap_err()
                 .contains("truncated")
         );
@@ -657,40 +695,39 @@ mod tests {
 
     #[test]
     fn an_unknown_op_is_refused() {
-        assert!(parse(json!([27])).unwrap_err().starts_with("UI_CANVAS"));
-        assert!(parse(json!([1.5])).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(parse(&[99.]).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(parse(&[1.5]).unwrap_err().starts_with("UI_CANVAS"));
     }
 
     #[test]
     fn a_number_that_is_not_finite_or_is_far_off_is_refused() {
-        // A NaN crosses the engine as null.
-        assert!(parse(json!([12, null, 0])).unwrap_err().contains("finite"));
-        assert!(parse(json!([12, 1e300, 0])).unwrap_err().contains("finite"));
-        assert!(parse(json!([12, "1", 0])).unwrap_err().contains("finite"));
+        assert!(parse(&[12., f64::NAN, 0.]).unwrap_err().contains("finite"));
+        assert!(
+            parse(&[12., f64::INFINITY, 0.])
+                .unwrap_err()
+                .contains("finite")
+        );
+        assert!(parse(&[12., 1e300, 0.]).unwrap_err().contains("finite"));
     }
 
     #[test]
     fn save_and_restore_must_balance() {
+        assert!(parse(&[1.]).unwrap_err().contains("unbalanced restore"));
         assert!(
-            parse(json!([1]))
-                .unwrap_err()
-                .contains("unbalanced restore")
-        );
-        assert!(
-            parse(json!([0, 0, 1]))
+            parse(&[0., 0., 1.])
                 .unwrap_err()
                 .contains("unbalanced save")
         );
-        assert!(parse(json!([0, 1, 0, 1])).is_ok());
-        let deep: Vec<Value> = (0..=SAVE_DEPTH).map(|_| json!(0)).collect();
-        assert!(parse(Value::Array(deep)).unwrap_err().contains("too deep"));
+        assert!(parse(&[0., 1., 0., 1.]).is_ok());
+        let deep = vec![0.; SAVE_DEPTH + 1];
+        assert!(parse(&deep).unwrap_err().contains("too deep"));
     }
 
     #[test]
     fn a_clip_opened_inside_a_save_closes_at_its_restore() {
-        let drawing = parse(json!([
-            0, 17, 0, 0, 5, 5, 22, 0, 23, 0, 0, 9, 9, 1, 23, 0, 0, 9, 9
-        ]))
+        let drawing = parse(&[
+            0., 17., 0., 0., 5., 5., 22., 0., 23., 0., 0., 9., 9., 1., 23., 0., 0., 9., 9.,
+        ])
         .unwrap();
         let kinds: Vec<&str> = drawing
             .items
@@ -707,45 +744,56 @@ mod tests {
 
     #[test]
     fn counts_past_the_limits_are_refused_before_anything_is_sized() {
-        let marks = limits::CANVAS_MARKS + 1;
+        let marks = (limits::CANVAS_MARKS + 1) as f64;
         assert!(
-            parse(json!([25, 1, marks]))
+            parse(&[25., 1., marks])
                 .unwrap_err()
                 .starts_with("UI_CANVAS")
         );
         assert!(
-            parse(json!([10, 0, DASHES + 1]))
+            parse(&[10., 0., (DASHES + 1) as f64])
                 .unwrap_err()
                 .starts_with("UI_CANVAS")
         );
-        assert!(parse(json!([5, 2])).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(parse(&[5., 2.]).unwrap_err().starts_with("UI_CANVAS"));
         assert!(
-            parse(json!([2, 1e5, 0, 0, 1, 0, 0]))
+            parse(&[2., 1e5, 0., 0., 1., 0., 0.])
                 .unwrap_err()
                 .contains("transform")
         );
-        let many = vec![json!(11); limits::CANVAS_OPS + 1];
+        let many = vec![11.; limits::CANVAS_OPS + 1];
+        assert!(parse(&many).unwrap_err().contains("too many commands"));
+        let long = vec![0.; limits::CANVAS_VALUES + 1];
+        assert!(parse(&long).unwrap_err().contains("too many numbers"));
+        let colours = vec![String::from("#000000"); limits::CANVAS_STYLE_BYTES / 7 + 1];
         assert!(
-            parse(Value::Array(many))
-                .unwrap_err()
-                .contains("too many commands")
-        );
-        let long = vec![json!(0); limits::CANVAS_VALUES + 1];
-        assert!(
-            parse(Value::Array(long))
-                .unwrap_err()
-                .contains("too many numbers")
-        );
-        let colours = vec![json!("#000000"); limits::CANVAS_STYLE_BYTES / 7 + 1];
-        assert!(
-            Drawing::parse(&json!({ "ops": [], "styles": colours }))
+            Drawing::parse(&[], &colours)
                 .unwrap_err()
                 .contains("too many colours")
         );
         assert!(
-            Drawing::parse(&json!({ "ops": [], "styles": ["nope"] }))
+            Drawing::parse(&[], &["nope".into()])
                 .unwrap_err()
                 .starts_with("UI_COLOR")
         );
+    }
+
+    #[test]
+    fn the_store_keeps_only_the_drawings_of_canvases_still_shown() {
+        let canvas = |id: u64| Record {
+            tag: tag::CANVAS,
+            parent: None,
+            key: String::new(),
+            test_id: String::new(),
+            text: String::new(),
+            fields: vec![(field::CANVAS_DRAWING, serde_json::json!(id))].into(),
+            refused: Vec::new(),
+        };
+        let mut store = Store::default();
+        store.insert(1, Arc::new(Drawing::empty()));
+        store.insert(2, Arc::new(Drawing::empty()));
+        store.keep_shown(&[canvas(2)]);
+        assert!(store.get(1).is_none());
+        assert!(store.get(2).is_some());
     }
 }

@@ -17,6 +17,8 @@ pub struct BridgeUpdate {
     pub ready: bool,
     pub changed: bool,
     pub local_changed: bool,
+    /// A canvas has a new drawing: a frame repaints it without rendering the View.
+    pub canvas: bool,
     /// Revisions to acknowledge once a frame from that state is built.
     pub acks: Vec<u64>,
     /// Ask Logic for a state snapshot.
@@ -45,6 +47,7 @@ pub(super) fn update<A: PlatformAdapter>(
         ready: session.ready_to_render(),
         changed: update.changed,
         local_changed: session.has_local_updates()?,
+        canvas: session.canvas_due(),
         acks: update.ack.into_iter().collect(),
         resync: update.resync,
         errors: session.take_action_errors()?,
@@ -132,6 +135,9 @@ impl<A: PlatformAdapter> Inner<A> {
         if update.changed {
             self.revive();
             self.main().dirty = true;
+            self.schedule();
+        } else if update.canvas {
+            self.revive();
             self.schedule();
         }
     }

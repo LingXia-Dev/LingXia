@@ -12,6 +12,7 @@ import { wireAck } from './runtime/encode.js';
 import { takeLowered, seedLowered } from './runtime/elements.js';
 import { closeAfterExpired, closeOrphans, closePassing, dismissHints, interest, ownedPopovers } from './runtime/toplayer.js';
 import { takeSpans } from './runtime/profile.js';
+import { takeCanvas } from './runtime/canvas.js';
 import { fieldText } from './runtime/calendar.js';
 import { registerLanguageCatalogue } from './runtime/i18n.js';
 import { setNow } from './runtime/clock.js';
@@ -59,7 +60,7 @@ export function publishHost(render, catalog, page) {
     __lingxiaOwnedOverlays: () => JSON.stringify({ picker: pickerIdentity(), popovers: ownedPopovers() }),
     __lingxiaCloseOrphans: (picker, ids) => { if (picker) closePicker(); closeOrphans(ids); },
     __lingxiaTakeFrameMeasures: takeFrameMeasures, __lingxiaFrameMeasured: frameMeasured, __lingxiaWireAck: wireAck, __lingxiaTakeReveals: takeReveals, __lingxiaEvalSpans: takeSpans,
-    __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
+    __lingxiaTakeCanvas: takeCanvas, __lingxiaTakeLowered: takeLowered, __lingxiaSeedLowered: seedLowered, __lingxiaFieldText: unboundFieldText,
     // Read as `__lingxiaRendering.site`, a property: after an abort every guest function throws at
     // its checkpoint. Cleared when a render completes, so it names only a render that never returned.
     __lingxiaRendering: rendering,
