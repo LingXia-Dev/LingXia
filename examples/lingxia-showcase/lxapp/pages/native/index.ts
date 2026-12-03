@@ -26,7 +26,8 @@ export default definePage({
     },
     async findMissing() {
       try {
-        await native.notes.get(page.data.notes.length + 1);
+        // Notes outlive this page while their ids start at 1: 0 is never a note.
+        await native.notes.get(0);
       } catch (error) {
         if (!isNativeError(error, 'NOT_FOUND')) throw error;
         page.update(d => { d.status = 'native.state.notFound'; d.statusArgs = { id: String(error.data.id) }; });
