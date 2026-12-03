@@ -108,14 +108,25 @@ pub fn warm() {
     }
 }
 
-/// Pages draw through the GPU: it is built in, and the system is Android 7 (API 24) or later.
-/// Older systems have no Vulkan, and probing their GLES drivers stalls or crashes the first
-/// frame, so their pages draw on the CPU without opening a device or attaching a surface.
+/// Pages draw through the GPU: it is built in, the system is Android 7 (API 24) or later, and
+/// the device is not a low-memory one. Older systems have no Vulkan, and probing their GLES
+/// drivers stalls or crashes the first frame; on a low-memory device the driver, pipelines and
+/// swapchains cost more than a CPU frame buffer. Such pages draw on the CPU without opening a
+/// device or attaching a surface.
 pub(crate) fn gpu_enabled() -> bool {
     #[cfg(all(feature = "gpu", target_os = "android"))]
     {
         static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-        *ENABLED.get_or_init(|| api_level().is_none_or(|level| level >= 24))
+        *ENABLED.get_or_init(|| {
+            let old = api_level().is_some_and(|level| level < 24);
+            let low_memory = low_memory();
+            if old || low_memory {
+                adapter::info(&format!(
+                    "UI_SURFACE: pages draw on the CPU (old system: {old}, low memory: {low_memory})"
+                ));
+            }
+            !old && !low_memory
+        })
     }
     #[cfg(not(all(feature = "gpu", target_os = "android")))]
     {
@@ -123,8 +134,36 @@ pub(crate) fn gpu_enabled() -> bool {
     }
 }
 
+/// Below this much RAM a device counts as low-memory even when it does not say so.
+#[cfg(all(feature = "gpu", target_os = "android"))]
+const LOW_MEMORY_BYTES: u64 = 2048 << 20;
+
 #[cfg(all(feature = "gpu", target_os = "android"))]
 fn api_level() -> Option<u32> {
+    system_property(c"ro.build.version.sdk")?.parse().ok()
+}
+
+/// The device says so (`ActivityManager.isLowRamDevice` reads the same property: Go editions
+/// and 1 GB-class devices), or it has less RAM than [`LOW_MEMORY_BYTES`].
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn low_memory() -> bool {
+    system_property(c"ro.config.low_ram").as_deref() == Some("true")
+        || std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|info| mem_total(&info))
+            .is_some_and(|bytes| bytes < LOW_MEMORY_BYTES)
+}
+
+/// `MemTotal` of a `/proc/meminfo` text, in bytes.
+#[cfg_attr(not(all(feature = "gpu", target_os = "android")), allow(dead_code))]
+fn mem_total(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find(|l| l.starts_with("MemTotal:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn system_property(name: &std::ffi::CStr) -> Option<String> {
     unsafe extern "C" {
         fn __system_property_get(
             name: *const std::ffi::c_char,
@@ -134,17 +173,23 @@ fn api_level() -> Option<u32> {
     // PROP_VALUE_MAX.
     let mut value = [0 as std::ffi::c_char; 92];
     // SAFETY: the name is NUL-terminated and `value` holds PROP_VALUE_MAX bytes.
-    let length =
-        unsafe { __system_property_get(c"ro.build.version.sdk".as_ptr(), value.as_mut_ptr()) };
+    let length = unsafe { __system_property_get(name.as_ptr(), value.as_mut_ptr()) };
     if length <= 0 {
         return None;
     }
     // SAFETY: a positive length means a NUL-terminated value was written.
-    unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) }
-        .to_str()
-        .ok()?
-        .parse()
-        .ok()
+    let value = unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) };
+    value.to_str().ok().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod gpu_policy_tests {
+    #[test]
+    fn mem_total_reads_kib() {
+        let info = "MemTotal:        1873420 kB\nMemFree:          102400 kB\n";
+        assert_eq!(super::mem_total(info), Some(1873420 * 1024));
+        assert_eq!(super::mem_total("MemFree: 1 kB\n"), None);
+    }
 }
 
 extern "system" fn gpu_enabled_jni(_: EnvUnowned<'_>, _: JClass<'_>) -> jboolean {
