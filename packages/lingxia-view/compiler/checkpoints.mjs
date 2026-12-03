@@ -1,5 +1,6 @@
 // Abort checkpoints spliced into built View code, after esbuild so no minifier rewrites them.
 import ts from 'typescript';
+import rewritePattern from 'regexpu-core';
 
 // `__lx_load` is the host's `Atomics.load`: a plain index read can be hoisted out of a loop by a JIT.
 export const CHECKPOINT = 'if(__lx_load(__lx_abort,0))throw __lx_abort;';
@@ -41,10 +42,48 @@ export function reservedNames(file) {
   return found;
 }
 
+const PROPERTY_ESCAPE = /\\[pP]\{/;
+
+/**
+ * `pattern` with its Unicode property escapes spelled out as code point ranges, and the flags
+ * that keep its meaning; `null` when it has none. HarmonyOS's JSVM rejects `\p{…}` as a syntax
+ * error, which would fail the whole module.
+ */
+export function lowerPattern(pattern, flags) {
+  if (!PROPERTY_ESCAPE.test(pattern) || !/[uv]/.test(flags)) return null;
+  const sets = flags.includes('v');
+  const lowered = rewritePattern(pattern, flags, {
+    unicodePropertyEscapes: 'transform',
+    ...(sets ? { unicodeSetsFlag: 'transform' } : {}),
+  });
+  return { pattern: lowered, flags: sets ? flags.replace('v', 'u') : flags };
+}
+
+/** The edit that lowers a regular expression literal or `new RegExp('…', '…')`, if it needs one. */
+function loweredRegex(node, file) {
+  if (ts.isRegularExpressionLiteral(node)) {
+    const text = node.text;
+    const close = text.lastIndexOf('/');
+    const lowered = lowerPattern(text.slice(1, close), text.slice(close + 1));
+    if (!lowered) return null;
+    return { at: node.getStart(file), remove: text.length, text: `/${lowered.pattern}/${lowered.flags}` };
+  }
+  if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && ts.isIdentifier(node.expression) && node.expression.text === 'RegExp') {
+    const [source, flags] = node.arguments ?? [];
+    if (!source || !flags || !ts.isStringLiteralLike(source) || !ts.isStringLiteralLike(flags)) return null;
+    const lowered = lowerPattern(source.text, flags.text);
+    if (!lowered) return null;
+    const start = source.getStart(file);
+    return { at: start, remove: flags.end - start, text: `${JSON.stringify(lowered.pattern)},${JSON.stringify(lowered.flags)}` };
+  }
+  return null;
+}
+
 /**
  * Splices `CHECKPOINT` at the top of every loop body, the entry of every function body, the first
- * line of every `catch` and `finally` block and every class static block. Every edit is an
- * insertion, so `remap` keeps a source map by shifting generated columns only.
+ * line of every `catch` and `finally` block and every class static block, and lowers Unicode
+ * property escapes in literal patterns. No edit spans a line break, so `remap` keeps a source map
+ * by shifting generated columns only.
  */
 export function insertCheckpoints(code) {
   const file = parse(code);
@@ -56,7 +95,7 @@ export function insertCheckpoints(code) {
   }
   const inserts = [];
   let count = 0;
-  const add = (at, text) => inserts.push({ at, text });
+  const add = (at, text, remove = 0) => inserts.push({ at, text, remove });
   const intoBlock = block => { add(block.getStart(file) + 1, CHECKPOINT); count++; };
   // A function body's directive prologue stays first.
   const intoBody = body => {
@@ -69,6 +108,8 @@ export function insertCheckpoints(code) {
     add(at, prefix + CHECKPOINT); count++;
   };
   const visit = node => {
+    const regex = loweredRegex(node, file);
+    if (regex) { add(regex.at, regex.text, regex.remove); return; }
     let closer = null;
     if (isFunction(node) && node.body) {
       if (ts.isBlock(node.body)) intoBody(node.body);
@@ -93,7 +134,7 @@ export function insertCheckpoints(code) {
   // Stable by offset: same-offset inserts keep visit order, which nests them correctly.
   const ordered = inserts.map((insert, index) => ({ ...insert, index })).sort((a, b) => a.at - b.at || a.index - b.index);
   let out = '', last = 0;
-  for (const { at, text } of ordered) { out += code.slice(last, at) + text; last = at; }
+  for (const { at, text, remove } of ordered) { out += code.slice(last, at) + text; last = at + remove; }
   out += code.slice(last);
   return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, ordered, prefixLines) };
 }
@@ -137,14 +178,14 @@ function encodeValue(value) {
   return out;
 }
 
-// Inserted text holds no line breaks, so only generated columns on an insert's line move.
+// No edit holds or removes a line break, so only generated columns on an edit's line move.
 function remap(mappings, code, ordered, prefixLines) {
   const byLine = new Map();
   let line = 0, lineStart = 0, cursor = 0;
-  for (const { at, text } of ordered) {
+  for (const { at, text, remove } of ordered) {
     for (; cursor < at; cursor++) if (code.charCodeAt(cursor) === 10) { line++; lineStart = cursor + 1; }
     if (!byLine.has(line)) byLine.set(line, []);
-    byLine.get(line).push({ column: at - lineStart, length: text.length });
+    byLine.get(line).push({ column: at - lineStart, length: text.length, remove });
   }
   const lines = mappings.split(';').map((text, index) => {
     const shifts = byLine.get(index);
@@ -155,8 +196,12 @@ function remap(mappings, code, ordered, prefixLines) {
       const values = decodeSegment(segment);
       column = previous + values[0];
       previous = column;
+      // A position an insert precedes moves past it; one a replacement covers stays at its start.
       let moved = column;
-      for (const shift of shifts) if (shift.column <= column) moved += shift.length;
+      for (const shift of shifts) {
+        if (shift.remove && shift.column <= column && column < shift.column + shift.remove) moved -= column - shift.column;
+        else if (shift.column <= column) moved += shift.length - shift.remove;
+      }
       const out = encodeValue(moved - previousOut) + values.slice(1).map(encodeValue).join('');
       previousOut = moved;
       return out;

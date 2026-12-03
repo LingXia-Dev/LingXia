@@ -129,6 +129,38 @@ test('chunked pages require their chunk, and every file declares the checkpoints
   }
 });
 
+test('Unicode property escapes are spelled out as ranges, keeping what the pattern matches', () => {
+  const source = String.raw`a=/\p{L}+/giu;b=new RegExp("[\\p{L}\\p{N}]","v");c=RegExp('\\P{Lu}','u');d=/\p{L}/;e=new RegExp(s,"u")`;
+  const { code } = insertCheckpoints(source);
+  const [kept] = code.match(/d=\/[^;]*;e=new RegExp\(s,"u"\)$/);
+  assert.equal(kept, String.raw`d=/\p{L}/;e=new RegExp(s,"u")`, 'a pattern without u or v, or not a literal, is the author\'s');
+  assert.doesNotMatch(code.slice(0, code.indexOf(';d=')), /\\[pP]\{/);
+  const { a, b, c } = runInNewContext(`${code.slice(0, code.indexOf(';d='))};({a,b,c})`);
+  assert.deepEqual([a.flags, b.flags, c.flags], ['giu', 'u', 'u']);
+  assert.deepEqual(['Ünïcødé', 'Χ', '名前', 'x1'].map(text => text.match(a)?.[0]), ['Ünïcødé', 'Χ', '名前', 'x']);
+  assert.deepEqual(['é', '5', '٣', '-', ' '].map(text => b.test(text)), [true, true, true, false, false]);
+  assert.deepEqual(['a', 'A', 'É'].map(text => c.test(text)), [true, false, false]);
+});
+
+test('a built page holds no Unicode property escape, and its map still names the author column', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lx-script-regex-'));
+  try {
+    await writeFile(join(root, 'page.tsx'), String.raw`const word = /\p{L}+/u, first = (s: string) => s.match(word)![0].toFixed(2);
+function Row() { return <text>{first('Ünïcødé')}</text>; }
+export function render() {
+  return <view><Row/></view>;
+}`);
+    await build(root, ['page.tsx'], join(root, 'dist'), {}, { dev: true });
+    const text = await readFile(join(root, 'dist/page.js'), 'utf8');
+    assert.doesNotMatch(text, /\\[pP]\{/, 'the page and the View runtime it carries');
+    loadScripts(null).run(text);
+    const error = (() => { try { globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, { data: {}, env: {} }); } catch (error) { return error; } })();
+    assert.match(error.message, /\n  at page\.tsx:1:66\n/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('a dev source map still names the author column on a line a checkpoint moved', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lx-script-map-'));
   try {
