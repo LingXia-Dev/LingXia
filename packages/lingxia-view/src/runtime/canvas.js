@@ -13,12 +13,12 @@ export const OP = Object.freeze({
   LINE_WIDTH: 7, LINE_CAP: 8, LINE_JOIN: 9, LINE_DASH: 10, BEGIN_PATH: 11, MOVE: 12, LINE: 13,
   QUAD: 14, CUBIC: 15, ARC: 16, RECT: 17, ROUND_RECT: 18, CLOSE: 19, FILL: 20, STROKE: 21,
   CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
-  MITER_LIMIT: 29, CLEAR_RECT: 30,
+  MITER_LIMIT: 29, CLEAR_RECT: 30, GRADIENT: 31, FILL_GRADIENT: 32, STROKE_GRADIENT: 33,
 });
 
 // Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
 const COORD = 1e7;
-const SAVE_DEPTH = 64, DASHES = 16, LINE_WIDTH = 1e4, RADIUS = 1e4, SCALE = 1e4;
+const SAVE_DEPTH = 64, DASHES = 16, GRADIENT_STOPS = 64, LINE_WIDTH = 1e4, RADIUS = 1e4, SCALE = 1e4;
 const IDENTITY = Object.freeze([1, 0, 0, 1, 0, 0]);
 // `m` then `n`, as `transform` composes them.
 const times = (m, [a, b, c, d, e, f]) => [
@@ -32,10 +32,35 @@ const show = value => { try { return (JSON.stringify(value) ?? typeof value).sli
 
 const handles = new WeakMap(), sources = new WeakMap();
 
+const isPaint = value => typeof value === 'string' && (value === 'currentColor' || hexColor(value) || isColorName(value));
 function paint(value, what) {
-  if (typeof value !== 'string' || !(value === 'currentColor' || hexColor(value) || isColorName(value)))
-    throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour or 'currentColor'; got ${show(value)}`);
+  if (!isPaint(value) && !gradients.has(value))
+    throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour, 'currentColor' or a gradient; got ${show(value)}`);
   return value;
+}
+
+// A gradient's kind, geometry and stops; `version` moves with each stop, so a fill after
+// `addColorStop` sends the gradient again, as a live object paints its stops at fill time.
+const gradients = new WeakMap();
+const KINDS = { linear: 0, radial: 1, conic: 2 };
+function gradient(kind, geometry) {
+  if (geometry.some(v => typeof v !== 'number' || !Number.isFinite(v)))
+    throw TypeError(`create${kind[0].toUpperCase()}${kind.slice(1)}Gradient takes finite numbers`);
+  if (geometry.some(v => Math.abs(v) > COORD)) throw Error(`UI_CANVAS: a gradient's numbers are within ±${COORD}`);
+  if (kind === 'radial' && (geometry[2] < 0 || geometry[5] < 0)) throw RangeError('createRadialGradient takes radii of 0 or more');
+  const data = { kind: KINDS[kind], geometry, stops: [], version: 0 };
+  const object = Object.freeze({
+    addColorStop(offset, color) {
+      if (typeof offset !== 'number' || !Number.isFinite(offset)) throw TypeError('addColorStop takes a finite offset');
+      if (offset < 0 || offset > 1) throw RangeError('addColorStop takes an offset from 0 to 1');
+      if (!isPaint(color)) throw SyntaxError(`UI_CANVAS: addColorStop takes a theme colour, a hex colour or 'currentColor'; got ${show(color)}`);
+      if (data.stops.length >= GRADIENT_STOPS) throw Error(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+      data.stops.push([offset, color]);
+      data.version++;
+    },
+  });
+  gradients.set(object, data);
+  return object;
 }
 
 // The paint state the stream has set natively, which save and restore carry as the context does.
@@ -47,6 +72,9 @@ export function record(width, height, paintFn) {
   // Grown by doubling, so a mark set of a quarter of a million numbers is no boxed array.
   let ops = new Float64Array(256), length = 0;
   const styles = [], styleIndex = new Map();
+  // Gradients this stream defined, by object: the index and version it was sent at.
+  const defined = new Map();
+  let definitions = 0;
   let commands = 0, marks = 0, styleBytes = 0, depth = 0;
   let state = initial(), sent = initial();
   const stack = [];
@@ -75,14 +103,37 @@ export function record(width, height, paintFn) {
     }
     return index;
   };
+  const version = value => gradients.get(value)?.version;
+  // A gradient's definition goes ahead of the first fill that uses it, sorted as it paints.
+  const define = value => {
+    const data = gradients.get(value), known = defined.get(value);
+    if (known?.version === data.version) return known.index;
+    const stops = data.stops.map(([offset, color], at) => [offset, at, color]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const values = [OP.GRADIENT, data.kind, ...data.geometry, stops.length];
+    for (const [offset, , color] of stops) values.push(offset, style(color));
+    command(); pushAll(values);
+    const index = definitions++;
+    defined.set(value, { index, version: data.version });
+    return index;
+  };
+  const ink = (value, colorOp, gradientOp) => {
+    const [code, arg] = gradients.has(value) ? [gradientOp, define(value)] : [colorOp, style(value)];
+    command(); push(code, arg);
+  };
   // Paint state reaches the stream only when a fill or stroke needs it.
   const sync = (stroking) => {
     if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
     if (!stroking) {
-      if (state.fill !== sent.fill) { command(); push(OP.FILL_STYLE, style(sent.fill = state.fill)); }
+      if (state.fill !== sent.fill || version(state.fill) !== sent.fillVersion) {
+        ink(state.fill, OP.FILL_STYLE, OP.FILL_GRADIENT);
+        sent.fill = state.fill; sent.fillVersion = version(state.fill);
+      }
       return;
     }
-    if (state.stroke !== sent.stroke) { command(); push(OP.STROKE_STYLE, style(sent.stroke = state.stroke)); }
+    if (state.stroke !== sent.stroke || version(state.stroke) !== sent.strokeVersion) {
+      ink(state.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT);
+      sent.stroke = state.stroke; sent.strokeVersion = version(state.stroke);
+    }
     if (state.width !== sent.width) { command(); push(OP.LINE_WIDTH, sent.width = state.width); }
     if (state.cap !== sent.cap) { command(); push(OP.LINE_CAP, sent.cap = state.cap); }
     if (state.join !== sent.join) { command(); push(OP.LINE_JOIN, sent.join = state.join); }
@@ -121,6 +172,9 @@ export function record(width, height, paintFn) {
     get width() { return width; },
     get height() { return height; },
     get fillStyle() { return state.fill; }, set fillStyle(value) { state.fill = paint(value, 'fillStyle'); },
+    createLinearGradient(x0, y0, x1, y1) { return gradient('linear', [x0, y0, x1, y1]); },
+    createRadialGradient(x0, y0, r0, x1, y1, r1) { return gradient('radial', [x0, y0, r0, x1, y1, r1]); },
+    createConicGradient(startAngle, x, y) { return gradient('conic', [startAngle, x, y]); },
     get strokeStyle() { return state.stroke; }, set strokeStyle(value) { state.stroke = paint(value, 'strokeStyle'); },
     get globalAlpha() { return state.alpha; },
     set globalAlpha(value) { if (typeof value === 'number' && value >= 0 && value <= 1) state.alpha = value; },

@@ -277,3 +277,42 @@ test('clearRect records without paint state and drops a non-finite call', () => 
   assert.deepEqual(ops, [OP.CLEAR_RECT, 1, 1, 2, 2]);
   assert.deepEqual(styles, []);
 });
+
+test('a gradient goes ahead of the fill that uses it, its stops sorted, and again once a stop is added', () => {
+  let shown;
+  const { ops, styles } = record(100, 100, ctx => {
+    const g = ctx.createLinearGradient(0, 0, 100, 0);
+    g.addColorStop(1, 'accent');
+    g.addColorStop(0, '#ff0000');
+    g.addColorStop(0, '#00ff00');
+    ctx.fillStyle = g;
+    shown = ctx.fillStyle;
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.fillRect(1, 1, 1, 1);
+    g.addColorStop(0.5, 'accent');
+    ctx.fillRect(2, 2, 1, 1);
+    ctx.strokeStyle = ctx.createConicGradient(1, 50, 50);
+    ctx.strokeRect(0, 0, 1, 1);
+  });
+  assert.equal(typeof shown.addColorStop, 'function', 'fillStyle reads back the gradient');
+  assert.deepEqual(styles, ['#ff0000', '#00ff00', 'accent']);
+  assert.deepEqual(ops, [
+    OP.GRADIENT, 0, 0, 0, 100, 0, 3, 0, 0, 0, 1, 1, 2, OP.FILL_GRADIENT, 0, OP.FILL_RECT, 0, 0, 1, 1,
+    OP.FILL_RECT, 1, 1, 1, 1,
+    OP.GRADIENT, 0, 0, 0, 100, 0, 4, 0, 0, 0, 1, 0.5, 2, 1, 2, OP.FILL_GRADIENT, 1, OP.FILL_RECT, 2, 2, 1, 1,
+    OP.GRADIENT, 2, 1, 50, 50, 0, OP.STROKE_GRADIENT, 2, OP.STROKE_RECT, 0, 0, 1, 1,
+  ]);
+});
+
+test('gradients refuse what the standard refuses', () => {
+  record(10, 10, ctx => {
+    assert.throws(() => ctx.createLinearGradient(0, 0, NaN, 0), TypeError);
+    assert.throws(() => ctx.createRadialGradient(0, 0, -1, 0, 0, 1), RangeError);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 5);
+    assert.throws(() => g.addColorStop(1.5, 'accent'), RangeError);
+    assert.throws(() => g.addColorStop(Infinity, 'accent'), TypeError);
+    assert.throws(() => g.addColorStop(0, 'not a colour'), SyntaxError);
+    for (let i = 0; i < 64; i++) g.addColorStop(i / 64, 'accent');
+    assert.throws(() => g.addColorStop(1, 'accent'), /UI_CANVAS: a gradient takes at most 64 colour stops/);
+  });
+});

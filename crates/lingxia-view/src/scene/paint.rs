@@ -160,8 +160,8 @@ pub(crate) enum Paint {
         /// The canvas whose drawing this is, so a new drawing replaces it in place.
         id: u64,
         drawing: crate::scene::canvas::Shared,
-        /// The drawing's colours resolved for this appearance, `currentColor` last.
-        colors: Arc<[[u8; 4]]>,
+        /// The drawing's colours and gradients resolved for this appearance.
+        inks: Arc<crate::scene::canvas::Inks>,
         origin: [f32; 2],
         bounds: [f32; 4],
     },

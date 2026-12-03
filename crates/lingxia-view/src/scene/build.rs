@@ -737,11 +737,11 @@ impl Renderer {
                     (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0),
                 ];
                 // Roles resolve here, so an appearance change repaints without a redraw.
-                let table = crate::scene::canvas::colors(&drawing, color(colors[index])?, color)?;
+                let inks = crate::scene::canvas::inks(&drawing, color(colors[index])?, color)?;
                 commands.push(Paint::Canvas {
                     id,
                     drawing: crate::scene::canvas::Shared(drawing),
-                    colors: table,
+                    inks,
                     origin: [content[0], content[1]],
                     bounds: content,
                 });

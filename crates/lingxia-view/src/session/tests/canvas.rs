@@ -115,3 +115,23 @@ fn clear_rect_erases_the_canvas_within_its_clips_and_shows_the_page_beneath() {
     assert_eq!(at(17, 17), [255, 0, 0, 255], "kept outside the clip");
     assert_eq!(at(35, 35), [255, 0, 0, 255], "kept outside the clip");
 }
+
+#[test]
+fn a_gradient_fill_runs_between_its_stops_in_the_transform_it_was_filled_under() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');c.draw(ctx=>{const g=ctx.createLinearGradient(0,0,40,0);g.addColorStop(0,'#ff0000');g.addColorStop(1,'#0000ff');ctx.fillStyle=g;ctx.translate(0,20);ctx.fillRect(0,0,40,20)});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    let display = page.layout(100, 100, 1.0).unwrap();
+    let frame = display.rasterize().unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(
+        at(20, 10),
+        [255, 255, 255, 255],
+        "above the translated fill"
+    );
+    let (left, right) = (at(2, 30), at(37, 30));
+    assert!(left[0] > 200 && left[2] < 60, "{left:?}");
+    assert!(right[2] > 200 && right[0] < 60, "{right:?}");
+}

@@ -100,13 +100,13 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
 /// rasterizers offer the same calls, so one walk serves them. The context must be isolated in
 /// its own layer when the drawing clears: a clear erases what that layer holds.
 macro_rules! paint_canvas {
-    ($context:expr, $drawing:expr, $colors:expr, $base:expr) => {{
-        use crate::scene::canvas::Item;
+    ($context:expr, $drawing:expr, $inks:expr, $base:expr) => {{
+        use crate::scene::canvas::{Item, Paint as CanvasPaint};
         use vello_cpu::color::{AlphaColor, Srgb};
         use vello_cpu::peniko::{BlendMode, Compose, Fill, Mix};
         let context = &mut *$context;
         let drawing: &crate::scene::canvas::Drawing = $drawing;
-        let colors: &[[u8; 4]] = &$colors[..];
+        let inks: &crate::scene::canvas::Inks = &$inks;
         let base: vello_cpu::kurbo::Affine = $base;
         let kept_stroke = context.stroke().clone();
         let items: Vec<&Item> = drawing.items().collect();
@@ -157,47 +157,58 @@ macro_rules! paint_canvas {
             }
             let item = items[index];
             index += 1;
-            match item {
+            let (path, at, ink, alpha) = match item {
                 Item::Fill {
                     path,
-                    transform: at,
-                    style,
+                    transform,
+                    ink,
                     alpha,
-                    rule,
-                } => {
-                    let Some([r, g, b, a]) = drawing.tint(colors, *style, *alpha) else {
-                        continue;
-                    };
-                    context.set_transform(base * *at);
-                    context.set_fill_rule(*rule);
-                    context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
-                    context.fill_path(path);
+                    ..
                 }
-                Item::Stroke {
+                | Item::Stroke {
                     path,
-                    transform: at,
-                    style,
+                    transform,
+                    ink,
                     alpha,
-                    stroke,
-                } => {
-                    let Some([r, g, b, a]) = drawing.tint(colors, *style, *alpha) else {
-                        continue;
-                    };
-                    context.set_transform(base * *at);
-                    context.set_stroke(stroke.clone());
-                    context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
-                    context.stroke_path(path);
-                }
+                    ..
+                } => (path, transform, ink, alpha),
                 // Clip paths, not clip layers: a later clear must reach what was drawn before.
                 Item::Clip { path, rule } => {
                     context.set_transform(base);
                     context.set_fill_rule(*rule);
                     context.push_clip_path(path);
+                    continue;
                 }
-                Item::Unclip => context.pop_clip(),
+                Item::Unclip => {
+                    context.pop_clip();
+                    continue;
+                }
                 // Always inside a run.
-                Item::Clear { .. } => {}
+                Item::Clear { .. } => continue,
+            };
+            let Some(paint) = inks.paint(ink, *alpha) else {
+                continue;
+            };
+            context.set_transform(base * *at);
+            match paint {
+                CanvasPaint::Color(color) => context.set_paint(color),
+                CanvasPaint::Gradient(gradient, placed) => {
+                    context.set_paint(gradient);
+                    context.set_paint_transform(placed);
+                }
             }
+            match item {
+                Item::Fill { rule, .. } => {
+                    context.set_fill_rule(*rule);
+                    context.fill_path(path);
+                }
+                Item::Stroke { stroke, .. } => {
+                    context.set_stroke(stroke.clone());
+                    context.stroke_path(path);
+                }
+                _ => {}
+            }
+            context.reset_paint_transform();
         }
         context.set_fill_rule(Fill::NonZero);
         context.set_stroke(kept_stroke);

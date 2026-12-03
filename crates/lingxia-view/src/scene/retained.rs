@@ -207,17 +207,14 @@ impl RetainedLayout {
             };
             let current = next.paint_styles[node].foreground;
             if let Paint::Canvas {
-                id,
-                drawing,
-                colors,
-                ..
+                id, drawing, inks, ..
             } = &mut next.commands[command]
             {
                 let fresh = store
                     .get(*id)
                     .cloned()
                     .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
-                *colors = crate::scene::canvas::colors(&fresh, current, |value: &str| {
+                *inks = crate::scene::canvas::inks(&fresh, current, |value: &str| {
                     scoped.resolve(value)
                 })?;
                 *drawing = crate::scene::canvas::Shared(fresh);
@@ -1225,7 +1222,7 @@ impl RetainedLayout {
                     Paint::Canvas {
                         id,
                         drawing,
-                        colors,
+                        inks,
                         origin,
                         bounds,
                     } => {
@@ -1241,7 +1238,7 @@ impl RetainedLayout {
                             painted.push(Paint::Canvas {
                                 id: *id,
                                 drawing: drawing.clone(),
-                                colors: Arc::clone(colors),
+                                inks: Arc::clone(inks),
                                 origin: [origin[0] - translation[0], origin[1] - translation[1]],
                                 bounds,
                             });

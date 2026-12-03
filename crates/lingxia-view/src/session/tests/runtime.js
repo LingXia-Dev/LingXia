@@ -1239,7 +1239,7 @@
   }
   var pixels = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `${value}px`};
   function cascade(rules, meta) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const style2 = {}, gradient = {}, shadow = {}, backdrop2 = {}, transform = {}, motion = {}, mask = {};
+    const style2 = {}, gradient2 = {}, shadow = {}, backdrop2 = {}, transform = {}, motion = {}, mask = {};
     let numeric = {};
     for (const rule of rules) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (rule.style) resetLonghands(style2, rule.style);
@@ -1249,7 +1249,7 @@
       Object.assign(transform, rule.transform);
       if (rule.numeric?.normal || rule.numeric?.fixed) numeric = { ...rule.numeric };
       else if (rule.numeric) numeric = { ...numeric, ...rule.numeric, normal: false, fixed: void 0 };
-      Object.assign(gradient, rule.gradient);
+      Object.assign(gradient2, rule.gradient);
       Object.assign(shadow, rule.shadow);
       Object.assign(backdrop2, rule.backdrop);
       Object.assign(mask, rule.mask);
@@ -1284,16 +1284,16 @@
     }
     if (transform.translate) style2.translate = [transform.translateX ?? 0, transform.translateY ?? 0];
     if (transform.scale) style2.scale = [transform.scaleX ?? 1, transform.scaleY ?? 1];
-    if (gradient.enabled !== void 0) {
+    if (gradient2.enabled !== void 0) {
       style2.backgroundImage = "none";
-      if (gradient.enabled && gradient.fixed) style2.backgroundImage = copy(gradient.fixed);
-      else if (gradient.enabled && gradient.source && (gradient.source !== "via" || gradient.via)) {
-        const stops = [{ offset: gradient.fromOffset ?? 0, color: gradient.fromColor ?? "#00000000" }];
-        if (gradient.via) stops.push({ offset: gradient.viaOffset ?? 0.5, color: gradient.viaColor ?? "#00000000" });
-        stops.push({ offset: gradient.toOffset ?? 1, color: gradient.toColor ?? "#00000000" });
+      if (gradient2.enabled && gradient2.fixed) style2.backgroundImage = copy(gradient2.fixed);
+      else if (gradient2.enabled && gradient2.source && (gradient2.source !== "via" || gradient2.via)) {
+        const stops = [{ offset: gradient2.fromOffset ?? 0, color: gradient2.fromColor ?? "#00000000" }];
+        if (gradient2.via) stops.push({ offset: gradient2.viaOffset ?? 0.5, color: gradient2.viaColor ?? "#00000000" });
+        stops.push({ offset: gradient2.toOffset ?? 1, color: gradient2.toColor ?? "#00000000" });
         for (let i = 1; i < stops.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;stops[i].offset = Math.max(stops[i - 1].offset, stops[i].offset);}
-        const kind = gradient.kind ?? "linear";
-        const { colorSpace = "srgb", ...geometry2 } = gradient.position ?? {};
+        const kind = gradient2.kind ?? "linear";
+        const { colorSpace = "srgb", ...geometry2 } = gradient2.position ?? {};
         if (Object.keys(geometry2).some((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !geometryKeys[kind].includes(key)}))
           throw Error(`UI_GRADIENT: ${kind} gradients do not take ${Object.keys(geometry2).join(", ")}`);
         if (kind === "linear" && geometry2.angle === void 0 && geometry2.direction === void 0) geometry2.direction = "bottom";
@@ -4229,11 +4229,11 @@
       return typeof value;
     }
   };
-  function vectorGradient(id, gradient) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function vectorGradient(id, gradient2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const invalid3 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       throw Error(`UI_VECTOR: invalid gradient ${id}`);
     };
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient) || Object.keys(gradient).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient[k] !== void 0}) || gradient.from !== void 0 && !finiteWithin(gradient.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient[k] !== void 0 && !finiteWithin(gradient[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient[k] !== void 0 && (!finiteWithin(gradient[k], 16384) || gradient[k] < 0)}) || gradient.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient.units) || gradient.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient.spread) || !Array.isArray(gradient.stops) || !gradient.stops.length || gradient.stops.length > 16 || gradient.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid3();
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id) || !plain2(gradient2) || Object.keys(gradient2).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !gradientKeys.includes(k)}) || !["linear", "radial", "conic"].includes(gradient2.type) || { linear: ["cx", "cy", "r", "fx", "fy", "fr", "from"], radial: ["x1", "y1", "x2", "y2", "from"], conic: ["x1", "y1", "x2", "y2", "r", "fx", "fy", "fr"] }[gradient2.type].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0}) || gradient2.from !== void 0 && !finiteWithin(gradient2.from, 36e3) || ["x1", "y1", "x2", "y2", "cx", "cy", "fx", "fy"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && !finiteWithin(gradient2[k], 16384)}) || ["r", "fr"].some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradient2[k] !== void 0 && (!finiteWithin(gradient2[k], 16384) || gradient2[k] < 0)}) || gradient2.units !== void 0 && !["objectBoundingBox", "userSpaceOnUse"].includes(gradient2.units) || gradient2.spread !== void 0 && !["pad", "reflect", "repeat"].includes(gradient2.spread) || !Array.isArray(gradient2.stops) || !gradient2.stops.length || gradient2.stops.length > 16 || gradient2.stops.some((stop) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !plain2(stop) || Object.keys(stop).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !["offset", "color", "opacity"].includes(k)}) || !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) || stop.opacity !== void 0 && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)})) invalid3();
   }
   function vector(props, fit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const box = props.viewBox ?? [0, 0, 24, 24];
@@ -4241,9 +4241,9 @@
       throw Error(`UI_VECTOR: viewBox takes [x, y, width, height] with finite numbers within \xB116384 and width/height >= 1/64; got ${show3(box)}`);
     if (!Array.isArray(props.paths) || !props.paths.length || props.paths.length > 32)
       throw Error(`UI_VECTOR: paths takes 1..32 path objects; got ${show3(props.paths)}`);
-    const gradients = props.gradients ?? {};
-    if (!plain2(gradients) || Object.keys(gradients).length > 8) throw Error("UI_VECTOR: at most 8 gradients");
-    for (const [id, gradient] of Object.entries(gradients)) {if(__lx_load(__lx_abort,0))throw __lx_abort;vectorGradient(id, gradient);}
+    const gradients2 = props.gradients ?? {};
+    if (!plain2(gradients2) || Object.keys(gradients2).length > 8) throw Error("UI_VECTOR: at most 8 gradients");
+    for (const [id, gradient2] of Object.entries(gradients2)) {if(__lx_load(__lx_abort,0))throw __lx_abort;vectorGradient(id, gradient2);}
     const keys2 = /* @__PURE__ */ new Set();
     for (const path of props.paths) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!plain2(path) || Object.keys(path).some((k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !pathKeys.includes(k)}) || typeof path.d !== "string" || !path.d.length || path.d.length > limits.vectorPathBytes)
@@ -4255,7 +4255,7 @@
         if (value === void 0 || value === "none" || value === "currentColor" || hexColor(value) || isColorName(value)) continue;
         const id = typeof value === "string" && value.match(/^url\(#(.+)\)$/)?.[1];
         if (!id) throw Error(`UI_VECTOR: ${key} takes 'none', 'currentColor', a hex color, a theme role or url(#id); got ${show3(value)}`);
-        if (!has(gradients, id)) throw Error(`UI_VECTOR: unknown gradient ${id}`);
+        if (!has(gradients2, id)) throw Error(`UI_VECTOR: unknown gradient ${id}`);
       }
       if (path.vectorEffect !== void 0 && !["none", "non-scaling-stroke"].includes(path.vectorEffect)) throw Error("UI_VECTOR: invalid vector effect");
       if (path.key !== void 0 && (typeof path.key !== "string" || !path.key || path.key.length > 64)) throw Error("UI_VECTOR: a path key is 1..64 characters");
@@ -4272,7 +4272,7 @@
       if (path.strokeWidth !== void 0 && (typeof path.strokeWidth !== "number" || !Number.isFinite(path.strokeWidth) || path.strokeWidth < 0 || path.strokeWidth > 1024))
         throw Error(`UI_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show3(path.strokeWidth)}`);
     }
-    const source3 = { viewBox: box, paths: props.paths, ...Object.keys(gradients).length ? { gradients } : {}, ...fit === void 0 ? {} : { fit } };
+    const source3 = { viewBox: box, paths: props.paths, ...Object.keys(gradients2).length ? { gradients: gradients2 } : {}, ...fit === void 0 ? {} : { fit } };
     if (JSON.stringify(source3).length > limits.vectorSourceBytes) throw Error("UI_VECTOR: source too large");
     return source3;
   }
@@ -4739,11 +4739,15 @@
     ELLIPSE: 27,
     ARC_TO: 28,
     MITER_LIMIT: 29,
-    CLEAR_RECT: 30
+    CLEAR_RECT: 30,
+    GRADIENT: 31,
+    FILL_GRADIENT: 32,
+    STROKE_GRADIENT: 33
   });
   var COORD = 1e7;
   var SAVE_DEPTH = 64;
   var DASHES = 16;
+  var GRADIENT_STOPS = 64;
   var LINE_WIDTH = 1e4;
   var RADIUS = 1e4;
   var SCALE = 1e4;
@@ -4769,16 +4773,40 @@
   };
   var handles2 = /* @__PURE__ */ new WeakMap();
   var sources = /* @__PURE__ */ new WeakMap();
+  var isPaint = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "string" && (value === "currentColor" || hexColor2(value) || isColorName(value))};
   function paint(value, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof value !== "string" || !(value === "currentColor" || hexColor2(value) || isColorName(value)))
-      throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour or 'currentColor'; got ${show4(value)}`);
+    if (!isPaint(value) && !gradients.has(value))
+      throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour, 'currentColor' or a gradient; got ${show4(value)}`);
     return value;
+  }
+  var gradients = /* @__PURE__ */ new WeakMap();
+  var KINDS = { linear: 0, radial: 1, conic: 2 };
+  function gradient(kind, geometry2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v)}))
+      throw TypeError(`create${kind[0].toUpperCase()}${kind.slice(1)}Gradient takes finite numbers`);
+    if (geometry2.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > COORD})) throw Error(`UI_CANVAS: a gradient's numbers are within \xB1${COORD}`);
+    if (kind === "radial" && (geometry2[2] < 0 || geometry2[5] < 0)) throw RangeError("createRadialGradient takes radii of 0 or more");
+    const data = { kind: KINDS[kind], geometry: geometry2, stops: [], version: 0 };
+    const object = Object.freeze({
+      addColorStop(offset, color) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof offset !== "number" || !Number.isFinite(offset)) throw TypeError("addColorStop takes a finite offset");
+        if (offset < 0 || offset > 1) throw RangeError("addColorStop takes an offset from 0 to 1");
+        if (!isPaint(color)) throw SyntaxError(`UI_CANVAS: addColorStop takes a theme colour, a hex colour or 'currentColor'; got ${show4(color)}`);
+        if (data.stops.length >= GRADIENT_STOPS) throw Error(`UI_CANVAS: a gradient takes at most ${GRADIENT_STOPS} colour stops`);
+        data.stops.push([offset, color]);
+        data.version++;
+      }
+    });
+    gradients.set(object, data);
+    return object;
   }
   var solid = Object.freeze([]);
   var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ fill: "currentColor", stroke: "currentColor", alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY })};
   function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ops = new Float64Array(256), length2 = 0;
     const styles = [], styleIndex = /* @__PURE__ */ new Map();
+    const defined = /* @__PURE__ */ new Map();
+    let definitions = 0;
     let commands = 0, marks = 0, styleBytes = 0, depth = 0;
     let state2 = initial(), sent = initial();
     const stack = [];
@@ -4806,21 +4834,41 @@
       }
       return index;
     };
+    const version = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gradients.get(value)?.version};
+    const define2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const data = gradients.get(value), known = defined.get(value);
+      if (known?.version === data.version) return known.index;
+      const stops = data.stops.map(([offset, color], at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [offset, at, color]}).sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return a[0] - b[0] || a[1] - b[1]});
+      const values = [OP.GRADIENT, data.kind, ...data.geometry, stops.length];
+      for (const [offset, , color] of stops) {if(__lx_load(__lx_abort,0))throw __lx_abort;values.push(offset, style2(color));}
+      command();
+      pushAll(values);
+      const index = definitions++;
+      defined.set(value, { index, version: data.version });
+      return index;
+    };
+    const ink = (value, colorOp, gradientOp) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [code, arg] = gradients.has(value) ? [gradientOp, define2(value)] : [colorOp, style2(value)];
+      command();
+      push2(code, arg);
+    };
     const sync = (stroking) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.alpha !== sent.alpha) {
         command();
         push2(OP.ALPHA, sent.alpha = state2.alpha);
       }
       if (!stroking) {
-        if (state2.fill !== sent.fill) {
-          command();
-          push2(OP.FILL_STYLE, style2(sent.fill = state2.fill));
+        if (state2.fill !== sent.fill || version(state2.fill) !== sent.fillVersion) {
+          ink(state2.fill, OP.FILL_STYLE, OP.FILL_GRADIENT);
+          sent.fill = state2.fill;
+          sent.fillVersion = version(state2.fill);
         }
         return;
       }
-      if (state2.stroke !== sent.stroke) {
-        command();
-        push2(OP.STROKE_STYLE, style2(sent.stroke = state2.stroke));
+      if (state2.stroke !== sent.stroke || version(state2.stroke) !== sent.strokeVersion) {
+        ink(state2.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT);
+        sent.stroke = state2.stroke;
+        sent.strokeVersion = version(state2.stroke);
       }
       if (state2.width !== sent.width) {
         command();
@@ -4891,6 +4939,15 @@
       },
       set fillStyle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         state2.fill = paint(value, "fillStyle");
+      },
+      createLinearGradient(x0, y0, x1, y1) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return gradient("linear", [x0, y0, x1, y1]);
+      },
+      createRadialGradient(x0, y0, r0, x1, y1, r1) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return gradient("radial", [x0, y0, r0, x1, y1, r1]);
+      },
+      createConicGradient(startAngle, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return gradient("conic", [startAngle, x, y]);
       },
       get strokeStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.stroke;

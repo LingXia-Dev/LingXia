@@ -561,6 +561,10 @@ export interface VectorGradient {
 }
 /** A canvas paint: a page colour (it follows light and dark without a redraw), a hex colour or `currentColor`. */
 export type CanvasPaint = ColorValue | `#${string}` | "currentColor";
+/** A gradient for `fillStyle` or `strokeStyle`; its stops are read when a fill or stroke uses it. Up to 64 stops. */
+export interface CanvasGradient {
+  addColorStop(offset: number, color: CanvasPaint): void;
+}
 /**
  * The recording 2D context `draw` hands its callback: a subset of the web's `CanvasRenderingContext2D`.
  * Coordinates are points from the content box's top-left; nothing is read back and every drawing starts clear.
@@ -568,7 +572,10 @@ export type CanvasPaint = ColorValue | `#${string}` | "currentColor";
 export interface CanvasContext {
   /** The content box size, in points; 0 until the element's first layout. */
   readonly width: number; readonly height: number;
-  fillStyle: CanvasPaint; strokeStyle: CanvasPaint;
+  fillStyle: CanvasPaint | CanvasGradient; strokeStyle: CanvasPaint | CanvasGradient;
+  createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
+  createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
+  createConicGradient(startAngle: number, x: number, y: number): CanvasGradient;
   globalAlpha: number; lineWidth: number;
   lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel"; miterLimit: number;
   save(): void; restore(): void;

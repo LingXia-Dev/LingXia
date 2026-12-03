@@ -42,13 +42,17 @@ const ELLIPSE: u64 = 27;
 const ARC_TO: u64 = 28;
 const MITER_LIMIT: u64 = 29;
 const CLEAR_RECT: u64 = 30;
+const GRADIENT: u64 = 31;
+const FILL_GRADIENT: u64 = 32;
+const STROKE_GRADIENT: u64 = 33;
 /// The highest op code.
-const LAST_OP: u64 = CLEAR_RECT;
+const LAST_OP: u64 = STROKE_GRADIENT;
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
 const SAVE_DEPTH: usize = 64;
 const DASHES: usize = 16;
+const GRADIENT_STOPS: usize = 64;
 const LINE_WIDTH_MAX: f64 = 1e4;
 const RADIUS_MAX: f64 = 1e4;
 const TOLERANCE: f64 = 0.1;
@@ -59,19 +63,43 @@ const DEVICE_SCALE: f64 = 4.0;
 /// The renderers' flattening tolerance, in device pixels.
 const FLATTEN_TOLERANCE: f64 = 0.25;
 
+/// What a fill or stroke paints with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Ink {
+    /// A colour-table slot; `None` is `currentColor`.
+    Color(Option<usize>),
+    /// One of the drawing's gradients, placed by `transform` in the item's path space.
+    Gradient { index: usize, transform: Affine },
+}
+
+/// A gradient's geometry, in the user space of the fill or stroke that paints with it.
+#[derive(Clone, Copy, Debug)]
+enum Geometry {
+    Linear([f64; 4]),
+    Radial([f64; 6]),
+    Conic([f64; 3]),
+}
+
+/// A gradient as recorded: its geometry and its stops, sorted, each naming a colour slot.
+#[derive(Debug)]
+pub(crate) struct Gradient {
+    geometry: Geometry,
+    stops: Vec<(f32, usize)>,
+}
+
 /// One paint step. Paths are in the space `transform` maps into content-box points.
 pub(crate) enum Item {
     Fill {
         path: BezPath,
         transform: Affine,
-        style: Option<usize>,
+        ink: Ink,
         alpha: f32,
         rule: Fill,
     },
     Stroke {
         path: BezPath,
         transform: Affine,
-        style: Option<usize>,
+        ink: Ink,
         alpha: f32,
         stroke: Stroke,
     },
@@ -122,6 +150,7 @@ struct Totals {
 pub(crate) struct Drawing {
     last: Option<Arc<Chunk>>,
     pub styles: Vec<String>,
+    gradients: Vec<Arc<Gradient>>,
     /// Path elements the items paint, for the frame cost estimate.
     pub elements: usize,
     totals: Totals,
@@ -151,8 +180,8 @@ impl PartialEq for Shared {
 #[derive(Clone)]
 struct State {
     ctm: Affine,
-    fill: Option<usize>,
-    stroke_style: Option<usize>,
+    fill: Ink,
+    stroke_style: Ink,
     alpha: f32,
     stroke: Stroke,
     clips: usize,
@@ -261,6 +290,23 @@ fn bounded(ctm: Affine) -> Result<Affine, String> {
     } else {
         Err("UI_CANVAS: a transform scales past 1e4 or moves past 1e7".into())
     }
+}
+
+/// `ink` for a path whose points `transform` already mapped out of user space.
+fn placed(ink: Ink, transform: Affine) -> Ink {
+    match ink {
+        Ink::Gradient { index, .. } => Ink::Gradient { index, transform },
+        color => color,
+    }
+}
+
+/// `N` numbers of an op.
+fn numbers<const N: usize>(reader: &mut Reader<'_>) -> Result<[f64; N], String> {
+    let mut values = [0.0; N];
+    for value in &mut values {
+        *value = reader.number()?;
+    }
+    Ok(values)
 }
 
 /// How far `transform` stretches a length, at most: its largest singular value.
@@ -417,6 +463,7 @@ impl Drawing {
         Self {
             last: None,
             styles: Vec::new(),
+            gradients: Vec::new(),
             elements: 0,
             totals: Totals::default(),
             clears: false,
@@ -516,13 +563,16 @@ impl Drawing {
             };
             slots.push(slot);
         }
+        let mut gradients = self.gradients.clone();
+        // Each stream's own gradient indices, in the drawing's one list.
+        let mut gradient_slots: Vec<usize> = Vec::new();
         let mut reader = Reader { ops, at: 0 };
         let mut items = Vec::new();
         let mut path = Path::new();
         let mut state = State {
             ctm: Affine::IDENTITY,
-            fill: None,
-            stroke_style: None,
+            fill: Ink::Color(None),
+            stroke_style: Ink::Color(None),
             alpha: 1.0,
             // The context's default miter limit is 10, not the stroker's 4.
             // The web's defaults, not kurbo's round caps and joins: a call equal to one sends nothing.
@@ -568,9 +618,57 @@ impl Drawing {
                     let index = reader.count(slots.len().saturating_sub(1))?;
                     let slot = *slots.get(index).ok_or("UI_CANVAS: unknown colour")?;
                     if code == FILL_STYLE {
-                        state.fill = Some(slot);
+                        state.fill = Ink::Color(Some(slot));
                     } else {
-                        state.stroke_style = Some(slot);
+                        state.stroke_style = Ink::Color(Some(slot));
+                    }
+                }
+                GRADIENT => {
+                    let geometry = match reader.count(2)? {
+                        0 => Geometry::Linear(numbers(&mut reader)?),
+                        1 => {
+                            let radial: [f64; 6] = numbers(&mut reader)?;
+                            if radial[2] < 0.0 || radial[5] < 0.0 {
+                                return Err(
+                                    "UI_CANVAS: a radial gradient's radii are 0 or more".into()
+                                );
+                            }
+                            Geometry::Radial(radial)
+                        }
+                        _ => Geometry::Conic(numbers(&mut reader)?),
+                    };
+                    let count = reader.count(GRADIENT_STOPS)?;
+                    if reader.left() < count * 2 {
+                        return Err("UI_CANVAS: truncated op".into());
+                    }
+                    let mut stops = Vec::with_capacity(count);
+                    for _ in 0..count {
+                        let offset = reader.number()?;
+                        if !(0.0..=1.0).contains(&offset) {
+                            return Err("UI_CANVAS: a colour stop's offset is 0..1".into());
+                        }
+                        let index = reader.count(slots.len().saturating_sub(1))?;
+                        let slot = *slots.get(index).ok_or("UI_CANVAS: unknown colour")?;
+                        stops.push((offset as f32, slot));
+                    }
+                    // Stable: stops at one offset keep the order they were added in.
+                    stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+                    gradients.push(Arc::new(Gradient { geometry, stops }));
+                    gradient_slots.push(gradients.len() - 1);
+                }
+                FILL_GRADIENT | STROKE_GRADIENT => {
+                    let index = reader.count(gradient_slots.len().saturating_sub(1))?;
+                    let index = *gradient_slots
+                        .get(index)
+                        .ok_or("UI_CANVAS: unknown gradient")?;
+                    let ink = Ink::Gradient {
+                        index,
+                        transform: Affine::IDENTITY,
+                    };
+                    if code == FILL_GRADIENT {
+                        state.fill = ink;
+                    } else {
+                        state.stroke_style = ink;
                     }
                 }
                 LINE_WIDTH => {
@@ -715,7 +813,8 @@ impl Drawing {
                         items.push(Item::Fill {
                             path: path.path.clone(),
                             transform: Affine::IDENTITY,
-                            style: state.fill,
+                            // The path is in content-box points; its gradient is in user space.
+                            ink: placed(state.fill, ctm),
                             alpha: state.alpha,
                             rule: fill_rule,
                         });
@@ -731,7 +830,7 @@ impl Drawing {
                         items.push(Item::Stroke {
                             path: user,
                             transform: ctm,
-                            style: state.stroke_style,
+                            ink: state.stroke_style,
                             alpha: state.alpha,
                             stroke: state.stroke.clone(),
                         });
@@ -758,7 +857,7 @@ impl Drawing {
                         Item::Fill {
                             path: shape,
                             transform: ctm,
-                            style: state.fill,
+                            ink: state.fill,
                             alpha: state.alpha,
                             rule: Fill::NonZero,
                         }
@@ -766,7 +865,7 @@ impl Drawing {
                         Item::Stroke {
                             path: shape,
                             transform: ctm,
-                            style: state.stroke_style,
+                            ink: state.stroke_style,
                             alpha: state.alpha,
                             stroke: state.stroke.clone(),
                         }
@@ -828,7 +927,7 @@ impl Drawing {
                         items.push(Item::Fill {
                             path: shape,
                             transform: ctm,
-                            style: state.fill,
+                            ink: state.fill,
                             alpha: state.alpha,
                             rule: Fill::NonZero,
                         });
@@ -852,47 +951,113 @@ impl Drawing {
         Ok(Self {
             last,
             styles,
+            gradients,
             elements: self.elements + elements,
             totals,
             clears,
         })
     }
+}
 
-    /// The slot of `style` in a colour table resolved from `styles`, `currentColor` last.
-    pub(crate) fn slot(&self, style: Option<usize>) -> usize {
-        style.unwrap_or(self.styles.len())
-    }
+/// What a drawing paints with, resolved for one appearance: its colour table, `currentColor`
+/// last, and its gradients, `None` where one paints nothing.
+#[derive(Debug, PartialEq)]
+pub(crate) struct Inks {
+    colors: Vec<[u8; 4]>,
+    gradients: Vec<Option<(vello_cpu::peniko::Gradient, Affine)>>,
+}
 
-    /// The colour an item paints from `colors`, the table `slot` indexes, under `alpha`;
-    /// `None` when it would draw nothing.
-    pub(crate) fn tint(
-        &self,
-        colors: &[[u8; 4]],
-        style: Option<usize>,
-        alpha: f32,
-    ) -> Option<[u8; 4]> {
-        let [r, g, b, a] = *colors.get(self.slot(style))?;
-        let a = (f32::from(a) * alpha.clamp(0.0, 1.0)).round() as u8;
-        (a > 0).then_some([r, g, b, a])
+/// The paint an item sets: a colour, or a gradient and the paint transform that places it.
+pub(crate) enum Paint {
+    Color(vello_cpu::color::AlphaColor<vello_cpu::color::Srgb>),
+    Gradient(vello_cpu::peniko::Gradient, Affine),
+}
+
+impl Inks {
+    /// What `ink` paints under `alpha`; `None` when it would draw nothing.
+    pub(crate) fn paint(&self, ink: &Ink, alpha: f32) -> Option<Paint> {
+        let alpha = alpha.clamp(0.0, 1.0);
+        match ink {
+            Ink::Color(slot) => {
+                let [r, g, b, a] = *self
+                    .colors
+                    .get(slot.unwrap_or(self.colors.len().saturating_sub(1)))?;
+                let a = (f32::from(a) * alpha).round() as u8;
+                let color = vello_cpu::color::AlphaColor::from_rgba8(r, g, b, a);
+                (a > 0).then_some(Paint::Color(color))
+            }
+            Ink::Gradient { index, transform } => {
+                let (gradient, local) = self.gradients.get(*index)?.as_ref()?;
+                (alpha > 0.0).then(|| {
+                    Paint::Gradient(gradient.clone().multiply_alpha(alpha), *transform * *local)
+                })
+            }
+        }
     }
 }
 
-/// A drawing's colour table: its named colours through `resolve`, `currentColor` last.
-pub(crate) fn colors(
+/// A drawing's inks: its named colours through `resolve`, `currentColor` as `current`.
+pub(crate) fn inks(
     drawing: &Drawing,
     current: [u8; 4],
     resolve: impl Fn(&str) -> Result<[u8; 4], String>,
-) -> Result<Arc<[[u8; 4]]>, String> {
-    let mut table = Vec::with_capacity(drawing.styles.len() + 1);
+) -> Result<Arc<Inks>, String> {
+    let mut colors = Vec::with_capacity(drawing.styles.len() + 1);
     for style in &drawing.styles {
-        table.push(if style == "currentColor" {
+        colors.push(if style == "currentColor" {
             current
         } else {
             resolve(style)?
         });
     }
-    table.push(current);
-    Ok(table.into())
+    colors.push(current);
+    let gradients = drawing
+        .gradients
+        .iter()
+        .map(|gradient| brush(gradient, &colors))
+        .collect();
+    Ok(Arc::new(Inks { colors, gradients }))
+}
+
+/// A recorded gradient as the renderers paint it, as the context does: no stops paint nothing,
+/// one paints its colour everywhere, and a gradient without extent paints nothing.
+fn brush(gradient: &Gradient, colors: &[[u8; 4]]) -> Option<(vello_cpu::peniko::Gradient, Affine)> {
+    use vello_cpu::color::{AlphaColor, Srgb};
+    use vello_cpu::peniko::Gradient as Brush;
+    let mut stops: Vec<(f32, AlphaColor<Srgb>)> = gradient
+        .stops
+        .iter()
+        .map(|(offset, slot)| {
+            let [r, g, b, a] = colors[*slot];
+            (*offset, AlphaColor::from_rgba8(r, g, b, a))
+        })
+        .collect();
+    match stops.as_slice() {
+        [] => return None,
+        [(_, color)] => stops = vec![(0.0, *color), (1.0, *color)],
+        _ => {}
+    }
+    let (brush, local) = match gradient.geometry {
+        Geometry::Linear([x0, y0, x1, y1]) => {
+            if x0 == x1 && y0 == y1 {
+                return None;
+            }
+            (Brush::new_linear((x0, y0), (x1, y1)), Affine::IDENTITY)
+        }
+        Geometry::Radial([x0, y0, r0, x1, y1, r1]) => {
+            if x0 == x1 && y0 == y1 && r0 == r1 {
+                return None;
+            }
+            let brush = Brush::new_two_point_radial((x0, y0), r0 as f32, (x1, y1), r1 as f32);
+            (brush, Affine::IDENTITY)
+        }
+        // The sweep starts at +x; the context's start angle turns it about the centre.
+        Geometry::Conic([angle, x, y]) => (
+            Brush::new_sweep((x, y), 0.0, std::f32::consts::TAU),
+            Affine::rotate_about(angle, (x, y)),
+        ),
+    };
+    Some((brush.with_stops(stops.as_slice()), local))
 }
 
 /// The end of the longest run from `start` of clips, unclips and clears that holds a clear and
@@ -963,11 +1128,17 @@ mod tests {
         .unwrap();
         let items: Vec<&Item> = drawing.items().collect();
         assert_eq!(items.len(), 3);
-        assert!(matches!(items[0], Item::Fill { style: Some(0), .. }));
+        assert!(matches!(
+            items[0],
+            Item::Fill {
+                ink: Ink::Color(Some(0)),
+                ..
+            }
+        ));
         match items[1] {
-            Item::Stroke { stroke, style, .. } => {
+            Item::Stroke { stroke, ink, .. } => {
                 assert_eq!(stroke.width, 3.0);
-                assert_eq!(*style, Some(1));
+                assert_eq!(*ink, Ink::Color(Some(1)));
             }
             _ => panic!("expected a stroke"),
         }
@@ -1136,14 +1307,17 @@ mod tests {
             first.last.as_ref().unwrap()
         ));
         assert_eq!(second.styles, ["accent", "#ff0000"]);
-        let styles: Vec<Option<usize>> = second
+        let inks: Vec<Ink> = second
             .items()
             .map(|item| match item {
-                Item::Fill { style, .. } => *style,
+                Item::Fill { ink, .. } => *ink,
                 _ => panic!("expected fills"),
             })
             .collect();
-        assert_eq!(styles, [Some(0), None, Some(1)]);
+        assert_eq!(
+            inks,
+            [Ink::Color(Some(0)), Ink::Color(None), Ink::Color(Some(1))]
+        );
         let mut ops = vec![25., 1., limits::CANVAS_MARKS as f64];
         ops.extend(std::iter::repeat_n(1., limits::CANVAS_MARKS * 2));
         let full = Drawing::parse(&ops, &[]).unwrap();
@@ -1261,6 +1435,76 @@ mod tests {
             3.0
         );
         assert!(parse(&[29., 0.]).is_err());
+    }
+
+    #[test]
+    fn a_gradient_decodes_sorted_resolves_its_stops_and_follows_the_transform_of_its_fill() {
+        let red_blue = vec!["#ff0000".to_string(), "#0000ff".to_string()];
+        // translate(10, 0); a linear gradient with its stops added out of order; fill a path.
+        let ops = [
+            2., 1., 0., 0., 1., 10., 0., 31., 0., 0., 0., 40., 0., 2., 1., 1., 0., 0., 32., 0.,
+            11., 17., 0., 0., 40., 40., 20., 0.,
+        ];
+        let drawing = Drawing::parse(&ops, &red_blue).unwrap();
+        let transform = match drawing.items().next() {
+            Some(Item::Fill {
+                ink:
+                    Ink::Gradient {
+                        index: 0,
+                        transform,
+                    },
+                ..
+            }) => *transform,
+            _ => panic!("expected a gradient fill"),
+        };
+        assert_eq!(transform, Affine::translate((10., 0.)));
+        assert_eq!(drawing.gradients[0].stops, [(0.0, 0), (1.0, 1)]);
+        let inks = inks(&drawing, [0, 0, 0, 255], |_| Ok([0, 0, 0, 255])).unwrap();
+        assert!(matches!(
+            inks.paint(
+                &Ink::Gradient {
+                    index: 0,
+                    transform
+                },
+                1.0
+            ),
+            Some(Paint::Gradient(..))
+        ));
+        assert!(
+            inks.paint(
+                &Ink::Gradient {
+                    index: 0,
+                    transform
+                },
+                0.0
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn a_gradient_without_stops_or_extent_paints_nothing_and_a_bad_one_is_refused() {
+        let red = vec!["#ff0000".to_string()];
+        let none = Drawing::parse(&[31., 0., 0., 0., 1., 0., 0.], &red).unwrap();
+        let flat = Drawing::parse(&[31., 1., 5., 5., 2., 5., 5., 2., 1., 0., 0.], &red).unwrap();
+        for drawing in [none, flat] {
+            let inks = inks(&drawing, [0; 4], |_| Ok([255, 0, 0, 255])).unwrap();
+            let ink = Ink::Gradient {
+                index: 0,
+                transform: Affine::IDENTITY,
+            };
+            assert!(inks.paint(&ink, 1.0).is_none());
+        }
+        let refused = [
+            vec![31., 1., 0., 0., -1., 0., 0., 1., 0.],
+            vec![31., 0., 0., 0., 1., 0., 1., 2., 0.],
+            vec![31., 0., 0., 0., 1., 0., 1., 0.5, 3.],
+            vec![31., 2., 0., 0., 0., 1., 0.5],
+            vec![32., 0.],
+        ];
+        for ops in refused {
+            assert!(Drawing::parse(&ops, &red).is_err(), "{ops:?}");
+        }
     }
 
     #[test]

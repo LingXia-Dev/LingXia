@@ -123,7 +123,7 @@ impl DisplayList {
                 }
                 Paint::Canvas {
                     drawing,
-                    colors,
+                    inks,
                     origin,
                     bounds,
                     ..
@@ -139,7 +139,7 @@ impl DisplayList {
                     );
                     let base =
                         transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
-                    crate::renderer::paint_common::paint_canvas!(context, &drawing.0, colors, base);
+                    crate::renderer::paint_common::paint_canvas!(context, &drawing.0, inks, base);
                     context.set_transform(transform);
                     context.pop_layer();
                 }
