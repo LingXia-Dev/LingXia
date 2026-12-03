@@ -138,6 +138,11 @@ test('gradients, text, images and state draw as the standard says', {
       { square: 18, at: [14, 38], is: WHITE, what: 'lineDashOffset shifts the gaps' },
       { square: 19, at: [38, 66], is: BLACK, what: 'closePath strokes the closing side' },
       { square: 19, at: [38, 44], is: WHITE, what: 'a stroked path is not filled' },
+      { square: 20, at: [19, 19], is: RED, what: 'short hex is a colour' },
+      { square: 20, at: [57, 19], is: BLUE, what: 'rgb() is a colour' },
+      { square: 20, at: [19, 57], is: GREEN, what: 'hsl() is a colour' },
+      { square: 20, at: [57, 57], is: YELLOW, what: 'a named colour is a colour' },
+      { square: 21, at: [57, 38], is: RED, what: 'light-dark() takes its light side in light' },
     ]);
     // Text: where its alignment, baseline, direction and maxWidth put it.
     expect(await redIn(t, canvas, 4, [41, 76], [20, 56]), 'left-aligned text starts at x').toBeGreaterThan(20);
@@ -151,6 +156,8 @@ test('gradients, text, images and state draw as the standard says', {
     const filled = await redIn(t, canvas, 7, [0, 76], [0, 76]);
     expect(stroked, 'strokeText draws the outline').toBeGreaterThan(20);
     expect(stroked, 'strokeText leaves the glyph hollow').toBeLessThan(filled * 0.6);
+    expect(await redIn(t, canvas, 22, [0, 76], [0, 76]), 'an em font draws at the element\'s size').toBeGreaterThan(100);
+    expect(await redIn(t, canvas, 23, [0, 76], [0, 76]), 'a pt font draws').toBeGreaterThan(100);
     await t.attach('canvas-paints.png', await t.app.view.screenshot());
   } finally {
     await t.app.view.environment(null);
@@ -168,12 +175,13 @@ test('theme colours in a drawing resolve to the page palette in light and in dar
     const box = await canvas.boundingBox();
     const accentBox = await view.testId('lab-calls-accent').boundingBox();
     const dangerBox = await view.testId('lab-calls-danger').boundingBox();
-    const [accent, current, accentSwatch, dangerSwatch] = await sample(t, [
+    const [accent, current, accentSwatch, dangerSwatch, mix, pair] = await sample(t, [
       [box.x + 3 * CELL + 19, box.y + 38], [box.x + 3 * CELL + 57, box.y + 38],
       [accentBox.x + accentBox.width / 2, accentBox.y + accentBox.height / 2],
       [dangerBox.x + dangerBox.width / 2, dangerBox.y + dangerBox.height / 2],
+      [box.x + CELL + 19, box.y + 5 * CELL + 38], [box.x + CELL + 57, box.y + 5 * CELL + 38],
     ]);
-    return { accent, current, accentSwatch, dangerSwatch };
+    return { accent, current, accentSwatch, dangerSwatch, mix, pair };
   };
   try {
     await view.environment({ appearance: 'light', still: true });
@@ -187,7 +195,10 @@ test('theme colours in a drawing resolve to the page palette in light and in dar
     for (const [theme, seen] of [['light', light], ['dark', dark]] as const) {
       expect(near(seen.accent, seen.accentSwatch, 8), `${theme}: 'accent' is the accent role: rgb(${seen.accent}) against rgb(${seen.accentSwatch})`).toBe(true);
       expect(near(seen.current, seen.dangerSwatch, 8), `${theme}: currentColor is the element's text colour: rgb(${seen.current}) against rgb(${seen.dangerSwatch})`).toBe(true);
+      const halfway = seen.accentSwatch.slice(0, 3).map((value, i) => (value + seen.dangerSwatch[i]) / 2);
+      expect(near(seen.mix, halfway, 10), `${theme}: color-mix of two roles is halfway between them: rgb(${seen.mix}) against rgb(${halfway})`).toBe(true);
     }
+    expect(near(light.pair, RED, 8) && near(dark.pair, BLUE, 8), 'light-dark() takes the side of the appearance').toBe(true);
     expect(apart(light.accent, dark.accent) || apart(light.current, dark.current), 'the theme colours change with the appearance').toBe(true);
   } finally {
     await view.environment(null);
@@ -224,20 +235,38 @@ test('a draw or an append from a handler repaints only its canvas', {
   expect(await state(t, 'lab-calls-runs'), 'neither rendered the page or recorded its other canvases').toBe(renders);
 });
 
-test('the context reads back the standard defaults and refuses what it cannot draw', {
+test('the context reads back the standard defaults, ignores what it cannot take and throws where the standard throws', {
   id: 'CANVAS-STATE-001', covers: ['view:canvas'], start: openDemo('calls'),
+  // An ignored colour or font is reported once, so a page that relies on one fails its test.
+  expectErrors: [
+    /fillStyle = "not-a-colour" was ignored \(invalid\)/,
+    /fillStyle = "rgb\(from red r g b\)" was ignored \(valid CSS, not supported\)/,
+    /font = "caption" was ignored \(valid CSS, not supported\)/,
+    /font = "nope" was ignored \(invalid\)/,
+  ],
 }, async (t) => {
+  const check = t.app.view.testId('lab-calls-check');
+  await check.scrollIntoView();
+  await check.click();
+  await expect(t.app.view.testId('lab-calls-reads')).not.toHaveAttribute('data-state', '');
   expect(await state(t, 'lab-calls-reads')).toBe([
     'lw=1', 'ml=10', 'ga=1', 'ta=start', 'tb=alphabetic', 'font=10px sans-serif', 'ldo=0', 'is=true',
     // An out-of-range value is ignored, as on the web.
     'kept=1,1,start,10',
     'm=2,0,0,3,5,6', 'id=false', 'reset=true',
     // An odd dash list repeats; an empty one draws solid.
-    'dash=1,2,3,1,2,3', 'solid=0',
-    'depth=64',
+    'dash=1,2,3,1,2,3', 'solid=0', 'depth=64',
   ].join(';'));
-  expect(await state(t, 'lab-calls-refusals')).toBe(
-    'colour=UI_CANVAS;font=UI_CANVAS;image=TypeError;radius=UI_CANVAS;save=UI_CANVAS;append=UI_CANVAS');
+  expect(await state(t, 'lab-calls-styles')).toBe([
+    // Fixed colours read back serialised; theme colours, mixes and light-dark() as written.
+    'colours=#ff0000|rgba(0, 0, 255, 0.5)|#008000|#663399|canvas|color-mix(in srgb, accent 40%, danger 60%)|light-dark(#ffffff,#000000)',
+    'ignored=accent', 'pt=16px serif', 'em=italic bold 1.5em Inter, serif',
+  ].join(';'));
+  expect(await state(t, 'lab-calls-refusals')).toBe([
+    'stop=SyntaxError', 'offset=IndexSizeError', 'image=TypeError', 'radius=IndexSizeError', 'radii=RangeError',
+    // A non-finite argument ignores the call before a negative radius would throw.
+    'nan=none', 'save=UI_CANVAS', 'append=UI_CANVAS',
+  ].join(';'));
 });
 
 test('a finger on the drawing pad draws a stroke where it moved', {
@@ -299,7 +328,7 @@ test('a stroke in the kaleidoscope is drawn again, turned and mirrored, in every
   await canvas.scrollIntoView();
   await reveal(t, canvas);
   await view.testId('lab-kaleidoscope-clear').click();
-  await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=0');
+  await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=0 playing=false');
   const box = await canvas.boundingBox();
   const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
   // The stroke's middle sits at radius r, angle a; its copies are at ±a + k·60°, none at 30°.
@@ -309,8 +338,46 @@ test('a stroke in the kaleidoscope is drawn again, turned and mirrored, in every
   const free = at(Math.PI / 6);
   const before = await sample(t, [...copies, free]);
   await view.swipe({ from: [cx + 40, cy + 10], to: [cx + 100, cy + 10], durationMs: 600 });
-  await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=1');
+  await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=1 playing=false');
   const after = await sample(t, [...copies, free]);
   copies.forEach((_, i) => expect(apart(before[i], after[i]), `copy ${i} is drawn: rgb(${after[i]})`).toBe(true));
   expect(apart(before[copies.length], after[copies.length]), 'nothing is drawn between the copies').toBe(false);
+});
+
+test('a playing kaleidoscope moves its pattern frame by frame, holds it when paused and keeps it mirrored', {
+  id: 'CANVAS-KALEIDOSCOPE-002', covers: ['view:canvas'], start: openDemo('kaleidoscope'),
+}, async (t) => {
+  const view = t.app.view;
+  // Frames run only when stepped, so each picture is known.
+  await view.environment({ appearance: 'light', still: true });
+  const canvas = view.testId('lab-kaleidoscope');
+  const state = view.testId('lab-kaleidoscope-state');
+  await canvas.scrollIntoView();
+  await reveal(t, view.testId('lab-kaleidoscope-play'));
+  await view.testId('lab-kaleidoscope-clear').click();
+  await view.testId('lab-kaleidoscope-play').click();
+  await expect(state).toHaveAttribute('data-state', 'sectors=6 strokes=0 playing=true');
+  const box = await canvas.boundingBox();
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  // A ring of points across one sector, as far from the centre as the pieces go.
+  const ring = [0.2, 0.35, 0.5, 0.65, 0.8].flatMap(f => [40, 70, 100].map(d =>
+    [cx + d * Math.cos(f * Math.PI / 3), cy + d * Math.sin(f * Math.PI / 3)] as [number, number]));
+  await view.advanceFrames(1, 0);
+  const first = await sample(t, ring);
+  expect(near((await sample(t, ring))[0], first[0], 8), 'without a step the pattern holds').toBe(true);
+  await view.advanceFrames(30, 33);
+  const moved = await sample(t, ring);
+  expect(moved.some((pixel, i) => apart(first[i], pixel)), 'a second of frames moves the pattern').toBe(true);
+  await view.testId('lab-kaleidoscope-play').click();
+  await expect(state).toHaveAttribute('data-state', 'sectors=6 strokes=0 playing=false');
+  const paused = await sample(t, ring);
+  paused.forEach((pixel, i) => expect(near(pixel, moved[i], 8), `paused, point ${i} stays where the last frame left it`).toBe(true));
+  // The same point mirrored across the sector's edge and turned by a sector reads the same colour.
+  const at = (d: number, angle: number): [number, number] => [cx + d * Math.cos(angle), cy + d * Math.sin(angle)];
+  const points = [[50, 0.4], [80, 0.7], [110, 0.25]].flatMap(([d, a]) =>
+    [at(d, a), at(d, -a), at(d, a + Math.PI / 3), at(d, Math.PI - a)]);
+  const read = await sample(t, points);
+  for (let i = 0; i < read.length; i += 4)
+    for (const j of [1, 2, 3])
+      expect(near(read[i + j], read[i], 24), `copy ${j} of point ${i / 4} matches: rgb(${read[i + j]}) vs rgb(${read[i]})`).toBe(true);
 });

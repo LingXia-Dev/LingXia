@@ -1,5 +1,5 @@
 // Every call of the canvas context, one per square, each where a spec reads back what it drew.
-import { useCanvas, type CanvasContext } from '@lingxia/view';
+import { useCanvas, useLocal, type CanvasContext } from '@lingxia/view';
 import { Button } from '../ui';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -104,19 +104,41 @@ export const paints: readonly Call[] = [
     ctx.strokeStyle = black; ctx.lineWidth = 6;
     ctx.beginPath(); ctx.moveTo(10, 66); ctx.lineTo(38, 10); ctx.lineTo(66, 66); ctx.closePath(); ctx.stroke();
   },
+  // Any CSS colour: short hex, rgb(), hsl() and a named colour, one a quadrant.
+  ctx => {
+    ctx.fillStyle = '#f00'; ctx.fillRect(0, 0, 38, 38);
+    ctx.fillStyle = 'rgb(0 0 255)'; ctx.fillRect(38, 0, 38, 38);
+    ctx.fillStyle = 'hsl(120 100% 33.3%)'; ctx.fillRect(0, 38, 38, 38);
+    ctx.fillStyle = 'yellow'; ctx.fillRect(38, 38, 38, 38);
+  },
+  // A mix of two roles and a light-dark pair, both following the appearance without a redraw.
+  ctx => {
+    ctx.fillStyle = 'color-mix(in srgb, accent, danger)'; ctx.fillRect(0, 0, 38, SIDE);
+    ctx.fillStyle = 'light-dark(#ff0000, #0000ff)'; ctx.fillRect(38, 0, 38, SIDE);
+  },
+  // An em font follows the element's font size; a pt font is fixed.
+  ctx => { text(ctx, 'bold 3em sans-serif'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 38, 38); },
+  ctx => { text(ctx, 'bold 30pt serif'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 38, 38); },
 ];
 
+// The standard's error name, or UI_CANVAS for a LingXia limit.
 const caught = (run: () => void) => {
   try { run(); return 'none'; } catch (error) {
     const { name, message } = error as Error;
-    return message.startsWith('UI_CANVAS') ? 'UI_CANVAS' : name;
+    return name === 'Error' && message.startsWith('UI_CANVAS') ? 'UI_CANVAS' : name;
   }
 };
 
-/** What the context reads back, and which calls it refuses, as `name=value` pairs a spec compares. */
-function standard(ctx: CanvasContext): { reads: string; refusals: string } {
-  const reads: string[] = [], refusals: string[] = [];
-  const read = (name: string, value: unknown) => reads.push(`${name}=${Array.isArray(value) ? value.join(',') : String(value)}`);
+/** Colours as the context reads them back, `|` apart. */
+const COLOURS = ['#f00', 'RGB(0 0 255 / 50%)', 'hsl(120 100% 25%)', 'RebeccaPurple', 'Canvas',
+  'color-mix(in srgb, accent 40%, danger)', 'light-dark(white, black)'];
+
+/** What the context reads back (its state, then its colours and fonts) and which calls it refuses, as `name=value` pairs a spec compares. */
+function standard(ctx: CanvasContext): { reads: string; styles: string; refusals: string } {
+  const reads: string[] = [], styles: string[] = [], refusals: string[] = [];
+  const pair = (name: string, value: unknown) => `${name}=${Array.isArray(value) ? value.join(',') : String(value)}`;
+  const read = (name: string, value: unknown) => reads.push(pair(name, value));
+  const style = (name: string, value: unknown) => styles.push(pair(name, value));
   const refuse = (name: string, run: () => void) => refusals.push(`${name}=${caught(run)}`);
   ctx.save();
   read('lw', ctx.lineWidth); read('ml', ctx.miterLimit); read('ga', ctx.globalAlpha); read('ta', ctx.textAlign);
@@ -129,20 +151,30 @@ function standard(ctx: CanvasContext): { reads: string; refusals: string } {
   ctx.resetTransform(); read('reset', ctx.getTransform().isIdentity);
   ctx.setLineDash([1, 2, 3]); read('dash', ctx.getLineDash());
   ctx.setLineDash([]); read('solid', ctx.getLineDash().length);
-  refuse('colour', () => { ctx.fillStyle = 'not-a-colour' as never; });
-  refuse('font', () => { ctx.font = '12pt serif'; });
+  style('colours', COLOURS.map(colour => { ctx.fillStyle = colour as never; return ctx.fillStyle; }).join('|'));
+  // A colour or font the canvas cannot take is ignored and the previous one stays, as on the web.
+  ctx.fillStyle = 'accent'; ctx.fillStyle = 'not-a-colour' as never; ctx.fillStyle = 'rgb(from red r g b)';
+  style('ignored', ctx.fillStyle);
+  ctx.font = '12pt serif'; style('pt', ctx.font);
+  ctx.font = 'italic bolder 1.5em/2 Inter, serif'; ctx.font = 'caption'; ctx.font = 'nope';
+  style('em', ctx.font);
+  const gradient = ctx.createLinearGradient(0, 0, 1, 0);
+  refuse('stop', () => gradient.addColorStop(0, 'not-a-colour' as never));
+  refuse('offset', () => gradient.addColorStop(2, 'accent'));
   refuse('image', () => (ctx.drawImage as (...args: unknown[]) => void)(QUADRANTS, 1, 2, 3));
   refuse('radius', () => ctx.arc(0, 0, -1, 0, 1));
+  refuse('radii', () => ctx.roundRect(0, 0, 1, 1, -1));
+  refuse('nan', () => ctx.arc(0, 0, -1, NaN, 1));
   ctx.restore();
   let depth = 0;
   refuse('save', () => { for (; depth < 100; depth++) ctx.save(); });
   read('depth', depth);
   for (let i = 0; i < depth; i++) ctx.restore();
-  return { reads: reads.join(';'), refusals: refusals.join(';') };
+  return { reads: reads.join(';'), styles: styles.join(';'), refusals: refusals.join(';') };
 }
 
 // The small canvas's left half takes the tone; its right half is where appends land.
-const live = { tone: red as typeof red | typeof blue, renders: 0, draws: 0, reads: '', refusals: '' };
+const live = { tone: red as typeof red | typeof blue, renders: 0, draws: 0 };
 const toned = (ctx: CanvasContext) => {
   ctx.fillStyle = live.tone; ctx.fillRect(0, 0, SIDE, SIDE);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(CELL, 0, SIDE, SIDE);
@@ -150,31 +182,36 @@ const toned = (ctx: CanvasContext) => {
 
 export function CallsDemo() {
   const t = useSay();
-  const shapesCanvas = useCanvas('calls-shapes');
-  const paintsCanvas = useCanvas('calls-paints');
-  const small = useCanvas('calls-small');
+  const small = useCanvas();
+  const painted = useCanvas();
+  // What the context reads back, found by a check from a handler: `paint` only draws.
+  const checked = useLocal({ reads: '', styles: '', refusals: '' });
   live.renders++;
-  shapesCanvas.draw(ctx => squares(ctx, shapes));
-  paintsCanvas.draw(ctx => { live.draws++; ({ reads: live.reads, refusals: live.refusals } = standard(ctx)); squares(ctx, paints); });
-  small.draw(toned);
   const appendInRender = caught(() => small.append(toned));
+  const check = () => {
+    painted.draw(ctx => { checked.set(standard(ctx)); squares(ctx, paints); });
+  };
   const repaint = () => { live.tone = live.tone === red ? blue : red; small.draw(toned); };
   const append = () => small.append(ctx => { ctx.fillStyle = green; ctx.fillRect(CELL + 18, 18, 40, 40); });
   return (
     <>
-      <canvas data-testid="lab-calls-small" canvas={small} aria-label="A canvas redrawn on its own" className="w-40 h-20 bg-surface-sunken" />
+      <canvas data-testid="lab-calls-small" ref={small} paint={toned} aria-label="A canvas redrawn on its own" className="w-40 h-20 bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button testId="lab-calls-repaint" size="sm" onClick={repaint}>{t(labels.repaint)}</Button>
         <Button testId="lab-calls-append" size="sm" onClick={append}>{t(labels.append)}</Button>
         <Readout testId="lab-calls-runs" state={`renders=${live.renders} draws=${live.draws}`}>{t(readouts.callsRuns(live.renders, live.draws))}</Readout>
       </view>
-      <canvas data-testid="lab-calls-shapes" canvas={shapesCanvas} aria-label="Paths, strokes and transforms" className="w-80 h-80 bg-surface-sunken" />
-      <canvas data-testid="lab-calls-paints" canvas={paintsCanvas} aria-label="Paint, text and images" className="w-80 h-100 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label="Paths, strokes and transforms" className="w-80 h-80 bg-surface-sunken" />
+      <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label="Paint, text and images" className="w-80 h-120 bg-surface-sunken text-danger" />
       <view className="flex-row items-center gap-3">
         <view data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
         <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />
-        <Readout testId="lab-calls-reads" state={live.reads}>{t(readouts.callsChecked(live.reads.split(';').length))}</Readout>
-        <Readout testId="lab-calls-refusals" state={`${live.refusals};append=${appendInRender}`} />
+        <Button testId="lab-calls-check" size="sm" onClick={check}>{t(labels.check)}</Button>
+        <Readout testId="lab-calls-reads" state={checked.value.reads}>
+          {t(readouts.callsChecked(checked.value.reads ? checked.value.reads.split(';').length : 0))}
+        </Readout>
+        <Readout testId="lab-calls-styles" state={checked.value.styles} />
+        <Readout testId="lab-calls-refusals" state={checked.value.reads ? `${checked.value.refusals};append=${appendInRender}` : ''} />
       </view>
     </>
   );

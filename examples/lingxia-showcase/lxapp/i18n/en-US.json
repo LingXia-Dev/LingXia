@@ -1700,7 +1700,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.kaleidoscope.try": {
-    "defaultMessage": "Draw in any sector: each segment is drawn again, turned and mirrored, in every sector, and only the new segment's copies are sent. More sectors redraws what is there with more.",
+    "defaultMessage": "Play sets the pattern moving: coloured pieces drift, turn and grow in half a sector, and onFrame mirrors them into every sector once a screen frame, while the page does not render. Strokes are a second canvas on top, so a frame never redraws them. Draw with a finger; More sectors adds mirrors.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.live.title": {
@@ -2460,7 +2460,7 @@
     "description": "A label inside a View lab demo."
   },
   "lab.label.canvasLimits": {
-    "defaultMessage": "What a canvas cannot do: it records drawings instead of running every frame, so particles and physics would step on a timer, out of time with the screen; and it cannot read its own pixels or blend light (getImageData, globalCompositeOperation), so trails that carry one frame into the next and additive glow are out. A web view runs those.",
+    "defaultMessage": "What a canvas cannot do: read its own pixels back (getImageData, toDataURL). Its picture is recorded and drawn natively, so an effect that carries one frame into the next, such as a fading trail, keeps its history in your own state and draws it again on each frame.",
     "description": "A label inside a View lab demo."
   },
   "lab.label.cardLine": {
@@ -2977,6 +2977,10 @@
   },
   "lab.label.remove": {
     "defaultMessage": "Remove",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.check": {
+    "defaultMessage": "Check",
     "description": "A label inside a View lab demo."
   },
   "lab.label.repaint": {

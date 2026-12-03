@@ -1,5 +1,5 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
-import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useStream, useVideo, useWebView, type CanvasContext, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
+import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useStream, useVideo, useWebView, type CanvasContext, type CanvasSize, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
 import { Button, Icon } from '../ui';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
@@ -317,12 +317,9 @@ export function PlotDemo() {
 // Ten thousand dots in two `points` calls: one mark set each natively, drawn again only for a new
 // sample or a new size. Roles resolve natively, so light and dark need no redraw.
 export function ScatterDemo() {
-  const canvas = useCanvas('scatter');
   const seed = useLocal('scatter-seed', 1);
   const t = useSay();
-  canvas.draw(ctx => {
-    const { width, height } = ctx;
-    if (!width || !height) return;
+  const paint = (ctx: CanvasContext, { width, height }: CanvasSize) => {
     let state = (seed.value * 2654435761) % 4294967296 || 1;
     const random = () => (state = (state * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const normal = () => Math.sqrt(-2 * Math.log(random() || 1e-9)) * Math.cos(2 * Math.PI * random());
@@ -336,10 +333,10 @@ export function ScatterDemo() {
     ctx.globalAlpha = 0.45;
     ctx.fillStyle = 'chart-1'; ctx.points(cluster(0.35, 0.6, 0.12), 1.25);
     ctx.fillStyle = 'chart-2'; ctx.points(cluster(0.68, 0.35, 0.09), 1.25);
-  });
+  };
   return (
     <>
-      <canvas data-testid="lab-scatter-canvas" canvas={canvas} aria-label="Ten thousand dots in two clusters"
+      <canvas data-testid="lab-scatter-canvas" paint={paint} aria-label="Ten thousand dots in two clusters"
         className="h-56 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button testId="lab-scatter-shuffle" size="sm" onClick={() => seed.set(seed.value + 1)}>{t(labels.shuffle)}</Button>
@@ -362,39 +359,41 @@ const ink = (ctx: CanvasContext, lines: readonly (readonly number[])[]) => {
 };
 
 // A pad drawn from its pointer handler: a move appends one segment and the page does not render;
-// the stroke is kept only when it ends. After many appends one draw replaces them all.
-const pen = { line: [] as number[], appended: 0 };
+// the stroke is kept when it ends, and `paint` draws every kept stroke. After many appends one
+// draw replaces them all.
 const pad = (ctx: CanvasContext) => {
   ctx.strokeStyle = 'accent'; ctx.lineWidth = 3; ctx.lineCap = 'round';
 };
 
 export function SketchDemo() {
-  const canvas = useCanvas('sketch');
+  const canvas = useCanvas();
+  const pen = useRef({ line: [] as number[], appended: 0 });
   const strokes = useLocal<readonly (readonly number[])[]>('sketch-strokes', []);
   const t = useSay();
   const onPointer = (event: PointerEvent) => {
     const { x, y } = event;
+    const p = pen.current;
     if (event.phase === 'down') {
-      pen.line = [x, y];
+      p.line = [x, y];
       canvas.append(ctx => { ctx.fillStyle = 'accent'; ctx.points([x, y], 1.5); });
-    } else if (event.phase === 'move' && pen.line.length) {
-      const [x0, y0] = pen.line.slice(-2);
-      pen.line.push(x, y);
-      if (++pen.appended > 2000) {
-        pen.appended = 0;
-        canvas.draw(ctx => ink(ctx, [...strokes.value, pen.line]));
+    } else if (event.phase === 'move' && p.line.length) {
+      const [x0, y0] = p.line.slice(-2);
+      p.line.push(x, y);
+      if (++p.appended > 2000) {
+        p.appended = 0;
+        canvas.draw(ctx => ink(ctx, [...strokes.value, p.line]));
       } else {
         canvas.append(ctx => { pad(ctx); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x, y); ctx.stroke(); });
       }
-    } else if ((event.phase === 'up' || event.phase === 'cancel') && pen.line.length) {
-      strokes.set([...strokes.value, pen.line]);
-      pen.line = [];
+    } else if ((event.phase === 'up' || event.phase === 'cancel') && p.line.length) {
+      strokes.set([...strokes.value, p.line]);
+      p.line = [];
     }
   };
-  const clear = () => { strokes.set([]); pen.line = []; pen.appended = 0; canvas.draw(() => {}); };
+  const clear = () => { strokes.set([]); pen.current = { line: [], appended: 0 }; canvas.draw(() => {}); };
   return (
     <>
-      <canvas data-testid="lab-sketch-pad" canvas={canvas} aria-label="Drawing pad" onPointer={onPointer}
+      <canvas data-testid="lab-sketch-pad" ref={canvas} paint={ctx => ink(ctx, strokes.value)} aria-label="Drawing pad" onPointer={onPointer}
         className="h-48 rounded-xl border border-line bg-surface" />
       <view className="flex-row items-center gap-3">
         <Button testId="lab-sketch-clear" size="sm" onClick={clear}>{t(labels.clear)}</Button>
@@ -404,13 +403,10 @@ export function SketchDemo() {
   );
 }
 
-// A card drawn from render, so it follows the box's size: a conic and a radial gradient, an image
+// A card painted from its `paint` prop, so it follows the box's size: a conic and a radial gradient, an image
 // that shows once loaded, and text set by its alignment and baseline.
 export function CardDemo() {
-  const canvas = useCanvas('card');
-  canvas.draw(ctx => {
-    const { width, height } = ctx;
-    if (!width || !height) return;
+  const paint = (ctx: CanvasContext, { width, height }: CanvasSize) => {
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, 'chart-1'); sky.addColorStop(1, 'chart-2');
     ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
@@ -427,32 +423,33 @@ export function CardDemo() {
     ctx.font = '15px sans-serif'; ctx.globalAlpha = 0.85; ctx.fillText('18° / 26°', 22, 70);
     ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.font = '13px monospace';
     ctx.fillText(`${Math.round(width)} × ${Math.round(height)}`, width - 16, height - 14);
-  });
-  return <canvas data-testid="lab-card-canvas" canvas={canvas} aria-label="A forecast card: 21 degrees, from 18 to 26" className="h-44 rounded-xl" />;
+  };
+  return <canvas data-testid="lab-card-canvas" paint={paint} aria-label="A forecast card: 21 degrees, from 18 to 26" className="h-44 rounded-xl" />;
 }
 
 // A trace fed by a Logic stream: each sample appends one segment, and the page renders only for
 // the readout. At the right edge one draw clears it and the trace starts over.
-const trace = { x: 0, y: 0, width: 0 };
+type Trace = { x: number; y: number; width: number };
 const STEP = 4;
-const segment = (ctx: CanvasContext, value: number) => {
-  trace.width = ctx.width;
-  const y = 8 + (ctx.height - 16) * (1 - value);
+const segment = (ctx: CanvasContext, { width, height }: CanvasSize, trace: Trace, value: number) => {
+  trace.width = width;
+  const y = 8 + (height - 16) * (1 - value);
   ctx.strokeStyle = 'chart-2'; ctx.lineWidth = 2; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(trace.x, trace.x ? trace.y : y); ctx.lineTo(trace.x + STEP, y); ctx.stroke();
   trace.x += STEP; trace.y = y;
 };
 
 export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<number, void> }>) {
-  const canvas = useCanvas('live');
+  const canvas = useCanvas();
+  const trace = useRef<Trace>({ x: 0, y: 0, width: 0 }).current;
   const t = useSay();
   const series = useStream('live', view.actions.liveSeries, {
     onData(value) {
       if (trace.x === 0 || trace.x + STEP > trace.width) {
         trace.x = 0;
-        canvas.draw(ctx => { grid(ctx); segment(ctx, value); });
+        canvas.draw((ctx, size) => { grid(ctx, size); segment(ctx, size, trace, value); });
       } else {
-        canvas.append(ctx => segment(ctx, value));
+        canvas.append((ctx, size) => segment(ctx, size, trace, value));
       }
     },
   });
@@ -463,7 +460,7 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
   };
   return (
     <>
-      <canvas data-testid="lab-live-canvas" canvas={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
+      <canvas data-testid="lab-live-canvas" ref={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button testId="lab-live-toggle" size="sm" onClick={toggle}>{t(running ? labels.pause : labels.play)}</Button>
         <Readout testId="lab-live-value" state={`value=${series.data ?? 'none'}`}>{t(readouts.live(series.data))}</Readout>
@@ -472,10 +469,10 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
   );
 }
 
-const grid = (ctx: CanvasContext) => {
+const grid = (ctx: CanvasContext, { width, height }: CanvasSize) => {
   ctx.strokeStyle = 'line'; ctx.setLineDash([2, 4]);
   for (const f of [0.25, 0.5, 0.75]) {
-    ctx.beginPath(); ctx.moveTo(0, ctx.height * f); ctx.lineTo(ctx.width, ctx.height * f); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, height * f); ctx.lineTo(width, height * f); ctx.stroke();
   }
 };
 

@@ -264,6 +264,7 @@ export const labels = {
   more: 'lab.label.more',
   shuffle: 'lab.label.shuffle',
   repaint: 'lab.label.repaint',
+  check: 'lab.label.check',
   append: 'lab.label.append',
   scratchPrize: 'lab.label.scratchPrize',
   sectors: 'lab.label.sectors',

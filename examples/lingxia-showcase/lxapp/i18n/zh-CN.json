@@ -1275,7 +1275,7 @@
     "defaultMessage": "万花筒"
   },
   "lab.demo.drawing.kaleidoscope.try": {
-    "defaultMessage": "在任意扇区里画：每一段都会旋转并镜像，画到每个扇区，只发送新一段的副本。“更多扇区”用更多扇区重画已有内容。"
+    "defaultMessage": "点“播放”图案开始变化：彩色碎片在半个扇区里漂移、旋转、缩放，onFrame 每个屏幕帧把它们镜像到所有扇区，页面不重新渲染。笔迹在上面另一块画布上，每帧不用重画。用手指作画，“更多扇区”增加镜像。"
   },
   "lab.demo.drawing.live.title": {
     "defaultMessage": "实时曲线"
@@ -1845,7 +1845,7 @@
     "defaultMessage": "取消"
   },
   "lab.label.canvasLimits": {
-    "defaultMessage": "画布做不到的：它录制绘图，没有逐帧回调，粒子和物理效果只能靠定时器推进，与屏幕刷新不同步；它也不能读回自己的像素或混合光线（getImageData、globalCompositeOperation），所以把上一帧叠进下一帧的拖尾、叠加发光都做不了。这类效果请放进网页视图。"
+    "defaultMessage": "画布做不到的：读回自己的像素（getImageData、toDataURL）。画面是录制后由原生绘制的，所以把上一帧带进下一帧的效果（比如渐隐的拖尾）要把历史保存在自己的状态里，每一帧重新画出来。"
   },
   "lab.label.cardLine": {
     "defaultMessage": "24 张照片 · 今天更新"
@@ -2233,6 +2233,9 @@
   },
   "lab.label.remove": {
     "defaultMessage": "移除"
+  },
+  "lab.label.check": {
+    "defaultMessage": "检查"
   },
   "lab.label.repaint": {
     "defaultMessage": "重画"
