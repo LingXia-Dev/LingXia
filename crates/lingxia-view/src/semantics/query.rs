@@ -291,6 +291,7 @@ fn virtual_element(node: &NodeSnapshot, semantic: Option<&SemanticNode>) -> Virt
         "radio-option" => ("input", Some("radio")),
         "slider" => ("input", Some("range")),
         "image" => ("img", None),
+        "canvas" => ("canvas", None),
         "video" => ("video", None),
         "webview" => ("webview", None),
         "select" => ("select", None),

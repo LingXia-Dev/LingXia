@@ -467,6 +467,18 @@ fn an_img_role_speaks_its_label_in_place_of_what_it_draws() {
 }
 
 #[test]
+fn a_canvas_is_one_image_named_by_its_label() {
+    let frame = frame(
+        "h('view',{},h('canvas',{'data-testid':'chart','aria-label':'Sales by month',canvas:(()=>{const c=useCanvas('c');c.draw(x=>x.points([1,2,3,4],2));return c})()}))",
+    );
+    let chart = semantic(&frame, "chart").unwrap();
+    assert_eq!(
+        (chart.role, chart.name.as_str()),
+        (Role::Image, "Sales by month")
+    );
+}
+
+#[test]
 fn a_block_link_in_a_menu_is_a_menu_item_and_elsewhere_a_link() {
     let frame = frame(
         "h('page',{},h('link',{'data-testid':'plain',to:{page:'a'}},h('text',{},'Plain')),h('popover',{id:'m',mode:'manual',open:true,role:'menu','aria-label':'More'},h('link',{'data-testid':'nav',role:'menuitem',to:{page:'settings'}},h('text',{},'Settings'))))",

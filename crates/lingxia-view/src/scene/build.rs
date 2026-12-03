@@ -1935,7 +1935,12 @@ impl Renderer {
                 control_bounds: (border.is_some()
                     && matches!(
                         record.tag,
-                        tag::IMAGE | tag::SLIDER | tag::PLOT | tag::VIDEO | tag::WEBVIEW
+                        tag::IMAGE
+                            | tag::SLIDER
+                            | tag::PLOT
+                            | tag::VIDEO
+                            | tag::WEBVIEW
+                            | tag::CANVAS
                     ))
                 .then_some(control_bounds),
                 scroll_parent,
