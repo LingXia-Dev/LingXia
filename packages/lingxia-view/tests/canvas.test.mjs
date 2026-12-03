@@ -225,3 +225,45 @@ test('append runs outside render, and the limits bound everything appended since
   pad.append(ctx => ctx.points([2, 2], 1));
   assert.equal(takeCanvas().length, 2, 'a draw starts the count over');
 });
+
+test('ellipse and arcTo record as the context takes them, and negative radii throw', () => {
+  const { ops } = record(100, 100, ctx => {
+    ctx.beginPath();
+    ctx.ellipse(50, 50, 20, 10, Math.PI / 4, 0, Math.PI, true);
+    ctx.arcTo(0, 0, 10, 0, 5);
+    ctx.ellipse(1, 1, NaN, 1, 0, 0, 1);
+    ctx.arcTo(0, 0, 1, Infinity, 1);
+  });
+  assert.deepEqual(ops, [OP.BEGIN_PATH, OP.ELLIPSE, 50, 50, 20, 10, Math.PI / 4, 0, Math.PI, 1, OP.ARC_TO, 0, 0, 10, 0, 5], 'a non-finite argument drops the call');
+  assert.throws(() => record(1, 1, ctx => ctx.ellipse(0, 0, -1, 1, 0, 0, 1)), /UI_CANVAS: ellipse takes radii of 0 or more/);
+  assert.throws(() => record(1, 1, ctx => ctx.arcTo(0, 0, 1, 1, -1)), /UI_CANVAS: arcTo takes a radius of 0 or more/);
+});
+
+test('transform multiplies, resetTransform and setTransform replace, and save keeps the matrix', () => {
+  const { ops } = record(100, 100, ctx => {
+    ctx.translate(10, 0);
+    ctx.transform(2, 0, 0, 2, 0, 0);
+    ctx.save();
+    ctx.resetTransform();
+    ctx.restore();
+    ctx.setTransform(1, 0, 0, 1, NaN, 0);
+  });
+  assert.deepEqual(ops, [
+    OP.TRANSFORM, 1, 0, 0, 1, 10, 0, OP.TRANSFORM, 2, 0, 0, 2, 0, 0,
+    OP.SAVE, OP.SET_TRANSFORM, 1, 0, 0, 1, 0, 0, OP.RESTORE,
+  ]);
+  assert.throws(() => record(1, 1, ctx => { ctx.scale(100, 100); ctx.scale(1000, 1); }), /UI_CANVAS: a transform scales past 10000/);
+});
+
+test('miterLimit starts at 10, ignores a value that is not above 0, and reaches the stream with a stroke', () => {
+  const { ops } = record(10, 10, ctx => {
+    assert.equal(ctx.miterLimit, 10);
+    ctx.miterLimit = 0; ctx.miterLimit = -1; ctx.miterLimit = NaN;
+    assert.equal(ctx.miterLimit, 10);
+    ctx.miterLimit = 3;
+    assert.equal(ctx.miterLimit, 3);
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.strokeRect(0, 0, 1, 1);
+  });
+  assert.deepEqual(ops, [OP.FILL_RECT, 0, 0, 1, 1, OP.MITER_LIMIT, 3, OP.STROKE_RECT, 0, 0, 1, 1]);
+});

@@ -4735,13 +4735,26 @@
     FILL_RECT: 23,
     STROKE_RECT: 24,
     POINTS: 25,
-    RECTS: 26
+    RECTS: 26,
+    ELLIPSE: 27,
+    ARC_TO: 28,
+    MITER_LIMIT: 29
   });
   var COORD = 1e7;
   var SAVE_DEPTH = 64;
   var DASHES = 16;
   var LINE_WIDTH = 1e4;
   var RADIUS = 1e4;
+  var SCALE = 1e4;
+  var IDENTITY = Object.freeze([1, 0, 0, 1, 0, 0]);
+  var times2 = (m, [a, b, c, d, e, f]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [
+    m[0] * a + m[2] * b,
+    m[1] * a + m[3] * b,
+    m[0] * c + m[2] * d,
+    m[1] * c + m[3] * d,
+    m[0] * e + m[2] * f + m[4],
+    m[1] * e + m[3] * f + m[5]
+  ]};
   var caps = ["butt", "round", "square"];
   var joins = ["miter", "round", "bevel"];
   var hexColor2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)};
@@ -4761,7 +4774,7 @@
     return value;
   }
   var solid = Object.freeze([]);
-  var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ fill: "currentColor", stroke: "currentColor", alpha: 1, width: 1, cap: 0, join: 0, dash: solid, dashOffset: 0 })};
+  var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ fill: "currentColor", stroke: "currentColor", alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY })};
   function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ops = new Float64Array(256), length2 = 0;
     const styles = [], styleIndex = /* @__PURE__ */ new Map();
@@ -4820,6 +4833,10 @@
         command();
         push2(OP.LINE_JOIN, sent.join = state2.join);
       }
+      if (state2.miter !== sent.miter) {
+        command();
+        push2(OP.MITER_LIMIT, sent.miter = state2.miter);
+      }
       if (state2.dash !== sent.dash || state2.dashOffset !== sent.dashOffset) {
         command();
         push2(OP.LINE_DASH, state2.dashOffset, state2.dash.length);
@@ -4837,6 +4854,15 @@
         command();
         push2(code, ...args);
       }
+    };
+    const transform = (code, matrix) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!all(matrix)) return;
+      const next = code === OP.SET_TRANSFORM ? matrix : times2(state2.matrix, matrix);
+      if (next.slice(0, 4).some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > SCALE}) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
+        throw Error(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
+      command();
+      push2(code, ...matrix);
+      state2.matrix = next;
     };
     const marksOf = (values, stride, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (values === null || typeof values !== "object" || typeof values.length !== "number" || values.length % stride)
@@ -4897,6 +4923,12 @@
         const at = joins.indexOf(value);
         if (at >= 0) state2.join = at;
       },
+      get miterLimit() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.miter;
+      },
+      set miterLimit(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (finite2(value) && value > 0) state2.miter = value;
+      },
       get lineDashOffset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return state2.dashOffset;
       },
@@ -4927,16 +4959,22 @@
         push2(OP.RESTORE);
       },
       translate(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.TRANSFORM, 1, 0, 0, 1, x, y);
+        transform(OP.TRANSFORM, [1, 0, 0, 1, x, y]);
       },
       scale(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.TRANSFORM, x, 0, 0, y, 0, 0);
+        transform(OP.TRANSFORM, [x, 0, 0, y, 0, 0]);
       },
       rotate(angle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (finite2(angle2)) op(OP.TRANSFORM, Math.cos(angle2), Math.sin(angle2), -Math.sin(angle2), Math.cos(angle2), 0, 0);
+        if (finite2(angle2)) transform(OP.TRANSFORM, [Math.cos(angle2), Math.sin(angle2), -Math.sin(angle2), Math.cos(angle2), 0, 0]);
+      },
+      transform(a, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        transform(OP.TRANSFORM, [a, b, c, d, e, f]);
       },
       setTransform(a, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.SET_TRANSFORM, a, b, c, d, e, f);
+        transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]);
+      },
+      resetTransform() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        transform(OP.SET_TRANSFORM, [...IDENTITY]);
       },
       beginPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         command();
@@ -4961,6 +4999,15 @@
       arc(x, y, radius, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof radius === "number" && radius < 0) throw Error("UI_CANVAS: arc takes a radius of 0 or more");
         if (finite2(radius) && radius <= COORD) op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+      },
+      ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof radiusX === "number" && radiusX < 0 || typeof radiusY === "number" && radiusY < 0)
+          throw Error("UI_CANVAS: ellipse takes radii of 0 or more");
+        op(OP.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
+      },
+      arcTo(x1, y1, x2, y2, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof radius === "number" && radius < 0) throw Error("UI_CANVAS: arcTo takes a radius of 0 or more");
+        op(OP.ARC_TO, x1, y1, x2, y2, radius);
       },
       rect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         op(OP.RECT, x, y, w, h2);

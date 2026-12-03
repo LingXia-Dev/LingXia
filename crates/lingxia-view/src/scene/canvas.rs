@@ -38,6 +38,11 @@ const FILL_RECT: u64 = 23;
 const STROKE_RECT: u64 = 24;
 const POINTS: u64 = 25;
 const RECTS: u64 = 26;
+const ELLIPSE: u64 = 27;
+const ARC_TO: u64 = 28;
+const MITER_LIMIT: u64 = 29;
+/// The highest op code.
+const LAST_OP: u64 = MITER_LIMIT;
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
@@ -324,6 +329,63 @@ fn rect_path(x: f64, y: f64, w: f64, h: f64) -> BezPath {
 }
 
 /// The swept angle the web's `arc` draws from `start` to `end`.
+/// Adds an elliptical arc, its start joined to the current point by a line, as `ellipse` does.
+fn arc(
+    path: &mut Path,
+    ctm: Affine,
+    center: Point,
+    radii: (f64, f64),
+    rotation: f64,
+    start: f64,
+    swept: f64,
+) {
+    let unturned = Point::new(
+        center.x + radii.0 * start.cos(),
+        center.y + radii.1 * start.sin(),
+    );
+    let first = Affine::rotate_about(rotation, center) * unturned;
+    path.line_to(ctm * first);
+    if radii.0 > 0.0 && radii.1 > 0.0 && swept != 0.0 {
+        let mut segment = BezPath::new();
+        segment.move_to(first);
+        segment
+            .extend(ArcSegment::new(center, radii, start, swept, rotation).append_iter(TOLERANCE));
+        segment.apply_affine(ctm);
+        let end = segment.elements().last().and_then(PathEl::end_point);
+        path.path.extend(segment.elements().iter().skip(1).copied());
+        path.current = end.or(path.current);
+    }
+}
+
+/// `arcTo`: a line to where a circle of `radius` touches both tangents, then the arc between,
+/// worked out in user space as the context does.
+fn arc_to(path: &mut Path, ctm: Affine, p1: Point, p2: Point, radius: f64) {
+    let Some(current) = path.current else {
+        path.move_to(ctm * p1);
+        return;
+    };
+    if ctm.determinant().abs() < 1e-12 {
+        return;
+    }
+    let p0 = ctm.inverse() * current;
+    let (in_dir, out_dir) = (p0 - p1, p2 - p1);
+    let turn = in_dir.cross(out_dir);
+    if p0 == p1 || p1 == p2 || radius == 0.0 || turn.abs() < 1e-9 * in_dir.hypot() * out_dir.hypot()
+    {
+        path.line_to(ctm * p1);
+        return;
+    }
+    let (in_dir, out_dir) = (in_dir.normalize(), out_dir.normalize());
+    let half = in_dir.dot(out_dir).clamp(-1.0, 1.0).acos() / 2.0;
+    let reach = radius / half.tan();
+    let (from, to) = (p1 + in_dir * reach, p1 + out_dir * reach);
+    let center = p1 + (in_dir + out_dir).normalize() * (radius / half.sin());
+    let start = (from - center).atan2();
+    let swept = ((to - center).atan2() - start + std::f64::consts::PI).rem_euclid(TAU)
+        - std::f64::consts::PI;
+    arc(path, ctm, center, (radius, radius), 0.0, start, swept);
+}
+
 fn sweep(start: f64, end: f64, counterclockwise: bool) -> f64 {
     if counterclockwise {
         let delta = start - end;
@@ -449,8 +511,12 @@ impl Drawing {
             fill: None,
             stroke_style: None,
             alpha: 1.0,
+            // The context's default miter limit is 10, not the stroker's 4.
             // The web's defaults, not kurbo's round caps and joins: a call equal to one sends nothing.
-            stroke: Stroke::new(1.0).with_caps(Cap::Butt).with_join(Join::Miter),
+            stroke: Stroke::new(1.0)
+                .with_caps(Cap::Butt)
+                .with_join(Join::Miter)
+                .with_miter_limit(10.0),
             clips: 0,
         };
         let mut saved: Vec<State> = Vec::new();
@@ -460,7 +526,7 @@ impl Drawing {
             if totals.commands > limits::CANVAS_OPS {
                 return Err(over(format!("{} commands", limits::CANVAS_OPS)));
             }
-            let code = reader.count(RECTS as usize)? as u64;
+            let code = reader.count(LAST_OP as usize)? as u64;
             let ctm = state.ctm;
             match code {
                 SAVE => {
@@ -508,6 +574,13 @@ impl Drawing {
                     let join = [Join::Miter, Join::Round, Join::Bevel][reader.count(2)?];
                     state.stroke = state.stroke.clone().with_join(join);
                 }
+                MITER_LIMIT => {
+                    let limit = reader.number()?;
+                    if limit <= 0.0 {
+                        return Err("UI_CANVAS: miterLimit is above 0".into());
+                    }
+                    state.stroke = state.stroke.clone().with_miter_limit(limit);
+                }
                 LINE_DASH => {
                     let offset = reader.number()?;
                     let count = reader.count(DASHES)?;
@@ -550,32 +623,30 @@ impl Drawing {
                     path.path.curve_to(c1, c2, p);
                     path.current = Some(p);
                 }
-                ARC => {
+                ARC | ELLIPSE => {
                     let center = reader.point()?;
-                    let radius = reader.number()?;
+                    let radii = if code == ARC {
+                        let radius = reader.number()?;
+                        (radius, radius)
+                    } else {
+                        (reader.number()?, reader.number()?)
+                    };
+                    let rotation = if code == ARC { 0.0 } else { reader.number()? };
                     let (start, end) = (reader.number()?, reader.number()?);
                     let counterclockwise = reader.count(1)? == 1;
-                    if radius < 0.0 {
-                        return Err("UI_CANVAS: arc takes a radius of 0 or more".into());
+                    if radii.0 < 0.0 || radii.1 < 0.0 {
+                        return Err("UI_CANVAS: an arc or ellipse takes radii of 0 or more".into());
                     }
-                    let first = Point::new(
-                        center.x + radius * start.cos(),
-                        center.y + radius * start.sin(),
-                    );
-                    path.line_to(ctm * first);
                     let swept = sweep(start, end, counterclockwise);
-                    if radius > 0.0 && swept != 0.0 {
-                        let mut segment = BezPath::new();
-                        segment.move_to(first);
-                        segment.extend(
-                            ArcSegment::new(center, (radius, radius), start, swept, 0.0)
-                                .append_iter(TOLERANCE),
-                        );
-                        segment.apply_affine(ctm);
-                        let end = segment.elements().last().and_then(PathEl::end_point);
-                        path.path.extend(segment.elements().iter().skip(1).copied());
-                        path.current = end.or(path.current);
+                    arc(&mut path, ctm, center, radii, rotation, start, swept);
+                }
+                ARC_TO => {
+                    let (p1, p2) = (reader.point()?, reader.point()?);
+                    let radius = reader.number()?;
+                    if radius < 0.0 {
+                        return Err("UI_CANVAS: arcTo takes a radius of 0 or more".into());
                     }
+                    arc_to(&mut path, ctm, p1, p2, radius);
                 }
                 RECT => {
                     let (x, y, w, h) = (
@@ -1035,6 +1106,74 @@ mod tests {
         let mut dots = vec![25., 3., limits::CANVAS_MARKS as f64];
         dots.extend(std::iter::repeat_n(50., limits::CANVAS_MARKS * 2));
         assert!(parse(&dots).is_ok());
+    }
+
+    fn only_path(drawing: &Drawing) -> &BezPath {
+        match drawing.items().next() {
+            Some(Item::Fill { path, .. }) | Some(Item::Stroke { path, .. }) => path,
+            _ => panic!("expected one painted path"),
+        }
+    }
+
+    #[test]
+    fn arc_to_rounds_the_corner_between_its_tangents() {
+        // From (0, 0) toward the corner (10, 0), then down to (10, 10), with a radius of 5.
+        let drawing = parse(&[11., 12., 0., 0., 28., 10., 0., 10., 10., 5., 21.]).unwrap();
+        let path = only_path(&drawing);
+        let points: Vec<Point> = path
+            .elements()
+            .iter()
+            .filter_map(PathEl::end_point)
+            .collect();
+        let near = |a: Point, b: Point| (a - b).hypot() < 1e-6;
+        assert!(
+            near(points[1], Point::new(5., 0.)),
+            "a line to the first tangent"
+        );
+        assert!(
+            near(*points.last().unwrap(), Point::new(10., 5.)),
+            "ends on the second"
+        );
+        // Collinear points, or a radius of 0, draw a line to the corner.
+        let straight = parse(&[11., 12., 0., 0., 28., 5., 0., 10., 0., 5., 21.]).unwrap();
+        assert_eq!(only_path(&straight).elements().len(), 2);
+        assert!(parse(&[11., 12., 0., 0., 28., 5., 0., 10., 0., -1., 21.]).is_err());
+    }
+
+    #[test]
+    fn an_ellipse_starts_on_its_rotated_rim_and_a_bad_one_is_refused() {
+        let quarter = std::f64::consts::FRAC_PI_2;
+        let drawing =
+            parse(&[11., 27., 50., 50., 20., 10., quarter, 0., quarter, 0., 21.]).unwrap();
+        let start = only_path(&drawing).elements()[0].end_point().unwrap();
+        assert!((start - Point::new(50., 70.)).hypot() < 1e-6, "{start:?}");
+        assert!(parse(&[11., 27., 0., 0., -1., 1., 0., 0., 1., 0.]).is_err());
+        assert!(
+            parse(&[11., 27., 0., 0., 1., 1., 0., 0.]).is_err(),
+            "truncated"
+        );
+    }
+
+    #[test]
+    fn a_stroke_starts_with_butt_caps_a_miter_join_at_ten_and_a_bad_limit_is_refused() {
+        let stroke_of = |drawing: Drawing| {
+            let limit = match drawing.items().next() {
+                Some(Item::Stroke { stroke, .. }) => {
+                    assert_eq!(stroke.start_cap, Cap::Butt);
+                    assert_eq!(stroke.end_cap, Cap::Butt);
+                    assert_eq!(stroke.join, Join::Miter);
+                    stroke.miter_limit
+                }
+                _ => panic!("expected a stroke"),
+            };
+            limit
+        };
+        assert_eq!(stroke_of(parse(&[24., 0., 0., 1., 1.]).unwrap()), 10.0);
+        assert_eq!(
+            stroke_of(parse(&[29., 3., 24., 0., 0., 1., 1.]).unwrap()),
+            3.0
+        );
+        assert!(parse(&[29., 0.]).is_err());
     }
 
     #[test]

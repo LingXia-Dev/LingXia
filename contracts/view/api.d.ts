@@ -571,10 +571,12 @@ export interface CanvasContext {
   readonly width: number; readonly height: number;
   fillStyle: CanvasPaint; strokeStyle: CanvasPaint;
   globalAlpha: number; lineWidth: number;
-  lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel";
+  lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel"; miterLimit: number;
   save(): void; restore(): void;
   translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void;
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  resetTransform(): void;
   /** Up to 16 dash lengths; an empty list draws solid. */
   setLineDash(segments: readonly number[]): void;
   lineDashOffset: number;
@@ -583,6 +585,8 @@ export interface CanvasContext {
   quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
   bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
   arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+  ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
   rect(x: number, y: number, width: number, height: number): void;
   roundRect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void;
   fill(fillRule?: "nonzero" | "evenodd"): void; stroke(): void; clip(fillRule?: "nonzero" | "evenodd"): void;

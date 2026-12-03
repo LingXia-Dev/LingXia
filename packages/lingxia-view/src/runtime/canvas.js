@@ -12,12 +12,19 @@ export const OP = Object.freeze({
   SAVE: 0, RESTORE: 1, TRANSFORM: 2, SET_TRANSFORM: 3, ALPHA: 4, FILL_STYLE: 5, STROKE_STYLE: 6,
   LINE_WIDTH: 7, LINE_CAP: 8, LINE_JOIN: 9, LINE_DASH: 10, BEGIN_PATH: 11, MOVE: 12, LINE: 13,
   QUAD: 14, CUBIC: 15, ARC: 16, RECT: 17, ROUND_RECT: 18, CLOSE: 19, FILL: 20, STROKE: 21,
-  CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26,
+  CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
+  MITER_LIMIT: 29,
 });
 
 // Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
 const COORD = 1e7;
-const SAVE_DEPTH = 64, DASHES = 16, LINE_WIDTH = 1e4, RADIUS = 1e4;
+const SAVE_DEPTH = 64, DASHES = 16, LINE_WIDTH = 1e4, RADIUS = 1e4, SCALE = 1e4;
+const IDENTITY = Object.freeze([1, 0, 0, 1, 0, 0]);
+// `m` then `n`, as `transform` composes them.
+const times = (m, [a, b, c, d, e, f]) => [
+  m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
+  m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5],
+];
 const caps = ['butt', 'round', 'square'], joins = ['miter', 'round', 'bevel'];
 const hexColor = value => /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= COORD;
@@ -33,7 +40,7 @@ function paint(value, what) {
 
 // The paint state the stream has set natively, which save and restore carry as the context does.
 const solid = Object.freeze([]);
-const initial = () => ({ fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, dash: solid, dashOffset: 0 });
+const initial = () => ({ fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY });
 
 /** Records one `draw` or `append` callback from the default paint state. */
 export function record(width, height, paintFn) {
@@ -79,6 +86,7 @@ export function record(width, height, paintFn) {
     if (state.width !== sent.width) { command(); push(OP.LINE_WIDTH, sent.width = state.width); }
     if (state.cap !== sent.cap) { command(); push(OP.LINE_CAP, sent.cap = state.cap); }
     if (state.join !== sent.join) { command(); push(OP.LINE_JOIN, sent.join = state.join); }
+    if (state.miter !== sent.miter) { command(); push(OP.MITER_LIMIT, sent.miter = state.miter); }
     if (state.dash !== sent.dash || state.dashOffset !== sent.dashOffset) {
       command(); push(OP.LINE_DASH, state.dashOffset, state.dash.length); pushAll(state.dash);
       sent.dash = state.dash; sent.dashOffset = state.dashOffset;
@@ -86,6 +94,15 @@ export function record(width, height, paintFn) {
   };
   const all = values => { for (let i = 0; i < values.length; i++) if (!finite(values[i])) return false; return true; };
   const op = (code, ...args) => { if (all(args)) { command(); push(code, ...args); } };
+  // The stream carries each change; the recorder keeps the product for `getTransform`.
+  const transform = (code, matrix) => {
+    if (!all(matrix)) return;
+    const next = code === OP.SET_TRANSFORM ? matrix : times(state.matrix, matrix);
+    if (next.slice(0, 4).some(v => Math.abs(v) > SCALE) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
+      throw Error(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
+    command(); push(code, ...matrix);
+    state.matrix = next;
+  };
   const marksOf = (values, stride, what) => {
     if (values === null || typeof values !== 'object' || typeof values.length !== 'number' || values.length % stride)
       throw Error(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
@@ -113,6 +130,8 @@ export function record(width, height, paintFn) {
     set lineCap(value) { const at = caps.indexOf(value); if (at >= 0) state.cap = at; },
     get lineJoin() { return joins[state.join]; },
     set lineJoin(value) { const at = joins.indexOf(value); if (at >= 0) state.join = at; },
+    get miterLimit() { return state.miter; },
+    set miterLimit(value) { if (finite(value) && value > 0) state.miter = value; },
     get lineDashOffset() { return state.dashOffset; },
     set lineDashOffset(value) { if (finite(value)) state.dashOffset = value; },
     setLineDash(segments) {
@@ -135,10 +154,12 @@ export function record(width, height, paintFn) {
       depth--; [state, sent] = stack.pop();
       command(); push(OP.RESTORE);
     },
-    translate(x, y) { op(OP.TRANSFORM, 1, 0, 0, 1, x, y); },
-    scale(x, y) { op(OP.TRANSFORM, x, 0, 0, y, 0, 0); },
-    rotate(angle) { if (finite(angle)) op(OP.TRANSFORM, Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0); },
-    setTransform(a, b, c, d, e, f) { op(OP.SET_TRANSFORM, a, b, c, d, e, f); },
+    translate(x, y) { transform(OP.TRANSFORM, [1, 0, 0, 1, x, y]); },
+    scale(x, y) { transform(OP.TRANSFORM, [x, 0, 0, y, 0, 0]); },
+    rotate(angle) { if (finite(angle)) transform(OP.TRANSFORM, [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0]); },
+    transform(a, b, c, d, e, f) { transform(OP.TRANSFORM, [a, b, c, d, e, f]); },
+    setTransform(a, b, c, d, e, f) { transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]); },
+    resetTransform() { transform(OP.SET_TRANSFORM, [...IDENTITY]); },
     beginPath() { command(); push(OP.BEGIN_PATH); },
     closePath() { command(); push(OP.CLOSE); },
     moveTo(x, y) { op(OP.MOVE, x, y); },
@@ -148,6 +169,15 @@ export function record(width, height, paintFn) {
     arc(x, y, radius, start, end, counterclockwise = false) {
       if (typeof radius === 'number' && radius < 0) throw Error('UI_CANVAS: arc takes a radius of 0 or more');
       if (finite(radius) && radius <= COORD) op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+    },
+    ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {
+      if ((typeof radiusX === 'number' && radiusX < 0) || (typeof radiusY === 'number' && radiusY < 0))
+        throw Error('UI_CANVAS: ellipse takes radii of 0 or more');
+      op(OP.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
+    },
+    arcTo(x1, y1, x2, y2, radius) {
+      if (typeof radius === 'number' && radius < 0) throw Error('UI_CANVAS: arcTo takes a radius of 0 or more');
+      op(OP.ARC_TO, x1, y1, x2, y2, radius);
     },
     rect(x, y, w, h) { op(OP.RECT, x, y, w, h); },
     roundRect(x, y, w, h, radii = 0) {
