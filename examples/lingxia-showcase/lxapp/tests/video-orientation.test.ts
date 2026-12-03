@@ -140,10 +140,17 @@ test('a full-screen video takes the whole window and gives it back on leaving', 
  * frame, as a fraction. A picture left over the page (a stale cover) differs nearly everywhere;
  * the clip moving between the two shots differs in a few cells. */
 const windowMismatch = async (t: Fixture) => {
-  const host = await decodePng((await t.automation.lxapps.screenshot()).base64);
-  const own = await decodePng((await t.app.view.screenshot()).base64);
+  // A rotation hands the page its new viewport a frame before it draws there: wait for that frame.
+  const { ownShot, viewport } = await t.waitFor(async () => (
+    { viewport: await t.app.view.viewport(), ownShot: await t.app.view.screenshot() }
+  ), { until: ({ viewport, ownShot }) => (viewport.height > viewport.width) === (ownShot.height > ownShot.width) });
+  // Both shots before either decode, the window's right after: it snapshots at once and packs
+  // after, so a playing clip moves as little as possible between them.
+  const hostShot = await t.automation.lxapps.screenshot();
+  const host = await decodePng(hostShot.base64);
+  const own = await decodePng(ownShot.base64);
   const { content } = await t.app.metrics();
-  const scale = own.width / (await t.app.view.viewport()).width;
+  const scale = own.width / viewport.width;
   // The page sits at the window's bottom right, below any bar the host keeps out of its frame.
   const [dx, dy] = [host.width - own.width, host.height - own.height];
   if (dx < 0 || dy < 0 || !content) throw new Error(`the window (${host.width}x${host.height}) cannot hold the page (${own.width}x${own.height})`);

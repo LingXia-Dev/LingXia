@@ -54,6 +54,8 @@ pub struct HarmonyAdapter {
     pub(crate) facts: Mutex<Option<DeviceFacts>>,
     /// The XComponent surface in device pixels, from its surface callbacks.
     size: Mutex<Option<(u32, u32)>>,
+    /// A replacement node's window takes no presents until ArkUI sizes it, so it binds then.
+    awaiting_size: AtomicBool,
     /// The node's top-left on screen, device pixels, for accessibility bounds.
     pub(crate) origin: Mutex<[f32; 2]>,
     window: Mutex<Option<Arc<NativeWindow>>>,
@@ -132,6 +134,7 @@ impl HarmonyAdapter {
             ticked: Default::default(),
             facts: Mutex::new(None),
             size: Mutex::new(None),
+            awaiting_size: AtomicBool::new(false),
             origin: Mutex::new([0.0; 2]),
             window: Mutex::new(None),
             windows: Default::default(),
@@ -191,6 +194,9 @@ impl HarmonyAdapter {
         log::debug!(target: "lingxia_view", "surface created token={}", self.token);
         let window = Arc::new(window);
         *lock(&self.window) = Some(window.clone());
+        if self.awaiting_size.load(Ordering::Acquire) {
+            return;
+        }
         if let Some((width, height)) = *lock(&self.size) {
             attach(host, window, width, height);
         }
@@ -199,6 +205,7 @@ impl HarmonyAdapter {
     pub(crate) fn surface_resized(&self, host: &pages::Host, width: u32, height: u32) {
         log::debug!(target: "lingxia_view", "surface {width}x{height} token={}", self.token);
         *lock(&self.size) = Some((width, height));
+        self.awaiting_size.store(false, Ordering::Release);
         if let Some(window) = lock(&self.window).clone() {
             window.set_geometry(width, height);
             // A GLES window surface keeps its creation size: a resize rebinds it.
@@ -232,6 +239,13 @@ impl HarmonyAdapter {
         // The window goes when this returns: release its surface on the thread that owns GL.
         crate::render::run_now(move || surfaces::suspend(gpu));
         host.surface_lost();
+    }
+
+    /// The page's XComponent is swapped for a new node: its window goes now, and the new one
+    /// binds at the size the new node reports, not the size kept from the old one.
+    pub(crate) fn node_replaced(&self, host: &pages::Host) {
+        self.awaiting_size.store(true, Ordering::Release);
+        self.surface_destroyed(host);
     }
 
     /// The node's surface came back on screen (window foregrounded, screen unlocked): its
@@ -372,6 +386,13 @@ fn attach_after(
                 && !landing.take(id)
             {
                 return;
+            }
+            // The window went after the bind: `surface_destroyed` could not suspend a presenter
+            // it had not been handed, and presenting to that window fails.
+            if let Ok(id) = attached
+                && windows.load(Ordering::Acquire) != seen
+            {
+                crate::render::run(move || surfaces::suspend(id));
             }
             let Some(host) = host.upgrade() else { return };
             let adapter = host.adapter();

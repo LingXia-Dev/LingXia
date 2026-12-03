@@ -117,7 +117,7 @@ test("apply TabBar visibility, style, item, icon, badge, and red-dot updates", {
 
   await app.logic.eval(async ({ lx }) => {
     await lx.app.tabBar.update({
-      items: { api: { label: 'Automation', icon: 'public/home.png', badge: '7' } },
+      items: { api: { label: 'Automation', icon: 'public/mark.png', badge: '7' } },
     });
   });
   // The runtime resolves relative icon paths against the package directory
@@ -126,7 +126,7 @@ test("apply TabBar visibility, style, item, icon, badge, and red-dot updates", {
   const styled = await waitForTabBar(
     (state) => (
       state.items[1]?.text === 'Automation'
-      && assetPath(state.items[1]?.iconPath).endsWith('/public/home.png')
+      && assetPath(state.items[1]?.iconPath).endsWith('/public/mark.png')
       && state.items[1]?.badge === '7'
       && state.items[1]?.redDot === false
     ),
@@ -144,6 +144,20 @@ test("apply TabBar visibility, style, item, icon, badge, and red-dot updates", {
   });
   expect(invalid.ok).toBeFalsy();
   expect(invalid.code).toBe('E_INVALID_ARG');
+  expect(await tabBar()).toEqual(styled);
+
+  const missingIcon: Caught = await app.logic.eval(async ({ lx }) => {
+    try {
+      await lx.app.tabBar.update({ items: { api: { icon: 'public/no-such-icon.png' } } });
+      return { ok: true };
+    } catch (error) {
+      const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
+      return { ok: false, code: code ?? '', message: String(message ?? error), data: data ?? null };
+    }
+  });
+  expect(missingIcon.ok).toBeFalsy();
+  expect(missingIcon.code).toBe('E_INVALID_ARG');
+  expect(missingIcon.message).toContain('public/no-such-icon.png');
   expect(await tabBar()).toEqual(styled);
 
   await app.logic.eval(async ({ lx }) => {

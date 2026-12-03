@@ -476,11 +476,16 @@ impl LxApp {
         let changed = self
             .with_tabbar_mut(|tabbar| {
                 tabbar.apply_patch_transactionally(&patch, |value, path| {
-                    self.resolve_accessible_path(value)
-                        .map(|path| path.to_string_lossy().into_owned())
+                    let resolved = self
+                        .resolve_accessible_path(value)
                         // Keep the reason: a network URL, a missing file and a
                         // traversal attempt each fail differently.
-                        .map_err(|error| format!("{path}: {}", error.message()))
+                        .map_err(|error| format!("{path}: {}", error.message()))?;
+                    // The native image view only fails later, out of the caller's reach.
+                    if !resolved.is_file() {
+                        return Err(format!("{path}: no file at '{value}'"));
+                    }
+                    Ok(resolved.to_string_lossy().into_owned())
                 })
             })
             .ok_or_else(|| lingxia_error::Error::not_found("declared tabbar"))?

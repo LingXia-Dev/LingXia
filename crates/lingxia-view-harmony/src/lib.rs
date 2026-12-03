@@ -177,7 +177,7 @@ mod pages {
         };
         let content = old_node.content;
         let want_texture = host.adapter().wants_texture();
-        host.adapter().surface_destroyed(&host);
+        host.adapter().node_replaced(&host);
         drop(old_node);
         match xcomponent::Node::mount(token, content, want_texture) {
             Ok(node) => mounted(token, node),
