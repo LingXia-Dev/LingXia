@@ -67,7 +67,7 @@ no React and no DOM. This page lists what changes.
 | `video` | `<video>` (`useVideo(name)` shares a player with a full-screen `<dialog>`) |
 | `audio` | none: play it from Logic with `lx.audio` and draw the player from its `state` |
 | `iframe` | `<webview>` (`useWebView(name)` shares a live document with a `<dialog>` or sheet) |
-| `canvas` | none; `<plot>` for charts, `<vector>` for shapes |
+| `canvas` | `<canvas paint onFrame>` with the web's 2D context, no effect or `getContext`; [Canvas](canvas.md) |
 | scrolling `div` | `<scroll>`; long lists `<List>` |
 
 Unknown tags fail the build (`UI_TAG`). Text must be inside `<text>`; a bare string becomes one.
@@ -80,7 +80,7 @@ Unknown tags fail the build (`UI_TAG`). Text must be inside `<text>`; a bare str
 | `useEffect` + `fetch` | `useRequest(name, action, params)` |
 | `useEffect` subscriptions, WebSockets | `useChannel`, `useStream` |
 | `useContext` | `createContext` and `useContext`, or `useView()` for the page data and environment |
-| `useRef` to a DOM node | none: there are no nodes to hold |
+| `useRef` | `useRef(initial)`, React's `{ current }`; for a canvas, `useCanvas()` attached with `ref` |
 | `useMemo`, `useCallback`, `memo` | not needed: a component re-runs only when its props, the cells it reads or the environment change, and closures keep their identity while what they capture is unchanged |
 | `useReducer` | a `useLocal` cell and plain functions |
 | `beforeunload` / router blockers | `useLeaveGuard` |

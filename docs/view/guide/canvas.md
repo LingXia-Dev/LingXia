@@ -1,0 +1,191 @@
+# Canvas
+
+```tsx
+import { useCanvas, useEnv, useLocal, useRef, type CanvasContext, type CanvasFrame, type CanvasSize, type PointerEvent } from '@lingxia/view';
+
+const weeks = [12, 19, 8, 15, 22, 17, 25];
+
+// A draw function takes the context and the size: the same function draws in a WebView page.
+function drawBars(ctx: CanvasContext, { width, height }: CanvasSize, values: readonly number[]) {
+  const top = Math.max(...values), step = width / values.length;
+  ctx.fillStyle = 'chart-1';
+  values.forEach((value, i) => {
+    const bar = (height - 24) * value / top;
+    ctx.fillRect(i * step + 4, height - 20 - bar, step - 8, bar);
+  });
+  ctx.fillStyle = 'text-muted'; ctx.font = '0.75em sans-serif'; ctx.textAlign = 'center';
+  values.forEach((value, i) => ctx.fillText(String(value), i * step + step / 2, height - 4));
+}
+
+function Pad() {
+  const pad = useCanvas();
+  const last = useRef<[number, number] | null>(null);
+  const onPointer = (event: PointerEvent) => {
+    const at: [number, number] = [event.x, event.y];
+    const from = last.current;
+    if (event.phase === 'move' && from) {
+      pad.append(ctx => {
+        ctx.strokeStyle = 'accent'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(...from); ctx.lineTo(...at); ctx.stroke();
+      });
+    }
+    last.current = event.phase === 'up' || event.phase === 'cancel' ? null : at;
+  };
+  return <canvas ref={pad} onPointer={onPointer} aria-label="Signature" className="h-40 rounded-xl border border-line bg-surface" />;
+}
+
+function Spinner() {
+  const env = useEnv();
+  const tick = (ctx: CanvasContext, { width, height, time }: CanvasFrame) => {
+    ctx.translate(width / 2, height / 2); ctx.rotate(time / 600);
+    ctx.strokeStyle = 'accent'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(0, 0, 16, 0, 1.5 * Math.PI); ctx.stroke();
+  };
+  const still = (ctx: CanvasContext, size: CanvasSize) => tick(ctx, { ...size, time: 0, delta: 0 });
+  return <canvas paint={still} onFrame={env.reducedMotion ? undefined : tick} frameRate={30} aria-label="Loading" className="size-12" />;
+}
+
+export function render() {
+  const values = useLocal(weeks);
+  return (
+    <page className="p-4 gap-4">
+      <canvas paint={(ctx, size) => drawBars(ctx, size, values.value)} aria-label="Sales by week" className="h-48" />
+      <Pad />
+      <Spinner />
+    </page>
+  );
+}
+```
+
+`<canvas>` draws with the web's 2D context: thousands of marks, ink from a finger, a picture
+computed from data, motion that springs and transitions cannot express. For a chart that `<plot>`
+already draws, or a fixed shape, use those; for an icon, `<vector>`.
+
+A drawing is recorded in the View and painted natively. Theme colours resolve at paint, so a
+light or dark switch recolours it without running your code again.
+
+## The picture: `paint`
+
+`paint={(ctx, size) => …}` records what the canvas shows. It runs when the component renders, when
+the canvas is resized and when the system text size changes; a recording identical to the last
+changes nothing. It never runs before the canvas has a size. `size` is the content box in points.
+
+Coordinates are points from the content box's top-left, with no device-pixel bookkeeping. Each
+call starts from the default state.
+
+A canvas's `paint` runs with its component: give a heavy canvas a component of its own, so it does
+not record again when an unrelated part of the page renders.
+
+## Drawing from handlers: `useCanvas`
+
+`useCanvas()` returns a handle; attach it with `ref`. From a handler or a stream callback:
+
+- `draw(paint)` replaces the picture;
+- `append(paint)` adds to it, sending only the new calls.
+
+Neither renders the page. Both throw in render, where the picture is the `paint` prop. On a canvas
+that has left the page they do nothing. A canvas with a `paint` prop is redrawn from it on its next
+render, which drops what was appended: when a stroke ends, keep it in a cell that `paint` draws
+too.
+
+## Motion: `onFrame`
+
+`onFrame={(ctx, frame) => …}` records a whole picture once per presented frame while the page is
+shown and the canvas is on screen. `frame` has the size plus:
+
+- `time`: this canvas's own time in milliseconds, 0 on its first frame, advancing only by frames
+  delivered, so it pauses with the canvas and resumes where it stopped;
+- `delta`: the time since its previous frame, 0 on the first, at most 100; integrate a simulation
+  with it.
+
+Per frame, pending input is delivered first, then every animated canvas in tree order, then the
+frame is presented. Frames never queue: a slow `onFrame` skips a frame and `delta` says so.
+`frameRate` caps the rate, for a live chart that does not need 120 frames a second.
+
+Removing `onFrame` stops it. With a `paint` prop, `paint` shows whenever no frame runs; without
+one, the last frame stays. Pausing is ordinary JSX: `onFrame={playing ? tick : undefined}`.
+
+Reduced motion is yours to decide: a game is content, a spinner decoration. Pass no `onFrame` when
+`env.reducedMotion` is set and let `paint` show the still picture, as the spinner above does.
+
+Setting a `useLocal` cell from `onFrame` renders the page: do it for events (a score, the end of a
+run), not every frame. A still background under a moving foreground is two canvases, one over the
+other, so a frame records only what moves.
+
+## Keeping state
+
+`useRef(initial)` is per component instance, kept across renders, and changing `.current` renders
+nothing: the place for a pointer's last position, a simulation's particles, strokes in progress.
+Keep what the page shows (a count, a result) in a `useLocal` cell.
+
+## The context
+
+The context is `CanvasRenderingContext2D` without what a recorded canvas cannot do. A member that
+exists behaves as the standard says, defaults and errors included; a missing member is absent from
+the types.
+
+| Group | Members |
+| --- | --- |
+| State | `save`, `restore`, `reset`, `globalAlpha`, `globalCompositeOperation` |
+| Transforms | `translate`, `rotate`, `scale`, `transform`, `setTransform`, `getTransform`, `resetTransform` |
+| Paths | `beginPath`, `closePath`, `moveTo`, `lineTo`, `bezierCurveTo`, `quadraticCurveTo`, `arc`, `arcTo`, `ellipse`, `rect`, `roundRect`, `Path2D` |
+| Drawing | `fill`, `stroke`, `clip`, `fillRect`, `strokeRect`, `clearRect`, `isPointInPath`, `isPointInStroke` |
+| Lines | `lineWidth`, `lineCap`, `lineJoin`, `miterLimit`, `setLineDash`, `getLineDash`, `lineDashOffset` |
+| Paint | `fillStyle`, `strokeStyle`, `createLinearGradient`, `createRadialGradient`, `createConicGradient` |
+| Text | `fillText`, `strokeText`, `measureText`, `font`, `textAlign`, `textBaseline`, `direction`, `letterSpacing`, `wordSpacing`, `fontKerning`, `fontStretch`, `fontVariantCaps`, `textRendering` |
+| Images | `drawImage`, `imageSmoothingEnabled`, `imageSmoothingQuality` |
+
+Extensions, all of them:
+
+- theme roles as colours (`'accent'`, `'chart-1/40'`), which follow light and dark without a redraw;
+- `drawImage(src, …)` takes an image path or URL, as `<image src>` does, and draws once loaded;
+- `points(xy, radius)`, `rects(xywh)` and `lines(xy)` draw many marks or a long polyline in one call;
+- the size as the callback's second argument;
+- `currentColor`, the canvas element's text colour, as the default fill and stroke, so a drawing
+  that sets no colour stays readable in dark mode.
+
+There is no `ctx.canvas`: on the web its `width` is backing-store pixels, here it could only be
+points, and the same expression meaning two numbers is worse than a missing member. `getImageData`
+and `toDataURL` cannot exist: a recorded canvas reads no pixels back.
+
+## Colours and fonts
+
+`fillStyle`, `strokeStyle` and gradient stops take any CSS colour (`'#f80'`, `'tomato'`,
+`'rgb(0 0 0 / 50%)'`, `'oklch(70% 0.1 200)'`) or a theme colour, `light-dark()` and `color-mix()`;
+a mix of theme colours follows the appearance too. Gradients interpolate in sRGB, as on the web.
+
+`font` takes the CSS shorthand: `'italic 600 15px Inter, sans-serif'`. `px` and `pt` are fixed;
+`em`, `rem`, `%` and size keywords follow the canvas element's font size and so the system text
+size. The default is `10px sans-serif`, as on the web: write labels in `em` so they grow with the
+reader's setting. `measureText` measures with the font as it will draw.
+
+A colour or font the canvas cannot take is ignored and the previous one stays, as the web ignores
+it. In a development build it is reported once, as invalid or as valid CSS that is not supported;
+a test fails on it.
+
+## Errors and limits
+
+A call throws where the standard throws, with the standard's error name and `code: 'UI_CANVAS'`: a
+bad gradient stop is a `SyntaxError`, a negative radius an `IndexSizeError`, a wrong `drawImage`
+argument count a `TypeError`. A call with a non-finite argument is ignored.
+
+A drawing is bounded by the `canvas*` limits in [Limits and compatibility](limits-and-compatibility.md).
+An `onFrame` frame past a limit is skipped and the picture kept; an exception from your own code
+stops `onFrame` until a render passes a new one.
+
+## Accessibility
+
+`aria-label` is required: a screen reader and a test see the canvas as one labelled image. For a
+chart whose parts can be selected, lay real elements over the canvas for those parts.
+
+## Testing
+
+Under `view.environment({ still: true })`, `onFrame` runs once at `time` 0 and then only when the
+test steps it: `await view.advanceFrames(count, deltaMs)` delivers `count` frames `deltaMs` apart
+and resolves once the last is presented, so a test can check frame N exactly.
+
+## From a WebView page
+
+A draw function typed against `CanvasContext` and given the size runs unchanged on a web canvas,
+apart from the extensions above. Pointer handling is written per renderer; the stroke-drawing
+function underneath is shared.
