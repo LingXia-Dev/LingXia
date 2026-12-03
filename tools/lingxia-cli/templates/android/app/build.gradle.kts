@@ -156,7 +156,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8: the SDK's consumer rules keep what its native runtime reaches by name.
+            isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
