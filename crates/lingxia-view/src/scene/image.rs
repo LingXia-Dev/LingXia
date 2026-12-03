@@ -252,6 +252,8 @@ impl Bitmap {
         let mut pixels = Pixmap::new(rgba.width() as u16, rgba.height() as u16);
         if !has_alpha {
             pixels.data_as_u8_slice_mut().copy_from_slice(rgba.as_raw());
+            // Lets the CPU rasterizer skip blending and cull what the image covers.
+            pixels.set_may_have_transparency(false);
         } else {
             for (source, target) in rgba
                 .as_raw()
