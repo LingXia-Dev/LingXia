@@ -49,6 +49,7 @@
     useAction: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useAction},
     useBackHandler: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useBackHandler},
     useBox: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useBox},
+    useCanvas: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useCanvas},
     useChannel: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useChannel},
     useEnv: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useEnv},
     useId: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useId},
@@ -146,12 +147,12 @@
   }
   var isNode = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Boolean(value && typeof value === "object" && brand in value)};
   var nodeKey = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(value) ? readNode(value)[1].key : void 0};
-  function push(record) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function push(record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active) throw Error("UI_SCOPE: JSX outside render");
     if (arena.length >= 16384) throw Error("UI_LIMIT: candidate arena too large");
     counted("h");
     const handle2 = { [brand]: [epoch, arena.length] };
-    arena.push(record);
+    arena.push(record2);
     return handle2;
   }
   function h(tag, props, ...children) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -193,10 +194,10 @@
         continue;
       }
       if (isFragment(child)) {
-        const record = readNode(child), props = record[1];
+        const record2 = readNode(child), props = record2[1];
         if (props.key !== void 0 && typeof props.key !== "string") throw Error("UI_KEY: expected string");
         const named = props.key === void 0 ? scope : grouped(scope, slot, props.key);
-        entries(record[2], props.key === void 0 ? slot : "", named, depth + 1, result);
+        entries(record2[2], props.key === void 0 ? slot : "", named, depth + 1, result);
         continue;
       }
       if (!kept(child)) continue;
@@ -1739,19 +1740,19 @@
     const holders = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
     let epoch2 = 0, sent = false, sentBack = false, asking = false, tail = Promise.resolve();
     const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      const current2 = epoch2;
+      const current3 = epoch2;
       tail = tail.then(async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (current2 !== epoch2) return;
+        if (current3 !== epoch2) return;
         const want = holders.size > 0, wantBack = backHolders.size > 0;
         if (want === sent && wantBack === sentBack) return;
         try {
           await callHost("navigation.setLeaveGuard", wantBack ? { enabled: want, back: true } : { enabled: want });
-          if (current2 === epoch2) {
+          if (current3 === epoch2) {
             sent = want;
             sentBack = wantBack;
           }
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current2 !== epoch2) return;
+          if (current3 !== epoch2) return;
           for (const holder of holders) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder.fail(error);}
           report2(error);
         }
@@ -1764,17 +1765,17 @@
       if (asking) return;
       asking = true;
       const source3 = backOnly ? backHolders : holders;
-      const current2 = epoch2, pending3 = [...source3].reverse();
+      const current3 = epoch2, pending3 = [...source3].reverse();
       (async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         try {
           for (const holder of pending3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (current2 !== epoch2 || !source3.has(holder) || !await holder.ask(reason)) return;
+            if (current3 !== epoch2 || !source3.has(holder) || !await holder.ask(reason)) return;
           }
-          if (current2 === epoch2) await callHost("navigation.leave", { reason });
+          if (current3 === epoch2) await callHost("navigation.leave", { reason });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current2 === epoch2) report2(error);
+          if (current3 === epoch2) report2(error);
         } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (current2 === epoch2) asking = false;
+          if (current3 === epoch2) asking = false;
         }
       })();
     };
@@ -2043,12 +2044,13 @@
     };
     const serial = ++wireSerial;
     const output = [];
-    let count = 0, plotWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
+    let count = 0, plotWork = 0, canvasWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
     const heads = [], handled = [];
     let lists = 0, deepest = 0;
     const paste = (slice, parent, depth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error("UI_LIMIT: candidate too large");
       if ((plotWork += slice.plotWork) > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
+      if ((canvasWork += slice.canvasWork) > limits.canvasWork) throw Error("UI_CANVAS: canvas drawing budget of the frame exceeded");
       if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error("UI_ANIMATION: page payload budget exceeded");
       if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error("UI_PROP: data-* page budget exceeded");
       for (let i = 0; i < slice.handlers.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2079,7 +2081,7 @@
       const slice = slices.get(node);
       if (slice) return paste(slice, parent, depth);
       if (!sliceable.has(node)) return writeNode(node, parent, depth);
-      const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, animationBytes, dataBytes };
+      const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, canvasWork, animationBytes, dataBytes };
       deepest = depth;
       writeNode(node, parent, depth);
       const heads2 = heads.slice(mark.heads);
@@ -2093,6 +2095,7 @@
           depth: deepest - depth,
           nodes: count - mark.count,
           plotWork: plotWork - mark.plotWork,
+          canvasWork: canvasWork - mark.canvasWork,
           animationBytes: animationBytes - mark.animationBytes,
           dataBytes: dataBytes - mark.dataBytes,
           serial,
@@ -2144,6 +2147,7 @@
         plotWork += node.plotWork;
         if (plotWork > 16384) throw Error("UI_LIMIT: plot geometry budget exceeded");
       }
+      if (node.canvasWork && (canvasWork += node.canvasWork) > limits.canvasWork) throw Error("UI_CANVAS: canvas drawing budget of the frame exceeded");
       if (node.rowIndex !== void 0) put("listRowIndex", node.rowIndex);
       if (node.slot !== void 0) put("childSlot", node.slot);
       let window, seededAnchor = false;
@@ -2206,12 +2210,12 @@
       try {
         let row = node.list.cache.get(i), key = node.list.states.get(i)?.key;
         if (!row) {
-          const { candidate } = render, handles2 = handlesIssued(), declarations = candidate.declarations.size, resources = candidate.resources.size;
+          const { candidate } = render, handles3 = handlesIssued(), declarations = candidate.declarations.size, resources = candidate.resources.size;
           const reads = render.cellReads, contextReads = render.contextReads;
           render.readsView = false;
           ({ row, key } = renderRow(node, i, cells2, depth));
           finishTopLayerRow(row);
-          const pure = cells2.size === 0 && !render.readsView && handlesIssued() === handles2 && render.cellReads === reads && render.contextReads === contextReads && candidate.declarations.size === declarations && candidate.resources.size === resources;
+          const pure = cells2.size === 0 && !render.readsView && handlesIssued() === handles3 && render.cellReads === reads && render.contextReads === contextReads && candidate.declarations.size === declarations && candidate.resources.size === resources;
           if (pure) node.list.pure.add(i);
           else node.list.pure.delete(i);
         } else {
@@ -2470,28 +2474,28 @@
     }
   }
   function recallTimed(scope, tag, props, children, parent) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const record = render.recall?.get(scope);
-    if (!record || record.tag !== tag || tag.__lxVolatile || !sameView(record.view, viewStamp(render.view)) || !sameEnv(record.env, render.view)) return void 0;
-    for (const cell of record.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
-    for (const cell of record.cells.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
+    const record2 = render.recall?.get(scope);
+    if (!record2 || record2.tag !== tag || tag.__lxVolatile || !sameView(record2.view, viewStamp(render.view)) || !sameEnv(record2.env, render.view)) return void 0;
+    for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
+    for (const cell of record2.cells.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (page.updates.has(cell)) return void 0;}
     const budget = { left: compareBudget };
-    if (!sameFields(props, record.props, record.arena, budget) || !same(children, record.children, record.arena, budget) || !sameContext(parent, record.parent, record.arena) || !sameContexts(record.contextReads, parent.contexts, record.arena, budget) || record.lists && !sameChain(parent.contexts, record.parent.contexts, record.arena, budget)) return void 0;
-    const fresh2 = { ...record, props, children, parent, arena: currentArena(), result: record.lists ? reuse(record.result) : record.result };
+    if (!sameFields(props, record2.props, record2.arena, budget) || !same(children, record2.children, record2.arena, budget) || !sameContext(parent, record2.parent, record2.arena) || !sameContexts(record2.contextReads, parent.contexts, record2.arena, budget) || record2.lists && !sameChain(parent.contexts, record2.parent.contexts, record2.arena, budget)) return void 0;
+    const fresh2 = { ...record2, props, children, parent, arena: currentArena(), result: record2.lists ? reuse(record2.result) : record2.result };
     keep(fresh2);
     const frame = render.frames[render.frames.length - 1];
     if (frame) {
       frame.nested.push(fresh2);
-      for (const cell of record.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.reads.add(cell);}
-      for (const key of record.env.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.env.add(key);}
-      passContexts(record.contextReads, parent.contexts, frame);
+      for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.reads.add(cell);}
+      for (const key of record2.env.keys()) {if(__lx_load(__lx_abort,0))throw __lx_abort;frame.env.add(key);}
+      passContexts(record2.contextReads, parent.contexts, frame);
     }
-    for (const cell of record.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;noteClock(cell);}
-    for (const [key, cell] of record.cells) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const cell of record2.reads) {if(__lx_load(__lx_abort,0))throw __lx_abort;noteClock(cell);}
+    for (const [key, cell] of record2.cells) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       render.candidate.locals.set(key, cell);
       for (const collector of render.collectors) {if(__lx_load(__lx_abort,0))throw __lx_abort;collector.set(key, cell);}
     }
-    if (record.handles) skipHandle();
-    if (record.lists) render.lists++;
+    if (record2.handles) skipHandle();
+    if (record2.lists) render.lists++;
     return fresh2.result;
   }
   function reuse(node) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2516,10 +2520,10 @@
       anchorCache: null
     } };
   }
-  function keep(record) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    render.candidate.memo.set(record.scope, record);
-    for (const [key, entry] of record.closures) {if(__lx_load(__lx_abort,0))throw __lx_abort;render.candidate.closures?.set(key, entry);}
-    for (const nested of record.nested) {if(__lx_load(__lx_abort,0))throw __lx_abort;keep(nested);}
+  function keep(record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    render.candidate.memo.set(record2.scope, record2);
+    for (const [key, entry] of record2.closures) {if(__lx_load(__lx_abort,0))throw __lx_abort;render.candidate.closures?.set(key, entry);}
+    for (const nested of record2.nested) {if(__lx_load(__lx_abort,0))throw __lx_abort;keep(nested);}
   }
   function enter(scope, contexts) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const frame = { scope, contexts, contextReads: /* @__PURE__ */ new Map(), cells: /* @__PURE__ */ new Map(), reads: /* @__PURE__ */ new Set(), env: /* @__PURE__ */ new Set(), view: false, nested: [], closures: [], handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
@@ -2560,7 +2564,7 @@
   }
   function remember(frame, tag, props, children, parent, result) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (frame.view || result?.fragment || topLayerSize() !== frame.top || !render.candidate.memo) return;
-    const record = {
+    const record2 = {
       scope: frame.scope,
       tag,
       props,
@@ -2578,9 +2582,9 @@
       handles: handlesIssued() !== frame.handles,
       lists: render.lists !== frame.lists
     };
-    render.candidate.memo.set(frame.scope, record);
-    render.frames[render.frames.length - 1]?.nested.push(record);
-    if (result && !record.lists) sliceable.add(result);
+    render.candidate.memo.set(frame.scope, record2);
+    render.frames[render.frames.length - 1]?.nested.push(record2);
+    if (result && !record2.lists) sliceable.add(result);
   }
 
   // src/runtime/toplayer.js
@@ -2911,9 +2915,9 @@
     if (typeof target !== "string" || !target.length || target.length > 256 || /\s/.test(target)) throw Error("UI_ID: interestFor names a popover id");
     collected().interests.push({ target, identity: identity2, scope });
   }
-  function interest(target, nth, show4) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function interest(target, nth, show5) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const entry = page.committed?.topLayer?.interests.filter((candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return candidate.target === target})[nth];
-    return entry ? toggle(target, show4, { identity: entry.identity, scope: entry.scope }) : false;
+    return entry ? toggle(target, show5, { identity: entry.identity, scope: entry.scope }) : false;
   }
   function finishTopLayer(tree) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
@@ -3007,28 +3011,28 @@
   var clock2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Date.now()};
   function controlledSnap(key, index) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (settled2.size === 0) return index;
-    const record = settled2.get(key);
-    if (!record) return index;
-    if (index === record.index || index !== record.from) {
+    const record2 = settled2.get(key);
+    if (!record2) return index;
+    if (index === record2.index || index !== record2.from) {
       settled2.delete(key);
       return index;
     }
-    if (!record.sent) {
-      record.sent = true;
-      if (!open(record)) render.candidate.invalidateAfterCommit = true;
-      return record.index;
+    if (!record2.sent) {
+      record2.sent = true;
+      if (!open(record2)) render.candidate.invalidateAfterCommit = true;
+      return record2.index;
     }
-    if (open(record)) return record.index;
+    if (open(record2)) return record2.index;
     settled2.delete(key);
     return index;
   }
-  function open(record) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (record.ids.length === 0 || record.rejected || clock2() >= record.deadline) return false;
-    if (record.ids.some(actionPending)) return true;
-    return render.view?.data === record.data;
+  function open(record2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (record2.ids.length === 0 || record2.rejected || clock2() >= record2.deadline) return false;
+    if (record2.ids.some(actionPending)) return true;
+    return render.view?.data === record2.data;
   }
-  function snapSettled(key, index, current2, heard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (index === current2) {
+  function snapSettled(key, index, current3, heard) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (index === current3) {
       settled2.delete(key);
       return;
     }
@@ -3038,11 +3042,11 @@
     } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const ids2 = [];
       for (let serial = first; serial < actionSerial(); serial++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ids2.push(serial);}
-      const record = { index, from: current2, ids: ids2, rejected: false, sent: false, data: page.committed?.view?.data, deadline: clock2() + CEILING_MS };
-      settled2.set(key, record);
+      const record2 = { index, from: current3, ids: ids2, rejected: false, sent: false, data: page.committed?.view?.data, deadline: clock2() + CEILING_MS };
+      settled2.set(key, record2);
       page.invalidated = true;
       if (ids2.length) requestWake(CEILING_MS, () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (settled2.get(key) !== record) return false;
+        if (settled2.get(key) !== record2) return false;
         page.invalidated = true;
         return true;
       });
@@ -3050,10 +3054,10 @@
   }
   function snapActionSettled(serial, ok) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (settled2.size === 0) return;
-    for (const record of settled2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!record.ids.includes(serial)) continue;
-      if (!ok) record.rejected = true;
-      if (!record.ids.some(actionPending)) record.data = page.committed?.view?.data;
+    for (const record2 of settled2.values()) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!record2.ids.includes(serial)) continue;
+      if (!ok) record2.rejected = true;
+      if (!record2.ids.some(actionPending)) record2.data = page.committed?.view?.data;
       page.invalidated = true;
     }
   }
@@ -3478,13 +3482,13 @@
       start(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!mounted) return;
         cancel();
-        const current2 = ++ticket;
+        const current3 = ++ticket;
         update({ status: "streaming", error: null, result: null, data: null });
         try {
           if (!definition.action) throw Error("UI_STREAM: bridge not ready");
           stream = definition.action(...params);
           stream.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || current2 !== ticket) return;
+            if (!mounted || current3 !== ticket) return;
             update({ data: value ?? null });
             try {
               definition.onData?.(value);
@@ -3494,11 +3498,11 @@
             }
           });
           stream.result.then((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || current2 !== ticket) return;
+            if (!mounted || current3 !== ticket) return;
             stream = void 0;
             update({ status: "completed", result: value ?? null });
           }, (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-            if (!mounted || current2 !== ticket) return;
+            if (!mounted || current3 !== ticket) return;
             if (error.code === "E_ABORT") {
               stream = void 0;
               update({ status: "canceled", error: resourceError(error) });
@@ -3530,13 +3534,13 @@
     };
     const reload = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.action) return;
-      const current2 = ++ticket;
+      const current3 = ++ticket;
       update({ pending: true, stale: snapshot.value !== null, error: null });
       try {
         const value = await definition.action(...definition.params === void 0 ? [] : [definition.params]);
-        if (mounted && current2 === ticket) update({ pending: false, stale: false, value, error: null });
+        if (mounted && current3 === ticket) update({ pending: false, stale: false, value, error: null });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (mounted && current2 === ticket) update({ pending: false, stale: snapshot.value !== null, error: resourceError(error) });
+        if (mounted && current3 === ticket) update({ pending: false, stale: snapshot.value !== null, error: resourceError(error) });
       }
     };
     return {
@@ -3575,15 +3579,15 @@
       async run(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (params.length > 1) throw Error("UI_ACTION: expected at most one JSON payload");
         if (!mounted || !definition.action) return Object.freeze({ ok: false, error: Object.freeze({ code: "UI_ACTION", message: "the component is no longer mounted" }) });
-        const current2 = ++ticket;
+        const current3 = ++ticket;
         update({ pending: true, error: null });
         try {
           const value = await definition.action(...params);
-          if (mounted && current2 === ticket) update({ pending: false });
+          if (mounted && current3 === ticket) update({ pending: false });
           return Object.freeze({ ok: true, value });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           const failure2 = resourceError(error);
-          if (mounted && current2 === ticket) update({ pending: false, error: failure2 });
+          if (mounted && current3 === ticket) update({ pending: false, error: failure2 });
           return Object.freeze({ ok: false, error: failure2 });
         }
       },
@@ -3615,30 +3619,30 @@
     };
     const connect = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.topic || snapshot.connecting || snapshot.connected) return;
-      const current2 = ++ticket;
+      const current3 = ++ticket;
       update({ connecting: true, connected: false, error: null });
       try {
         const opened2 = await definition.channels.open(definition.topic, definition.params);
-        if (!mounted || current2 !== ticket) {
+        if (!mounted || current3 !== ticket) {
           opened2.close();
           return;
         }
         channel = opened2;
         update({ connecting: false, connected: true });
         if (definition.onData) opened2.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current2 === ticket) definition.onData(value);
+          if (mounted && current3 === ticket) definition.onData(value);
         });
         opened2.on("error", (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current2 === ticket) update({ error: resourceError(error) });
+          if (mounted && current3 === ticket) update({ error: resourceError(error) });
         });
         opened2.on("close", ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current2 === ticket) {
+          if (mounted && current3 === ticket) {
             channel = void 0;
             update({ connecting: false, connected: false, ...error ? { error: resourceError(error) } : {} });
           }
         });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (mounted && current2 === ticket) {
+        if (mounted && current3 === ticket) {
           update({ connecting: false, connected: false, error: resourceError(error) });
         }
       }
@@ -3697,14 +3701,14 @@
     return bindings.get(binding);
   }
   var focusHandleSymbol = Symbol("lingxia.focus");
-  function local(name, initial, resource = "", order) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function local(name, initial2, resource = "", order) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!render.active || render.scope === null || order === void 0 && (typeof name !== "string" || !name || name.length > 256))
       throw Error("UI_SCOPE: invalid local state");
     const { candidate, scope } = render;
     const key = JSON.stringify(order !== void 0 ? [scope, order] : resource ? [scope, resource, name] : [scope, name]);
     if (!resource && candidate.declarations.has(key)) throw Error(`UI_LOCAL: duplicate declaration ${JSON.stringify(name)} in ${scope}`);
     candidate.declarations.add(key);
-    const cell = candidate.locals.get(key) ?? render.lookupLocals?.get(key) ?? page.locals.get(key) ?? { value: immutable(initial, 0, true) };
+    const cell = candidate.locals.get(key) ?? render.lookupLocals?.get(key) ?? page.locals.get(key) ?? { value: immutable(initial2, 0, true) };
     candidate.locals.set(key, cell);
     for (const collector of render.collectors) {if(__lx_load(__lx_abort,0))throw __lx_abort;collector.set(key, cell);}
     if (cell.binding) return cell.binding;
@@ -3913,8 +3917,8 @@
       throw Error(`${code}: expected a ${mode === "stream" ? "streaming" : "unary"} action from view.actions`);
     return { action, name: info.name };
   }
-  function own(name, initial, kind, code, create, definition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const binding = local(name, initial, kind);
+  function own(name, initial2, kind, code, create, definition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const binding = local(name, initial2, kind);
     const { key, cell } = bindings.get(binding);
     const state2 = { get value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
       return binding.value;
@@ -4679,8 +4683,8 @@
         named.delete(reader);
         continue;
       }
-      const current2 = reader.binding.value;
-      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same2(current2[field2], next[field2])})) reader.binding.set(next);
+      const current3 = reader.binding.value;
+      if ([...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same2(current3[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -4703,6 +4707,366 @@
       written.set(handle2, binding);
     }
     return handle2;
+  }
+
+  // src/runtime/canvas.js
+  var OP = Object.freeze({
+    SAVE: 0,
+    RESTORE: 1,
+    TRANSFORM: 2,
+    SET_TRANSFORM: 3,
+    ALPHA: 4,
+    FILL_STYLE: 5,
+    STROKE_STYLE: 6,
+    LINE_WIDTH: 7,
+    LINE_CAP: 8,
+    LINE_JOIN: 9,
+    LINE_DASH: 10,
+    BEGIN_PATH: 11,
+    MOVE: 12,
+    LINE: 13,
+    QUAD: 14,
+    CUBIC: 15,
+    ARC: 16,
+    RECT: 17,
+    ROUND_RECT: 18,
+    CLOSE: 19,
+    FILL: 20,
+    STROKE: 21,
+    CLIP: 22,
+    FILL_RECT: 23,
+    STROKE_RECT: 24,
+    POINTS: 25,
+    RECTS: 26
+  });
+  var COORD = 1e7;
+  var SAVE_DEPTH = 64;
+  var DASHES = 16;
+  var LINE_WIDTH = 1e4;
+  var RADIUS = 1e4;
+  var caps = ["butt", "round", "square"];
+  var joins = ["miter", "round", "bevel"];
+  var hexColor2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value)};
+  var finite2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= COORD};
+  var show4 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    try {
+      return (JSON.stringify(value) ?? typeof value).slice(0, 40);
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return typeof value;
+    }
+  };
+  var handles2 = /* @__PURE__ */ new WeakMap();
+  var sources = /* @__PURE__ */ new WeakMap();
+  function paint(value, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof value !== "string" || !(value === "currentColor" || hexColor2(value) || isColorName(value)))
+      throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour or 'currentColor'; got ${show4(value)}`);
+    return value;
+  }
+  var solid = Object.freeze([]);
+  var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ fill: "currentColor", stroke: "currentColor", alpha: 1, width: 1, cap: 0, join: 0, dash: solid, dashOffset: 0 })};
+  function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const ops = [], styles = [], styleIndex = /* @__PURE__ */ new Map();
+    let commands = 0, marks = 0, styleBytes = 0, depth = 0;
+    let state2 = initial(), sent = initial();
+    const stack = [];
+    const command = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (++commands > limits.canvasOps) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+    };
+    const pushAll = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (ops.length + values.length > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ops.push(values[i]);}
+    };
+    const push2 = (...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushAll(values)};
+    const style2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let index = styleIndex.get(value);
+      if (index === void 0) {
+        styleBytes += value.length;
+        if (styleBytes > limits.canvasStyleBytes) throw Error(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+        styleIndex.set(value, index = styles.length);
+        styles.push(value);
+      }
+      return index;
+    };
+    const sync = (stroking) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (state2.alpha !== sent.alpha) {
+        command();
+        push2(OP.ALPHA, sent.alpha = state2.alpha);
+      }
+      if (!stroking) {
+        if (state2.fill !== sent.fill) {
+          command();
+          push2(OP.FILL_STYLE, style2(sent.fill = state2.fill));
+        }
+        return;
+      }
+      if (state2.stroke !== sent.stroke) {
+        command();
+        push2(OP.STROKE_STYLE, style2(sent.stroke = state2.stroke));
+      }
+      if (state2.width !== sent.width) {
+        command();
+        push2(OP.LINE_WIDTH, sent.width = state2.width);
+      }
+      if (state2.cap !== sent.cap) {
+        command();
+        push2(OP.LINE_CAP, sent.cap = state2.cap);
+      }
+      if (state2.join !== sent.join) {
+        command();
+        push2(OP.LINE_JOIN, sent.join = state2.join);
+      }
+      if (state2.dash !== sent.dash || state2.dashOffset !== sent.dashOffset) {
+        command();
+        push2(OP.LINE_DASH, state2.dashOffset, state2.dash.length);
+        pushAll(state2.dash);
+        sent.dash = state2.dash;
+        sent.dashOffset = state2.dashOffset;
+      }
+    };
+    const all = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!finite2(values[i])) return false;}
+      return true;
+    };
+    const op = (code, ...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (all(args)) {
+        command();
+        push2(code, ...args);
+      }
+    };
+    const marksOf = (values, stride, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (values === null || typeof values !== "object" || typeof values.length !== "number" || values.length % stride)
+        throw Error(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
+      const out = [];
+      for (let i = 0; i < values.length; i += stride) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        let ok = true;
+        for (let j = 0; j < stride; j++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!finite2(values[i + j])) ok = false;}
+        if (!ok) continue;
+        for (let j = 0; j < stride; j++) {if(__lx_load(__lx_abort,0))throw __lx_abort;out.push(values[i + j]);}
+      }
+      marks += out.length / stride;
+      if (marks > limits.canvasMarks) throw Error(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
+      return out;
+    };
+    const ctx = Object.freeze({
+      get width() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return width;
+      },
+      get height() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return height;
+      },
+      get fillStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.fill;
+      },
+      set fillStyle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        state2.fill = paint(value, "fillStyle");
+      },
+      get strokeStyle() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.stroke;
+      },
+      set strokeStyle(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        state2.stroke = paint(value, "strokeStyle");
+      },
+      get globalAlpha() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.alpha;
+      },
+      set globalAlpha(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof value === "number" && value >= 0 && value <= 1) state2.alpha = value;
+      },
+      get lineWidth() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.width;
+      },
+      set lineWidth(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof value === "number" && value > 0 && value <= LINE_WIDTH) state2.width = value;
+      },
+      get lineCap() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return caps[state2.cap];
+      },
+      set lineCap(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = caps.indexOf(value);
+        if (at >= 0) state2.cap = at;
+      },
+      get lineJoin() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return joins[state2.join];
+      },
+      set lineJoin(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = joins.indexOf(value);
+        if (at >= 0) state2.join = at;
+      },
+      get lineDashOffset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.dashOffset;
+      },
+      set lineDashOffset(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (finite2(value)) state2.dashOffset = value;
+      },
+      setLineDash(segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!Array.isArray(segments) || segments.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+        if (segments.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > COORD})) return;
+        const dash = segments.length % 2 ? [...segments, ...segments] : [...segments];
+        if (dash.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+        state2.dash = dash.every((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === 0}) ? solid : dash;
+      },
+      save() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (depth >= SAVE_DEPTH) throw Error(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
+        depth++;
+        stack.push([state2, sent]);
+        state2 = { ...state2 };
+        sent = { ...sent };
+        command();
+        push2(OP.SAVE);
+      },
+      restore() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!depth) return;
+        depth--;
+        [state2, sent] = stack.pop();
+        command();
+        push2(OP.RESTORE);
+      },
+      translate(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.TRANSFORM, 1, 0, 0, 1, x, y);
+      },
+      scale(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.TRANSFORM, x, 0, 0, y, 0, 0);
+      },
+      rotate(angle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (finite2(angle2)) op(OP.TRANSFORM, Math.cos(angle2), Math.sin(angle2), -Math.sin(angle2), Math.cos(angle2), 0, 0);
+      },
+      setTransform(a, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.SET_TRANSFORM, a, b, c, d, e, f);
+      },
+      beginPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        command();
+        push2(OP.BEGIN_PATH);
+      },
+      closePath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        command();
+        push2(OP.CLOSE);
+      },
+      moveTo(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.MOVE, x, y);
+      },
+      lineTo(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.LINE, x, y);
+      },
+      quadraticCurveTo(cx2, cy, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.QUAD, cx2, cy, x, y);
+      },
+      bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.CUBIC, c1x, c1y, c2x, c2y, x, y);
+      },
+      arc(x, y, radius, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof radius === "number" && radius < 0) throw Error("UI_CANVAS: arc takes a radius of 0 or more");
+        if (finite2(radius) && radius <= COORD) op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+      },
+      rect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(OP.RECT, x, y, w, h2);
+      },
+      roundRect(x, y, w, h2, radii = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const list = typeof radii === "number" ? [radii] : Array.isArray(radii) ? radii : null;
+        if (!list || !list.length || list.length > 4 || list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number" || r < 0}))
+          throw Error("UI_CANVAS: roundRect takes a radius or 1..4 radii of 0 or more");
+        const [a, b = a, c = a, d = b] = list;
+        op(OP.ROUND_RECT, x, y, w, h2, ...[a, b, c, d].map((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(r, RADIUS)}));
+      },
+      fill(rule = "nonzero") {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (rule !== "nonzero" && rule !== "evenodd") throw Error('UI_CANVAS: fill takes "nonzero" or "evenodd"');
+        sync(false);
+        command();
+        push2(OP.FILL, rule === "evenodd" ? 1 : 0);
+      },
+      stroke() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        sync(true);
+        command();
+        push2(OP.STROKE);
+      },
+      clip(rule = "nonzero") {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (rule !== "nonzero" && rule !== "evenodd") throw Error('UI_CANVAS: clip takes "nonzero" or "evenodd"');
+        command();
+        push2(OP.CLIP, rule === "evenodd" ? 1 : 0);
+      },
+      fillRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (all([x, y, w, h2])) {
+          sync(false);
+          op(OP.FILL_RECT, x, y, w, h2);
+        }
+      },
+      strokeRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (all([x, y, w, h2])) {
+          sync(true);
+          op(OP.STROKE_RECT, x, y, w, h2);
+        }
+      },
+      points(xy, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
+          throw Error(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
+        const values = marksOf(xy, 2, "points");
+        if (!values.length) return;
+        sync(false);
+        command();
+        push2(OP.POINTS, radius, values.length / 2);
+        pushAll(values);
+      },
+      rects(xywh) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const values = marksOf(xywh, 4, "rects");
+        if (!values.length) return;
+        sync(false);
+        command();
+        push2(OP.RECTS, values.length / 4);
+        pushAll(values);
+      }
+    });
+    paintFn(ctx);
+    while (depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      depth--;
+      command();
+      push2(OP.RESTORE);
+    }
+    return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles) });
+  }
+  var sameDrawing = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (a === b) return true;
+    if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length) return false;
+    for (let i = 0; i < a.styles.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.styles[i] !== b.styles[i]) return false;}
+    for (let i = 0; i < a.ops.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (a.ops[i] !== b.ops[i]) return false;}
+    return true;
+  };
+  var current2 = (cell) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return page.updates.has(cell) ? page.updates.get(cell) : cell.value};
+  function useCanvas(name) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (name === void 0) name = nextHookOrder("canvasOrder", "UI_SCOPE: useCanvas outside render");
+    else if (typeof name !== "string" || !name.length || name.length > 64) throw Error("UI_CANVAS: useCanvas takes a name of 1..64 characters");
+    const binding = local(name, null, "canvas");
+    const { cell, key } = cellOf(binding);
+    let handle2 = handles2.get(cell);
+    if (!handle2) {
+      handle2 = Object.freeze({
+        draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx) => void");
+          if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
+            throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted`);
+          const size = cell.canvasSize ?? { width: 0, height: 0 };
+          const drawing = record(size.width, size.height, paintFn);
+          if (sameDrawing(drawing, current2(cell))) return;
+          page.updates.set(cell, drawing);
+        }
+      });
+      handles2.set(cell, handle2);
+      sources.set(handle2, cell);
+    }
+    return handle2;
+  }
+  function canvasDrawing(handle2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const cell = sources.get(handle2);
+    if (!cell) return void 0;
+    if (render.active) noteRead(cell);
+    return current2(cell) ?? emptyDrawing;
+  }
+  var emptyDrawing = Object.freeze({ ops: Object.freeze([]), styles: Object.freeze([]) });
+  function canvasLayout(handle2, width, height) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const cell = sources.get(handle2);
+    if (!cell || !Number.isFinite(width) || !Number.isFinite(height)) return;
+    const size = cell.canvasSize;
+    if (size && size.width === width && size.height === height) return;
+    cell.canvasSize = Object.freeze({ width, height });
+    page.updates.set(cell, current2(cell));
   }
 
   // src/runtime/fullscreen.js
@@ -5361,8 +5725,8 @@
         named.delete(reader);
         continue;
       }
-      const current2 = reader.binding.value;
-      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current2[field2], next[field2])})) reader.binding.set(next);
+      const current3 = reader.binding.value;
+      if (page.updates.has(cell) || [...reader.read].some((field2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !same3(current3[field2], next[field2])})) reader.binding.set(next);
       else cell.value = next;
     }
   }
@@ -5603,7 +5967,7 @@
     nextHandle++;
   };
   var pointerCrossing = ["onPointerEnter", "onPointerLeave"];
-  var boxTags = /* @__PURE__ */ new Set(["view", "popover", "text", "button", "vector", "plot", "scroll"]);
+  var boxTags = /* @__PURE__ */ new Set(["view", "popover", "text", "button", "vector", "plot", "scroll", "canvas"]);
   var editorKeys = /* @__PURE__ */ new Set([
     "ArrowUp",
     "ArrowDown",
@@ -5626,7 +5990,7 @@
     "Mod+0",
     "Mod+/"
   ]);
-  var pointerTags = /* @__PURE__ */ new Set(["view", "popover", "button", "vector"]);
+  var pointerTags = /* @__PURE__ */ new Set(["view", "popover", "button", "vector", "canvas"]);
   var pointerAxes = /* @__PURE__ */ new Set(["x", "y", "both"]);
   var callbackOf = (callback, kind = "void", isolated = false, press = void 0, site = void 0) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ callback, kind, isolated, press, site })};
   var dataProp = /^data-[a-z][a-z0-9-]*$/;
@@ -5722,11 +6086,11 @@
   }
   function visibleEvent({ items = [], timeStamp }, keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const shown = items.map(({ id, index, ratio, top }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(index === void 0 ? { id: String(id), ratio, top } : { id: keys2 ? String(keys2[index]) : String(index), index, ratio, top })});
-    let current2 = shown[0];
-    for (const item of shown) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current2 = item;}
+    let current3 = shown[0];
+    for (const item of shown) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current3 = item;}
     return Object.freeze({
       items: Object.freeze(shown),
-      ...current2 ? { current: current2.id } : {},
+      ...current3 ? { current: current3.id } : {},
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     });
   }
@@ -5919,8 +6283,8 @@
     if (Array.isArray(node)) return { fragment: entries(node) };
     if (isFragment(node)) return { fragment: entries([node]).map((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.slot ? { ...entry, slot: entry.slot.slice(2) } : entry}) };
     if (!isNode(node)) throw Error("UI_ROOT: expected one node");
-    const record = readNode(node);
-    const authored2 = record[0], original = record[1], children = record[2], location = record[3];
+    const record2 = readNode(node);
+    const authored2 = record2[0], original = record2[1], children = record2[2], location = record2[3];
     if (authored2 === "list") throw located(Error("UI_TAG: <list> is not an element; use <List> from @lingxia/view"), `<list>${location ? ` (${location})` : ""}`);
     const tag = authored2 === listTag ? "list" : authored2;
     if (location) render.site = `${typeof tag === "function" ? tag.name || "<anonymous>" : `<${tag}>`} (${location})`;
@@ -6129,7 +6493,7 @@
       on(key, props[key]);
     }
     if (props.onPointer !== void 0 || props.pointerAxis !== void 0) {
-      if (!pointerTags.has(tag)) throw Error("UI_PROP: onPointer belongs to a <view>, <popover>, <button> or <vector>");
+      if (!pointerTags.has(tag)) throw Error("UI_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>");
       const { onPointer, pointerAxis = "both" } = props;
       if (onPointer === void 0) throw Error("UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis");
       if (typeof onPointer !== "function") throw Error("UI_PROP: onPointer takes a function");
@@ -6148,15 +6512,17 @@
       if (typeof onContextMenu !== "function") throw Error("UI_PROP: onContextMenu takes a function");
       on("onContextMenu", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onContextMenu(Object.freeze(JSON.parse(payload2)))}, "text");
     }
-    if (props.onLayout !== void 0 || props.box !== void 0) {
-      if (!boxTags.has(tag)) throw Error("UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot> or <scroll>");
+    if (props.onLayout !== void 0 || props.box !== void 0 || tag === "canvas") {
+      if (!boxTags.has(tag)) throw Error("UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>");
       const { onLayout } = props;
       if (onLayout !== void 0 && typeof onLayout !== "function") throw Error("UI_PROP: onLayout takes a function");
       const binding = props.box === void 0 ? void 0 : boxBinding(props.box);
       if (props.box !== void 0 && !binding) throw Error("UI_PROP: box takes the handle useBox(name) returns");
+      const sized2 = tag === "canvas" ? props.canvas : void 0;
       on("onLayout", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload2);
         const size = { width, height, minContentWidth, maxContentWidth }, held2 = binding?.value;
+        if (sized2) canvasLayout(sized2, width, height);
         if (binding && !(held2 && Object.keys(size).every((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return held2[key] === size[key]}))) binding.set(size);
         onLayout?.(size);
       }, "text");
@@ -6439,6 +6805,15 @@
         wire("accessibilityLabel", props.accessibilityLabel);
         resolveWebView(props, identity2, parent, wire, on);
         break;
+      case "canvas": {
+        label(props.accessibilityLabel, "UI_CANVAS", true);
+        const drawing = canvasDrawing(props.canvas);
+        if (drawing === void 0) throw Error("UI_CANVAS: canvas takes the handle useCanvas(name) returns");
+        wire("accessibilityLabel", props.accessibilityLabel);
+        wire("canvasDrawing", drawing);
+        result.canvasWork = drawing.ops.length;
+        break;
+      }
       case "vector": {
         const fit = result.fields.imageFit;
         delete result.fields.imageFit;
@@ -6679,10 +7054,10 @@
         wire("ariaAutocomplete", props["aria-autocomplete"]);
       }
     }
-    const current2 = props["aria-current"];
-    if (current2 !== void 0 && current2 !== false) {
-      if (current2 !== true && current2 !== "page" && current2 !== "step") throw Error('UI_PROP: aria-current is "page", "step" or a boolean');
-      wire("ariaCurrent", String(current2));
+    const current3 = props["aria-current"];
+    if (current3 !== void 0 && current3 !== false) {
+      if (current3 !== true && current3 !== "page" && current3 !== "step") throw Error('UI_PROP: aria-current is "page", "step" or a boolean');
+      wire("ariaCurrent", String(current3));
     }
     if (headingLevel !== void 0) {
       if (!Number.isInteger(headingLevel) || headingLevel < 1 || headingLevel > 6) throw Error("UI_PROP: headingLevel is an integer 1..6");

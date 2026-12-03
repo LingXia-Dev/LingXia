@@ -1,0 +1,235 @@
+// `useCanvas(name)`: a recorded 2D drawing that a `<canvas>` shows. `draw` records the calls into a
+// compact op stream (numbers plus a colour table) that native decodes once and paints as paths.
+import { local, cellOf, nextHookOrder } from './hooks.js';
+import { render, page } from './state.js';
+import { noteRead } from './memo.js';
+import { limits } from '../generated/contract.js';
+import { isColorName } from '../style/color.js';
+
+/** Op codes of the stream; native decodes the same table. */
+export const OP = Object.freeze({
+  SAVE: 0, RESTORE: 1, TRANSFORM: 2, SET_TRANSFORM: 3, ALPHA: 4, FILL_STYLE: 5, STROKE_STYLE: 6,
+  LINE_WIDTH: 7, LINE_CAP: 8, LINE_JOIN: 9, LINE_DASH: 10, BEGIN_PATH: 11, MOVE: 12, LINE: 13,
+  QUAD: 14, CUBIC: 15, ARC: 16, RECT: 17, ROUND_RECT: 18, CLOSE: 19, FILL: 20, STROKE: 21,
+  CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26,
+});
+
+// Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
+const COORD = 1e7;
+const SAVE_DEPTH = 64, DASHES = 16, LINE_WIDTH = 1e4, RADIUS = 1e4;
+const caps = ['butt', 'round', 'square'], joins = ['miter', 'round', 'bevel'];
+const hexColor = value => /^#(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
+const finite = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= COORD;
+const show = value => { try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); } catch { return typeof value; } };
+
+const handles = new WeakMap(), sources = new WeakMap();
+
+function paint(value, what) {
+  if (typeof value !== 'string' || !(value === 'currentColor' || hexColor(value) || isColorName(value)))
+    throw Error(`UI_CANVAS: ${what} takes a theme colour, a hex colour or 'currentColor'; got ${show(value)}`);
+  return value;
+}
+
+// The paint state the stream has set natively, which save and restore carry as the context does.
+const solid = Object.freeze([]);
+const initial = () => ({ fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, dash: solid, dashOffset: 0 });
+
+/** Records one `draw` callback; `finish` hands back the stream. */
+export function record(width, height, paintFn) {
+  const ops = [], styles = [], styleIndex = new Map();
+  let commands = 0, marks = 0, styleBytes = 0, depth = 0;
+  let state = initial(), sent = initial();
+  const stack = [];
+  const command = () => {
+    if (++commands > limits.canvasOps) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
+  };
+  // Arrays, not spread arguments: a mark set may hold a quarter of a million numbers.
+  const pushAll = values => {
+    if (ops.length + values.length > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+    for (let i = 0; i < values.length; i++) ops.push(values[i]);
+  };
+  const push = (...values) => pushAll(values);
+  const style = value => {
+    let index = styleIndex.get(value);
+    if (index === undefined) {
+      styleBytes += value.length;
+      if (styleBytes > limits.canvasStyleBytes) throw Error(`UI_CANVAS: a drawing names at most ${limits.canvasStyleBytes} bytes of colours`);
+      styleIndex.set(value, index = styles.length);
+      styles.push(value);
+    }
+    return index;
+  };
+  // Paint state reaches the stream only when a fill or stroke needs it.
+  const sync = (stroking) => {
+    if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
+    if (!stroking) {
+      if (state.fill !== sent.fill) { command(); push(OP.FILL_STYLE, style(sent.fill = state.fill)); }
+      return;
+    }
+    if (state.stroke !== sent.stroke) { command(); push(OP.STROKE_STYLE, style(sent.stroke = state.stroke)); }
+    if (state.width !== sent.width) { command(); push(OP.LINE_WIDTH, sent.width = state.width); }
+    if (state.cap !== sent.cap) { command(); push(OP.LINE_CAP, sent.cap = state.cap); }
+    if (state.join !== sent.join) { command(); push(OP.LINE_JOIN, sent.join = state.join); }
+    if (state.dash !== sent.dash || state.dashOffset !== sent.dashOffset) {
+      command(); push(OP.LINE_DASH, state.dashOffset, state.dash.length); pushAll(state.dash);
+      sent.dash = state.dash; sent.dashOffset = state.dashOffset;
+    }
+  };
+  const all = values => { for (let i = 0; i < values.length; i++) if (!finite(values[i])) return false; return true; };
+  const op = (code, ...args) => { if (all(args)) { command(); push(code, ...args); } };
+  const marksOf = (values, stride, what) => {
+    if (values === null || typeof values !== 'object' || typeof values.length !== 'number' || values.length % stride)
+      throw Error(`UI_CANVAS: ${what} takes a flat list of numbers, ${stride} per mark`);
+    const out = [];
+    for (let i = 0; i < values.length; i += stride) {
+      let ok = true;
+      for (let j = 0; j < stride; j++) if (!finite(values[i + j])) ok = false;
+      if (!ok) continue;
+      for (let j = 0; j < stride; j++) out.push(values[i + j]);
+    }
+    marks += out.length / stride;
+    if (marks > limits.canvasMarks) throw Error(`UI_CANVAS: a drawing adds at most ${limits.canvasMarks} marks`);
+    return out;
+  };
+  const ctx = Object.freeze({
+    get width() { return width; },
+    get height() { return height; },
+    get fillStyle() { return state.fill; }, set fillStyle(value) { state.fill = paint(value, 'fillStyle'); },
+    get strokeStyle() { return state.stroke; }, set strokeStyle(value) { state.stroke = paint(value, 'strokeStyle'); },
+    get globalAlpha() { return state.alpha; },
+    set globalAlpha(value) { if (typeof value === 'number' && value >= 0 && value <= 1) state.alpha = value; },
+    get lineWidth() { return state.width; },
+    set lineWidth(value) { if (typeof value === 'number' && value > 0 && value <= LINE_WIDTH) state.width = value; },
+    get lineCap() { return caps[state.cap]; },
+    set lineCap(value) { const at = caps.indexOf(value); if (at >= 0) state.cap = at; },
+    get lineJoin() { return joins[state.join]; },
+    set lineJoin(value) { const at = joins.indexOf(value); if (at >= 0) state.join = at; },
+    get lineDashOffset() { return state.dashOffset; },
+    set lineDashOffset(value) { if (finite(value)) state.dashOffset = value; },
+    setLineDash(segments) {
+      if (!Array.isArray(segments) || segments.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+      if (segments.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > COORD)) return;
+      // An odd list repeats once, as on the web.
+      const dash = segments.length % 2 ? [...segments, ...segments] : [...segments];
+      if (dash.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
+      state.dash = dash.every(v => v === 0) ? solid : dash;
+    },
+    save() {
+      if (depth >= SAVE_DEPTH) throw Error(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
+      depth++;
+      stack.push([state, sent]); state = { ...state }; sent = { ...sent };
+      command(); push(OP.SAVE);
+    },
+    restore() {
+      // An unmatched restore does nothing, as on the web.
+      if (!depth) return;
+      depth--; [state, sent] = stack.pop();
+      command(); push(OP.RESTORE);
+    },
+    translate(x, y) { op(OP.TRANSFORM, 1, 0, 0, 1, x, y); },
+    scale(x, y) { op(OP.TRANSFORM, x, 0, 0, y, 0, 0); },
+    rotate(angle) { if (finite(angle)) op(OP.TRANSFORM, Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0); },
+    setTransform(a, b, c, d, e, f) { op(OP.SET_TRANSFORM, a, b, c, d, e, f); },
+    beginPath() { command(); push(OP.BEGIN_PATH); },
+    closePath() { command(); push(OP.CLOSE); },
+    moveTo(x, y) { op(OP.MOVE, x, y); },
+    lineTo(x, y) { op(OP.LINE, x, y); },
+    quadraticCurveTo(cx, cy, x, y) { op(OP.QUAD, cx, cy, x, y); },
+    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { op(OP.CUBIC, c1x, c1y, c2x, c2y, x, y); },
+    arc(x, y, radius, start, end, counterclockwise = false) {
+      if (typeof radius === 'number' && radius < 0) throw Error('UI_CANVAS: arc takes a radius of 0 or more');
+      if (finite(radius) && radius <= COORD) op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+    },
+    rect(x, y, w, h) { op(OP.RECT, x, y, w, h); },
+    roundRect(x, y, w, h, radii = 0) {
+      const list = typeof radii === 'number' ? [radii] : Array.isArray(radii) ? radii : null;
+      if (!list || !list.length || list.length > 4 || list.some(r => typeof r !== 'number' || r < 0))
+        throw Error('UI_CANVAS: roundRect takes a radius or 1..4 radii of 0 or more');
+      // CSS order: all; top-left/bottom-right and top-right/bottom-left; …; each corner.
+      const [a, b = a, c = a, d = b] = list;
+      op(OP.ROUND_RECT, x, y, w, h, ...[a, b, c, d].map(r => Math.min(r, RADIUS)));
+    },
+    fill(rule = 'nonzero') {
+      if (rule !== 'nonzero' && rule !== 'evenodd') throw Error('UI_CANVAS: fill takes "nonzero" or "evenodd"');
+      sync(false); command(); push(OP.FILL, rule === 'evenodd' ? 1 : 0);
+    },
+    stroke() { sync(true); command(); push(OP.STROKE); },
+    clip(rule = 'nonzero') {
+      if (rule !== 'nonzero' && rule !== 'evenodd') throw Error('UI_CANVAS: clip takes "nonzero" or "evenodd"');
+      command(); push(OP.CLIP, rule === 'evenodd' ? 1 : 0);
+    },
+    fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
+    strokeRect(x, y, w, h) { if (all([x, y, w, h])) { sync(true); op(OP.STROKE_RECT, x, y, w, h); } },
+    points(xy, radius) {
+      if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
+        throw Error(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
+      const values = marksOf(xy, 2, 'points');
+      if (!values.length) return;
+      sync(false); command(); push(OP.POINTS, radius, values.length / 2); pushAll(values);
+    },
+    rects(xywh) {
+      const values = marksOf(xywh, 4, 'rects');
+      if (!values.length) return;
+      sync(false); command(); push(OP.RECTS, values.length / 4); pushAll(values);
+    },
+  });
+  paintFn(ctx);
+  while (depth) { depth--; command(); push(OP.RESTORE); }
+  return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles) });
+}
+
+const sameDrawing = (a, b) => {
+  if (a === b) return true;
+  if (!a || !b || a.ops.length !== b.ops.length || a.styles.length !== b.styles.length) return false;
+  for (let i = 0; i < a.styles.length; i++) if (a.styles[i] !== b.styles[i]) return false;
+  for (let i = 0; i < a.ops.length; i++) if (a.ops[i] !== b.ops[i]) return false;
+  return true;
+};
+
+const current = cell => page.updates.has(cell) ? page.updates.get(cell) : cell.value;
+
+export function useCanvas(name) {
+  if (name === undefined) name = nextHookOrder('canvasOrder', 'UI_SCOPE: useCanvas outside render');
+  else if (typeof name !== 'string' || !name.length || name.length > 64) throw Error('UI_CANVAS: useCanvas takes a name of 1..64 characters');
+  const binding = local(name, null, 'canvas');
+  const { cell, key } = cellOf(binding);
+  let handle = handles.get(cell);
+  if (!handle) {
+    handle = Object.freeze({
+      draw(paintFn) {
+        if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx) => void');
+        // A handler may draw on a canvas the prepared candidate mounts, as a cell set may.
+        if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
+          throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted`);
+        const size = cell.canvasSize ?? { width: 0, height: 0 };
+        const drawing = record(size.width, size.height, paintFn);
+        // Unchanged, the held drawing stands, so a recalled subtree reuses its wire.
+        if (sameDrawing(drawing, current(cell))) return;
+        // In render too: readers of this cell, recalled or not, see the new drawing this frame.
+        page.updates.set(cell, drawing);
+      },
+    });
+    handles.set(cell, handle); sources.set(handle, cell);
+  }
+  return handle;
+}
+
+/** The drawing a `canvas` prop shows, read as the cell it is; undefined when it is not a handle. */
+export function canvasDrawing(handle) {
+  const cell = sources.get(handle);
+  if (!cell) return undefined;
+  if (render.active) noteRead(cell);
+  return current(cell) ?? emptyDrawing;
+}
+
+const emptyDrawing = Object.freeze({ ops: Object.freeze([]), styles: Object.freeze([]) });
+
+/** The content box a canvas was laid out at; a change re-runs whoever reads the canvas so a render-time draw refits. */
+export function canvasLayout(handle, width, height) {
+  const cell = sources.get(handle);
+  if (!cell || !Number.isFinite(width) || !Number.isFinite(height)) return;
+  const size = cell.canvasSize;
+  if (size && size.width === width && size.height === height) return;
+  cell.canvasSize = Object.freeze({ width, height });
+  page.updates.set(cell, current(cell));
+}

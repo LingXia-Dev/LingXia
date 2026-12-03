@@ -75,12 +75,13 @@ export function encodeTree(tree, windows) {
   const older = host && Number.isInteger(host.maxField) && host.maxField < maxField ? key => unknownToHost(key, host) : () => false;
   const put = (key, value) => { if (!older(key)) output.push(field[key], value); };
   const serial = ++wireSerial;
-  const output = []; let count = 0, plotWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
+  const output = []; let count = 0, plotWork = 0, canvasWork = 0, animationBytes = 0, itemKeyBytes = 0, dataBytes = 0;
   // Header offsets, registered callbacks, lists written and the deepest level, for cutting slices.
   const heads = [], handled = []; let lists = 0, deepest = 0;
   const paste = (slice, parent, depth) => {
     if (depth + slice.depth > limits.depth || (count += slice.nodes) > limits.nodes) throw Error('UI_LIMIT: candidate too large');
     if ((plotWork += slice.plotWork) > 16384) throw Error('UI_LIMIT: plot geometry budget exceeded');
+    if ((canvasWork += slice.canvasWork) > limits.canvasWork) throw Error('UI_CANVAS: canvas drawing budget of the frame exceeded');
     if ((animationBytes += slice.animationBytes) > limits.animationBytes) throw Error('UI_ANIMATION: page payload budget exceeded');
     if ((dataBytes += slice.dataBytes) > limits.dataAttributeBytes) throw Error('UI_PROP: data-* page budget exceeded');
     for (let i = 0; i < slice.handlers.length; i++) { const entry = slice.handlers[i]; candidate.callbacks.set(entry[0], entry[1]); handled.push(entry); }
@@ -106,7 +107,7 @@ export function encodeTree(tree, windows) {
     const slice = slices.get(node);
     if (slice) return paste(slice, parent, depth);
     if (!sliceable.has(node)) return writeNode(node, parent, depth);
-    const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, animationBytes, dataBytes };
+    const index = output.length, mark = { heads: heads.length, handled: handled.length, lists, deepest, count, plotWork, canvasWork, animationBytes, dataBytes };
     deepest = depth;
     writeNode(node, parent, depth);
     const heads2 = heads.slice(mark.heads);
@@ -114,7 +115,7 @@ export function encodeTree(tree, windows) {
       const values = output.slice(index), at = heads2.map(head => head - index);
       for (let i = 1; i < at.length; i++) values[at[i] + 1] -= index;
       slices.set(node, { values, heads: at, handlers: handled.slice(mark.handled), depth: deepest - depth, nodes: count - mark.count,
-        plotWork: plotWork - mark.plotWork, animationBytes: animationBytes - mark.animationBytes, dataBytes: dataBytes - mark.dataBytes,
+        plotWork: plotWork - mark.plotWork, canvasWork: canvasWork - mark.canvasWork, animationBytes: animationBytes - mark.animationBytes, dataBytes: dataBytes - mark.dataBytes,
         serial, offset: index });
     }
     deepest = Math.max(deepest, mark.deepest);
@@ -161,6 +162,7 @@ export function encodeTree(tree, windows) {
       plotWork += node.plotWork;
       if (plotWork > 16384) throw Error('UI_LIMIT: plot geometry budget exceeded');
     }
+    if (node.canvasWork && (canvasWork += node.canvasWork) > limits.canvasWork) throw Error('UI_CANVAS: canvas drawing budget of the frame exceeded');
     if (node.rowIndex !== undefined) put('listRowIndex', node.rowIndex);
     if (node.slot !== undefined) put('childSlot', node.slot);
     let window, seededAnchor = false;
