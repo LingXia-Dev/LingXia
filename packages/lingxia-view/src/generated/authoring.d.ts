@@ -612,6 +612,15 @@ export interface CanvasContext {
   /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill. */
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
+  /**
+   * Draws an image by its source, the path or URL `<image src>` takes, not an image object: nothing
+   * shows until it has loaded, then the canvas repaints. Sizes and source rectangles are in the
+   * image's own pixels, as on the web.
+   */
+  drawImage(src: string, dx: number, dy: number): void;
+  drawImage(src: string, dx: number, dy: number, dw: number, dh: number): void;
+  drawImage(src: string, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
+  imageSmoothingEnabled: boolean;
   /** Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot. */
   points(xy: ArrayLike<number>, radius: number): void;
   /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */

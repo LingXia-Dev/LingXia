@@ -51,8 +51,10 @@ const TEXT_BASELINE: u64 = 36;
 const DIRECTION: u64 = 37;
 const FILL_TEXT: u64 = 38;
 const STROKE_TEXT: u64 = 39;
+const DRAW_IMAGE: u64 = 40;
+const SMOOTHING: u64 = 41;
 /// The highest op code.
-const LAST_OP: u64 = STROKE_TEXT;
+const LAST_OP: u64 = SMOOTHING;
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
@@ -173,6 +175,17 @@ pub(crate) enum Item {
         path: BezPath,
         transform: Affine,
     },
+    /// `drawImage`: the drawing's image `src`, its `source` rectangle in the image's own pixels
+    /// (all of it when `None`) at `at`, `size` points large (its own size when `None`).
+    Image {
+        src: usize,
+        source: Option<[f64; 4]>,
+        at: [f64; 2],
+        size: Option<[f64; 2]>,
+        transform: Affine,
+        alpha: f32,
+        smooth: bool,
+    },
 }
 
 /// The items one `draw` or `append` added, after those of the drawing it extended.
@@ -211,6 +224,8 @@ pub(crate) struct Drawing {
     last: Option<Arc<Chunk>>,
     pub styles: Vec<String>,
     gradients: Vec<Arc<Gradient>>,
+    /// The sources `drawImage` names, each once.
+    images: Vec<String>,
     /// Path elements the items paint, for the frame cost estimate.
     pub elements: usize,
     totals: Totals,
@@ -251,6 +266,7 @@ struct State {
     /// `top`, `hanging`, `middle`, `alphabetic`, `ideographic`, `bottom`.
     baseline: usize,
     rtl: bool,
+    smooth: bool,
 }
 
 struct Reader<'a> {
@@ -386,6 +402,44 @@ fn text_placement(
         _ => -descent,
     };
     Affine::translate((x + left, y + drop)) * Affine::scale_non_uniform(squeeze, 1.0)
+}
+
+/// Where an image item lands: the destination rectangle, cut to the part of the source inside
+/// the image, and the paint transform from the decoded pixels onto it. `None` paints nothing.
+/// Rectangles are taken by their corners, so a negative size mirrors nothing, as on the web.
+pub(crate) fn image_placement(
+    source: Option<[f64; 4]>,
+    at: [f64; 2],
+    size: Option<[f64; 2]>,
+    decoded: [f64; 2],
+    natural: [f64; 2],
+) -> Option<(Rect, Affine)> {
+    let corners = |[x, y, w, h]: [f64; 4]| [x.min(x + w), y.min(y + h), w.abs(), h.abs()];
+    let [nw, nh] = natural;
+    if !(nw > 0.0 && nh > 0.0 && decoded[0] > 0.0 && decoded[1] > 0.0) {
+        return None;
+    }
+    let [sx, sy, sw, sh] = corners(source.unwrap_or([0.0, 0.0, nw, nh]));
+    let [dw, dh] = size.unwrap_or([nw, nh]);
+    let [dx, dy, dw, dh] = corners([at[0], at[1], dw, dh]);
+    if sw == 0.0 || sh == 0.0 || dw == 0.0 || dh == 0.0 {
+        return None;
+    }
+    let (x0, y0) = (sx.max(0.0), sy.max(0.0));
+    let (x1, y1) = ((sx + sw).min(nw), (sy + sh).min(nh));
+    if x0 >= x1 || y0 >= y1 {
+        return None;
+    }
+    let (kx, ky) = (dw / sw, dh / sh);
+    let rect = Rect::new(
+        dx + (x0 - sx) * kx,
+        dy + (y0 - sy) * ky,
+        dx + (x1 - sx) * kx,
+        dy + (y1 - sy) * ky,
+    );
+    let placed = Affine::translate((dx - sx * kx, dy - sy * ky))
+        * Affine::scale_non_uniform(kx * nw / decoded[0], ky * nh / decoded[1]);
+    Some((rect, placed))
 }
 
 /// `ink` for a path whose points `transform` already mapped out of user space.
@@ -560,6 +614,7 @@ impl Drawing {
             last: None,
             styles: Vec::new(),
             gradients: Vec::new(),
+            images: Vec::new(),
             elements: 0,
             totals: Totals::default(),
             clears: false,
@@ -602,6 +657,11 @@ impl Drawing {
     /// Whether an item erases: the drawing must then paint in a layer of its own.
     pub(crate) fn clears(&self) -> bool {
         self.clears
+    }
+
+    /// The image sources the drawing paints, for the image pipeline to load.
+    pub(crate) fn image_sources(&self) -> &[String] {
+        &self.images
     }
 
     /// Every item, oldest first.
@@ -694,6 +754,7 @@ impl Drawing {
             slots.push(slot);
         }
         let mut gradients = self.gradients.clone();
+        let mut images = self.images.clone();
         // Each stream's own gradient indices, in the drawing's one list.
         let mut gradient_slots: Vec<usize> = Vec::new();
         let mut reader = Reader { ops, at: 0 };
@@ -715,6 +776,7 @@ impl Drawing {
             align: 0,
             baseline: 3,
             rtl: false,
+            smooth: true,
         };
         let mut saved: Vec<State> = Vec::new();
         let mut elements = 0;
@@ -1070,6 +1132,36 @@ impl Drawing {
                         });
                     }
                 }
+                SMOOTHING => state.smooth = reader.count(1)? == 1,
+                DRAW_IMAGE => {
+                    let index = reader.count(texts.len().saturating_sub(1))?;
+                    let src = texts.get(index).ok_or("UI_CANVAS: unknown image")?;
+                    if src.is_empty() || src.len() > limits::SOURCE_BYTES || src.contains('\0') {
+                        return Err("UI_CANVAS: invalid image source".into());
+                    }
+                    let form = reader.count(2)?;
+                    let source = (form == 2).then(|| numbers::<4>(&mut reader)).transpose()?;
+                    let at = numbers::<2>(&mut reader)?;
+                    let size = (form >= 1).then(|| numbers::<2>(&mut reader)).transpose()?;
+                    let src = match images.iter().position(|known| known == src) {
+                        Some(slot) => slot,
+                        None => {
+                            images.push(src.clone());
+                            images.len() - 1
+                        }
+                    };
+                    elements += 5;
+                    charge(&mut totals, 5.0)?;
+                    items.push(Item::Image {
+                        src,
+                        source,
+                        at,
+                        size,
+                        transform: ctm,
+                        alpha: state.alpha,
+                        smooth: state.smooth,
+                    });
+                }
                 CLEAR_RECT => {
                     let (x, y, w, h) = (
                         reader.number()?,
@@ -1151,6 +1243,7 @@ impl Drawing {
             last,
             styles,
             gradients,
+            images,
             elements: self.elements + elements,
             totals,
             clears,
@@ -1412,6 +1505,7 @@ mod tests {
                 Item::Fill { .. } => "fill",
                 Item::Stroke { .. } => "stroke",
                 Item::Clear { .. } => "clear",
+                Item::Image { .. } => "image",
             })
             .collect();
         assert_eq!(kinds, ["clip", "fill", "unclip", "fill"]);
@@ -1786,6 +1880,74 @@ mod tests {
         let long = vec!["x".repeat(limits::CANVAS_TEXT_BYTES + 1)];
         let error = Drawing::parse_with(&[], &[], &long, &mut NoText).unwrap_err();
         assert!(error.contains("bytes of text"), "{error}");
+    }
+
+    #[test]
+    fn draw_image_names_each_source_once_and_takes_its_three_forms() {
+        let texts = vec!["a.png".to_string(), "b.png".to_string()];
+        let ops = [
+            40., 0., 0., 1., 2., 40., 0., 1., 1., 2., 3., 4., 41., 0., 40., 1., 2., 0., 0., 5., 5.,
+            1., 2., 3., 4.,
+        ];
+        let drawing = Drawing::parse_with(&ops, &[], &texts, &mut NoText).unwrap();
+        assert_eq!(drawing.image_sources(), ["a.png", "b.png"]);
+        let forms: Vec<_> = drawing
+            .items()
+            .map(|item| match item {
+                Item::Image {
+                    src,
+                    source,
+                    at,
+                    size,
+                    smooth,
+                    ..
+                } => (*src, *source, *at, *size, *smooth),
+                _ => panic!("expected images"),
+            })
+            .collect();
+        assert_eq!(
+            forms,
+            [
+                (0, None, [1., 2.], None, true),
+                (0, None, [1., 2.], Some([3., 4.]), true),
+                (1, Some([0., 0., 5., 5.]), [1., 2.], Some([3., 4.]), false),
+            ]
+        );
+        for bad in [vec![40., 0., 3., 0., 0.], vec![40., 0., 1., 0., 0., 1.]] {
+            assert!(Drawing::parse_with(&bad, &[], &texts, &mut NoText).is_err());
+        }
+        let nul = vec!["a\0".to_string()];
+        assert!(Drawing::parse_with(&[40., 0., 0., 0., 0.], &[], &nul, &mut NoText).is_err());
+    }
+
+    #[test]
+    fn an_image_lands_on_its_destination_cut_to_the_source_inside_the_image() {
+        // A 100 px image decoded at 50 px, its right half drawn into 20 x 40 at (10, 10).
+        let (rect, placed) = image_placement(
+            Some([50., 0., 100., 100.]),
+            [10., 10.],
+            Some([20., 40.]),
+            [50., 50.],
+            [100., 100.],
+        )
+        .unwrap();
+        // Half the source lies past the image: half the destination stays empty.
+        assert_eq!(rect, Rect::new(10., 10., 20., 50.));
+        // Decoded pixel 25 is source pixel 50, the destination's left edge.
+        assert_eq!(placed * Point::new(25., 0.), Point::new(10., 10.));
+        assert_eq!(placed * Point::new(50., 50.), Point::new(20., 50.));
+        // The three-number form takes the image's own size; a corner form keeps the image upright.
+        let (whole, _) = image_placement(None, [0., 0.], None, [10., 10.], [40., 20.]).unwrap();
+        assert_eq!(whole, Rect::new(0., 0., 40., 20.));
+        let (flipped, _) =
+            image_placement(None, [40., 20.], Some([-40., -20.]), [10., 10.], [40., 20.]).unwrap();
+        assert_eq!(flipped, whole);
+        let empty = |source| image_placement(Some(source), [0., 0.], None, [1., 1.], [1., 1.]);
+        assert!(empty([0., 0., 0., 5.]).is_none(), "no source width");
+        assert!(
+            empty([5., 5., 1., 1.]).is_none(),
+            "the source lies past the image"
+        );
     }
 
     #[test]

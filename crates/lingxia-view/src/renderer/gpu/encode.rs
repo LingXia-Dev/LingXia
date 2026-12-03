@@ -301,7 +301,20 @@ impl DisplayList {
                     }
                     let base =
                         transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
-                    crate::renderer::paint_common::paint_canvas!(context, &drawing.0, inks, base);
+                    let image = |src: &str, sampler| {
+                        let bitmap = self.images.get(src)?;
+                        let pixels = bitmap.pixels();
+                        let id = image_ids.get(&(Arc::as_ptr(pixels) as usize))?;
+                        let paint = vello_gpu::Image {
+                            image: id.clone(),
+                            sampler,
+                        };
+                        let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
+                        Some((paint, decoded, bitmap.source_size()))
+                    };
+                    crate::renderer::paint_common::paint_canvas!(
+                        context, &drawing.0, inks, base, image
+                    );
                     context.set_transform(transform);
                     if clears {
                         context.pop_layer();

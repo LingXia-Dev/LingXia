@@ -97,10 +97,12 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
 }
 
 /// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
-/// rasterizers offer the same calls, so one walk serves them. The context must be isolated in
-/// its own layer when the drawing clears: a clear erases what that layer holds.
+/// rasterizers offer the same calls, so one walk serves them; `image` finds a source's bound
+/// pixels as the rasterizer's image paint, their size and the source's own size. The context
+/// must be isolated in its own layer when the drawing clears: a clear erases what that layer
+/// holds.
 macro_rules! paint_canvas {
-    ($context:expr, $drawing:expr, $inks:expr, $base:expr) => {{
+    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $image:expr) => {{
         use crate::scene::canvas::{Item, Paint as CanvasPaint};
         use vello_cpu::color::{AlphaColor, Srgb};
         use vello_cpu::peniko::{BlendMode, Compose, Fill, Mix};
@@ -185,6 +187,43 @@ macro_rules! paint_canvas {
                 }
                 // Always inside a run.
                 Item::Clear { .. } => continue,
+                // Nothing shows until the image pipeline has bound the source's pixels.
+                Item::Image {
+                    src,
+                    source,
+                    at,
+                    size,
+                    transform,
+                    alpha,
+                    smooth,
+                } => {
+                    let Some(name) = drawing.image_sources().get(*src) else {
+                        continue;
+                    };
+                    let sampler = vello_cpu::peniko::ImageSampler {
+                        quality: if *smooth {
+                            vello_cpu::peniko::ImageQuality::Medium
+                        } else {
+                            vello_cpu::peniko::ImageQuality::Low
+                        },
+                        alpha: alpha.clamp(0.0, 1.0),
+                        ..Default::default()
+                    };
+                    let Some((paint, decoded, natural)) = ($image)(name.as_str(), sampler) else {
+                        continue;
+                    };
+                    let Some((rect, placed)) = crate::scene::canvas::image_placement(
+                        *source, *at, *size, decoded, natural,
+                    ) else {
+                        continue;
+                    };
+                    context.set_transform(base * *transform);
+                    context.set_paint(paint);
+                    context.set_paint_transform(placed);
+                    context.fill_rect(&rect);
+                    context.reset_paint_transform();
+                    continue;
+                }
             };
             let Some(paint) = inks.paint(ink, *alpha) else {
                 continue;

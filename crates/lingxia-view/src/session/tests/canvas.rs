@@ -157,3 +157,36 @@ fn fill_text_draws_glyph_outlines_where_it_is_aligned() {
     assert!(red(40, 80) > 50, "the glyphs end at the right edge");
     assert_eq!(red(0, 15), 0, "nothing far left of a right-aligned line");
 }
+
+#[test]
+fn a_drawn_image_loads_through_the_image_pipeline_and_shows_once_bound() {
+    use ::image::ImageEncoder;
+    let mut png = Vec::new();
+    ::image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&[255, 0, 0, 255], 1, 1, ::image::ExtendedColorType::Rgba8)
+        .unwrap();
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.imageSmoothingEnabled=false;ctx.drawImage('public/p.png',0,0,40,40)});return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    let display = page.layout(100, 100, 1.0).unwrap();
+    assert!(display.image_sources().any(|src| src == "public/p.png"));
+    assert!(
+        page.image_requests()
+            .iter()
+            .any(|request| request.source == "public/p.png"),
+        "the host is asked to load it"
+    );
+    assert_eq!(
+        pixel(display.clone(), 20, 20),
+        [255, 255, 255, 255],
+        "nothing before it loads"
+    );
+    let mut display = display;
+    let images = std::collections::HashMap::from([(
+        "public/p.png".to_string(),
+        crate::scene::image::Bitmap::decode(&png).unwrap(),
+    )]);
+    display.bind_images(&images).unwrap();
+    assert_eq!(pixel(display, 20, 20), [255, 0, 0, 255]);
+}

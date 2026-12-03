@@ -139,7 +139,19 @@ impl DisplayList {
                     );
                     let base =
                         transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
-                    crate::renderer::paint_common::paint_canvas!(context, &drawing.0, inks, base);
+                    let image = |src: &str, sampler| {
+                        let bitmap = self.images.get(src)?;
+                        let pixels = bitmap.pixels();
+                        let paint = vello_cpu::Image {
+                            image: vello_cpu::ImageSource::Pixmap(pixels.clone()),
+                            sampler,
+                        };
+                        let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
+                        Some((paint, decoded, bitmap.source_size()))
+                    };
+                    crate::renderer::paint_common::paint_canvas!(
+                        context, &drawing.0, inks, base, image
+                    );
                     context.set_transform(transform);
                     context.pop_layer();
                 }

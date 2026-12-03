@@ -349,3 +349,26 @@ test('a font outside the supported shorthand throws and keeps the font', () => {
     assert.equal(ctx.font, '300 12px monospace');
   });
 });
+
+test('drawImage takes its three forms, a source string, and sends smoothing and alpha with it', () => {
+  const { ops, texts } = record(100, 100, ctx => {
+    ctx.drawImage('public/a.png', 1, 2);
+    ctx.globalAlpha = 0.5;
+    ctx.imageSmoothingEnabled = 0;
+    assert.equal(ctx.imageSmoothingEnabled, false);
+    ctx.drawImage('public/a.png', 1, 2, 3, 4);
+    ctx.drawImage('public/b.png', 0, 0, 5, 5, 1, 2, 3, 4);
+    ctx.drawImage('public/b.png', 0, NaN);
+  });
+  assert.deepEqual(texts, ['public/a.png', 'public/b.png']);
+  assert.deepEqual(ops, [
+    OP.DRAW_IMAGE, 0, 0, 1, 2,
+    OP.ALPHA, 0.5, OP.SMOOTHING, 0, OP.DRAW_IMAGE, 0, 1, 1, 2, 3, 4,
+    OP.DRAW_IMAGE, 1, 2, 0, 0, 5, 5, 1, 2, 3, 4,
+  ]);
+  record(1, 1, ctx => {
+    assert.throws(() => ctx.drawImage('a.png', 1, 2, 3), TypeError);
+    assert.throws(() => ctx.drawImage({}, 1, 2), TypeError);
+    assert.throws(() => ctx.drawImage('', 1, 2), /UI_CANVAS: drawImage takes a source/);
+  });
+});

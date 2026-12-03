@@ -753,11 +753,19 @@ impl DisplayList {
     /// Only currently painted sources are requested; list overscan does not load images.
     pub fn image_sources(&self) -> impl Iterator<Item = &str> {
         let commands = self.commands.iter().chain(&self.unseen_media);
-        commands.filter_map(|paint| match paint {
-            Paint::Image { src, .. } if ChromeEdge::of_source(src).is_none() => Some(src.as_str()),
-            Paint::WebHole { picture, .. } => Some(picture.as_str()),
-            _ => None,
-        })
+        let drawn = self.commands.iter().flat_map(|paint| match paint {
+            Paint::Canvas { drawing, .. } => drawing.0.image_sources(),
+            _ => &[],
+        });
+        commands
+            .filter_map(|paint| match paint {
+                Paint::Image { src, .. } if ChromeEdge::of_source(src).is_none() => {
+                    Some(src.as_str())
+                }
+                Paint::WebHole { picture, .. } => Some(picture.as_str()),
+                _ => None,
+            })
+            .chain(drawn.map(String::as_str))
     }
     /// Each painted source's decode bucket: the union of its boxes, in device pixels.
     pub fn image_buckets(&self) -> HashMap<String, crate::scene::image::Bucket> {
@@ -770,6 +778,18 @@ impl DisplayList {
                     crate::scene::image::Bucket::of(bounds[2] * self.scale, bounds[3] * self.scale);
                 let entry = buckets.entry(src.clone()).or_insert(bucket);
                 *entry = entry.union(bucket);
+            }
+            // A canvas image decodes for the canvas's box, the most of it a drawing shows.
+            if let Paint::Canvas {
+                drawing, bounds, ..
+            } = paint
+            {
+                let bucket =
+                    crate::scene::image::Bucket::of(bounds[2] * self.scale, bounds[3] * self.scale);
+                for src in drawing.0.image_sources() {
+                    let entry = buckets.entry(src.clone()).or_insert(bucket);
+                    *entry = entry.union(bucket);
+                }
             }
         }
         buckets

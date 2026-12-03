@@ -208,6 +208,11 @@ impl Bitmap {
     pub fn pixels(&self) -> &Arc<Pixmap> {
         &self.pixels
     }
+
+    /// The source's own size, which a decode may have scaled down from.
+    pub(crate) fn source_size(&self) -> [f64; 2] {
+        self.source.map(f64::from)
+    }
     /// Whether these pixels draw any box in `bucket` without upsampling.
     pub fn serves(&self, bucket: Bucket) -> bool {
         self.best || self.scale >= need(bucket, self.source.map(f64::from))

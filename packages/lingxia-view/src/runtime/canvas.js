@@ -14,7 +14,8 @@ export const OP = Object.freeze({
   QUAD: 14, CUBIC: 15, ARC: 16, RECT: 17, ROUND_RECT: 18, CLOSE: 19, FILL: 20, STROKE: 21,
   CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
   MITER_LIMIT: 29, CLEAR_RECT: 30, GRADIENT: 31, FILL_GRADIENT: 32, STROKE_GRADIENT: 33, FONT: 34,
-  TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39,
+  TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39, DRAW_IMAGE: 40,
+  SMOOTHING: 41,
 });
 
 // Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
@@ -100,7 +101,7 @@ function gradient(kind, geometry) {
 const solid = Object.freeze([]);
 const initial = () => ({
   fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY,
-  font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0,
+  font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0, smooth: true,
 });
 
 /** Records one `draw` or `append` callback from the default paint state. */
@@ -265,6 +266,20 @@ export function record(width, height, paintFn) {
     set textBaseline(value) { const at = baselines.indexOf(value); if (at >= 0) state.baseline = at; },
     get direction() { return directions[state.direction]; },
     set direction(value) { const at = directions.indexOf(value); if (at >= 0) state.direction = at; },
+    get imageSmoothingEnabled() { return state.smooth; },
+    set imageSmoothingEnabled(value) { state.smooth = Boolean(value); },
+    // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
+    drawImage(src, ...args) {
+      if (args.length !== 2 && args.length !== 4 && args.length !== 8)
+        throw TypeError(`drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
+      if (typeof src !== 'string') throw TypeError(`UI_CANVAS: drawImage takes an image source string; got ${show(src)}`);
+      if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw Error('UI_CANVAS: drawImage takes a source of 1..8192 bytes');
+      if (!all(args)) return;
+      if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
+      if (state.smooth !== sent.smooth) { command(); push(OP.SMOOTHING, (sent.smooth = state.smooth) ? 1 : 0); }
+      // Native reads the source rectangle first, then the destination's corner and size.
+      command(); push(OP.DRAW_IMAGE, textOf(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
+    },
     fillText(value, x, y, maxWidth) { text(OP.FILL_TEXT, value, x, y, maxWidth); },
     strokeText(value, x, y, maxWidth) { text(OP.STROKE_TEXT, value, x, y, maxWidth); },
     get miterLimit() { return state.miter; },

@@ -4748,7 +4748,9 @@
     TEXT_BASELINE: 36,
     DIRECTION: 37,
     FILL_TEXT: 38,
-    STROKE_TEXT: 39
+    STROKE_TEXT: 39,
+    DRAW_IMAGE: 40,
+    SMOOTHING: 41
   });
   var COORD = 1e7;
   var SAVE_DEPTH = 64;
@@ -4858,7 +4860,8 @@
     align: 0,
     baseline: 3,
     direction: 2,
-    rtl: 0
+    rtl: 0,
+    smooth: true
   })};
   function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let ops = new Float64Array(256), length2 = 0;
@@ -5110,6 +5113,30 @@
       set direction(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const at = directions2.indexOf(value);
         if (at >= 0) state2.direction = at;
+      },
+      get imageSmoothingEnabled() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.smooth;
+      },
+      set imageSmoothingEnabled(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        state2.smooth = Boolean(value);
+      },
+      // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
+      drawImage(src, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (args.length !== 2 && args.length !== 4 && args.length !== 8)
+          throw TypeError(`drawImage takes 3, 5 or 9 arguments; got ${args.length + 1}`);
+        if (typeof src !== "string") throw TypeError(`UI_CANVAS: drawImage takes an image source string; got ${show4(src)}`);
+        if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw Error("UI_CANVAS: drawImage takes a source of 1..8192 bytes");
+        if (!all(args)) return;
+        if (state2.alpha !== sent.alpha) {
+          command();
+          push2(OP.ALPHA, sent.alpha = state2.alpha);
+        }
+        if (state2.smooth !== sent.smooth) {
+          command();
+          push2(OP.SMOOTHING, (sent.smooth = state2.smooth) ? 1 : 0);
+        }
+        command();
+        push2(OP.DRAW_IMAGE, textOf(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
       },
       fillText(value, x, y, maxWidth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         text(OP.FILL_TEXT, value, x, y, maxWidth);
