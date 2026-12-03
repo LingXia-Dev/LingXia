@@ -2,6 +2,15 @@
 use crate::scene::node::ClipSnapshot;
 use vello_cpu::kurbo::{Affine, Rect as PaintRect, RoundedRect, Shape};
 
+/// The glyph run's outline growth: none unless the run synthesizes bold.
+pub(crate) fn font_embolden(size: f32, embolden: bool) -> glifo::FontEmbolden {
+    if !embolden {
+        return glifo::FontEmbolden::default();
+    }
+    let reach = f64::from(crate::scene::paint::embolden_reach(size));
+    glifo::FontEmbolden::new(vello_cpu::kurbo::Diagonal2::new(reach, reach))
+}
+
 pub(crate) fn pixel_snapped(bounds: [f32; 4], transform: Affine) -> [f32; 4] {
     let [sx, ky, kx, sy, tx, ty] = transform.as_coeffs();
     let [x, y, w, h] = bounds.map(f64::from);

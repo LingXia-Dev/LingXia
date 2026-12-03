@@ -271,11 +271,18 @@ pub(crate) enum Paint {
         size: f32,
         coordinates: Vec<i16>,
         skew: f64,
+        /// Synthesized bold: the face lacks the weight the text asks for.
+        embolden: bool,
         glyphs: Vec<Glyph>,
         ink: Option<[f32; 4]>,
         /// `bg-clip-text`: the glyphs show this gradient instead of `color`.
         gradient: Option<Arc<crate::scene::gradient::GradientBrush>>,
     },
+}
+
+/// How far synthesized bold grows each outline edge: FreeType's em/24 stroke, half per side.
+pub(crate) fn embolden_reach(size: f32) -> f32 {
+    size / 48.0
 }
 
 /// A box around a run's glyph origins wide enough for any glyph of its size, slant included: for

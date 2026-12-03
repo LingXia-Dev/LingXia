@@ -7,7 +7,7 @@ description = "LingXia GPU View UI runtime, layout engine, and renderer"
 
 [features]
 default = []
-gpu = ["dep:vello_gpu", "dep:glifo", "dep:wgpu", "dep:pollster", "dep:objc2", "dep:objc2-metal", "dep:ash"]
+gpu = ["dep:vello_gpu", "dep:wgpu", "dep:pollster", "dep:objc2", "dep:objc2-metal", "dep:ash"]
 # `lingxia dev` builds: a failed event handler fails the page instead of being logged.
 dev = []
 # Dev sessions only: swap a page module in place, keeping its state.
@@ -35,7 +35,8 @@ memmap2 = { workspace = true }
 vello_cpu = { workspace = true }
 vello_common = { workspace = true }
 vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text", "all_shader_features"] }
-glifo = { workspace = true, optional = true, features = ["png"] }
+# Already linked through vello_cpu; named for the synthesized-bold settings both renderers pass.
+glifo = { workspace = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }
 rong_core = { workspace = true }

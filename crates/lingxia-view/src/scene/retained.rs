@@ -1694,6 +1694,7 @@ impl RetainedLayout {
                         size,
                         coordinates,
                         skew,
+                        embolden,
                         glyphs,
                         ink,
                         gradient,
@@ -1740,6 +1741,7 @@ impl RetainedLayout {
                             size: *size,
                             coordinates: coordinates.clone(),
                             skew: *skew,
+                            embolden: *embolden,
                             ink,
                             glyphs: if translation == [0.0, 0.0] {
                                 glyphs.clone()

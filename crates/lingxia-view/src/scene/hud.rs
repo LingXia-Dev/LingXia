@@ -157,6 +157,7 @@ fn text(renderer: &mut Renderer, line: &str, [x, y]: [f32; 2], paints: &mut Vec<
                     .map(|v| v.to_bits())
                     .collect(),
                 skew: 0.0,
+                embolden: false,
                 glyphs,
                 ink: None,
                 gradient: None,

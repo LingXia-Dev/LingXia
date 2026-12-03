@@ -990,6 +990,7 @@ impl Renderer {
                             let glyphs: Vec<Glyph> = glyphs.collect();
                             let skew =
                                 f64::from(run.synthesis().skew().unwrap_or(0.0).to_radians().tan());
+                            let embolden = run.synthesis().embolden();
                             // Ink is kept relative to the run's origin, so a moved text reuses it.
                             let origin = [
                                 x + layout.padding.left + label_x,
@@ -1045,6 +1046,15 @@ impl Renderer {
                                     ink
                                 }
                             };
+                            // Synthesized bold draws past the regular outlines.
+                            let ink = ink.map(|[ix, iy, w, h]| {
+                                let d = if embolden && w > 0.0 && h > 0.0 {
+                                    crate::scene::paint::embolden_reach(run.font_size())
+                                } else {
+                                    0.0
+                                };
+                                [ix - d, iy - d, w + 2.0 * d, h + 2.0 * d]
+                            });
                             if !placeholder {
                                 paint_style.texts.push((commands.len(), owner));
                             }
@@ -1056,6 +1066,7 @@ impl Renderer {
                                 size: run.font_size(),
                                 coordinates,
                                 skew,
+                                embolden,
                                 glyphs,
                             });
                             if let Some((owner, decoration)) = styles[owner].decoration {

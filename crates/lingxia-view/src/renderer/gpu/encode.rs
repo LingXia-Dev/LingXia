@@ -619,10 +619,12 @@ impl DisplayList {
                     size,
                     coordinates,
                     skew,
+                    embolden,
                     glyphs,
                     ink,
                     gradient,
                 } => {
+                    let embolden = crate::renderer::paint_common::font_embolden(*size, *embolden);
                     // `bg-clip-text`: the glyphs are a coverage mask the gradient is drawn through.
                     let clipped = gradient.as_ref().zip(crate::scene::paint::clip_text_box(
                         *ink, glyphs, *size, *skew,
@@ -646,6 +648,7 @@ impl DisplayList {
                             // upright one's entry.
                             .atlas_cache(*skew == 0.0)
                             .font_size(*size)
+                            .font_embolden(embolden)
                             .glyph_transform(Affine::new([1.0, 0.0, -*skew, 1.0, 0.0, 0.0]))
                             .normalized_coords(coordinates)
                             .fill_glyphs(glyphs.iter().copied())
@@ -664,6 +667,7 @@ impl DisplayList {
                             },
                         )
                         .font_size(*size)
+                        .font_embolden(embolden)
                         .glyph_transform(Affine::new([1.0, 0.0, -*skew, 1.0, 0.0, 0.0]))
                         .normalized_coords(coordinates)
                         .fill_glyphs(glyphs.iter().copied())

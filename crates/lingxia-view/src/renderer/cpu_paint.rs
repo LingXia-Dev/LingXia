@@ -1,6 +1,6 @@
 //! CPU reference rasterization of a display list.
 use crate::renderer::paint_common::{
-    blur_filter, image_geometry, pixel_snapped, snapped_clip, text_clip_blend,
+    blur_filter, font_embolden, image_geometry, pixel_snapped, snapped_clip, text_clip_blend,
 };
 use crate::scene::display::*;
 use crate::scene::node::*;
@@ -405,6 +405,7 @@ impl DisplayList {
                     size,
                     coordinates,
                     skew,
+                    embolden,
                     glyphs,
                     ink,
                     gradient,
@@ -433,6 +434,7 @@ impl DisplayList {
                         context
                             .glyph_run(resources, &font)
                             .font_size(size)
+                            .font_embolden(font_embolden(size, embolden))
                             .glyph_transform(Affine::new([1.0, 0.0, -skew, 1.0, 0.0, 0.0]))
                             .normalized_coords(&coordinates)
                             .fill_glyphs(glyphs.into_iter())
