@@ -22,11 +22,14 @@ async function probe(t: Fixture, canvas: string, probes: Probe[]) {
   const box = await locator.boundingBox();
   const point = (square: number, [x, y]: [number, number]): [number, number] =>
     [box.x + (square % 4) * CELL + x, box.y + Math.floor(square / 4) * CELL + y];
-  const pixels = await sample(t, probes.map(({ square, at }) => point(square, at)));
+  const matches = (pixel: number[], is: Probe['is']) => typeof is === 'function' ? is(pixel) : near(pixel, is);
+  const read = () => sample(t, probes.map(({ square, at }) => point(square, at)));
+  // Images bind asynchronously: wait for every square, then name the one that never came.
+  let pixels = await read();
+  await expect.poll(async () => (pixels = await read()).every((pixel, i) => matches(pixel, probes[i].is)),
+    { timeout: 10_000 }).toBe(true).catch(() => {});
   probes.forEach(({ is, what }, i) => {
-    const pixel = pixels[i];
-    const ok = typeof is === 'function' ? is(pixel) : near(pixel, is);
-    expect(ok, `${what}: got rgb(${pixel.slice(0, 3).join(', ')})`).toBe(true);
+    expect(matches(pixels[i], is), `${what}: got rgb(${pixels[i].slice(0, 3).join(', ')})`).toBe(true);
   });
   return { box, point };
 }
@@ -253,4 +256,61 @@ test('a finger on the drawing pad draws a stroke where it moved', {
   await expect(strokes).toHaveAttribute('data-state', 'strokes=1');
   const [after] = await sample(t, [[box.x + box.width / 2, y]]);
   expect(apart(before, after), `the stroke crosses the middle: rgb(${after})`).toBe(true);
+});
+
+test('a finger scratches the foil off the card and the prize shows through', {
+  id: 'CANVAS-SCRATCH-001', covers: ['view:canvas', 'view:pointer'], start: openDemo('scratch'),
+}, async (t) => {
+  const view = t.app.view;
+  const card = view.testId('lab-scratch-card');
+  await card.scrollIntoView();
+  await reveal(t, view.testId('lab-scratch-reset'));
+  await view.testId('lab-scratch-reset').click();
+  await expect(view.testId('lab-scratch-shown')).toHaveAttribute('data-state', 'shown=0');
+  const box = await card.boundingBox();
+  const y = box.y + box.height * 0.25;
+  const spot: [number, number] = [box.x + box.width / 2, y];
+  const [foil] = await sample(t, [spot]);
+  const swipe = (row: number) => {
+    const at = box.y + box.height * row;
+    return view.swipe({ from: [box.x + 20, at], to: [box.x + box.width - 20, at], durationMs: 600 });
+  };
+  const low: [number, number] = [box.x + box.width / 2, box.y + box.height * 0.85];
+  await swipe(0.25);
+  await expect(view.testId('lab-scratch-shown')).not.toHaveAttribute('data-state', 'shown=0');
+  const [scratched, untouched] = await sample(t, [spot, low]);
+  expect(apart(foil, scratched), `the prize's ground shows where the finger went: rgb(${scratched})`).toBe(true);
+  expect(near(untouched, foil, 24), 'the foil stays where the finger did not go').toBe(true);
+  // Hundreds of clears in one drawing, each as cheap as its own circle; past 60% the foil goes.
+  for (const row of [0.45, 0.65, 0.85]) await swipe(row);
+  await expect.poll(async () => Number((await view.testId('lab-scratch-shown').getAttribute('data-state'))?.slice(6)),
+    { message: 'most of the card is scratched' }).toBeGreaterThanOrEqual(60);
+  await expect.poll(async () => apart(foil, (await sample(t, [[box.x + 8, box.y + 8]]))[0]),
+    { timeout: 15_000, message: 'the rest of the foil comes off' }).toBe(true);
+  await view.testId('lab-scratch-reset').click();
+  await expect.poll(async () => near((await sample(t, [spot]))[0], foil, 24), { timeout: 15_000, message: 'Reset puts the foil back' }).toBe(true);
+});
+
+test('a stroke in the kaleidoscope is drawn again, turned and mirrored, in every sector', {
+  id: 'CANVAS-KALEIDOSCOPE-001', covers: ['view:canvas', 'view:pointer'], start: openDemo('kaleidoscope'),
+}, async (t) => {
+  const view = t.app.view;
+  const canvas = view.testId('lab-kaleidoscope');
+  await canvas.scrollIntoView();
+  await reveal(t, canvas);
+  await view.testId('lab-kaleidoscope-clear').click();
+  await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=0');
+  const box = await canvas.boundingBox();
+  const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+  // The stroke's middle sits at radius r, angle a; its copies are at ±a + k·60°, none at 30°.
+  const r = Math.hypot(70, 10), a = Math.atan2(10, 70);
+  const at = (angle: number): [number, number] => [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+  const copies = [0, 1, 2, 3, 4, 5].flatMap(k => [at(a + k * Math.PI / 3), at(-a + k * Math.PI / 3)]);
+  const free = at(Math.PI / 6);
+  const before = await sample(t, [...copies, free]);
+  await view.swipe({ from: [cx + 40, cy + 10], to: [cx + 100, cy + 10], durationMs: 600 });
+  await expect(view.testId('lab-kaleidoscope-state')).toHaveAttribute('data-state', 'sectors=6 strokes=1');
+  const after = await sample(t, [...copies, free]);
+  copies.forEach((_, i) => expect(apart(before[i], after[i]), `copy ${i} is drawn: rgb(${after[i]})`).toBe(true));
+  expect(apart(before[copies.length], after[copies.length]), 'nothing is drawn between the copies').toBe(false);
 });

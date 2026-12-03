@@ -1695,6 +1695,14 @@
     "defaultMessage": "Radial and conic fills, a fill that fades out through a mask, and a soft glow.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.drawing.kaleidoscope.title": {
+    "defaultMessage": "Kaleidoscope",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.kaleidoscope.try": {
+    "defaultMessage": "Draw in any sector: each segment is drawn again, turned and mirrored, in every sector, and only the new segment's copies are sent. More sectors redraws what is there with more.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.drawing.live.title": {
     "defaultMessage": "A live trace",
     "description": "A View lab demo heading."
@@ -1725,6 +1733,14 @@
   },
   "lab.demo.drawing.scatter.try": {
     "defaultMessage": "Two clusters of 5,000 dots each, drawn as one set of marks. Shuffle draws a new sample; switching light and dark repaints them without drawing again.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.scratch.title": {
+    "defaultMessage": "Scratch card",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.scratch.try": {
+    "defaultMessage": "Scratch the foil with a finger: each move clears a run of circles from the canvas, and the prize underneath shows through. Past 60% the rest of the foil comes off; Reset puts it back.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.sketch.title": {
@@ -2443,6 +2459,10 @@
     "defaultMessage": "Cancel",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.canvasLimits": {
+    "defaultMessage": "What a canvas cannot do: it records drawings instead of running every frame, so particles and physics would step on a timer, out of time with the screen; and it cannot read its own pixels or blend light (getImageData, globalCompositeOperation), so trails that carry one frame into the next and additive glow are out. A web view runs those.",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.cardLine": {
     "defaultMessage": "24 photos · updated today",
     "description": "A label in the View lab."
@@ -3003,6 +3023,14 @@
     "defaultMessage": "Save",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.scratchPrize": {
+    "defaultMessage": "A free coffee",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.sectors": {
+    "defaultMessage": "More sectors",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.severalLines": {
     "defaultMessage": "Several lines",
     "description": "A label inside a View lab demo."
@@ -3283,6 +3311,10 @@
     "defaultMessage": "Top {top} · bottom {bottom} · keyboard {keyboard}",
     "description": "The insets demo's state, in words."
   },
+  "lab.readout.kaleidoscope": {
+    "defaultMessage": "{sectors} sectors · {strokes, plural, =0 {nothing drawn} one {# stroke} other {# strokes}}",
+    "description": "The kaleidoscope's sectors and strokes."
+  },
   "lab.readout.keyboards": {
     "defaultMessage": "Number {number} · numeric {numeric} · decimal {decimal}",
     "description": "The keyboards demo's state, in words."
@@ -3358,6 +3390,10 @@
   "lab.readout.scheme": {
     "defaultMessage": "The web page reads {scheme, select, dark {dark} light {light} other {{scheme}}} (changed {changes} times)",
     "description": "The scheme demo's state, in words."
+  },
+  "lab.readout.scratch": {
+    "defaultMessage": "{shown, plural, =0 {Scratch the card} other {#% scratched}}",
+    "description": "How much of the scratch card shows."
   },
   "lab.readout.scrolled": {
     "defaultMessage": "Scrolled {top} px{end, select, yes {, at the last row} other {}}",

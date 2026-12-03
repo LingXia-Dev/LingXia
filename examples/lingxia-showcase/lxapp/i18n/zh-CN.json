@@ -1271,6 +1271,12 @@
   "lab.demo.drawing.gradients.try": {
     "defaultMessage": "径向与锥形渐变、经遮罩淡出的填充，以及柔和的光晕。"
   },
+  "lab.demo.drawing.kaleidoscope.title": {
+    "defaultMessage": "万花筒"
+  },
+  "lab.demo.drawing.kaleidoscope.try": {
+    "defaultMessage": "在任意扇区里画：每一段都会旋转并镜像，画到每个扇区，只发送新一段的副本。“更多扇区”用更多扇区重画已有内容。"
+  },
   "lab.demo.drawing.live.title": {
     "defaultMessage": "实时曲线"
   },
@@ -1294,6 +1300,12 @@
   },
   "lab.demo.drawing.scatter.try": {
     "defaultMessage": "两团各 5000 个点，作为一组标记绘制。点“换一批”重新取样；切换浅色与深色时颜色随之改变，无需重新绘制。"
+  },
+  "lab.demo.drawing.scratch.title": {
+    "defaultMessage": "刮刮卡"
+  },
+  "lab.demo.drawing.scratch.try": {
+    "defaultMessage": "用手指刮开涂层：每次移动都会在画布上清除一串圆点，露出下面的奖品。刮开超过 60% 时整张涂层揭掉；“重置”恢复涂层。"
   },
   "lab.demo.drawing.sketch.title": {
     "defaultMessage": "用手指画"
@@ -1832,6 +1844,9 @@
   "lab.label.cancel": {
     "defaultMessage": "取消"
   },
+  "lab.label.canvasLimits": {
+    "defaultMessage": "画布做不到的：它录制绘图，没有逐帧回调，粒子和物理效果只能靠定时器推进，与屏幕刷新不同步；它也不能读回自己的像素或混合光线（getImageData、globalCompositeOperation），所以把上一帧叠进下一帧的拖尾、叠加发光都做不了。这类效果请放进网页视图。"
+  },
   "lab.label.cardLine": {
     "defaultMessage": "24 张照片 · 今天更新"
   },
@@ -2252,6 +2267,12 @@
   "lab.label.save": {
     "defaultMessage": "保存"
   },
+  "lab.label.scratchPrize": {
+    "defaultMessage": "免费咖啡一杯"
+  },
+  "lab.label.sectors": {
+    "defaultMessage": "更多扇区"
+  },
   "lab.label.severalLines": {
     "defaultMessage": "可输入多行"
   },
@@ -2462,6 +2483,9 @@
   "lab.readout.insets": {
     "defaultMessage": "顶部 {top} · 底部 {bottom} · 键盘 {keyboard}"
   },
+  "lab.readout.kaleidoscope": {
+    "defaultMessage": "{sectors} 个扇区 · {strokes, plural, =0 {尚未绘画} other {# 笔}}"
+  },
   "lab.readout.keyboards": {
     "defaultMessage": "数字 {number} · 整数 {numeric} · 小数 {decimal}"
   },
@@ -2518,6 +2542,9 @@
   },
   "lab.readout.scheme": {
     "defaultMessage": "网页读到 {scheme, select, dark {深色} light {浅色} other {{scheme}}}（变化 {changes} 次）"
+  },
+  "lab.readout.scratch": {
+    "defaultMessage": "{shown, plural, =0 {刮开看看} other {已刮开 #%}}"
   },
   "lab.readout.scrolled": {
     "defaultMessage": "已滚动 {top} 像素{end, select, yes {，到最后一行} other {}}"

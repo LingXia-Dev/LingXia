@@ -6,6 +6,7 @@ import { labels, readouts } from './text';
 import { Term } from './text-input';
 import { ProgressBar, ProgressRing } from './kit';
 import { CallsDemo } from './canvas-calls';
+import { KaleidoscopeDemo, ScratchDemo } from './canvas-play';
 
 export function GradientsDemo() {
   const t = useSay();
@@ -618,6 +619,8 @@ export const drawingDemos = {
   sketch: SketchDemo,
   card: CardDemo,
   live: LiveDemo,
+  scratch: ScratchDemo,
+  kaleidoscope: KaleidoscopeDemo,
   calls: CallsDemo,
 };
 export const mediaDemos = {
