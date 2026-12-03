@@ -5156,6 +5156,9 @@
       set lineDashOffset(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (finite2(value)) state2.dashOffset = value;
       },
+      getLineDash() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return [...state2.dash];
+      },
       setLineDash(segments) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!Array.isArray(segments) || segments.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
         if (segments.some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > COORD})) return;
@@ -5191,8 +5194,21 @@
       transform(a, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         transform(OP.TRANSFORM, [a, b, c, d, e, f]);
       },
-      setTransform(a, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]);
+      setTransform(a = {}, b, c, d, e, f) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (typeof a !== "object" || a === null) {
+          transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]);
+          return;
+        }
+        const pick2 = (short, long, fallback) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (a[short] !== void 0 && a[long] !== void 0 && !Object.is(a[short], a[long]))
+            throw TypeError(`setTransform takes ${short} and ${long} equal when both are given`);
+          return a[short] ?? a[long] ?? fallback;
+        };
+        transform(OP.SET_TRANSFORM, [pick2("a", "m11", 1), pick2("b", "m12", 0), pick2("c", "m21", 0), pick2("d", "m22", 1), pick2("e", "m41", 0), pick2("f", "m42", 0)]);
+      },
+      getTransform() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const [a, b, c, d, e, f] = state2.matrix;
+        return Object.freeze({ a, b, c, d, e, f, m11: a, m12: b, m21: c, m22: d, m41: e, m42: f, is2D: true, isIdentity: a === 1 && b === 0 && c === 0 && d === 1 && e === 0 && f === 0 });
       },
       resetTransform() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         transform(OP.SET_TRANSFORM, [...IDENTITY]);

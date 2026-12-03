@@ -372,3 +372,46 @@ test('drawImage takes its three forms, a source string, and sends smoothing and 
     assert.throws(() => ctx.drawImage('', 1, 2), /UI_CANVAS: drawImage takes a source/);
   });
 });
+
+test('getTransform and getLineDash read back what was set, and setTransform takes a matrix too', () => {
+  const { ops } = record(10, 10, ctx => {
+    assert.equal(ctx.getTransform().isIdentity, true);
+    ctx.translate(5, 0);
+    ctx.scale(2, 3);
+    const m = ctx.getTransform();
+    assert.deepEqual([m.a, m.b, m.c, m.d, m.e, m.f], [2, 0, 0, 3, 5, 0]);
+    assert.equal(m.m41, 5);
+    ctx.setTransform({ a: 1, d: 1, m41: 4 });
+    assert.deepEqual([...Object.values(ctx.getTransform())].slice(0, 6), [1, 0, 0, 1, 4, 0]);
+    ctx.setTransform(m);
+    assert.equal(ctx.getTransform().d, 3);
+    ctx.setTransform();
+    assert.equal(ctx.getTransform().isIdentity, true);
+    assert.throws(() => ctx.setTransform({ a: 1, m11: 2 }), TypeError);
+    ctx.setLineDash([1, 2, 3]);
+    const dash = ctx.getLineDash();
+    assert.deepEqual(dash, [1, 2, 3, 1, 2, 3]);
+    dash.push(9);
+    assert.deepEqual(ctx.getLineDash(), [1, 2, 3, 1, 2, 3], 'a copy');
+    ctx.setLineDash([]);
+    assert.deepEqual(ctx.getLineDash(), []);
+  });
+  assert.deepEqual(ops.slice(0, 14), [OP.TRANSFORM, 1, 0, 0, 1, 5, 0, OP.TRANSFORM, 2, 0, 0, 3, 0, 0]);
+});
+
+test('every settable property reads back its default and what it was set to', () => {
+  record(10, 10, ctx => {
+    const defaults = {
+      fillStyle: 'currentColor', strokeStyle: 'currentColor', globalAlpha: 1, lineWidth: 1, lineCap: 'butt', lineJoin: 'miter',
+      miterLimit: 10, lineDashOffset: 0, font: '10px sans-serif', textAlign: 'start', textBaseline: 'alphabetic',
+      direction: 'inherit', imageSmoothingEnabled: true,
+    };
+    for (const [key, value] of Object.entries(defaults)) assert.equal(ctx[key], value, key);
+    const set = {
+      fillStyle: 'accent', strokeStyle: '#ff0000', globalAlpha: 0.5, lineWidth: 3, lineCap: 'round', lineJoin: 'bevel',
+      miterLimit: 4, lineDashOffset: 2, font: 'bold 12px serif', textAlign: 'center', textBaseline: 'top',
+      direction: 'rtl', imageSmoothingEnabled: false,
+    };
+    for (const [key, value] of Object.entries(set)) { ctx[key] = value; assert.equal(ctx[key], value, key); }
+  });
+});

@@ -562,6 +562,12 @@ export interface VectorGradient {
 }
 /** A canvas paint: a page colour (it follows light and dark without a redraw), a hex colour or `currentColor`. */
 export type CanvasPaint = ColorValue | `#${string}` | "currentColor";
+/** The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen. */
+export interface CanvasMatrix {
+  readonly a: number; readonly b: number; readonly c: number; readonly d: number; readonly e: number; readonly f: number;
+  readonly m11: number; readonly m12: number; readonly m21: number; readonly m22: number; readonly m41: number; readonly m42: number;
+  readonly is2D: true; readonly isIdentity: boolean;
+}
 /** A gradient for `fillStyle` or `strokeStyle`; its stops are read when a fill or stroke uses it. Up to 64 stops. */
 export interface CanvasGradient {
   addColorStop(offset: number, color: CanvasPaint): void;
@@ -583,9 +589,14 @@ export interface CanvasContext {
   translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void;
   transform(a: number, b: number, c: number, d: number, e: number, f: number): void;
   setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  /** `a`..`f` or `m11`..`m42`; a member left out is the identity's. */
+  setTransform(matrix?: Partial<CanvasMatrix>): void;
+  getTransform(): CanvasMatrix;
   resetTransform(): void;
   /** Up to 16 dash lengths; an empty list draws solid. */
   setLineDash(segments: readonly number[]): void;
+  /** A copy; an odd list reads back repeated, as it draws. */
+  getLineDash(): number[];
   lineDashOffset: number;
   beginPath(): void; closePath(): void;
   moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;

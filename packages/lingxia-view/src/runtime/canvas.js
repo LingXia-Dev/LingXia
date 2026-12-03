@@ -286,6 +286,7 @@ export function record(width, height, paintFn) {
     set miterLimit(value) { if (finite(value) && value > 0) state.miter = value; },
     get lineDashOffset() { return state.dashOffset; },
     set lineDashOffset(value) { if (finite(value)) state.dashOffset = value; },
+    getLineDash() { return [...state.dash]; },
     setLineDash(segments) {
       if (!Array.isArray(segments) || segments.length > DASHES) throw Error(`UI_CANVAS: setLineDash takes up to ${DASHES} lengths`);
       if (segments.some(v => typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > COORD)) return;
@@ -310,7 +311,20 @@ export function record(width, height, paintFn) {
     scale(x, y) { transform(OP.TRANSFORM, [x, 0, 0, y, 0, 0]); },
     rotate(angle) { if (finite(angle)) transform(OP.TRANSFORM, [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0]); },
     transform(a, b, c, d, e, f) { transform(OP.TRANSFORM, [a, b, c, d, e, f]); },
-    setTransform(a, b, c, d, e, f) { transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]); },
+    setTransform(a = {}, b, c, d, e, f) {
+      if (typeof a !== 'object' || a === null) { transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]); return; }
+      // A 2D matrix init: `a`..`f` or their `m11`..`m42` names, the identity where left out.
+      const pick = (short, long, fallback) => {
+        if (a[short] !== undefined && a[long] !== undefined && !Object.is(a[short], a[long]))
+          throw TypeError(`setTransform takes ${short} and ${long} equal when both are given`);
+        return a[short] ?? a[long] ?? fallback;
+      };
+      transform(OP.SET_TRANSFORM, [pick('a', 'm11', 1), pick('b', 'm12', 0), pick('c', 'm21', 0), pick('d', 'm22', 1), pick('e', 'm41', 0), pick('f', 'm42', 0)]);
+    },
+    getTransform() {
+      const [a, b, c, d, e, f] = state.matrix;
+      return Object.freeze({ a, b, c, d, e, f, m11: a, m12: b, m21: c, m22: d, m41: e, m42: f, is2D: true, isIdentity: a === 1 && b === 0 && c === 0 && d === 1 && e === 0 && f === 0 });
+    },
     resetTransform() { transform(OP.SET_TRANSFORM, [...IDENTITY]); },
     beginPath() { command(); push(OP.BEGIN_PATH); },
     closePath() { command(); push(OP.CLOSE); },
