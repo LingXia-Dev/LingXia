@@ -73,18 +73,48 @@ pub(crate) enum Item {
     Unclip,
 }
 
-/// A decoded drawing. A `None` style is `currentColor`.
+/// The items one `draw` or `append` added, after those of the drawing it extended.
+pub(crate) struct Chunk {
+    items: Vec<Item>,
+    previous: Option<Arc<Chunk>>,
+}
+
+impl Drop for Chunk {
+    // A long run of appends is a long chain: unlink it a link at a time, not recursively.
+    fn drop(&mut self) {
+        let mut next = self.previous.take();
+        while let Some(chunk) = next {
+            next = match Arc::try_unwrap(chunk) {
+                Ok(mut chunk) => chunk.previous.take(),
+                Err(_) => None,
+            };
+        }
+    }
+}
+
+/// What a drawing holds across its appends, which the limits bound.
+#[derive(Clone, Copy, Default)]
+struct Totals {
+    commands: usize,
+    values: usize,
+    marks: usize,
+    style_bytes: usize,
+}
+
+/// A decoded drawing: its chunks, each decoded once, and one colour table they share, which only
+/// grows. An append shares every chunk already there. A `None` style is `currentColor`.
 pub(crate) struct Drawing {
-    pub items: Vec<Item>,
+    last: Option<Arc<Chunk>>,
     pub styles: Vec<String>,
     /// Path elements the items paint, for the frame cost estimate.
     pub elements: usize,
+    totals: Totals,
 }
 
 impl std::fmt::Debug for Drawing {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Drawing")
-            .field("items", &self.items.len())
+            .field("items", &self.items().count())
             .field("styles", &self.styles)
             .finish()
     }
@@ -249,29 +279,82 @@ impl Drawing {
     /// Nothing drawn: a canvas no drawing reached yet.
     pub(crate) fn empty() -> Self {
         Self {
-            items: Vec::new(),
+            last: None,
             styles: Vec::new(),
             elements: 0,
+            totals: Totals::default(),
         }
     }
 
-    /// Decodes one recorded stream and its colour table; every count is bounded before it
-    /// sizes anything.
+    /// Decodes one recorded stream and its colour table into a drawing of its own.
     pub(crate) fn parse(ops: &[f64], names: &[String]) -> Result<Self, String> {
-        if ops.len() > limits::CANVAS_VALUES {
-            return Err("UI_CANVAS: drawing has too many numbers".into());
+        Self::empty().extend(ops, names, false)
+    }
+
+    /// This drawing with one more recorded stream on top; what is already decoded is shared.
+    pub(crate) fn append(&self, ops: &[f64], names: &[String]) -> Result<Self, String> {
+        self.extend(ops, names, true)
+    }
+
+    /// Every item, oldest first.
+    pub(crate) fn items(&self) -> impl Iterator<Item = &Item> {
+        let mut chunks = Vec::new();
+        let mut at = self.last.as_deref();
+        while let Some(chunk) = at {
+            chunks.push(chunk);
+            at = chunk.previous.as_deref();
         }
-        let mut styles = Vec::with_capacity(names.len().min(limits::CANVAS_STYLE_BYTES));
-        let mut style_bytes = 0;
+        chunks
+            .into_iter()
+            .rev()
+            .flat_map(|chunk| chunk.items.iter())
+    }
+
+    /// Every count is bounded, across the appends too, before it sizes anything.
+    fn extend(&self, ops: &[f64], names: &[String], appending: bool) -> Result<Self, String> {
+        let over = |what: String| {
+            if appending {
+                format!(
+                    "UI_CANVAS: a canvas holds at most {what} across its appends; redraw it with draw"
+                )
+            } else {
+                format!("UI_CANVAS: a drawing holds at most {what}")
+            }
+        };
+        let mut totals = self.totals;
+        totals.values += ops.len();
+        if totals.values > limits::CANVAS_VALUES {
+            return Err(over(format!("{} numbers", limits::CANVAS_VALUES)));
+        }
+        let mut styles = self.styles.clone();
+        let mut known: HashMap<String, usize> = styles
+            .iter()
+            .cloned()
+            .enumerate()
+            .map(|(slot, name)| (name, slot))
+            .collect();
+        // Each stream's own colour indices, in the drawing's one table.
+        let mut slots = Vec::with_capacity(names.len().min(limits::CANVAS_STYLE_BYTES));
         for name in names {
-            style_bytes += name.len();
-            if style_bytes > limits::CANVAS_STYLE_BYTES {
-                return Err("UI_CANVAS: drawing names too many colours".into());
-            }
-            if name != "currentColor" {
-                crate::theme::parse(name)?;
-            }
-            styles.push(name.clone());
+            let slot = match known.get(name) {
+                Some(slot) => *slot,
+                None => {
+                    totals.style_bytes += name.len();
+                    if totals.style_bytes > limits::CANVAS_STYLE_BYTES {
+                        return Err(over(format!(
+                            "{} bytes of colours",
+                            limits::CANVAS_STYLE_BYTES
+                        )));
+                    }
+                    if name != "currentColor" {
+                        crate::theme::parse(name)?;
+                    }
+                    styles.push(name.clone());
+                    known.insert(name.clone(), styles.len() - 1);
+                    styles.len() - 1
+                }
+            };
+            slots.push(slot);
         }
         let mut reader = Reader { ops, at: 0 };
         let mut items = Vec::new();
@@ -286,11 +369,11 @@ impl Drawing {
             clips: 0,
         };
         let mut saved: Vec<State> = Vec::new();
-        let (mut commands, mut marks, mut elements) = (0usize, 0usize, 0usize);
+        let mut elements = 0;
         while reader.left() > 0 {
-            commands += 1;
-            if commands > limits::CANVAS_OPS {
-                return Err("UI_CANVAS: drawing has too many commands".into());
+            totals.commands += 1;
+            if totals.commands > limits::CANVAS_OPS {
+                return Err(over(format!("{} commands", limits::CANVAS_OPS)));
             }
             let code = reader.count(RECTS as usize)? as u64;
             let ctm = state.ctm;
@@ -317,14 +400,12 @@ impl Drawing {
                     state.alpha = alpha as f32;
                 }
                 FILL_STYLE | STROKE_STYLE => {
-                    let index = reader.count(styles.len().saturating_sub(1))?;
-                    if index >= styles.len() {
-                        return Err("UI_CANVAS: unknown colour".into());
-                    }
+                    let index = reader.count(slots.len().saturating_sub(1))?;
+                    let slot = *slots.get(index).ok_or("UI_CANVAS: unknown colour")?;
                     if code == FILL_STYLE {
-                        state.fill = Some(index);
+                        state.fill = Some(slot);
                     } else {
-                        state.stroke_style = Some(index);
+                        state.stroke_style = Some(slot);
                     }
                 }
                 LINE_WIDTH => {
@@ -523,9 +604,9 @@ impl Drawing {
                     };
                     let stride = if code == POINTS { 2 } else { 4 };
                     let count = reader.count(limits::CANVAS_MARKS)?;
-                    marks += count;
-                    if marks > limits::CANVAS_MARKS {
-                        return Err("UI_CANVAS: drawing has too many marks".into());
+                    totals.marks += count;
+                    if totals.marks > limits::CANVAS_MARKS {
+                        return Err(over(format!("{} marks", limits::CANVAS_MARKS)));
                     }
                     if reader.left() < count * stride {
                         return Err("UI_CANVAS: truncated op".into());
@@ -564,10 +645,19 @@ impl Drawing {
             return Err("UI_CANVAS: unbalanced save".into());
         }
         items.extend((0..state.clips).map(|_| Item::Unclip));
+        let last = if items.is_empty() {
+            self.last.clone()
+        } else {
+            Some(Arc::new(Chunk {
+                items,
+                previous: self.last.clone(),
+            }))
+        };
         Ok(Self {
-            items,
+            last,
             styles,
-            elements,
+            elements: self.elements + elements,
+            totals,
         })
     }
 
@@ -654,19 +744,17 @@ mod tests {
             2., 3., 1., 1., 4., 4., 9., 9.,
         ])
         .unwrap();
-        assert_eq!(drawing.items.len(), 3);
-        assert!(matches!(
-            &drawing.items[0],
-            Item::Fill { style: Some(0), .. }
-        ));
-        match &drawing.items[1] {
+        let items: Vec<&Item> = drawing.items().collect();
+        assert_eq!(items.len(), 3);
+        assert!(matches!(items[0], Item::Fill { style: Some(0), .. }));
+        match items[1] {
             Item::Stroke { stroke, style, .. } => {
                 assert_eq!(stroke.width, 3.0);
                 assert_eq!(*style, Some(1));
             }
             _ => panic!("expected a stroke"),
         }
-        match &drawing.items[2] {
+        match items[2] {
             Item::Fill { path, .. } => {
                 let moves = path
                     .elements()
@@ -730,8 +818,7 @@ mod tests {
         ])
         .unwrap();
         let kinds: Vec<&str> = drawing
-            .items
-            .iter()
+            .items()
             .map(|item| match item {
                 Item::Clip { .. } => "clip",
                 Item::Unclip => "unclip",
@@ -762,20 +849,69 @@ mod tests {
                 .contains("transform")
         );
         let many = vec![11.; limits::CANVAS_OPS + 1];
-        assert!(parse(&many).unwrap_err().contains("too many commands"));
+        assert!(parse(&many).unwrap_err().contains("65536 commands"));
         let long = vec![0.; limits::CANVAS_VALUES + 1];
-        assert!(parse(&long).unwrap_err().contains("too many numbers"));
-        let colours = vec![String::from("#000000"); limits::CANVAS_STYLE_BYTES / 7 + 1];
+        assert!(parse(&long).unwrap_err().contains("numbers"));
+        let colours: Vec<String> = (0..limits::CANVAS_STYLE_BYTES / 7 + 1)
+            .map(|index| format!("#{index:06x}"))
+            .collect();
         assert!(
             Drawing::parse(&[], &colours)
                 .unwrap_err()
-                .contains("too many colours")
+                .contains("bytes of colours")
         );
         assert!(
             Drawing::parse(&[], &["nope".into()])
                 .unwrap_err()
                 .starts_with("UI_COLOR")
         );
+    }
+
+    #[test]
+    fn an_append_shares_what_is_drawn_maps_its_colours_into_one_table_and_counts_the_whole() {
+        let first = Drawing::parse(&[5., 0., 23., 0., 0., 1., 1.], &["accent".into()]).unwrap();
+        // The appended stream names its colours from 0 again, and starts from the default state.
+        let second = first
+            .append(
+                &[23., 0., 0., 2., 2., 5., 0., 23., 0., 0., 3., 3.],
+                &["#ff0000".into()],
+            )
+            .unwrap();
+        assert!(Arc::ptr_eq(
+            second.last.as_ref().unwrap().previous.as_ref().unwrap(),
+            first.last.as_ref().unwrap()
+        ));
+        assert_eq!(second.styles, ["accent", "#ff0000"]);
+        let styles: Vec<Option<usize>> = second
+            .items()
+            .map(|item| match item {
+                Item::Fill { style, .. } => *style,
+                _ => panic!("expected fills"),
+            })
+            .collect();
+        assert_eq!(styles, [Some(0), None, Some(1)]);
+        let mut ops = vec![25., 1., limits::CANVAS_MARKS as f64];
+        ops.extend(std::iter::repeat_n(1., limits::CANVAS_MARKS * 2));
+        let full = Drawing::parse(&ops, &[]).unwrap();
+        let error = full.append(&[25., 1., 1., 0., 0.], &[]).unwrap_err();
+        assert!(
+            error.contains("across its appends; redraw it with draw"),
+            "{error}"
+        );
+        assert_eq!(
+            full.append(&[], &[]).unwrap().items().count(),
+            full.items().count()
+        );
+    }
+
+    #[test]
+    fn a_long_run_of_appends_drops_without_recursing() {
+        let mut drawing = Drawing::empty();
+        for _ in 0..50_000 {
+            drawing = drawing.append(&[23., 0., 0., 1., 1.], &[]).unwrap();
+        }
+        assert_eq!(drawing.items().count(), 50_000);
+        drop(drawing);
     }
 
     #[test]

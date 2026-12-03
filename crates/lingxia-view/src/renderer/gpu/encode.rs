@@ -295,7 +295,7 @@ impl DisplayList {
                     let base =
                         transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
                     let kept_stroke = context.stroke().clone();
-                    for item in &drawing.0.items {
+                    for item in drawing.0.items() {
                         match item {
                             crate::scene::canvas::Item::Fill {
                                 path,

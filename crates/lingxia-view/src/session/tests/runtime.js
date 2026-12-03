@@ -5018,7 +5018,22 @@
       command();
       push2(OP.RESTORE);
     }
-    return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles) });
+    return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles), commands, marks });
+  }
+  function holding(drawing, held2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const names2 = new Set(held2?.names);
+    let styleBytes = held2?.styleBytes ?? 0;
+    for (const name of drawing?.styles ?? []) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!names2.has(name)) {
+      names2.add(name);
+      styleBytes += name.length;
+    }}
+    return {
+      commands: (held2?.commands ?? 0) + (drawing?.commands ?? 0),
+      values: (held2?.values ?? 0) + (drawing?.ops.length ?? 0),
+      marks: (held2?.marks ?? 0) + (drawing?.marks ?? 0),
+      names: names2,
+      styleBytes
+    };
   }
   var sameDrawing = (a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (a === b) return true;
@@ -5058,17 +5073,34 @@
     const { cell, key } = cellOf(binding);
     let handle2 = handles2.get(cell);
     if (!handle2) {
-      const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null };
+      const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null, held: holding() };
+      const mounted = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
+          throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted; ${what} reaches only a shown canvas`);
+      };
       handle2 = Object.freeze({
         draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx) => void");
-          if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
-            throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted`);
+          mounted("draw");
           if (render.active) noteRead(cell);
           const drawing = record(canvas.size.width, canvas.size.height, paintFn);
           if (sameDrawing(drawing, canvas.shown)) return;
           enqueue(canvas.id, false, drawing);
           canvas.shown = drawing;
+          canvas.held = holding(drawing);
+        },
+        append(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (typeof paintFn !== "function") throw Error("UI_CANVAS: append takes a function (ctx) => void");
+          if (render.active) throw Error("UI_CANVAS: append runs in a handler; in render, draw the whole picture with draw");
+          mounted("append");
+          const drawing = record(canvas.size.width, canvas.size.height, paintFn);
+          if (!drawing.ops.length) return;
+          const held2 = holding(drawing, canvas.held);
+          const over2 = held2.commands > limits.canvasOps ? `${limits.canvasOps} commands` : held2.values > limits.canvasValues ? `${limits.canvasValues} numbers` : held2.marks > limits.canvasMarks ? `${limits.canvasMarks} marks` : held2.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : "";
+          if (over2) throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} holds at most ${over2} across its appends; redraw it with draw`);
+          enqueue(canvas.id, true, drawing);
+          canvas.shown = null;
+          canvas.held = held2;
         }
       });
       handles2.set(cell, handle2);

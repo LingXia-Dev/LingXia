@@ -35,7 +35,7 @@ function paint(value, what) {
 const solid = Object.freeze([]);
 const initial = () => ({ fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, dash: solid, dashOffset: 0 });
 
-/** Records one `draw` callback; `finish` hands back the stream. */
+/** Records one `draw` or `append` callback from the default paint state. */
 export function record(width, height, paintFn) {
   const ops = [], styles = [], styleIndex = new Map();
   let commands = 0, marks = 0, styleBytes = 0, depth = 0;
@@ -176,7 +176,18 @@ export function record(width, height, paintFn) {
   });
   paintFn(ctx);
   while (depth) { depth--; command(); push(OP.RESTORE); }
-  return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles) });
+  return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles), commands, marks });
+}
+
+// What a drawing adds to `held`, the totals of the drawing it is appended to.
+function holding(drawing, held) {
+  const names = new Set(held?.names);
+  let styleBytes = held?.styleBytes ?? 0;
+  for (const name of drawing?.styles ?? []) if (!names.has(name)) { names.add(name); styleBytes += name.length; }
+  return {
+    commands: (held?.commands ?? 0) + (drawing?.commands ?? 0), values: (held?.values ?? 0) + (drawing?.ops.length ?? 0),
+    marks: (held?.marks ?? 0) + (drawing?.marks ?? 0), names, styleBytes,
+  };
 }
 
 const sameDrawing = (a, b) => {
@@ -217,19 +228,40 @@ export function useCanvas(name) {
   const { cell, key } = cellOf(binding);
   let handle = handles.get(cell);
   if (!handle) {
-    const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null };
+    // `held`: what the shown drawing adds up to across its appends, which the limits bound.
+    const canvas = cell.canvas = { id: nextCanvas++, size: { width: 0, height: 0 }, shown: null, held: holding() };
+    const mounted = what => {
+      // A handler may draw on a canvas the prepared candidate mounts, as a cell set may.
+      if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
+        throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted; ${what} reaches only a shown canvas`);
+    };
     handle = Object.freeze({
       draw(paintFn) {
         if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx) => void');
-        // A handler may draw on a canvas the prepared candidate mounts, as a cell set may.
-        if (!render.active && page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
-          throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} is no longer mounted`);
+        mounted('draw');
         // A render-time drawing fits the laid-out size: a new size runs this component again.
         if (render.active) noteRead(cell);
         const drawing = record(canvas.size.width, canvas.size.height, paintFn);
         if (sameDrawing(drawing, canvas.shown)) return;
         enqueue(canvas.id, false, drawing);
         canvas.shown = drawing;
+        canvas.held = holding(drawing);
+      },
+      append(paintFn) {
+        if (typeof paintFn !== 'function') throw Error('UI_CANVAS: append takes a function (ctx) => void');
+        if (render.active) throw Error('UI_CANVAS: append runs in a handler; in render, draw the whole picture with draw');
+        mounted('append');
+        const drawing = record(canvas.size.width, canvas.size.height, paintFn);
+        if (!drawing.ops.length) return;
+        const held = holding(drawing, canvas.held);
+        const over = held.commands > limits.canvasOps ? `${limits.canvasOps} commands`
+          : held.values > limits.canvasValues ? `${limits.canvasValues} numbers`
+          : held.marks > limits.canvasMarks ? `${limits.canvasMarks} marks`
+          : held.styleBytes > limits.canvasStyleBytes ? `${limits.canvasStyleBytes} bytes of colours` : '';
+        if (over) throw Error(`UI_CANVAS: canvas ${JSON.stringify(name)} holds at most ${over} across its appends; redraw it with draw`);
+        enqueue(canvas.id, true, drawing);
+        canvas.shown = null;
+        canvas.held = held;
       },
     });
     handles.set(cell, handle); sources.set(handle, cell);

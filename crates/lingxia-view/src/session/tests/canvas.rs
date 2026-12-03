@@ -53,3 +53,27 @@ fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
     );
     assert_eq!(pixel(display, 20, 20), [255, 255, 255, 255]);
 }
+
+#[test]
+fn an_append_adds_to_the_shown_drawing_and_a_draw_replaces_it() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    page.layout(100, 100, 1.0).unwrap();
+    page.eval("pad.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,10,10)})")
+        .unwrap();
+    page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    page.eval("pad.append(ctx=>{ctx.fillStyle='#0000ff';ctx.fillRect(20,20,10,10)})")
+        .unwrap();
+    let both = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert_eq!(page.frame_metrics().view_passes, 0);
+    let frame = both.rasterize().unwrap();
+    let at =
+        |x: usize, y: usize| frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..][..4].to_vec();
+    assert_eq!(at(5, 5), [255, 0, 0, 255], "the first drawing stays");
+    assert_eq!(at(25, 25), [0, 0, 255, 255], "the append is on top");
+    page.eval("pad.draw(ctx=>{})").unwrap();
+    let cleared = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+    assert_eq!(pixel(cleared, 25, 25), [255, 255, 255, 255]);
+}

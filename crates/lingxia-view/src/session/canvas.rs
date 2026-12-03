@@ -10,6 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 /// One drawing the isolate queued for a canvas.
 struct Queued {
     id: u64,
+    /// On top of what the canvas shows, rather than in its place.
+    append: bool,
     ops: Vec<f64>,
     styles: Vec<String>,
 }
@@ -45,7 +47,13 @@ impl ViewSession {
             .collect();
         let mut changed = HashSet::new();
         let mut work = 0;
-        for Queued { id, ops, styles } in taken {
+        for Queued {
+            id,
+            append,
+            ops,
+            styles,
+        } in taken
+        {
             let Some(record) = shown.get(&id) else {
                 log::error!(
                     target: "lingxia_view",
@@ -56,6 +64,11 @@ impl ViewSession {
             work += ops.len();
             let drawing = if work > limits::CANVAS_WORK {
                 Err("UI_CANVAS: canvas drawing budget of the frame exceeded".into())
+            } else if append {
+                match self.renderer.canvases.get(id) {
+                    Some(shown) => shown.append(&ops, &styles),
+                    None => Drawing::empty().append(&ops, &styles),
+                }
             } else {
                 Drawing::parse(&ops, &styles)
             };
@@ -121,8 +134,15 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
         if !((1.0..=9_007_199_254_740_991.0).contains(&id) && id.fract() == 0.0) {
             return Err("UI_CANVAS: malformed queued drawing".into());
         }
+        let append = entry
+            .get_value(1)
+            .map_err(fail)?
+            .to_rust::<f64>()
+            .map_err(fail)?
+            == 1.0;
         taken.push(Queued {
             id: id as u64,
+            append,
             ops: numbers(entry.get_value(2).map_err(fail)?, context)?,
             styles: names(entry.get_value(3).map_err(fail)?, context)?,
         });

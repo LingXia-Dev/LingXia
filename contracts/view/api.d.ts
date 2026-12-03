@@ -595,8 +595,17 @@ export interface CanvasContext {
 }
 /** A drawing surface: pass it as `canvas` to one `<canvas>`. */
 export interface Canvas {
-  /** Records `paint` and shows it in place of the previous drawing; from render, a handler or a stream callback. */
+  /**
+   * Records `paint` and shows it in place of the previous drawing. Outside render (a handler, a
+   * stream callback) it repaints only this canvas: the page does not render again.
+   */
   draw(paint: (ctx: CanvasContext) => void): void;
+  /**
+   * Records `paint` on top of what the canvas shows, sending only the new calls; outside render
+   * only. `paint` starts from the default state, as a `draw` does. The canvas's limits bound
+   * everything shown since the last `draw`.
+   */
+  append(paint: (ctx: CanvasContext) => void): void;
 }
 export declare function useCanvas(name?: string): Canvas;
 /** One choice of a `<radio>` or `<select>`. */

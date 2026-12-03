@@ -167,7 +167,7 @@ test('a canvas that is no longer mounted refuses a drawing, and its id is never 
   const first = byId(render(view), 'gone').props.canvasDrawing;
   const stale = canvasRef;
   shown = false; render(view);
-  assert.throws(() => stale.draw(ctx => ctx.fillRect(0, 0, 1, 1)), /UI_CANVAS: canvas "gone" is no longer mounted/);
+  assert.throws(() => stale.draw(ctx => ctx.fillRect(0, 0, 1, 1)), /UI_CANVAS: canvas "gone" is no longer mounted; draw reaches only a shown canvas/);
   shown = true;
   assert.ok(byId(render(view), 'gone').props.canvasDrawing > first);
   takeCanvas();
@@ -186,4 +186,40 @@ test('the canvases of one frame share a budget', () => {
     /UI_CANVAS: the canvases of one frame send at most/);
   discard();
   takeCanvas();
+});
+
+test('append sends only its own calls, from the default state, and a draw replaces everything appended', () => {
+  reset();
+  let pad;
+  const view = () => { pad = useCanvas('ink'); return h('page', {}, h('canvas', { canvas: pad, 'aria-label': 'Ink' })); };
+  render(view); takeCanvas();
+  pad.draw(ctx => { ctx.strokeStyle = 'accent'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 1); ctx.stroke(); });
+  pad.append(ctx => { ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(2, 2); ctx.stroke(); });
+  let taken = takeCanvas();
+  assert.deepEqual(taken.map(entry => entry[1]), [0, 1]);
+  assert.deepEqual([...taken[1][2]], [OP.BEGIN_PATH, OP.MOVE, 1, 1, OP.LINE, 2, 2, OP.STROKE], 'nothing of the first drawing, and its state is not carried');
+  pad.append(ctx => ctx.fillRect(0, 0, 1, 1));
+  pad.draw(ctx => ctx.fillRect(0, 0, 2, 2));
+  taken = takeCanvas();
+  assert.deepEqual(taken.map(entry => [entry[1], [...entry[2]]]), [[0, [OP.FILL_RECT, 0, 0, 2, 2]]], 'a draw supersedes the appends still waiting');
+  pad.append(() => {});
+  assert.deepEqual(takeCanvas(), [], 'an empty append sends nothing');
+});
+
+test('append runs outside render, and the limits bound everything appended since the last draw', () => {
+  reset();
+  let pad;
+  const view = () => { pad = useCanvas('full'); return h('page', {}, h('canvas', { canvas: pad, 'aria-label': 'Full' })); };
+  render(view); takeCanvas();
+  assert.throws(() => render(() => { const c = useCanvas('x'); c.append(ctx => ctx.fillRect(0, 0, 1, 1)); return h('page', {}, h('canvas', { canvas: c, 'aria-label': 'X' })); }),
+    /UI_CANVAS: append runs in a handler/);
+  discard();
+  render(view);
+  const every = new Array(limits.canvasMarks * 2).fill(1);
+  pad.append(ctx => ctx.points(every, 1));
+  takeCanvas();
+  assert.throws(() => pad.append(ctx => ctx.points([1, 1], 1)), /UI_CANVAS: canvas "full" holds at most 65536 marks across its appends; redraw it with draw/);
+  pad.draw(ctx => ctx.points([1, 1], 1));
+  pad.append(ctx => ctx.points([2, 2], 1));
+  assert.equal(takeCanvas().length, 2, 'a draw starts the count over');
 });
