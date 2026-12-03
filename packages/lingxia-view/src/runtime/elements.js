@@ -1030,7 +1030,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     const place = ({ child, slot: at, key }, position, nesting) => {
       if (nesting > 128) throw Error('UI_LIMIT: children too deep');
       if (key !== undefined && typeof key !== 'string') throw Error('UI_KEY: expected string');
-      if (key !== undefined && keys.has(key)) throw Error('UI_KEY: duplicate sibling');
+      if (key !== undefined && keys.has(key)) throw Error(`UI_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
       if (key !== undefined) keys.add(key);
       const part = key === undefined ? `position:${at}` : `key:${JSON.stringify(key)}`;
       const node = resolveNode(child, `${identity}/${tag}/${part}`, depth + 1, {

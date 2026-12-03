@@ -6540,7 +6540,7 @@
       const place = ({ child, slot: at, key }, position, nesting) => {
         if (nesting > 128) throw Error("UI_LIMIT: children too deep");
         if (key !== void 0 && typeof key !== "string") throw Error("UI_KEY: expected string");
-        if (key !== void 0 && keys2.has(key)) throw Error("UI_KEY: duplicate sibling");
+        if (key !== void 0 && keys2.has(key)) throw Error(`UI_KEY: duplicate sibling key ${JSON.stringify(key)} under <${tag}>`);
         if (key !== void 0) keys2.add(key);
         const part = key === void 0 ? `position:${at}` : `key:${JSON.stringify(key)}`;
         const node = resolveNode(child, `${identity2}/${tag}/${part}`, depth + 1, {
