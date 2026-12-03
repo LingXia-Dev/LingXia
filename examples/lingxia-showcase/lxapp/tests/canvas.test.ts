@@ -43,6 +43,16 @@ async function redIn(t: Fixture, canvas: string, square: number, [x0, x1]: [numb
   return (await sample(t, points)).filter(isRed).length;
 }
 
+// What one press of Check reports: each value the context ignored, once.
+const CHECK_REPORTS = [
+  /fillStyle = "not-a-colour" was ignored \(invalid\)/,
+  /fillStyle = "rgb\(from red r g b\)" was ignored \(valid CSS, not supported\)/,
+  /font = "caption" was ignored \(valid CSS, not supported\)/,
+  /font = "nope" was ignored \(invalid\)/,
+  /globalCompositeOperation = "clear" was ignored \(valid CSS, not supported\)/,
+  /globalCompositeOperation = "nope" was ignored \(invalid\)/,
+];
+
 const state = async (t: Fixture, id: string) => (await t.app.view.testId(id).getAttribute('data-state')) ?? '';
 
 test('every path, stroke and transform call draws where the standard puts it', {
@@ -173,13 +183,18 @@ test('theme colours in a drawing resolve to the page palette in light and in dar
     await canvas.scrollIntoView();
     await reveal(t, canvas);
     const box = await canvas.boundingBox();
-    const accentBox = await view.testId('lab-calls-accent').boundingBox();
-    const dangerBox = await view.testId('lab-calls-danger').boundingBox();
-    const [accent, current, accentSwatch, dangerSwatch, mix, pair] = await sample(t, [
+    const [accent, current, mix, pair] = await sample(t, [
       [box.x + 3 * CELL + 19, box.y + 38], [box.x + 3 * CELL + 57, box.y + 38],
-      [accentBox.x + accentBox.width / 2, accentBox.y + accentBox.height / 2],
-      [dangerBox.x + dangerBox.width / 2, dangerBox.y + dangerBox.height / 2],
       [box.x + CELL + 19, box.y + 5 * CELL + 38], [box.x + CELL + 57, box.y + 5 * CELL + 38],
+    ]);
+    // The swatches sit below the canvas, past one screen: read them on their own.
+    const swatch = view.testId('lab-calls-accent');
+    await swatch.scrollIntoView();
+    await reveal(t, swatch);
+    const centre = (rect: { x: number; y: number; width: number; height: number }): [number, number] =>
+      [rect.x + rect.width / 2, rect.y + rect.height / 2];
+    const [accentSwatch, dangerSwatch] = await sample(t, [
+      centre(await swatch.boundingBox()), centre(await view.testId('lab-calls-danger').boundingBox()),
     ]);
     return { accent, current, accentSwatch, dangerSwatch, mix, pair };
   };
@@ -235,15 +250,87 @@ test('a draw or an append from a handler repaints only its canvas', {
   expect(await state(t, 'lab-calls-runs'), 'neither rendered the page or recorded its other canvases').toBe(renders);
 });
 
+test('compositing, Path2D, lines, letter spacing and measured text draw as the standard says', {
+  id: 'CANVAS-MORE-001', covers: ['view:canvas'], start: openDemo('calls'),
+}, async (t) => {
+  await t.app.view.environment({ appearance: 'light', still: true });
+  try {
+    const canvas = 'lab-calls-more';
+    const { point } = await probe(t, canvas, [
+      { square: 0, at: [6, 6], is: BLUE, what: 'destination-out keeps what lies outside the shape' },
+      { square: 1, at: [38, 38], is: [128, 0, 0], what: 'multiply darkens red by grey' },
+      { square: 1, at: [6, 6], is: RED, what: 'multiply leaves what it does not cover' },
+      { square: 2, at: [19, 38], is: RED, what: 'destination-over draws under what is there' },
+      { square: 2, at: [57, 38], is: BLUE, what: 'destination-over shows where the canvas was empty' },
+      { square: 3, at: [38, 50], is: BLUE, what: 'source-in draws where both are' },
+      { square: 4, at: [14, 38], is: GREEN, what: 'a Path2D from SVG data fills its ring' },
+      { square: 4, at: [38, 38], is: WHITE, what: 'a Path2D fills by the rule it is given' },
+      { square: 5, at: [38, 60], is: RED, what: 'clip(path) keeps the fill inside the triangle' },
+      { square: 5, at: [8, 20], is: WHITE, what: 'clip(path) drops it outside' },
+      { square: 5, at: [38, 22], is: BLUE, what: 'addPath places a path by its transform' },
+      { square: 6, at: [16, 38], is: BLACK, what: 'lines strokes its first leg' },
+      { square: 6, at: [58, 38], is: BLACK, what: 'lines strokes its last leg' },
+      { square: 6, at: [38, 12], is: WHITE, what: 'lines draws nothing between the legs' },
+    ]);
+    // Erased and cleared squares show what lies under the canvas, as its gaps do.
+    const [erased, outside, gap] = await sample(t, [point(0, [38, 38]), point(3, [38, 6]), point(0, [78, 38])]);
+    expect(near(erased, gap, 6), `destination-out erases: rgb(${erased}) against rgb(${gap})`).toBe(true);
+    expect(near(outside, gap, 6), `source-in clears outside the source: rgb(${outside})`).toBe(true);
+    expect(await redIn(t, canvas, 3, [20, 56], [16, 34]), 'source-in clears the destination outside the source').toBe(0);
+    // letterSpacing 20px carries the second H to the square's right edge.
+    expect(await redIn(t, canvas, 7, [52, 76], [20, 56]), 'letterSpacing spaces the letters out').toBeGreaterThan(10);
+    // The measured ink, centred: as much red each side of the middle, and a margin all round.
+    const [left, right] = [await redIn(t, canvas, 8, [0, 38], [0, 76]), await redIn(t, canvas, 8, [38, 76], [0, 76])];
+    const [top, bottom] = [await redIn(t, canvas, 8, [0, 76], [0, 38]), await redIn(t, canvas, 8, [0, 76], [38, 76])];
+    expect(Math.abs(left - right) / (left + right), `measureText centres the ink across: ${left} | ${right}`).toBeLessThan(0.2);
+    expect(Math.abs(top - bottom) / (top + bottom), `measureText centres the ink down: ${top} / ${bottom}`).toBeLessThan(0.25);
+    await t.attach('canvas-more.png', await t.app.view.screenshot());
+  } finally {
+    await t.app.view.environment(null);
+  }
+});
+
+test('hit tests, measured text and the text settings read back as the standard defines them', {
+  id: 'CANVAS-MORE-002', covers: ['view:canvas'], start: openDemo('calls'),
+  expectErrors: CHECK_REPORTS,
+}, async (t) => {
+  const check = t.app.view.testId('lab-calls-check');
+  await check.scrollIntoView();
+  await check.click();
+  await expect(t.app.view.testId('lab-calls-hits')).not.toHaveAttribute('data-state', '');
+  expect(await state(t, 'lab-calls-hits')).toBe([
+    'in=true,false', 'ring=true,false',
+    // Half the 4-point line width each side of the edge.
+    'stroke=true,false',
+    // The transform moves the path, not the point; the current path keeps where it was built.
+    'moved=true,false', 'current=true,false', 'rule=TypeError',
+  ].join(';'));
+  const metrics = Object.fromEntries((await state(t, 'lab-calls-metrics')).split(';').map(pair => {
+    const [name, value] = pair.split('=');
+    return [name, Number(value)];
+  }));
+  // Font metrics differ per platform: check how the fields relate, as the standard defines them.
+  expect(metrics.w, 'width').toBeGreaterThan(40);
+  expect(metrics.l + metrics.r, 'the ink is narrower than its advance plus a pixel').toBeLessThanOrEqual(metrics.w + 2);
+  expect(metrics.a, 'H rises most of the font size').toBeGreaterThan(20);
+  expect(metrics.d, 'g descends below the baseline').toBeGreaterThan(3);
+  expect(metrics.fa, 'the font ascent clears the ink').toBeGreaterThanOrEqual(metrics.a - 1);
+  expect(Math.abs(metrics.ea + metrics.ed - 40), 'the em box is the font size').toBeLessThanOrEqual(0.2);
+  expect(metrics.ab, 'the alphabetic baseline is the baseline').toBe(0);
+  expect(Math.abs(metrics.ib + metrics.fd), 'the ideographic baseline is the font descent').toBeLessThanOrEqual(0.2);
+  expect(metrics.hb, 'the hanging baseline is below the font ascent').toBeLessThan(metrics.fa);
+  expect(await state(t, 'lab-calls-settings')).toBe([
+    'gco=source-over', 'ls=0px', 'fk=auto', 'fs=normal', 'fvc=normal', 'tr=auto', 'isq=low', 'dir=inherit',
+    'set=xor,0.5em,3pt,none,condensed,small-caps,optimizeLegibility,high',
+    // The font shorthand sets the stretch and caps it names; reset returns every default.
+    'font=expanded,small-caps', 'reset=source-over,0px,10px sans-serif,true',
+  ].join(';'));
+});
+
 test('the context reads back the standard defaults, ignores what it cannot take and throws where the standard throws', {
   id: 'CANVAS-STATE-001', covers: ['view:canvas'], start: openDemo('calls'),
   // An ignored colour or font is reported once, so a page that relies on one fails its test.
-  expectErrors: [
-    /fillStyle = "not-a-colour" was ignored \(invalid\)/,
-    /fillStyle = "rgb\(from red r g b\)" was ignored \(valid CSS, not supported\)/,
-    /font = "caption" was ignored \(valid CSS, not supported\)/,
-    /font = "nope" was ignored \(invalid\)/,
-  ],
+  expectErrors: CHECK_REPORTS,
 }, async (t) => {
   const check = t.app.view.testId('lab-calls-check');
   await check.scrollIntoView();

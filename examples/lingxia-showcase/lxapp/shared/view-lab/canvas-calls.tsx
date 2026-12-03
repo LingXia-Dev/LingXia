@@ -1,5 +1,5 @@
 // Every call of the canvas context, one per square, each where a spec reads back what it drew.
-import { useCanvas, useLocal, type CanvasContext } from '@lingxia/view';
+import { Path2D, useCanvas, useLocal, type CanvasContext } from '@lingxia/view';
 import { Button } from '../ui';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -121,6 +121,39 @@ export const paints: readonly Call[] = [
   ctx => { text(ctx, 'bold 30pt serif'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 38, 38); },
 ];
 
+/** Compositing, Path2D, lines, spacing and measured text; a composed square starts transparent. */
+export const more: readonly Call[] = [
+  ctx => {
+    ctx.clearRect(0, 0, SIDE, SIDE); ctx.fillStyle = blue; ctx.fillRect(0, 0, SIDE, SIDE);
+    ctx.globalCompositeOperation = 'destination-out'; ctx.beginPath(); ctx.arc(38, 38, 20, 0, 2 * Math.PI); ctx.fill();
+  },
+  ctx => { ctx.fillStyle = red; ctx.fillRect(0, 0, SIDE, SIDE); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = '#808080'; ctx.fillRect(18, 18, 40, 40); },
+  ctx => {
+    ctx.clearRect(0, 0, SIDE, SIDE); ctx.fillStyle = red; ctx.fillRect(0, 0, 38, SIDE);
+    ctx.globalCompositeOperation = 'destination-over'; ctx.fillStyle = blue; ctx.fillRect(0, 0, SIDE, SIDE);
+  },
+  ctx => {
+    ctx.clearRect(0, 0, SIDE, SIDE); ctx.fillStyle = red; ctx.beginPath(); ctx.arc(38, 38, 24, 0, 2 * Math.PI); ctx.fill();
+    ctx.globalCompositeOperation = 'source-in'; ctx.fillStyle = blue; ctx.fillRect(0, 38, SIDE, 38);
+  },
+  ctx => { ctx.fillStyle = green; ctx.fill(new Path2D('M8 8h60v60H8z M24 24h28v28H24z'), 'evenodd'); },
+  ctx => {
+    const triangle = new Path2D('M38 6 L70 70 L6 70 Z');
+    const moved = new Path2D(); moved.addPath(triangle, { a: 0.5, d: 0.5, e: 19, f: 19 });
+    ctx.clip(triangle); ctx.fillStyle = red; ctx.fillRect(0, 0, SIDE, SIDE);
+    ctx.strokeStyle = blue; ctx.lineWidth = 4; ctx.stroke(moved);
+  },
+  ctx => { ctx.strokeStyle = black; ctx.lineWidth = 6; ctx.lines([6, 66, 26, 10, 46, 66, 70, 10]); },
+  ctx => { text(ctx, 'bold 24px sans-serif'); ctx.letterSpacing = '20px'; ctx.textBaseline = 'middle'; ctx.fillText('HH', 4, 38); },
+  // The ink of `Hg` centred on the square by its measured box.
+  ctx => {
+    text(ctx, 'bold 40px sans-serif');
+    const m = ctx.measureText('Hg');
+    ctx.fillText('Hg', 38 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2,
+      38 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+  },
+];
+
 // The standard's error name, or UI_CANVAS for a LingXia limit.
 const caught = (run: () => void) => {
   try { run(); return 'none'; } catch (error) {
@@ -173,6 +206,54 @@ function standard(ctx: CanvasContext): { reads: string; styles: string; refusals
   return { reads: reads.join(';'), styles: styles.join(';'), refusals: refusals.join(';') };
 }
 
+/** Hit tests, measured text and the text settings, read back as `name=value` pairs. */
+function extras(ctx: CanvasContext): { hits: string; metrics: string; settings: string } {
+  const square = new Path2D('M10 10h20v20H10z');
+  const ring = new Path2D('M0 0h40v40H0z M10 10h20v20H10z');
+  ctx.save();
+  ctx.lineWidth = 4;
+  const hits = [
+    `in=${ctx.isPointInPath(square, 15, 15)},${ctx.isPointInPath(square, 5, 5)}`,
+    `ring=${ctx.isPointInPath(ring, 20, 20)},${ctx.isPointInPath(ring, 20, 20, 'evenodd')}`,
+    `stroke=${ctx.isPointInStroke(square, 8, 20)},${ctx.isPointInStroke(square, 20, 20)}`,
+  ];
+  ctx.translate(100, 0);
+  hits.push(`moved=${ctx.isPointInPath(square, 115, 15)},${ctx.isPointInPath(square, 15, 15)}`);
+  ctx.beginPath(); ctx.arc(0, 50, 10, 0, 2 * Math.PI);
+  hits.push(`current=${ctx.isPointInPath(100, 50)},${ctx.isPointInPath(0, 50)}`);
+  hits.push(`rule=${caught(() => ctx.isPointInPath(square, 1, 1, 'odd' as never))}`);
+  ctx.restore();
+  ctx.save();
+  ctx.font = 'bold 40px sans-serif';
+  const m = ctx.measureText('Hg');
+  const r = (n: number) => Math.round(n * 10) / 10;
+  const metrics = [
+    `w=${r(m.width)}`, `l=${r(m.actualBoundingBoxLeft)}`, `r=${r(m.actualBoundingBoxRight)}`,
+    `a=${r(m.actualBoundingBoxAscent)}`, `d=${r(m.actualBoundingBoxDescent)}`,
+    `fa=${r(m.fontBoundingBoxAscent)}`, `fd=${r(m.fontBoundingBoxDescent)}`,
+    `ea=${r(m.emHeightAscent)}`, `ed=${r(m.emHeightDescent)}`,
+    `hb=${r(m.hangingBaseline)}`, `ab=${r(m.alphabeticBaseline)}`, `ib=${r(m.ideographicBaseline)}`,
+  ];
+  ctx.restore();
+  ctx.save();
+  const settings = [
+    `gco=${ctx.globalCompositeOperation}`, `ls=${ctx.letterSpacing}`, `fk=${ctx.fontKerning}`, `fs=${ctx.fontStretch}`,
+    `fvc=${ctx.fontVariantCaps}`, `tr=${ctx.textRendering}`, `isq=${ctx.imageSmoothingQuality}`, `dir=${ctx.direction}`,
+  ];
+  // `clear` is valid CSS the canvas does not draw: ignored and reported, as an unknown keyword is.
+  ctx.globalCompositeOperation = 'xor'; ctx.globalCompositeOperation = 'clear' as never; ctx.globalCompositeOperation = 'nope' as never;
+  ctx.letterSpacing = '0.5em'; ctx.wordSpacing = '3pt'; ctx.fontKerning = 'none'; ctx.fontStretch = 'condensed';
+  ctx.fontVariantCaps = 'small-caps'; ctx.textRendering = 'optimizeLegibility'; ctx.imageSmoothingQuality = 'high';
+  ctx.letterSpacing = 'wide';
+  settings.push(`set=${[ctx.globalCompositeOperation, ctx.letterSpacing, ctx.wordSpacing, ctx.fontKerning, ctx.fontStretch,
+    ctx.fontVariantCaps, ctx.textRendering, ctx.imageSmoothingQuality].join(',')}`);
+  ctx.font = 'small-caps expanded 12px serif';
+  settings.push(`font=${ctx.fontStretch},${ctx.fontVariantCaps}`);
+  ctx.reset();
+  settings.push(`reset=${[ctx.globalCompositeOperation, ctx.letterSpacing, ctx.font, ctx.getTransform().isIdentity].join(',')}`);
+  return { hits: hits.join(';'), metrics: metrics.join(';'), settings: settings.join(';') };
+}
+
 // The small canvas's left half takes the tone; its right half is where appends land.
 const live = { tone: red as typeof red | typeof blue, renders: 0, draws: 0 };
 const toned = (ctx: CanvasContext) => {
@@ -184,12 +265,16 @@ export function CallsDemo() {
   const t = useSay();
   const small = useCanvas();
   const painted = useCanvas();
+  const extra = useCanvas();
   // What the context reads back, found by a check from a handler: `paint` only draws.
   const checked = useLocal({ reads: '', styles: '', refusals: '' });
+  const extraChecked = useLocal({ hits: '', metrics: '', settings: '' });
   live.renders++;
   const appendInRender = caught(() => small.append(toned));
   const check = () => {
     painted.draw(ctx => { checked.set(standard(ctx)); squares(ctx, paints); });
+    // The check ends in `reset`, which clears this canvas: its squares draw after.
+    extra.draw(ctx => { extraChecked.set(extras(ctx)); squares(ctx, more); });
   };
   const repaint = () => { live.tone = live.tone === red ? blue : red; small.draw(toned); };
   const append = () => small.append(ctx => { ctx.fillStyle = green; ctx.fillRect(CELL + 18, 18, 40, 40); });
@@ -203,6 +288,7 @@ export function CallsDemo() {
       </view>
       <canvas data-testid="lab-calls-shapes" paint={ctx => squares(ctx, shapes)} aria-label="Paths, strokes and transforms" className="w-80 h-80 bg-surface-sunken" />
       <canvas data-testid="lab-calls-paints" ref={painted} paint={ctx => { live.draws++; squares(ctx, paints); }} aria-label="Paint, text and images" className="w-80 h-120 bg-surface-sunken text-danger" />
+      <canvas data-testid="lab-calls-more" ref={extra} paint={ctx => squares(ctx, more)} aria-label="Compositing, paths and measured text" className="w-80 h-60 bg-surface-sunken text-danger" />
       <view className="flex-row items-center gap-3">
         <view data-testid="lab-calls-accent" className="w-8 h-8 rounded bg-accent" />
         <view data-testid="lab-calls-danger" className="w-8 h-8 rounded bg-danger" />
@@ -212,6 +298,9 @@ export function CallsDemo() {
         </Readout>
         <Readout testId="lab-calls-styles" state={checked.value.styles} />
         <Readout testId="lab-calls-refusals" state={checked.value.reads ? `${checked.value.refusals};append=${appendInRender}` : ''} />
+        <Readout testId="lab-calls-hits" state={extraChecked.value.hits} />
+        <Readout testId="lab-calls-metrics" state={extraChecked.value.metrics} />
+        <Readout testId="lab-calls-settings" state={extraChecked.value.settings} />
       </view>
     </>
   );
