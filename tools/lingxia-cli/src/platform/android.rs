@@ -338,11 +338,14 @@ gradle.settingsEvaluated {{ settings ->
                     &bindgen_extra_clang_args,
                 );
 
-                // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH
+                // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
+                // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize loops
+                // (vello's own SIMD dispatch is aarch64-only, so armv7 runs its scalar path).
+                // Cores without NEON (Tegra 2 era) can no longer load the library.
                 if target == "armv7-linux-androideabi" {
                     cmd.env(
                         format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
-                        "-C link-arg=-Wl,--hash-style=both",
+                        "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
                     );
                 }
             },
