@@ -57,7 +57,7 @@ impl OverlaySurface for Handle {
     fn automation(
         &self,
         request: serde_json::Value,
-        reply: lingxia_view::platform::OverlayAutomationReply,
+        reply: crate::feedback::overlay::OverlayAutomationReply,
     ) {
         reply(Ok(serde_json::json!({ "asked": request })));
     }
