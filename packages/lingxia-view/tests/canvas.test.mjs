@@ -2,12 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, prepare, commit, discard, dispatch, useCanvas, useLocal, reset, takeCanvas } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { record, OP } from '../src/runtime/canvas.js';
+import { record as recordStream, OP } from '../src/runtime/canvas.js';
 import { limits } from '../src/generated/contract.js';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
+// The stream crosses as a Float64Array; plain arrays compare more readably.
+const record = (...args) => { const drawing = recordStream(...args); assert.ok(drawing.ops instanceof Float64Array); return { ...drawing, ops: [...drawing.ops] }; };
 const layout = (width, height) => JSON.stringify({ width, height, minContentWidth: 0, maxContentWidth: 0 });
 
 test('paint state reaches the stream only when a fill or stroke uses it, colours through one table', () => {

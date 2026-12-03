@@ -1,6 +1,6 @@
 // `useCanvas(name)`: a recorded 2D drawing that a `<canvas>` shows. `draw` records the calls into a
-// compact op stream (numbers plus a colour table) that travels beside the frame: the element names
-// only its canvas, so drawing again repaints that canvas without rendering the page.
+// compact op stream (a Float64Array plus a colour table) that travels beside the frame: the element
+// names only its canvas, so drawing again repaints that canvas without rendering the page.
 import { local, cellOf, nextHookOrder } from './hooks.js';
 import { render, page } from './state.js';
 import { noteRead } from './memo.js';
@@ -37,7 +37,9 @@ const initial = () => ({ fill: 'currentColor', stroke: 'currentColor', alpha: 1,
 
 /** Records one `draw` or `append` callback from the default paint state. */
 export function record(width, height, paintFn) {
-  const ops = [], styles = [], styleIndex = new Map();
+  // Grown by doubling, so a mark set of a quarter of a million numbers is no boxed array.
+  let ops = new Float64Array(256), length = 0;
+  const styles = [], styleIndex = new Map();
   let commands = 0, marks = 0, styleBytes = 0, depth = 0;
   let state = initial(), sent = initial();
   const stack = [];
@@ -46,8 +48,14 @@ export function record(width, height, paintFn) {
   };
   // Arrays, not spread arguments: a mark set may hold a quarter of a million numbers.
   const pushAll = values => {
-    if (ops.length + values.length > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
-    for (let i = 0; i < values.length; i++) ops.push(values[i]);
+    const end = length + values.length;
+    if (end > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+    if (end > ops.length) {
+      const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
+      grown.set(ops.subarray(0, length));
+      ops = grown;
+    }
+    for (let i = 0; i < values.length; i++) ops[length++] = values[i];
   };
   const push = (...values) => pushAll(values);
   const style = value => {
@@ -176,7 +184,8 @@ export function record(width, height, paintFn) {
   });
   paintFn(ctx);
   while (depth) { depth--; command(); push(OP.RESTORE); }
-  return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles), commands, marks });
+  // A copy of the used part: a typed array cannot be frozen, and nothing else holds this one.
+  return Object.freeze({ ops: ops.slice(0, length), styles: Object.freeze(styles), commands, marks });
 }
 
 // What a drawing adds to `held`, the totals of the drawing it is appended to.

@@ -4763,7 +4763,8 @@
   var solid = Object.freeze([]);
   var initial = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({ fill: "currentColor", stroke: "currentColor", alpha: 1, width: 1, cap: 0, join: 0, dash: solid, dashOffset: 0 })};
   function record(width, height, paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const ops = [], styles = [], styleIndex = /* @__PURE__ */ new Map();
+    let ops = new Float64Array(256), length2 = 0;
+    const styles = [], styleIndex = /* @__PURE__ */ new Map();
     let commands = 0, marks = 0, styleBytes = 0, depth = 0;
     let state2 = initial(), sent = initial();
     const stack = [];
@@ -4771,8 +4772,14 @@
       if (++commands > limits.canvasOps) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
     };
     const pushAll = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (ops.length + values.length > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
-      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ops.push(values[i]);}
+      const end = length2 + values.length;
+      if (end > limits.canvasValues) throw Error(`UI_CANVAS: a drawing records at most ${limits.canvasValues} numbers`);
+      if (end > ops.length) {
+        const grown = new Float64Array(Math.min(limits.canvasValues, Math.max(end, ops.length * 2)));
+        grown.set(ops.subarray(0, length2));
+        ops = grown;
+      }
+      for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;ops[length2++] = values[i];}
     };
     const push2 = (...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return pushAll(values)};
     const style2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5018,7 +5025,7 @@
       command();
       push2(OP.RESTORE);
     }
-    return Object.freeze({ ops: Object.freeze(ops), styles: Object.freeze(styles), commands, marks });
+    return Object.freeze({ ops: ops.slice(0, length2), styles: Object.freeze(styles), commands, marks });
   }
   function holding(drawing, held2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const names2 = new Set(held2?.names);

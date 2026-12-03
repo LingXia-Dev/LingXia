@@ -1,7 +1,7 @@
 //! `<canvas>` drawings: taken from the isolate beside its frames and kept by canvas id, so a
 //! drawing made outside render repaints its canvas without a render or a layout.
 use super::*;
-use crate::engine::{JSArray, JSContext, JSValue};
+use crate::engine::{JSArray, JSContext, JSTypedArray, JSValue};
 use crate::protocol::{Record, limits};
 use crate::scene::canvas::Drawing;
 use std::collections::HashSet;
@@ -40,7 +40,14 @@ impl ViewSession {
         if !self.canvas_due.swap(false, Ordering::AcqRel) {
             return Ok(());
         }
-        let taken = self.execute(|| read_queue(&self.context))?;
+        let taken = match self.execute(|| read_queue(&self.context)) {
+            Ok(taken) => taken,
+            // Only the runtime fills the queue; a malformed one costs the drawings, not the page.
+            Err(error) => {
+                log::error!(target: "lingxia_view", "{error}; the queued drawings were dropped");
+                return Ok(());
+            }
+        };
         let shown: HashMap<u64, &Record> = records
             .iter()
             .filter_map(|record| crate::scene::canvas::id_of(record).map(|id| (id, record)))
@@ -143,7 +150,7 @@ fn read_queue(context: &JSContext) -> Result<Vec<Queued>, String> {
         taken.push(Queued {
             id: id as u64,
             append,
-            ops: numbers(entry.get_value(2).map_err(fail)?, context)?,
+            ops: numbers(entry.get_value(2).map_err(fail)?)?,
             styles: names(entry.get_value(3).map_err(fail)?, context)?,
         });
     }
@@ -157,23 +164,25 @@ fn array(value: JSValue) -> Result<JSArray, String> {
         .ok_or_else(|| "UI_CANVAS: malformed queued drawing".into())
 }
 
-/// A drawing's numbers; one that is not a number reads as NaN, which the decoder refuses.
-fn numbers(value: JSValue, context: &JSContext) -> Result<Vec<f64>, String> {
-    let fail = |e: rong::RongJSError| crate::engine::js_error(context, e);
-    let ops = array(value)?;
-    let len = ops.len().map_err(|e| e.to_string())?;
-    if len as usize > limits::CANVAS_VALUES {
+/// A drawing's numbers, copied out of its Float64Array once its length is known to fit. Every
+/// engine reads a typed array's bytes in place, so no value is converted one by one.
+fn numbers(value: JSValue) -> Result<Vec<f64>, String> {
+    let ops = value
+        .into_object()
+        .and_then(JSTypedArray::<f64>::from_object)
+        .ok_or("UI_CANVAS: a drawing crosses as a Float64Array")?;
+    if ops.len() > limits::CANVAS_VALUES {
         return Err("UI_CANVAS: drawing has too many numbers".into());
     }
-    let mut out = Vec::with_capacity(len as usize);
-    for index in 0..len {
-        let value = ops.get_value(index).map_err(fail)?;
-        out.push(if value.is_number() {
-            value.to_rust::<f64>().map_err(fail)?
-        } else {
-            f64::NAN
-        });
-    }
+    let bytes = ops
+        .byte_view()
+        .ok_or("UI_CANVAS: the drawing's buffer is gone")?;
+    let mut out = Vec::with_capacity(ops.len());
+    out.extend(
+        bytes
+            .chunks_exact(8)
+            .map(|value| f64::from_ne_bytes(value.try_into().expect("chunks of eight bytes"))),
+    );
     Ok(out)
 }
 

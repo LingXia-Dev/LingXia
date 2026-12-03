@@ -77,3 +77,25 @@ fn an_append_adds_to_the_shown_drawing_and_a_draw_replaces_it() {
     let cleared = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
     assert_eq!(pixel(cleared, 25, 25), [255, 255, 255, 255]);
 }
+
+#[test]
+fn a_queue_that_is_not_the_runtime_s_shape_is_dropped_and_the_page_still_paints() {
+    let mut page = ViewSession::new(&source(
+        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{canvas:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+    ))
+    .unwrap();
+    page.layout(100, 100, 1.0).unwrap();
+    // A plain array where a Float64Array belongs, then a stream cut off inside its command.
+    for queue in [
+        "[[1,0,[23,0,0,40,40],[]]]",
+        "[[1,0,new Float64Array([23,0,0]),[]]]",
+    ] {
+        page.eval(&format!(
+            "globalThis.__lingxiaTakeCanvas=()=>{queue};__lingxiaCanvasQueued()"
+        ))
+        .unwrap();
+        let display = page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
+        assert!(page.renderer.canvases.get(1).is_none(), "{queue}");
+        assert_eq!(pixel(display, 20, 20), [255, 255, 255, 255], "{queue}");
+    }
+}
