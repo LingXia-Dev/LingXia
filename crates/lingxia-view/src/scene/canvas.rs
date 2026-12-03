@@ -55,8 +55,63 @@ const DRAW_IMAGE: u64 = 40;
 const SMOOTHING: u64 = 41;
 const FILL_RGBA: u64 = 42;
 const STROKE_RGBA: u64 = 43;
+const COMPOSITE: u64 = 44;
+const PATH: u64 = 45;
+const FILL_PATH: u64 = 46;
+const STROKE_PATH: u64 = 47;
+const CLIP_PATH: u64 = 48;
+const LINES: u64 = 49;
+const RESET: u64 = 50;
+const TEXT_STYLE: u64 = 51;
 /// The highest op code.
-const LAST_OP: u64 = STROKE_RGBA;
+const LAST_OP: u64 = TEXT_STYLE;
+
+/// `globalCompositeOperation` in the runtime's order: `source-over` is 0.
+pub(crate) const COMPOSITES: usize = 27;
+pub(crate) const DESTINATION_OUT: u8 = 6;
+
+/// The blend a composite draws with, and whether the standard applies it to the whole canvas
+/// (`source-in`, `source-out`, `destination-in`, `destination-atop`, `copy`) rather than the shape.
+pub(crate) fn composite(mode: u8) -> (vello_cpu::peniko::BlendMode, bool) {
+    use vello_cpu::peniko::{BlendMode, Compose as C, Mix as M};
+    let compose = [
+        C::SrcOver,
+        C::SrcIn,
+        C::SrcOut,
+        C::SrcAtop,
+        C::DestOver,
+        C::DestIn,
+        C::DestOut,
+        C::DestAtop,
+        C::Plus,
+        C::Copy,
+        C::Xor,
+    ];
+    let mix = [
+        M::Multiply,
+        M::Screen,
+        M::Overlay,
+        M::Darken,
+        M::Lighten,
+        M::ColorDodge,
+        M::ColorBurn,
+        M::HardLight,
+        M::SoftLight,
+        M::Difference,
+        M::Exclusion,
+        M::Hue,
+        M::Saturation,
+        M::Color,
+        M::Luminosity,
+    ];
+    let mode = usize::from(mode);
+    let blend = match (compose.get(mode), mix.get(mode.wrapping_sub(compose.len()))) {
+        (Some(compose), _) => BlendMode::new(M::Normal, *compose),
+        (None, Some(mix)) => BlendMode::new(*mix, C::SrcOver),
+        _ => BlendMode::new(M::Normal, C::PlusLighter),
+    };
+    (blend, matches!(mode, 1 | 2 | 5 | 7 | 9))
+}
 
 /// Largest coordinate, transform entry or angle the stream carries.
 const COORD: f64 = 1e7;
@@ -66,6 +121,7 @@ const GRADIENT_STOPS: usize = 64;
 const FONT_SIZE_MAX: f64 = 1e4;
 const LINE_WIDTH_MAX: f64 = 1e4;
 const RADIUS_MAX: f64 = 1e4;
+const SPACING_MAX: f64 = 1e4;
 const TOLERANCE: f64 = 0.1;
 /// Largest scale or skew a transform reaches; it keeps flattened curves bounded.
 const SCALE_MAX: f64 = 1e4;
@@ -125,6 +181,14 @@ pub(crate) struct Font {
     /// Declared family names, in order, then the generic the list falls back to.
     pub families: Vec<Arc<str>>,
     pub generic: crate::text::style::Family,
+    /// Spacing in pixels, resolved from `letterSpacing` and `wordSpacing`.
+    pub letter_spacing: f32,
+    pub word_spacing: f32,
+    pub kerning: bool,
+    /// `fontStretch` as a width ratio, 1 normal.
+    pub width: f32,
+    /// `fontVariantCaps` in the runtime's order, 0 normal.
+    pub caps: u8,
 }
 
 impl Default for Font {
@@ -136,6 +200,52 @@ impl Default for Font {
             slant: Slant::Normal,
             families: Vec::new(),
             generic: crate::text::style::Family::Sans,
+            letter_spacing: 0.0,
+            word_spacing: 0.0,
+            kerning: true,
+            width: 1.0,
+            caps: 0,
+        }
+    }
+}
+
+/// The text settings beside `font`, as the stream sets them: spacings in their units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct TextStyle {
+    pub letter_spacing: (f32, u8),
+    pub word_spacing: (f32, u8),
+    pub kerning: bool,
+    pub width: f32,
+    pub caps: u8,
+}
+
+impl Default for TextStyle {
+    fn default() -> Self {
+        Self {
+            letter_spacing: (0.0, 0),
+            word_spacing: (0.0, 0),
+            kerning: true,
+            width: 1.0,
+            caps: 0,
+        }
+    }
+}
+
+impl TextStyle {
+    /// `font` with these settings, an `em` spacing following its size.
+    pub(crate) fn apply(&self, font: &Font, base: FontBase) -> Font {
+        let px = |(value, unit): (f32, u8)| match unit {
+            0 => value,
+            1 => value * font.size,
+            _ => value * base.rem,
+        };
+        Font {
+            letter_spacing: px(self.letter_spacing),
+            word_spacing: px(self.word_spacing),
+            kerning: self.kerning,
+            width: self.width,
+            caps: self.caps,
+            ..font.clone()
         }
     }
 }
@@ -227,8 +337,11 @@ pub(crate) enum Item {
         size: Option<[f64; 2]>,
         transform: Affine,
         alpha: f32,
-        smooth: bool,
+        /// 0 draws pixels square; 1 to 3 smooth at low, medium and high quality.
+        smooth: u8,
     },
+    /// The `globalCompositeOperation` the items after it draw with, until the next.
+    Composite(u8),
 }
 
 /// The items one `draw` or `append` added, after those of the drawing it extended.
@@ -309,7 +422,9 @@ struct State {
     /// `top`, `hanging`, `middle`, `alphabetic`, `ideographic`, `bottom`.
     baseline: usize,
     rtl: bool,
-    smooth: bool,
+    smooth: u8,
+    composite: u8,
+    text: TextStyle,
 }
 
 struct Reader<'a> {
@@ -642,6 +757,116 @@ fn arc_to(path: &mut Path, ctm: Affine, p1: Point, p2: Point, radius: f64) {
     arc(path, ctm, center, (radius, radius), 0.0, start, swept);
 }
 
+/// A path-building op on `path` under `ctm`: the default path's and a Path2D's. False for another op.
+fn path_op(
+    code: u64,
+    reader: &mut Reader<'_>,
+    path: &mut Path,
+    ctm: Affine,
+) -> Result<bool, String> {
+    match code {
+        MOVE => {
+            let p = reader.point()?;
+            path.move_to(ctm * p);
+        }
+        LINE => {
+            let p = reader.point()?;
+            path.line_to(ctm * p);
+        }
+        QUAD => {
+            let (c, p) = (ctm * reader.point()?, ctm * reader.point()?);
+            path.ensure(c);
+            path.path.quad_to(c, p);
+            path.current = Some(p);
+        }
+        CUBIC => {
+            let (c1, c2, p) = (
+                ctm * reader.point()?,
+                ctm * reader.point()?,
+                ctm * reader.point()?,
+            );
+            path.ensure(c1);
+            path.path.curve_to(c1, c2, p);
+            path.current = Some(p);
+        }
+        ARC | ELLIPSE => {
+            let center = reader.point()?;
+            let radii = if code == ARC {
+                let radius = reader.number()?;
+                (radius, radius)
+            } else {
+                (reader.number()?, reader.number()?)
+            };
+            let rotation = if code == ARC { 0.0 } else { reader.number()? };
+            let (start, end) = (reader.number()?, reader.number()?);
+            let counterclockwise = reader.count(1)? == 1;
+            if radii.0 < 0.0 || radii.1 < 0.0 {
+                return Err("UI_CANVAS: an arc or ellipse takes radii of 0 or more".into());
+            }
+            let swept = sweep(start, end, counterclockwise);
+            arc(path, ctm, center, radii, rotation, start, swept);
+        }
+        ARC_TO => {
+            let (p1, p2) = (reader.point()?, reader.point()?);
+            let radius = reader.number()?;
+            if radius < 0.0 {
+                return Err("UI_CANVAS: arcTo takes a radius of 0 or more".into());
+            }
+            arc_to(path, ctm, p1, p2, radius);
+        }
+        RECT => {
+            let (x, y, w, h) = (
+                reader.number()?,
+                reader.number()?,
+                reader.number()?,
+                reader.number()?,
+            );
+            let mut shape = rect_path(x, y, w, h);
+            shape.apply_affine(ctm);
+            path.append(&shape, ctm * Point::new(x, y));
+        }
+        ROUND_RECT => {
+            let (x, y, w, h) = (
+                reader.number()?,
+                reader.number()?,
+                reader.number()?,
+                reader.number()?,
+            );
+            let mut radii = [0.0; 4];
+            for radius in &mut radii {
+                *radius = reader.number()?;
+                if !(0.0..=RADIUS_MAX).contains(&*radius) {
+                    return Err("UI_CANVAS: a corner radius is 0..1e4".into());
+                }
+            }
+            let rounded = RoundedRect::from_rect(
+                Rect::new(x, y, x + w, y + h),
+                (radii[0], radii[1], radii[2], radii[3]),
+            );
+            let mut shape = BezPath::from_vec(rounded.path_elements(TOLERANCE).collect());
+            shape.apply_affine(ctm);
+            path.append(&shape, ctm * Point::new(x, y));
+        }
+        CLOSE => {
+            if let Some(start) = path.start {
+                path.path.close_path();
+                path.current = Some(start);
+            }
+        }
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
+
+/// Pushes a paint item, marked with its composite when that changed since the last one.
+fn paint(items: &mut Vec<Item>, mode: &mut u8, composite: u8, item: Item) {
+    if *mode != composite {
+        items.push(Item::Composite(composite));
+        *mode = composite;
+    }
+    items.push(item);
+}
+
 fn sweep(start: f64, end: f64, counterclockwise: bool) -> f64 {
     if counterclockwise {
         let delta = start - end;
@@ -709,8 +934,9 @@ impl Drawing {
         self.extend(ops, names, texts, true, base, shaper)
     }
 
-    /// Whether an item erases: the drawing must then paint in a layer of its own.
-    pub(crate) fn clears(&self) -> bool {
+    /// Whether an item erases or composes other than source-over: the drawing must then paint in
+    /// a layer of its own.
+    pub(crate) fn isolates(&self) -> bool {
         self.clears
     }
 
@@ -832,11 +1058,18 @@ impl Drawing {
             align: 0,
             baseline: 3,
             rtl: false,
-            smooth: true,
+            smooth: 1,
+            composite: 0,
+            text: TextStyle::default(),
         };
+        let initial = state.clone();
         let mut saved: Vec<State> = Vec::new();
         let mut elements = 0;
         let mut clears = self.clears;
+        // The composite the last item drew with, so a change marks the items once.
+        let mut mode = 0u8;
+        // Each stream's own Path2D indices, in user space.
+        let mut paths: Vec<Arc<BezPath>> = Vec::new();
         while reader.left() > 0 {
             totals.commands += 1;
             if totals.commands > limits::CANVAS_OPS {
@@ -844,6 +1077,13 @@ impl Drawing {
             }
             let code = reader.count(LAST_OP as usize)? as u64;
             let ctm = state.ctm;
+            if code == BEGIN_PATH {
+                path = Path::new();
+                continue;
+            }
+            if path_op(code, &mut reader, &mut path, ctm)? {
+                continue;
+            }
             match code {
                 SAVE => {
                     if saved.len() >= SAVE_DEPTH {
@@ -974,95 +1214,6 @@ impl Drawing {
                         .clone()
                         .with_dashes(offset, if solid { &[][..] } else { dashes });
                 }
-                BEGIN_PATH => path = Path::new(),
-                MOVE => {
-                    let p = reader.point()?;
-                    path.move_to(ctm * p);
-                }
-                LINE => {
-                    let p = reader.point()?;
-                    path.line_to(ctm * p);
-                }
-                QUAD => {
-                    let (c, p) = (ctm * reader.point()?, ctm * reader.point()?);
-                    path.ensure(c);
-                    path.path.quad_to(c, p);
-                    path.current = Some(p);
-                }
-                CUBIC => {
-                    let (c1, c2, p) = (
-                        ctm * reader.point()?,
-                        ctm * reader.point()?,
-                        ctm * reader.point()?,
-                    );
-                    path.ensure(c1);
-                    path.path.curve_to(c1, c2, p);
-                    path.current = Some(p);
-                }
-                ARC | ELLIPSE => {
-                    let center = reader.point()?;
-                    let radii = if code == ARC {
-                        let radius = reader.number()?;
-                        (radius, radius)
-                    } else {
-                        (reader.number()?, reader.number()?)
-                    };
-                    let rotation = if code == ARC { 0.0 } else { reader.number()? };
-                    let (start, end) = (reader.number()?, reader.number()?);
-                    let counterclockwise = reader.count(1)? == 1;
-                    if radii.0 < 0.0 || radii.1 < 0.0 {
-                        return Err("UI_CANVAS: an arc or ellipse takes radii of 0 or more".into());
-                    }
-                    let swept = sweep(start, end, counterclockwise);
-                    arc(&mut path, ctm, center, radii, rotation, start, swept);
-                }
-                ARC_TO => {
-                    let (p1, p2) = (reader.point()?, reader.point()?);
-                    let radius = reader.number()?;
-                    if radius < 0.0 {
-                        return Err("UI_CANVAS: arcTo takes a radius of 0 or more".into());
-                    }
-                    arc_to(&mut path, ctm, p1, p2, radius);
-                }
-                RECT => {
-                    let (x, y, w, h) = (
-                        reader.number()?,
-                        reader.number()?,
-                        reader.number()?,
-                        reader.number()?,
-                    );
-                    let mut shape = rect_path(x, y, w, h);
-                    shape.apply_affine(ctm);
-                    path.append(&shape, ctm * Point::new(x, y));
-                }
-                ROUND_RECT => {
-                    let (x, y, w, h) = (
-                        reader.number()?,
-                        reader.number()?,
-                        reader.number()?,
-                        reader.number()?,
-                    );
-                    let mut radii = [0.0; 4];
-                    for radius in &mut radii {
-                        *radius = reader.number()?;
-                        if !(0.0..=RADIUS_MAX).contains(&*radius) {
-                            return Err("UI_CANVAS: a corner radius is 0..1e4".into());
-                        }
-                    }
-                    let rounded = RoundedRect::from_rect(
-                        Rect::new(x, y, x + w, y + h),
-                        (radii[0], radii[1], radii[2], radii[3]),
-                    );
-                    let mut shape = BezPath::from_vec(rounded.path_elements(TOLERANCE).collect());
-                    shape.apply_affine(ctm);
-                    path.append(&shape, ctm * Point::new(x, y));
-                }
-                CLOSE => {
-                    if let Some(start) = path.start {
-                        path.path.close_path();
-                        path.current = Some(start);
-                    }
-                }
                 FILL | CLIP => {
                     let fill_rule = rule(&mut reader)?;
                     elements += path.path.elements().len();
@@ -1074,14 +1225,19 @@ impl Drawing {
                             rule: fill_rule,
                         });
                     } else if !path.path.is_empty() {
-                        items.push(Item::Fill {
-                            path: path.path.clone(),
-                            transform: Affine::IDENTITY,
-                            // The path is in content-box points; its gradient is in user space.
-                            ink: placed(state.fill, ctm),
-                            alpha: state.alpha,
-                            rule: fill_rule,
-                        });
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Fill {
+                                path: path.path.clone(),
+                                transform: Affine::IDENTITY,
+                                // The path is in content-box points; its gradient is in user space.
+                                ink: placed(state.fill, ctm),
+                                alpha: state.alpha,
+                                rule: fill_rule,
+                            },
+                        );
                     }
                 }
                 STROKE => {
@@ -1091,13 +1247,18 @@ impl Drawing {
                         let mut user = path.path.clone();
                         user.apply_affine(ctm.inverse());
                         charge(&mut totals, stroked(&user, ctm, &state.stroke))?;
-                        items.push(Item::Stroke {
-                            path: user,
-                            transform: ctm,
-                            ink: state.stroke_style,
-                            alpha: state.alpha,
-                            stroke: state.stroke.clone(),
-                        });
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Stroke {
+                                path: user,
+                                transform: ctm,
+                                ink: state.stroke_style,
+                                alpha: state.alpha,
+                                stroke: state.stroke.clone(),
+                            },
+                        );
                     }
                 }
                 FILL_RECT | STROKE_RECT => {
@@ -1117,23 +1278,28 @@ impl Drawing {
                             stroked(&shape, ctm, &state.stroke)
                         },
                     )?;
-                    items.push(if code == FILL_RECT {
-                        Item::Fill {
-                            path: shape,
-                            transform: ctm,
-                            ink: state.fill,
-                            alpha: state.alpha,
-                            rule: Fill::NonZero,
-                        }
-                    } else {
-                        Item::Stroke {
-                            path: shape,
-                            transform: ctm,
-                            ink: state.stroke_style,
-                            alpha: state.alpha,
-                            stroke: state.stroke.clone(),
-                        }
-                    });
+                    paint(
+                        &mut items,
+                        &mut mode,
+                        state.composite,
+                        if code == FILL_RECT {
+                            Item::Fill {
+                                path: shape,
+                                transform: ctm,
+                                ink: state.fill,
+                                alpha: state.alpha,
+                                rule: Fill::NonZero,
+                            }
+                        } else {
+                            Item::Stroke {
+                                path: shape,
+                                transform: ctm,
+                                ink: state.stroke_style,
+                                alpha: state.alpha,
+                                stroke: state.stroke.clone(),
+                            }
+                        },
+                    );
                 }
                 FONT => {
                     let size = reader.number()?;
@@ -1175,6 +1341,7 @@ impl Drawing {
                         },
                         families: names.into_iter().map(Arc::from).collect(),
                         generic: crate::text::style::Family::parse(generic),
+                        ..Font::default()
                     };
                 }
                 TEXT_ALIGN => state.align = reader.count(4)?,
@@ -1197,7 +1364,8 @@ impl Drawing {
                     if state.font.size <= 0.0 {
                         continue;
                     }
-                    let shaped = shaper.shape(text, &state.font, state.rtl);
+                    let font = state.text.apply(&state.font, base);
+                    let shaped = shaper.shape(text, &font, state.rtl);
                     if shaped.outline.is_empty() || shaped.width <= 0.0 {
                         continue;
                     }
@@ -1206,29 +1374,192 @@ impl Drawing {
                     elements += shaped.outline.elements().len();
                     if code == FILL_TEXT {
                         charge(&mut totals, flattened(&shaped.outline, stretch(transform)))?;
-                        items.push(Item::Fill {
-                            path: shaped.outline,
-                            transform,
-                            // The outline is in glyph space; its gradient stays in user space.
-                            ink: placed(state.fill, local.inverse()),
-                            alpha: state.alpha,
-                            rule: Fill::NonZero,
-                        });
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Fill {
+                                path: shaped.outline,
+                                transform,
+                                // The outline is in glyph space; its gradient stays in user space.
+                                ink: placed(state.fill, local.inverse()),
+                                alpha: state.alpha,
+                                rule: Fill::NonZero,
+                            },
+                        );
                     } else if transform.determinant().abs() > 1e-12 {
                         charge(
                             &mut totals,
                             stroked(&shaped.outline, transform, &state.stroke),
                         )?;
-                        items.push(Item::Stroke {
-                            path: shaped.outline,
-                            transform,
-                            ink: placed(state.stroke_style, local.inverse()),
-                            alpha: state.alpha,
-                            stroke: state.stroke.clone(),
-                        });
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Stroke {
+                                path: shaped.outline,
+                                transform,
+                                ink: placed(state.stroke_style, local.inverse()),
+                                alpha: state.alpha,
+                                stroke: state.stroke.clone(),
+                            },
+                        );
                     }
                 }
-                SMOOTHING => state.smooth = reader.count(1)? == 1,
+                SMOOTHING => state.smooth = reader.count(3)? as u8,
+                COMPOSITE => state.composite = reader.count(COMPOSITES - 1)? as u8,
+                TEXT_STYLE => {
+                    let letter = (reader.number()?, reader.count(2)? as u8);
+                    let word = (reader.number()?, reader.count(2)? as u8);
+                    let kerning = reader.count(2)? != 2;
+                    let width = reader.number()?;
+                    let caps = reader.count(6)? as u8;
+                    if letter.0.abs() > SPACING_MAX
+                        || word.0.abs() > SPACING_MAX
+                        || !(50.0..=200.0).contains(&width)
+                    {
+                        return Err(
+                            "UI_CANVAS: a spacing is within ±1e4, a stretch 50% to 200%".into()
+                        );
+                    }
+                    state.text = TextStyle {
+                        letter_spacing: (letter.0 as f32, letter.1),
+                        word_spacing: (word.0 as f32, word.1),
+                        kerning,
+                        width: width as f32 / 100.0,
+                        caps,
+                    };
+                }
+                PATH => {
+                    let count = reader.count(limits::CANVAS_VALUES)?;
+                    if reader.left() < count {
+                        return Err("UI_CANVAS: truncated op".into());
+                    }
+                    let mut inner = Reader {
+                        ops: &ops[reader.at..reader.at + count],
+                        at: 0,
+                    };
+                    reader.at += count;
+                    // A Path2D in its own user space; `addPath` places a part by a transform.
+                    let (mut shape, mut placed_by) = (Path::new(), Affine::IDENTITY);
+                    while inner.left() > 0 {
+                        let code = inner.count(LAST_OP as usize)? as u64;
+                        if code == SET_TRANSFORM {
+                            placed_by = bounded(affine(&mut inner)?)?;
+                        } else if !path_op(code, &mut inner, &mut shape, placed_by)? {
+                            return Err(format!("UI_CANVAS: op {code} in a Path2D"));
+                        }
+                    }
+                    paths.push(Arc::new(shape.path));
+                }
+                FILL_PATH | STROKE_PATH | CLIP_PATH => {
+                    let index = reader.count(paths.len().saturating_sub(1))?;
+                    let shape = Arc::clone(paths.get(index).ok_or("UI_CANVAS: unknown Path2D")?);
+                    let fill_rule = if code == STROKE_PATH {
+                        Fill::NonZero
+                    } else {
+                        rule(&mut reader)?
+                    };
+                    elements += shape.elements().len();
+                    if code == CLIP_PATH {
+                        charge(&mut totals, flattened(&shape, stretch(ctm)))?;
+                        let mut placed = (*shape).clone();
+                        placed.apply_affine(ctm);
+                        state.clips += 1;
+                        items.push(Item::Clip {
+                            path: placed,
+                            rule: fill_rule,
+                        });
+                    } else if code == FILL_PATH {
+                        charge(&mut totals, flattened(&shape, stretch(ctm)))?;
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Fill {
+                                path: (*shape).clone(),
+                                transform: ctm,
+                                ink: state.fill,
+                                alpha: state.alpha,
+                                rule: fill_rule,
+                            },
+                        );
+                    } else if ctm.determinant().abs() > 1e-12 {
+                        charge(&mut totals, stroked(&shape, ctm, &state.stroke))?;
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Stroke {
+                                path: (*shape).clone(),
+                                transform: ctm,
+                                ink: state.stroke_style,
+                                alpha: state.alpha,
+                                stroke: state.stroke.clone(),
+                            },
+                        );
+                    }
+                }
+                LINES => {
+                    let count = reader.count(limits::CANVAS_MARKS)?;
+                    totals.marks += count;
+                    if totals.marks > limits::CANVAS_MARKS {
+                        return Err(over(format!("{} marks", limits::CANVAS_MARKS)));
+                    }
+                    if reader.left() < count * 2 {
+                        return Err("UI_CANVAS: truncated op".into());
+                    }
+                    let mut line = BezPath::new();
+                    for at in 0..count {
+                        let point = reader.point()?;
+                        if at == 0 {
+                            line.move_to(point);
+                        } else {
+                            line.line_to(point);
+                        }
+                    }
+                    if count >= 2 && ctm.determinant().abs() > 1e-12 {
+                        elements += line.elements().len();
+                        charge(&mut totals, stroked(&line, ctm, &state.stroke))?;
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Stroke {
+                                path: line,
+                                transform: ctm,
+                                ink: state.stroke_style,
+                                alpha: state.alpha,
+                                stroke: state.stroke.clone(),
+                            },
+                        );
+                    }
+                }
+                RESET => {
+                    if !saved.is_empty() {
+                        return Err("UI_CANVAS: reset inside a save".into());
+                    }
+                    if appending {
+                        // What earlier appends drew is erased too, within no clip.
+                        items.extend((0..state.clips).map(|_| Item::Unclip));
+                        if mode != 0 {
+                            items.push(Item::Composite(0));
+                            mode = 0;
+                        }
+                        items.push(Item::Clear {
+                            path: rect_path(-COORD, -COORD, 2.0 * COORD, 2.0 * COORD),
+                            transform: Affine::IDENTITY,
+                        });
+                        clears = true;
+                    } else {
+                        // Nothing came before this stream, so dropping its items clears the canvas.
+                        items.clear();
+                        mode = 0;
+                        clears = false;
+                    }
+                    state = initial.clone();
+                    path = Path::new();
+                }
                 DRAW_IMAGE => {
                     let index = reader.count(texts.len().saturating_sub(1))?;
                     let src = texts.get(index).ok_or("UI_CANVAS: unknown image")?;
@@ -1248,15 +1579,20 @@ impl Drawing {
                     };
                     elements += 5;
                     charge(&mut totals, 5.0)?;
-                    items.push(Item::Image {
-                        src,
-                        source,
-                        at,
-                        size,
-                        transform: ctm,
-                        alpha: state.alpha,
-                        smooth: state.smooth,
-                    });
+                    paint(
+                        &mut items,
+                        &mut mode,
+                        state.composite,
+                        Item::Image {
+                            src,
+                            source,
+                            at,
+                            size,
+                            transform: ctm,
+                            alpha: state.alpha,
+                            smooth: state.smooth,
+                        },
+                    );
                 }
                 CLEAR_RECT => {
                     let (x, y, w, h) = (
@@ -1311,13 +1647,18 @@ impl Drawing {
                     elements += shape.elements().len();
                     charge(&mut totals, flattened(&shape, stretch(ctm)))?;
                     if !shape.is_empty() {
-                        items.push(Item::Fill {
-                            path: shape,
-                            transform: ctm,
-                            ink: state.fill,
-                            alpha: state.alpha,
-                            rule: Fill::NonZero,
-                        });
+                        paint(
+                            &mut items,
+                            &mut mode,
+                            state.composite,
+                            Item::Fill {
+                                path: shape,
+                                transform: ctm,
+                                ink: state.fill,
+                                alpha: state.alpha,
+                                rule: Fill::NonZero,
+                            },
+                        );
                     }
                 }
                 _ => return Err(format!("UI_CANVAS: unknown op {code}")),
@@ -1327,6 +1668,13 @@ impl Drawing {
             return Err("UI_CANVAS: unbalanced save".into());
         }
         items.extend((0..state.clips).map(|_| Item::Unclip));
+        // The next chunk starts drawing source-over.
+        if mode != 0 {
+            items.push(Item::Composite(0));
+        }
+        clears |= items
+            .iter()
+            .any(|item| matches!(item, Item::Composite(m) if *m != 0));
         let last = if items.is_empty() {
             self.last.clone()
         } else {
@@ -1476,6 +1824,61 @@ pub(crate) fn clear_run(items: &[&Item], start: usize) -> Option<usize> {
     end
 }
 
+/// The end of the run from `start` (a drawing item in composite `mode`) that one layer of that
+/// mode paints exactly, and the run's bounds in content-box points (`None`: the whole canvas).
+/// Clips inside it must close in it; a later item over an earlier one ends it, except when
+/// erasing, where one layer erases as the items in turn would.
+pub(crate) fn composite_run(items: &[&Item], start: usize, mode: u8) -> (usize, Option<Rect>) {
+    let (_, whole) = composite(mode);
+    let reach = |item: &Item| -> Option<Rect> {
+        match item {
+            Item::Fill {
+                path, transform, ..
+            } => Some(transform.transform_rect_bbox(path.bounding_box())),
+            Item::Stroke {
+                path,
+                transform,
+                stroke,
+                ..
+            } => {
+                // Square caps and miters reach past the half width.
+                let spike = match stroke.join {
+                    Join::Miter => stroke.miter_limit.max(std::f64::consts::SQRT_2),
+                    _ => std::f64::consts::SQRT_2,
+                };
+                let half = stroke.width / 2.0 * spike;
+                Some(transform.transform_rect_bbox(path.bounding_box().inflate(half, half)))
+            }
+            _ => None,
+        }
+    };
+    let mut bounds = reach(items[start]);
+    if whole || bounds.is_none() {
+        return (start + 1, None);
+    }
+    let (mut depth, mut end) = (0usize, start + 1);
+    for (index, item) in items.iter().enumerate().skip(start + 1) {
+        match item {
+            Item::Clip { .. } => depth += 1,
+            Item::Unclip if depth == 0 => break,
+            Item::Unclip => depth -= 1,
+            Item::Fill { .. } | Item::Stroke { .. } => {
+                let Some(next) = reach(item) else { break };
+                let held = bounds.unwrap_or_default();
+                if mode != DESTINATION_OUT && !held.intersect(next).is_zero_area() {
+                    break;
+                }
+                bounds = Some(held.union(next));
+            }
+            _ => break,
+        }
+        if depth == 0 {
+            end = index + 1;
+        }
+    }
+    (end, bounds)
+}
+
 /// The canvas a record shows, by the id its element carries.
 pub(crate) fn id_of(record: &Record) -> Option<u64> {
     (record.tag == tag::CANVAS)
@@ -1601,31 +2004,20 @@ mod tests {
             0., 17., 0., 0., 5., 5., 22., 0., 23., 0., 0., 9., 9., 1., 23., 0., 0., 9., 9.,
         ])
         .unwrap();
-        let kinds: Vec<&str> = drawing
-            .items()
-            .map(|item| match item {
-                Item::Clip { .. } => "clip",
-                Item::Unclip => "unclip",
-                Item::Fill { .. } => "fill",
-                Item::Stroke { .. } => "stroke",
-                Item::Clear { .. } => "clear",
-                Item::Image { .. } => "image",
-            })
-            .collect();
-        assert_eq!(kinds, ["clip", "fill", "unclip", "fill"]);
+        assert_eq!(kinds(&drawing), ["clip", "fill", "unclip", "fill"]);
     }
 
     #[test]
     fn a_clear_marks_the_drawing_and_every_append_after_it() {
         let plain = parse(&[23., 0., 0., 4., 4.]).unwrap();
-        assert!(!plain.clears());
+        assert!(!plain.isolates());
         let cleared = plain.append(&[30., 1., 1., 2., 2.], &[]).unwrap();
-        assert!(cleared.clears());
+        assert!(cleared.isolates());
         assert!(
             cleared
                 .append(&[23., 0., 0., 1., 1.], &[])
                 .unwrap()
-                .clears()
+                .isolates()
         );
         assert!(matches!(cleared.items().last(), Some(Item::Clear { .. })));
         assert!(parse(&[30., 1., 1., 2.]).is_err(), "truncated");
@@ -1649,6 +2041,192 @@ mod tests {
         let items: Vec<&Item> = open.items().collect();
         assert_eq!(clear_run(&items, 0), None);
         assert_eq!(clear_run(&items, 1), Some(2));
+    }
+
+    fn kinds(drawing: &Drawing) -> Vec<String> {
+        drawing
+            .items()
+            .map(|item| match item {
+                Item::Fill { .. } => "fill".into(),
+                Item::Stroke { .. } => "stroke".into(),
+                Item::Clip { .. } => "clip".into(),
+                Item::Unclip => "unclip".into(),
+                Item::Clear { .. } => "clear".into(),
+                Item::Image { .. } => "image".into(),
+                Item::Composite(mode) => format!("composite {mode}"),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_composite_marks_the_items_it_draws_and_only_a_change_marks_again() {
+        // xor, two fills, back to source-over, a fill; a composite set and never drawn marks nothing.
+        let drawing = parse(&[
+            44., 10., 23., 0., 0., 4., 4., 23., 0., 0., 4., 4., 44., 0., 23., 0., 0., 4., 4.,
+        ])
+        .unwrap();
+        assert_eq!(
+            kinds(&drawing),
+            ["composite 10", "fill", "fill", "composite 0", "fill"]
+        );
+        assert!(drawing.isolates());
+        let idle = parse(&[44., 12., 44., 0., 23., 0., 0., 4., 4., 44., 3.]).unwrap();
+        assert_eq!(kinds(&idle), ["fill"]);
+        assert!(!idle.isolates());
+        // A drawing that ends composing hands the next append source-over.
+        let open = parse(&[44., 6., 23., 0., 0., 4., 4.]).unwrap();
+        assert_eq!(kinds(&open), ["composite 6", "fill", "composite 0"]);
+        assert!(parse(&[44., 27.]).unwrap_err().starts_with("UI_CANVAS"));
+    }
+
+    #[test]
+    fn a_path2d_is_decoded_once_and_each_use_takes_the_transform_and_rule_it_was_used_under() {
+        let rect = [17., 0., 0., 4., 4.];
+        let mut ops = vec![45., rect.len() as f64];
+        ops.extend(rect);
+        // Scaled by 2: fill even-odd, stroke, then clip with the scale applied to the points.
+        ops.extend([
+            2., 2., 0., 0., 2., 0., 0., 46., 0., 1., 47., 0., 48., 0., 0.,
+        ]);
+        let drawing = parse(&ops).unwrap();
+        let items: Vec<&Item> = drawing.items().collect();
+        match items[0] {
+            Item::Fill {
+                path,
+                transform,
+                rule,
+                ..
+            } => {
+                assert_eq!(path.bounding_box(), Rect::new(0., 0., 4., 4.), "user space");
+                assert_eq!(*transform, Affine::scale(2.));
+                assert_eq!(*rule, Fill::EvenOdd);
+            }
+            _ => panic!("expected the fill"),
+        }
+        assert!(
+            matches!(items[1], Item::Stroke { transform, .. } if *transform == Affine::scale(2.))
+        );
+        match items[2] {
+            Item::Clip { path, .. } => {
+                assert_eq!(
+                    path.bounding_box(),
+                    Rect::new(0., 0., 8., 8.),
+                    "canvas space"
+                )
+            }
+            _ => panic!("expected the clip"),
+        }
+        assert_eq!(kinds(&drawing).last().unwrap(), "unclip");
+        // `addPath` places its part by a transform inside the path.
+        let placed = parse(&[
+            45., 12., 3., 1., 0., 0., 1., 10., 0., 17., 0., 0., 4., 4., 46., 0., 0.,
+        ])
+        .unwrap();
+        match placed.items().next() {
+            Some(Item::Fill { path, .. }) => {
+                assert_eq!(path.bounding_box(), Rect::new(10., 0., 14., 4.))
+            }
+            _ => panic!("expected the fill"),
+        }
+        assert!(parse(&[46., 0., 0.]).unwrap_err().contains("Path2D"));
+        assert!(parse(&[45., 1., 23.]).unwrap_err().contains("in a Path2D"));
+        assert!(
+            parse(&[45., 9., 17., 0., 0.])
+                .unwrap_err()
+                .contains("truncated")
+        );
+    }
+
+    #[test]
+    fn lines_strokes_one_polyline_and_a_single_point_draws_nothing() {
+        let drawing =
+            parse(&[7., 3., 49., 3., 0., 0., 10., 10., 20., 0., 49., 1., 5., 5.]).unwrap();
+        let items: Vec<&Item> = drawing.items().collect();
+        assert_eq!(items.len(), 1);
+        match items[0] {
+            Item::Stroke { path, stroke, .. } => {
+                assert_eq!(path.elements().len(), 3);
+                assert_eq!(stroke.width, 3.);
+            }
+            _ => panic!("expected the stroke"),
+        }
+    }
+
+    #[test]
+    fn reset_drops_what_the_stream_drew_and_an_append_erases_what_it_extends() {
+        let drawing = parse(&[
+            5., 1., 2., 1., 0., 0., 1., 9., 9., 23., 0., 0., 4., 4., 50., 23., 0., 0., 4., 4.,
+        ])
+        .unwrap();
+        match drawing.items().collect::<Vec<_>>()[..] {
+            [Item::Fill { transform, ink, .. }] => {
+                assert_eq!(*transform, Affine::IDENTITY, "the transform is reset");
+                assert_eq!(*ink, Ink::Color(None), "so is the fill style");
+            }
+            _ => panic!("one fill after the reset"),
+        }
+        let appended = drawing.append(&[50., 23., 0., 0., 2., 2.], &[]).unwrap();
+        assert_eq!(kinds(&appended), ["fill", "clear", "fill"]);
+        assert!(appended.isolates());
+        assert!(
+            parse(&[0., 50., 1.])
+                .unwrap_err()
+                .contains("reset inside a save")
+        );
+    }
+
+    #[test]
+    fn text_style_spaces_kerns_stretches_and_caps_the_font_text_shapes_with() {
+        let texts = vec!["sans".to_string(), "Hi".to_string()];
+        let mut shaper = Boxes(Vec::new());
+        // 20px font; letters 0.1em apart, words 3px, kerning off, condensed, all small caps.
+        let ops = [
+            34., 20., 0., 400., 0., 0., 0., 51., 0.1, 1., 3., 0., 2., 75., 2., 38., 1., 0., 0., 0.,
+        ];
+        Drawing::parse_with(&ops, &[], &texts, FontBase::default(), &mut shaper).unwrap();
+        let font = &shaper.0[0].1;
+        assert!((font.letter_spacing - 2.0).abs() < 1e-6);
+        assert_eq!(
+            (font.word_spacing, font.kerning, font.width, font.caps),
+            (3.0, false, 0.75, 2)
+        );
+        // A rem spacing follows the root size.
+        let ops = [51., 0.5, 2., 0., 0., 0., 100., 0., 38., 1., 0., 0., 0.];
+        let mut shaper = Boxes(Vec::new());
+        Drawing::parse_with(&ops, &[], &texts, FontBase::default(), &mut shaper).unwrap();
+        assert_eq!(shaper.0[0].1.letter_spacing, 8.0);
+        assert!(
+            parse(&[51., 0., 0., 0., 0., 0., 300., 0.])
+                .unwrap_err()
+                .contains("stretch")
+        );
+    }
+
+    #[test]
+    fn one_layer_paints_a_run_of_composed_items_unless_a_later_one_overlaps_an_earlier() {
+        let three = [
+            23., 0., 0., 4., 4., 23., 10., 0., 4., 4., 23., 2., 2., 4., 4.,
+        ];
+        // multiply: the third overlaps the first, so it starts a run of its own.
+        let multiply = parse(&[[44., 11.].as_slice(), &three].concat()).unwrap();
+        let items: Vec<&Item> = multiply.items().collect();
+        assert_eq!(
+            composite_run(&items, 1, 11),
+            (3, Some(Rect::new(0., 0., 14., 4.)))
+        );
+        // destination-out: erasing in one layer is the same as in turn.
+        let erase = parse(&[[44., 6.].as_slice(), &three].concat()).unwrap();
+        let items: Vec<&Item> = erase.items().collect();
+        assert_eq!(composite_run(&items, 1, 6).0, 4);
+        // A clip closed inside the run belongs to it; source-in reaches the whole canvas, alone.
+        let clipped = parse(&[
+            44., 6., 23., 0., 0., 4., 4., 0., 17., 0., 0., 9., 9., 22., 0., 23., 5., 5., 1., 1.,
+            1., 23., 20., 0., 1., 1.,
+        ])
+        .unwrap();
+        let items: Vec<&Item> = clipped.items().collect();
+        assert_eq!(composite_run(&items, 1, 6).0, 6);
+        assert_eq!(composite_run(&items, 1, 1), (2, None));
     }
 
     #[test]
@@ -2013,6 +2591,7 @@ mod tests {
                 slant: Slant::Italic,
                 families: vec![Arc::from("Inter")],
                 generic: crate::text::style::Family::Serif,
+                ..Font::default()
             }
         );
         let five = vec!["a\nb\nc\nd\ne\nsans".to_string()];
@@ -2074,9 +2653,9 @@ mod tests {
         assert_eq!(
             forms,
             [
-                (0, None, [1., 2.], None, true),
-                (0, None, [1., 2.], Some([3., 4.]), true),
-                (1, Some([0., 0., 5., 5.]), [1., 2.], Some([3., 4.]), false),
+                (0, None, [1., 2.], None, 1),
+                (0, None, [1., 2.], Some([3., 4.]), 1),
+                (1, Some([0., 0., 5., 5.]), [1., 2.], Some([3., 4.]), 0),
             ]
         );
         for bad in [vec![40., 0., 3., 0., 0.], vec![40., 0., 1., 0., 0., 1.]] {

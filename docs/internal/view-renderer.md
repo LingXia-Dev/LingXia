@@ -195,10 +195,23 @@ string. Transforms (`uppercase` etc.) are paint-only.
   runtime resends such a drawing on every paint, since only native knows the size); images join the display list's
   sources and paint once bound. Paths are in content-box points; transforms are
   bounded (scale ≤ 1e4, shift ≤ 1e7) and segments are estimated before flattening.
+- A `Path2D` is sent once per version as `PATH` (user space, `addPath` parts as
+  `SET_TRANSFORM` inside) into a per-stream path table; `FILL_PATH`/`STROKE_PATH`/
+  `CLIP_PATH` name it by index under the current transform. `RESET` drops the
+  stream's items, or appends an unbounded clear when appending. `TEXT_STYLE` carries
+  spacing (px/em/rem), kerning, stretch and caps into the shaper.
+- `measureText` is a synchronous native call (`__lingxiaCanvasMeasure`) into a
+  `Measurer` that owns a clone of the page's fonts and shapes through the same
+  `shape_canvas` as `fillText`, cached per resolved font and string. Its `em` base
+  is the canvas's last decoded one; when a drawing decodes with another base, or a
+  font registers, native calls `__lingxiaCanvasRepaint` so `paint` measures again.
 - Both rasterizers walk a drawing through `paint_common::paint_canvas!`. Canvas
   clips are clip paths, not layers, and `clearRect` is a destination-out fill, so a
-  clear reaches everything drawn before; a drawing that clears paints in a layer of
-  its own on the GPU.
+  clear reaches everything drawn before; a drawing that clears or composes paints in
+  a layer of its own on the GPU. A composite marks its items (`Item::Composite`);
+  each run of them is one blend layer bounded to the run's box, split where an item
+  overlaps an earlier one (except `destination-out`, exact when grouped); modes that
+  reach the whole canvas (`source-in`, `copy`, …) take one canvas-sized layer per item.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
   Geometry is bounded by a shared plot budget on both sides of the wire.

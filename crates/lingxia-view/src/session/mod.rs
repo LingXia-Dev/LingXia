@@ -204,6 +204,8 @@ pub struct ViewSession {
     /// Set by this page's isolate when the canvases its committed render animates change.
     canvas_animating: canvas::Animating,
     canvas_frames: canvas::Frames,
+    /// `measureText`'s fonts, shared with the isolate's native call.
+    canvas_measure: canvas::Measure,
     /// The host's bars, drawn under the top layer while the page is raised over them.
     chrome: chrome::ChromeSnapshots,
 }
@@ -424,13 +426,14 @@ impl ViewSession {
         let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let canvas_animating = canvas::Animating::default();
         let renderer = Renderer::default();
+        let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
         let (initialized, _) = budget.run(&abort, module_limit(), module_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
-            canvas::install(&context, &canvas_due, &canvas_animating)?;
+            canvas::install(&context, &canvas_due, &canvas_animating, &canvas_measure)?;
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
@@ -553,6 +556,7 @@ impl ViewSession {
             dev_warnings,
             canvas_due,
             canvas_animating,
+            canvas_measure,
             canvas_frames: Default::default(),
             chrome: Default::default(),
             environment: serde_json::json!({"appearance":"light","insets":{"top":0,"right":0,"bottom":0,"left":0},"safeArea":{"top":0,"right":0,"bottom":0,"left":0},"keyboard":{"height":0},"os":"unknown","canDock":false,"language":"en","pointer":"coarse"}),

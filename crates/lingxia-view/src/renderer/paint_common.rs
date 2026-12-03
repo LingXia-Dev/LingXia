@@ -98,11 +98,11 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
 
 /// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
 /// rasterizers offer the same calls, so one walk serves them; `image` finds a source's bound
-/// pixels as the rasterizer's image paint, their size and the source's own size. The context
-/// must be isolated in its own layer when the drawing clears: a clear erases what that layer
-/// holds.
+/// pixels as the rasterizer's image paint, their size and the source's own size; `area` is the
+/// canvas in device pixels. The context must be isolated in its own layer when the drawing
+/// isolates: a clear or a composite works on what that layer holds.
 macro_rules! paint_canvas {
-    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $image:expr) => {{
+    ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr) => {{
         use crate::scene::canvas::{Item, Paint as CanvasPaint};
         use vello_cpu::color::{AlphaColor, Srgb};
         use vello_cpu::peniko::{BlendMode, Compose, Fill, Mix};
@@ -113,7 +113,44 @@ macro_rules! paint_canvas {
         let kept_stroke = context.stroke().clone();
         let items: Vec<&Item> = drawing.items().collect();
         let mut index = 0;
-        while index < items.len() {
+        // The composite items draw with, and where its open layer ends.
+        let (mut mode, mut layer_end) = (0u8, None::<usize>);
+        while index < items.len() || layer_end.is_some() {
+            if layer_end == Some(index) {
+                context.pop_layer();
+                layer_end = None;
+                if index == items.len() {
+                    break;
+                }
+            }
+            if let Item::Composite(next) = items[index] {
+                mode = *next;
+                index += 1;
+                continue;
+            }
+            if mode != 0
+                && layer_end.is_none()
+                && matches!(
+                    items[index],
+                    Item::Fill { .. } | Item::Stroke { .. } | Item::Image { .. }
+                )
+            {
+                // One layer per run, bounded to what it draws: a full-canvas layer costs a pass.
+                let (end, bounds) = crate::scene::canvas::composite_run(&items, index, mode);
+                let (blend, _) = crate::scene::canvas::composite(mode);
+                let rect = bounds.map_or($area, |bounds| {
+                    base.transform_rect_bbox(bounds).intersect($area)
+                });
+                context.set_transform(vello_cpu::kurbo::Affine::IDENTITY);
+                context.push_layer(
+                    Some(&vello_cpu::kurbo::Shape::to_path(&rect, 0.1)),
+                    Some(blend),
+                    None,
+                    None,
+                    None,
+                );
+                layer_end = Some(end);
+            }
             if let Some(end) = crate::scene::canvas::clear_run(&items, index) {
                 let run = &items[index..end];
                 index = end;
@@ -185,6 +222,7 @@ macro_rules! paint_canvas {
                     context.pop_clip();
                     continue;
                 }
+                Item::Composite(_) => continue,
                 // Always inside a run.
                 Item::Clear { .. } => continue,
                 // Nothing shows until the image pipeline has bound the source's pixels.
@@ -201,10 +239,10 @@ macro_rules! paint_canvas {
                         continue;
                     };
                     let sampler = vello_cpu::peniko::ImageSampler {
-                        quality: if *smooth {
-                            vello_cpu::peniko::ImageQuality::Medium
-                        } else {
-                            vello_cpu::peniko::ImageQuality::Low
+                        quality: match smooth {
+                            0 => vello_cpu::peniko::ImageQuality::Low,
+                            3 => vello_cpu::peniko::ImageQuality::High,
+                            _ => vello_cpu::peniko::ImageQuality::Medium,
                         },
                         alpha: alpha.clamp(0.0, 1.0),
                         ..Default::default()

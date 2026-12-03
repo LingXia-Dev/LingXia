@@ -293,7 +293,7 @@ impl DisplayList {
                     let [x, y, w, h] = bounds.map(f64::from);
                     let area = PaintRect::new(x, y, x + w, y + h);
                     // A clear erases only the canvas: its drawing then needs a layer of its own.
-                    let clears = drawing.0.clears();
+                    let clears = drawing.0.isolates();
                     if clears {
                         context.push_clip_layer(&area.to_path(0.1));
                     } else {
@@ -312,8 +312,9 @@ impl DisplayList {
                         let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
                         Some((paint, decoded, bitmap.source_size()))
                     };
+                    let device = transform.transform_rect_bbox(area);
                     crate::renderer::paint_common::paint_canvas!(
-                        context, &drawing.0, inks, base, image
+                        context, &drawing.0, inks, base, device, image
                     );
                     context.set_transform(transform);
                     if clears {

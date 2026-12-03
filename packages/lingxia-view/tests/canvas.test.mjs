@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, prepare, commit, discard, dispatch, useCanvas, useLocal, reset, takeCanvas } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { record as recordStream, OP, canvasFrame } from '../src/runtime/canvas.js';
+import { record as recordStream, OP, canvasFrame, Path2D } from '../src/runtime/canvas.js';
 import { limits } from '../src/generated/contract.js';
 import { decode } from './support/wire.mjs';
 
@@ -611,4 +611,184 @@ test('a frame past a recording limit is skipped, keeps the picture and the clock
   big = false;
   canvasFrame(50, [id]);
   assert.deepEqual(times, [0, 16, 33, 50], 'skipped frames do not advance the clock past the gap');
+});
+
+test('globalCompositeOperation takes every keyword, reaches the stream with a draw, and reports one it cannot draw', t => {
+  const failures = [];
+  globalThis.__lingxiaCanvasFailed = message => failures.push(message);
+  t.after(() => { delete globalThis.__lingxiaCanvasFailed; });
+  reset();
+  const { ops } = record(ctx => {
+    assert.equal(ctx.globalCompositeOperation, 'source-over');
+    for (const mode of ['destination-out', 'lighter', 'multiply', 'screen', 'luminosity', 'copy']) {
+      ctx.globalCompositeOperation = mode;
+      assert.equal(ctx.globalCompositeOperation, mode);
+    }
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalCompositeOperation = 'clear';
+    ctx.globalCompositeOperation = 'Multiply';
+    assert.equal(ctx.globalCompositeOperation, 'multiply', 'an ignored value keeps the previous one');
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.drawImage('a.png', 0, 0);
+  });
+  assert.deepEqual(ops, [OP.COMPOSITE, 11, OP.FILL_RECT, 0, 0, 1, 1, OP.DRAW_IMAGE, 0, 0, 0, 0]);
+  assert.match(failures[0], /globalCompositeOperation = "clear" was ignored \(valid CSS, not supported\)/);
+  assert.match(failures[1], /globalCompositeOperation = "Multiply" was ignored \(invalid\)/);
+});
+
+test('a Path2D is sent once per version and named at each fill, stroke and clip', () => {
+  const { ops } = record(ctx => {
+    const p = new Path2D();
+    p.rect(0, 0, 4, 4);
+    ctx.fill(p); ctx.stroke(p); ctx.clip(p, 'evenodd');
+    p.lineTo(9, 9);
+    ctx.fill(p, 'evenodd');
+  });
+  assert.deepEqual(ops, [
+    OP.PATH, 5, OP.RECT, 0, 0, 4, 4, OP.FILL_PATH, 0, 0, OP.STROKE_PATH, 0, OP.CLIP_PATH, 0, 1,
+    OP.PATH, 8, OP.RECT, 0, 0, 4, 4, OP.LINE, 9, 9, OP.FILL_PATH, 1, 1,
+  ]);
+  record(ctx => {
+    assert.throws(() => ctx.stroke({}), { name: 'TypeError', code: 'UI_CANVAS' });
+    assert.throws(() => ctx.fill(new Path2D(), 'both'), TypeError);
+  });
+});
+
+test('Path2D takes SVG path data up to its first error, copies, and adds a path under a transform', () => {
+  const { ops } = record(ctx => {
+    const svg = new Path2D('M1 2 l3 0 H8 v2 C 1 1 2 2 3 3 s4 4 5 5 Q1 1 2 2 t3 3 z M0 0 L 5 x 9 9');
+    ctx.fill(svg);
+    const copy = new Path2D(svg);
+    const sum = new Path2D();
+    sum.addPath(copy, { a: 2, d: 2, e: 10 });
+    ctx.fill(sum);
+  });
+  const path = [OP.MOVE, 1, 2, OP.LINE, 4, 2, OP.LINE, 8, 2, OP.LINE, 8, 4, OP.CUBIC, 1, 1, 2, 2, 3, 3,
+    // `s` mirrors the previous control point, `t` the previous quadratic one.
+    OP.CUBIC, 4, 4, 7, 7, 8, 8, OP.QUAD, 1, 1, 2, 2, OP.QUAD, 3, 3, 5, 5, OP.CLOSE, OP.MOVE, 0, 0];
+  assert.deepEqual(ops, [OP.PATH, path.length, ...path, OP.FILL_PATH, 0, 0,
+    OP.PATH, path.length + 14, OP.SET_TRANSFORM, 2, 0, 0, 2, 10, 0, ...path, OP.SET_TRANSFORM, 1, 0, 0, 1, 0, 0, OP.FILL_PATH, 1, 0]);
+});
+
+test('isPointInPath and isPointInStroke answer in JS, for the current path and a Path2D, as the standard defines them', () => {
+  record(ctx => {
+    const square = new Path2D('M10 10 h20 v20 h-20 Z');
+    assert.equal(ctx.isPointInPath(square, 15, 15), true);
+    assert.equal(ctx.isPointInPath(square, 10, 20), true, 'the edge is inside');
+    assert.equal(ctx.isPointInPath(square, 5, 5), false);
+    const ring = new Path2D(); ring.rect(0, 0, 10, 10); ring.rect(2, 2, 6, 6);
+    assert.equal(ctx.isPointInPath(ring, 5, 5), true, 'nonzero fills the hole of a same-direction ring');
+    assert.equal(ctx.isPointInPath(ring, 5, 5, 'evenodd'), false);
+    assert.throws(() => ctx.isPointInPath(ring, 5, 5, 'odd'), TypeError);
+    assert.equal(ctx.isPointInPath(NaN, 5), false);
+    ctx.lineWidth = 4;
+    assert.equal(ctx.isPointInStroke(square, 8, 20), true, 'half the width outside the edge');
+    assert.equal(ctx.isPointInStroke(square, 7.5, 20), false);
+    assert.equal(ctx.isPointInStroke(square, 20, 20), false);
+    // The transform moves the path, not the point; a scaled stroke widens with it.
+    ctx.scale(2, 2);
+    assert.equal(ctx.isPointInPath(square, 15, 15), false);
+    assert.equal(ctx.isPointInPath(square, 30, 30), true);
+    assert.equal(ctx.isPointInStroke(square, 16.5, 40), true);
+    ctx.resetTransform();
+    // The current path keeps where it was built: a later transform does not move it.
+    ctx.beginPath(); ctx.translate(100, 0); ctx.moveTo(0, 0); ctx.lineTo(20, 0);
+    ctx.resetTransform();
+    assert.equal(ctx.isPointInStroke(110, 1), true);
+    assert.equal(ctx.isPointInStroke(10, 1), false);
+    // Caps: butt stops at the end, square reaches half the width past it, round as a disc.
+    assert.equal(ctx.isPointInStroke(121, 0), false);
+    ctx.lineCap = 'square';
+    assert.equal(ctx.isPointInStroke(121, 0), true);
+    // Dashes leave gaps.
+    ctx.lineCap = 'butt'; ctx.setLineDash([5, 5]);
+    assert.equal(ctx.isPointInStroke(102, 0), true);
+    assert.equal(ctx.isPointInStroke(107, 0), false);
+    ctx.setLineDash([]);
+    // A miter join reaches its tip within the limit; a bevel cuts it off.
+    const corner = new Path2D('M0 0 L20 0 L20 20');
+    ctx.lineWidth = 4;
+    assert.equal(ctx.isPointInStroke(corner, 21.8, -1.8), true);
+    ctx.lineJoin = 'bevel';
+    assert.equal(ctx.isPointInStroke(corner, 21.8, -1.8), false);
+  });
+});
+
+test('lines strokes one polyline in one command, dropping a non-finite pair', () => {
+  const { ops } = record(ctx => { ctx.lineWidth = 2; ctx.lines([0, 0, 5, NaN, 10, 10, 20, 0]); ctx.lines([1, 1]); });
+  assert.deepEqual(ops, [OP.LINE_WIDTH, 2, OP.LINES, 3, 0, 0, 10, 10, 20, 0]);
+  assert.throws(() => record(ctx => ctx.lines([1, 2, 3])), /UI_CANVAS: lines takes a flat list of numbers, 2 per mark/);
+});
+
+test('reset closes the saves, clears the canvas and returns every setting to its default', () => {
+  const { ops } = record(ctx => {
+    ctx.save(); ctx.fillStyle = 'accent'; ctx.translate(5, 5); ctx.globalCompositeOperation = 'xor'; ctx.letterSpacing = '3px';
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.reset();
+    assert.equal(ctx.fillStyle, 'currentColor');
+    assert.equal(ctx.globalCompositeOperation, 'source-over');
+    assert.equal(ctx.letterSpacing, '0px');
+    assert.equal(ctx.getTransform().isIdentity, true);
+    ctx.fillRect(0, 0, 1, 1);
+    ctx.restore();
+  });
+  // The restore after reset is unmatched and does nothing.
+  assert.deepEqual(ops.slice(ops.indexOf(OP.RESET) - 1), [OP.RESTORE, OP.RESET, OP.FILL_RECT, 0, 0, 1, 1]);
+});
+
+test('text settings read back as set, ignore what they do not take, and reach the stream with text', () => {
+  const { ops } = record(ctx => {
+    const defaults = { letterSpacing: '0px', wordSpacing: '0px', fontKerning: 'auto', fontStretch: 'normal', fontVariantCaps: 'normal', textRendering: 'auto', imageSmoothingQuality: 'low' };
+    for (const [key, value] of Object.entries(defaults)) assert.equal(ctx[key], value, key);
+    const set = { letterSpacing: '0.1em', wordSpacing: '3pt', fontKerning: 'none', fontStretch: 'condensed', fontVariantCaps: 'all-small-caps', textRendering: 'geometricPrecision', imageSmoothingQuality: 'high' };
+    for (const [key, value] of Object.entries(set)) { ctx[key] = value; assert.equal(ctx[key], value, key); ctx[key] = 'bogus'; assert.equal(ctx[key], value, `${key} keeps its value`); }
+    ctx.letterSpacing = '10%'; assert.equal(ctx.letterSpacing, '0.1em');
+    ctx.fillText('a', 0, 0);
+    ctx.drawImage('a.png', 0, 0);
+    // The font shorthand sets the stretch and caps it names.
+    ctx.font = 'small-caps expanded 12px serif';
+    assert.deepEqual([ctx.fontStretch, ctx.fontVariantCaps], ['expanded', 'small-caps']);
+    ctx.font = '12px serif';
+    assert.deepEqual([ctx.fontStretch, ctx.fontVariantCaps], ['normal', 'normal']);
+  });
+  assert.deepEqual(ops.slice(0, 8), [OP.TEXT_STYLE, 0.1, 1, 4, 0, 2, 75, 2]);
+  assert.deepEqual(ops.slice(-7), [OP.SMOOTHING, 3, OP.DRAW_IMAGE, 1, 0, 0, 0], 'high quality smoothing');
+});
+
+test('measureText asks native with the font and the canvas, and places its box by alignment and baseline', t => {
+  const asked = [];
+  // Raw: width, ink left and right, ink above and below the baseline, ascent, descent, size.
+  globalThis.__lingxiaCanvasMeasure = (spec, text) => { asked.push([spec, text]); return JSON.stringify([40, 1, 39, 7, 2, 9, 3, 12]); };
+  t.after(() => { delete globalThis.__lingxiaCanvasMeasure; });
+  record(ctx => {
+    ctx.font = 'bold 1.5em Inter, serif';
+    let m = ctx.measureText('Hi\tthere');
+    assert.deepEqual(asked[0], ['0|1.5|1|700|0|0|0|0|0|0|0|100|0|0|Inter\nserif', 'Hi there']);
+    assert.deepEqual([m.width, m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent],
+      [40, -1, 39, 7, 2]);
+    assert.deepEqual([m.fontBoundingBoxAscent, m.fontBoundingBoxDescent, m.emHeightAscent, m.emHeightDescent], [9, 3, 9, 3]);
+    assert.deepEqual([m.alphabeticBaseline, m.hangingBaseline, m.ideographicBaseline], [0, 7.2, -3]);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    m = ctx.measureText('Hi');
+    assert.deepEqual([m.actualBoundingBoxLeft, m.actualBoundingBoxRight], [19, 19]);
+    assert.deepEqual([m.fontBoundingBoxAscent, m.fontBoundingBoxDescent, m.alphabeticBaseline], [6, 6, -3]);
+    ctx.textAlign = 'end'; ctx.direction = 'rtl';
+    m = ctx.measureText('Hi');
+    assert.deepEqual([m.actualBoundingBoxLeft, m.actualBoundingBoxRight], [-1, 39], 'end in right-to-left is the left edge');
+  });
+});
+
+test('native asks for a repaint after a font loads: paint runs and its drawing is sent even if unchanged', async () => {
+  const { canvasRepaint } = await import('../src/runtime/canvas.js');
+  reset();
+  let paints = 0;
+  const view = () => h('page', {}, h('canvas', { 'aria-label': 'Font', 'data-testid': 'font', paint: ctx => { paints++; ctx.fillText('A', 0, 10); } }));
+  const nodes = render(view);
+  dispatch(byId(nodes, 'font').props.onLayout, layout(10, 10));
+  takeCanvas();
+  canvasRepaint(null);
+  assert.equal(paints, 2);
+  assert.equal(takeCanvas().length, 1);
+  canvasRepaint([999]);
+  assert.equal(paints, 2, 'only the canvases named');
 });

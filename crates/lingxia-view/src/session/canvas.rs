@@ -22,13 +22,200 @@ struct Queued {
 /// Ids of the canvases the committed render animates, as the isolate last said.
 pub(super) type Animating = Arc<Mutex<Vec<u64>>>;
 
+/// `measureText`'s native half: the page's fonts and each canvas's font base, shaped through the
+/// path `fillText` draws by.
+pub(super) struct Measurer {
+    fonts: parley::FontContext,
+    contexts: parley::LayoutContext<crate::text::RunBrush>,
+    pub(super) locale: Option<parley::fontique::Language>,
+    pub(super) faces: HashMap<String, Vec<String>>,
+    pub(super) scale: crate::text::scale::TextScale,
+    /// Each canvas's own font size and text-scale cap, as its last drawing was decoded.
+    bases: HashMap<u64, (Option<f32>, Option<f32>)>,
+    /// Canvases measured before their base was known, in an `em`, `%` or `rem` size.
+    guessed: HashSet<u64>,
+    cache: HashMap<(String, String), String>,
+}
+
+pub(super) type Measure = Arc<Mutex<Measurer>>;
+
+/// A cache this large is dropped whole: a page measuring ever new strings stays bounded.
+const MEASURED: usize = 4096;
+
+impl Measurer {
+    pub(super) fn new(renderer: &crate::layout::Renderer) -> Self {
+        Self {
+            fonts: renderer.fonts.clone(),
+            contexts: parley::LayoutContext::new(),
+            locale: renderer.locale,
+            faces: renderer.font_faces.clone(),
+            scale: renderer.text_scale.clone(),
+            bases: HashMap::new(),
+            guessed: HashSet::new(),
+            cache: HashMap::new(),
+        }
+    }
+
+    /// The page's fonts changed: measure again with them.
+    pub(super) fn refonted(&mut self, renderer: &crate::layout::Renderer) {
+        self.fonts = renderer.fonts.clone();
+        self.faces = renderer.font_faces.clone();
+        self.locale = renderer.locale;
+        self.cache.clear();
+    }
+
+    fn base(&mut self, id: u64, relative: bool) -> crate::scene::canvas::FontBase {
+        let (size, cap) = match self.bases.get(&id) {
+            Some(known) => *known,
+            None => {
+                if relative {
+                    self.guessed.insert(id);
+                }
+                (None, None)
+            }
+        };
+        crate::scene::canvas::FontBase {
+            em: self.scale.map_capped(size.unwrap_or(14.0), cap),
+            rem: self.scale.map_capped(16.0, cap),
+        }
+    }
+
+    /// Records the base a canvas's drawing decoded with; true when a measurement made since
+    /// used another, so its `paint` must run again.
+    fn learn(&mut self, id: u64, base: (Option<f32>, Option<f32>)) -> bool {
+        let before = self.bases.insert(id, base);
+        let guessed = self.guessed.remove(&id);
+        before.map_or(guessed && base != (None, None), |before| before != base)
+    }
+
+    /// `spec` is `canvas|size|unit|weight|style|angle|` then the seven text-style values, `rtl`,
+    /// and the family lines last. The answer: `[width, inkLeft, inkRight, inkAbove, inkBelow,
+    /// ascent, descent, size]`, the ink from the line's left end and the baseline.
+    fn measure(&mut self, spec: &str, text: &str) -> Result<String, String> {
+        let bad = || format!("UI_CANVAS: malformed measureText font {spec:?}");
+        let mut parts = spec.splitn(15, '|');
+        let mut numbers = [0.0f64; 14];
+        for slot in &mut numbers {
+            *slot = parts
+                .next()
+                .and_then(|part| part.parse().ok())
+                .filter(|n: &f64| n.is_finite())
+                .ok_or_else(bad)?;
+        }
+        let family = parts.next().ok_or_else(bad)?;
+        let [
+            id,
+            size,
+            unit,
+            weight,
+            slant,
+            angle,
+            ls,
+            ls_unit,
+            ws,
+            ws_unit,
+            kerning,
+            width,
+            caps,
+            rtl,
+        ] = numbers;
+        let relative =
+            unit != 0.0 || (ls != 0.0 && ls_unit != 0.0) || (ws != 0.0 && ws_unit != 0.0);
+        let base = self.base(id as u64, relative);
+        let size = (match unit as u8 {
+            0 => size as f32,
+            1 => size as f32 * base.em,
+            2 => size as f32 * base.rem,
+            _ => size as f32 / 100.0 * base.em,
+        })
+        .clamp(0.0, 1e4);
+        let mut names: Vec<&str> = family.split('\n').collect();
+        let generic = names.pop().unwrap_or("sans");
+        let font = crate::scene::canvas::Font {
+            size,
+            weight: weight.clamp(1.0, 1000.0) as f32,
+            slant: match slant as u8 {
+                0 => crate::scene::canvas::Slant::Normal,
+                1 => crate::scene::canvas::Slant::Italic,
+                _ => crate::scene::canvas::Slant::Oblique(angle.clamp(-90.0, 90.0) as f32),
+            },
+            families: names.into_iter().take(4).map(Arc::from).collect(),
+            generic: crate::text::style::Family::parse(generic),
+            ..Default::default()
+        };
+        let font = crate::scene::canvas::TextStyle {
+            letter_spacing: (ls as f32, ls_unit as u8),
+            word_spacing: (ws as f32, ws_unit as u8),
+            kerning: kerning != 2.0,
+            width: (width as f32 / 100.0).clamp(0.5, 2.0),
+            caps: caps as u8,
+        }
+        .apply(&font, base);
+        let key = (format!("{font:?}|{rtl}"), text.to_owned());
+        if let Some(hit) = self.cache.get(&key) {
+            return Ok(hit.clone());
+        }
+        let shaped = if size > 0.0 {
+            crate::text::shape::shape_canvas(
+                &mut self.fonts,
+                &mut self.contexts,
+                self.locale,
+                &self.faces,
+                text,
+                &font,
+                rtl == 1.0,
+            )
+        } else {
+            crate::scene::canvas::Shaped {
+                outline: Default::default(),
+                width: 0.0,
+                ascent: 0.0,
+                descent: 0.0,
+            }
+        };
+        use vello_cpu::kurbo::Shape;
+        let ink = if shaped.outline.is_empty() {
+            Default::default()
+        } else {
+            shaped.outline.bounding_box()
+        };
+        let answer = serde_json::to_string(&[
+            shaped.width,
+            ink.x0,
+            ink.x1,
+            -ink.y0,
+            ink.y1,
+            shaped.ascent,
+            shaped.descent,
+            f64::from(size),
+        ])
+        .map_err(|e| e.to_string())?;
+        if self.cache.len() >= MEASURED {
+            self.cache.clear();
+        }
+        self.cache.insert(key, answer.clone());
+        Ok(answer)
+    }
+}
+
 /// Lets the isolate say a drawing waits, so frames take drawings only when there are some, and
 /// which canvases animate, so frames come only while one of them shows.
 pub(super) fn install(
     context: &JSContext,
     due: &Arc<AtomicBool>,
     animating: &Animating,
+    measurer: &Measure,
 ) -> Result<(), String> {
+    let measurer = Arc::clone(measurer);
+    // Synchronous, so `measureText` answers in place; shaping stays native.
+    let measure = crate::engine::JSFunc::new(context, move |spec: String, text: String| {
+        let mut measurer = measurer.lock().unwrap_or_else(|e| e.into_inner());
+        measurer.measure(&spec, &text).unwrap_or_else(|error| {
+            log::error!(target: "lingxia_view", "{error}");
+            "null".into()
+        })
+    })
+    .map_err(|e| e.to_string())?;
     let due = Arc::clone(due);
     let queued = crate::engine::JSFunc::new(context, move || due.store(true, Ordering::Release))
         .map_err(|e| e.to_string())?;
@@ -48,6 +235,9 @@ pub(super) fn install(
         .map_err(|e| e.to_string())?;
     global
         .set("__lingxiaCanvasAnimating", animated)
+        .map_err(|e| e.to_string())?;
+    global
+        .set("__lingxiaCanvasMeasure", measure)
         .map_err(|e| e.to_string())?;
     global
         .set("__lingxiaCanvasFailed", failed)
@@ -261,6 +451,7 @@ impl ViewSession {
             .filter_map(|(at, record)| crate::scene::canvas::id_of(record).map(|id| (id, at)))
             .collect();
         let mut changed = HashSet::new();
+        let mut remeasure = Vec::new();
         let mut work = 0;
         for Queued {
             id,
@@ -278,7 +469,22 @@ impl ViewSession {
                 continue;
             };
             let record = &records[at];
-            let base = font_base(records, at, &self.renderer.text_scale);
+            let (size, cap) = base_of(records, at);
+            let base = crate::scene::canvas::FontBase {
+                em: self
+                    .renderer
+                    .text_scale
+                    .map_capped(size.unwrap_or(14.0), cap),
+                rem: self.renderer.text_scale.map_capped(16.0, cap),
+            };
+            if self
+                .canvas_measure
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .learn(id, (size, cap))
+            {
+                remeasure.push(id);
+            }
             work += ops.len();
             let drawing = if work > limits::CANVAS_WORK {
                 Err("UI_CANVAS: canvas drawing budget of the frame exceeded".into())
@@ -311,16 +517,38 @@ impl ViewSession {
                 &self.renderer.palette,
             )?);
         }
+        if !remeasure.is_empty() {
+            let ids = remeasure.iter().map(u64::to_string).collect::<Vec<_>>();
+            self.canvas_repaint(&format!("[{}]", ids.join(",")))?;
+        }
         Ok(())
+    }
+
+    /// Runs `paint` again for the canvases `ids` names (a JS array, or `null` for every one):
+    /// what it measured has changed. The drawings it queues reach the next frame.
+    pub(super) fn canvas_repaint(&self, ids: &str) -> Result<(), String> {
+        let source = format!(
+            "typeof __lingxiaCanvasRepaint === 'function' && __lingxiaCanvasRepaint({ids})"
+        );
+        let ran = self.execute(|| {
+            self.context
+                .eval::<JSValue>(Source::from_bytes(source.as_bytes()))
+                .map(|_| ())
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        });
+        match ran {
+            Err(error) if error.starts_with("UI_TIMEOUT:") => Err(error),
+            Err(error) => {
+                log::error!(target: "lingxia_view", "UI_CANVAS: a canvas repaint failed: {error}");
+                Ok(())
+            }
+            Ok(()) => Ok(()),
+        }
     }
 }
 
-/// The `<canvas>` element's font size and the root's, through the text scale as its text would be.
-fn font_base(
-    records: &[Record],
-    at: usize,
-    scale: &crate::text::scale::TextScale,
-) -> crate::scene::canvas::FontBase {
+/// The `<canvas>` element's inherited font size and text-scale cap, before the text scale.
+fn base_of(records: &[Record], at: usize) -> (Option<f32>, Option<f32>) {
     use crate::protocol::field;
     let (mut size, mut cap, mut node) = (None, None, Some(at));
     while let Some(index) = node {
@@ -329,10 +557,7 @@ fn font_base(
         cap = cap.or_else(|| record.number(field::TEXT_SCALE_MAX));
         node = record.parent;
     }
-    crate::scene::canvas::FontBase {
-        em: scale.map_capped(size.unwrap_or(14.0), cap),
-        rem: scale.map_capped(16.0, cap),
-    }
+    (size, cap)
 }
 
 /// ` data-testid="…"` or ` key="…"` naming the canvas in a message, as decode places a field.

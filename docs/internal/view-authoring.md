@@ -137,7 +137,8 @@ cannot state.
   The context parses colours and fonts with the shared CSS parsers: a value it cannot
   take is ignored and reported once per distinct value through `__lingxiaCanvasFailed`
   (an error log, so a test fails); errors the standard throws carry its name and
-  `code: 'UI_CANVAS'`.
+  `code: 'UI_CANVAS'`. `isPointInPath`/`isPointInStroke` answer in JS by flattening
+  the recorded path ops (`canvas-path.js`), with no native round trip.
 - `useRequest(name, action, params?)` starts after commit and repeats on new
   params or a new action catalog. A reload keeps the previous `value` and sets
   `stale`.

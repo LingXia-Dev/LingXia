@@ -7,6 +7,9 @@ import { noteEnv } from './memo.js';
 import { limits } from '../generated/contract.js';
 import { parseColor, wireColor } from '../style/css-color.js';
 import { parseFont, serializeFont, resolveWeight } from '../style/font.js';
+import { COORD, IDENTITY, Path2D, finite, flatten, matrixInit, pathData, pathMethods, pointInPath, pointInStroke, thrown, times } from './canvas-path.js';
+
+export { Path2D };
 
 /** Op codes of the stream; native decodes the same table. */
 export const OP = Object.freeze({
@@ -16,22 +19,39 @@ export const OP = Object.freeze({
   CLIP: 22, FILL_RECT: 23, STROKE_RECT: 24, POINTS: 25, RECTS: 26, ELLIPSE: 27, ARC_TO: 28,
   MITER_LIMIT: 29, CLEAR_RECT: 30, GRADIENT: 31, FILL_GRADIENT: 32, STROKE_GRADIENT: 33, FONT: 34,
   TEXT_ALIGN: 35, TEXT_BASELINE: 36, DIRECTION: 37, FILL_TEXT: 38, STROKE_TEXT: 39, DRAW_IMAGE: 40,
-  SMOOTHING: 41, FILL_RGBA: 42, STROKE_RGBA: 43,
+  SMOOTHING: 41, FILL_RGBA: 42, STROKE_RGBA: 43, COMPOSITE: 44, PATH: 45, FILL_PATH: 46, STROKE_PATH: 47,
+  CLIP_PATH: 48, LINES: 49, RESET: 50, TEXT_STYLE: 51,
 });
 
-// Coordinates past this are refused natively; the recorder drops such a call as it drops NaN.
-const COORD = 1e7;
 const SAVE_DEPTH = 64, DASHES = 16, GRADIENT_STOPS = 64, LINE_WIDTH = 1e4, RADIUS = 1e4, SCALE = 1e4;
-const IDENTITY = Object.freeze([1, 0, 0, 1, 0, 0]);
-// `m` then `n`, as `transform` composes them.
-const times = (m, [a, b, c, d, e, f]) => [
-  m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d,
-  m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5],
-];
 const caps = ['butt', 'round', 'square'], joins = ['miter', 'round', 'bevel'];
 const aligns = ['start', 'end', 'left', 'right', 'center'];
 const baselines = ['top', 'hanging', 'middle', 'alphabetic', 'ideographic', 'bottom'];
 const directions = ['ltr', 'rtl', 'inherit'];
+// In the native table's order; every one draws.
+const composites = ['source-over', 'source-in', 'source-out', 'source-atop', 'destination-over', 'destination-in',
+  'destination-out', 'destination-atop', 'lighter', 'copy', 'xor', 'multiply', 'screen', 'overlay', 'darken', 'lighten',
+  'color-dodge', 'color-burn', 'hard-light', 'soft-light', 'difference', 'exclusion', 'hue', 'saturation', 'color',
+  'luminosity', 'plus-lighter'];
+// Valid compositing keywords the canvas cannot draw.
+const unsupportedComposites = ['clear', 'plus-darker'];
+const kernings = ['auto', 'normal', 'none'];
+const stretches = { 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5, normal: 100,
+  'semi-expanded': 112.5, expanded: 125, 'extra-expanded': 150, 'ultra-expanded': 200 };
+const variantCaps = ['normal', 'small-caps', 'all-small-caps', 'petite-caps', 'all-petite-caps', 'unicase', 'titling-caps'];
+const renderings = ['auto', 'optimizeSpeed', 'optimizeLegibility', 'geometricPrecision'];
+const qualities = ['low', 'medium', 'high'];
+// A spacing as CSS writes it; absolute units travel as px, `em`/`rem` resolve natively.
+const ABSOLUTE = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6 };
+function spacing(value) {
+  const match = typeof value === 'string' && /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|pt|pc|in|cm|mm|q|em|rem)?\s*$/i.exec(value);
+  if (!match) return null;
+  const number = Number(match[1]), unit = match[2]?.toLowerCase() ?? (number === 0 ? 'px' : null);
+  if (!unit || !Number.isFinite(number) || Math.abs(number) > 1e4) return null;
+  const px = ABSOLUTE[unit];
+  return Object.freeze({ value: px ? number * px : number, unit: px ? 0 : unit === 'em' ? 1 : 2, shown: `${number}${unit}` });
+}
+const noSpacing = spacing('0px');
 const FONT_SIZE = 1e4;
 const utf8 = text => { let n = 0; for (const ch of text) { const c = ch.codePointAt(0); n += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4; } return n; };
 
@@ -55,18 +75,10 @@ function canvasFont(parsed) {
   });
 }
 const defaultFont = canvasFont(parseFont('10px sans-serif'));
-const finite = value => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= COORD;
 const show = value => { try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); } catch { return typeof value; } };
 
 const handles = new WeakMap(), sources = new WeakMap();
 
-// Errors carry the web's name and LingXia's `code`.
-const thrown = (name, message) => {
-  const error = name === 'TypeError' ? TypeError(message) : name === 'RangeError' ? RangeError(message) : Error(message);
-  if (error.name !== name) error.name = name;
-  error.code = 'UI_CANVAS';
-  return error;
-};
 const canvasError = message => thrown('Error', message);
 
 // An ignored colour or font is reported once per distinct value; the web ignores it silently.
@@ -125,8 +137,49 @@ function gradient(kind, geometry) {
 const solid = Object.freeze([]);
 const initial = () => ({
   fill: 'currentColor', stroke: 'currentColor', alpha: 1, width: 1, cap: 0, join: 0, miter: 10, dash: solid, dashOffset: 0, matrix: IDENTITY,
-  font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0, smooth: true,
+  font: defaultFont, align: 0, baseline: 3, direction: 2, rtl: 0, smooth: true, quality: 0, composite: 0,
+  letterSpacing: noSpacing, wordSpacing: noSpacing, kerning: 0, stretch: 'normal', caps: 0, rendering: 0,
+  // What native starts from: smoothing on at low quality, and no letter or word spacing.
+  smoothing: 1, textStyle: '0,0,0,0,0,100,0',
 });
+// The text style the TEXT_STYLE op carries, as one comparable key.
+const textStyleOf = state => [state.letterSpacing.value, state.letterSpacing.unit, state.wordSpacing.value, state.wordSpacing.unit,
+  state.kerning, stretches[state.stretch], state.caps];
+
+// The canvas a recording is for: `measureText` resolves relative sizes against its element.
+let recordingCanvas = 0;
+const recordFor = (canvas, paintFn, arg) => {
+  const outer = recordingCanvas;
+  recordingCanvas = canvas.id;
+  try { return record(paintFn, arg); } finally { recordingCanvas = outer; }
+};
+
+// Native measures with the drawing's shaper; without it (node tests) an estimate stands in.
+function measured(font, style, rtl, text) {
+  const spec = [recordingCanvas, font.size, font.unit, font.weight, font.style, font.angle, ...style, rtl, font.family].join('|');
+  const raw = globalThis.__lingxiaCanvasMeasure?.(spec, text);
+  if (typeof raw === 'string') return JSON.parse(raw);
+  const size = font.unit === 0 ? font.size : font.unit === 3 ? font.size / 100 * 14 : font.size * (font.unit === 2 ? 16 : 14);
+  const width = 0.6 * size * [...text].length;
+  return [width, 0, width, 0.7 * size, 0, 0.8 * size, 0.2 * size, size];
+}
+
+/** `TextMetrics` from the line's raw measure, placed by the alignment and baseline as it draws. */
+function metrics(raw, state) {
+  const [width, x0, x1, top, bottom, ascent, descent, size] = raw;
+  const rtl = state.direction === 1;
+  const left = state.align === 2 || (state.align === 0 && !rtl) || (state.align === 1 && rtl) ? 0 : state.align === 4 ? -width / 2 : -width;
+  const drop = [ascent, ascent * 0.8, (ascent - descent) / 2, 0, -descent, -descent][state.baseline];
+  const em = ascent + descent > 0 ? size / (ascent + descent) : 0;
+  return Object.freeze({
+    width,
+    actualBoundingBoxLeft: -(left + x0), actualBoundingBoxRight: left + x1,
+    actualBoundingBoxAscent: top - drop, actualBoundingBoxDescent: bottom + drop,
+    fontBoundingBoxAscent: ascent - drop, fontBoundingBoxDescent: descent + drop,
+    emHeightAscent: ascent * em - drop, emHeightDescent: descent * em + drop,
+    hangingBaseline: ascent * 0.8 - drop, alphabeticBaseline: 0 - drop, ideographicBaseline: -descent - drop,
+  });
+}
 
 // A recording past a limit: a frame that hits one is skipped, not stopped.
 const LIMIT = Symbol('canvas limit');
@@ -155,6 +208,11 @@ export function record(paintFn, ...args) {
   let commands = 0, marks = 0, styleBytes = 0, depth = 0, relative = false;
   let state = initial(), sent = initial();
   const stack = [];
+  // Where the current default path starts in the stream, for the isPointIn* hit tests.
+  let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
+  // Path2Ds this stream defined, by object: the index and version it was sent at.
+  const paths = new Map();
+  let pathCount = 0;
   const command = () => {
     if (++commands > limits.canvasOps) throw over(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
   };
@@ -198,12 +256,26 @@ export function record(paintFn, ...args) {
     const [code, arg] = gradients.has(value) ? [gradientOp, define(value)] : value.startsWith('#') ? [rgbaOp, packed(value)] : [colorOp, style(value)];
     command(); push(code, arg);
   };
+  // A Path2D goes ahead of the first use, again once changed, as a table entry the uses name.
+  const definePath = path => {
+    const data = pathData(path), known = paths.get(path);
+    if (known?.version === data.version) return known.index;
+    command(); push(OP.PATH, data.ops.length); pushAll(data.ops);
+    const index = pathCount++;
+    paths.set(path, { index, version: data.version });
+    return index;
+  };
   // Text state reaches the stream only when text is drawn.
   const syncText = () => {
     if (state.font !== sent.font) {
       const { size, unit, weight, style: slant, angle, family } = state.font;
       command(); push(OP.FONT, size, unit, weight, slant, angle, textOf(family)); sent.font = state.font;
       relative ||= state.font.relative;
+    }
+    const style = textStyleOf(state);
+    if (style.join() !== sent.textStyle) {
+      command(); push(OP.TEXT_STYLE, ...style); sent.textStyle = style.join();
+      relative ||= style[1] !== 0 || style[3] !== 0;
     }
     if (state.align !== sent.align) { command(); push(OP.TEXT_ALIGN, sent.align = state.align); }
     if (state.baseline !== sent.baseline) { command(); push(OP.TEXT_BASELINE, sent.baseline = state.baseline); }
@@ -223,6 +295,7 @@ export function record(paintFn, ...args) {
   // Paint state reaches the stream only when a fill or stroke needs it.
   const sync = (stroking) => {
     if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
+    if (state.composite !== sent.composite) { command(); push(OP.COMPOSITE, sent.composite = state.composite); }
     if (!stroking) {
       if (state.fill !== sent.fill || version(state.fill) !== sent.fillVersion) {
         ink(state.fill, OP.FILL_STYLE, OP.FILL_GRADIENT, OP.FILL_RGBA);
@@ -245,6 +318,21 @@ export function record(paintFn, ...args) {
   };
   const all = values => { for (let i = 0; i < values.length; i++) if (!finite(values[i])) return false; return true; };
   const op = (code, ...args) => { if (all(args)) { command(); push(code, ...args); } };
+  const path = pathMethods((code, ...args) => { command(); push(code, ...args); });
+  const ruleOf = (rule, what) => {
+    if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', `${what} takes "nonzero" or "evenodd"`);
+    return rule === 'evenodd' ? 1 : 0;
+  };
+  // The subpaths a hit test reads: the default path where it was built, or `path` under the transform.
+  const hitPath = path => path ? flatten(pathData(path).ops, 0, pathData(path).ops.length, state.matrix)
+    : flatten(ops, pathFrom.at, length, pathFrom.matrix, pathFrom.stack);
+  // `(x, y, rule?)` or `(path, x, y, rule?)`, as the overloads take them.
+  const hitArgs = (args, what) => {
+    const path = args[0] instanceof Path2D ? args[0] : null;
+    if (args[0] !== undefined && typeof args[0] === 'object' && args[0] !== null && !path) throw thrown('TypeError', `${what} takes a Path2D`);
+    const [x, y, rule = 'nonzero'] = path ? args.slice(1) : args;
+    return { path, x, y, rule };
+  };
   // The stream carries each change; the recorder keeps the product for `getTransform`.
   const transform = (code, matrix) => {
     if (!all(matrix)) return;
@@ -291,7 +379,11 @@ export function record(paintFn, ...args) {
     set font(value) {
       const parsed = parseFont(value);
       const font = parsed.kind === 'font' ? canvasFont(parsed) : parsed;
-      if (font.kind) ignored('font', value, font); else state.font = font;
+      if (font.kind) { ignored('font', value, font); return; }
+      // The shorthand also sets the stretch and caps it names, as the standard's font setter does.
+      state.font = font;
+      state.stretch = Object.keys(stretches).find(key => stretches[key] === parsed.stretch) ?? 'normal';
+      state.caps = parsed.variantCaps === 'small-caps' ? 1 : 0;
     },
     get textAlign() { return aligns[state.align]; },
     set textAlign(value) { const at = aligns.indexOf(value); if (at >= 0) state.align = at; },
@@ -301,6 +393,57 @@ export function record(paintFn, ...args) {
     set direction(value) { const at = directions.indexOf(value); if (at >= 0) state.direction = at; },
     get imageSmoothingEnabled() { return state.smooth; },
     set imageSmoothingEnabled(value) { state.smooth = Boolean(value); },
+    get imageSmoothingQuality() { return qualities[state.quality]; },
+    set imageSmoothingQuality(value) { const at = qualities.indexOf(value); if (at >= 0) state.quality = at; },
+    get globalCompositeOperation() { return composites[state.composite]; },
+    set globalCompositeOperation(value) {
+      const at = composites.indexOf(value);
+      if (at >= 0) state.composite = at;
+      else ignored('globalCompositeOperation', value, unsupportedComposites.includes(value)
+        ? { kind: 'unsupported', message: `UI_CANVAS: '${value}' is a compositing keyword the canvas does not draw` }
+        : { kind: 'invalid', message: `UI_CANVAS: ${show(value)} is not a compositing operation` });
+    },
+    get letterSpacing() { return state.letterSpacing.shown; },
+    set letterSpacing(value) { const parsed = spacing(value); if (parsed) state.letterSpacing = parsed; },
+    get wordSpacing() { return state.wordSpacing.shown; },
+    set wordSpacing(value) { const parsed = spacing(value); if (parsed) state.wordSpacing = parsed; },
+    get fontKerning() { return kernings[state.kerning]; },
+    set fontKerning(value) { const at = kernings.indexOf(value); if (at >= 0) state.kerning = at; },
+    get fontStretch() { return state.stretch; },
+    set fontStretch(value) { if (Object.hasOwn(stretches, value)) state.stretch = value; },
+    get fontVariantCaps() { return variantCaps[state.caps]; },
+    set fontVariantCaps(value) { const at = variantCaps.indexOf(value); if (at >= 0) state.caps = at; },
+    get textRendering() { return renderings[state.rendering]; },
+    set textRendering(value) { const at = renderings.indexOf(value); if (at >= 0) state.rendering = at; },
+    measureText(value) {
+      const text = String(value).replace(/[\t\n\f\r]/g, ' ');
+      return metrics(measured(state.font, textStyleOf(state), state.direction === 1 ? 1 : 0, text), state);
+    },
+    isPointInPath(...args) {
+      const { path, x, y, rule } = hitArgs(args, 'isPointInPath');
+      const evenodd = ruleOf(rule, 'isPointInPath');
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      return pointInPath(hitPath(path), x, y, evenodd === 1);
+    },
+    isPointInStroke(...args) {
+      const { path, x, y } = hitArgs(args, 'isPointInStroke');
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+      const { width, cap, join, miter, dash, dashOffset } = state;
+      return pointInStroke(hitPath(path), x, y, { width, cap, join, miter, dash, dashOffset }, state.matrix);
+    },
+    // A LingXia extension: one polyline of `[x, y, …]` in one command, stroked as it stands.
+    lines(xy) {
+      const values = marksOf(xy, 2, 'lines');
+      if (values.length < 4) return;
+      sync(true); command(); push(OP.LINES, values.length / 2); pushAll(values);
+    },
+    reset() {
+      while (depth) { depth--; command(); push(OP.RESTORE); }
+      stack.length = 0;
+      command(); push(OP.RESET);
+      state = initial(); sent = initial();
+      pathFrom = { at: length, matrix: IDENTITY, stack: [] };
+    },
     // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
     drawImage(src, ...args) {
       if (args.length !== 2 && args.length !== 4 && args.length !== 8)
@@ -309,7 +452,10 @@ export function record(paintFn, ...args) {
       if (!src.length || utf8(src) > limits.sourceBytes || src.includes('\0')) throw canvasError('UI_CANVAS: drawImage takes a source of 1..8192 bytes');
       if (!all(args)) return;
       if (state.alpha !== sent.alpha) { command(); push(OP.ALPHA, sent.alpha = state.alpha); }
-      if (state.smooth !== sent.smooth) { command(); push(OP.SMOOTHING, (sent.smooth = state.smooth) ? 1 : 0); }
+      if (state.composite !== sent.composite) { command(); push(OP.COMPOSITE, sent.composite = state.composite); }
+      // 0 draws pixels square; 1 to 3 smooth at the quality's low, medium or high.
+      const smoothing = state.smooth ? 1 + state.quality : 0;
+      if (smoothing !== sent.smoothing) { command(); push(OP.SMOOTHING, sent.smoothing = smoothing); }
       // Native reads the source rectangle first, then the destination's corner and size.
       command(); push(OP.DRAW_IMAGE, textOf(src), args.length === 2 ? 0 : args.length === 4 ? 1 : 2, ...args);
     },
@@ -348,63 +494,36 @@ export function record(paintFn, ...args) {
     setTransform(a = {}, b, c, d, e, f) {
       if (typeof a !== 'object' || a === null) { transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]); return; }
       // A 2D matrix init: `a`..`f` or their `m11`..`m42` names, the identity where left out.
-      const pick = (short, long, fallback) => {
-        const [x, y] = [a[short], a[long]];
-        // SameValueZero, as the matrix dictionary checks it.
-        if (x !== undefined && y !== undefined && x !== y && !(x !== x && y !== y))
-          throw thrown('TypeError', `setTransform takes ${short} and ${long} equal when both are given`);
-        return a[short] ?? a[long] ?? fallback;
-      };
-      transform(OP.SET_TRANSFORM, [pick('a', 'm11', 1), pick('b', 'm12', 0), pick('c', 'm21', 0), pick('d', 'm22', 1), pick('e', 'm41', 0), pick('f', 'm42', 0)]);
+      transform(OP.SET_TRANSFORM, matrixInit(a));
     },
     getTransform() {
       const [a, b, c, d, e, f] = state.matrix;
       return Object.freeze({ a, b, c, d, e, f, m11: a, m12: b, m21: c, m22: d, m41: e, m42: f, is2D: true, isIdentity: a === 1 && b === 0 && c === 0 && d === 1 && e === 0 && f === 0 });
     },
     resetTransform() { transform(OP.SET_TRANSFORM, [...IDENTITY]); },
-    beginPath() { command(); push(OP.BEGIN_PATH); },
-    closePath() { command(); push(OP.CLOSE); },
-    moveTo(x, y) { op(OP.MOVE, x, y); },
-    lineTo(x, y) { op(OP.LINE, x, y); },
-    quadraticCurveTo(cx, cy, x, y) { op(OP.QUAD, cx, cy, x, y); },
-    bezierCurveTo(c1x, c1y, c2x, c2y, x, y) { op(OP.CUBIC, c1x, c1y, c2x, c2y, x, y); },
-    // As the standard orders it: a non-finite argument ignores the call before a negative radius throws.
-    arc(x, y, radius, start, end, counterclockwise = false) {
-      if (!all([x, y, radius, start, end])) return;
-      if (radius < 0) throw thrown('IndexSizeError', 'arc takes a radius of 0 or more');
-      op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+    beginPath() {
+      command(); push(OP.BEGIN_PATH);
+      pathFrom = { at: length, matrix: state.matrix, stack: stack.map(([saved]) => saved.matrix) };
     },
-    ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {
-      if (!all([x, y, radiusX, radiusY, rotation, start, end])) return;
-      if (radiusX < 0 || radiusY < 0) throw thrown('IndexSizeError', 'ellipse takes radii of 0 or more');
-      op(OP.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
+    ...path,
+    fill(...args) {
+      const shape = args[0] instanceof Path2D ? args.shift() : null;
+      const rule = ruleOf(args[0] ?? 'nonzero', 'fill');
+      sync(false);
+      if (shape) { const index = definePath(shape); command(); push(OP.FILL_PATH, index, rule); }
+      else { command(); push(OP.FILL, rule); }
     },
-    arcTo(x1, y1, x2, y2, radius) {
-      if (!all([x1, y1, x2, y2, radius])) return;
-      if (radius < 0) throw thrown('IndexSizeError', 'arcTo takes a radius of 0 or more');
-      op(OP.ARC_TO, x1, y1, x2, y2, radius);
+    stroke(shape) {
+      if (shape !== undefined && !(shape instanceof Path2D)) throw thrown('TypeError', 'stroke takes a Path2D');
+      sync(true);
+      if (shape) { const index = definePath(shape); command(); push(OP.STROKE_PATH, index); }
+      else { command(); push(OP.STROKE); }
     },
-    rect(x, y, w, h) { op(OP.RECT, x, y, w, h); },
-    roundRect(x, y, w, h, radii = 0) {
-      if (!all([x, y, w, h])) return;
-      const list = typeof radii === 'number' ? [radii] : Array.isArray(radii) ? radii : null;
-      if (!list) throw thrown('TypeError', 'roundRect takes a radius or a list of radii');
-      if (!list.length || list.length > 4) throw thrown('RangeError', 'roundRect takes 1 to 4 radii');
-      if (list.some(r => typeof r !== 'number')) throw thrown('TypeError', 'roundRect takes radii as numbers');
-      if (list.some(r => !Number.isFinite(r))) return;
-      if (list.some(r => r < 0)) throw thrown('RangeError', 'roundRect takes radii of 0 or more');
-      // CSS order: all; top-left/bottom-right and top-right/bottom-left; …; each corner.
-      const [a, b = a, c = a, d = b] = list;
-      op(OP.ROUND_RECT, x, y, w, h, ...[a, b, c, d].map(r => Math.min(r, RADIUS)));
-    },
-    fill(rule = 'nonzero') {
-      if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', 'fill takes "nonzero" or "evenodd"');
-      sync(false); command(); push(OP.FILL, rule === 'evenodd' ? 1 : 0);
-    },
-    stroke() { sync(true); command(); push(OP.STROKE); },
-    clip(rule = 'nonzero') {
-      if (rule !== 'nonzero' && rule !== 'evenodd') throw thrown('TypeError', 'clip takes "nonzero" or "evenodd"');
-      command(); push(OP.CLIP, rule === 'evenodd' ? 1 : 0);
+    clip(...args) {
+      const shape = args[0] instanceof Path2D ? args.shift() : null;
+      const rule = ruleOf(args[0] ?? 'nonzero', 'clip');
+      if (shape) { const index = definePath(shape); command(); push(OP.CLIP_PATH, index, rule); }
+      else { command(); push(OP.CLIP, rule); }
     },
     fillRect(x, y, w, h) { if (all([x, y, w, h])) { sync(false); op(OP.FILL_RECT, x, y, w, h); } },
     strokeRect(x, y, w, h) { if (all([x, y, w, h])) { sync(true); op(OP.STROKE_RECT, x, y, w, h); } },
@@ -476,9 +595,9 @@ export function takeCanvas() { const taken = queue; queue = []; queuedWork = 0; 
 const canvasOf = (cell, name) => cell.canvas ??= { id: nextCanvas++, name, size: null, shown: null, held: holding(), clock: null, waiting: [], warned: false };
 const named = canvas => canvas.name === undefined ? 'a canvas' : `canvas ${JSON.stringify(canvas.name)}`;
 
-function replace(canvas, drawing) {
+function replace(canvas, drawing, force = false) {
   // Relative font sizes resolve natively against the element, whose size may have changed.
-  if (!drawing.relative && sameDrawing(drawing, canvas.shown)) return;
+  if (!force && !drawing.relative && sameDrawing(drawing, canvas.shown)) return;
   enqueue(canvas.id, false, drawing);
   canvas.shown = drawing;
   canvas.held = holding(drawing);
@@ -498,7 +617,7 @@ function add(canvas, drawing) {
   canvas.held = held;
 }
 
-const paintNow = (canvas, paintFn) => replace(canvas, record(paintFn, canvas.size));
+const paintNow = (canvas, paintFn, force = false) => replace(canvas, recordFor(canvas, paintFn, canvas.size), force);
 
 // The committed render's canvases (cell → `{ paint, onFrame, rate, failed }`): those whose element
 // is on the page. Native hears which of them animate.
@@ -572,7 +691,7 @@ export function canvasLayout(cell, width, height) {
   const waiting = canvas.waiting;
   canvas.waiting = [];
   for (const [append, paintFn] of waiting)
-    if (append) add(canvas, record(paintFn, canvas.size)); else paintNow(canvas, paintFn);
+    if (append) add(canvas, recordFor(canvas, paintFn, canvas.size)); else paintNow(canvas, paintFn);
 }
 
 const SLACK_MS = 2, DELTA_MS = 100;
@@ -599,7 +718,7 @@ export function canvasFrame(time, ids, firstOnly = false) {
     const delta = clock ? Math.min(Math.max(time - clock.at, 0), DELTA_MS) : 0;
     const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock?.time ?? 0) + delta, delta });
     try {
-      replace(canvas, record(entry.onFrame, frame));
+      replace(canvas, recordFor(canvas, entry.onFrame, frame));
     } catch (error) {
       if (error?.[LIMIT]) {
         // The picture stays; the next frame tries again.
@@ -619,6 +738,21 @@ export function canvasFrame(time, ids, firstOnly = false) {
   }
   if (stopped) publishAnimating();
   return due;
+}
+
+/**
+ * Native, outside render: repaints from `paint` the canvases in `ids` (all with `null`) once a font
+ * loaded or a canvas's font size changed, so text and measurements follow; sent even if unchanged.
+ */
+export function canvasRepaint(ids) {
+  if (render.active) return;
+  const wanted = Array.isArray(ids) ? new Set(ids) : null;
+  for (const [cell, entry] of committed) {
+    const canvas = cell.canvas;
+    if (wanted && !wanted.has(canvas.id)) continue;
+    if (!entry.paint || !canvas.size || framing(entry, canvas)) continue;
+    try { paintNow(canvas, entry.paint, true); } catch (error) { fail(`UI_CANVAS: paint of ${named(canvas)} threw: ${messageOf(error)}`); }
+  }
 }
 
 export function resetCanvas() { queue = []; queuedWork = 0; committed = new Map(); reported = new Set(); publishAnimating(); }
@@ -653,7 +787,7 @@ export function useCanvas(name) {
       if (typeof paintFn !== 'function') throw Error('UI_CANVAS: append takes a function (ctx, size) => void');
       if (!reach('append')) return;
       if (!canvas.size) { canvas.waiting.push([true, paintFn]); return; }
-      add(canvas, record(paintFn, canvas.size));
+      add(canvas, recordFor(canvas, paintFn, canvas.size));
     },
   });
   handles.set(cell, handle); sources.set(handle, cell);

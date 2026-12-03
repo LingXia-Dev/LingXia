@@ -156,77 +156,130 @@ fn blank(
 }
 
 impl crate::scene::canvas::Shaper for Renderer {
-    /// One line of canvas text, unwrapped, in the given font and direction, outlined.
     fn shape(
         &mut self,
         text: &str,
         font: &crate::scene::canvas::Font,
         rtl: bool,
     ) -> crate::scene::canvas::Shaped {
-        use parley::PositionedLayoutItem;
-        let mut builder = self.text.ranged_builder(&mut self.fonts, text, 1.0, true);
-        builder.set_base_direction(if rtl {
-            parley::BaseDirection::Rtl
-        } else {
-            parley::BaseDirection::Ltr
-        });
-        builder.push_default(StyleProperty::FontSize(font.size));
-        builder.push_default(optical_size(font.size));
-        builder.push_default(StyleProperty::FontWeight(FontWeight::new(font.weight)));
-        builder.push_default(StyleProperty::FontStyle(match font.slant {
-            crate::scene::canvas::Slant::Normal => FontStyle::Normal,
-            crate::scene::canvas::Slant::Italic => FontStyle::Italic,
-            crate::scene::canvas::Slant::Oblique(angle) => FontStyle::Oblique(Some(angle)),
-        }));
-        builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
-        builder.push_default(StyleProperty::Locale(self.locale));
-        builder.push_default(Self::canvas_stack(&self.font_faces, font));
-        let mut layout = builder.build(text);
-        layout.break_all_lines(None);
-        let mut outline = vello_cpu::kurbo::BezPath::new();
-        for line in layout.lines() {
-            for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                    continue;
-                };
-                let run = glyph_run.run();
-                let mut advance = glyph_run.offset();
-                let glyphs: Vec<Glyph> = glyph_run
-                    .glyphs()
-                    .map(|g| {
-                        let glyph = Glyph {
-                            id: g.id,
-                            x: advance + g.x,
-                            y: -g.y,
-                        };
-                        advance += g.advance;
-                        glyph
-                    })
-                    .collect();
-                let coords: Vec<i16> = run
-                    .normalized_coords()
-                    .iter()
-                    .map(|v| v.to_bits())
-                    .collect();
-                let skew = f64::from(run.synthesis().skew().unwrap_or(0.0).to_radians().tan());
-                if let Some(path) = crate::text::outlines::glyph_path(
-                    run.font(),
-                    run.font_size(),
-                    &coords,
-                    skew,
-                    &glyphs,
-                ) {
-                    outline.extend(path.elements().iter().copied());
-                }
+        shape_canvas(
+            &mut self.fonts,
+            &mut self.text,
+            self.locale,
+            &self.font_faces,
+            text,
+            font,
+            rtl,
+        )
+    }
+}
+
+/// One line of canvas text, unwrapped, in the given font and direction, outlined: the one path
+/// both `fillText` and `measureText` take, so a measurement matches the drawing.
+pub(crate) fn shape_canvas(
+    fonts: &mut parley::FontContext,
+    contexts: &mut parley::LayoutContext<crate::text::RunBrush>,
+    locale: Option<parley::style::Language>,
+    faces: &std::collections::HashMap<String, Vec<String>>,
+    text: &str,
+    font: &crate::scene::canvas::Font,
+    rtl: bool,
+) -> crate::scene::canvas::Shaped {
+    use parley::PositionedLayoutItem;
+    use parley::setting::{FontFeature, Tag};
+    let mut builder = contexts.ranged_builder(fonts, text, 1.0, true);
+    builder.set_base_direction(if rtl {
+        parley::BaseDirection::Rtl
+    } else {
+        parley::BaseDirection::Ltr
+    });
+    builder.push_default(StyleProperty::FontSize(font.size));
+    builder.push_default(optical_size(font.size));
+    builder.push_default(StyleProperty::FontWeight(FontWeight::new(font.weight)));
+    builder.push_default(StyleProperty::FontStyle(match font.slant {
+        crate::scene::canvas::Slant::Normal => FontStyle::Normal,
+        crate::scene::canvas::Slant::Italic => FontStyle::Italic,
+        crate::scene::canvas::Slant::Oblique(angle) => FontStyle::Oblique(Some(angle)),
+    }));
+    builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
+    builder.push_default(StyleProperty::Locale(locale));
+    builder.push_default(Renderer::canvas_stack(faces, font));
+    if font.letter_spacing != 0.0 {
+        builder.push_default(StyleProperty::LetterSpacing(font.letter_spacing));
+    }
+    if font.word_spacing != 0.0 {
+        builder.push_default(StyleProperty::WordSpacing(font.word_spacing));
+    }
+    if font.width != 1.0 {
+        builder.push_default(StyleProperty::FontWidth(
+            parley::style::FontWidth::from_ratio(font.width),
+        ));
+    }
+    // `fontVariantCaps` in the runtime's order, by the font's own OpenType features.
+    let caps: &[&[u8; 4]] = match font.caps {
+        1 => &[b"smcp"],
+        2 => &[b"c2sc", b"smcp"],
+        3 => &[b"pcap"],
+        4 => &[b"c2pc", b"pcap"],
+        5 => &[b"unic"],
+        6 => &[b"titl"],
+        _ => &[],
+    };
+    let features: Vec<FontFeature> = caps
+        .iter()
+        .map(|tag| FontFeature::new(Tag::new(tag), 1))
+        .chain((!font.kerning).then(|| FontFeature::new(Tag::new(b"kern"), 0)))
+        .collect();
+    if !features.is_empty() {
+        builder.push_default(StyleProperty::FontFeatures(
+            parley::style::FontFeatures::List(features.into()),
+        ));
+    }
+    let mut layout = builder.build(text);
+    layout.break_all_lines(None);
+    let mut outline = vello_cpu::kurbo::BezPath::new();
+    for line in layout.lines() {
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
+                continue;
+            };
+            let run = glyph_run.run();
+            let mut advance = glyph_run.offset();
+            let glyphs: Vec<Glyph> = glyph_run
+                .glyphs()
+                .map(|g| {
+                    let glyph = Glyph {
+                        id: g.id,
+                        x: advance + g.x,
+                        y: -g.y,
+                    };
+                    advance += g.advance;
+                    glyph
+                })
+                .collect();
+            let coords: Vec<i16> = run
+                .normalized_coords()
+                .iter()
+                .map(|v| v.to_bits())
+                .collect();
+            let skew = f64::from(run.synthesis().skew().unwrap_or(0.0).to_radians().tan());
+            if let Some(path) = crate::text::outlines::glyph_path(
+                run.font(),
+                run.font_size(),
+                &coords,
+                skew,
+                &glyphs,
+            ) {
+                outline.extend(path.elements().iter().copied());
             }
         }
-        let metrics = layout.root_span_metrics();
-        crate::scene::canvas::Shaped {
-            outline,
-            width: f64::from(layout.full_width()),
-            ascent: metrics.map_or(0.0, |m| f64::from(m.ascent)),
-            descent: metrics.map_or(0.0, |m| f64::from(m.descent)),
-        }
+    }
+    let metrics = layout.root_span_metrics();
+    crate::scene::canvas::Shaped {
+        outline,
+        width: f64::from(layout.full_width()),
+        ascent: metrics.map_or(0.0, |m| f64::from(m.ascent)),
+        descent: metrics.map_or(0.0, |m| f64::from(m.descent)),
     }
 }
 
@@ -253,7 +306,7 @@ impl Renderer {
     }
 
     /// A canvas font's families in order: each declared face the page registered, then the generic.
-    fn canvas_stack(
+    pub(crate) fn canvas_stack(
         faces: &std::collections::HashMap<String, Vec<String>>,
         font: &crate::scene::canvas::Font,
     ) -> parley::style::FontFamily<'static> {

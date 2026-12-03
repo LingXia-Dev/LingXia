@@ -573,18 +573,66 @@ export interface CanvasMatrix {
 export interface CanvasGradient {
   addColorStop(offset: number, color: CanvasPaint): void;
 }
+/** The path-building calls a context and a `Path2D` share. */
+export interface CanvasPathMethods {
+  closePath(): void;
+  moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+  ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void;
+}
+/**
+ * The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to
+ * its first error). A drawing sends a path once and names it at each use.
+ */
+export declare class Path2D implements CanvasPathMethods {
+  constructor(path?: Path2D | string);
+  /** Appends `path`'s subpaths, placed by `transform` (`a`..`f` or `m11`..`m42`). */
+  addPath(path: Path2D, transform?: Partial<CanvasMatrix>): void;
+  closePath(): void;
+  moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
+  ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void;
+}
+/**
+ * What `measureText` reads, as the standard defines each field, from the shaped line in the
+ * current font, alignment and baseline. The em box splits the font size in the font's own
+ * ascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic
+ * one the descent, as text draws.
+ */
+export interface TextMetrics {
+  readonly width: number;
+  readonly actualBoundingBoxLeft: number; readonly actualBoundingBoxRight: number;
+  readonly actualBoundingBoxAscent: number; readonly actualBoundingBoxDescent: number;
+  readonly fontBoundingBoxAscent: number; readonly fontBoundingBoxDescent: number;
+  readonly emHeightAscent: number; readonly emHeightDescent: number;
+  readonly hangingBaseline: number; readonly alphabeticBaseline: number; readonly ideographicBaseline: number;
+}
+export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over"
+  | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "copy" | "xor" | "multiply" | "screen"
+  | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference"
+  | "exclusion" | "hue" | "saturation" | "color" | "luminosity" | "plus-lighter";
 /**
  * The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
  * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
- * roles and app colours as colours, `drawImage(src)` taking a source string, `points` and `rects`,
- * the size as the callback's second argument, and `currentColor` as the default fill and stroke.
+ * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
+ * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
  * A call throws where the standard throws, with its error name and `code: 'UI_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
  * are points from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back.
  */
-export interface CanvasContext {
+export interface CanvasContext extends CanvasPathMethods {
   fillStyle: CanvasPaint | CanvasGradient; strokeStyle: CanvasPaint | CanvasGradient;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
@@ -604,16 +652,23 @@ export interface CanvasContext {
   /** A copy; an odd list reads back repeated, as it draws. */
   getLineDash(): number[];
   lineDashOffset: number;
-  beginPath(): void; closePath(): void;
-  moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
-  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
-  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
-  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  arcTo(x1: number, y1: number, x2: number, y2: number, radius: number): void;
-  ellipse(x: number, y: number, radiusX: number, radiusY: number, rotation: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
-  rect(x: number, y: number, width: number, height: number): void;
-  roundRect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void;
-  fill(fillRule?: "nonzero" | "evenodd"): void; stroke(): void; clip(fillRule?: "nonzero" | "evenodd"): void;
+  beginPath(): void;
+  fill(fillRule?: "nonzero" | "evenodd"): void; fill(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
+  stroke(path?: Path2D): void;
+  clip(fillRule?: "nonzero" | "evenodd"): void; clip(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
+  /** Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform. */
+  isPointInPath(x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
+  isPointInPath(path: Path2D, x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
+  /** As the current line width, caps, joins, miter limit and dashes would stroke it. */
+  isPointInStroke(x: number, y: number): boolean;
+  isPointInStroke(path: Path2D, x: number, y: number): boolean;
+  /**
+   * Each draw composes with what the canvas holds; every keyword draws. `clear` and `plus-darker`
+   * are ignored and reported.
+   */
+  globalCompositeOperation: CanvasCompositeOperation;
+  /** Clears the canvas and returns every setting, the path and the transform to the defaults. */
+  reset(): void;
   fillRect(x: number, y: number, width: number, height: number): void;
   strokeRect(x: number, y: number, width: number, height: number): void;
   /** Erases to transparent, so what lies under the canvas shows; within the transform and clips. */
@@ -629,6 +684,20 @@ export interface CanvasContext {
   textBaseline: "top" | "hanging" | "middle" | "alphabetic" | "ideographic" | "bottom";
   /** `inherit` draws left to right. */
   direction: "ltr" | "rtl" | "inherit";
+  /** A CSS length (`'2px'`, `'0.1em'`); `em` follows the font. */
+  letterSpacing: string; wordSpacing: string;
+  /** `none` turns kerning off. */
+  fontKerning: "auto" | "normal" | "none";
+  fontStretch: "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed" | "normal" | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded";
+  /** Drawn with the font's own caps features; a font without them draws normal caps. */
+  fontVariantCaps: "normal" | "small-caps" | "all-small-caps" | "petite-caps" | "all-petite-caps" | "unicase" | "titling-caps";
+  /** Read back as set; text renders the same for each. */
+  textRendering: "auto" | "optimizeSpeed" | "optimizeLegibility" | "geometricPrecision";
+  /**
+   * Shapes `text` as `fillText` would draw it, synchronously, cached per font and string. A size in
+   * `em`, `%` or `rem` follows the element, so measure in `paint`: it runs again when that changes or a font loads.
+   */
+  measureText(text: string): TextMetrics;
   /** Text is shaped when the drawing reaches the canvas, with the fonts loaded then; glyphs draw as outlines, so colour emoji draw in the fill. */
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   strokeText(text: string, x: number, y: number, maxWidth?: number): void;
@@ -641,10 +710,14 @@ export interface CanvasContext {
   drawImage(src: string, dx: number, dy: number, dw: number, dh: number): void;
   drawImage(src: string, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number): void;
   imageSmoothingEnabled: boolean;
+  /** `high` samples bicubic; `low` and `medium` bilinear. */
+  imageSmoothingQuality: "low" | "medium" | "high";
   /** Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot. */
   points(xy: ArrayLike<number>, radius: number): void;
   /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */
   rects(xywh: ArrayLike<number>): void;
+  /** Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would. */
+  lines(xy: ArrayLike<number>): void;
 }
 /** A canvas's content box in points. */
 export interface CanvasSize { readonly width: number; readonly height: number }

@@ -149,8 +149,11 @@ impl DisplayList {
                         let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
                         Some((paint, decoded, bitmap.source_size()))
                     };
+                    let [x, y, w, h] = bounds.map(f64::from);
+                    let area = vello_cpu::kurbo::Rect::new(x, y, x + w, y + h);
+                    let device = transform.transform_rect_bbox(area);
                     crate::renderer::paint_common::paint_canvas!(
-                        context, &drawing.0, inks, base, image
+                        context, &drawing.0, inks, base, device, image
                     );
                     context.set_transform(transform);
                     context.pop_layer();

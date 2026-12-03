@@ -1,9 +1,9 @@
 // Generated from contracts/view/schema.json; do not edit.
 (() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
   var __defProp = Object.defineProperty;
-  var __export = (target, all) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    for (var name in all)
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;__defProp(target, name, { get: all[name], enumerable: true });}
+  var __export = (target, all2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (var name in all2)
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;__defProp(target, name, { get: all2[name], enumerable: true });}
   };
 
   // src/internal.js
@@ -4923,7 +4923,7 @@
   }
 
   // src/style/css-color.js
-  var namedColors = Object.freeze(Object.fromEntries("aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b darkgray a9a9a9 darkgreen 006400 darkgrey a9a9a9 darkkhaki bdb76b darkmagenta 8b008b darkolivegreen 556b2f darkorange ff8c00 darkorchid 9932cc darkred 8b0000 darksalmon e9967a darkseagreen 8fbc8f darkslateblue 483d8b darkslategray 2f4f4f darkslategrey 2f4f4f darkturquoise 00ced1 darkviolet 9400d3 deeppink ff1493 deepskyblue 00bfff dimgray 696969 dimgrey 696969 dodgerblue 1e90ff firebrick b22222 floralwhite fffaf0 forestgreen 228b22 fuchsia ff00ff gainsboro dcdcdc ghostwhite f8f8ff gold ffd700 goldenrod daa520 gray 808080 green 008000 greenyellow adff2f grey 808080 honeydew f0fff0 hotpink ff69b4 indianred cd5c5c indigo 4b0082 ivory fffff0 khaki f0e68c lavender e6e6fa lavenderblush fff0f5 lawngreen 7cfc00 lemonchiffon fffacd lightblue add8e6 lightcoral f08080 lightcyan e0ffff lightgoldenrodyellow fafad2 lightgray d3d3d3 lightgreen 90ee90 lightgrey d3d3d3 lightpink ffb6c1 lightsalmon ffa07a lightseagreen 20b2aa lightskyblue 87cefa lightslategray 778899 lightslategrey 778899 lightsteelblue b0c4de lightyellow ffffe0 lime 00ff00 limegreen 32cd32 linen faf0e6 magenta ff00ff maroon 800000 mediumaquamarine 66cdaa mediumblue 0000cd mediumorchid ba55d3 mediumpurple 9370db mediumseagreen 3cb371 mediumslateblue 7b68ee mediumspringgreen 00fa9a mediumturquoise 48d1cc mediumvioletred c71585 midnightblue 191970 mintcream f5fffa mistyrose ffe4e1 moccasin ffe4b5 navajowhite ffdead navy 000080 oldlace fdf5e6 olive 808000 olivedrab 6b8e23 orange ffa500 orangered ff4500 orchid da70d6 palegoldenrod eee8aa palegreen 98fb98 paleturquoise afeeee palevioletred db7093 papayawhip ffefd5 peachpuff ffdab9 peru cd853f pink ffc0cb plum dda0dd powderblue b0e0e6 purple 800080 rebeccapurple 663399 red ff0000 rosybrown bc8f8f royalblue 4169e1 saddlebrown 8b4513 salmon fa8072 sandybrown f4a460 seagreen 2e8b57 seashell fff5ee sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 slategrey 708090 snow fffafa springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32".split(" ").reduce((pairs, word2, i, all) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return i % 2 ? pairs : [...pairs, [word2, all[i + 1]]]}, [])));
+  var namedColors = Object.freeze(Object.fromEntries("aliceblue f0f8ff antiquewhite faebd7 aqua 00ffff aquamarine 7fffd4 azure f0ffff beige f5f5dc bisque ffe4c4 black 000000 blanchedalmond ffebcd blue 0000ff blueviolet 8a2be2 brown a52a2a burlywood deb887 cadetblue 5f9ea0 chartreuse 7fff00 chocolate d2691e coral ff7f50 cornflowerblue 6495ed cornsilk fff8dc crimson dc143c cyan 00ffff darkblue 00008b darkcyan 008b8b darkgoldenrod b8860b darkgray a9a9a9 darkgreen 006400 darkgrey a9a9a9 darkkhaki bdb76b darkmagenta 8b008b darkolivegreen 556b2f darkorange ff8c00 darkorchid 9932cc darkred 8b0000 darksalmon e9967a darkseagreen 8fbc8f darkslateblue 483d8b darkslategray 2f4f4f darkslategrey 2f4f4f darkturquoise 00ced1 darkviolet 9400d3 deeppink ff1493 deepskyblue 00bfff dimgray 696969 dimgrey 696969 dodgerblue 1e90ff firebrick b22222 floralwhite fffaf0 forestgreen 228b22 fuchsia ff00ff gainsboro dcdcdc ghostwhite f8f8ff gold ffd700 goldenrod daa520 gray 808080 green 008000 greenyellow adff2f grey 808080 honeydew f0fff0 hotpink ff69b4 indianred cd5c5c indigo 4b0082 ivory fffff0 khaki f0e68c lavender e6e6fa lavenderblush fff0f5 lawngreen 7cfc00 lemonchiffon fffacd lightblue add8e6 lightcoral f08080 lightcyan e0ffff lightgoldenrodyellow fafad2 lightgray d3d3d3 lightgreen 90ee90 lightgrey d3d3d3 lightpink ffb6c1 lightsalmon ffa07a lightseagreen 20b2aa lightskyblue 87cefa lightslategray 778899 lightslategrey 778899 lightsteelblue b0c4de lightyellow ffffe0 lime 00ff00 limegreen 32cd32 linen faf0e6 magenta ff00ff maroon 800000 mediumaquamarine 66cdaa mediumblue 0000cd mediumorchid ba55d3 mediumpurple 9370db mediumseagreen 3cb371 mediumslateblue 7b68ee mediumspringgreen 00fa9a mediumturquoise 48d1cc mediumvioletred c71585 midnightblue 191970 mintcream f5fffa mistyrose ffe4e1 moccasin ffe4b5 navajowhite ffdead navy 000080 oldlace fdf5e6 olive 808000 olivedrab 6b8e23 orange ffa500 orangered ff4500 orchid da70d6 palegoldenrod eee8aa palegreen 98fb98 paleturquoise afeeee palevioletred db7093 papayawhip ffefd5 peachpuff ffdab9 peru cd853f pink ffc0cb plum dda0dd powderblue b0e0e6 purple 800080 rebeccapurple 663399 red ff0000 rosybrown bc8f8f royalblue 4169e1 saddlebrown 8b4513 salmon fa8072 sandybrown f4a460 seagreen 2e8b57 seashell fff5ee sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 slategrey 708090 snow fffafa springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32".split(" ").reduce((pairs, word2, i, all2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return i % 2 ? pairs : [...pairs, [word2, all2[i + 1]]]}, [])));
   var NAMED = namedColors;
   var systemColors = Object.freeze({
     canvas: "canvas",
@@ -5678,6 +5678,684 @@
     return parts2.join(" ");
   }
 
+  // src/runtime/canvas-path.js
+  var PATH_OP = Object.freeze({
+    SAVE: 0,
+    RESTORE: 1,
+    TRANSFORM: 2,
+    SET_TRANSFORM: 3,
+    BEGIN_PATH: 11,
+    MOVE: 12,
+    LINE: 13,
+    QUAD: 14,
+    CUBIC: 15,
+    ARC: 16,
+    RECT: 17,
+    ROUND_RECT: 18,
+    CLOSE: 19,
+    ELLIPSE: 27,
+    ARC_TO: 28,
+    RESET: 50
+  });
+  var P = PATH_OP;
+  var COORD = 1e7;
+  var RADIUS = 1e4;
+  var TAU = 2 * Math.PI;
+  var IDENTITY = Object.freeze([1, 0, 0, 1, 0, 0]);
+  var finite2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= COORD};
+  var all = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!finite2(values[i])) return false;}
+    return true;
+  };
+  var thrown = (name, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const error = name === "TypeError" ? TypeError(message) : name === "RangeError" ? RangeError(message) : Error(message);
+    if (error.name !== name) error.name = name;
+    error.code = "UI_CANVAS";
+    return error;
+  };
+  var times2 = (m, [a, b, c, d, e, f]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [
+    m[0] * a + m[2] * b,
+    m[1] * a + m[3] * b,
+    m[0] * c + m[2] * d,
+    m[1] * c + m[3] * d,
+    m[0] * e + m[2] * f + m[4],
+    m[1] * e + m[3] * f + m[5]
+  ]};
+  var apply = (m, x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]};
+  function invert([a, b, c, d, e, f]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const det = a * d - b * c;
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+    return [d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det];
+  }
+  function pathMethods(emit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const op = (code, ...args) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (all(args)) emit(code, ...args);
+    };
+    return {
+      closePath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        emit(P.CLOSE);
+      },
+      moveTo(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(P.MOVE, x, y);
+      },
+      lineTo(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(P.LINE, x, y);
+      },
+      quadraticCurveTo(cx2, cy, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(P.QUAD, cx2, cy, x, y);
+      },
+      bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(P.CUBIC, c1x, c1y, c2x, c2y, x, y);
+      },
+      arc(x, y, radius, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x, y, radius, start, end])) return;
+        if (radius < 0) throw thrown("IndexSizeError", "arc takes a radius of 0 or more");
+        emit(P.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
+      },
+      ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x, y, radiusX, radiusY, rotation, start, end])) return;
+        if (radiusX < 0 || radiusY < 0) throw thrown("IndexSizeError", "ellipse takes radii of 0 or more");
+        emit(P.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
+      },
+      arcTo(x1, y1, x2, y2, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x1, y1, x2, y2, radius])) return;
+        if (radius < 0) throw thrown("IndexSizeError", "arcTo takes a radius of 0 or more");
+        emit(P.ARC_TO, x1, y1, x2, y2, radius);
+      },
+      rect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        op(P.RECT, x, y, w, h2);
+      },
+      roundRect(x, y, w, h2, radii = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!all([x, y, w, h2])) return;
+        const list = typeof radii === "number" ? [radii] : Array.isArray(radii) ? radii : null;
+        if (!list) throw thrown("TypeError", "roundRect takes a radius or a list of radii");
+        if (!list.length || list.length > 4) throw thrown("RangeError", "roundRect takes 1 to 4 radii");
+        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number"})) throw thrown("TypeError", "roundRect takes radii as numbers");
+        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !Number.isFinite(r)})) return;
+        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return r < 0})) throw thrown("RangeError", "roundRect takes radii of 0 or more");
+        const [a, b = a, c = a, d = b] = list;
+        emit(P.ROUND_RECT, x, y, w, h2, ...[a, b, c, d].map((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(r, RADIUS)}));
+      }
+    };
+  }
+  var records = /* @__PURE__ */ new WeakMap();
+  var pathData = (path) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return records.get(path)};
+  var Path2D = class _Path2D {
+    constructor(source3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const data = { ops: [], version: 0 };
+      records.set(this, data);
+      const emit = (...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        data.ops.push(...values);
+        data.version++;
+      };
+      Object.assign(this, pathMethods(emit));
+      if (source3 instanceof _Path2D) data.ops.push(...records.get(source3).ops);
+      else if (source3 !== void 0) svgPath(String(source3), emit);
+      Object.freeze(this);
+    }
+    /** Appends `path`'s subpaths, placed by `transform` (a 2D matrix init) if given. */
+    addPath(path, transform) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const other = records.get(path);
+      if (!other) throw thrown("TypeError", "addPath takes a Path2D");
+      const data = records.get(this);
+      const m = transform === void 0 ? IDENTITY : matrixInit(transform);
+      if (!m.every(Number.isFinite)) return;
+      const identity2 = m.every((v, i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v === IDENTITY[i]});
+      if (!identity2) data.ops.push(P.SET_TRANSFORM, ...m);
+      for (let i = 0; i < other.ops.length; i += opLength(other.ops, i)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (other.ops[i] === P.SET_TRANSFORM && !identity2) data.ops.push(P.SET_TRANSFORM, ...times2(m, other.ops.slice(i + 1, i + 7)));
+        else for (let j = 0; j < opLength(other.ops, i); j++) {if(__lx_load(__lx_abort,0))throw __lx_abort;data.ops.push(other.ops[i + j]);}
+      }
+      if (!identity2 || other.ops.includes(P.SET_TRANSFORM)) data.ops.push(P.SET_TRANSFORM, ...IDENTITY);
+      data.version++;
+    }
+  };
+  function matrixInit(init) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (init === null || typeof init !== "object") throw thrown("TypeError", "a matrix is an object of a..f or m11..m42");
+    const pick2 = (short, long, fallback) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [x, y] = [init[short], init[long]];
+      if (x !== void 0 && y !== void 0 && x !== y && !(x !== x && y !== y))
+        throw thrown("TypeError", `a matrix takes ${short} and ${long} equal when both are given`);
+      return x ?? y ?? fallback;
+    };
+    return [pick2("a", "m11", 1), pick2("b", "m12", 0), pick2("c", "m21", 0), pick2("d", "m22", 1), pick2("e", "m41", 0), pick2("f", "m42", 0)];
+  }
+  function svgPath(source3, emit) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const tokens = source3.match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|\S/g) ?? [];
+    let at = 0, x = 0, y = 0, sx = 0, sy = 0, command = "", cx2 = null, cy = null, qx = null, qy = null;
+    const number2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const token = tokens[at];
+      if (token === void 0 || !/^[+-]?(?:\d|\.\d)/.test(token)) throw SVG_END;
+      at++;
+      return Number(token);
+    };
+    const flag = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const token = tokens[at];
+      if (token === "0" || token === "1") {
+        at++;
+        return token === "1";
+      }
+      if (/^[01]/.test(token ?? "")) {
+        tokens[at] = token.slice(1);
+        return token[0] === "1";
+      }
+      throw SVG_END;
+    };
+    try {
+      while (at < tokens.length) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const token = tokens[at];
+        if (/^[A-Za-z]$/.test(token)) {
+          command = token;
+          at++;
+        } else if (!command || /[Zz]/.test(command)) break;
+        else if (command === "M") command = "L";
+        else if (command === "m") command = "l";
+        if (!/[MmLlHhVvCcSsQqTtAaZz]/.test(command)) break;
+        const rel = command === command.toLowerCase();
+        const ox = rel ? x : 0, oy = rel ? y : 0;
+        const upper = command.toUpperCase();
+        let control = null, quadControl = null;
+        switch (upper) {
+          case "M":
+            x = ox + number2();
+            y = oy + number2();
+            sx = x;
+            sy = y;
+            emit(P.MOVE, x, y);
+            break;
+          case "L":
+            x = ox + number2();
+            y = oy + number2();
+            emit(P.LINE, x, y);
+            break;
+          case "H":
+            x = ox + number2();
+            emit(P.LINE, x, y);
+            break;
+          case "V":
+            y = oy + number2();
+            emit(P.LINE, x, y);
+            break;
+          case "C": {
+            const c1 = [ox + number2(), oy + number2()], c2 = [ox + number2(), oy + number2()];
+            x = ox + number2();
+            y = oy + number2();
+            emit(P.CUBIC, ...c1, ...c2, x, y);
+            control = c2;
+            break;
+          }
+          case "S": {
+            const c1 = cx2 === null ? [x, y] : [2 * x - cx2, 2 * y - cy];
+            const c2 = [ox + number2(), oy + number2()];
+            x = ox + number2();
+            y = oy + number2();
+            emit(P.CUBIC, ...c1, ...c2, x, y);
+            control = c2;
+            break;
+          }
+          case "Q": {
+            const c = [ox + number2(), oy + number2()];
+            x = ox + number2();
+            y = oy + number2();
+            emit(P.QUAD, ...c, x, y);
+            quadControl = c;
+            break;
+          }
+          case "T": {
+            const c = qx === null ? [x, y] : [2 * x - qx, 2 * y - qy];
+            x = ox + number2();
+            y = oy + number2();
+            emit(P.QUAD, ...c, x, y);
+            quadControl = c;
+            break;
+          }
+          case "A": {
+            const rx = Math.abs(number2()), ry = Math.abs(number2()), rotation = number2();
+            const large = flag(), sweep = flag();
+            const [x0, y0] = [x, y];
+            x = ox + number2();
+            y = oy + number2();
+            svgArc(emit, x0, y0, rx, ry, rotation * Math.PI / 180, large, sweep, x, y);
+            break;
+          }
+          case "Z":
+            emit(P.CLOSE);
+            x = sx;
+            y = sy;
+            break;
+        }
+        [cx2, cy] = control ?? [null, null];
+        [qx, qy] = quadControl ?? [null, null];
+      }
+    } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (error !== SVG_END) throw error;
+    }
+  }
+  var SVG_END = Symbol("svg path end");
+  function svgArc(emit, x0, y0, rx, ry, phi, large, sweep, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (x0 === x && y0 === y) return;
+    if (!rx || !ry) {
+      emit(P.LINE, x, y);
+      return;
+    }
+    const [cos, sin] = [Math.cos(phi), Math.sin(phi)];
+    const dx = (x0 - x) / 2, dy = (y0 - y) / 2;
+    const x1 = cos * dx + sin * dy, y1 = -sin * dx + cos * dy;
+    const lambda = x1 * x1 / (rx * rx) + y1 * y1 / (ry * ry);
+    if (lambda > 1) {
+      rx *= Math.sqrt(lambda);
+      ry *= Math.sqrt(lambda);
+    }
+    const num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+    const den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    const k = (large === sweep ? -1 : 1) * Math.sqrt(Math.max(0, num / den));
+    const ccx = k * rx * y1 / ry, ccy = -k * ry * x1 / rx;
+    const centerX = cos * ccx - sin * ccy + (x0 + x) / 2, centerY = sin * ccx + cos * ccy + (y0 + y) / 2;
+    const angle2 = (ux, uy) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.atan2(uy, ux)};
+    const start = angle2((x1 - ccx) / rx, (y1 - ccy) / ry);
+    let delta = angle2((-x1 - ccx) / rx, (-y1 - ccy) / ry) - start;
+    if (sweep && delta < 0) delta += TAU;
+    if (!sweep && delta > 0) delta -= TAU;
+    emit(P.ELLIPSE, centerX, centerY, rx, ry, phi, start, start + delta, sweep ? 0 : 1);
+  }
+  var FIXED = [
+    0,
+    0,
+    6,
+    6,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    0,
+    2,
+    2,
+    4,
+    6,
+    6,
+    4,
+    8,
+    0,
+    1,
+    0,
+    1,
+    4,
+    4,
+    -1,
+    -1,
+    8,
+    5,
+    1,
+    4,
+    -1,
+    1,
+    1,
+    6,
+    1,
+    1,
+    1,
+    -1,
+    -1,
+    -1,
+    1,
+    1,
+    1,
+    1,
+    -1,
+    2,
+    1,
+    2,
+    -1,
+    0,
+    7
+  ];
+  var GEOMETRY = [4, 6, 3];
+  function opLength(ops, i) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const code = ops[i], fixed2 = FIXED[code];
+    if (fixed2 >= 0) return 1 + fixed2;
+    switch (code) {
+      case 10:
+        return 3 + ops[i + 2];
+      // LINE_DASH offset n …
+      case 25:
+        return 3 + 2 * ops[i + 2];
+      // POINTS radius n …
+      case 26:
+        return 2 + 4 * ops[i + 1];
+      // RECTS n …
+      case 31: {
+        const g = GEOMETRY[ops[i + 1]];
+        return 3 + g + 3 * ops[i + 2 + g];
+      }
+      // GRADIENT
+      case 38:
+      case 39:
+        return ops[i + 4] ? 6 : 5;
+      // FILL_TEXT / STROKE_TEXT
+      case 40:
+        return 3 + [2, 4, 8][ops[i + 2]];
+      // DRAW_IMAGE
+      case 45:
+        return 2 + ops[i + 1];
+      // PATH n …
+      case 49:
+        return 2 + 2 * ops[i + 1];
+      // LINES n …
+      default:
+        throw Error(`UI_CANVAS: unknown op ${code}`);
+    }
+  }
+  var TOLERANCE = 0.05;
+  var sweepOf = (start, end, ccw) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (ccw) {
+      const delta2 = start - end;
+      return delta2 >= TAU ? -TAU : -((delta2 % TAU + TAU) % TAU);
+    }
+    const delta = end - start;
+    return delta >= TAU ? TAU : (delta % TAU + TAU) % TAU;
+  };
+  function flatten2(ops, from = 0, to = ops.length, matrix = IDENTITY, stack = []) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const subpaths = [];
+    let m = matrix, saved = [...stack], sub = null, start = null;
+    const scale = (m2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.max(Math.hypot(m2[0], m2[1]), Math.hypot(m2[2], m2[3]), 1e-9)};
+    const begin = (x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      sub = { points: [x, y], closed: false };
+      subpaths.push(sub);
+      start = [x, y];
+    };
+    const current2 = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sub && [sub.points[sub.points.length - 2], sub.points[sub.points.length - 1]]};
+    const to2 = (x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!sub) begin(x, y);
+      else sub.points.push(x, y);
+    };
+    const curve = (steps2, at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      for (let s = 1; s <= steps2; s++) {if(__lx_load(__lx_abort,0))throw __lx_abort;to2(...at(s / steps2));}
+    };
+    const stepsFor = (length3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(256, Math.max(1, Math.ceil(Math.sqrt(length3 / TOLERANCE) / 2)))};
+    const arcPoints = (cx2, cy, rx, ry, rotation, startAngle, swept) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const point = (t) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const [ux, uy] = [rx * Math.cos(t), ry * Math.sin(t)];
+        return apply(m, cx2 + ux * Math.cos(rotation) - uy * Math.sin(rotation), cy + ux * Math.sin(rotation) + uy * Math.cos(rotation));
+      };
+      const first = point(startAngle);
+      to2(...first);
+      if (!(rx > 0 && ry > 0) || !swept) return;
+      const steps2 = Math.min(512, Math.max(2, Math.ceil(Math.abs(swept) * Math.sqrt(Math.max(rx, ry) * scale(m) / TOLERANCE) / 4)));
+      for (let s = 1; s <= steps2; s++) {if(__lx_load(__lx_abort,0))throw __lx_abort;to2(...point(startAngle + swept * s / steps2));}
+    };
+    for (let i = from; i < to; i += opLength(ops, i)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const code = ops[i], a = (k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ops[i + 1 + k]};
+      switch (code) {
+        case P.SAVE:
+          saved.push(m);
+          break;
+        case P.RESTORE:
+          if (saved.length) m = saved.pop();
+          break;
+        case P.TRANSFORM:
+          m = times2(m, [a(0), a(1), a(2), a(3), a(4), a(5)]);
+          break;
+        case P.SET_TRANSFORM:
+          m = [a(0), a(1), a(2), a(3), a(4), a(5)];
+          break;
+        case P.BEGIN_PATH:
+        case P.RESET:
+          subpaths.length = 0;
+          sub = null;
+          start = null;
+          if (code === P.RESET) {
+            m = IDENTITY;
+            saved = [];
+          }
+          break;
+        case P.MOVE:
+          begin(...apply(m, a(0), a(1)));
+          break;
+        case P.LINE:
+          to2(...apply(m, a(0), a(1)));
+          break;
+        case P.QUAD: {
+          const c = apply(m, a(0), a(1)), p = apply(m, a(2), a(3));
+          if (!sub) begin(...c);
+          const p0 = current2();
+          curve(stepsFor(Math.hypot(c[0] - p0[0], c[1] - p0[1]) + Math.hypot(p[0] - c[0], p[1] - c[1])), (t) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            const u = 1 - t;
+            return [u * u * p0[0] + 2 * u * t * c[0] + t * t * p[0], u * u * p0[1] + 2 * u * t * c[1] + t * t * p[1]];
+          });
+          break;
+        }
+        case P.CUBIC: {
+          const c1 = apply(m, a(0), a(1)), c2 = apply(m, a(2), a(3)), p = apply(m, a(4), a(5));
+          if (!sub) begin(...c1);
+          const p0 = current2();
+          const length3 = Math.hypot(c1[0] - p0[0], c1[1] - p0[1]) + Math.hypot(c2[0] - c1[0], c2[1] - c1[1]) + Math.hypot(p[0] - c2[0], p[1] - c2[1]);
+          curve(stepsFor(length3), (t) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            const u = 1 - t;
+            return [
+              u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p[0],
+              u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p[1]
+            ];
+          });
+          break;
+        }
+        case P.ARC:
+          arcPoints(a(0), a(1), a(2), a(2), 0, a(3), sweepOf(a(3), a(4), a(5) === 1));
+          break;
+        case P.ELLIPSE:
+          arcPoints(a(0), a(1), a(2), a(3), a(4), a(5), sweepOf(a(5), a(6), a(7) === 1));
+          break;
+        case P.ARC_TO: {
+          const [x1, y1, x2, y2, r] = [a(0), a(1), a(2), a(3), a(4)];
+          if (!sub) {
+            begin(...apply(m, x1, y1));
+            break;
+          }
+          const inverse = invert(m);
+          if (!inverse) break;
+          const [x0, y0] = apply(inverse, ...current2());
+          const [ix, iy, ox, oy] = [x0 - x1, y0 - y1, x2 - x1, y2 - y1];
+          const turn = ix * oy - iy * ox;
+          if (x0 === x1 && y0 === y1 || x1 === x2 && y1 === y2 || r === 0 || Math.abs(turn) < 1e-9 * Math.hypot(ix, iy) * Math.hypot(ox, oy)) {
+            to2(...apply(m, x1, y1));
+            break;
+          }
+          const [il, ol] = [Math.hypot(ix, iy), Math.hypot(ox, oy)];
+          const [inx, iny, onx, ony] = [ix / il, iy / il, ox / ol, oy / ol];
+          const half = Math.acos(Math.max(-1, Math.min(1, inx * onx + iny * ony))) / 2;
+          const reach = r / Math.tan(half);
+          const [bx, by] = [inx + onx, iny + ony], bl = Math.hypot(bx, by);
+          const [ccx, ccy] = [x1 + bx / bl * (r / Math.sin(half)), y1 + by / bl * (r / Math.sin(half))];
+          const startAngle = Math.atan2(y1 + iny * reach - ccy, x1 + inx * reach - ccx);
+          const endAngle = Math.atan2(y1 + ony * reach - ccy, x1 + onx * reach - ccx);
+          const swept = ((endAngle - startAngle + Math.PI) % TAU + TAU) % TAU - Math.PI;
+          arcPoints(ccx, ccy, r, r, 0, startAngle, swept);
+          break;
+        }
+        case P.RECT: {
+          const [x, y, w, h2] = [a(0), a(1), a(2), a(3)];
+          begin(...apply(m, x, y));
+          to2(...apply(m, x + w, y));
+          to2(...apply(m, x + w, y + h2));
+          to2(...apply(m, x, y + h2));
+          sub.closed = true;
+          begin(...apply(m, x, y));
+          break;
+        }
+        case P.ROUND_RECT: {
+          const [x, y, w, h2] = [a(0), a(1), a(2), a(3)];
+          let r = [a(4), a(5), a(6), a(7)];
+          const sides3 = [Math.abs(w) / (r[0] + r[1]), Math.abs(h2) / (r[1] + r[2]), Math.abs(w) / (r[2] + r[3]), Math.abs(h2) / (r[3] + r[0])];
+          const fit = Math.min(1, ...sides3.filter(Number.isFinite));
+          r = r.map((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return v * fit});
+          const [sx, sy] = [Math.sign(w) || 1, Math.sign(h2) || 1];
+          const centers = [[x + sx * r[0], y + sy * r[0]], [x + w - sx * r[1], y + sy * r[1]], [x + w - sx * r[2], y + h2 - sy * r[2]], [x + sx * r[3], y + h2 - sy * r[3]]];
+          const starts = [Math.PI, -Math.PI / 2, 0, Math.PI / 2];
+          sub = null;
+          centers.forEach(([ccx, ccy], k) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            if (!r[k]) {
+              to2(...apply(m, [x, x + w, x + w, x][k], [y, y, y + h2, y + h2][k]));
+              return;
+            }
+            const [rx, ry] = [sx * r[k], sy * r[k]];
+            const steps2 = Math.max(2, Math.ceil(Math.sqrt(r[k] * scale(m) / TOLERANCE)));
+            for (let s = 0; s <= steps2; s++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+              const t = starts[k] + Math.PI / 2 * s / steps2;
+              to2(...apply(m, ccx + Math.abs(rx) * Math.cos(t) * sx, ccy + Math.abs(ry) * Math.sin(t) * sy));
+            }
+          });
+          if (sub) sub.closed = true;
+          begin(...apply(m, x, y));
+          break;
+        }
+        case P.CLOSE:
+          if (sub) {
+            sub.closed = true;
+            begin(...start);
+          }
+          break;
+        default:
+          break;
+      }
+    }
+    return subpaths.filter((s) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return s.points.length >= 4 || s.closed});
+  }
+  function pointInPath(subpaths, x, y, evenodd) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let winding = 0;
+    for (const { points } of subpaths) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const n = points.length / 2;
+      if (n < 2) continue;
+      for (let i = 0; i < n; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const [x0, y0, x1, y1] = [points[2 * i], points[2 * i + 1], points[2 * ((i + 1) % n)], points[2 * ((i + 1) % n) + 1]];
+        if (segmentDistance(x, y, x0, y0, x1, y1) < 1e-9) return true;
+        if (y0 <= y) {
+          if (y1 > y && cross(x0, y0, x1, y1, x, y) > 0) winding++;
+        } else if (y1 <= y && cross(x0, y0, x1, y1, x, y) < 0) winding--;
+      }
+    }
+    return evenodd ? winding % 2 !== 0 : winding !== 0;
+  }
+  var cross = (x0, y0, x1, y1, x, y) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return (x1 - x0) * (y - y0) - (x - x0) * (y1 - y0)};
+  function segmentDistance(x, y, x0, y0, x1, y1) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const [dx, dy] = [x1 - x0, y1 - y0], length3 = dx * dx + dy * dy;
+    const t = length3 ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / length3)) : 0;
+    return Math.hypot(x - x0 - t * dx, y - y0 - t * dy);
+  }
+  function pointInStroke(subpaths, x, y, style2, matrix) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const inverse = invert(matrix);
+    if (!inverse) return false;
+    const [px, py] = apply(inverse, x, y);
+    const hw = style2.width / 2;
+    for (const sub of subpaths) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const points = [];
+      for (let i = 0; i < sub.points.length; i += 2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const [ux, uy] = apply(inverse, sub.points[i], sub.points[i + 1]);
+        if (points.length && ux === points[points.length - 2] && uy === points[points.length - 1]) continue;
+        points.push(ux, uy);
+      }
+      const closed = sub.closed && points.length >= 6;
+      if (closed && points[0] === points[points.length - 2] && points[1] === points[points.length - 1]) points.length -= 2;
+      const pieces = style2.dash.length ? dashed(points, closed, style2.dash, style2.dashOffset) : [{ points, closed }];
+      for (const piece of pieces) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (inPiece(piece, px, py, hw, style2)) return true;}
+    }
+    return false;
+  }
+  function inPiece({ points, closed }, px, py, hw, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const n = points.length / 2;
+    if (n < 2) return false;
+    const at = (i) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [points[2 * (i % n)], points[2 * (i % n) + 1]]};
+    const segments = closed ? n : n - 1;
+    for (let i = 0; i < segments; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [x0, y0] = at(i), [x1, y1] = at(i + 1);
+      const length3 = Math.hypot(x1 - x0, y1 - y0);
+      if (!length3) continue;
+      const [ux, uy] = [(x1 - x0) / length3, (y1 - y0) / length3];
+      const along = (px - x0) * ux + (py - y0) * uy, across = Math.abs((px - x0) * -uy + (py - y0) * ux);
+      const before = !closed && i === 0 && style2.cap === 2 ? -hw : 0;
+      const after = !closed && i === segments - 1 && style2.cap === 2 ? length3 + hw : length3;
+      if (across <= hw && along >= before && along <= after) return true;
+    }
+    if (!closed && style2.cap === 1) for (const i of [0, n - 1]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [cx2, cy] = at(i);
+      if (Math.hypot(px - cx2, py - cy) <= hw) return true;
+    }
+    for (let i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [vx, vy] = at(i), [ax, ay] = at(i + n - 1), [bx, by] = at(i + 1);
+      if (inJoin(px, py, vx, vy, ax, ay, bx, by, hw, style2)) return true;
+    }
+    return false;
+  }
+  function inJoin(px, py, vx, vy, ax, ay, bx, by, hw, style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (style2.join === 1) return Math.hypot(px - vx, py - vy) <= hw;
+    const [l1, l2] = [Math.hypot(vx - ax, vy - ay), Math.hypot(bx - vx, by - vy)];
+    if (!l1 || !l2) return false;
+    const [d1x, d1y, d2x, d2y] = [(vx - ax) / l1, (vy - ay) / l1, (bx - vx) / l2, (by - vy) / l2];
+    const turn = d1x * d2y - d1y * d2x;
+    if (Math.abs(turn) < 1e-12) return false;
+    const side2 = turn > 0 ? -1 : 1;
+    const o1 = [vx + side2 * -d1y * hw, vy + side2 * d1x * hw], o2 = [vx + side2 * -d2y * hw, vy + side2 * d2x * hw];
+    const polygon = [[vx, vy], o1];
+    if (style2.join === 0) {
+      const cosTheta = -(d1x * d2x + d1y * d2y);
+      const ratio = 1 / Math.sin(Math.acos(Math.max(-1, Math.min(1, cosTheta))) / 2);
+      if (ratio <= style2.miter) {
+        const [mx, my] = [-d1y * side2 + -d2y * side2, d1x * side2 + d2x * side2], ml = Math.hypot(mx, my);
+        polygon.push([vx + mx / ml * hw * ratio, vy + my / ml * hw * ratio]);
+      }
+    }
+    polygon.push(o2);
+    return pointInPolygon(polygon, px, py);
+  }
+  function pointInPolygon(polygon, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let inside = false, edge = false;
+    for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const [xi, yi] = polygon[i], [xj, yj] = polygon[j];
+      if (segmentDistance(x, y, xi, yi, xj, yj) < 1e-9) edge = true;
+      if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside || edge;
+  }
+  function dashed(points, closed, dash, offset) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const total = dash.reduce((sum, v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return sum + v}, 0);
+    if (!total) return [{ points, closed }];
+    const pieces = [];
+    let index = 0, left = 0, on = true;
+    let phase = (offset % total + total) % total;
+    while (phase >= dash[index]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      phase -= dash[index];
+      index = (index + 1) % dash.length;
+      on = !on;
+    }
+    left = dash[index] - phase;
+    const n = points.length / 2, count = closed ? n : n - 1;
+    let piece = on ? [points[0], points[1]] : null;
+    for (let i = 0; i < count; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      let [x0, y0] = [points[2 * i], points[2 * i + 1]];
+      const [x1, y1] = [points[2 * ((i + 1) % n)], points[2 * ((i + 1) % n) + 1]];
+      let length3 = Math.hypot(x1 - x0, y1 - y0);
+      while (length3 > left) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const t = left / length3;
+        const [mx, my] = [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+        if (on) {
+          piece.push(mx, my);
+          pieces.push({ points: piece, closed: false });
+          piece = null;
+        } else piece = [mx, my];
+        on = !on;
+        length3 -= left;
+        [x0, y0] = [mx, my];
+        index = (index + 1) % dash.length;
+        left = dash[index];
+      }
+      left -= length3;
+      if (on) piece.push(x1, y1);
+    }
+    if (on && piece && piece.length >= 4) pieces.push({ points: piece, closed: false });
+    return pieces;
+  }
+
   // src/runtime/canvas.js
   var OP = Object.freeze({
     SAVE: 0,
@@ -5723,29 +6401,82 @@
     DRAW_IMAGE: 40,
     SMOOTHING: 41,
     FILL_RGBA: 42,
-    STROKE_RGBA: 43
+    STROKE_RGBA: 43,
+    COMPOSITE: 44,
+    PATH: 45,
+    FILL_PATH: 46,
+    STROKE_PATH: 47,
+    CLIP_PATH: 48,
+    LINES: 49,
+    RESET: 50,
+    TEXT_STYLE: 51
   });
-  var COORD = 1e7;
   var SAVE_DEPTH = 64;
   var DASHES = 16;
   var GRADIENT_STOPS = 64;
   var LINE_WIDTH = 1e4;
-  var RADIUS = 1e4;
+  var RADIUS2 = 1e4;
   var SCALE = 1e4;
-  var IDENTITY = Object.freeze([1, 0, 0, 1, 0, 0]);
-  var times2 = (m, [a, b, c, d, e, f]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [
-    m[0] * a + m[2] * b,
-    m[1] * a + m[3] * b,
-    m[0] * c + m[2] * d,
-    m[1] * c + m[3] * d,
-    m[0] * e + m[2] * f + m[4],
-    m[1] * e + m[3] * f + m[5]
-  ]};
   var caps = ["butt", "round", "square"];
   var joins = ["miter", "round", "bevel"];
   var aligns = ["start", "end", "left", "right", "center"];
   var baselines = ["top", "hanging", "middle", "alphabetic", "ideographic", "bottom"];
   var directions2 = ["ltr", "rtl", "inherit"];
+  var composites = [
+    "source-over",
+    "source-in",
+    "source-out",
+    "source-atop",
+    "destination-over",
+    "destination-in",
+    "destination-out",
+    "destination-atop",
+    "lighter",
+    "copy",
+    "xor",
+    "multiply",
+    "screen",
+    "overlay",
+    "darken",
+    "lighten",
+    "color-dodge",
+    "color-burn",
+    "hard-light",
+    "soft-light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "plus-lighter"
+  ];
+  var unsupportedComposites = ["clear", "plus-darker"];
+  var kernings = ["auto", "normal", "none"];
+  var stretches = {
+    "ultra-condensed": 50,
+    "extra-condensed": 62.5,
+    condensed: 75,
+    "semi-condensed": 87.5,
+    normal: 100,
+    "semi-expanded": 112.5,
+    expanded: 125,
+    "extra-expanded": 150,
+    "ultra-expanded": 200
+  };
+  var variantCaps = ["normal", "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps"];
+  var renderings = ["auto", "optimizeSpeed", "optimizeLegibility", "geometricPrecision"];
+  var qualities = ["low", "medium", "high"];
+  var ABSOLUTE2 = { px: 1, pt: 4 / 3, pc: 16, in: 96, cm: 96 / 2.54, mm: 96 / 25.4, q: 96 / 101.6 };
+  function spacing(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const match = typeof value === "string" && /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)(px|pt|pc|in|cm|mm|q|em|rem)?\s*$/i.exec(value);
+    if (!match) return null;
+    const number2 = Number(match[1]), unit = match[2]?.toLowerCase() ?? (number2 === 0 ? "px" : null);
+    if (!unit || !Number.isFinite(number2) || Math.abs(number2) > 1e4) return null;
+    const px = ABSOLUTE2[unit];
+    return Object.freeze({ value: px ? number2 * px : number2, unit: px ? 0 : unit === "em" ? 1 : 2, shown: `${number2}${unit}` });
+  }
+  var noSpacing = spacing("0px");
   var FONT_SIZE = 1e4;
   var utf8 = (text) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let n = 0;
@@ -5789,7 +6520,6 @@
     });
   }
   var defaultFont = canvasFont(parseFont("10px sans-serif"));
-  var finite2 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= COORD};
   var show4 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     try {
       return (JSON.stringify(value) ?? typeof value).slice(0, 40);
@@ -5799,12 +6529,6 @@
   };
   var handles2 = /* @__PURE__ */ new WeakMap();
   var sources = /* @__PURE__ */ new WeakMap();
-  var thrown = (name, message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const error = name === "TypeError" ? TypeError(message) : name === "RangeError" ? RangeError(message) : Error(message);
-    if (error.name !== name) error.name = name;
-    error.code = "UI_CANVAS";
-    return error;
-  };
   var canvasError = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return thrown("Error", message)};
   var reported = /* @__PURE__ */ new Set();
   var REPORTED = 256;
@@ -5870,8 +6594,67 @@
     baseline: 3,
     direction: 2,
     rtl: 0,
-    smooth: true
+    smooth: true,
+    quality: 0,
+    composite: 0,
+    letterSpacing: noSpacing,
+    wordSpacing: noSpacing,
+    kerning: 0,
+    stretch: "normal",
+    caps: 0,
+    rendering: 0,
+    // What native starts from: smoothing on at low quality, and no letter or word spacing.
+    smoothing: 1,
+    textStyle: "0,0,0,0,0,100,0"
   })};
+  var textStyleOf = (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [
+    state2.letterSpacing.value,
+    state2.letterSpacing.unit,
+    state2.wordSpacing.value,
+    state2.wordSpacing.unit,
+    state2.kerning,
+    stretches[state2.stretch],
+    state2.caps
+  ]};
+  var recordingCanvas = 0;
+  var recordFor = (canvas, paintFn, arg) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const outer = recordingCanvas;
+    recordingCanvas = canvas.id;
+    try {
+      return record(paintFn, arg);
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      recordingCanvas = outer;
+    }
+  };
+  function measured(font, style2, rtl, text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const spec = [recordingCanvas, font.size, font.unit, font.weight, font.style, font.angle, ...style2, rtl, font.family].join("|");
+    const raw = globalThis.__lingxiaCanvasMeasure?.(spec, text);
+    if (typeof raw === "string") return JSON.parse(raw);
+    const size = font.unit === 0 ? font.size : font.unit === 3 ? font.size / 100 * 14 : font.size * (font.unit === 2 ? 16 : 14);
+    const width = 0.6 * size * [...text].length;
+    return [width, 0, width, 0.7 * size, 0, 0.8 * size, 0.2 * size, size];
+  }
+  function metrics(raw, state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const [width, x0, x1, top, bottom, ascent, descent, size] = raw;
+    const rtl = state2.direction === 1;
+    const left = state2.align === 2 || state2.align === 0 && !rtl || state2.align === 1 && rtl ? 0 : state2.align === 4 ? -width / 2 : -width;
+    const drop = [ascent, ascent * 0.8, (ascent - descent) / 2, 0, -descent, -descent][state2.baseline];
+    const em = ascent + descent > 0 ? size / (ascent + descent) : 0;
+    return Object.freeze({
+      width,
+      actualBoundingBoxLeft: -(left + x0),
+      actualBoundingBoxRight: left + x1,
+      actualBoundingBoxAscent: top - drop,
+      actualBoundingBoxDescent: bottom + drop,
+      fontBoundingBoxAscent: ascent - drop,
+      fontBoundingBoxDescent: descent + drop,
+      emHeightAscent: ascent * em - drop,
+      emHeightDescent: descent * em + drop,
+      hangingBaseline: ascent * 0.8 - drop,
+      alphabeticBaseline: 0 - drop,
+      ideographicBaseline: -descent - drop
+    });
+  }
   var LIMIT = Symbol("canvas limit");
   var over2 = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.assign(Error(message), { [LIMIT]: true })};
   function record(paintFn, ...args) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -5894,6 +6677,9 @@
     let commands = 0, marks = 0, styleBytes = 0, depth = 0, relative = false;
     let state2 = initial(), sent = initial();
     const stack = [];
+    let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
+    const paths = /* @__PURE__ */ new Map();
+    let pathCount = 0;
     const command = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (++commands > limits.canvasOps) throw over2(`UI_CANVAS: a drawing records at most ${limits.canvasOps} commands`);
     };
@@ -5936,6 +6722,16 @@
       command();
       push2(code, arg);
     };
+    const definePath = (path2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const data = pathData(path2), known = paths.get(path2);
+      if (known?.version === data.version) return known.index;
+      command();
+      push2(OP.PATH, data.ops.length);
+      pushAll(data.ops);
+      const index = pathCount++;
+      paths.set(path2, { index, version: data.version });
+      return index;
+    };
     const syncText = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (state2.font !== sent.font) {
         const { size, unit, weight, style: slant, angle: angle2, family: family2 } = state2.font;
@@ -5943,6 +6739,13 @@
         push2(OP.FONT, size, unit, weight, slant, angle2, textOf(family2));
         sent.font = state2.font;
         relative || (relative = state2.font.relative);
+      }
+      const style3 = textStyleOf(state2);
+      if (style3.join() !== sent.textStyle) {
+        command();
+        push2(OP.TEXT_STYLE, ...style3);
+        sent.textStyle = style3.join();
+        relative || (relative = style3[1] !== 0 || style3[3] !== 0);
       }
       if (state2.align !== sent.align) {
         command();
@@ -5959,7 +6762,7 @@
       }
     };
     const text = (code, value, x, y, maxWidth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!all(maxWidth === void 0 ? [x, y] : [x, y, maxWidth])) return;
+      if (!all2(maxWidth === void 0 ? [x, y] : [x, y, maxWidth])) return;
       if (maxWidth !== void 0 && maxWidth <= 0) return;
       const shown = String(value).replace(/[\t\n\f\r]/g, " ");
       if (!shown.length) return;
@@ -5972,6 +6775,10 @@
       if (state2.alpha !== sent.alpha) {
         command();
         push2(OP.ALPHA, sent.alpha = state2.alpha);
+      }
+      if (state2.composite !== sent.composite) {
+        command();
+        push2(OP.COMPOSITE, sent.composite = state2.composite);
       }
       if (!stroking) {
         if (state2.fill !== sent.fill || version(state2.fill) !== sent.fillVersion) {
@@ -6010,18 +6817,33 @@
         sent.dashOffset = state2.dashOffset;
       }
     };
-    const all = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const all2 = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       for (let i = 0; i < values.length; i++) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!finite2(values[i])) return false;}
       return true;
     };
     const op = (code, ...args2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (all(args2)) {
+      if (all2(args2)) {
         command();
         push2(code, ...args2);
       }
     };
+    const path = pathMethods((code, ...args2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      command();
+      push2(code, ...args2);
+    });
+    const ruleOf = (rule, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (rule !== "nonzero" && rule !== "evenodd") throw thrown("TypeError", `${what} takes "nonzero" or "evenodd"`);
+      return rule === "evenodd" ? 1 : 0;
+    };
+    const hitPath = (path2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return path2 ? flatten2(pathData(path2).ops, 0, pathData(path2).ops.length, state2.matrix) : flatten2(ops, pathFrom.at, length3, pathFrom.matrix, pathFrom.stack)};
+    const hitArgs = (args2, what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const path2 = args2[0] instanceof Path2D ? args2[0] : null;
+      if (args2[0] !== void 0 && typeof args2[0] === "object" && args2[0] !== null && !path2) throw thrown("TypeError", `${what} takes a Path2D`);
+      const [x, y, rule = "nonzero"] = path2 ? args2.slice(1) : args2;
+      return { path: path2, x, y, rule };
+    };
     const transform = (code, matrix) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (!all(matrix)) return;
+      if (!all2(matrix)) return;
       const next = code === OP.SET_TRANSFORM ? matrix : times2(state2.matrix, matrix);
       if (next.slice(0, 4).some((v) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.abs(v) > SCALE}) || Math.abs(next[4]) > COORD || Math.abs(next[5]) > COORD)
         throw canvasError(`UI_CANVAS: a transform scales past ${SCALE} or moves past ${COORD}`);
@@ -6106,8 +6928,13 @@
       set font(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const parsed = parseFont(value);
         const font = parsed.kind === "font" ? canvasFont(parsed) : parsed;
-        if (font.kind) ignored("font", value, font);
-        else state2.font = font;
+        if (font.kind) {
+          ignored("font", value, font);
+          return;
+        }
+        state2.font = font;
+        state2.stretch = Object.keys(stretches).find((key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return stretches[key] === parsed.stretch}) ?? "normal";
+        state2.caps = parsed.variantCaps === "small-caps" ? 1 : 0;
       },
       get textAlign() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return aligns[state2.align];
@@ -6136,20 +6963,119 @@
       set imageSmoothingEnabled(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         state2.smooth = Boolean(value);
       },
+      get imageSmoothingQuality() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return qualities[state2.quality];
+      },
+      set imageSmoothingQuality(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = qualities.indexOf(value);
+        if (at >= 0) state2.quality = at;
+      },
+      get globalCompositeOperation() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return composites[state2.composite];
+      },
+      set globalCompositeOperation(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = composites.indexOf(value);
+        if (at >= 0) state2.composite = at;
+        else ignored("globalCompositeOperation", value, unsupportedComposites.includes(value) ? { kind: "unsupported", message: `UI_CANVAS: '${value}' is a compositing keyword the canvas does not draw` } : { kind: "invalid", message: `UI_CANVAS: ${show4(value)} is not a compositing operation` });
+      },
+      get letterSpacing() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.letterSpacing.shown;
+      },
+      set letterSpacing(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const parsed = spacing(value);
+        if (parsed) state2.letterSpacing = parsed;
+      },
+      get wordSpacing() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.wordSpacing.shown;
+      },
+      set wordSpacing(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const parsed = spacing(value);
+        if (parsed) state2.wordSpacing = parsed;
+      },
+      get fontKerning() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return kernings[state2.kerning];
+      },
+      set fontKerning(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = kernings.indexOf(value);
+        if (at >= 0) state2.kerning = at;
+      },
+      get fontStretch() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.stretch;
+      },
+      set fontStretch(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (Object.hasOwn(stretches, value)) state2.stretch = value;
+      },
+      get fontVariantCaps() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return variantCaps[state2.caps];
+      },
+      set fontVariantCaps(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = variantCaps.indexOf(value);
+        if (at >= 0) state2.caps = at;
+      },
+      get textRendering() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return renderings[state2.rendering];
+      },
+      set textRendering(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const at = renderings.indexOf(value);
+        if (at >= 0) state2.rendering = at;
+      },
+      measureText(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const text2 = String(value).replace(/[\t\n\f\r]/g, " ");
+        return metrics(measured(state2.font, textStyleOf(state2), state2.direction === 1 ? 1 : 0, text2), state2);
+      },
+      isPointInPath(...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const { path: path2, x, y, rule } = hitArgs(args2, "isPointInPath");
+        const evenodd = ruleOf(rule, "isPointInPath");
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        return pointInPath(hitPath(path2), x, y, evenodd === 1);
+      },
+      isPointInStroke(...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const { path: path2, x, y } = hitArgs(args2, "isPointInStroke");
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        const { width, cap, join: join2, miter, dash, dashOffset } = state2;
+        return pointInStroke(hitPath(path2), x, y, { width, cap, join: join2, miter, dash, dashOffset }, state2.matrix);
+      },
+      // A LingXia extension: one polyline of `[x, y, …]` in one command, stroked as it stands.
+      lines(xy) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const values = marksOf(xy, 2, "lines");
+        if (values.length < 4) return;
+        sync(true);
+        command();
+        push2(OP.LINES, values.length / 2);
+        pushAll(values);
+      },
+      reset() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        while (depth) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          depth--;
+          command();
+          push2(OP.RESTORE);
+        }
+        stack.length = 0;
+        command();
+        push2(OP.RESET);
+        state2 = initial();
+        sent = initial();
+        pathFrom = { at: length3, matrix: IDENTITY, stack: [] };
+      },
       // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
       drawImage(src, ...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (args2.length !== 2 && args2.length !== 4 && args2.length !== 8)
           throw thrown("TypeError", `drawImage takes 3, 5 or 9 arguments; got ${args2.length + 1}`);
         if (typeof src !== "string") throw thrown("TypeError", `UI_CANVAS: drawImage takes an image source string; got ${show4(src)}`);
         if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("UI_CANVAS: drawImage takes a source of 1..8192 bytes");
-        if (!all(args2)) return;
+        if (!all2(args2)) return;
         if (state2.alpha !== sent.alpha) {
           command();
           push2(OP.ALPHA, sent.alpha = state2.alpha);
         }
-        if (state2.smooth !== sent.smooth) {
+        if (state2.composite !== sent.composite) {
           command();
-          push2(OP.SMOOTHING, (sent.smooth = state2.smooth) ? 1 : 0);
+          push2(OP.COMPOSITE, sent.composite = state2.composite);
+        }
+        const smoothing = state2.smooth ? 1 + state2.quality : 0;
+        if (smoothing !== sent.smoothing) {
+          command();
+          push2(OP.SMOOTHING, sent.smoothing = smoothing);
         }
         command();
         push2(OP.DRAW_IMAGE, textOf(src), args2.length === 2 ? 0 : args2.length === 4 ? 1 : 2, ...args2);
@@ -6216,13 +7142,7 @@
           transform(OP.SET_TRANSFORM, [a, b, c, d, e, f]);
           return;
         }
-        const pick2 = (short, long, fallback) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          const [x, y] = [a[short], a[long]];
-          if (x !== void 0 && y !== void 0 && x !== y && !(x !== x && y !== y))
-            throw thrown("TypeError", `setTransform takes ${short} and ${long} equal when both are given`);
-          return a[short] ?? a[long] ?? fallback;
-        };
-        transform(OP.SET_TRANSFORM, [pick2("a", "m11", 1), pick2("b", "m12", 0), pick2("c", "m21", 0), pick2("d", "m22", 1), pick2("e", "m41", 0), pick2("f", "m42", 0)]);
+        transform(OP.SET_TRANSFORM, matrixInit(a));
       },
       getTransform() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const [a, b, c, d, e, f] = state2.matrix;
@@ -6234,77 +7154,54 @@
       beginPath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         command();
         push2(OP.BEGIN_PATH);
+        pathFrom = { at: length3, matrix: state2.matrix, stack: stack.map(([saved]) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return saved.matrix}) };
       },
-      closePath() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        command();
-        push2(OP.CLOSE);
-      },
-      moveTo(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.MOVE, x, y);
-      },
-      lineTo(x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.LINE, x, y);
-      },
-      quadraticCurveTo(cx2, cy, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.QUAD, cx2, cy, x, y);
-      },
-      bezierCurveTo(c1x, c1y, c2x, c2y, x, y) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.CUBIC, c1x, c1y, c2x, c2y, x, y);
-      },
-      // As the standard orders it: a non-finite argument ignores the call before a negative radius throws.
-      arc(x, y, radius, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!all([x, y, radius, start, end])) return;
-        if (radius < 0) throw thrown("IndexSizeError", "arc takes a radius of 0 or more");
-        op(OP.ARC, x, y, radius, start, end, counterclockwise ? 1 : 0);
-      },
-      ellipse(x, y, radiusX, radiusY, rotation, start, end, counterclockwise = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!all([x, y, radiusX, radiusY, rotation, start, end])) return;
-        if (radiusX < 0 || radiusY < 0) throw thrown("IndexSizeError", "ellipse takes radii of 0 or more");
-        op(OP.ELLIPSE, x, y, radiusX, radiusY, rotation, start, end, counterclockwise ? 1 : 0);
-      },
-      arcTo(x1, y1, x2, y2, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!all([x1, y1, x2, y2, radius])) return;
-        if (radius < 0) throw thrown("IndexSizeError", "arcTo takes a radius of 0 or more");
-        op(OP.ARC_TO, x1, y1, x2, y2, radius);
-      },
-      rect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        op(OP.RECT, x, y, w, h2);
-      },
-      roundRect(x, y, w, h2, radii = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!all([x, y, w, h2])) return;
-        const list = typeof radii === "number" ? [radii] : Array.isArray(radii) ? radii : null;
-        if (!list) throw thrown("TypeError", "roundRect takes a radius or a list of radii");
-        if (!list.length || list.length > 4) throw thrown("RangeError", "roundRect takes 1 to 4 radii");
-        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number"})) throw thrown("TypeError", "roundRect takes radii as numbers");
-        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !Number.isFinite(r)})) return;
-        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return r < 0})) throw thrown("RangeError", "roundRect takes radii of 0 or more");
-        const [a, b = a, c = a, d = b] = list;
-        op(OP.ROUND_RECT, x, y, w, h2, ...[a, b, c, d].map((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(r, RADIUS)}));
-      },
-      fill(rule = "nonzero") {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (rule !== "nonzero" && rule !== "evenodd") throw thrown("TypeError", 'fill takes "nonzero" or "evenodd"');
+      ...path,
+      fill(...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const shape = args2[0] instanceof Path2D ? args2.shift() : null;
+        const rule = ruleOf(args2[0] ?? "nonzero", "fill");
         sync(false);
-        command();
-        push2(OP.FILL, rule === "evenodd" ? 1 : 0);
+        if (shape) {
+          const index = definePath(shape);
+          command();
+          push2(OP.FILL_PATH, index, rule);
+        } else {
+          command();
+          push2(OP.FILL, rule);
+        }
       },
-      stroke() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      stroke(shape) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (shape !== void 0 && !(shape instanceof Path2D)) throw thrown("TypeError", "stroke takes a Path2D");
         sync(true);
-        command();
-        push2(OP.STROKE);
+        if (shape) {
+          const index = definePath(shape);
+          command();
+          push2(OP.STROKE_PATH, index);
+        } else {
+          command();
+          push2(OP.STROKE);
+        }
       },
-      clip(rule = "nonzero") {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (rule !== "nonzero" && rule !== "evenodd") throw thrown("TypeError", 'clip takes "nonzero" or "evenodd"');
-        command();
-        push2(OP.CLIP, rule === "evenodd" ? 1 : 0);
+      clip(...args2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const shape = args2[0] instanceof Path2D ? args2.shift() : null;
+        const rule = ruleOf(args2[0] ?? "nonzero", "clip");
+        if (shape) {
+          const index = definePath(shape);
+          command();
+          push2(OP.CLIP_PATH, index, rule);
+        } else {
+          command();
+          push2(OP.CLIP, rule);
+        }
       },
       fillRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (all([x, y, w, h2])) {
+        if (all2([x, y, w, h2])) {
           sync(false);
           op(OP.FILL_RECT, x, y, w, h2);
         }
       },
       strokeRect(x, y, w, h2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (all([x, y, w, h2])) {
+        if (all2([x, y, w, h2])) {
           sync(true);
           op(OP.STROKE_RECT, x, y, w, h2);
         }
@@ -6314,8 +7211,8 @@
         op(OP.CLEAR_RECT, x, y, w, h2);
       },
       points(xy, radius) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS)
-          throw canvasError(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS}`);
+        if (typeof radius !== "number" || !Number.isFinite(radius) || radius <= 0 || radius > RADIUS2)
+          throw canvasError(`UI_CANVAS: points takes a radius above 0, up to ${RADIUS2}`);
         const values = marksOf(xy, 2, "points");
         if (!values.length) return;
         sync(false);
@@ -6386,8 +7283,8 @@
   }
   var canvasOf = (cell, name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cell.canvas ?? (cell.canvas = { id: nextCanvas++, name, size: null, shown: null, held: holding(), clock: null, waiting: [], warned: false })};
   var named = (canvas) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return canvas.name === void 0 ? "a canvas" : `canvas ${JSON.stringify(canvas.name)}`};
-  function replace(canvas, drawing) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (!drawing.relative && sameDrawing(drawing, canvas.shown)) return;
+  function replace(canvas, drawing, force = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!force && !drawing.relative && sameDrawing(drawing, canvas.shown)) return;
     enqueue(canvas.id, false, drawing);
     canvas.shown = drawing;
     canvas.held = holding(drawing);
@@ -6401,7 +7298,7 @@
     canvas.shown = null;
     canvas.held = held2;
   }
-  var paintNow = (canvas, paintFn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return replace(canvas, record(paintFn, canvas.size))};
+  var paintNow = (canvas, paintFn, force = false) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return replace(canvas, recordFor(canvas, paintFn, canvas.size), force)};
   var committed = /* @__PURE__ */ new Map();
   var sentAnimating = "";
   var lastSkipReport = -Infinity;
@@ -6459,7 +7356,7 @@
     const waiting3 = canvas.waiting;
     canvas.waiting = [];
     for (const [append, paintFn] of waiting3)
-      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (append) add(canvas, record(paintFn, canvas.size));
+      {if(__lx_load(__lx_abort,0))throw __lx_abort;if (append) add(canvas, recordFor(canvas, paintFn, canvas.size));
       else paintNow(canvas, paintFn);}
   }
   var SLACK_MS = 2;
@@ -6486,7 +7383,7 @@
       const delta = clock4 ? Math.min(Math.max(time - clock4.at, 0), DELTA_MS) : 0;
       const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock4?.time ?? 0) + delta, delta });
       try {
-        replace(canvas, record(entry.onFrame, frame));
+        replace(canvas, recordFor(canvas, entry.onFrame, frame));
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (error?.[LIMIT]) {
           if (time - lastSkipReport >= 1e3) {
@@ -6512,6 +7409,20 @@
     }
     if (stopped) publishAnimating();
     return due;
+  }
+  function canvasRepaint(ids2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (render.active) return;
+    const wanted = Array.isArray(ids2) ? new Set(ids2) : null;
+    for (const [cell, entry] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const canvas = cell.canvas;
+      if (wanted && !wanted.has(canvas.id)) continue;
+      if (!entry.paint || !canvas.size || framing(entry, canvas)) continue;
+      try {
+        paintNow(canvas, entry.paint, true);
+      } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        fail(`UI_CANVAS: paint of ${named(canvas)} threw: ${messageOf(error)}`);
+      }
+    }
   }
   function resetCanvas() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     queue = [];
@@ -6555,7 +7466,7 @@
           canvas.waiting.push([true, paintFn]);
           return;
         }
-        add(canvas, record(paintFn, canvas.size));
+        add(canvas, recordFor(canvas, paintFn, canvas.size));
       }
     });
     handles2.set(cell, handle2);
@@ -9829,6 +10740,7 @@
       __lingxiaEvalSpans: takeSpans,
       __lingxiaTakeCanvas: takeCanvas,
       __lingxiaCanvasFrame: canvasFrame,
+      __lingxiaCanvasRepaint: canvasRepaint,
       __lingxiaTakeLowered: takeLowered,
       __lingxiaSeedLowered: seedLowered,
       __lingxiaFieldText: unboundFieldText,
@@ -9837,6 +10749,7 @@
       __lingxiaRendering: render,
       __lingxiaThrown: takeThrown
     });
+    globalThis.Path2D ?? (globalThis.Path2D = Path2D);
     if (catalog2 !== void 0) globalThis.__lingxiaActionCatalog = catalog2;
   }
 

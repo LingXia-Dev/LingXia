@@ -299,6 +299,105 @@ fn an_em_font_follows_the_canvas_font_size_and_the_system_text_scale() {
     );
 }
 
+/// A white page with one 40×40 canvas that `paint` draws; the pixel reader for it.
+fn drawn(paint: &str) -> impl Fn(usize, usize) -> Vec<u8> {
+    let mut page = ViewSession::new(&source(&format!(
+        "function render(){{return h('view',{{style:{{backgroundColor:'#ffffff'}}}},h('canvas',{{paint:ctx=>{{{paint}}},'aria-label':'Pad',style:{{width:40,height:40}}}}))}}"
+    )))
+    .unwrap();
+    let frame = painted(&mut page, 100, 100).unwrap().rasterize().unwrap();
+    let data = frame.pixels.data_as_u8_slice().to_vec();
+    move |x, y| data[(y * 100 + x) * 4..][..4].to_vec()
+}
+
+#[test]
+fn composite_operations_compose_with_what_the_canvas_holds_within_its_clips() {
+    // destination-out erases to the page; multiply darkens only where it draws.
+    let at = drawn(
+        "ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.globalCompositeOperation='destination-out';\
+         ctx.fillRect(0,0,10,10);ctx.fillRect(5,5,10,10);ctx.globalCompositeOperation='multiply';\
+         ctx.fillStyle='#808080';ctx.fillRect(20,20,10,10)",
+    );
+    assert_eq!(at(2, 2), [255, 255, 255, 255], "erased");
+    assert_eq!(
+        at(12, 12),
+        [255, 255, 255, 255],
+        "the overlapping eraser too"
+    );
+    assert_eq!(at(25, 25)[..3], [128, 0, 0], "red times grey");
+    assert_eq!(at(35, 35), [255, 0, 0, 255], "untouched");
+    // source-in reaches the whole canvas, but only inside the clip.
+    let at = drawn(
+        "ctx.fillStyle='#ff0000';ctx.fillRect(0,0,40,40);ctx.beginPath();ctx.rect(0,0,20,40);ctx.clip();\
+         ctx.globalCompositeOperation='source-in';ctx.fillStyle='#0000ff';ctx.fillRect(0,0,10,10)",
+    );
+    assert_eq!(at(5, 5), [0, 0, 255, 255], "drawn where both are");
+    assert_eq!(
+        at(15, 25),
+        [255, 255, 255, 255],
+        "cleared in the clip outside the shape"
+    );
+    assert_eq!(at(30, 25), [255, 0, 0, 255], "kept outside the clip");
+    // destination-over draws under; a stroke composes as a fill does.
+    let at = drawn(
+        "ctx.fillStyle='#ff0000';ctx.fillRect(0,0,20,40);ctx.globalCompositeOperation='destination-over';\
+         ctx.strokeStyle='#0000ff';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(0,20);ctx.lineTo(40,20);ctx.stroke()",
+    );
+    assert_eq!(at(10, 20), [255, 0, 0, 255], "under the red");
+    assert_eq!(at(30, 20), [0, 0, 255, 255], "where the canvas was empty");
+}
+
+#[test]
+fn a_path2d_fills_and_clips_by_its_rule_and_lines_stroke_one_polyline() {
+    let at = drawn(
+        "const ring=new Path2D('M0 0h20v20H0z M5 5h10v10H5z');ctx.fillStyle='#ff0000';ctx.fill(ring,'evenodd');\
+         ctx.save();ctx.translate(20,0);ctx.clip(new Path2D('M0 0h10v10H0z'));ctx.fillRect(0,0,20,20);ctx.restore();\
+         ctx.strokeStyle='#0000ff';ctx.lineWidth=4;ctx.lines([0,30,20,30,20,38])",
+    );
+    assert_eq!(at(2, 2), [255, 0, 0, 255], "the ring");
+    assert_eq!(at(10, 10), [255, 255, 255, 255], "its even-odd hole");
+    assert_eq!(at(25, 5), [255, 0, 0, 255], "inside the translated clip");
+    assert_eq!(at(35, 15), [255, 255, 255, 255], "outside it");
+    assert_eq!(at(10, 30), [0, 0, 255, 255], "the polyline's first leg");
+    assert_eq!(at(20, 36), [0, 0, 255, 255], "its second");
+    assert_eq!(at(10, 36), [255, 255, 255, 255], "no closing leg");
+}
+
+#[test]
+fn measure_text_agrees_with_the_drawn_text_and_letter_spacing_widens_it() {
+    let mut page = ViewSession::new(&source(
+        "globalThis.widths=[];function render(){return h('view',{style:{backgroundColor:'#ffffff',fontSize:20}},\
+         h('canvas',{paint:ctx=>{ctx.font='bold 30px sans-serif';const m=ctx.measureText('MM');globalThis.m=m;\
+         ctx.fillStyle='#ff0000';ctx.fillText('MM',0,35);ctx.letterSpacing='10px';globalThis.spaced=ctx.measureText('MM').width;\
+         ctx.letterSpacing='0px';ctx.font='bold 1em sans-serif';widths.push(ctx.measureText('MM').width)},'aria-label':'Pad',style:{width:100,height:50}}))}",
+    ))
+    .unwrap();
+    let frame = painted(&mut page, 100, 100).unwrap().rasterize().unwrap();
+    let data = frame.pixels.data_as_u8_slice();
+    let red = |x: usize, y: usize| {
+        let p = &data[(y * 100 + x) * 4..][..4];
+        p[0] > 128 && p[1] < 128
+    };
+    let columns: Vec<usize> = (0..100).filter(|&x| (0..50).any(|y| red(x, y))).collect();
+    let rows: Vec<usize> = (0..50).filter(|&y| (0..100).any(|x| red(x, y))).collect();
+    let (left, right) = (columns[0] as f64, *columns.last().unwrap() as f64 + 1.0);
+    let top = rows[0] as f64;
+    page.eval(&format!(
+        "const d=(a,b)=>Math.abs(a-b)<=1.5;\
+         if(!d(-m.actualBoundingBoxLeft,{left})||!d(m.actualBoundingBoxRight,{right}))throw Error('ink x '+JSON.stringify(m));\
+         if(!d(35-m.actualBoundingBoxAscent,{top})||m.actualBoundingBoxDescent>1)throw Error('ink y '+JSON.stringify(m));\
+         if(!(m.width>=m.actualBoundingBoxRight-1&&m.fontBoundingBoxAscent>m.actualBoundingBoxAscent-1))throw Error('box '+JSON.stringify(m));\
+         if(!d(m.emHeightAscent+m.emHeightDescent,30)||m.alphabeticBaseline!==0)throw Error('em '+JSON.stringify(m));\
+         if(!d(spaced,m.width+20))throw Error('spacing '+spaced)"
+    ))
+    .unwrap();
+    // `1em` was measured before the canvas's base was known; paint ran again with 20px.
+    page.eval("if(widths.length<2||!(widths.at(-1)>widths[0]))throw Error('widths '+widths)")
+        .unwrap();
+    page.eval("if(Math.abs(widths.at(-1)/m.width-20/30)>0.02)throw Error('1em is 20px: '+widths)")
+        .unwrap();
+}
+
 mod frames {
     use super::pixel;
     use crate::ViewSession;
@@ -530,4 +629,42 @@ mod frames {
         assert_eq!(page.take_canvas_overruns(), 2, "each overrun counts");
         calls(&page, "[0,17,34]");
     }
+}
+
+/// Scratch-card cost: a foil card erased by 400 brush dabs, prepared and rasterized; run with
+/// `--ignored --nocapture` before and after a paint-path change.
+#[test]
+#[ignore]
+fn scratch_card_cost() {
+    let mut page = ViewSession::new(&source(
+        "function render(){return h('canvas',{paint:ctx=>{ctx.fillStyle='#8d949e';ctx.fillRect(0,0,320,140);\
+         for(let i=0;i<400;i++){const x=(i*37)%320,y=(i*53)%140;ctx.save();ctx.beginPath();ctx.arc(x,y,16,0,6.3);ctx.clip();ctx.clearRect(x-16,y-16,32,32);ctx.restore()}},\
+         'aria-label':'Card',style:{width:320,height:140}})}",
+    ))
+    .unwrap();
+    painted(&mut page, 320, 160).unwrap();
+    let started = std::time::Instant::now();
+    for _ in 0..20 {
+        let display = page.prepare_native(320, 160, 1.0, true, None, Ok).unwrap();
+        display.rasterize().unwrap();
+    }
+    println!("scratch card: {:?} per frame", started.elapsed() / 20);
+    // The same card erased with destination-out dabs: one layer for the whole run.
+    let mut page = ViewSession::new(&source(
+        "function render(){return h('canvas',{paint:ctx=>{ctx.fillStyle='#8d949e';ctx.fillRect(0,0,320,140);\
+         ctx.globalCompositeOperation='destination-out';\
+         for(let i=0;i<400;i++){const x=(i*37)%320,y=(i*53)%140;ctx.beginPath();ctx.arc(x,y,16,0,6.3);ctx.fill()}},\
+         'aria-label':'Card',style:{width:320,height:140}})}",
+    ))
+    .unwrap();
+    painted(&mut page, 320, 160).unwrap();
+    let started = std::time::Instant::now();
+    for _ in 0..20 {
+        let display = page.prepare_native(320, 160, 1.0, true, None, Ok).unwrap();
+        display.rasterize().unwrap();
+    }
+    println!(
+        "destination-out card: {:?} per frame",
+        started.elapsed() / 20
+    );
 }
