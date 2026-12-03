@@ -18,6 +18,15 @@ pub use doctor::doctor_checks;
 /// Android platform implementation
 pub struct AndroidPlatform;
 
+/// The CPU rasterizer and the glyph pipeline it draws text with.
+const CPU_RASTER_PACKAGES: [&str; 5] = [
+    "vello_cpu",
+    "vello_common",
+    "fearless_simd",
+    "glifo",
+    "lingxia-view",
+];
+
 impl AndroidPlatform {
     fn unsupported_target_error(target: &str) -> anyhow::Error {
         anyhow!(
@@ -184,6 +193,21 @@ gradle.settingsEvaluated {{ settings ->
         Ok(())
     }
 
+    /// Packages the host native crate gives their own `[profile.release.package.*]`.
+    fn release_package_profiles(manifest: &Path) -> Result<Vec<String>> {
+        let content = fs::read_to_string(manifest)
+            .with_context(|| format!("Failed to read {}", manifest.display()))?;
+        let value = toml::from_str::<toml::Value>(&content)
+            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
+        Ok(value
+            .get("profile")
+            .and_then(|profile| profile.get("release"))
+            .and_then(|release| release.get("package"))
+            .and_then(toml::Value::as_table)
+            .map(|packages| packages.keys().cloned().collect())
+            .unwrap_or_default())
+    }
+
     /// Whether the host native crate forwards `android-gpu` to `lingxia`.
     fn declares_android_gpu(manifest: &Path) -> Result<bool> {
         let content = fs::read_to_string(manifest)
@@ -245,6 +269,11 @@ gradle.settingsEvaluated {{ settings ->
             "  • {target}: {}",
             if gpu { "GPU renderer" } else { "CPU only" }
         );
+        let raster_tuned = if gpu {
+            Vec::new()
+        } else {
+            Self::release_package_profiles(&rust_manifest)?
+        };
 
         // Get API level from config or default to 33 for arm64, 21 for armv7
         let default_api_level = if target == "armv7-linux-androideabi" {
@@ -333,6 +362,15 @@ gradle.settingsEvaluated {{ settings ->
                 let mut features = config.native_features.clone();
                 if gpu {
                     features.push("android-gpu".to_string());
+                } else if matches!(config.profile, super::BuildProfile::Release) {
+                    // A CPU-only ABI draws every pixel through these: build them for speed
+                    // unless the app's own profile already says how.
+                    for package in CPU_RASTER_PACKAGES {
+                        if !raster_tuned.iter().any(|tuned| tuned == package) {
+                            cmd.arg("--config")
+                                .arg(format!("profile.release.package.{package}.opt-level=3"));
+                        }
+                    }
                 }
                 if !features.is_empty() {
                     cmd.arg("--features").arg(features.join(","));
