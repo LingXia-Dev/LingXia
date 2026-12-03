@@ -467,3 +467,17 @@ Children: none. Not allowed inside a pressable control (`UI_BUTTON`). Moves live
 | `onError` | `(error: WebViewError) => void` |  | Called when a page fails to load. |
 
 `handlesDrags`: the web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. Off by default. When the screen takes a drag the page had started, the page gets `pointercancel` and `touchcancel`; on HarmonyOS they are synthetic (`isTrusted` false), and the page's own overflow scrolling, fixed when the finger lands, keeps scrolling.
+
+## `<canvas>`
+
+Children: none. `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
+
+| Prop | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
+| `canvas` | `Canvas` | yes | A `useCanvas` handle: the element shows the handle's latest drawing. |
+| `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |

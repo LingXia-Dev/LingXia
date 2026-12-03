@@ -560,6 +560,45 @@ export interface VectorGradient {
   units?: "objectBoundingBox" | "userSpaceOnUse"; spread?: "pad" | "reflect" | "repeat";
   stops: ReadonlyArray<{ offset: number; color: ColorValue | `#${string}`; opacity?: number }>;
 }
+/** A canvas paint: a page colour (it follows light and dark without a redraw), a hex colour or `currentColor`. */
+export type CanvasPaint = ColorValue | `#${string}` | "currentColor";
+/**
+ * The recording 2D context `draw` hands its callback: a subset of the web's `CanvasRenderingContext2D`.
+ * Coordinates are points from the content box's top-left; nothing is read back and every drawing starts clear.
+ */
+export interface CanvasContext {
+  /** The content box size, in points; 0 until the element's first layout. */
+  readonly width: number; readonly height: number;
+  fillStyle: CanvasPaint; strokeStyle: CanvasPaint;
+  globalAlpha: number; lineWidth: number;
+  lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel";
+  save(): void; restore(): void;
+  translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  /** Up to 16 dash lengths; an empty list draws solid. */
+  setLineDash(segments: readonly number[]): void;
+  lineDashOffset: number;
+  beginPath(): void; closePath(): void;
+  moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void;
+  fill(fillRule?: "nonzero" | "evenodd"): void; stroke(): void; clip(fillRule?: "nonzero" | "evenodd"): void;
+  fillRect(x: number, y: number, width: number, height: number): void;
+  strokeRect(x: number, y: number, width: number, height: number): void;
+  /** Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot. */
+  points(xy: ArrayLike<number>, radius: number): void;
+  /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */
+  rects(xywh: ArrayLike<number>): void;
+}
+/** A drawing surface: pass it as `canvas` to one `<canvas>`. */
+export interface Canvas {
+  /** Records `paint` and shows it in place of the previous drawing; from render, a handler or a stream callback. */
+  draw(paint: (ctx: CanvasContext) => void): void;
+}
+export declare function useCanvas(name?: string): Canvas;
 /** One choice of a `<radio>` or `<select>`. */
 export interface ChoiceOption { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly "data-testid"?: string }
 /** HTML autocomplete tokens; Android maps them to autofill hints. */

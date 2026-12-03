@@ -559,6 +559,45 @@ export interface VectorGradient {
   units?: "objectBoundingBox" | "userSpaceOnUse"; spread?: "pad" | "reflect" | "repeat";
   stops: ReadonlyArray<{ offset: number; color: ColorValue | `#${string}`; opacity?: number }>;
 }
+/** A canvas paint: a page colour (it follows light and dark without a redraw), a hex colour or `currentColor`. */
+export type CanvasPaint = ColorValue | `#${string}` | "currentColor";
+/**
+ * The recording 2D context `draw` hands its callback: a subset of the web's `CanvasRenderingContext2D`.
+ * Coordinates are points from the content box's top-left; nothing is read back and every drawing starts clear.
+ */
+export interface CanvasContext {
+  /** The content box size, in points; 0 until the element's first layout. */
+  readonly width: number; readonly height: number;
+  fillStyle: CanvasPaint; strokeStyle: CanvasPaint;
+  globalAlpha: number; lineWidth: number;
+  lineCap: "butt" | "round" | "square"; lineJoin: "miter" | "round" | "bevel";
+  save(): void; restore(): void;
+  translate(x: number, y: number): void; scale(x: number, y: number): void; rotate(radians: number): void;
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void;
+  /** Up to 16 dash lengths; an empty list draws solid. */
+  setLineDash(segments: readonly number[]): void;
+  lineDashOffset: number;
+  beginPath(): void; closePath(): void;
+  moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void;
+  bezierCurveTo(c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number): void;
+  arc(x: number, y: number, radius: number, startAngle: number, endAngle: number, counterclockwise?: boolean): void;
+  rect(x: number, y: number, width: number, height: number): void;
+  roundRect(x: number, y: number, width: number, height: number, radii?: number | readonly number[]): void;
+  fill(fillRule?: "nonzero" | "evenodd"): void; stroke(): void; clip(fillRule?: "nonzero" | "evenodd"): void;
+  fillRect(x: number, y: number, width: number, height: number): void;
+  strokeRect(x: number, y: number, width: number, height: number): void;
+  /** Fills a dot of `radius` at each `[x, y]` pair of `xy`, in `fillStyle`: one mark set, not a path per dot. */
+  points(xy: ArrayLike<number>, radius: number): void;
+  /** Fills a rectangle for each `[x, y, width, height]` quadruple of `xywh`, in `fillStyle`. */
+  rects(xywh: ArrayLike<number>): void;
+}
+/** A drawing surface: pass it as `canvas` to one `<canvas>`. */
+export interface Canvas {
+  /** Records `paint` and shows it in place of the previous drawing; from render, a handler or a stream callback. */
+  draw(paint: (ctx: CanvasContext) => void): void;
+}
+export declare function useCanvas(name?: string): Canvas;
 /** One choice of a `<radio>` or `<select>`. */
 export interface ChoiceOption { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly "data-testid"?: string }
 /** HTML autocomplete tokens; Android maps them to autofill hints. */
@@ -1616,6 +1655,18 @@ export type WebviewProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called with a navigation the host cancelled: outside trustedDomains, or not https. */ onBlocked?: (event: WebViewBlocked) => void;
   /** Called when a page fails to load. */ onError?: (error: WebViewError) => void;
 };
+export type CanvasStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
+/** The roles a `<canvas>` takes; reference/elements.md says where the others go. */
+export type CanvasRole = never;
+export type CanvasProps = Omit<Props, "style" | "children" | "role"> & { role?: CanvasRole; style?: CanvasStyle; children?: never;
+  /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
+  /** Reports a single pointer over the element: down, move, up, enter, leave and cancel. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis `onPointer` keeps; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
+  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
+  /** A `useCanvas` handle: the element shows the handle's latest drawing. */ canvas: Canvas;
+  /** The accessible name, spoken in place of its text. */ "aria-label": string;
+};
 
 declare global {
   namespace JSX {
@@ -1645,6 +1696,7 @@ declare global {
       "select": SelectProps;
       "video": VideoProps;
       "webview": WebviewProps;
+      "canvas": CanvasProps;
     }
   }
 }
