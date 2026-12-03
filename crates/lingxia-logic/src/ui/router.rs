@@ -529,7 +529,7 @@ fn push(
     handle.set("result", result)?;
     handle.set("close", close)?;
     report_failed_open(ctx, &handle, move |reason| {
-        lxapp::error!("lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
+        lxapp::debug!("lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
             .with_appid(appid.clone());
     })?;
     if let Some((joins, id, started)) = published {
@@ -557,8 +557,8 @@ async fn push_plain(ctx: &JSContext, name: String, params: Option<JSObject>) -> 
         .map_err(js_error)
 }
 
-/// A failed open is reported once, and neither promise of the handle goes
-/// unhandled when the caller awaits one of them or neither.
+/// A failed open reaches the caller through the handle, so it is logged at debug only; both
+/// promises are marked handled so the twin of the one the caller awaits does not go unhandled.
 pub(crate) fn report_failed_open(
     ctx: &JSContext,
     handle: &JSObject,
@@ -722,7 +722,11 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
             // Share `push:{url}` with `lx.nav.open` so a concurrent `go` and `open` to the same
             // page merge into one stack move rather than racing or refusing the second.
             let handle = push(&ctx, name, params, true)?;
-            return handle.get::<_, JSObject>("opened");
+            // A derived promise: `opened` itself is marked handled, but this one is the caller's.
+            let opened = handle.get::<_, JSObject>("opened")?;
+            return opened
+                .get::<_, JSFunc>("then")?
+                .call::<_, JSObject>(Some(opened.clone()), ());
         }
         NavTarget::Page { name, params } => {
             let key = format!(
@@ -1149,7 +1153,7 @@ fn plugin_push(
     handle.set("close", close)?;
     let log_plugin = plugin_id;
     report_failed_open(ctx, &handle, move |reason| {
-        lxapp::error!("plugin lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
+        lxapp::debug!("plugin lx.nav.open({{ page: '{name}' }}) did not open: {reason}")
             .with_appid(appid.clone())
             .with_plugin(log_plugin.clone());
     })?;

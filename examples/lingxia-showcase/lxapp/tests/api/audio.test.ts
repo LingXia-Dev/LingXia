@@ -107,13 +107,14 @@ test('player lifecycle, queue, Live state, and LxError codes through lx.audio', 
       const stopped = player.state.get();
       out.afterStop = [stopped.playback, stopped.positionMs];
 
-      // A load replaced by a later one rejects E_ABORT: nothing for the caller to handle.
-      const replaced = player.load(tone);
+      // A load replaced by a later one rejects E_ABORT. Handle it at once: it rejects while the
+      // later load is awaited, and a rejection without a handler then is an unhandled failure.
+      const replaced = player.load(tone).then(() => 'resolved', failure);
       await player.load(
         [{ id: 'a', title: 'Tone A', source: tone }, { id: 'b', source: { url: tone } }],
         { autoplay: true },
       );
-      out.replaced = await replaced.then(() => 'resolved', failure);
+      out.replaced = await replaced;
       const queued = player.state.get();
       out.queue = [queued.queue.length, queued.item?.title ?? null];
       await wait(2_800);
