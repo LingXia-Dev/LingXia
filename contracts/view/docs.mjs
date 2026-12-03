@@ -372,6 +372,7 @@ const limitNotes = {
   canvasMarks: 'Dots and rectangles the `points` and `rects` calls of one drawing add.',
   canvasStyleBytes: 'Distinct colours one drawing names, as UTF-8.',
   canvasWork: 'Numbers all canvases of one frame draw.',
+  canvasSegments: 'Line segments one `<canvas>` drawing flattens into, estimated at 4 pixels per point before the renderer does it.',
   shadowMaskBytes: 'Blurred shadow masks one frame rasterizes.',
   compositeFrames: 'Frame-sized working surfaces nested opacity, clip and backdrop layers may hold at once (at least 64 MiB); past it the deepest groups flatten.',
   leaseFrames: 'Frame-sized GPU textures a page may hold at once across prepared frames and kept animation layers (at least 64 MiB, under `compositeBytes`); past it the frame draws without the kept layer.',

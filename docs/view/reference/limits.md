@@ -33,6 +33,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `canvasMarks` | 65536 | Dots and rectangles the `points` and `rects` calls of one drawing add. |
 | `canvasStyleBytes` | 4096 (4 KiB) | Distinct colours one drawing names, as UTF-8. |
 | `canvasWork` | 524288 | Numbers all canvases of one frame draw. |
+| `canvasSegments` | 4194304 | Line segments one `<canvas>` drawing flattens into, estimated at 4 pixels per point before the renderer does it. |
 | `dataAttributeBytes` | 65536 (64 KiB) | `data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them. |
 | `blurLayers` | 8 | Elements a frame draws with `blur-*`; past it further ones draw sharp. |
 | `topLayer` | 16 | Dialogs and popovers open at once; a further one stays closed (`UI_BUDGET`) and fires no `onClose` or `onToggle`. |

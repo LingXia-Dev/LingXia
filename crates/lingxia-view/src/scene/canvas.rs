@@ -48,6 +48,10 @@ const RADIUS_MAX: f64 = 1e4;
 const TOLERANCE: f64 = 0.1;
 /// Largest scale or skew a transform reaches; it keeps flattened curves bounded.
 const SCALE_MAX: f64 = 1e4;
+/// Device pixels per point the flattening estimate assumes, past every common screen.
+const DEVICE_SCALE: f64 = 4.0;
+/// The renderers' flattening tolerance, in device pixels.
+const FLATTEN_TOLERANCE: f64 = 0.25;
 
 /// One paint step. Paths are in the space `transform` maps into content-box points.
 pub(crate) enum Item {
@@ -99,6 +103,7 @@ struct Totals {
     values: usize,
     marks: usize,
     style_bytes: usize,
+    segments: usize,
 }
 
 /// A decoded drawing: its chunks, each decoded once, and one colour table they share, which only
@@ -246,6 +251,68 @@ fn bounded(ctm: Affine) -> Result<Affine, String> {
     }
 }
 
+/// How far `transform` stretches a length, at most: its largest singular value.
+fn stretch(transform: Affine) -> f64 {
+    let [a, b, c, d, _, _] = transform.as_coeffs();
+    let sum = a * a + b * b + c * c + d * d;
+    let det = a * d - b * c;
+    ((sum + (sum * sum - 4.0 * det * det).max(0.0).sqrt()) / 2.0).sqrt()
+}
+
+/// Line segments `path` flattens into under `scale`, at most: Wang's bound per curve.
+fn flattened(path: &BezPath, scale: f64) -> f64 {
+    let device = scale * DEVICE_SCALE / FLATTEN_TOLERANCE;
+    let mut last = Point::ZERO;
+    let mut total = 0.0;
+    for element in path.elements() {
+        total += match *element {
+            PathEl::MoveTo(p) => {
+                last = p;
+                0.0
+            }
+            PathEl::LineTo(p) => {
+                last = p;
+                1.0
+            }
+            PathEl::QuadTo(c, p) => {
+                let bend = (last.to_vec2() - c.to_vec2() * 2.0 + p.to_vec2()).hypot();
+                last = p;
+                (0.25 * bend * device).sqrt().ceil().max(1.0)
+            }
+            PathEl::CurveTo(c1, c2, p) => {
+                let first = (last.to_vec2() - c1.to_vec2() * 2.0 + c2.to_vec2()).hypot();
+                let second = (c1.to_vec2() - c2.to_vec2() * 2.0 + p.to_vec2()).hypot();
+                last = p;
+                (0.75 * first.max(second) * device).sqrt().ceil().max(1.0)
+            }
+            PathEl::ClosePath => 1.0,
+        };
+    }
+    total
+}
+
+/// Line segments a stroke of `path` flattens into: both sides, every join and cap, and the
+/// dashes, which a short pattern on a long path multiplies.
+fn stroked(path: &BezPath, transform: Affine, stroke: &Stroke) -> f64 {
+    let scale = stretch(transform);
+    let period: f64 = stroke.dash_pattern.iter().sum();
+    let dashes = if period > 0.0 {
+        path.perimeter(1.0) / period * stroke.dash_pattern.len() as f64
+    } else {
+        0.0
+    };
+    let rounded = stroke.join == Join::Round || stroke.start_cap == Cap::Round;
+    let per_end = if rounded {
+        (stroke.width * scale * DEVICE_SCALE / FLATTEN_TOLERANCE)
+            .sqrt()
+            .ceil()
+            + 1.0
+    } else {
+        2.0
+    };
+    2.0 * flattened(path, scale) + (path.elements().len() as f64 + 2.0 * dashes) * per_end
+}
+
 fn rect_path(x: f64, y: f64, w: f64, h: f64) -> BezPath {
     let mut path = BezPath::new();
     path.move_to((x, y));
@@ -320,6 +387,24 @@ impl Drawing {
             } else {
                 format!("UI_CANVAS: a drawing holds at most {what}")
             }
+        };
+        // Counted before a renderer flattens anything, so one shape cannot run away either.
+        let charge = |totals: &mut Totals, segments: f64| {
+            if segments > limits::CANVAS_SEGMENTS as f64 {
+                return Err(format!(
+                    "UI_CANVAS: one shape flattens into more than {} segments; draw it smaller, \
+                     with fewer dashes or with less scale",
+                    limits::CANVAS_SEGMENTS
+                ));
+            }
+            totals.segments += segments as usize;
+            if totals.segments > limits::CANVAS_SEGMENTS {
+                return Err(over(format!(
+                    "{} flattened segments",
+                    limits::CANVAS_SEGMENTS
+                )));
+            }
+            Ok(())
         };
         let mut totals = self.totals;
         totals.values += ops.len();
@@ -534,6 +619,7 @@ impl Drawing {
                 FILL | CLIP => {
                     let fill_rule = rule(&mut reader)?;
                     elements += path.path.elements().len();
+                    charge(&mut totals, flattened(&path.path, 1.0))?;
                     if code == CLIP {
                         state.clips += 1;
                         items.push(Item::Clip {
@@ -556,6 +642,7 @@ impl Drawing {
                         elements += path.path.elements().len();
                         let mut user = path.path.clone();
                         user.apply_affine(ctm.inverse());
+                        charge(&mut totals, stroked(&user, ctm, &state.stroke))?;
                         items.push(Item::Stroke {
                             path: user,
                             transform: ctm,
@@ -574,6 +661,14 @@ impl Drawing {
                     );
                     elements += 5;
                     let shape = rect_path(x, y, w, h);
+                    charge(
+                        &mut totals,
+                        if code == FILL_RECT {
+                            5.0
+                        } else {
+                            stroked(&shape, ctm, &state.stroke)
+                        },
+                    )?;
                     items.push(if code == FILL_RECT {
                         Item::Fill {
                             path: shape,
@@ -628,6 +723,7 @@ impl Drawing {
                         }
                     }
                     elements += shape.elements().len();
+                    charge(&mut totals, flattened(&shape, stretch(ctm)))?;
                     if !shape.is_empty() {
                         items.push(Item::Fill {
                             path: shape,
@@ -912,6 +1008,33 @@ mod tests {
         }
         assert_eq!(drawing.items().count(), 50_000);
         drop(drawing);
+    }
+
+    #[test]
+    fn a_shape_that_would_flatten_into_too_many_segments_is_refused_before_painting() {
+        // A dashed stroke a hundred thousand points long, dashed every hundredth of a point.
+        let dashed = parse(&[10., 0., 2., 0.01, 0.01, 11., 12., 0., 0., 13., 1e5, 0., 21.]);
+        assert!(dashed.unwrap_err().contains("one shape flattens"));
+        // A wide round-joined polyline scaled up ten thousand times: every join is a large arc.
+        let mut wide = vec![
+            2., 1e4, 0., 0., 1e4, 0., 0., 7., 1e4, 9., 1., 11., 12., 0., 0.,
+        ];
+        for at in 0..200 {
+            wide.extend([13., f64::from(at), f64::from(at % 2)]);
+        }
+        wide.push(21.);
+        assert!(parse(&wide).unwrap_err().contains("one shape flattens"));
+        // Each shape fits, the whole does not: the limit counts across the drawing.
+        let mut many = Vec::new();
+        for _ in 0..10_000 {
+            many.extend([11., 16., 0., 0., 1e4, 0., 6.28, 0., 20., 0.]);
+        }
+        let error = parse(&many).unwrap_err();
+        assert!(error.contains("flattened segments"), "{error}");
+        // An ordinary scatter of the most marks fits.
+        let mut dots = vec![25., 3., limits::CANVAS_MARKS as f64];
+        dots.extend(std::iter::repeat_n(50., limits::CANVAS_MARKS * 2));
+        assert!(parse(&dots).is_ok());
     }
 
     #[test]
