@@ -68,7 +68,7 @@ export function render({ data, actions }: View) {
 - `<button keepsFocus>` (a format bar's): its press leaves the focused editor editing, caret and keyboard kept.
 - `onVisibleChange={({ items, current }) => …}` on `<scroll>`/`<List>` lists the children on screen (`id`'d elements; List rows by key) with `ratio` and `top`; it fires on a set, `current` or quarter-ratio change while moving, and once exactly at rest. Don't derive it from `onPointer`.
 - `reveal(id)` (from `@lingxia/view`, in a handler) scrolls the element with that `id` into view inside its `<scroll>`s, after the render the handler causes; a `<List>` row uses the list's `anchor`.
-- `const box = useBox(name)` + `<view box={box}>` reads the element's laid-out content size: `box.value` is `{ width, height, minContentWidth, maxContentWidth }` in points (the last two: its content at its narrowest and on one line, to choose a layout that fits), `null` until the first layout and one render behind a change (`onLayout={size => …}` is the callback form; on `view`, `text`, `vector`, `plot`, `scroll`).
+- `const box = useBox(name)` + `<view box={box}>` reads the element's laid-out content size: `box.value` is `{ width, height, minContentWidth, maxContentWidth }` in points (the last two: its content at its narrowest and on one line, to choose a layout that fits), `null` until the first layout and one render behind a change (`onLayout={size => …}` is the callback form; on `view`, `text`, `vector`, `plot`, `scroll`, `canvas`).
 - `useAction(actions.x)` gives `pending`, `error` and `run`, which never rejects and resolves `{ ok: true, value }` (`value` is `null` for an action that returns nothing) or `{ ok: false, error }`.
 - `useStream` keeps the latest yielded value in `data`; `onData` is for side effects.
 - `useRequest`, `useStream(name, action, { onData? })`,
@@ -86,7 +86,7 @@ export function render({ data, actions }: View) {
 
 Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motion.md#drag-and-snap).
 
-- `onPointer={e => …}` on `view`, `button`, `vector` reports a pointer over the element: `e.phase` (`down`/`move`/`up`/`cancel`, and `hover`/`leave` for a mouse), `e.x`/`e.y` in points from its content box's top-left (not clamped), `e.width`/`e.height`, plus optional `e.pressure` (`0..1` for stylus/touch) and modifier booleans `e.shift`/`e.alt`/`e.meta`/`e.ctrl`. It observes: buttons inside still click. `pointerAxis="x"` leaves vertical movement to the page's scroll (then `cancel`). On a `<view>` with `aria-valuenow`/`-valuemax`/`-valuetext` it is a keyboard stop: arrows and a screen reader's adjust send `phase` `increment`/`decrement`.
+- `onPointer={e => …}` on `view`, `button`, `vector`, `canvas` reports a pointer over the element: `e.phase` (`down`/`move`/`up`/`cancel`, and `hover`/`leave` for a mouse), `e.x`/`e.y` in points from its content box's top-left (not clamped), `e.width`/`e.height`, plus optional `e.pressure` (`0..1` for stylus/touch) and modifier booleans `e.shift`/`e.alt`/`e.meta`/`e.ctrl`. It observes: buttons inside still click. `pointerAxis="x"` leaves vertical movement to the page's scroll (then `cancel`). On a `<view>` with `aria-valuenow`/`-valuemax`/`-valuetext` it is a keyboard stop: arrows and a screen reader's adjust send `phase` `increment`/`decrement`.
 - `onPointerEnter`/`onPointerLeave` on `view`/`button` follow a mouse. Beyond these, `drag` and `onContextMenu`, there are no swipe, pinch or long-press handlers and no drag-and-drop.
 - On phones a finger reaches a control smaller than 44 pt (Android 48 dp) within that size around it, never over
   another control; layout, `boundingBox()` and mouse input keep the real box. `touch-target-none` opts out.
@@ -107,7 +107,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `role="grid"` > `role="row"` > `role="gridcell"`: one Tab stop, arrows by row and column, Home/End to the row's ends, Ctrl+Home/Ctrl+End (Command on Apple) to the grid's first and last cell; `onPage("previous" | "next")` on the grid takes PageUp/PageDown.
 - Buttons may contain text, icons and images; their text names them for
   accessibility. Images need `alt` (`""` for decoration).
-- The build fails with `UI_A11Y` when an editor, slider, radio group, select, plot, dialog or `<webview>` lacks `aria-label`,
+- The build fails with `UI_A11Y` when an editor, slider, radio group, select, plot, dialog, `<canvas>` or `<webview>` lacks `aria-label`,
   a button, link, checkbox or switch has neither text nor a label, or an `<image>` lacks `alt`; a placeholder is not a name.
 - Under `lingxia dev` the running page logs `UI_A11Y <rule>` once for what the build cannot see (an empty computed name,
   a missing `aria-selected`/`aria-checked`, a tablist without one selected tab, an item outside its composite, twin
@@ -157,6 +157,8 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Images, vectors and video
 
+- `const canvas = useCanvas()` + `<canvas canvas={canvas} aria-label="…">`: `canvas.draw(ctx => …)` from render, a handler or a stream callback replaces the drawing (an identical one changes nothing). `ctx` is a 2D-context subset in content-box points (`ctx.width`/`ctx.height`, 0 before the first layout; a render-time draw reruns on resize): `save`/`restore`, transforms, paths, `fill`/`stroke`/`clip`, `fillRect`/`strokeRect`, dashes; colours are theme roles (follow light/dark without a redraw), `#rrggbb[aa]` or `currentColor`.
+- `ctx.points(xy, r)` and `ctx.rects(xywh)` draw thousands of marks as one set. A call with NaN is dropped, as on the web; there is no text, image, gradient or read-back (lay a `<text>` over it), and `canvasOps`/`canvasMarks`/`canvasValues` overruns fail with `UI_CANVAS`.
 - `<vector paths gradients>`: paths take SVG `transform`, caps, joins, dash offset and
   `fill`/`stroke: 'url(#id)'` naming a `gradients` entry (linear, radial or conic, ≤8).
 - `<image>` `onLoad`/`onError` fire once per `src`; changing `retryKey` loads it again after an error.

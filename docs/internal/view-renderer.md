@@ -35,7 +35,7 @@ configs name no renderer.
 | `session` | Page sessions, the view host, lifecycle tickets, candidate prepare/commit, images, metrics |
 | `layout` | Taffy styles, page root, virtual lists |
 | `text` | Computed text style, Parley shaping, editing geometry, text scaling |
-| `scene` | Node snapshots, display list, paint order, plots, vectors, shadows |
+| `scene` | Node snapshots, display list, paint order, plots, vectors, canvas drawings, shadows |
 | `interaction` | Hit testing, scroll, reach, sliders, keyboard, pointer state |
 | `semantics` | Composed control groups, accessibility projection, stable ids, role-contract check |
 | `renderer` | CPU raster and wgpu/Vello presentation |
@@ -175,6 +175,12 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,
   16,384 elements per vector, 32,768 per frame, coordinates checked before and
   after the viewBox transform; `non-scaling-stroke` expands strokes after it.
+- A `<canvas>` op stream (`{ops, styles}`, op codes shared with the runtime's
+  recorder) is decoded once at wire decode into `scene::canvas::Drawing` and rides
+  on `Fields` behind an `Arc`; a reused record keeps it, build only resolves its
+  colour table, and a scroll moves only `Paint::Canvas`'s origin. Paths are built
+  in content-box points; a stroke keeps its draw-time transform, a mark set is one
+  path. Transforms are bounded (scale ≤ 1e4, shift ≤ 1e7) so flattening stays bounded.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
   Geometry is bounded by a shared plot budget on both sides of the wire.
