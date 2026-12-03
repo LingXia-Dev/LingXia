@@ -137,7 +137,8 @@ impl DisplayList {
         let mut logical = checked_paint_transform(initial_transform)?;
         let mut transform = device * logical;
         context.set_transform(transform);
-        let commands: Vec<Paint> = commands.into_iter().collect();
+        let mut commands: Vec<Paint> = commands.into_iter().collect();
+        fold_opacity(&mut commands);
         let early = self.early_holes(initial_transform, &commands);
         for (index, command) in commands.into_iter().enumerate() {
             for (_, at, shape) in early.iter().filter(|(outer, ..)| *outer == index) {
@@ -479,6 +480,51 @@ impl DisplayList {
             }
         }
         Ok(())
+    }
+}
+
+/// An opacity group around one solid-colour paint becomes that paint at the product alpha:
+/// one shape blends once either way, and the group's layer buffer and composite go.
+fn fold_opacity(commands: &mut Vec<Paint>) {
+    let mut folded = Vec::new();
+    let mut i = 0;
+    while i + 2 < commands.len() {
+        if let Paint::Opacity { alpha, .. } = commands[i]
+            && matches!(commands[i + 2], Paint::PopOpacity)
+            && let Some(color) = solid_color(&mut commands[i + 1])
+        {
+            color[3] = (f32::from(color[3]) * alpha.clamp(0.0, 1.0)).round() as u8;
+            folded.extend([i, i + 2]);
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    if folded.is_empty() {
+        return;
+    }
+    let mut index = 0;
+    commands.retain(|_| {
+        let keep = folded.binary_search(&index).is_err();
+        index += 1;
+        keep
+    });
+}
+
+/// The colour of a paint that draws a single shape in it. Not text: bitmap and colour glyphs
+/// ignore the paint colour, and overlapping glyphs would blend twice.
+fn solid_color(paint: &mut Paint) -> Option<&mut [u8; 4]> {
+    match paint {
+        Paint::Rect { color, .. }
+        | Paint::Border { color, .. }
+        | Paint::Stroke { color, .. }
+        | Paint::Shadow { color, .. }
+        | Paint::Vector {
+            color,
+            gradient: None,
+            ..
+        } => Some(color),
+        _ => None,
     }
 }
 
