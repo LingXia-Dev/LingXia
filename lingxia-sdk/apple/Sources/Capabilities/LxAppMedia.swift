@@ -111,15 +111,15 @@ extension LxAppMedia {
         guard sourceURL.isFileURL else {
             return compressImageFailure("Only local file URLs are supported for compression")
         }
-        if compressImageInternal(
+        if let reason = compressImageInternal(
             sourceURL: sourceURL,
             quality: normalizedQuality,
             compressedWidth: width,
             compressedHeight: height,
             outputURL: destinationURL
-        ) == nil {
+        ) {
             try? FileManager.default.removeItem(at: destinationURL)
-            return compressImageFailure("Failed to compress image")
+            return compressImageFailure(reason)
         }
 
         return SwiftCompressImageResult(
@@ -512,40 +512,26 @@ extension LxAppMedia {
         return compatible.first ?? AVAssetExportPresetPassthrough
     }
 
-    /// Internal compress an image with optional quality, width, and height parameters
-    /// - Parameters:
-    ///   - sourceURL: URL to the source image file
-    ///   - quality: JPEG compression quality (0-100), default 80
-    ///   - compressedWidth: Optional target width
-    ///   - compressedHeight: Optional target height
-    /// - Returns: URL to the compressed image file, or nil if compression fails
+    /// Compresses `sourceURL` into `outputURL` as JPEG (quality 0-100), resized to the given
+    /// width and/or height. Returns why it failed, for the caller to report, or nil.
     nonisolated private static func compressImageInternal(
         sourceURL: URL,
-        quality: Int = 80,
-        compressedWidth: Int? = nil,
-        compressedHeight: Int? = nil,
-        outputURL: URL? = nil
-    ) -> URL? {
+        quality: Int,
+        compressedWidth: Int?,
+        compressedHeight: Int?,
+        outputURL: URL
+    ) -> String? {
         guard let image = UIImage(contentsOfFile: sourceURL.path) else {
-            // Log the filename only, not the full path: os_log's `%@` used to
-            // redact it as <private>, but interpolation into the pipeline would
-            // otherwise store/upload the private path verbatim.
-            LXLog.error("Failed to load image from \(sourceURL.lastPathComponent)", category: "Media")
-            return nil
+            // The filename only: the full path is private.
+            return "Failed to load image from \(sourceURL.lastPathComponent)"
         }
-
-        let destination = outputURL ?? FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
-        guard writeCompressedImage(
+        return writeCompressedImage(
             image: image,
-            destinationURL: destination,
+            destinationURL: outputURL,
             quality: quality,
             targetWidth: compressedWidth,
             targetHeight: compressedHeight
-        ) else {
-            return nil
-        }
-
-        return destination
+        )
     }
 
     nonisolated private static func resizeImage(_ image: UIImage, targetWidth: CGFloat, targetHeight: CGFloat) -> UIImage {
@@ -580,7 +566,6 @@ extension LxAppMedia {
         let compressionQuality = CGFloat(clampedQuality) / 100.0
 
         guard let jpegData = processedImage.jpegData(compressionQuality: compressionQuality) else {
-            LXLog.error("Failed to compress image to JPEG", category: "Media")
             return nil
         }
 
@@ -593,22 +578,21 @@ extension LxAppMedia {
         quality: Int,
         targetWidth: Int?,
         targetHeight: Int?
-    ) -> Bool {
+    ) -> String? {
         guard let jpegData = makeCompressedImageData(
             image: image,
             quality: quality,
             targetWidth: targetWidth,
             targetHeight: targetHeight
         ) else {
-            return false
+            return "Failed to compress image to JPEG"
         }
 
         do {
             try jpegData.write(to: destinationURL, options: .atomic)
-            return true
+            return nil
         } catch {
-            LXLog.error("Failed to write compressed image: \(error.localizedDescription)", category: "Media")
-            return false
+            return "Failed to write compressed image: \(error.localizedDescription)"
         }
     }
 
