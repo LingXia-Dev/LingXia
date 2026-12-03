@@ -45,6 +45,8 @@ const DASHES: usize = 16;
 const LINE_WIDTH_MAX: f64 = 1e4;
 const RADIUS_MAX: f64 = 1e4;
 const TOLERANCE: f64 = 0.1;
+/// Largest scale or skew a transform reaches; it keeps flattened curves bounded.
+const SCALE_MAX: f64 = 1e4;
 
 /// One paint step. Paths are in the space `transform` maps into content-box points.
 pub(crate) enum Item {
@@ -208,6 +210,17 @@ fn affine(reader: &mut Reader<'_>) -> Result<Affine, String> {
     Ok(Affine::new(coeffs))
 }
 
+/// A transform whose linear part stays within `SCALE_MAX` and whose shift stays within `COORD`.
+fn bounded(ctm: Affine) -> Result<Affine, String> {
+    let [a, b, c, d, e, f] = ctm.as_coeffs();
+    if [a, b, c, d].iter().all(|v| v.abs() <= SCALE_MAX) && [e, f].iter().all(|v| v.abs() <= COORD)
+    {
+        Ok(ctm)
+    } else {
+        Err("UI_CANVAS: a transform scales past 1e4 or moves past 1e7".into())
+    }
+}
+
 fn rect_path(x: f64, y: f64, w: f64, h: f64) -> BezPath {
     let mut path = BezPath::new();
     path.move_to((x, y));
@@ -302,8 +315,8 @@ impl Drawing {
                     items.extend((0..state.clips).map(|_| Item::Unclip));
                     state = outer;
                 }
-                TRANSFORM => state.ctm = ctm * affine(&mut reader)?,
-                SET_TRANSFORM => state.ctm = affine(&mut reader)?,
+                TRANSFORM => state.ctm = bounded(ctm * affine(&mut reader)?)?,
+                SET_TRANSFORM => state.ctm = bounded(affine(&mut reader)?)?,
                 ALPHA => {
                     let alpha = reader.number()?;
                     if !(0.0..=1.0).contains(&alpha) {
@@ -571,6 +584,19 @@ impl Drawing {
     pub(crate) fn slot(&self, style: Option<usize>) -> usize {
         style.unwrap_or(self.styles.len())
     }
+
+    /// The colour an item paints from `colors`, the table `slot` indexes, under `alpha`;
+    /// `None` when it would draw nothing.
+    pub(crate) fn tint(
+        &self,
+        colors: &[[u8; 4]],
+        style: Option<usize>,
+        alpha: f32,
+    ) -> Option<[u8; 4]> {
+        let [r, g, b, a] = *colors.get(self.slot(style))?;
+        let a = (f32::from(a) * alpha.clamp(0.0, 1.0)).round() as u8;
+        (a > 0).then_some([r, g, b, a])
+    }
 }
 
 #[cfg(test)]
@@ -693,6 +719,11 @@ mod tests {
                 .starts_with("UI_CANVAS")
         );
         assert!(parse(json!([5, 2])).unwrap_err().starts_with("UI_CANVAS"));
+        assert!(
+            parse(json!([2, 1e5, 0, 0, 1, 0, 0]))
+                .unwrap_err()
+                .contains("transform")
+        );
         let many = vec![json!(11); limits::CANVAS_OPS + 1];
         assert!(
             parse(Value::Array(many))

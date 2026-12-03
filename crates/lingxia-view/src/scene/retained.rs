@@ -1172,6 +1172,29 @@ impl RetainedLayout {
                             });
                         }
                     }
+                    Paint::Canvas {
+                        drawing,
+                        colors,
+                        origin,
+                        bounds,
+                    } => {
+                        let mut bounds = *bounds;
+                        bounds[0] -= translation[0];
+                        bounds[1] -= translation[1];
+                        let visible = intersect(bounds, clip);
+                        if visible[2] > 0.0
+                            && visible[3] > 0.0
+                            && node.clips.iter().all(|shape| shape.intersects(visible))
+                        {
+                            // A scroll moves the origin; the decoded paths stand.
+                            painted.push(Paint::Canvas {
+                                drawing: drawing.clone(),
+                                colors: Arc::clone(colors),
+                                origin: [origin[0] - translation[0], origin[1] - translation[1]],
+                                bounds,
+                            });
+                        }
+                    }
                     Paint::RasterShadow { raster } => {
                         let mut raster = raster.clone();
                         raster.bounds[0] -= translation[0];
@@ -1589,6 +1612,7 @@ impl RetainedLayout {
                     node.tag,
                     "image"
                         | "vector"
+                        | "canvas"
                         | "input"
                         | "textarea"
                         | "search"

@@ -155,6 +155,14 @@ pub(crate) enum Paint {
         gradient: Option<Arc<crate::scene::gradient::GradientBrush>>,
         bounds: [f32; 4],
     },
+    /// A `<canvas>` drawing placed at `origin`, its content box's top-left, clipped to `bounds`.
+    Canvas {
+        drawing: crate::scene::canvas::Shared,
+        /// The drawing's colours resolved for this appearance, `currentColor` last.
+        colors: Arc<[[u8; 4]]>,
+        origin: [f32; 2],
+        bounds: [f32; 4],
+    },
     Shadow {
         shadow: crate::scene::shadow::BoxShadow,
         color: [u8; 4],

@@ -231,6 +231,45 @@ fn vector_paths_inherit_color_fit_clip_and_move_with_retained_scroll() {
 }
 
 #[test]
+fn a_canvas_paints_in_its_content_box_inherits_color_and_moves_with_retained_scroll() {
+    let source = crate::session::tests::source(
+        "function render(){const c=useCanvas('c');c.draw(ctx=>{ctx.fillStyle='#ff0000';ctx.fillRect(-10,-10,100,20);ctx.points([30,40],5);ctx.save();ctx.translate(45,20);ctx.rotate(Math.PI/4);ctx.strokeStyle='#0000ff';ctx.lineWidth=4;ctx.strokeRect(-5,-5,10,10);ctx.restore();ctx.fillStyle='currentColor';ctx.points([30,40],5)});return h('view',{style:{backgroundColor:'#ffffff',color:'#00ff00'}},h('scroll',{style:{height:60}},h('canvas',{canvas:c,'aria-label':'Shapes',style:{width:80,height:80,padding:10,flexShrink:0}}),h('view',{style:{height:80,flexShrink:0}})))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    let display = page.layout(100, 100, 1.0).unwrap();
+    let scroll = display
+        .nodes
+        .iter()
+        .find_map(|n| n.scroll.as_ref())
+        .unwrap()
+        .id
+        .clone();
+    let still = display.retained.compose(&HashMap::new()).unwrap();
+    let frame = still.rasterize().unwrap();
+    let pixel = |x: usize, y: usize| {
+        frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..(y * 100 + x) * 4 + 4].to_vec()
+    };
+    // Clipped to the content box: the band stops at the padding.
+    assert_eq!(pixel(15, 15), [255, 0, 0, 255]);
+    assert_eq!(pixel(5, 15), [255, 255, 255, 255]);
+    assert_eq!(pixel(75, 15), [255, 255, 255, 255]);
+    // A stroke drawn under a rotation, and a dot in the element's colour.
+    assert_eq!(pixel(58, 26), [0, 0, 255, 255]);
+    assert_eq!(pixel(55, 30), [255, 255, 255, 255]);
+    assert_eq!(pixel(40, 50), [0, 255, 0, 255]);
+    let shifted = display
+        .retained
+        .compose(&HashMap::from([(scroll, 30.0)]))
+        .unwrap();
+    let frame = shifted.rasterize().unwrap();
+    let pixel = |x: usize, y: usize| {
+        frame.pixels.data_as_u8_slice()[(y * 100 + x) * 4..(y * 100 + x) * 4 + 4].to_vec()
+    };
+    assert_eq!(pixel(40, 20), [0, 255, 0, 255]);
+    assert_eq!(pixel(15, 5), [255, 255, 255, 255]);
+}
+
+#[test]
 fn vector_fill_and_butt_strokes_preserve_holes_and_device_scale() {
     let source = crate::session::tests::source(
         "function render(){return h('view',{style:{backgroundColor:'#ffffff'}},h('vector',{viewBox:[0,0,24,24],paths:[{d:'M2 2h20v20H2z',fill:'none',stroke:'#0000ff',strokeWidth:2}],style:{width:48,height:48}}))}",

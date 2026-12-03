@@ -283,6 +283,64 @@ impl DisplayList {
                     context.reset_paint_transform();
                     context.pop_clip();
                 }
+                Paint::Canvas {
+                    drawing,
+                    colors,
+                    origin,
+                    bounds,
+                } => {
+                    let [x, y, w, h] = bounds.map(f64::from);
+                    context.push_clip_rect(&PaintRect::new(x, y, x + w, y + h));
+                    let base =
+                        transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
+                    let kept_stroke = context.stroke().clone();
+                    for item in &drawing.0.items {
+                        match item {
+                            crate::scene::canvas::Item::Fill {
+                                path,
+                                transform: at,
+                                style,
+                                alpha,
+                                rule,
+                            } => {
+                                let Some([r, g, b, a]) = drawing.0.tint(colors, *style, *alpha)
+                                else {
+                                    continue;
+                                };
+                                context.set_transform(base * *at);
+                                context.set_fill_rule(*rule);
+                                context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
+                                context.fill_path(path);
+                            }
+                            crate::scene::canvas::Item::Stroke {
+                                path,
+                                transform: at,
+                                style,
+                                alpha,
+                                stroke,
+                            } => {
+                                let Some([r, g, b, a]) = drawing.0.tint(colors, *style, *alpha)
+                                else {
+                                    continue;
+                                };
+                                context.set_transform(base * *at);
+                                context.set_stroke(stroke.clone());
+                                context.set_paint(AlphaColor::<Srgb>::from_rgba8(r, g, b, a));
+                                context.stroke_path(path);
+                            }
+                            crate::scene::canvas::Item::Clip { path, rule } => {
+                                context.set_transform(base);
+                                context.set_fill_rule(*rule);
+                                context.push_clip_path(path);
+                            }
+                            crate::scene::canvas::Item::Unclip => context.pop_clip(),
+                        }
+                    }
+                    context.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+                    context.set_stroke(kept_stroke);
+                    context.set_transform(transform);
+                    context.pop_clip();
+                }
                 Paint::RasterShadow { raster } => {
                     let (rect, transform, clip) = image_geometry(
                         &raster.bitmap,

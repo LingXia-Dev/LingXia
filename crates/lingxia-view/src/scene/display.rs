@@ -1034,7 +1034,8 @@ impl DisplayList {
             | Paint::Image { bounds, .. }
             | Paint::Video { bounds, .. }
             | Paint::WebHole { bounds, .. }
-            | Paint::Vector { bounds, .. } => *bounds,
+            | Paint::Vector { bounds, .. }
+            | Paint::Canvas { bounds, .. } => *bounds,
             Paint::RasterShadow { raster } => raster.bounds,
             Paint::Shadow {
                 shadow,
