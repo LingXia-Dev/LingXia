@@ -206,7 +206,12 @@ impl AndroidAdapter {
         Self {
             platform,
             gpu: AtomicU64::new(0),
-            target: AtomicU8::new(Target::Waiting as u8),
+            // A page that will never attach a GPU surface is on the CPU from its first frame.
+            target: AtomicU8::new(if super::gpu_enabled() {
+                Target::Waiting
+            } else {
+                Target::Unavailable
+            } as u8),
             started: Instant::now(),
             owner,
             host: OnceLock::new(),
@@ -297,8 +302,11 @@ impl Presenter for AndroidAdapter {
         if self.see_through.load(Ordering::Relaxed) {
             display.set_see_through();
         }
-        let gpu_built = cfg!(all(feature = "gpu", target_os = "android"));
-        match route(gpu_built, self.gpu.load(Ordering::Acquire), self.target()) {
+        match route(
+            super::gpu_enabled(),
+            self.gpu.load(Ordering::Acquire),
+            self.target(),
+        ) {
             Route::Wait => return Ok(None),
             #[cfg(all(feature = "gpu", target_os = "android"))]
             Route::Gpu(surface) => {

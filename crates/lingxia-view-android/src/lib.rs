@@ -103,7 +103,52 @@ fn text(env: &mut Env, value: &JString) -> Result<String, Error> {
 /// Opens the GPU device and builds the renderer ahead of the first GPU page, once per process.
 pub fn warm() {
     #[cfg(all(feature = "gpu", target_os = "android"))]
-    gpu_surface::warm();
+    if gpu_enabled() {
+        gpu_surface::warm();
+    }
+}
+
+/// Pages draw through the GPU: it is built in, and the system is Android 7 (API 24) or later.
+/// Older systems have no Vulkan, and probing their GLES drivers stalls or crashes the first
+/// frame, so their pages draw on the CPU without opening a device or attaching a surface.
+pub(crate) fn gpu_enabled() -> bool {
+    #[cfg(all(feature = "gpu", target_os = "android"))]
+    {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| api_level().is_none_or(|level| level >= 24))
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "android")))]
+    {
+        false
+    }
+}
+
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn api_level() -> Option<u32> {
+    unsafe extern "C" {
+        fn __system_property_get(
+            name: *const std::ffi::c_char,
+            value: *mut std::ffi::c_char,
+        ) -> std::ffi::c_int;
+    }
+    // PROP_VALUE_MAX.
+    let mut value = [0 as std::ffi::c_char; 92];
+    // SAFETY: the name is NUL-terminated and `value` holds PROP_VALUE_MAX bytes.
+    let length =
+        unsafe { __system_property_get(c"ro.build.version.sdk".as_ptr(), value.as_mut_ptr()) };
+    if length <= 0 {
+        return None;
+    }
+    // SAFETY: a positive length means a NUL-terminated value was written.
+    unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) }
+        .to_str()
+        .ok()?
+        .parse()
+        .ok()
+}
+
+extern "system" fn gpu_enabled_jni(_: EnvUnowned<'_>, _: JClass<'_>) -> jboolean {
+    gpu_enabled()
 }
 
 /// Bind the SDK component explicitly so static linking retains every JNI entrypoint.
@@ -242,6 +287,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeCaret", "(JZZLjava/lang/String;IIII)V", caret),
         method!("nativeGpuSentinel", "(Ljava/lang/String;)V", gpu_sentinel),
         method!("nativeGpuActive", "(Z)V", gpu_active),
+        method!("nativeGpuEnabled", "()Z", gpu_enabled_jni),
         method!(
             "nativeChromeContains",
             "(Ljava/lang/String;FFZ)Z",
@@ -349,7 +395,9 @@ extern "system" fn host_create<'a>(
         let worker = ViewWorker::shared(&text(env, &worker)?)?;
         let host = ViewHost::new(AndroidAdapter::new(platform, image_owner), worker, logic);
         #[cfg(all(feature = "gpu", target_os = "android"))]
-        gpu_surface::warm();
+        if gpu_enabled() {
+            gpu_surface::warm();
+        }
         let _ = host.adapter().host.set(host.downgrade());
         if image_owner != 0 {
             ports().insert(

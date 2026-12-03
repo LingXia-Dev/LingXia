@@ -116,6 +116,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** Where the GPU crash sentinel keeps its record; the first call in a process wins. */
     static native void nativeGpuSentinel(String directory);
     static native void nativeGpuActive(boolean active);
+    /** Pages draw through the GPU here; false when it is not built in or the system is too old. */
+    static native boolean nativeGpuEnabled();
+    private static Boolean gpuEnabled;
+    private static boolean gpuEnabled() {
+        if (gpuEnabled == null) gpuEnabled = nativeGpuEnabled();
+        return gpuEnabled;
+    }
     private static native void nativeAttach(long host, android.view.Surface surface, int width, int height);
 
     public interface PullToRefresh { boolean onTouch(MotionEvent event); }
@@ -1022,6 +1029,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private void attachGpu() {
         // A retained hidden page attaches too, so its catch-up frame is ready when it returns.
         android.view.Surface target = surface.getHolder().getSurface();
+        // A CPU page never attaches, so it neither waits for nor retries a GPU surface.
+        if (!gpuEnabled()) return;
         if (attaching || destroyed || !(active || surfaceRetained) || !isShown()
             || target == null || !target.isValid()) return;
         int width = surface.getWidth(), height = surface.getHeight();
