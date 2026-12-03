@@ -1,6 +1,8 @@
-//! JavaScriptCore adapter, through Apple's public API only. Nothing preempts script: the budget
-//! sets the page's flag and the page's checkpoints stop it. JavaScriptCore drains microtasks when
-//! the outermost call returns, inside that call's budget, and collects on its own schedule.
+//! JavaScriptCore adapter. The page's checkpoints stop running script; the budget also terminates
+//! it on Windows, whose JavaScriptCore is built from source, and on macOS with `jscore-interrupt`,
+//! through the private execution-time-limit SPI.
+//! JavaScriptCore drains microtasks when the outermost call returns, inside that call's budget,
+//! and collects on its own schedule.
 use super::{Engine, Feature};
 
 pub(crate) struct JavaScriptCore;
@@ -12,7 +14,10 @@ impl Engine for JavaScriptCore {
         Feature::ViewChunks,
         Feature::ScriptModules,
     ];
-    const PREEMPTIBLE: bool = false;
+    const PREEMPTIBLE: bool = cfg!(any(
+        target_os = "windows",
+        all(target_os = "macos", feature = "jscore-interrupt")
+    ));
     #[cfg(test)]
     const HOST_DRAINS_JOBS: bool = false;
 

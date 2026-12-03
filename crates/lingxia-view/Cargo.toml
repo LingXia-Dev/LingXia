@@ -12,6 +12,12 @@ gpu = ["dep:vello_gpu", "dep:glifo", "dep:wgpu", "dep:pollster", "dep:objc2", "d
 dev = []
 # Dev sessions only: swap a page module in place, keeping its state.
 hot-swap = ["dev"]
+# macOS only: the budget also terminates running View script through JavaScriptCore's private
+# execution-time-limit SPI. Off by default: App Store review can reject private SPI. No effect on iOS.
+jscore-interrupt = ["dep:rong_jscore"]
+# Windows only: View runs on JavaScriptCore (built from source, which interrupts natively) in
+# place of QuickJS. The host picks it, with Logic's engine.
+windows-jscore = ["rong/jscore"]
 
 [dependencies]
 serde = { workspace = true, features = ["rc"] }
@@ -39,6 +45,10 @@ sha2 = "0.10"
 # checkpoints its compiler inserted; QuickJS can also be preempted natively.
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 rong = { workspace = true, features = ["jscore"] }
+
+# Declared for macOS alone, so `jscore-interrupt` cannot link the SPI into an iOS build.
+[target.'cfg(target_os = "macos")'.dependencies]
+rong_jscore = { workspace = true, optional = true, features = ["interrupt-spi"] }
 
 # JSVM has no `Intl`: rong's, zones from the system tz database.
 [target.'cfg(all(target_os = "linux", target_env = "ohos"))'.dependencies]

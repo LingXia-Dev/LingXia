@@ -47,6 +47,10 @@ harmony-capture = ["realtime-capture", "lingxia/harmony-capture"]
 browser-use = ["control", "lingxia-control-runtime/browser"]
 devtools = ["dep:lingxia-control-runtime", "lingxia/devtool", "lingxia-control-runtime/dev-bridge", "lingxia-control-runtime/browser", "lingxia-control-runtime/test-runtime"]
 webview-input = ["lingxia/webview-input"]
+# Derived from `macos.scriptInterrupt`; links JavaScriptCore private SPI on macOS only.
+jscore-interrupt = ["lingxia/jscore-interrupt"]
+# Derived from `windows.jsEngine: jscore`: Logic and View on JavaScriptCore in place of QuickJS.
+windows-jscore = ["lingxia/windows-jscore"]
 # Cloud provider. Inert by default; `lingxia build/dev --with-provider cloud`
 # injects the private `lingxia-cloud-client` crate and rewrites this to `dep:`.
 cloud = []

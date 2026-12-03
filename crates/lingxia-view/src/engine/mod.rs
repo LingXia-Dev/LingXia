@@ -1,14 +1,7 @@
 //! JavaScript engine adapters for View isolates.
 pub(crate) mod budget;
 // Only QuickJS keeps compiled scripts yet; the lowered-style cache is every engine's.
-#[cfg_attr(
-    any(
-        target_os = "ios",
-        target_os = "macos",
-        all(target_os = "linux", target_env = "ohos")
-    ),
-    allow(dead_code)
-)]
+#[cfg_attr(not(view_engine = "quickjs"), allow(dead_code))]
 pub(crate) mod bytecode;
 pub mod chunks;
 pub(crate) mod compatibility;
@@ -19,48 +12,36 @@ pub(crate) mod thread_clock;
 
 pub use bytecode::set_bytecode_dir;
 
-// The View engine follows the system, as Logic's does; the rest of the crate names engine types
-// only through here.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+// The View engine is Logic's (`view_engine`, from build.rs); the rest of the crate names engine
+// types only through here.
+#[cfg(view_engine = "jscore")]
 mod jscore;
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(view_engine = "jscore")]
 pub(crate) use rong::jscore::{
     JSArray, JSArrayBuffer, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSTypedArray,
     JSValue, PropertyDescriptor, RongJS,
 };
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(view_engine = "jscore")]
 pub(crate) type Active = jscore::JavaScriptCore;
 
-#[cfg(all(target_os = "linux", target_env = "ohos"))]
+#[cfg(view_engine = "jsvm")]
 mod jsvm;
-#[cfg(all(target_os = "linux", target_env = "ohos"))]
+#[cfg(view_engine = "jsvm")]
 pub(crate) use rong::jsvm::{
     JSArray, JSArrayBuffer, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSTypedArray,
     JSValue, PropertyDescriptor, RongJS,
 };
-#[cfg(all(target_os = "linux", target_env = "ohos"))]
+#[cfg(view_engine = "jsvm")]
 pub(crate) type Active = jsvm::Jsvm;
 
-#[cfg(not(any(
-    target_os = "ios",
-    target_os = "macos",
-    all(target_os = "linux", target_env = "ohos")
-)))]
+#[cfg(view_engine = "quickjs")]
 mod quickjs;
-#[cfg(not(any(
-    target_os = "ios",
-    target_os = "macos",
-    all(target_os = "linux", target_env = "ohos")
-)))]
+#[cfg(view_engine = "quickjs")]
 pub(crate) use rong::quickjs::{
     JSArray, JSArrayBuffer, JSContext, JSEngineValue, JSFunc, JSObject, JSRuntime, JSTypedArray,
     JSValue, PropertyDescriptor, RongJS,
 };
-#[cfg(not(any(
-    target_os = "ios",
-    target_os = "macos",
-    all(target_os = "linux", target_env = "ohos")
-)))]
+#[cfg(view_engine = "quickjs")]
 pub(crate) type Active = quickjs::QuickJs;
 
 /// A module feature an engine adapter implements for compiled UI bundles.

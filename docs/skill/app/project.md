@@ -336,7 +336,9 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   `lingxia publish` refuses one missing a declared slice; installed Macs whose
   CPU a later update drops keep their current version. Optional
   `dmg.background`: a 660×400 PNG (`@2x` sibling for Retina) replacing the
-  built-in drag arrow behind the `--dmg` window.
+  built-in drag arrow behind the `--dmg` window. Optional `scriptInterrupt:
+  true` stops a runaway View script at once through JavaScriptCore private
+  SPI; leave it off for the Mac App Store.
 - `windows` — optional `executableName`, `publisher` (MSIX Identity Publisher,
   a distinguished name; required for MSIX except `--self-signed`),
   `publisherDisplayName` (the publisher's name, default the `O=`/`CN=` of
@@ -344,7 +346,8 @@ A campaign screen after launch: [Launch screen](../native/splash.md).
   `extraFiles: [path, ...]` copies files beside the executable.
   Installed builds keep data under `%LOCALAPPDATA%\<appId>`, keyed by the app
   id (never `productName`, so renaming keeps data); `portableData: true` keeps
-  it under `<launcher-dir>/data/<appId>`.
+  it under `<launcher-dir>/data/<appId>`. `jsEngine: jscore` runs Logic and
+  View on JavaScriptCore in place of the default `quickjs` (with its JIT).
 
 `executableName` selects a build target, never a display name. Omit it for a
 single executable; Windows also respects Cargo `default-run`. Ambiguous builds

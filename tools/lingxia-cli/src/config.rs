@@ -1702,6 +1702,12 @@ pub struct MacosConfig {
     /// Look of the `--dmg` install window.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dmg: Option<MacosDmgConfig>,
+
+    /// Terminate a runaway View script in place through JavaScriptCore's private
+    /// SPI, not only at its checkpoints. Off by default: App Store review can
+    /// reject private SPI.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub script_interrupt: bool,
 }
 
 /// The DMG install window: the app on the left, an Applications link on the
@@ -1779,6 +1785,24 @@ pub struct WindowsConfig {
     /// Microsoft Store (Partner Center) identity for `lingxia store`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub store: Option<MsStoreConfig>,
+    /// The engine Logic and View run on.
+    #[serde(default, skip_serializing_if = "WindowsJsEngine::is_default")]
+    pub js_engine: WindowsJsEngine,
+}
+
+/// `windows.jsEngine`: QuickJS with its JIT, or JavaScriptCore built from source.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowsJsEngine {
+    #[default]
+    Quickjs,
+    Jscore,
+}
+
+impl WindowsJsEngine {
+    fn is_default(&self) -> bool {
+        *self == Self::Quickjs
+    }
 }
 
 impl WindowsConfig {
@@ -2102,6 +2126,22 @@ impl LingXiaConfig {
         }
         if self.devtools_enabled() {
             features.push("devtools".to_string());
+        }
+        if platform == "macos"
+            && self
+                .macos
+                .as_ref()
+                .is_some_and(|macos| macos.script_interrupt)
+        {
+            features.push("jscore-interrupt".to_string());
+        }
+        if platform == "windows"
+            && self
+                .windows
+                .as_ref()
+                .is_some_and(|windows| windows.js_engine == WindowsJsEngine::Jscore)
+        {
+            features.push("windows-jscore".to_string());
         }
         features
     }
@@ -3734,6 +3774,62 @@ android:
             config.native_features_for_platform("harmony"),
             vec!["standard".to_string()]
         );
+    }
+
+    #[test]
+    fn script_interrupt_is_a_macos_opt_in() {
+        let interrupt = "jscore-interrupt".to_string();
+        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        config.macos = Some(serde_yaml_ng::from_str("deploymentTarget: \"12.0\"").unwrap());
+        assert!(
+            !config
+                .native_features_for_platform("macos")
+                .contains(&interrupt)
+        );
+
+        config.macos = Some(serde_yaml_ng::from_str("scriptInterrupt: true").unwrap());
+        assert!(
+            config
+                .native_features_for_platform("macos")
+                .contains(&interrupt)
+        );
+        // Never on iOS, where App Store review would see the SPI.
+        for platform in ["ios", "android", "harmony", "windows"] {
+            assert!(
+                !config
+                    .native_features_for_platform(platform)
+                    .contains(&interrupt),
+                "{platform}"
+            );
+        }
+    }
+
+    #[test]
+    fn windows_js_engine_is_the_hosts_choice() {
+        let jscore = "windows-jscore".to_string();
+        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        config.windows = Some(serde_yaml_ng::from_str("appId: demo").unwrap());
+        assert!(
+            !config
+                .native_features_for_platform("windows")
+                .contains(&jscore)
+        );
+
+        config.windows = Some(serde_yaml_ng::from_str("jsEngine: jscore").unwrap());
+        assert!(
+            config
+                .native_features_for_platform("windows")
+                .contains(&jscore)
+        );
+        for platform in ["macos", "ios", "android", "harmony"] {
+            assert!(
+                !config
+                    .native_features_for_platform(platform)
+                    .contains(&jscore),
+                "{platform}"
+            );
+        }
+        assert!(serde_yaml_ng::from_str::<WindowsConfig>("jsEngine: v8").is_err());
     }
 
     #[test]

@@ -8,6 +8,8 @@ description = "Windows adapter for the LingXia GPU View host: a page's child win
 [features]
 default = []
 hot-swap = ["lingxia-view/hot-swap"]
+# See lingxia's `windows-jscore`.
+windows-jscore = ["lingxia-view/windows-jscore"]
 
 # Off Windows the crate is empty, so the workspace builds it on every host.
 [target.'cfg(windows)'.dependencies]

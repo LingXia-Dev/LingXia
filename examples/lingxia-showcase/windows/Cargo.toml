@@ -23,6 +23,7 @@ computer-use = ["host/computer-use"]
 browser-use = ["host/browser-use"]
 devtools = ["host/devtools"]
 webview-input = ["host/webview-input", "lingxia-windows-sdk/webview-input"]
+windows-jscore = ["host/windows-jscore"]
 cloud = ["host/cloud"]  # activated by `--with-provider cloud`
 
 [dependencies]

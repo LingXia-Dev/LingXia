@@ -153,6 +153,7 @@ taffy = "=0.16.0"
 pollster = "=0.4.0"
 rong_core = "=0.8.0"
 rong_quickjs_sys = "=0.7.0"
+rong_jscore = { version = "=0.8.0", default-features = false }
 memmap2 = "0.9.11"
 libc = "0.2"
 

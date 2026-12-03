@@ -10,6 +10,8 @@ default = []
 # Metal presentation through wgpu; without it frames rasterize on the CPU.
 gpu = ["lingxia-view/gpu"]
 hot-swap = ["lingxia-view/hot-swap"]
+# macOS only; see lingxia-view.
+jscore-interrupt = ["lingxia-view/jscore-interrupt"]
 
 [dependencies]
 lingxia-view = { workspace = true }

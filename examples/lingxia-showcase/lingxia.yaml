@@ -31,6 +31,8 @@ macos:
   deploymentTarget: "12.0"
   targetName: LingXiaDemo
 
+  # Not shipped through the Mac App Store, so a runaway View script stops at once.
+  scriptInterrupt: true
 harmony:
   bundleName: app.lingxia.lxapp.example
 

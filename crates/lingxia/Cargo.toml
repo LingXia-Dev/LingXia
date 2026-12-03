@@ -23,6 +23,12 @@ devtool = ["lxapp/automation", "lxapp/dev-bundles", "lingxia-view-android/hot-sw
 # browser UI/chrome on top of this.
 browser-runtime = ["dep:lingxia-browser"]
 browser-core = ["browser-runtime"]
+# macOS only: a runaway View script is terminated in place through JavaScriptCore's private SPI
+# instead of only at its checkpoints. Off by default, as App Store review can reject private SPI.
+jscore-interrupt = ["lingxia-view-apple/jscore-interrupt"]
+# Windows only: Logic and View run on JavaScriptCore, built from source (it interrupts natively),
+# in place of QuickJS with its JIT. Off by default.
+windows-jscore = ["rong/jscore", "rong/primary-jscore", "rong_modules/jscore", "lingxia-view-windows/windows-jscore"]
 # Product browser shell: browser core + settings/downloads/address bar support and the
 # routes behind a host's `browser.webui` system pages.
 browser-shell = ["browser-runtime", "dep:lingxia-browser-shell"]
@@ -107,6 +113,9 @@ lingxia-view-windows = { workspace = true }
 base64 = { workspace = true }
 
 [target.'cfg(target_env = "ohos")'.dependencies]
+# Named only for `windows-jscore`, which picks Logic's engine through them.
+rong = { workspace = true }
+rong_modules = { workspace = true, default-features = false }
 # JSVM stays rong's primary engine (Logic) when QuickJS is linked for View isolates.
 rong = { workspace = true, features = ["jsvm", "primary-jsvm"] }
 lingxia-view-harmony = { workspace = true }

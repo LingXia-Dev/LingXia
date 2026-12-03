@@ -83,14 +83,20 @@ View runs on the platform's engine, as Logic does: JavaScriptCore on Apple,
 JSVM on HarmonyOS, and QuickJS elsewhere, with the Cranelift baseline JIT where
 the target allows it (a function is queued after 3000 calls and compiled on the
 worker between frames, never inside one: compiling costs as much as thousands
-of interpreted runs). `engine/mod.rs` names the engine in one place; the engine
-adapter's capability list is the only source of its flags.
+of interpreted runs). A Windows host may pick JavaScriptCore instead
+(`windows-jscore`, from `windows.jsEngine: jscore`), built from source, for
+Logic and View together. `build.rs` sets the `view_engine` cfg and
+`engine/mod.rs` names the engine in one place; the engine adapter's capability
+list is the only source of its flags.
 
 Neither system engine loads ES modules or stops running script through public
 API, so every View file is a classic script
 ([view-authoring.md](view-authoring.md)) whose compiler-inserted checkpoints
-read the page's abort flag. The budget watchdog sets the flag, and QuickJS also
-interrupts natively; once it is set, every run of that page is `UI_TIMEOUT`.
+read the page's abort flag. The budget watchdog sets the flag, and also
+interrupts natively on QuickJS, on Windows JavaScriptCore, and on macOS with
+`jscore-interrupt` (the Runner turns it on; apps opt in, as App Store review
+can reject the private execution-time-limit SPI it uses; no effect on iOS).
+Once the flag is set, every run of that page is `UI_TIMEOUT`.
 JavaScriptCore has no public code cache, so every open compiles the source;
 QuickJS keeps compiled scripts by source hash.
 

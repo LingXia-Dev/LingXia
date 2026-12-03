@@ -267,6 +267,8 @@ computer-use = []
 browser-use = []
 devtools = []
 webview-input = []
+jscore-interrupt = []
+windows-jscore = []
 cloud = []
 "#,
             )

@@ -273,6 +273,7 @@ mod tests {
                 publisher: None,
                 publisher_display_name: None,
                 store: None,
+                js_engine: Default::default(),
             }),
             features: None,
             capabilities: None,

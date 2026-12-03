@@ -1,7 +1,7 @@
 //! `Intl` in View isolates. Where the engine has none (QuickJS, JSVM), rong's ECMA-402 over the
 //! locale data every such host embeds, with its defaults on the page's language. JavaScriptCore
 //! keeps its own, whose defaults follow the system.
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(view_engine = "jscore"))]
 use rong::intl::{HourCycle, IntlData, IntlSettings};
 
 /// What a page's `Intl` defaults follow: the page language, time zone and clock setting.
@@ -12,7 +12,7 @@ pub(crate) struct Settings {
     pub hour_cycle: Option<String>,
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(view_engine = "jscore"))]
 thread_local! {
     /// Parsed once per isolate thread; every page context shares it.
     static DATA: Result<IntlData, String> =
@@ -21,27 +21,27 @@ thread_local! {
 }
 
 /// Gives a fresh page context `Intl` before its module runs.
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(view_engine = "jscore"))]
 pub(crate) fn install(context: &super::JSContext) -> Result<(), String> {
     let data = DATA.with(Clone::clone)?;
     rong::intl::configure(context, data, IntlSettings::default());
-    #[cfg(all(target_os = "linux", target_env = "ohos"))]
+    #[cfg(view_engine = "jsvm")]
     return rong::jsvm::intl::init(context).map_err(|e| e.to_string());
-    #[cfg(not(all(target_os = "linux", target_env = "ohos")))]
+    #[cfg(view_engine = "quickjs")]
     rong::quickjs::intl::init(context).map_err(|e| e.to_string())
 }
 
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(view_engine = "jscore")]
 pub(crate) fn install(_context: &super::JSContext) -> Result<(), String> {
     Ok(())
 }
 
 /// Points the context's defaults at the page's language and clock.
-#[cfg(any(target_os = "ios", target_os = "macos"))]
+#[cfg(view_engine = "jscore")]
 pub(crate) fn update(_context: &super::JSContext, _settings: &Settings) {}
 
 /// Points the context's defaults at the page's language and clock.
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
+#[cfg(not(view_engine = "jscore"))]
 pub(crate) fn update(context: &super::JSContext, settings: &Settings) {
     let hour_cycle = match settings.hour_cycle.as_deref() {
         Some("h12") => Some(HourCycle::H12),

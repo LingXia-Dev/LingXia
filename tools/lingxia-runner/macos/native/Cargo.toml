@@ -28,9 +28,10 @@ features = ["dev"]
 
 # The macOS Runner is a trusted development container: it keeps sessionless
 # desktop automation for tests and browser runtime support for URL surfaces
-# surfaces, without taking product-host supervision or browser-shell webui.
+# surfaces, without taking product-host supervision or browser-shell webui. It is not shipped
+# through the App Store, so it interrupts runaway View script through JavaScriptCore's SPI.
 [dependencies]
-lingxia = { workspace = true, features = ["standard", "devtool", "browser-runtime", "webview-input", "desktop-automation"] }
+lingxia = { workspace = true, features = ["standard", "devtool", "browser-runtime", "webview-input", "desktop-automation", "jscore-interrupt"] }
 lingxia-control-runtime = { workspace = true, features = ["browser", "test-runtime"] }
 libc = "0.2"
 serde = { workspace = true }
