@@ -56,7 +56,7 @@ impl Renderer {
         ),
         layouts: &mut [Option<crate::text::cache::ShapedText>],
         groups: &ControlGroups,
-        identities: &[String],
+        identities: &[crate::scene::node::Identity],
         (width, height, scale): (u16, u16, f32),
     ) -> Result<RetainedLayout, String> {
         let colors: Vec<&str> = styles.iter().map(|style| style.color.as_str()).collect();
@@ -376,7 +376,7 @@ impl Renderer {
                     id: record
                         .string(field::LIST_ID)
                         .map(str::to_owned)
-                        .unwrap_or_else(|| identity.clone()),
+                        .unwrap_or_else(|| identity.to_string()),
                 }
             });
             scroll_parents.push(
@@ -411,7 +411,7 @@ impl Renderer {
                     records
                         .iter()
                         .position(|other| crate::protocol::anchors(other, target))
-                        .map(|other| identities[other].clone())
+                        .map(|other| identities[other].to_string())
                 });
                 let m = layout.margin;
                 crate::scene::anchor::Anchoring {
@@ -577,7 +577,7 @@ impl Renderer {
                     && !record.has_state(crate::protocol::state::PRESSED);
                 if default_press
                     && record.number(field::ENABLED) != Some(0.0)
-                    && pressed_identity.as_deref() == identities.get(index).map(String::as_str)
+                    && pressed_identity.as_deref() == identities.get(index).map(|id| &**id)
                 {
                     [r, g, b, _] = crate::scene::slider::pressed_fill(source, palette)?;
                 }
@@ -859,7 +859,7 @@ impl Renderer {
                 let select = record.tag == tag::SELECT;
                 let editing = record.tag == tag::INPUT
                     && !record.string(field::INPUT_VALUE).unwrap_or("").is_empty()
-                    && editing_identity.as_deref() == identities.get(index).map(String::as_str);
+                    && editing_identity.as_deref() == identities.get(index).map(|id| &**id);
                 if (select || record.string(field::TEXT_OVERFLOW) == Some("ellipsis"))
                     && !editing
                     && let Some(short) = self.ellipsize(
@@ -1247,14 +1247,14 @@ impl Renderer {
                     + layout.padding.top
                     + (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0)
                         / 2.0;
-                let pressed = enabled
-                    && pressed_identity.as_deref() == identities.get(index).map(String::as_str);
+                let pressed =
+                    enabled && pressed_identity.as_deref() == identities.get(index).map(|id| &**id);
                 // A filled mark pressed deepens to the pressed solid; an empty one takes the layer.
                 let accent_pressed = palette.role(Role::AccentSolidPressed);
                 let fill = if pressed { accent_pressed } else { accent };
                 let focused = enabled
                     && self.focus_visible
-                    && focused_identity.as_deref() == identities.get(index).map(String::as_str);
+                    && focused_identity.as_deref() == identities.get(index).map(|id| &**id);
                 // The drawn indicator and its corner radius: press and focus follow its shape.
                 let mut indicator = if record.tag == tag::RADIO_OPTION {
                     ([x + layout.padding.left, cy - 12.0, 24.0, 24.0], 12.0)
@@ -1663,7 +1663,7 @@ impl Renderer {
             // theme's small control corners.
             if !link_group.is_empty()
                 && self.focus_visible
-                && focused_identity.as_deref() == identities.get(index).map(String::as_str)
+                && focused_identity.as_deref() == identities.get(index).map(|id| &**id)
             {
                 let mut lines: Vec<(usize, [f32; 4])> = Vec::new();
                 for (line, [rx, ry, rw, rh]) in link_group
@@ -1789,7 +1789,7 @@ impl Renderer {
                         let invoker = records
                             .iter()
                             .position(|other| crate::protocol::anchors(other, &name))
-                            .map(|other| Arc::<str>::from(identities[other].as_str()));
+                            .map(|other| Arc::<str>::from(&*identities[other]));
                         Some((id.to_owned(), invoker))
                     })
                     .flatten(),
@@ -1948,7 +1948,7 @@ impl Renderer {
                 .then_some(control_bounds),
                 scroll_parent,
                 radio_group: (record.tag == tag::RADIO_OPTION)
-                    .then(|| identities[record.parent.unwrap()].clone()),
+                    .then(|| identities[record.parent.unwrap()].to_string()),
                 accessibility_label: record
                     .string(field::ACCESSIBILITY_LABEL)
                     .or_else(|| record.string(field::IMAGE_ALT))
@@ -2043,7 +2043,7 @@ impl Renderer {
                 button_content: button_hashes
                     .get(&index)
                     .map(|hash| format!("{:016x}", hash.finish())),
-                identity: identity.into(),
+                identity,
                 checked: matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION)
                     .then(|| record.number(field::CHECKED) == Some(1.0)),
                 mixed: record.number(field::MIXED) == Some(1.0),

@@ -25,6 +25,7 @@ pub(crate) fn node(
         text: String::new(),
         fields: fields.to_vec().into(),
         refused: Vec::new(),
+        identity: Default::default(),
     }
 }
 

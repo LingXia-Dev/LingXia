@@ -33,6 +33,32 @@ fn reused_subtrees_share_fields_with_the_buffer_they_reference() {
 }
 
 #[test]
+fn a_reused_subtree_takes_the_identity_of_where_it_now_stands() {
+    let (first, held) = decode_wire(&text(1), None).unwrap();
+    // The same text, now inside a keyed column.
+    #[rustfmt::skip]
+    let buffer = wire(json!([
+        tag::COLUMN, -1, "", "", "", 0,
+        tag::COLUMN, 0, "box", "", "", 0,
+        -2, 6, 1, 6, 1, 0,
+        -3, 2, 0, 0, 0, 0
+    ]));
+    let (second, _) = decode_wire(&buffer, Some(&held)).unwrap();
+    let mut built = second.to_vec();
+    for record in &mut built {
+        record.identity = Default::default();
+    }
+    let computed = crate::protocol::identities(&built);
+    let assigned: Vec<_> = second
+        .iter()
+        .map(|record| record.identity.clone())
+        .collect();
+    assert_eq!(assigned, computed);
+    assert!(second[2].identity.starts_with(&*second[1].identity));
+    assert_ne!(second[2].identity, first[1].identity);
+}
+
+#[test]
 fn a_reuse_count_past_the_held_buffer_is_stale_not_a_panic() {
     let (_, held) = decode_wire(&text(1), None).unwrap();
     for count in [json!(2), json!(1u64 << 32), json!(u64::MAX)] {

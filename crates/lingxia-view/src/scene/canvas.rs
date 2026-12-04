@@ -3119,6 +3119,7 @@ mod tests {
             text: String::new(),
             fields: vec![(field::CANVAS_DRAWING, serde_json::json!(id))].into(),
             refused: Vec::new(),
+            identity: Default::default(),
         };
         let mut store = Store::default();
         store.insert(1, Arc::new(Drawing::empty()));

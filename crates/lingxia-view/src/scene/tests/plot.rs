@@ -415,6 +415,7 @@ fn record(kind: &str, values: &str) -> Record {
         ]
         .into(),
         refused: Vec::new(),
+        identity: Default::default(),
     }
 }
 #[test]

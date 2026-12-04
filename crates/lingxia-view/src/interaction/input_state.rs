@@ -23,7 +23,8 @@ pub struct InputReply {
 
 #[derive(Clone)]
 struct Entry {
-    editor: Editor,
+    /// Shared with the frame copies of this state until an edit replaces it.
+    editor: std::sync::Arc<Editor>,
     enabled: bool,
     visible: bool,
     /// Laid out with a size, though maybe scrolled or covered out of view.
@@ -133,7 +134,7 @@ impl Inputs {
             .zip(&ids)
             .filter(|(r, _)| matches!(r.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
             .map(|(r, id)| {
-                let entry = self.entries.get(id);
+                let entry = self.entries.get(&**id);
                 // An uncontrolled editor's own text is its value.
                 let value = r
                     .string(field::INPUT_VALUE)
@@ -150,8 +151,12 @@ impl Inputs {
         if projected > MAX_EDITOR_BYTES {
             return Err("UI_INPUT: editor text budget exceeded".into());
         }
-        self.entries.retain(|id, _| wanted.contains(id));
-        if self.focused.as_ref().is_some_and(|id| !wanted.contains(id)) {
+        self.entries.retain(|id, _| wanted.contains(id.as_str()));
+        if self
+            .focused
+            .as_ref()
+            .is_some_and(|id| !wanted.contains(id.as_str()))
+        {
             self.focused = None;
             self.advance()?;
         }
@@ -179,11 +184,13 @@ impl Inputs {
                         [start.as_u64()? as u32, end.as_u64()? as u32],
                     ))
                 });
-            if !self.entries.contains_key(&id) {
+            if !self.entries.contains_key(&*id) {
                 self.entries.insert(
-                    id.clone(),
+                    id.to_string(),
                     Entry {
-                        editor: Editor::new(value).map_err(|e| format!("UI_INPUT: {e:?}"))?,
+                        editor: std::sync::Arc::new(
+                            Editor::new(value).map_err(|e| format!("UI_INPUT: {e:?}"))?,
+                        ),
                         enabled: true,
                         visible: false,
                         sized: false,
@@ -209,7 +216,7 @@ impl Inputs {
                     },
                 );
             }
-            let entry = self.entries.get_mut(&id).unwrap();
+            let entry = self.entries.get_mut(&*id).unwrap();
             entry.enabled = record.number(field::ENABLED) != Some(0.0);
             entry.order = order;
             entry.enter_key_hint = record.string(field::ENTER_KEY_HINT).map(str::to_owned);
@@ -244,7 +251,9 @@ impl Inputs {
                 .and_then(|(_, v)| v.as_u64());
             entry.multiline = record.tag == tag::TEXTAREA;
             entry.secure = record.number(field::SECURE) == Some(1.0);
-            entry.editor.set_uncontrolled(controlled.is_none());
+            if entry.editor.uncontrolled() != controlled.is_none() {
+                std::sync::Arc::make_mut(&mut entry.editor).set_uncontrolled(controlled.is_none());
+            }
             if let Some(value) = controlled {
                 renderer.edit_text(&mut entry.editor, &[Edit::Value(value.into())])?;
             }
@@ -255,7 +264,7 @@ impl Inputs {
                 entry.selection_request = seq;
                 entry.pending_selection = Some(range);
             }
-            if self.focused.as_deref() == Some(id.as_str())
+            if self.focused.as_deref() == Some(&*id)
                 && let Some(range) = entry.pending_selection.take()
             {
                 select(&mut entry.editor, range, renderer)?;
@@ -273,7 +282,7 @@ impl Inputs {
         }
         let ids = identities(records);
         for (record, id) in records.iter_mut().zip(ids) {
-            if let Some(entry) = self.entries.get(&id) {
+            if let Some(entry) = self.entries.get(&*id) {
                 let value = serde_json::Value::String(entry.editor.snapshot().text);
                 if !record.has(field::INPUT_VALUE) {
                     // A shown form made from no value would cover the user's own text.
@@ -708,7 +717,7 @@ fn ordered([anchor, focus]: [u32; 2]) -> [u32; 2] {
 /// Selects a requested UTF-16 range, each end moved back to a character boundary: the page
 /// checked it against its value, which typing may since have changed.
 fn select(
-    editor: &mut Editor,
+    editor: &mut std::sync::Arc<Editor>,
     [start, end]: [u32; 2],
     renderer: &mut Renderer,
 ) -> Result<(), String> {
@@ -848,7 +857,7 @@ pub(crate) fn apply_side_styles(
     let mut sides: Vec<Option<LogicalSide>> = Vec::with_capacity(records.len());
     for (index, record) in records.iter().enumerate() {
         let own = record.string(field::ANCHOR_TO).map(|_| {
-            flipped.get(&ids[index]).copied().unwrap_or_else(|| {
+            flipped.get(&*ids[index]).copied().unwrap_or_else(|| {
                 let area = Area::parse(record.string(field::ANCHOR_AREA), directions[index]);
                 area.logical(area.side)
             })
@@ -900,6 +909,7 @@ mod tests {
             text: String::new(),
             fields: Vec::new().into(),
             refused: Vec::new(),
+            identity: Default::default(),
         }];
         for _ in 0..count {
             let fields = max_length
@@ -913,12 +923,17 @@ mod tests {
                 text: String::new(),
                 fields: fields.into(),
                 refused: Vec::new(),
+                identity: Default::default(),
             });
         }
         let mut renderer = Renderer::default();
         let mut inputs = Inputs::default();
         inputs.reconcile(&records, &mut renderer).unwrap();
-        let ids: Vec<String> = identities(&records).into_iter().skip(1).collect();
+        let ids: Vec<String> = identities(&records)
+            .into_iter()
+            .skip(1)
+            .map(|id| id.to_string())
+            .collect();
         for id in &ids {
             inputs.entries.get_mut(id).unwrap().sized = true;
         }

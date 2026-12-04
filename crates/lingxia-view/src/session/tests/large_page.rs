@@ -102,3 +102,35 @@ fn spinner_frame_cost_on_a_large_page() {
         "{nodes}-node page, one spinner, animated frame (median of 40): total {total} us, compose {compose} us"
     );
 }
+
+// Twelve 16 KiB textareas in a scroll: the cost of one scroll frame, which renders nothing.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib editor_scroll -- --ignored --nocapture"]
+fn editor_scroll_frame_cost() {
+    let module = source(
+        "function render(){return h('page',{},h('scroll',{},...Array.from({length:12},(_,i)=>h('textarea',{key:String(i),'aria-label':'Notes '+i,value:('line '+i+' of a long note\\n').repeat(700),onInput:()=>{},style:{height:200}}))))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    let first = page.layout(400, 800, 1.0).unwrap();
+    let scroll = first
+        .nodes
+        .iter()
+        .find_map(|node| node.scroll.as_ref())
+        .unwrap()
+        .id
+        .clone();
+    let mut samples: Vec<u128> = (0..41)
+        .map(|i| {
+            let offsets = std::collections::HashMap::from([(scroll.clone(), i as f32 * 10.0)]);
+            let started = std::time::Instant::now();
+            page.prepare_native(400, 800, 1.0, false, Some(&offsets), |_| Ok(()))
+                .unwrap();
+            started.elapsed().as_micros()
+        })
+        .collect();
+    samples.sort();
+    println!(
+        "12 large editors, scroll frame (median of 41): {} us",
+        samples[samples.len() / 2]
+    );
+}

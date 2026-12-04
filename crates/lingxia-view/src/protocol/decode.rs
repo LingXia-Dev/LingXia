@@ -62,7 +62,7 @@ const WIRE_REUSE: i64 = -2;
 
 /// Strict: a refused field fails the whole buffer, with its placed message.
 pub fn decode(buffer: &[Value]) -> Result<Vec<Record>, String> {
-    walk(buffer, None, &Scales::builtin(), true).map(|(records, _)| records)
+    walk(&mut buffer.to_vec(), None, &Scales::builtin(), true).map(|(records, _)| records)
 }
 
 /// Decodes `buffer`, whose reused subtrees may stand as references into `previous`; also
@@ -70,6 +70,14 @@ pub fn decode(buffer: &[Value]) -> Result<Vec<Record>, String> {
 /// node, which keeps the message in `Record::refused`; a broken buffer still fails whole.
 pub fn decode_wire(
     buffer: &[Value],
+    previous: Option<&Wire>,
+) -> Result<(std::sync::Arc<[Record]>, Wire), String> {
+    decode_wire_owned(&mut buffer.to_vec(), previous)
+}
+
+/// [`decode_wire`] moving strings and values out of `buffer`, which it leaves spent.
+pub(crate) fn decode_wire_owned(
+    buffer: &mut [Value],
     previous: Option<&Wire>,
 ) -> Result<(std::sync::Arc<[Record]>, Wire), String> {
     let scales = previous.map_or_else(Scales::builtin, |wire| wire.scales.clone());
@@ -84,7 +92,7 @@ pub fn decode_wire(
 
 /// The records of `buffer`, and its wire without the records.
 fn walk(
-    buffer: &[Value],
+    buffer: &mut [Value],
     previous: Option<&Wire>,
     scales: &Scales,
     strict: bool,
@@ -105,7 +113,7 @@ fn walk(
         }
         let start = cursor;
         let header = buffer
-            .get(cursor..cursor + 6)
+            .get_mut(cursor..cursor + 6)
             .ok_or("UI_BUFFER: truncated header")?;
         match header[0].as_i64() {
             Some(WIRE_SERIAL) => {
@@ -115,7 +123,7 @@ fn walk(
             }
             Some(WIRE_REUSE) => {
                 reuse(
-                    header,
+                    &*header,
                     start,
                     previous,
                     &mut page,
@@ -146,10 +154,7 @@ fn walk(
             Some(index)
         };
         let parent_tag = parent.map(|p| records[p].tag);
-        let key = header[2]
-            .as_str()
-            .ok_or("UI_KEY: expected a string key")?
-            .to_owned();
+        let key = take_string(&mut header[2]).ok_or("UI_KEY: expected a string key")?;
         let depth = parent.map(|p| depths[p] + 1).unwrap_or(0);
         if depth > limits::DEPTH {
             return Err("UI_LIMIT: tree too deep".into());
@@ -161,14 +166,8 @@ fn walk(
                 TAGS[tag]
             ));
         }
-        let test_id = header[3]
-            .as_str()
-            .ok_or("UI_TEST_ID: expected a string test id")?
-            .to_owned();
-        let text = header[4]
-            .as_str()
-            .ok_or("UI_TEXT: expected string text")?
-            .to_owned();
+        let test_id = take_string(&mut header[3]).ok_or("UI_TEST_ID: expected a string test id")?;
+        let text = take_string(&mut header[4]).ok_or("UI_TEXT: expected string text")?;
         if text.len() > limits::TEXT_BYTES
             || test_id.len() > limits::IDENTIFIER_BYTES
             || key.len() > limits::IDENTIFIER_BYTES
@@ -182,7 +181,7 @@ fn walk(
             .ok_or("UI_FIELDS: field count out of range")? as usize;
         cursor += 6;
         let pairs = buffer
-            .get(cursor..cursor + count * 2)
+            .get_mut(cursor..cursor + count * 2)
             .ok_or("UI_BUFFER: truncated fields")?;
         let mut fields = Vec::with_capacity(count);
         let mut steps = Vec::new();
@@ -192,13 +191,13 @@ fn walk(
         let place = |error: String, field: Option<(usize, &Value)>| {
             placed_at(error, tag, &test_id, &key, field)
         };
-        for pair in pairs.chunks_exact(2) {
+        for pair in pairs.chunks_exact_mut(2) {
             let id = pair[0]
                 .as_u64()
                 .filter(|v| *v < FIELDS.len() as u64)
                 .ok_or_else(|| place("UI_FIELD: unknown field id".into(), None))?
                 as usize;
-            let mut decode_field = || -> Result<(), String> {
+            let mut decode_field = || -> Result<bool, String> {
                 admission::field(tag, parent_tag, id)?;
                 let value = &pair[1];
                 if id == field::STATE_STYLES {
@@ -208,7 +207,7 @@ fn walk(
                     seen_state_styles = true;
                     states = super::values::state_styles(tag, value)?;
                     steps.extend(scales::resolve_states(tag, &mut states, scales)?);
-                    return Ok(());
+                    return Ok(false);
                 }
                 match id {
                     field::LIST_ITEM_KEYS => page.item_keys(records.len(), value)?,
@@ -239,17 +238,22 @@ fn walk(
                         fields.push((id, resolved));
                         steps.push((id, step));
                     }
-                    None => fields.push((id, value.clone())),
+                    None => return Ok(true),
                 }
-                Ok(())
+                Ok(false)
             };
-            if let Err(error) = decode_field() {
-                let error = place(error, Some((id, &pair[1])));
-                // A list's structure or an animation the page counts on cannot be left off.
-                if strict || STRUCTURAL_FIELDS.contains(&id) {
-                    return Err(error);
+            match decode_field() {
+                // Taken only once checked: a refusal places the value in its message.
+                Ok(true) => fields.push((id, std::mem::take(&mut pair[1]))),
+                Ok(false) => {}
+                Err(error) => {
+                    let error = place(error, Some((id, &pair[1])));
+                    // A list's structure or an animation the page counts on cannot be left off.
+                    if strict || STRUCTURAL_FIELDS.contains(&id) {
+                        return Err(error);
+                    }
+                    refused.push(error);
                 }
-                refused.push(error);
             }
         }
         if !refused.is_empty() {
@@ -272,6 +276,7 @@ fn walk(
             text,
             fields: super::Fields::with_decoded(fields, steps, states),
             refused,
+            identity: Default::default(),
         });
         cursor += count * 2;
     }
@@ -287,6 +292,7 @@ fn walk(
         depths,
         scales: Scales::builtin(),
     };
+    super::assign_identities(&mut records);
     Ok((records, wire))
 }
 
@@ -614,4 +620,15 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         return Err("UI_RADIO: group requires options".into());
     }
     Ok(())
+}
+
+/// Moves a string out of the buffer.
+fn take_string(value: &mut Value) -> Option<String> {
+    match std::mem::take(value) {
+        Value::String(text) => Some(text),
+        other => {
+            *value = other;
+            None
+        }
+    }
 }

@@ -46,12 +46,12 @@ impl Inventory {
             let mut path = record.parent.map(|p| owners[p].clone()).unwrap_or_default();
             if let Some(parent) = record.parent.filter(|p| records[*p].tag == tag::LIST) {
                 lists
-                    .get_mut(&ids[parent])
+                    .get_mut(&*ids[parent])
                     .unwrap()
                     .realized
                     .insert(record.key.clone());
                 path.push(Owner {
-                    list: ids[parent].clone(),
+                    list: ids[parent].to_string(),
                     key: record.key.clone(),
                 });
             }
@@ -67,7 +67,7 @@ impl Inventory {
                             .collect()
                     });
                 lists.insert(
-                    ids[index].clone(),
+                    ids[index].to_string(),
                     List {
                         keys,
                         realized: HashSet::new(),
@@ -105,7 +105,7 @@ impl Inventory {
                 }
             }
             next.insert(
-                ids[index].clone(),
+                ids[index].to_string(),
                 Entry {
                     definition: super::decode_definition(source)?,
                     owners: owners[index].clone(),
@@ -133,6 +133,7 @@ mod tests {
             text: String::new(),
             fields: fields.into(),
             refused: Vec::new(),
+            identity: Default::default(),
         }
     }
     #[test]

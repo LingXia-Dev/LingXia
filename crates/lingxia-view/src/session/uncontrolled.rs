@@ -110,17 +110,18 @@ impl Uncontrolled {
                 tag::SELECT => Kind::Choice(options(record)),
                 _ => Kind::Toggle,
             };
-            if !seen.contains(&id)
-                && !self.values.contains_key(&id)
+            if !seen.contains(&*id)
+                && !self.values.contains_key(&*id)
                 && let Some(start) = record
                     .fields
                     .iter()
                     .find(|(field, _)| *field == field::DEFAULT_VALUE)
                     .and_then(|(_, start)| seed(&kind, start))
             {
-                self.values.insert(id.clone(), start);
+                self.values.insert(id.to_string(), start);
             }
-            self.unbound.insert(id, Unbound { handle, kind });
+            self.unbound
+                .insert(id.to_string(), Unbound { handle, kind });
         }
         self.values.retain(|id, _| self.unbound.contains_key(id));
     }
@@ -132,10 +133,11 @@ impl Uncontrolled {
         }
         let ids = identities(records);
         for (record, id) in records.iter_mut().zip(ids) {
-            let (Some(value), Some((field, _))) = (self.values.get(&id), fields(record.tag)) else {
+            let (Some(value), Some((field, _))) = (self.values.get(&*id), fields(record.tag))
+            else {
                 continue;
             };
-            let Some(unbound) = self.unbound.get(&id) else {
+            let Some(unbound) = self.unbound.get(&*id) else {
                 continue;
             };
             record.fields.set(field, value.field());
@@ -270,7 +272,7 @@ impl super::ViewSession {
         let language = env["language"].as_str().unwrap_or_default().to_owned();
         let cycle = env["hourCycle"].as_str().unwrap_or_default().to_owned();
         let ids = identities(render_records);
-        let live: std::collections::HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let live: std::collections::HashSet<&str> = ids.iter().map(|id| &**id).collect();
         uncontrolled
             .field_texts
             .retain(|(id, _, _), _| live.contains(id.as_str()));
@@ -278,7 +280,7 @@ impl super::ViewSession {
             let Some(kind) = unbound_clock(record) else {
                 continue;
             };
-            if focused == Some(id.as_str()) {
+            if focused == Some(&**id) {
                 continue;
             }
             let Some(iso) = shown
@@ -287,7 +289,11 @@ impl super::ViewSession {
             else {
                 continue;
             };
-            let key = (id.clone(), iso.to_owned(), format!("{language}|{cycle}"));
+            let key = (
+                id.to_string(),
+                iso.to_owned(),
+                format!("{language}|{cycle}"),
+            );
             let text = match uncontrolled.field_texts.get(&key) {
                 Some(text) => text.clone(),
                 None => {
@@ -295,7 +301,7 @@ impl super::ViewSession {
                     // One value per field: the text of an older value is not shown again.
                     uncontrolled
                         .field_texts
-                        .retain(|(other, _, _), _| other != id);
+                        .retain(|(other, _, _), _| **other != **id);
                     uncontrolled.field_texts.insert(key, text.clone());
                     text
                 }
@@ -354,6 +360,7 @@ mod tests {
             text: String::new(),
             fields: fields.into(),
             refused: Vec::new(),
+            identity: Default::default(),
         }
     }
 

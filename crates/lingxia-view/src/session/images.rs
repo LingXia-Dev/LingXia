@@ -67,7 +67,7 @@ impl ViewSession {
             .filter(|(r, _)| r.tag == tag::IMAGE)
             .map(|(record, identity)| {
                 (
-                    identity,
+                    identity.to_string(),
                     ImageSource {
                         source: record.string(field::IMAGE_SRC).unwrap_or_default().into(),
                         retry_key: record.string(field::IMAGE_RETRY_KEY).unwrap_or("").into(),
@@ -113,7 +113,7 @@ impl ViewSession {
             };
             if self
                 .image_notified
-                .contains(&(identity.clone(), resource.clone()))
+                .contains(&(identity.to_string(), resource.clone()))
             {
                 continue;
             }
@@ -129,7 +129,7 @@ impl ViewSession {
                 })
                 .and_then(|(_, value)| value.as_u64())
             {
-                handles.push((identity, resource, handle));
+                handles.push((identity.to_string(), resource, handle));
             }
         }
         let mut changed = false;

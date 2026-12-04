@@ -313,7 +313,7 @@ pub(crate) fn decode_buffer(
     let mut budget = crate::protocol::limits::WIRE_VALUES
         .checked_sub(count as usize)
         .ok_or_else(wire_values_exceeded)?;
-    let buffer = (0..count)
+    let mut buffer = (0..count)
         .map(|index| {
             let value = values.get_value(index).map_err(|e| e.to_string())?;
             js_to_wire_value(value, 0, &mut budget)
@@ -324,11 +324,11 @@ pub(crate) fn decode_buffer(
     let started = std::time::Instant::now();
     let records = match wire {
         Some(wire) => {
-            let (records, next) = crate::protocol::decode_wire(&buffer, Some(wire))?;
+            let (records, next) = crate::protocol::decode_wire_owned(&mut buffer, Some(wire))?;
             *wire = next;
             records
         }
-        None => crate::protocol::decode_wire(&buffer, None)?.0,
+        None => crate::protocol::decode_wire_owned(&mut buffer, None)?.0,
     };
     let decode_us = crate::session::metrics::micros(started);
     Ok((

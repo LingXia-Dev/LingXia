@@ -147,6 +147,10 @@ impl Editor {
         self.visual.raw_text()
     }
 
+    pub(crate) fn uncontrolled(&self) -> bool {
+        self.uncontrolled
+    }
+
     /// An uncontrolled editor keeps its text on blur instead of showing Logic's value.
     pub(crate) fn set_uncontrolled(&mut self, uncontrolled: bool) {
         self.uncontrolled = uncontrolled;
@@ -184,6 +188,20 @@ impl Editor {
         fonts: &mut FontContext,
         layouts: &mut LayoutContext<crate::text::RunBrush>,
     ) -> Result<Change, Error> {
+        let (next, change) = self.batch_applied(edits, fonts, layouts)?;
+        if let Some(next) = next {
+            *self = next;
+        }
+        Ok(change)
+    }
+
+    /// The editor `edits` leave, or `None` when they change nothing; `self` is untouched.
+    pub(crate) fn batch_applied(
+        &self,
+        edits: &[Edit],
+        fonts: &mut FontContext,
+        layouts: &mut LayoutContext<crate::text::RunBrush>,
+    ) -> Result<(Option<Self>, Change), Error> {
         if edits.len() > MAX_BATCH_EDITS {
             return Err(Error::TooManyEdits);
         }
@@ -196,10 +214,13 @@ impl Editor {
             && !self.unechoed.iter().any(|sent| sent == value)
             && self.visual.raw_compose() == &self.composition
         {
-            return Ok(Change {
-                snapshot: self.snapshot(),
-                input: None,
-            });
+            return Ok((
+                None,
+                Change {
+                    snapshot: self.snapshot(),
+                    input: None,
+                },
+            ));
         }
         let mut next = self.clone();
         let mut input = None;
@@ -242,8 +263,7 @@ impl Editor {
         }
         driver.select_byte_range(next.selection[0], next.selection[1]);
         let snapshot = next.snapshot();
-        *self = next;
-        Ok(Change { snapshot, input })
+        Ok((Some(next), Change { snapshot, input }))
     }
 
     /// Rendering uses Parley's layout, caret and selection geometry, not another text shaper.

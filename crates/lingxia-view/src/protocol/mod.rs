@@ -15,6 +15,7 @@ pub use generated::{
     TagAdmission, UI_ABI, check_environment, env, field, limits, options, state, tag,
 };
 
+pub(crate) use decode::decode_wire_owned;
 pub use decode::{Wire, decode, decode_wire};
 pub use values::color;
 pub(crate) use values::{flex_basis, image_position, length_or_percent, part_style};
@@ -29,6 +30,8 @@ pub struct Record {
     pub fields: Fields,
     /// The placed refusals of fields left off this node, for the host to log.
     pub refused: Vec<String>,
+    /// Its path from the root, which decoding assigns; empty on a hand-built record.
+    pub identity: crate::scene::node::Identity,
 }
 
 /// A record's fields, kept strictly sorted by field id and shared by every frame that reuses
@@ -303,8 +306,27 @@ pub(crate) fn anchors(record: &Record, name: &str) -> bool {
         .is_some_and(|names| names.split('\n').any(|own| own == name))
 }
 
-pub(crate) fn identities(records: &[Record]) -> Vec<String> {
-    let mut identities: Vec<String> = Vec::with_capacity(records.len());
+/// Each record's identity: the assigned ones, or computed for a hand-built list.
+pub(crate) fn identities(records: &[Record]) -> Vec<crate::scene::node::Identity> {
+    if records.iter().all(|record| !record.identity.is_empty()) {
+        return records
+            .iter()
+            .map(|record| record.identity.clone())
+            .collect();
+    }
+    paths(records)
+}
+
+/// Gives every record its identity, once per decoded frame.
+pub(crate) fn assign_identities(records: &mut [Record]) {
+    let identities = paths(records);
+    for (record, identity) in records.iter_mut().zip(identities) {
+        record.identity = identity;
+    }
+}
+
+fn paths(records: &[Record]) -> Vec<crate::scene::node::Identity> {
+    let mut identities: Vec<crate::scene::node::Identity> = Vec::with_capacity(records.len());
     let mut children = vec![0; records.len()];
     for record in records {
         let ordinal = record
@@ -326,11 +348,14 @@ pub(crate) fn identities(records: &[Record]) -> Vec<String> {
         } else {
             format!("k:{}:{}", record.key.len(), record.key)
         };
-        identities.push(format!(
-            "{}/{segment}:{}",
-            record.parent.map(|p| identities[p].as_str()).unwrap_or(""),
-            record.tag
-        ));
+        identities.push(
+            format!(
+                "{}/{segment}:{}",
+                record.parent.map(|p| &*identities[p]).unwrap_or(""),
+                record.tag
+            )
+            .into(),
+        );
     }
     identities
 }

@@ -133,14 +133,20 @@ impl Renderer {
         self.text_cache.clear();
         self.shadow_cache.clear();
     }
+    /// Replaces a shared editor only when `edits` change it, so frame copies of the input
+    /// state share every editor they do not edit.
     pub(crate) fn edit_text(
         &mut self,
-        editor: &mut crate::text::input::Editor,
+        editor: &mut std::sync::Arc<crate::text::input::Editor>,
         edits: &[crate::text::input::Edit],
     ) -> Result<crate::text::input::Change, String> {
-        editor
-            .apply_batch(edits, &mut self.fonts, &mut self.text)
-            .map_err(|e| format!("UI_INPUT: {e:?}"))
+        let (next, change) = editor
+            .batch_applied(edits, &mut self.fonts, &mut self.text)
+            .map_err(|e| format!("UI_INPUT: {e:?}"))?;
+        if let Some(next) = next {
+            *editor = std::sync::Arc::new(next);
+        }
+        Ok(change)
     }
 
     pub fn render(
