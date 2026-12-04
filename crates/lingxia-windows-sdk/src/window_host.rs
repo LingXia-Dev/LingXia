@@ -6263,7 +6263,12 @@ fn exclude_host_webview_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &st
         && let Some(handler) = find_webview_handler(&webtag)
         && hwnd_from_handle(handler.native_view().window) == hwnd
     {
-        exclude_clip_rect_if_non_empty(hdc, content_rect_for_window(hwnd, webtag_key));
+        exclude_content_from_paint(
+            hdc,
+            hwnd,
+            webtag_key,
+            content_rect_for_window(hwnd, webtag_key),
+        );
     }
 
     let mut client = RECT::default();
@@ -6283,7 +6288,7 @@ fn exclude_host_webview_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &st
             // webview area below them leaves the paint clip.
             let mut rect = panel.rect;
             rect.top = panel_webview_top(&panel.panel_id, panel.rect, panel.header_rect);
-            exclude_clip_rect_if_non_empty(hdc, rect);
+            exclude_content_from_paint(hdc, hwnd, &panel.webtag_key, rect);
         }
     }
 }
@@ -6339,6 +6344,69 @@ pub(crate) fn panel_webview_top(panel_id: &str, rect: RECT, header: Option<RECT>
         .map(|row| row.bottom)
         .or(header.map(|header| header.bottom))
         .map_or(rect.top, |top| top.clamp(rect.top, rect.bottom))
+}
+
+/// Leaves the chrome to paint outside a rounded surface's arcs: the surface clips its corners,
+/// and a pixel nobody paints shows through the window.
+fn exclude_content_from_paint(hdc: HDC, hwnd: HWND, webtag_key: &str, rect: RECT) {
+    let (radii, _) = surface_clip_style(hwnd, webtag_key, rect);
+    let Some(region) = rounded_content_region(rect, radii) else {
+        return exclude_clip_rect_if_non_empty(hdc, rect);
+    };
+    unsafe {
+        windows::Win32::Graphics::Gdi::ExtSelectClipRgn(
+            hdc,
+            Some(region),
+            windows::Win32::Graphics::Gdi::RGN_DIFF,
+        );
+        let _ = DeleteObject(region.into());
+    }
+}
+
+/// The pixels of `rect` whose centres lie within its corner arcs, a region the caller owns;
+/// `None` when nothing rounds. A surface's own clip reaches half a pixel further.
+fn rounded_content_region(
+    rect: RECT,
+    radii: [i32; 4],
+) -> Option<windows::Win32::Graphics::Gdi::HRGN> {
+    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, RGN_OR};
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
+    if radii.iter().all(|r| *r <= 0) || width <= 0 || height <= 0 {
+        return None;
+    }
+    let [tl, tr, br, bl] = radii.map(|r| r.clamp(0, (width / 2).min(height / 2)));
+    // Row by row: GDI's elliptic regions fall short of their arcs on small radii.
+    let inset = |r: i32, row: i32| -> i32 {
+        if r <= 0 || row >= r {
+            return 0;
+        }
+        let (r, dy) = (r as f32, r as f32 - row as f32 - 0.5);
+        (r - 0.5 - (r * r - dy * dy).max(0.0).sqrt())
+            .ceil()
+            .max(0.0) as i32
+    };
+    unsafe {
+        let top = tl.max(tr);
+        let bottom = bl.max(br);
+        let region = CreateRectRgn(rect.left, rect.top + top, rect.right, rect.bottom - bottom);
+        for y in (0..top).chain(height - bottom..height) {
+            let below = height - 1 - y;
+            let left = inset(tl, y).max(inset(bl, below));
+            let right = width - inset(tr, y).max(inset(br, below));
+            if right > left {
+                let row = CreateRectRgn(
+                    rect.left + left,
+                    rect.top + y,
+                    rect.left + right,
+                    rect.top + y + 1,
+                );
+                CombineRgn(Some(region), Some(region), Some(row), RGN_OR);
+                let _ = DeleteObject(row.into());
+            }
+        }
+        Some(region)
+    }
 }
 
 fn exclude_clip_rect_if_non_empty(hdc: HDC, rect: RECT) {
@@ -13022,6 +13090,53 @@ fn hwnd_handle(hwnd: HWND) -> isize {
 
 fn to_wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(test)]
+mod corner_paint_tests {
+    use super::rounded_content_region;
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::Graphics::Gdi::{DeleteObject, PtInRegion};
+
+    /// The chrome paints every pixel lying over half a pixel past a surface's arc; the
+    /// surface's own clip holds the rest, so no corner pixel shows through the window.
+    #[test]
+    fn the_chrome_paints_every_pixel_beyond_a_rounded_surface_arc() {
+        let rect = RECT {
+            left: 30,
+            top: 20,
+            right: 150,
+            bottom: 90,
+        };
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        for r in [4, 6, 8, 13] {
+            let region = rounded_content_region(rect, [r; 4]).unwrap();
+            let centres = [
+                (r, r),
+                (width - r, r),
+                (width - r, height - r),
+                (r, height - r),
+            ];
+            for y in 0..height {
+                for x in 0..width {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let beyond = centres.iter().any(|&(cx, cy)| {
+                        let (dx, dy) = (px - cx as f32, py - cy as f32);
+                        let in_corner = (dx < 0.0) == (cx == r) && (dy < 0.0) == (cy == r);
+                        in_corner && (dx * dx + dy * dy).sqrt() > r as f32 + 0.5
+                    });
+                    // SAFETY: a region this test owns.
+                    let excluded =
+                        unsafe { PtInRegion(region, rect.left + x, rect.top + y) }.as_bool();
+                    if beyond {
+                        assert!(!excluded, "r={r} ({x},{y}) is painted by nobody");
+                    }
+                }
+            }
+            // SAFETY: the region this test made.
+            let _ = unsafe { DeleteObject(region.into()) };
+        }
+    }
 }
 
 #[cfg(test)]

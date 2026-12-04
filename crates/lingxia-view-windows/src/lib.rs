@@ -1197,42 +1197,82 @@ impl Drop for Page {
     }
 }
 
-/// `width`×`height` with each corner cut to its radius; `None` when no corner is round.
+/// `width`×`height` with each corner cut to its radius; `None` when no corner is round. A
+/// pixel up to half a pixel past an arc stays: the host's anti-aliased arc blends over it, and
+/// the host paints everything beyond.
 fn corner_region(width: i32, height: i32, radii: [i32; 4]) -> Option<HRGN> {
-    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateEllipticRgn, CreateRectRgn, RGN_DIFF};
+    use windows::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, RGN_OR};
     if radii.iter().all(|r| *r <= 0) || width <= 0 || height <= 0 {
         return None;
     }
+    let [tl, tr, br, bl] = radii.map(|r| r.clamp(0, (width / 2).min(height / 2)));
     // SAFETY: GDI regions this function owns until it hands the result back.
     unsafe {
-        let region = CreateRectRgn(0, 0, width, height);
-        for (corner, radius) in radii.into_iter().enumerate() {
-            let r = radius.min(width / 2).min(height / 2);
-            if r <= 0 {
-                continue;
+        let top = tl.max(tr);
+        let bottom = bl.max(br);
+        let region = CreateRectRgn(0, top, width, height - bottom);
+        // Row by row: GDI's elliptic regions fall short of their arcs on small radii.
+        for y in (0..top).chain(height - bottom..height) {
+            let below = height - 1 - y;
+            let left = arc_inset(tl, y).max(arc_inset(bl, below));
+            let right = width - arc_inset(tr, y).max(arc_inset(br, below));
+            if right > left {
+                let row = CreateRectRgn(left, y, right, y + 1);
+                CombineRgn(Some(region), Some(region), Some(row), RGN_OR);
+                let _ = DeleteObject(row.into());
             }
-            let x = if corner == 1 || corner == 2 {
-                width - r
-            } else {
-                0
-            };
-            let y = if corner >= 2 { height - r } else { 0 };
-            let cx = if corner == 1 || corner == 2 {
-                width - 2 * r
-            } else {
-                0
-            };
-            let cy = if corner >= 2 { height - 2 * r } else { 0 };
-            let square = CreateRectRgn(x, y, x + r, y + r);
-            // A pixel past the arc on each side: GDI drops the arc's partly covered pixels,
-            // which a host's anti-aliased corner overlay blends over the parent window.
-            let arc = CreateEllipticRgn(cx - 1, cy - 1, cx + 2 * r + 2, cy + 2 * r + 2);
-            CombineRgn(Some(square), Some(square), Some(arc), RGN_DIFF);
-            CombineRgn(Some(region), Some(region), Some(square), RGN_DIFF);
-            let _ = DeleteObject(square.into());
-            let _ = DeleteObject(arc.into());
         }
         Some(region)
+    }
+}
+
+/// Pixels cut from row `row` (counted from the corner's edge) of a corner of radius `r`: those
+/// whose centres lie over half a pixel past the arc.
+fn arc_inset(r: i32, row: i32) -> i32 {
+    if r <= 0 || row >= r {
+        return 0;
+    }
+    let (r, dy) = (r as f32, r as f32 - row as f32 - 0.5);
+    let reach = (r + 0.5).powi(2) - dy * dy;
+    (r - 0.5 - reach.max(0.0).sqrt()).ceil().max(0.0) as i32
+}
+
+#[cfg(test)]
+mod corner_tests {
+    use super::corner_region;
+    use windows::Win32::Graphics::Gdi::{DeleteObject, PtInRegion};
+
+    /// Every pixel whose centre lies within half a pixel past a corner's arc belongs to the
+    /// page: the host paints only beyond that, so no corner pixel is left to the desktop.
+    #[test]
+    fn the_page_region_holds_every_pixel_up_to_half_a_pixel_past_each_arc() {
+        let (width, height) = (120, 70);
+        for r in [4, 6, 8, 13] {
+            let region = corner_region(width, height, [r; 4]).unwrap();
+            let centres = [
+                (r, r),
+                (width - r, r),
+                (width - r, height - r),
+                (r, height - r),
+            ];
+            for y in 0..height {
+                for x in 0..width {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let near = centres.iter().any(|&(cx, cy)| {
+                        let (dx, dy) = (px - cx as f32, py - cy as f32);
+                        let in_corner = (dx < 0.0) == (cx == r) && (dy < 0.0) == (cy == r);
+                        in_corner && (dx * dx + dy * dy).sqrt() > r as f32 + 0.5
+                    });
+                    // SAFETY: a region this test owns.
+                    let inside = unsafe { PtInRegion(region, x, y) }.as_bool();
+                    if !near {
+                        assert!(inside, "r={r} ({x},{y}) left out of the page");
+                    }
+                }
+            }
+            // SAFETY: the region this test made.
+            let _ = unsafe { DeleteObject(region.into()) };
+        }
     }
 }
 
