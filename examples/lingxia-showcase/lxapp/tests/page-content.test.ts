@@ -12,6 +12,7 @@ const FIXTURES: Record<string, string> = {
   'spec-fault': 'a fixture page that fails on purpose to show the recovery panel',
   'spec-stall': 'a fixture page that stays empty until its spec sends the first state',
   'spec-break': 'a fixture page for one spec, not reachable from the app',
+  'spec-style': 'a fixture page for one spec, not reachable from the app',
   'spec-video': 'a fixture page for one spec, not reachable from the app',
   'spec-webview': 'a fixture page for one spec, not reachable from the app',
   'nav-lab': 'a fixture page that prints navigation logs for one spec',

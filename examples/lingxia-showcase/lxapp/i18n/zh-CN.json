@@ -3677,6 +3677,9 @@
   "title.specBreak": {
     "defaultMessage": "更新故障测试页"
   },
+  "title.specStyle": {
+    "defaultMessage": "样式测试页"
+  },
   "title.specFault": {
     "defaultMessage": "故障测试页"
   },

@@ -182,6 +182,8 @@ const caught = (run: () => void) => {
 };
 
 /** Colours as the context reads them back, `|` apart. */
+const IGNORED_COLOURS = ['not-a-colour', 'rgb(from red r g b)'];
+const IGNORED_FONTS = ['caption', 'nope'];
 const COLOURS = ['#f00', 'RGB(0 0 255 / 50%)', 'hsl(120 100% 25%)', 'RebeccaPurple', 'Canvas',
   'color-mix(in srgb, accent 40%, danger)', 'light-dark(white, black)'];
 
@@ -205,10 +207,14 @@ function standard(ctx: CanvasContext): { reads: string; styles: string; refusals
   ctx.setLineDash([]); read('solid', ctx.getLineDash().length);
   style('colours', COLOURS.map(colour => { ctx.fillStyle = colour as never; return ctx.fillStyle; }).join('|'));
   // A colour or font the canvas cannot take is ignored and the previous one stays, as on the web.
-  ctx.fillStyle = 'accent'; ctx.fillStyle = 'not-a-colour' as never; ctx.fillStyle = 'rgb(from red r g b)';
+  // They pass through a parameter: the build refuses one it can see.
+  const assign = (set: (value: string) => void, values: readonly string[]) => values.forEach(set);
+  ctx.fillStyle = 'accent';
+  assign(value => { ctx.fillStyle = value as never; }, IGNORED_COLOURS);
   style('ignored', ctx.fillStyle);
   ctx.font = '12pt serif'; style('pt', ctx.font);
-  ctx.font = 'italic bolder 1.5em/2 Inter, serif'; ctx.font = 'caption'; ctx.font = 'nope';
+  ctx.font = 'italic bolder 1.5em/2 Inter, serif';
+  assign(value => { ctx.font = value; }, IGNORED_FONTS);
   style('em', ctx.font);
   const gradient = ctx.createLinearGradient(0, 0, 1, 0);
   refuse('stop', () => gradient.addColorStop(0, 'not-a-colour' as never));

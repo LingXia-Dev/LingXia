@@ -197,6 +197,10 @@
       "path": "pages/spec-stall/index"
     },
     {
+      "name": "spec-style",
+      "path": "pages/spec-style/index"
+    },
+    {
       "name": "nav-lab",
       "path": "pages/nav-lab/index"
     },

@@ -1,4 +1,4 @@
-import { useLocal, type ColorRole, type ColorSeries, type ReadonlyData } from '@lingxia/view';
+import { useLocal, type ColorRole, type Color, type ReadonlyData } from '@lingxia/view';
 import type { ChartData } from './stream-types';
 import { chartScale } from './chart-scale';
 import { chartPercentages } from './chart-percent';
@@ -23,7 +23,7 @@ export function Chart({ data }: { data: ReadonlyData<ChartData> }) {
   const scale = chartScale(values);
   const tickY = (value: number) => axisTop + ((scale.max - value) / (scale.max - scale.min)) * axisSpan;
   const axisNumber = (value: number) => String(Number(value.toPrecision(3)));
-  const colors = visible.map((index): ColorSeries => {
+  const colors = visible.map((index): Color => {
     const color = pie ? palette[index % palette.length] : palette[0];
     // A selection dims the other bars and slices rather than recolouring the chosen one.
     return selected.value < 0 || index === selected.value || data.kind === 'line' ? color : `${color}/60`;

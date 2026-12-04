@@ -4903,6 +4903,10 @@
     "defaultMessage": "Update fault fixture",
     "description": "Navigation bar title of the spec-break page."
   },
+  "title.specStyle": {
+    "defaultMessage": "Style fixture",
+    "description": "Navigation bar title of the spec-style page."
+  },
   "title.specFault": {
     "defaultMessage": "Fault fixture",
     "description": "Navigation bar title of the spec-fault page."
