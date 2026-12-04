@@ -4,12 +4,14 @@ use crate::scene::node::ClipSnapshot;
 use std::{ops::Range, sync::Arc};
 use vello_cpu::{Image, ImageSource, Pixmap, RenderContext, Resources, kurbo::Rect};
 
-/// What one page's CPU frames reuse: the context's strip buffers, glifo's outline and
-/// hinting caches in `Resources` (they age out per render), and the output pixmap.
+/// What one page's CPU frames reuse: the raster's row buffers, vello's strip buffers and
+/// glifo's outline and hinting caches in `Resources` (they age out per render), and the
+/// output pixmap.
 #[derive(Default)]
 pub struct Scratch {
     pub(crate) context: Option<RenderContext>,
     pub(crate) resources: Resources,
+    pub(crate) raster: crate::renderer::raster::Buffers,
     pixmap: Option<Pixmap>,
 }
 
@@ -95,6 +97,7 @@ impl PageScratch {
         for scratch in all {
             scratch.release();
         }
+        crate::renderer::raster::release();
     }
 }
 

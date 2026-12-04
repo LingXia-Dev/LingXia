@@ -1,0 +1,323 @@
+//! Draws coverage through the clip stack into the frame or the innermost group's surface.
+use super::canvas::{self, IRect, Px, Surface};
+use super::clip::ClipStack;
+use super::coverage::{Coverage, Row};
+use super::shader::Shader;
+
+/// What fills the covered pixels.
+pub(crate) enum Source<'s> {
+    Solid(Px),
+    Shade(&'s dyn Shader),
+    /// Removes what is drawn: the view beneath the surface shows there.
+    Clear,
+}
+
+/// What a group does to its content when it closes.
+pub(crate) enum Group {
+    Opacity(u8),
+    /// Multiplied by fades the closing call supplies.
+    Mask,
+    /// Blurred by this standard deviation in device pixels, then clipped.
+    Blur(f32),
+}
+
+struct Level {
+    surface: Surface,
+    group: Group,
+    /// A blur's content reaches past the clips it is drawn under: they are kept here and
+    /// apply when it closes.
+    clips: Option<ClipStack>,
+}
+
+/// Row buffers kept between frames.
+#[derive(Default)]
+pub(crate) struct Buffers {
+    coverage: Vec<u8>,
+    clip: Vec<u8>,
+    colors: Vec<Px>,
+    spans: Vec<(i32, i32)>,
+    surfaces: Vec<Vec<Px>>,
+    pub(crate) blur: Vec<Px>,
+}
+
+pub(crate) struct Painter<'a> {
+    frame_px: &'a mut [Px],
+    pub frame: IRect,
+    pub clips: ClipStack,
+    levels: Vec<Level>,
+    buffers: &'a mut Buffers,
+    /// Some pixel of the frame was cleared: the frame is no longer opaque.
+    pub cleared: bool,
+}
+
+impl<'a> Painter<'a> {
+    pub fn new(frame_px: &'a mut [Px], width: u16, height: u16, buffers: &'a mut Buffers) -> Self {
+        let frame = IRect::frame(width, height);
+        Self {
+            frame_px,
+            frame,
+            clips: ClipStack::new(frame),
+            levels: Vec::new(),
+            buffers,
+            cleared: false,
+        }
+    }
+
+    /// The box draws land in: the innermost group's surface, or the frame.
+    pub fn target_rect(&self) -> IRect {
+        self.levels.last().map_or(self.frame, |l| l.surface.rect)
+    }
+
+    /// The pixels a draw can change now.
+    pub fn visible(&self) -> IRect {
+        self.clips.rect.intersect(&self.target_rect())
+    }
+
+    pub fn draw(&mut self, shape: &dyn Coverage, source: Source<'_>) {
+        let area = shape.bounds().intersect(&self.visible());
+        if area.is_empty() {
+            return;
+        }
+        if matches!(source, Source::Clear) {
+            self.cleared = true;
+        }
+        let Self {
+            frame_px,
+            frame,
+            clips,
+            levels,
+            buffers,
+            ..
+        } = self;
+        let (px, rect): (&mut [Px], IRect) = match levels.last_mut() {
+            Some(level) => (level.surface.px.as_mut_slice(), level.surface.rect),
+            None => (&mut frame_px[..], *frame),
+        };
+        let n = area.width();
+        if buffers.coverage.len() < n {
+            buffers.coverage.resize(n, 0);
+            buffers.clip.resize(n, 0);
+            buffers.colors.resize(n, [0; 4]);
+        }
+        let mut spans = std::mem::take(&mut buffers.spans);
+        for y in area.y0..area.y1 {
+            spans.clear();
+            shape.spans(y, area.x0, area.x1, &mut spans);
+            for &(x0, x1) in &spans {
+                let len = (x1 - x0) as usize;
+                if len == 0 {
+                    continue;
+                }
+                let coverage = &mut buffers.coverage[..len];
+                let shaped = shape.row(y, x0, x1, coverage);
+                if shaped == Row::Empty {
+                    continue;
+                }
+                let clip = &mut buffers.clip[..len];
+                let clipped = clips.row(y, x0, x1, clip);
+                let mask: Option<&[u8]> = match (shaped, clipped) {
+                    (_, Row::Empty) => continue,
+                    (Row::Full, Row::Full) => None,
+                    (Row::Full, _) => Some(clip),
+                    (_, Row::Full) => Some(coverage),
+                    _ => {
+                        for (c, k) in coverage.iter_mut().zip(clip.iter()) {
+                            *c = canvas::div255(u32::from(*c) * u32::from(*k)) as u8;
+                        }
+                        Some(coverage)
+                    }
+                };
+                let dst = canvas::row_mut(px, rect, y, x0, x1);
+                match source {
+                    Source::Solid(color) => canvas::blend_solid(dst, color, mask),
+                    Source::Shade(shader) => {
+                        let colors = &mut buffers.colors[..len];
+                        shader.shade(y, x0, colors);
+                        canvas::blend_colors(dst, colors, mask);
+                    }
+                    Source::Clear => canvas::clear(dst, mask),
+                }
+            }
+        }
+        buffers.spans = spans;
+    }
+
+    /// Opens a group: what is drawn until [`Self::pop`] goes to a surface of its own.
+    pub fn push(&mut self, group: Group) {
+        let mut clips = None;
+        let rect = match group {
+            Group::Blur(sigma) => {
+                let reach = (3.0 * sigma).ceil() as i32 + 1;
+                let rect = self.visible().inflate(reach).intersect(&self.target_rect());
+                clips = Some(std::mem::replace(&mut self.clips, ClipStack::new(rect)));
+                rect
+            }
+            _ => self.visible(),
+        };
+        let px = self.buffers.surfaces.pop().unwrap_or_default();
+        self.levels.push(Level {
+            surface: Surface::cleared(px, rect),
+            group,
+            clips,
+        });
+    }
+
+    /// Closes the innermost group, drawing it into the one around it. A mask group's content
+    /// is first multiplied by `fades`, and kept only inside `keep`.
+    pub fn pop(&mut self, fades: &[&dyn MaskFade], keep: Option<&dyn Coverage>) {
+        let Some(mut level) = self.levels.pop() else {
+            return;
+        };
+        if let Some(clips) = level.clips.take() {
+            self.clips = clips;
+        }
+        let surface = &mut level.surface;
+        match level.group {
+            Group::Opacity(alpha) => self.composite(surface, alpha),
+            Group::Mask => {
+                apply_mask(surface, fades, keep);
+                self.composite(surface, 255);
+            }
+            Group::Blur(sigma) => {
+                let rect = surface.rect;
+                super::blur::blur(
+                    &mut surface.px,
+                    rect.width(),
+                    rect.height(),
+                    sigma,
+                    &mut self.buffers.blur,
+                );
+                let shader = super::shader::SurfaceShader {
+                    surface,
+                    alpha: 255,
+                };
+                self.draw(
+                    &super::coverage::RectCov::from(rect),
+                    Source::Shade(&shader),
+                );
+            }
+        }
+        let px = std::mem::take(&mut level.surface.px);
+        self.buffers.surfaces.push(px);
+    }
+
+    /// `surface` at `alpha` over the current target; its content is already clipped.
+    fn composite(&mut self, surface: &Surface, alpha: u8) {
+        let target = self.target_rect();
+        let area = surface.rect.intersect(&target);
+        if area.is_empty() {
+            return;
+        }
+        let (px, rect): (&mut [Px], IRect) = match self.levels.last_mut() {
+            Some(level) => (level.surface.px.as_mut_slice(), level.surface.rect),
+            None => (&mut self.frame_px[..], self.frame),
+        };
+        for y in area.y0..area.y1 {
+            let src = surface.row(y, area.x0, area.x1);
+            let dst = canvas::row_mut(px, rect, y, area.x0, area.x1);
+            canvas::blend_alpha(dst, src, alpha);
+        }
+    }
+
+    /// Closes every group still open, as an interrupted display list leaves them.
+    pub fn finish(&mut self) {
+        while !self.levels.is_empty() {
+            self.pop(&[], None);
+        }
+    }
+}
+
+/// A mask layer's alpha at a device pixel.
+pub(crate) trait MaskFade {
+    fn alpha(&self, x: i32, y: i32) -> u8;
+}
+
+impl MaskFade for super::shader::GradientShader {
+    fn alpha(&self, x: i32, y: i32) -> u8 {
+        self.alpha_at(x, y)
+    }
+}
+
+pub(super) fn apply_mask(
+    surface: &mut Surface,
+    fades: &[&dyn MaskFade],
+    keep: Option<&dyn Coverage>,
+) {
+    let rect = surface.rect;
+    let mut row = vec![0u8; rect.width()];
+    for y in rect.y0..rect.y1 {
+        let pixels = surface.row_mut(y, rect.x0, rect.x1);
+        if let Some(keep) = keep {
+            match keep.row(y, rect.x0, rect.x1, &mut row) {
+                Row::Empty => {
+                    pixels.fill([0; 4]);
+                    continue;
+                }
+                Row::Full => {}
+                Row::Partial => {
+                    for (p, c) in pixels.iter_mut().zip(&row) {
+                        *p = canvas::scale(*p, *c);
+                    }
+                }
+            }
+        }
+        for fade in fades {
+            for (i, p) in pixels.iter_mut().enumerate() {
+                if p[3] != 0 {
+                    *p = canvas::scale(*p, fade.alpha(rect.x0 + i as i32, y));
+                }
+            }
+        }
+    }
+}
+
+impl From<IRect> for super::coverage::RectCov {
+    fn from(r: IRect) -> Self {
+        Self::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::renderer::raster::clip::ClipShape;
+    use crate::renderer::raster::coverage::{RRectCov, RectCov};
+
+    #[test]
+    fn a_draw_lands_only_inside_its_clip_and_a_group_fades_as_one() {
+        let mut px = vec![[0u8; 4]; 16];
+        let mut buffers = Buffers::default();
+        let mut painter = Painter::new(&mut px, 4, 4, &mut buffers);
+        painter.clips.push(ClipShape::Box(RRectCov::new(
+            RectCov::new(1.0, 0.0, 3.0, 4.0),
+            [[0.0; 2]; 4],
+        )));
+        painter.push(Group::Opacity(128));
+        let all = RectCov::new(0.0, 0.0, 4.0, 4.0);
+        painter.draw(&all, Source::Solid([255, 0, 0, 255]));
+        painter.draw(&all, Source::Solid([0, 0, 255, 255]));
+        painter.pop(&[], None);
+        painter.clips.pop();
+        drop(painter);
+        assert_eq!(px[0], [0; 4]);
+        assert_eq!(px[1], [0, 0, 128, 128]);
+        assert_eq!(px[3], [0; 4]);
+    }
+
+    #[test]
+    fn a_blur_reaches_past_the_clip_it_is_drawn_under_only_when_it_closes() {
+        let mut px = vec![[0u8; 4]; 32 * 32];
+        let mut buffers = Buffers::default();
+        let mut painter = Painter::new(&mut px, 32, 32, &mut buffers);
+        painter.push(Group::Blur(2.0));
+        painter.draw(
+            &RectCov::new(12.0, 12.0, 20.0, 20.0),
+            Source::Solid([0, 0, 0, 255]),
+        );
+        painter.pop(&[], None);
+        drop(painter);
+        assert!(px[16 * 32 + 9][3] > 0);
+        assert!(px[16 * 32 + 16][3] > 200);
+        assert_eq!(px[0][3], 0);
+    }
+}

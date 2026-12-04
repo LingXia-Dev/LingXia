@@ -1,4 +1,5 @@
-//! CPU reference rasterization of a display list.
+//! Vello's rasterization of a display list: the reference the CPU raster is held to, and
+//! the path for the frames it does not draw.
 use crate::renderer::paint_common::{
     blur_filter, font_embolden, image_geometry, pixel_snapped, snapped_clip, text_clip_blend,
 };
@@ -84,12 +85,24 @@ impl DisplayList {
         })
     }
 
+    /// Vello's frame, the reference every CPU frame is held to.
     pub fn rasterize(self) -> Result<Frame, String> {
-        self.rasterize_with(&mut crate::renderer::cpu::Scratch::default())
+        self.rasterize_vello(&mut crate::renderer::cpu::Scratch::default())
     }
 
-    /// Like [`Self::rasterize`], reusing what the page's previous frame left in `scratch`.
+    /// A device's frame: drawn by the CPU raster, or by vello when the raster cannot draw
+    /// it, reusing what the page's previous frame left in `scratch`.
     pub fn rasterize_with(
+        self,
+        scratch: &mut crate::renderer::cpu::Scratch,
+    ) -> Result<Frame, String> {
+        if self.raster_draws() {
+            return self.raster(scratch);
+        }
+        self.rasterize_vello(scratch)
+    }
+
+    fn rasterize_vello(
         mut self,
         scratch: &mut crate::renderer::cpu::Scratch,
     ) -> Result<Frame, String> {
@@ -498,7 +511,7 @@ fn sampler(to_device: Affine) -> vello_cpu::peniko::ImageSampler {
 
 /// An opacity group around one solid-colour paint becomes that paint at the product alpha:
 /// one shape blends once either way, and the group's layer buffer and composite go.
-fn fold_opacity(commands: &mut Vec<Paint>) {
+pub(crate) fn fold_opacity(commands: &mut Vec<Paint>) {
     let mut folded = Vec::new();
     let mut i = 0;
     while i + 2 < commands.len() {

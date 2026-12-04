@@ -1,0 +1,662 @@
+//! A display list's paints drawn by the raster: the one place it reads the scene.
+use super::canvas::{IRect, premultiply};
+use super::clip::ClipShape;
+use super::coverage::{Coverage, Mask, Minus, RRectCov, RectCov, Row};
+use super::fill::fill;
+use super::glyph;
+use super::painter::{Group, MaskFade, Painter, Source};
+use super::shader::{GradientShader, ImageShader};
+use super::shadow::{BlurredBox, ShadowCov};
+use crate::renderer::paint_common::{image_geometry, pixel_snapped, snapped_clip};
+use crate::scene::border::{Border, LineStyle, RoundedBox};
+use crate::scene::display::DisplayList;
+use crate::scene::node::ClipSnapshot;
+use crate::scene::paint::*;
+use std::sync::Arc;
+use vello_cpu::Pixmap;
+use vello_cpu::kurbo::{Affine, Rect, StrokeOpts};
+
+/// Device pixels of flattening error for strokes, before the transform.
+const STROKE_TOLERANCE: f64 = 0.1;
+
+impl DisplayList {
+    /// Whether the raster draws every one of `commands`; a frame it cannot is drawn by vello.
+    pub(crate) fn raster_supports(&self, commands: &[Paint]) -> bool {
+        let gradient = |g: &vello_cpu::peniko::Gradient| GradientShader::supports(g);
+        commands.iter().all(|command| match command {
+            Paint::Text {
+                font, gradient: g, ..
+            } => {
+                (crate::text::outlines::external(font) || !glyph::colored(font))
+                    && g.as_ref().is_none_or(|b| gradient(&b.gradient))
+            }
+            Paint::Vector {
+                gradient: Some(b), ..
+            } => gradient(&b.gradient),
+            Paint::Gradient {
+                gradient: g,
+                bounds,
+                ..
+            } => gradient(&g.brush(*bounds).gradient),
+            Paint::PopMask(mask) => mask.layers.iter().all(|b| gradient(&b.gradient)),
+            _ => true,
+        })
+    }
+
+    /// Draws `commands`, which start under `initial_transform`, with `painter`.
+    pub(crate) fn paint_raster(
+        &self,
+        painter: &mut Painter,
+        initial_transform: Affine,
+        commands: Vec<Paint>,
+    ) -> Result<(), String> {
+        let device = Affine::scale(f64::from(self.scale));
+        let mut logical = checked_paint_transform(initial_transform)?;
+        let mut transform = device * logical;
+        let mut commands = commands;
+        crate::renderer::cpu_paint::fold_opacity(&mut commands);
+        let early = self.early_holes(initial_transform, &commands);
+        for (index, command) in commands.into_iter().enumerate() {
+            for (_, at, shape) in early.iter().filter(|(outer, ..)| *outer == index) {
+                let at = device * checked_paint_transform(*at)?;
+                if let Some(area) = area(at, &shape.rounded_box(), painter.visible()) {
+                    painter.draw(&area, Source::Clear);
+                }
+            }
+            if draws(&command)
+                && let Ok(Some(Some([x, y, w, h]))) = self.paint_box(&command, logical)
+            {
+                let painted = device.transform_rect_bbox(Rect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + w),
+                    f64::from(y + h),
+                ));
+                if device_rect(painted)
+                    .intersect(&painter.visible())
+                    .is_empty()
+                {
+                    continue;
+                }
+            }
+            match command {
+                Paint::Transform(matrix) => {
+                    logical = checked_paint_transform(matrix)?;
+                    transform = device * logical;
+                }
+                Paint::Vector {
+                    path,
+                    color,
+                    gradient,
+                    bounds,
+                } => {
+                    painter.clips.push(clip_box(
+                        transform,
+                        &rounded(bounds, 0.0, None),
+                        painter.visible(),
+                    ));
+                    if let Some(mask) = fill(path.iter(), transform, painter.visible(), 0) {
+                        match gradient {
+                            Some(brush) => {
+                                if let Some(shader) = GradientShader::new(
+                                    &brush.gradient,
+                                    transform * brush.transform,
+                                ) {
+                                    painter.draw(&mask, Source::Shade(&shader));
+                                }
+                            }
+                            None => painter.draw(&mask, Source::Solid(premultiply(color))),
+                        }
+                    }
+                    painter.clips.pop();
+                }
+                Paint::RasterShadow { raster } => {
+                    let (rect, image, _) = image_geometry(
+                        &raster.bitmap,
+                        raster.bounds,
+                        0.0,
+                        crate::scene::image::Fit::Fill,
+                        [0.5, 0.5],
+                    )?;
+                    let clip = rounded(raster.bounds, 0.0, None);
+                    draw_image(
+                        painter,
+                        raster.bitmap.pixels(),
+                        rect,
+                        image,
+                        transform,
+                        Some(&clip),
+                    );
+                }
+                Paint::Shadow {
+                    shadow,
+                    color,
+                    bounds,
+                    radius,
+                } => {
+                    if let Some(g) = shadow.corner_geometry(bounds, [radius; 4]) {
+                        let visible = painter.visible();
+                        let owner = area(transform, &g.owner, visible);
+                        let owner = owner.as_ref().map(|o| o as &dyn Coverage);
+                        let color = Source::Solid(premultiply(color));
+                        if g.sigma == 0.0 {
+                            if let Some(shape) = area(transform, &g.shape, visible) {
+                                painter.draw(&Minus::new(&shape, owner), color);
+                            }
+                        } else {
+                            let [x, y, w, h] = g.shape.bounds.map(|v| v as f32);
+                            let [ex, ey, ew, eh] = g.extent.map(f64::from);
+                            let blurred = ShadowCov {
+                                shape: BlurredBox::new(
+                                    [x, y, x + w, y + h],
+                                    g.shape.radii[0][0] as f32,
+                                    g.sigma,
+                                ),
+                                inverse: transform.inverse(),
+                                bounds: device_rect(transform.transform_rect_bbox(Rect::new(
+                                    ex,
+                                    ey,
+                                    ex + ew,
+                                    ey + eh,
+                                ))),
+                            };
+                            painter.draw(&Minus::new(&blurred, owner), color);
+                        }
+                    }
+                }
+                Paint::Area {
+                    points,
+                    range,
+                    color,
+                } => {
+                    if let Some(shader) =
+                        GradientShader::new(&area_gradient(range, color), transform)
+                        && let Some(mask) =
+                            fill(area_path(&points).iter(), transform, painter.visible(), 0)
+                    {
+                        painter.draw(&mask, Source::Shade(&shader));
+                    }
+                }
+                Paint::Stroke {
+                    round,
+                    color,
+                    points,
+                    width,
+                } => {
+                    let scale = transform.determinant().abs().sqrt().max(1e-6);
+                    let outline = vello_cpu::kurbo::stroke(
+                        check_path(&points).iter(),
+                        &check_stroke(width, round),
+                        &StrokeOpts::default(),
+                        STROKE_TOLERANCE / scale,
+                    );
+                    if let Some(mask) = fill(outline.iter(), transform, painter.visible(), 0) {
+                        painter.draw(&mask, Source::Solid(premultiply(color)));
+                    }
+                }
+                Paint::Clip(shape) => {
+                    let shape = clip_shape(
+                        &snapped_clip(&shape, transform),
+                        transform,
+                        painter.visible(),
+                    );
+                    painter.clips.push(shape);
+                }
+                Paint::PopClip => painter.clips.pop(),
+                Paint::Opacity { alpha, .. } => {
+                    painter.push(Group::Opacity((alpha.clamp(0.0, 1.0) * 255.0).round() as u8))
+                }
+                Paint::Mask { .. } => painter.push(Group::Mask),
+                Paint::Blur { radius, .. } => {
+                    let [sx, _, _, sy, _, _] = logical.as_coeffs();
+                    let sigma = radius * self.scale * ((sx * sy).abs().sqrt() as f32);
+                    painter.push(Group::Blur(sigma));
+                }
+                Paint::PopOpacity | Paint::PopBlur => painter.pop(&[], None),
+                Paint::PopMask(mask) => {
+                    logical = checked_paint_transform(mask.transform)?;
+                    transform = device * logical;
+                    let fades: Vec<GradientShader> = mask
+                        .layers
+                        .iter()
+                        .filter_map(|b| GradientShader::new(&b.gradient, transform * b.transform))
+                        .collect();
+                    let fades: Vec<&dyn MaskFade> =
+                        fades.iter().map(|f| f as &dyn MaskFade).collect();
+                    let keep = area(
+                        transform,
+                        &rounded(mask.bounds, 0.0, None),
+                        painter.target_rect(),
+                    );
+                    let empty = Mask::default();
+                    let keep: &dyn Coverage = match &keep {
+                        Some(keep) => keep,
+                        None => &empty,
+                    };
+                    painter.pop(&fades, Some(keep));
+                }
+                Paint::Backdrop { .. } | Paint::PopBackdrop => {
+                    return Err("UI_COMPOSITE: backdrop requires composition".into());
+                }
+                Paint::Border {
+                    corners,
+                    color,
+                    bounds,
+                    widths,
+                    radius,
+                    style,
+                } => {
+                    let border = Border::with_radii(
+                        pixel_snapped(bounds, transform),
+                        widths,
+                        corners.unwrap_or([[radius; 2]; 4]),
+                    );
+                    let color = Source::Solid(premultiply(color));
+                    match (style, device_box(transform, &border.outer)) {
+                        (LineStyle::Solid, Some(outer)) => {
+                            let [.., iw, ih] = border.inner.bounds;
+                            let inner = (iw > 0.0 && ih > 0.0)
+                                .then(|| device_box(transform, &border.inner))
+                                .flatten();
+                            let inner = inner.as_ref().map(|i| i as &dyn Coverage);
+                            painter.draw(&Minus::new(&outer, inner), color);
+                        }
+                        _ => {
+                            if let Some(mask) = fill(
+                                border.styled_path(style).iter(),
+                                transform,
+                                painter.visible(),
+                                0,
+                            ) {
+                                painter.draw(&mask, color);
+                            }
+                        }
+                    }
+                }
+                Paint::Gradient {
+                    corners,
+                    gradient,
+                    bounds,
+                    radius,
+                } => {
+                    let brush = gradient.brush(bounds);
+                    if let Some(shader) =
+                        GradientShader::new(&brush.gradient, transform * brush.transform)
+                        && let Some(area) = area(
+                            transform,
+                            &rounded(pixel_snapped(bounds, transform), radius, corners),
+                            painter.visible(),
+                        )
+                    {
+                        painter.draw(&area, Source::Shade(&shader));
+                    }
+                }
+                Paint::Rect {
+                    corners,
+                    color,
+                    bounds,
+                    radius,
+                } => {
+                    if let Some(area) = area(
+                        transform,
+                        &rounded(pixel_snapped(bounds, transform), radius, corners),
+                        painter.visible(),
+                    ) {
+                        painter.draw(&area, Source::Solid(premultiply(color)));
+                    }
+                }
+                Paint::Image {
+                    src,
+                    bounds,
+                    radius,
+                    fit,
+                    position,
+                } => {
+                    if let Some(bitmap) = self.images.get(&src) {
+                        let snapped = pixel_snapped(bounds, transform);
+                        let (rect, image, _) =
+                            image_geometry(bitmap, snapped, radius, fit, position)?;
+                        let clip = rounded(snapped, radius, None);
+                        draw_image(
+                            painter,
+                            bitmap.pixels(),
+                            rect,
+                            image,
+                            transform,
+                            Some(&clip),
+                        );
+                    }
+                }
+                // No decoder feeds the CPU renderer: the box's own background shows.
+                Paint::Video { .. } => {}
+                Paint::WebHole {
+                    key,
+                    picture,
+                    bounds,
+                    radius,
+                    corners,
+                    degraded,
+                } => {
+                    let shape = rounded(bounds, radius, corners);
+                    let ready = crate::scene::webview::is_ready_key(&key);
+                    if (degraded || (self.web_pictures && ready))
+                        && let Some(bitmap) = self.images.get(&picture)
+                    {
+                        let (rect, image, _) = image_geometry(
+                            bitmap,
+                            bounds,
+                            0.0,
+                            crate::scene::image::Fit::Fill,
+                            [0.5, 0.5],
+                        )?;
+                        let frame = rounded(bounds, 0.0, None);
+                        painter
+                            .clips
+                            .push(clip_box(transform, &shape, painter.visible()));
+                        draw_image(
+                            painter,
+                            bitmap.pixels(),
+                            rect,
+                            image,
+                            transform,
+                            Some(&frame),
+                        );
+                        painter.clips.pop();
+                    } else if !self.web_pictures
+                        && ready
+                        && let Some(area) = area(transform, &shape, painter.visible())
+                    {
+                        // Live, or held live: the native view shows through.
+                        painter.draw(&area, Source::Clear);
+                    }
+                }
+                Paint::Text {
+                    color,
+                    font,
+                    size,
+                    coordinates,
+                    skew,
+                    embolden,
+                    glyphs,
+                    ink,
+                    gradient,
+                } => draw_text(
+                    painter,
+                    transform,
+                    Text {
+                        color,
+                        font: &font,
+                        size,
+                        coords: &coordinates,
+                        skew,
+                        embolden,
+                        glyphs: &glyphs,
+                        ink,
+                        gradient: gradient.as_deref(),
+                    },
+                ),
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Paints that draw pixels, as opposed to opening or closing a clip or group.
+fn draws(paint: &Paint) -> bool {
+    matches!(
+        paint,
+        Paint::Rect { .. }
+            | Paint::Border { .. }
+            | Paint::Gradient { .. }
+            | Paint::Image { .. }
+            | Paint::Text { .. }
+            | Paint::Vector { .. }
+            | Paint::Shadow { .. }
+            | Paint::RasterShadow { .. }
+            | Paint::Area { .. }
+            | Paint::Stroke { .. }
+    )
+}
+
+fn device_rect(r: Rect) -> IRect {
+    IRect::covering(r.x0, r.y0, r.x1, r.y1)
+}
+
+fn rounded(bounds: [f32; 4], radius: f32, corners: Option<[[f32; 2]; 4]>) -> RoundedBox {
+    ClipSnapshot {
+        bounds,
+        radius,
+        radii: corners,
+        transform: None,
+    }
+    .rounded_box()
+}
+
+/// `[sx, sy, tx, ty]` of a transform that keeps boxes upright and unflipped.
+fn upright(t: Affine) -> Option<[f64; 4]> {
+    let [a, b, c, d, e, f] = t.as_coeffs();
+    (b == 0.0 && c == 0.0 && a > 0.0 && d > 0.0).then_some([a, d, e, f])
+}
+
+/// `b` in device pixels, when `t` keeps it an upright box.
+fn device_box(t: Affine, b: &RoundedBox) -> Option<RRectCov> {
+    let [a, d, e, f] = upright(t)?;
+    let [x, y, w, h] = b.bounds;
+    Some(RRectCov::new(
+        RectCov::new(
+            (a * x + e) as f32,
+            (d * y + f) as f32,
+            (a * (x + w) + e) as f32,
+            (d * (y + h) + f) as f32,
+        ),
+        b.radii.map(|[rx, ry]| [(rx * a) as f32, (ry * d) as f32]),
+    ))
+}
+
+/// A box as coverage: in closed form while upright, else filled.
+enum Area {
+    Box(RRectCov),
+    Mask(Mask),
+}
+
+impl Coverage for Area {
+    fn bounds(&self) -> IRect {
+        match self {
+            Self::Box(b) => b.bounds(),
+            Self::Mask(m) => m.bounds(),
+        }
+    }
+    fn row(&self, y: i32, x0: i32, x1: i32, out: &mut [u8]) -> Row {
+        match self {
+            Self::Box(b) => b.row(y, x0, x1, out),
+            Self::Mask(m) => m.row(y, x0, x1, out),
+        }
+    }
+    fn full_span(&self, y: i32) -> Option<(i32, i32)> {
+        match self {
+            Self::Box(b) => b.full_span(y),
+            Self::Mask(_) => None,
+        }
+    }
+}
+
+fn area(t: Affine, b: &RoundedBox, limit: IRect) -> Option<Area> {
+    if let Some(shape) = device_box(t, b) {
+        return Some(Area::Box(shape));
+    }
+    fill(b.path().iter(), t, limit, 0).map(Area::Mask)
+}
+
+/// A clip nothing passes.
+fn closed() -> ClipShape {
+    ClipShape::Box(RRectCov::new(
+        RectCov::new(0.0, 0.0, 0.0, 0.0),
+        [[0.0; 2]; 4],
+    ))
+}
+
+fn clip_box(t: Affine, b: &RoundedBox, limit: IRect) -> ClipShape {
+    match area(t, b, limit) {
+        Some(Area::Box(shape)) => ClipShape::Box(shape),
+        Some(Area::Mask(mask)) => ClipShape::Mask(Arc::new(mask)),
+        None => closed(),
+    }
+}
+
+pub(super) fn clip_shape(shape: &ClipSnapshot, t: Affine, limit: IRect) -> ClipShape {
+    if shape.transform.is_none() {
+        return clip_box(t, &shape.rounded_box(), limit);
+    }
+    match fill(shape.path().iter(), t, limit, 0) {
+        Some(mask) => ClipShape::Mask(Arc::new(mask)),
+        None => closed(),
+    }
+}
+
+/// `pixels` over `rect` (texels placed by `image`), inside `clip`.
+fn draw_image(
+    painter: &mut Painter,
+    pixels: &Pixmap,
+    rect: Rect,
+    image: Affine,
+    t: Affine,
+    clip: Option<&RoundedBox>,
+) {
+    let Some(shader) = ImageShader::new(pixels, t * image) else {
+        return;
+    };
+    let placed = RoundedBox::normalized(
+        [rect.x0, rect.y0, rect.width(), rect.height()],
+        [[0.0; 2]; 4],
+    );
+    if let Some(clip) = clip {
+        painter.clips.push(clip_box(t, clip, painter.visible()));
+    }
+    if let Some(area) = area(t, &placed, painter.visible()) {
+        painter.draw(&area, Source::Shade(&shader));
+    }
+    if clip.is_some() {
+        painter.clips.pop();
+    }
+}
+
+struct Text<'a> {
+    color: [u8; 4],
+    font: &'a parley::FontData,
+    size: f32,
+    coords: &'a [i16],
+    skew: f64,
+    embolden: bool,
+    glyphs: &'a [vello_cpu::Glyph],
+    ink: Option<[f32; 4]>,
+    gradient: Option<&'a crate::scene::gradient::GradientBrush>,
+}
+
+fn draw_text(painter: &mut Painter, transform: Affine, text: Text) {
+    let Text {
+        color,
+        font,
+        size,
+        coords,
+        skew,
+        embolden,
+        glyphs,
+        ink,
+        gradient,
+    } = text;
+    // `bg-clip-text`: the glyphs are a coverage mask the gradient is drawn through.
+    let clipped = gradient.zip(clip_text_box(ink, glyphs, size, skew));
+    let external = crate::text::outlines::external(font);
+    let even = upright(transform).filter(|[a, d, ..]| (a - d).abs() < 1e-4 * a.max(*d));
+    let visible = painter.visible();
+    let mask: Option<Mask> = match even {
+        Some([a, _, e, f]) if !external => {
+            let reach = if embolden { embolden_reach(size) } else { 0.0 };
+            let run = glyph::Run {
+                font,
+                size: size * a as f32,
+                coords,
+                skew,
+                embolden: reach * a as f32,
+            };
+            let placed = run.masks(glyphs.iter().map(|g| {
+                (
+                    g.id,
+                    (a * f64::from(g.x) + e) as f32,
+                    (a * f64::from(g.y) + f) as f32,
+                )
+            }));
+            if clipped.is_none() {
+                let color = premultiply(color);
+                for p in &placed {
+                    painter.draw(&p.mask.moved(p.dx, p.dy), Source::Solid(color));
+                }
+                return;
+            }
+            let reach = placed.iter().fold(IRect::EMPTY, |r, p| {
+                r.union(&p.mask.moved(p.dx, p.dy).bounds())
+            });
+            Some(union_masks(&placed, reach.intersect(&visible)))
+        }
+        _ => {
+            let path = if external {
+                crate::text::outlines::run_path(font, size, coords, skew, glyphs)
+            } else {
+                glyph::run_path(
+                    font,
+                    size,
+                    coords,
+                    skew,
+                    glyphs.iter().map(|g| (g.id, g.x, g.y)),
+                )
+            };
+            path.and_then(|path| fill(path.iter(), transform, visible, 0))
+        }
+    };
+    let Some(mask) = mask else {
+        return;
+    };
+    match clipped {
+        None => painter.draw(&mask, Source::Solid(premultiply(color))),
+        Some((brush, [x, y, w, h])) => {
+            let Some(shader) = GradientShader::new(&brush.gradient, transform * brush.transform)
+            else {
+                return;
+            };
+            let text_box = rounded([x, y, w, h], 0.0, None);
+            painter.clips.push(clip_box(transform, &text_box, visible));
+            painter.draw(&mask, Source::Shade(&shader));
+            painter.clips.pop();
+        }
+    }
+}
+
+/// Glyph masks summed into one over `region`.
+fn union_masks(placed: &[glyph::Placed], region: IRect) -> Mask {
+    let mut out = Mask {
+        x: region.x0,
+        y: region.y0,
+        w: region.width(),
+        h: region.height(),
+        data: vec![0; region.area()],
+    };
+    for p in placed {
+        let m = &p.mask;
+        let (mx, my) = (m.x + p.dx, m.y + p.dy);
+        for row in 0..m.h {
+            let y = my + row as i32;
+            if y < region.y0 || y >= region.y1 {
+                continue;
+            }
+            for col in 0..m.w {
+                let x = mx + col as i32;
+                if x < region.x0 || x >= region.x1 {
+                    continue;
+                }
+                let o = &mut out.data[(y - region.y0) as usize * out.w + (x - region.x0) as usize];
+                *o = o.saturating_add(m.data[row * m.w + col]);
+            }
+        }
+    }
+    out
+}

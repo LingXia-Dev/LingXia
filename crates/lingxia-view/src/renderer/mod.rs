@@ -5,6 +5,7 @@ pub(crate) mod cpu_paint;
 pub mod gpu;
 pub(crate) mod paint_common;
 pub mod pool;
+pub mod raster;
 #[cfg(feature = "gpu")]
 pub mod render_thread;
 pub mod sentinel;
