@@ -100,6 +100,12 @@ gradle.allprojects { proj ->
                 ext.defaultConfig.ndk.abiFilters.addAll(abis)
                 proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
             }
+            // lingxia.yaml's minSdk also sets the native API level: the two must agree.
+            def minSdk = proj.findProperty("lingxia.minSdk")
+            if (minSdk != null && !minSdk.toString().isEmpty()) {
+                ext.defaultConfig.minSdk = minSdk.toString().toInteger()
+                proj.logger.lifecycle("[lingxia] minSdk set to ${minSdk}")
+            }
         }
     }
 }
@@ -525,6 +531,14 @@ gradle.settingsEvaluated {{ settings ->
             .arg(application_id_arg)
             .arg(app_name_arg)
             .arg(abis_arg);
+        if let Some(min_sdk) = config
+            .lingxia_config
+            .as_ref()
+            .and_then(|c| c.android.as_ref())
+            .and_then(|android| android.min_sdk)
+        {
+            command.arg(format!("-Plingxia.minSdk={min_sdk}"));
+        }
         if let Some(os_version) = &os_version {
             command.arg(format!("-Plingxia.versionName={}", os_version.marketing));
             command.arg(format!("-Plingxia.versionCode={}", os_version.build));
