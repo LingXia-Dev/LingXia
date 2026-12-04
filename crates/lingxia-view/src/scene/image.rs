@@ -1,7 +1,7 @@
 //! Worker-side bitmap decoding and shared CPU/GPU image geometry. No resource IO.
+use crate::pixmap::Pixmap;
 use ::image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::{io::Cursor, sync::Arc};
-use vello_cpu::Pixmap;
 
 pub const MAX_DIMENSION: u32 = 4096;
 pub const MAX_PIXELS: u64 = 4 * 1024 * 1024;

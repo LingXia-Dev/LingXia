@@ -4927,6 +4927,7 @@ dependencies = [
  "ash",
  "glifo",
  "image",
+ "kurbo 0.13.1",
  "libc",
  "lingxia-i18n",
  "lingxia-theme",
@@ -4935,6 +4936,7 @@ dependencies = [
  "objc2",
  "objc2-metal",
  "parley",
+ "peniko",
  "pollster",
  "resvg 0.48.1",
  "rong",
@@ -4969,6 +4971,7 @@ dependencies = [
 name = "lingxia-view-apple"
 version = "0.32.0"
 dependencies = [
+ "kurbo 0.13.1",
  "lingxia-view",
  "log",
  "objc2-core-foundation",
@@ -4976,7 +4979,6 @@ dependencies = [
  "objc2-core-text",
  "serde_json",
  "skrifa 0.44.0",
- "vello_cpu",
 ]
 
 [[package]]

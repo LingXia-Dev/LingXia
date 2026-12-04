@@ -1,12 +1,12 @@
 //! `mask-image` fades: up to four alpha gradients to a side, intersected over a subtree.
 use crate::scene::gradient::GradientBrush;
+use kurbo::Affine;
+use peniko::{
+    Gradient,
+    color::{AlphaColor, Srgb},
+};
 use serde::Deserialize;
 use std::sync::Arc;
-use vello_cpu::{
-    color::{AlphaColor, Srgb},
-    kurbo::Affine,
-    peniko::Gradient,
-};
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -118,11 +118,9 @@ impl Mask {
 }
 
 /// Keeps what is below only as opaque as the fade drawn next.
-pub(crate) fn blend() -> vello_cpu::peniko::BlendMode {
-    vello_cpu::peniko::BlendMode::new(
-        vello_cpu::peniko::Mix::Normal,
-        vello_cpu::peniko::Compose::DestIn,
-    )
+#[cfg(feature = "gpu")]
+pub(crate) fn blend() -> peniko::BlendMode {
+    peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestIn)
 }
 
 #[cfg(test)]

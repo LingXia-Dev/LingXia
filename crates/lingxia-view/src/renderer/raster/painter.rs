@@ -187,10 +187,7 @@ impl<'a> Painter<'a> {
                     sigma,
                     &mut self.buffers.blur,
                 );
-                let shader = super::shader::SurfaceShader {
-                    surface,
-                    alpha: 255,
-                };
+                let shader = super::shader::SurfaceShader::new(surface, 255);
                 self.draw(
                     &super::coverage::RectCov::from(rect),
                     Source::Shade(&shader),

@@ -1,9 +1,9 @@
 //! Glyphs whose outlines the font data does not carry (Apple's hvgl faces): shaped from the
 //! font's own tables like any face, outlined by the platform and filled as cached paths.
+use crate::text::Glyph;
+use kurbo::{Affine, BezPath, Shape};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use vello_cpu::Glyph;
-use vello_cpu::kurbo::{Affine, BezPath, Shape};
 
 pub use parley::{FontData, fontique::Blob};
 
@@ -288,8 +288,8 @@ mod tests {
         };
         let place = placement(&glyph, 16.0, 1000.0, 0.25);
         // The baseline origin stays put; a point one em up lands one em above, slanted right.
-        let origin = place * vello_cpu::kurbo::Point::new(0.0, 0.0);
-        let top = place * vello_cpu::kurbo::Point::new(0.0, 1000.0);
+        let origin = place * kurbo::Point::new(0.0, 0.0);
+        let top = place * kurbo::Point::new(0.0, 1000.0);
         assert_eq!((origin.x, origin.y), (10.0, 20.0));
         assert!((top.y - 4.0).abs() < 1e-9 && (top.x - 14.0).abs() < 1e-9);
     }

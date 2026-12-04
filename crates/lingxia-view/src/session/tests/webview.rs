@@ -230,7 +230,7 @@ fn a_moved_web_view_stays_live_and_a_faded_one_or_a_capture_draws_its_picture() 
         .unwrap();
     let key = crate::scene::webview::make_key(wv.scope, &wv.web_id);
     crate::scene::webview::set_ready(wv.scope, &wv.web_id, true);
-    let mut green = vello_cpu::Pixmap::new(50, 50);
+    let mut green = crate::pixmap::Pixmap::new(50, 50);
     for pixel in green.data_as_u8_slice_mut().chunks_exact_mut(4) {
         pixel.copy_from_slice(&[0, 255, 0, 255]);
     }

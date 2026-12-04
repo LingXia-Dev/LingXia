@@ -741,9 +741,14 @@ impl ViewSession {
             .ok()?;
         let scale = self.viewport.map_or(1.0, |viewport| f64::from(viewport.2));
         let size = [f64::from(bounds[2]), f64::from(bounds[3])];
-        let pixels =
-            crate::renderer::cpu_paint::rasterize_canvas(held, &inks, &self.images, size, scale)
-                .ok()?;
+        let pixels = crate::renderer::canvas_raster::rasterize_canvas(
+            held,
+            &inks,
+            &self.images,
+            size,
+            scale,
+        )
+        .ok()?;
         Some(Arc::new(Drawing::flattened(
             crate::scene::image::Bitmap::from_pixels(pixels),
             scale,
@@ -850,8 +855,13 @@ impl ViewSession {
             self.viewport.map_or(1.0, |viewport| f64::from(viewport.2))
         };
         let size = [f64::from(bounds[2]), f64::from(bounds[3])];
-        let pixels =
-            crate::renderer::cpu_paint::rasterize_canvas(drawing, inks, &self.images, size, scale)?;
+        let pixels = crate::renderer::canvas_raster::rasterize_canvas(
+            drawing,
+            inks,
+            &self.images,
+            size,
+            scale,
+        )?;
         let (bytes, extension) = encode_picture(pixels, picture.jpeg, picture.quality)?;
         let writer = self
             .canvas_writer

@@ -2,10 +2,10 @@
 //! semantics or hit testing.
 use crate::layout::Renderer;
 use crate::scene::paint::Paint;
+use crate::text::Glyph;
+use kurbo::Affine;
 use parley::PositionedLayoutItem;
 use parley::StyleProperty;
-use vello_cpu::Glyph;
-use vello_cpu::kurbo::Affine;
 
 /// What the HUD draws, sampled on the main thread for the worker.
 #[derive(Clone, Debug, Default, PartialEq)]

@@ -155,7 +155,7 @@ fn a_transform_ends_with_its_node_and_never_reaches_the_next_sibling() {
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let display = page.layout(300, 300, 1.0).unwrap();
-    let mut current = vello_cpu::kurbo::Affine::IDENTITY;
+    let mut current = kurbo::Affine::IDENTITY;
     let mut transforms_at_text = Vec::new();
     for paint in &display.commands {
         match paint {
@@ -168,7 +168,7 @@ fn a_transform_ends_with_its_node_and_never_reaches_the_next_sibling() {
     assert!(
         transforms_at_text
             .iter()
-            .all(|m| *m == vello_cpu::kurbo::Affine::IDENTITY),
+            .all(|m| *m == kurbo::Affine::IDENTITY),
         "{transforms_at_text:?}"
     );
 }

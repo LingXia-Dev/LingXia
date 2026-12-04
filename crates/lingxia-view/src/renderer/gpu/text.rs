@@ -1,6 +1,6 @@
 use glifo::{DrawSink, GlyphRenderer};
+use kurbo::{Affine, BezPath, Rect};
 use std::{collections::HashMap, sync::Arc};
-use vello_cpu::kurbo::{Affine, BezPath, Rect};
 use vello_gpu::{Image, ImageSource, Pixmap, Scene};
 
 /// Glifo can emit bitmap glyphs even without an atlas. Hydrate them just like app images.
@@ -12,7 +12,7 @@ pub(crate) struct GlyphSink<'a> {
 pub(crate) fn source(pixels: &Arc<Pixmap>) -> ImageSource {
     ImageSource::external_texture(
         vello_gpu::TextureId(Arc::as_ptr(pixels) as usize as u64),
-        vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(
+        vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(
             0,
             0,
             pixels.width(),
@@ -44,7 +44,7 @@ impl DrawSink for GlyphSink<'_> {
     fn push_clip_path(&mut self, clip: &BezPath) {
         self.scene.push_clip_path(clip);
     }
-    fn push_blend_layer(&mut self, blend: vello_cpu::peniko::BlendMode) {
+    fn push_blend_layer(&mut self, blend: peniko::BlendMode) {
         self.scene.push_blend_layer(blend);
     }
     fn pop_layer(&mut self) {
@@ -83,7 +83,7 @@ impl GlyphRenderer for GlyphSink<'_> {
     fn set_tint(&mut self, tint: Option<vello_gpu::Tint>) {
         self.scene.set_tint(tint);
     }
-    fn get_context_color(&self) -> vello_cpu::color::AlphaColor<vello_cpu::color::Srgb> {
+    fn get_context_color(&self) -> peniko::color::AlphaColor<peniko::color::Srgb> {
         self.scene.get_context_color()
     }
     fn current_paint(&self) -> &vello_gpu::PaintType {
@@ -183,7 +183,7 @@ mod tests {
             );
             assert_eq!(
                 *source_region,
-                vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, 17, 19))
+                vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, 17, 19))
             );
         }
         assert_eq!(images.len(), 1);

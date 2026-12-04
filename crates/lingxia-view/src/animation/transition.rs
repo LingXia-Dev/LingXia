@@ -2,9 +2,9 @@
 use super::interpolate::Easing;
 use super::spring::Spring;
 use super::wire::Ease;
+use kurbo::Affine;
 use serde::Deserialize;
 use std::{collections::BTreeMap, time::Duration};
-use vello_cpu::kurbo::Affine;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Property {
@@ -1380,8 +1380,7 @@ mod tests {
             ..Decomposed::default()
         };
         let half = from.mix(&to, 0.5);
-        let p = half.matrix([0.0, 4.0, 10.0, 10.0], [0.0, 4.0])
-            * vello_cpu::kurbo::Point::new(5.0, 9.0);
+        let p = half.matrix([0.0, 4.0, 10.0, 10.0], [0.0, 4.0]) * kurbo::Point::new(5.0, 9.0);
         // The center sits 2px down from its unmoved place, i.e. 2px above the laid-out center.
         assert!(
             (p.x - 5.0).abs() < 1e-9 && (p.y - 7.0).abs() < 1e-9,

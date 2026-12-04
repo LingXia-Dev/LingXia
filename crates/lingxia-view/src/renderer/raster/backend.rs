@@ -1,14 +1,14 @@
 //! The shared compositor's backend over the raster: groups with backdrops draw here.
 use super::canvas::{IRect, Px, Surface};
-use super::coverage::{Coverage, Mask, RectCov};
+use super::coverage::{Coverage, RectCov};
 use super::painter::{Buffers, MaskFade, Painter, Source, apply_mask};
 use super::shader::{GradientShader, ImageShader, SurfaceShader};
+use crate::pixmap::Pixmap;
 use crate::scene::composite::{Backend, Extent, Layer};
 use crate::scene::display::DisplayList;
 use crate::scene::node::ClipSnapshot;
+use kurbo::Affine;
 use std::ops::Range;
-use vello_cpu::Pixmap;
-use vello_cpu::kurbo::Affine;
 
 pub(crate) struct RasterBackend<'a> {
     list: &'a DisplayList,
@@ -35,7 +35,7 @@ fn push_clips(painter: &mut Painter, clips: &[ClipSnapshot]) {
 
 fn surface_of(pixmap: &Pixmap) -> Surface {
     Surface {
-        px: pixmap.data().iter().map(|p| [p.r, p.g, p.b, p.a]).collect(),
+        px: pixmap.data_as_u8_slice().as_chunks::<4>().0.to_vec(),
         rect: IRect::frame(pixmap.width(), pixmap.height()),
     }
 }
@@ -123,10 +123,7 @@ impl Backend for RasterBackend<'_> {
             push_clips(&mut painter, &[shape]);
         }
         let frame = painter.frame;
-        let shader = SurfaceShader {
-            surface: &surface,
-            alpha,
-        };
+        let shader = SurfaceShader::new(&surface, alpha);
         painter.draw(&RectCov::from(frame), Source::Shade(&shader));
         Ok(())
     }
@@ -146,7 +143,7 @@ impl Backend for RasterBackend<'_> {
             ..
         } = layer
         else {
-            return Err("UI_COMPOSITE: expected backdrop".into());
+            return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         let (width, height) = (source.width(), source.height());
         let Some(region) = crate::scene::backdrop_region::Region::new(*clip, width, height, *blur)?
@@ -198,8 +195,7 @@ fn backdrop(
         let v = region.y as f32 + (j as f32 + 0.5) * scale;
         let x = (u.floor() as i32).clamp(0, i32::from(source.width()) - 1) as usize;
         let y = (v.floor() as i32).clamp(0, i32::from(source.height()) - 1) as usize;
-        let p = source.data()[y * usize::from(source.width()) + x];
-        [p.r, p.g, p.b, p.a]
+        source.data_as_u8_slice().as_chunks::<4>().0[y * usize::from(source.width()) + x]
     };
     let reflect = |k: isize, n: usize| -> usize {
         let n = n as isize;
@@ -269,10 +265,7 @@ mod tests {
                     [0, 0, 96, 96],
                 )
                 .unwrap();
-            let at = |x: usize, y: usize| {
-                let p = output.data()[y * 96 + x];
-                [p.r, p.g, p.b, p.a]
-            };
+            let at = |x: usize, y: usize| output.data_as_u8_slice().as_chunks::<4>().0[y * 96 + x];
             for (x, y) in [(16, 48), (79, 48), (48, 16), (48, 79), (48, 48)] {
                 let p = at(x, y);
                 assert!(

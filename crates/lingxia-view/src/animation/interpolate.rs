@@ -1,5 +1,5 @@
 //! Bounded numeric keyframes and ordered 2D transforms for retained animation.
-use vello_cpu::kurbo::Affine;
+use kurbo::Affine;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Easing(Kind);
@@ -297,7 +297,7 @@ mod tests {
             ],
         )
         .unwrap();
-        let point = first * vello_cpu::kurbo::Point::new(0.0, 0.0);
+        let point = first * kurbo::Point::new(0.0, 0.0);
         assert!((point.x - 2.0).abs() < 1e-12);
         assert!((point.y - 8.68).abs() < 1e-12);
         let reversed = compose(

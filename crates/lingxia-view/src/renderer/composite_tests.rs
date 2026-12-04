@@ -1,6 +1,6 @@
+use crate::pixmap::Pixmap;
 use crate::{DisplayList, ViewSession, scene::image::Bitmap};
 use std::collections::HashMap;
-use vello_cpu::Pixmap;
 
 fn display(scale: f32, offset: f32) -> DisplayList {
     let module = crate::session::tests::source(

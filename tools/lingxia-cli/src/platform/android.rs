@@ -18,14 +18,9 @@ pub use doctor::doctor_checks;
 /// Android platform implementation
 pub struct AndroidPlatform;
 
-/// The CPU rasterizer and the glyph pipeline it draws text with.
-const CPU_RASTER_PACKAGES: [&str; 5] = [
-    "vello_cpu",
-    "vello_common",
-    "fearless_simd",
-    "glifo",
-    "lingxia-view",
-];
+/// The CPU renderer, the path geometry it fills and strokes, the font outlines it draws text
+/// from, and the colour maths of its gradients.
+const CPU_RASTER_PACKAGES: [&str; 5] = ["lingxia-view", "kurbo", "skrifa", "read-fonts", "color"];
 
 impl AndroidPlatform {
     fn unsupported_target_error(target: &str) -> anyhow::Error {
@@ -419,9 +414,8 @@ gradle.settingsEvaluated {{ settings ->
                 );
 
                 // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
-                // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize loops
-                // (vello's own SIMD dispatch is aarch64-only, so armv7 runs its scalar path).
-                // Cores without NEON (Tegra 2 era) can no longer load the library.
+                // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize the
+                // raster's pixel loops. Cores without NEON (Tegra 2 era) cannot load the library.
                 if target == "armv7-linux-androideabi" {
                     cmd.env(
                         format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),

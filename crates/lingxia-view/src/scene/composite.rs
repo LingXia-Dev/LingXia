@@ -24,17 +24,17 @@ pub enum Layer {
 #[derive(Clone, Debug)]
 pub struct DeviceMask {
     pub(crate) layers: Vec<crate::scene::gradient::GradientBrush>,
-    pub(crate) path: vello_cpu::kurbo::BezPath,
+    pub(crate) path: kurbo::BezPath,
 }
 
 impl DeviceMask {
-    pub(crate) fn new(mask: &crate::scene::mask::Mask, device: vello_cpu::kurbo::Affine) -> Self {
-        use vello_cpu::kurbo::Shape;
+    pub(crate) fn new(mask: &crate::scene::mask::Mask, device: kurbo::Affine) -> Self {
+        use kurbo::Shape;
         let [x, y, w, h] = mask.bounds.map(f64::from);
         let placed = device * mask.transform;
         Self {
             layers: mask.layers.iter().map(|layer| layer.then(placed)).collect(),
-            path: placed * vello_cpu::kurbo::Rect::new(x, y, x + w, y + h).to_path(0.1),
+            path: placed * kurbo::Rect::new(x, y, x + w, y + h).to_path(0.1),
         }
     }
 }

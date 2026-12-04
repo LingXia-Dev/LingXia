@@ -107,8 +107,6 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.vello_common]
 opt-level = 3
-[profile.release.package.vello_cpu]
-opt-level = 3
 [profile.release.package.vello_gpu]
 opt-level = 3
 [profile.release.package.glifo]
@@ -248,8 +246,6 @@ opt-level = 2
 opt-level = 2
 # Keys the View bytecode cache on every page open.
 [profile.dev.package.sha2]
-opt-level = 2
-[profile.dev.package.vello_cpu]
 opt-level = 2
 [profile.dev.package.vello_common]
 opt-level = 2

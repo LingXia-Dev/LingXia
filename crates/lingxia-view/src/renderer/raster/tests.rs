@@ -1,0 +1,301 @@
+//! What the raster draws for whole pages, checked at the pixels that show it.
+use crate::pixmap::Pixmap;
+use crate::scene::image::Bitmap;
+use crate::{DisplayList, ViewSession};
+use std::collections::HashMap;
+
+const SCALES: [f32; 2] = [1.0, 2.0];
+
+fn page(body: &str, scale: f32) -> DisplayList {
+    let module = crate::session::tests::source(&format!("function render(){{return {body}}}"));
+    // The viewport is in device pixels: 120 points at every scale.
+    let side = (120.0 * scale) as u16;
+    let mut display = ViewSession::new(&module)
+        .unwrap()
+        .layout(side, side, scale)
+        .unwrap();
+    let mut photo = Pixmap::new(8, 8);
+    for (index, pixel) in photo.data_as_u8_slice_mut().chunks_exact_mut(4).enumerate() {
+        pixel.copy_from_slice(if (index % 8 + index / 8) % 2 == 0 {
+            &[200, 0, 0, 255]
+        } else {
+            &[0, 120, 0, 160]
+        });
+    }
+    display
+        .bind_images(&HashMap::from([(
+            "photo".to_owned(),
+            Bitmap::from_pixels(photo),
+        )]))
+        .unwrap();
+    display
+}
+
+/// A drawn frame, read at layout points.
+struct Shot {
+    pixels: Pixmap,
+    scale: f32,
+}
+
+impl Shot {
+    fn of(body: &str, scale: f32) -> Self {
+        let pixels = page(body, scale).rasterize().unwrap().pixels;
+        Self { pixels, scale }
+    }
+
+    /// The device pixel under layout point `(x, y)`.
+    fn at(&self, x: f32, y: f32) -> [u8; 4] {
+        let (x, y) = ((x * self.scale) as usize, (y * self.scale) as usize);
+        let w = usize::from(self.pixels.width());
+        self.pixels.data_as_u8_slice().as_chunks::<4>().0[y * w + x]
+    }
+
+    fn rgba(&self) -> &[[u8; 4]] {
+        self.pixels.data_as_u8_slice().as_chunks::<4>().0
+    }
+}
+
+fn near(actual: [u8; 4], expected: [u8; 4], tolerance: u8, what: &str) {
+    assert!(
+        actual
+            .iter()
+            .zip(expected)
+            .all(|(a, e)| a.abs_diff(e) <= tolerance),
+        "{what}: {actual:?}, expected {expected:?}"
+    );
+}
+
+const WHITE: [u8; 4] = [255; 4];
+
+#[test]
+fn boxes_fill_their_rectangles_and_round_their_corners() {
+    for scale in SCALES {
+        let shot = Shot::of(
+            "h('view',{style:{width:120,height:120,backgroundColor:'#ffffff'}},\
+             h('view',{style:{height:20,backgroundColor:'#3366ff'}}),\
+             h('view',{style:{height:40,borderRadius:20,backgroundColor:'#ff0000'}}),\
+             h('view',{style:{height:30,borderWidth:4,borderColor:'#000000',backgroundColor:'#00ff00'}}),\
+             h('view',{style:{height:20,backgroundColor:'#ff000080'}}))",
+            scale,
+        );
+        near(shot.at(60.0, 10.0), [0x33, 0x66, 0xff, 255], 0, "box");
+        near(shot.at(60.0, 40.0), [255, 0, 0, 255], 0, "rounded box");
+        near(shot.at(1.0, 21.0), WHITE, 0, "outside the rounded corner");
+        let edge = shot.at(6.0, 25.0);
+        assert!(
+            edge[1] > 0 && edge[1] < 255,
+            "corner edge antialiased: {edge:?}"
+        );
+        near(shot.at(1.5, 75.0), [0, 0, 0, 255], 0, "border");
+        near(
+            shot.at(60.0, 75.0),
+            [0, 255, 0, 255],
+            0,
+            "inside the border",
+        );
+        near(
+            shot.at(60.0, 100.0),
+            [255, 127, 127, 255],
+            2,
+            "translucent box over white",
+        );
+    }
+}
+
+#[test]
+fn shadows_fall_outside_their_box_and_blur_soften_them() {
+    for scale in SCALES {
+        let shot = Shot::of(
+            "h('view',{style:{width:120,height:120,padding:20,gap:20,backgroundColor:'#ffffff'}},\
+             h('view',{style:{width:30,height:30,backgroundColor:'#ffffff',boxShadow:[{offsetX:10,offsetY:10,color:'#000000'}]}}),\
+             h('view',{style:{width:30,height:30,backgroundColor:'#ffffff',boxShadow:[{blur:8,color:'#000000'}]}}))",
+            scale,
+        );
+        near(
+            shot.at(35.0, 35.0),
+            WHITE,
+            0,
+            "the box covers its own shadow",
+        );
+        near(
+            shot.at(55.0, 55.0),
+            [0, 0, 0, 255],
+            0,
+            "hard shadow past the box",
+        );
+        near(shot.at(10.0, 10.0), WHITE, 0, "nothing far from the box");
+        let near_edge = shot.at(51.0, 85.0)[0];
+        let farther = shot.at(55.0, 85.0)[0];
+        assert!(
+            near_edge < farther && farther < 255,
+            "{near_edge} then {farther}"
+        );
+        assert!(near_edge > 0, "a blurred shadow is never solid at its edge");
+    }
+}
+
+#[test]
+fn gradients_run_their_stops_and_images_keep_their_texels() {
+    for scale in SCALES {
+        let shot = Shot::of(
+            "h('view',{style:{width:120,height:120,backgroundColor:'#ffffff'}},\
+             h('view',{style:{height:20,backgroundImage:{direction:'right',stops:[{offset:0,color:'#ff0000'},{offset:1,color:'#0000ff'}]}}}),\
+             h('image',{src:'photo',style:{width:8,height:8}}),\
+             h('image',{src:'photo',style:{width:40,height:40,borderRadius:8}}))",
+            scale,
+        );
+        let [left, middle, right] = [1.0, 60.0, 119.0].map(|x| shot.at(x, 10.0));
+        assert!(left[0] > 240 && left[2] < 15, "{left:?}");
+        assert!(right[2] > 240 && right[0] < 15, "{right:?}");
+        assert!(middle[0] > 60 && middle[2] > 60, "{middle:?}");
+        // At 1× each texel is a device pixel; at 2× the image is filtered.
+        near(shot.at(0.0, 20.0), [200, 0, 0, 255], 0, "first texel");
+        if scale == 1.0 {
+            near(
+                shot.at(1.5, 20.5),
+                [95, 215, 95, 255],
+                2,
+                "second texel over white",
+            );
+        }
+        near(
+            shot.at(0.5, 28.5),
+            WHITE,
+            0,
+            "outside the large image's rounded corner",
+        );
+    }
+}
+
+#[test]
+fn text_draws_ink_and_bold_draws_more_of_it() {
+    let ink = |weight: u16, scale: f32| {
+        let shot = Shot::of(
+            &format!(
+                "h('view',{{style:{{width:120,height:120,backgroundColor:'#ffffff'}}}},\
+                 h('text',{{style:{{fontSize:20,fontWeight:{weight},color:'#000000'}}}},'Hello'))"
+            ),
+            scale,
+        );
+        shot.rgba()
+            .iter()
+            .map(|p| u32::from(255 - p[0]))
+            .sum::<u32>()
+    };
+    for scale in SCALES {
+        let regular = ink(400, scale);
+        assert!(regular > 0, "text draws");
+        assert!(ink(700, scale) > regular * 11 / 10, "bold is heavier");
+    }
+}
+
+#[test]
+fn clipped_text_shows_the_gradient_only_through_its_glyphs() {
+    for scale in SCALES {
+        let shot = Shot::of(
+            "h('view',{style:{width:120,height:120,backgroundColor:'#ffffff'}},\
+             h('text',{style:{alignSelf:'flex-start',fontSize:24,fontWeight:700,color:'#00000000',backgroundClip:'text',\
+             backgroundImage:{direction:'right',stops:[{offset:0,color:'#ff0000'},{offset:1,color:'#0000ff'}]}}},'WWWW'))",
+            scale,
+        );
+        let inked: Vec<_> = shot.rgba().iter().filter(|p| p[1] < 100).collect();
+        assert!(
+            inked.iter().any(|p| p[0] > 200 && p[2] < 80),
+            "red ink on the left"
+        );
+        assert!(
+            inked.iter().any(|p| p[2] > 200 && p[0] < 80),
+            "blue ink on the right"
+        );
+        let total = shot.rgba().len();
+        assert!(
+            inked.len() < total / 2,
+            "the gradient fills only the glyphs"
+        );
+    }
+}
+
+#[test]
+fn clips_opacity_masks_and_blurs_shape_their_content() {
+    for scale in SCALES {
+        let shot = Shot::of(
+            "h('view',{style:{display:'grid',width:120,height:120,backgroundColor:'#ffffff'}},\
+             h('scroll',{style:{gridColumn:'1',gridRow:'1',width:80,height:50,borderRadius:16}},\
+             h('view',{style:{opacity:0.5}},h('view',{style:{height:100,backgroundColor:'#ff0000'}}))),\
+             h('view',{style:{gridColumn:'1',gridRow:'1',left:20,top:60,width:30,height:30,backgroundColor:'#0000ff',filter:'blur(3px)'}}),\
+             h('view',{style:{gridColumn:'1',gridRow:'1',left:70,top:60,width:40,height:40,backgroundColor:'#ff8800',\
+             maskImage:[{to:'bottom',stops:[{offset:0,alpha:1},{offset:1,alpha:0}]}]}}))",
+            scale,
+        );
+        near(shot.at(40.0, 25.0), [255, 127, 127, 255], 2, "half opacity");
+        near(shot.at(1.0, 1.0), WHITE, 0, "clipped by the rounded scroll");
+        near(shot.at(62.0, 55.0), WHITE, 0, "clipped below the scroll");
+        let core = shot.at(35.0, 75.0);
+        assert!(
+            core[2] > 200 && core[0] < 60,
+            "blurred box keeps its core: {core:?}"
+        );
+        let halo = shot.at(18.0, 75.0);
+        assert!(
+            halo[0] < 255 && halo[0] > 100,
+            "blur spreads past the box: {halo:?}"
+        );
+        let (top, bottom) = (shot.at(90.0, 62.0), shot.at(90.0, 98.0));
+        assert!(
+            top[2] < bottom[2],
+            "the mask fades downward: {top:?} {bottom:?}"
+        );
+    }
+}
+
+#[test]
+fn a_backdrop_blurs_only_what_lies_beneath_it() {
+    for scale in SCALES {
+        let shot = Shot::of(
+            "h('view',{style:{display:'grid',width:120,height:120,backgroundColor:'#ffffff'}},\
+             h('view',{style:{gridColumn:'1',gridRow:'1',width:120,height:60,backgroundColor:'#ff0000'}}),\
+             h('view',{style:{gridColumn:'1',gridRow:'1',width:60,height:120,backgroundColor:'#0000ff'}}),\
+             h('view',{style:{gridColumn:'1',gridRow:'1',left:20,top:20,width:80,height:80,borderRadius:16,\
+             backdropFilter:'blur(8px)',backgroundColor:'#ffffff40'}}))",
+            scale,
+        );
+        near(
+            shot.at(58.0, 10.0),
+            [0, 0, 255, 255],
+            0,
+            "sharp left of the edge outside",
+        );
+        near(
+            shot.at(62.0, 10.0),
+            [255, 0, 0, 255],
+            0,
+            "sharp right of the edge outside",
+        );
+        let mixed = shot.at(60.0, 40.0);
+        assert!(
+            mixed[0] > 60 && mixed[2] > 60,
+            "blurred across the edge: {mixed:?}"
+        );
+        near(
+            shot.at(21.0, 21.0),
+            [0, 0, 255, 255],
+            0,
+            "outside the glass's corner",
+        );
+    }
+}
+
+#[test]
+fn the_composited_path_draws_what_the_direct_path_does() {
+    let body = "h('view',{style:{width:120,height:120,padding:6,gap:4,backgroundColor:'#ffffff'}},\
+        h('view',{style:{height:24,borderRadius:10,backgroundColor:'#ff336680',boxShadow:[{blur:6,color:'#00000060'}]}}),\
+        h('view',{style:{opacity:0.6}},h('text',{style:{fontSize:14}},'Hello raster')),\
+        h('view',{style:{height:24,backgroundImage:{direction:'bottom',stops:[{offset:0,color:'#00ff00'},{offset:1,color:'#ff00ff'}]}}}))";
+    for scale in SCALES {
+        let direct = page(body, scale).rasterize().unwrap().pixels;
+        let composited = page(body, scale).rasterize_composited().unwrap().pixels;
+        let (d, c) = (direct.data_as_u8_slice(), composited.data_as_u8_slice());
+        let worst = d.iter().zip(c).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(worst <= 2, "@{scale}x: off by {worst}");
+    }
+}

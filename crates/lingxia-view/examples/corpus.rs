@@ -42,8 +42,8 @@ const COMPOSED_TOLERANCE: u8 = 2;
 /// The composed frame against the flat one: `{maxDiff, overBytes}`, and on a miss a diff image
 /// (each channel's difference, scaled 8×, opaque) next to the composed PNG.
 fn compare_composed(
-    flat: &vello_cpu::Pixmap,
-    composed: vello_cpu::Pixmap,
+    flat: &lingxia_view::pixmap::Pixmap,
+    composed: lingxia_view::pixmap::Pixmap,
     path: &str,
 ) -> Result<Value, String> {
     if (flat.width(), flat.height()) != (composed.width(), composed.height()) {
@@ -56,7 +56,7 @@ fn compare_composed(
         ));
     }
     let (mut max, mut over) = (0u8, 0usize);
-    let mut diff = vello_cpu::Pixmap::new(flat.width(), flat.height());
+    let mut diff = lingxia_view::pixmap::Pixmap::new(flat.width(), flat.height());
     for ((a, b), out) in flat
         .data_as_u8_slice()
         .chunks_exact(4)
@@ -83,7 +83,7 @@ fn compare_composed(
 }
 
 /// The frame's identity: SHA-256 over its size and RGBA bytes.
-fn frame_hash(frame: &vello_cpu::Pixmap) -> String {
+fn frame_hash(frame: &lingxia_view::pixmap::Pixmap) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(frame.width().to_be_bytes());

@@ -1,12 +1,12 @@
 //! Paint commands and their transform helpers.
 use crate::scene::node::*;
+use crate::text::Glyph;
+use kurbo::Affine;
+use peniko::color::{AlphaColor, Srgb};
 use std::sync::Arc;
-use vello_cpu::Glyph;
-use vello_cpu::color::{AlphaColor, Srgb};
-use vello_cpu::kurbo::Affine;
 
-pub(crate) fn check_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
-    let mut path = vello_cpu::kurbo::BezPath::new();
+pub(crate) fn check_path(points: &[[f32; 2]]) -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
     path.move_to((points[0][0] as f64, points[0][1] as f64));
     for point in &points[1..] {
         path.line_to((point[0] as f64, point[1] as f64));
@@ -14,21 +14,21 @@ pub(crate) fn check_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
     path
 }
 
-pub(crate) fn check_stroke(width: f32, round: bool) -> vello_cpu::kurbo::Stroke {
-    vello_cpu::kurbo::Stroke::new(width as f64)
+pub(crate) fn check_stroke(width: f32, round: bool) -> kurbo::Stroke {
+    kurbo::Stroke::new(width as f64)
         .with_caps(if round {
-            vello_cpu::kurbo::Cap::Round
+            kurbo::Cap::Round
         } else {
-            vello_cpu::kurbo::Cap::Butt
+            kurbo::Cap::Butt
         })
-        .with_join(vello_cpu::kurbo::Join::Round)
+        .with_join(kurbo::Join::Round)
 }
 
-pub(crate) fn plot_bar_path(bounds: [f32; 4]) -> vello_cpu::kurbo::BezPath {
+pub(crate) fn plot_bar_path(bounds: [f32; 4]) -> kurbo::BezPath {
     let [x, y, w, h] = bounds.map(f64::from);
     let r = 4.0_f64.min(w / 2.0).min(h);
     let k = r * 0.552_284_749_830_793_6;
-    let mut path = vello_cpu::kurbo::BezPath::new();
+    let mut path = kurbo::BezPath::new();
     path.move_to((x + r, y));
     path.line_to((x + w - r, y));
     path.curve_to((x + w - r + k, y), (x + w, y + r - k), (x + w, y + r));
@@ -40,7 +40,7 @@ pub(crate) fn plot_bar_path(bounds: [f32; 4]) -> vello_cpu::kurbo::BezPath {
     path
 }
 
-pub(crate) fn area_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
+pub(crate) fn area_path(points: &[[f32; 2]]) -> kurbo::BezPath {
     let mut path = check_path(points);
     path.close_path();
     path
@@ -49,10 +49,10 @@ pub(crate) fn area_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
 pub(crate) fn area_gradient(
     [top, zero, bottom]: [f32; 3],
     [r, g, b, a]: [u8; 4],
-) -> vello_cpu::peniko::Gradient {
+) -> peniko::Gradient {
     let color = AlphaColor::<Srgb>::from_rgba8(r, g, b, a);
     let clear = AlphaColor::<Srgb>::from_rgba8(r, g, b, 0);
-    let gradient = vello_cpu::peniko::Gradient::new_linear((0.0, top as f64), (0.0, bottom as f64));
+    let gradient = peniko::Gradient::new_linear((0.0, top as f64), (0.0, bottom as f64));
     if zero <= top {
         gradient.with_stops([(0.0, clear), (1.0, color)])
     } else if zero >= bottom {
@@ -149,7 +149,7 @@ pub(crate) enum Paint {
         raster: crate::scene::shadow::RasterShadow,
     },
     Vector {
-        path: Arc<vello_cpu::kurbo::BezPath>,
+        path: Arc<kurbo::BezPath>,
         color: [u8; 4],
         /// Replaces `color` when present.
         gradient: Option<Arc<crate::scene::gradient::GradientBrush>>,

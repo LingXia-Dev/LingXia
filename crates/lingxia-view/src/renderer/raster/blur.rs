@@ -215,7 +215,8 @@ mod tests {
             blur(&mut px, w, h, sigma, &mut Vec::new());
             let after: u32 = px.iter().map(|p| u32::from(p[3])).sum();
             assert!((before as f32 - after as f32).abs() < before as f32 * 0.08);
-            assert!(px[32 * w + 32][3] < 255 && px[32 * w + 20][3] > 0);
+            // Inside the block's edge it softens; a standard deviation past it, it has reached.
+            assert!(px[32 * w + 32][3] < 255 && px[32 * w + 27 - sigma as usize][3] > 0);
             assert!(px.iter().all(|p| p[0] <= p[3]));
         }
     }

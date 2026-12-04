@@ -543,8 +543,8 @@ impl<F> Gpu<'_, F> {
 fn image(scene: &mut Scene, source: &Surface, id: TextureId, at: (f64, f64)) {
     image_paint(scene, source, Default::default(), id);
     let size = source.size();
-    scene.set_paint_transform(vello_cpu::kurbo::Affine::translate(at));
-    scene.fill_rect(&vello_cpu::kurbo::Rect::new(
+    scene.set_paint_transform(kurbo::Affine::translate(at));
+    scene.fill_rect(&kurbo::Rect::new(
         at.0,
         at.1,
         at.0 + size.width as f64,
@@ -559,7 +559,7 @@ fn size([x0, y0, x1, y1]: Extent) -> (u16, u16) {
 
 /// Draws in frame coordinates onto a surface covering `extent`.
 fn origin(scene: &mut Scene, extent: Extent) {
-    scene.set_transform(vello_cpu::kurbo::Affine::translate((
+    scene.set_transform(kurbo::Affine::translate((
         -f64::from(extent[0]),
         -f64::from(extent[1]),
     )));
@@ -568,7 +568,7 @@ fn origin(scene: &mut Scene, extent: Extent) {
 fn image_brush(
     scene: &mut Scene,
     source: &Surface,
-    sampler: vello_cpu::peniko::ImageSampler,
+    sampler: peniko::ImageSampler,
 ) -> TextureBindings {
     let mut bindings = TextureBindings::new();
     bindings.insert(TextureId(1), source.view().clone());
@@ -577,17 +577,12 @@ fn image_brush(
 }
 
 /// Sets `source`, bound as `id`, as the paint.
-fn image_paint(
-    scene: &mut Scene,
-    source: &Surface,
-    sampler: vello_cpu::peniko::ImageSampler,
-    id: TextureId,
-) {
+fn image_paint(scene: &mut Scene, source: &Surface, sampler: peniko::ImageSampler, id: TextureId) {
     let size = source.size();
     scene.set_paint(vello_gpu::Image {
         image: vello_gpu::ImageSource::external_texture(
             id,
-            vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, size.width, size.height)),
+            vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, size.width, size.height)),
             true,
         ),
         sampler,
@@ -685,11 +680,9 @@ where
                 scene.push_clip_path(&clip.path());
             }
             image_paint(scene, blurred, Default::default(), id);
-            scene.set_paint_transform(
-                vello_cpu::kurbo::Affine::translate(at) * vello_cpu::kurbo::Affine::scale(*scale),
-            );
+            scene.set_paint_transform(kurbo::Affine::translate(at) * kurbo::Affine::scale(*scale));
             let (width, height) = size(source_extent);
-            scene.fill_rect(&vello_cpu::kurbo::Rect::new(
+            scene.fill_rect(&kurbo::Rect::new(
                 at.0,
                 at.1,
                 at.0 + f64::from(width),

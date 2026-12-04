@@ -1,0 +1,67 @@
+//! `<canvas>` drawings on the CPU: their blend modes, filter layers and clip paths need a
+//! rasterizer with layers, so they draw through vello's and the page raster places the pixels.
+use crate::pixmap::Pixmap;
+use crate::scene::canvas::{Drawing, Inks};
+use crate::scene::image::Bitmap;
+use std::collections::HashMap;
+use vello_cpu::kurbo::{Affine, Rect, Shape};
+use vello_cpu::{RenderContext, Resources};
+
+/// A canvas drawing alone, `size` points at `scale` pixels a point, on a clear background:
+/// what `toImage` writes and what flattening keeps.
+pub(crate) fn rasterize_canvas(
+    drawing: &Drawing,
+    inks: &Inks,
+    images: &HashMap<String, Bitmap>,
+    size: [f64; 2],
+    scale: f64,
+) -> Result<Pixmap, String> {
+    let pixels = |points: f64| (points * scale).ceil();
+    let (w, h) = (pixels(size[0]), pixels(size[1]));
+    if !(w >= 1.0 && h >= 1.0 && w <= 8192.0 && h <= 8192.0) {
+        return Err(format!(
+            "VIEW_CANVAS: a picture is 1 to 8192 pixels a side, not {w}×{h}"
+        ));
+    }
+    let (w, h) = (w as u16, h as u16);
+    let area = Rect::new(0.0, 0.0, f64::from(w), f64::from(h));
+    Ok(region(
+        drawing,
+        inks,
+        images,
+        Affine::scale(scale),
+        &area.to_path(0.1),
+        [w, h],
+    ))
+}
+
+/// The part of a page's canvas that falls in a `size` pixel region: `base` maps the content
+/// box's origin into the region and `clip`, in region pixels, is the canvas's box.
+pub(crate) fn region(
+    drawing: &Drawing,
+    inks: &Inks,
+    images: &HashMap<String, Bitmap>,
+    base: Affine,
+    clip: &vello_cpu::kurbo::BezPath,
+    [w, h]: [u16; 2],
+) -> Pixmap {
+    let mut context = RenderContext::new(w, h);
+    let area = Rect::new(0.0, 0.0, f64::from(w), f64::from(h));
+    context.push_clip_layer(clip);
+    let image =
+        |src: &str, sampler| crate::renderer::paint_common::bitmap_paint(images.get(src)?, sampler);
+    crate::renderer::paint_common::paint_canvas!(
+        &mut context,
+        drawing,
+        inks,
+        base,
+        area,
+        image,
+        crate::renderer::paint_common::bitmap_paint
+    );
+    context.pop_layer();
+    context.flush();
+    let mut output = Pixmap::new(w, h);
+    context.render(&mut output, &mut Resources::new());
+    output
+}

@@ -107,8 +107,6 @@ lingxia-windows-sdk = { path = "../../../crates/lingxia-windows-sdk" }
 opt-level = 2
 [profile.dev.package.lingxia-view-windows]
 opt-level = 2
-[profile.dev.package.vello_cpu]
-opt-level = 2
 [profile.dev.package.vello_common]
 opt-level = 2
 [profile.dev.package.vello_gpu]
@@ -148,8 +146,6 @@ opt-level = 3
 [profile.release.package.lingxia-view-windows]
 opt-level = 3
 [profile.release.package.vello_common]
-opt-level = 3
-[profile.release.package.vello_cpu]
 opt-level = 3
 [profile.release.package.vello_gpu]
 opt-level = 3

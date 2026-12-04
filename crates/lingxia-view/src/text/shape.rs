@@ -1,11 +1,11 @@
 //! Text shaping, shaped extents and glyph ink bounds.
 use crate::layout::Renderer;
 use crate::protocol::{Record, field, tag};
+use crate::text::Glyph;
 use crate::text::style::TextStyle;
 use parley::Layout;
 use parley::StyleProperty;
 use parley::style::{FontStyle, FontWeight, LineHeight};
-use vello_cpu::Glyph;
 
 /// CSS `font-optical-sizing: auto`: a face with an `opsz` axis takes the drawn size, as
 /// CoreText does; its default is often a display cut (SF's is 28) that sets body text tight.

@@ -1964,7 +1964,7 @@ mod tests {
         assert_eq!(backdrop, cpu.pixels.data_as_u8_slice()[o + 3]);
         crate::scene::webview::set_ready(covered_wv.scope, &covered_wv.web_id, false);
 
-        let mut green = vello_cpu::Pixmap::new(20, 20);
+        let mut green = vello_gpu::Pixmap::new(20, 20);
         for pixel in green.data_as_u8_slice_mut().chunks_exact_mut(4) {
             pixel.copy_from_slice(&[0, 255, 0, 255]);
         }

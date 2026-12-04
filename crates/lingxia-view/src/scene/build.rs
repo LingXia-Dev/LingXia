@@ -11,13 +11,13 @@ use crate::text::shape::glyph_ink;
 /// Glyph-run ink boxes kept between layout passes: past half of it, a pass keeps only what the
 /// last one used; within a pass, runs past it go uncached.
 const INK_ENTRIES: usize = 4 * crate::protocol::limits::NODES;
+use crate::text::Glyph;
 use crate::text::style::{Decoration, TextStyle};
 use lingxia_theme::Role;
 use parley::PositionedLayoutItem;
 use std::hash::Hasher;
 use std::sync::Arc;
 use taffy::prelude::*;
-use vello_cpu::Glyph;
 
 /// The first of the consecutive link pieces that share `index`'s handle.
 pub(crate) fn link_leader(records: &[Record], index: usize) -> usize {

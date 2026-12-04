@@ -1,9 +1,9 @@
 //! Per-pixel colour sources: gradients through a colour table, and images.
 use super::canvas::Px;
-use vello_cpu::Pixmap;
-use vello_cpu::color::{ColorSpaceTag, HueDirection, Srgb};
-use vello_cpu::kurbo::{Affine, Point};
-use vello_cpu::peniko::{self, Extend, GradientKind, InterpolationAlphaSpace};
+use crate::pixmap::Pixmap;
+use kurbo::{Affine, Point};
+use peniko::color::{ColorSpaceTag, HueDirection, Srgb};
+use peniko::{self, Extend, GradientKind, InterpolationAlphaSpace};
 
 pub(crate) trait Shader {
     /// Premultiplied colours of `x0..x1` on row `y` into `out`.
@@ -18,6 +18,15 @@ enum Kind {
     Linear { start: Point, step: [f64; 2] },
     /// Concentric circles: `t` grows from `r0` at the centre outward.
     Radial { center: Point, r0: f64, inv_dr: f64 },
+    /// Two circles: `t` is the largest at which the interpolated circle passes through the
+    /// point with a radius of at least zero.
+    Conical {
+        c0: Point,
+        r0: f64,
+        dc: [f64; 2],
+        dr: f64,
+        a: f64,
+    },
     /// Clockwise angle (y down) from `start`, over `inv_delta` turns.
     Sweep {
         center: Point,
@@ -35,14 +44,6 @@ pub(crate) struct GradientShader {
 }
 
 impl GradientShader {
-    /// Whether a gradient can be drawn here.
-    pub fn supports(gradient: &peniko::Gradient) -> bool {
-        match gradient.kind {
-            GradientKind::Radial(r) => r.start_center == r.end_center,
-            _ => true,
-        }
-    }
-
     /// `gradient` placed by `transform` (gradient space to device pixels); `None` when it
     /// draws nothing.
     pub fn new(gradient: &peniko::Gradient, transform: Affine) -> Option<Self> {
@@ -62,17 +63,25 @@ impl GradientShader {
                 }
             }
             GradientKind::Radial(r) => {
-                if r.start_center != r.end_center {
-                    return None;
-                }
                 let dr = f64::from(r.end_radius - r.start_radius);
-                if dr.abs() < 1e-9 {
-                    return None;
-                }
-                Kind::Radial {
-                    center: r.start_center,
-                    r0: f64::from(r.start_radius),
-                    inv_dr: 1.0 / dr,
+                let dc = r.end_center - r.start_center;
+                if r.start_center == r.end_center {
+                    if dr.abs() < 1e-9 {
+                        return None;
+                    }
+                    Kind::Radial {
+                        center: r.start_center,
+                        r0: f64::from(r.start_radius),
+                        inv_dr: 1.0 / dr,
+                    }
+                } else {
+                    Kind::Conical {
+                        c0: r.start_center,
+                        r0: f64::from(r.start_radius),
+                        dc: [dc.x, dc.y],
+                        dr,
+                        a: dc.x * dc.x + dc.y * dc.y - dr * dr,
+                    }
                 }
             }
             GradientKind::Sweep(s) => {
@@ -100,6 +109,31 @@ impl GradientShader {
         match self.kind {
             Kind::Linear { start, step } => (p.x - start.x) * step[0] + (p.y - start.y) * step[1],
             Kind::Radial { center, r0, inv_dr } => ((p - center).hypot() - r0) * inv_dr,
+            Kind::Conical { c0, r0, dc, dr, a } => {
+                // |p - c(t)| = r(t), with c(t) = c0 + t·dc and r(t) = r0 + t·dr.
+                let (px, py) = (p.x - c0.x, p.y - c0.y);
+                let b = px * dc[0] + py * dc[1] + r0 * dr;
+                let c = px * px + py * py - r0 * r0;
+                let valid = |t: f64| r0 + t * dr >= 0.0;
+                if a.abs() < 1e-9 {
+                    let t = c / (2.0 * b);
+                    return if b != 0.0 && valid(t) { t } else { f64::NAN };
+                }
+                let disc = b * b - a * c;
+                if disc < 0.0 {
+                    return f64::NAN;
+                }
+                let root = disc.sqrt();
+                let (t1, t2) = ((b + root) / a, (b - root) / a);
+                let (hi, lo) = if t1 > t2 { (t1, t2) } else { (t2, t1) };
+                if valid(hi) {
+                    hi
+                } else if valid(lo) {
+                    lo
+                } else {
+                    f64::NAN
+                }
+            }
             Kind::Sweep {
                 center,
                 start,
@@ -129,6 +163,10 @@ impl GradientShader {
 
     #[inline(always)]
     fn lookup(&self, t: f64) -> Px {
+        // No circle of a two-circle gradient passes through the point: nothing is drawn.
+        if t.is_nan() {
+            return [0; 4];
+        }
         let t = match self.extend {
             Extend::Pad => t.clamp(0.0, 1.0),
             Extend::Repeat => t - t.floor(),
@@ -172,7 +210,7 @@ fn color_table(gradient: &peniko::Gradient) -> Box<[Px; LUT]> {
     let hue: HueDirection = gradient.hue_direction;
     let unpremultiplied =
         gradient.interpolation_alpha_space == InterpolationAlphaSpace::Unpremultiplied;
-    let to_px = |c: vello_cpu::color::DynamicColor| -> Px {
+    let to_px = |c: peniko::color::DynamicColor| -> Px {
         let p = c.to_alpha_color::<Srgb>().premultiply().to_rgba8();
         [p.r, p.g, p.b, p.a]
     };
@@ -247,8 +285,7 @@ impl<'a> ImageShader<'a> {
         let h = i32::from(self.pixels.height());
         let x = x.clamp(0, w - 1) as usize;
         let y = y.clamp(0, h - 1) as usize;
-        let p = self.pixels.data()[y * w as usize + x];
-        [p.r, p.g, p.b, p.a]
+        self.pixels.data_as_u8_slice().as_chunks::<4>().0[y * w as usize + x]
     }
 }
 
@@ -288,15 +325,27 @@ impl Shader for ImageShader<'_> {
     }
 }
 
-/// A surface's own pixels as a colour source, at an opacity.
+/// Rows of pixels covering `rect` of the frame as a colour source, at an opacity: a group's
+/// surface, or a colour glyph where it is drawn.
 pub(crate) struct SurfaceShader<'a> {
-    pub surface: &'a super::canvas::Surface,
+    pub px: &'a [Px],
+    pub rect: super::canvas::IRect,
     pub alpha: u8,
+}
+
+impl<'a> SurfaceShader<'a> {
+    pub fn new(surface: &'a super::canvas::Surface, alpha: u8) -> Self {
+        Self {
+            px: &surface.px,
+            rect: surface.rect,
+            alpha,
+        }
+    }
 }
 
 impl Shader for SurfaceShader<'_> {
     fn shade(&self, y: i32, x0: i32, out: &mut [Px]) {
-        let rect = self.surface.rect;
+        let rect = self.rect;
         let x1 = x0 + out.len() as i32;
         let (l, r) = (x0.max(rect.x0), x1.min(rect.x1));
         if y < rect.y0 || y >= rect.y1 || l >= r {
@@ -307,7 +356,8 @@ impl Shader for SurfaceShader<'_> {
         out[..a].fill([0; 4]);
         out[b..].fill([0; 4]);
         let inside = &mut out[a..b];
-        inside.copy_from_slice(self.surface.row(y, l, r));
+        let start = (y - rect.y0) as usize * rect.width() + (l - rect.x0) as usize;
+        inside.copy_from_slice(&self.px[start..start + (r - l) as usize]);
         if self.alpha != 255 {
             for o in inside.iter_mut() {
                 *o = super::canvas::scale(*o, self.alpha);
@@ -319,7 +369,7 @@ impl Shader for SurfaceShader<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vello_cpu::color::{AlphaColor, Srgb};
+    use peniko::color::{AlphaColor, Srgb};
 
     #[test]
     fn a_linear_gradient_runs_from_its_first_colour_to_its_last() {
@@ -334,6 +384,32 @@ mod tests {
         assert!(row[99][0] > 251, "{:?}", row[99]);
         assert!((i32::from(row[50][0]) - 128).abs() < 4, "{:?}", row[50]);
         assert!(row.windows(2).all(|w| w[0][0] <= w[1][0]));
+    }
+
+    #[test]
+    fn a_two_point_conical_gradient_grows_from_its_start_circle_to_its_end_circle() {
+        // From a point at the origin to a radius-40 circle about (20, 0): the end circle spans
+        // x = -20..60 on the axis, and x = 30 lies half way out.
+        let gradient = peniko::Gradient::new_two_point_radial((0.0, 0.0), 0.0, (20.0, 0.0), 40.0)
+            .with_stops([
+                AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 255),
+                AlphaColor::<Srgb>::from_rgba8(255, 255, 255, 255),
+            ]);
+        let shader = GradientShader::new(&gradient, Affine::translate((0.5, 0.5))).unwrap();
+        let mut row = [[0u8; 4]; 81];
+        shader.shade(0, -20, &mut row);
+        assert!(row[20][0] < 6, "start point {:?}", row[20]);
+        assert!(
+            (i32::from(row[50][0]) - 128).abs() < 6,
+            "half way {:?}",
+            row[50]
+        );
+        assert!(
+            row[0][0] > 249 && row[80][0] > 249,
+            "{:?} {:?}",
+            row[0],
+            row[80]
+        );
     }
 
     #[test]

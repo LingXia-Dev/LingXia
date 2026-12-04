@@ -142,6 +142,8 @@ napi-sys-ohos = "1.2.0"
 # View renderer stack, pinned exactly: the core and its adapters share one
 # version of each.
 skrifa = "=0.44.0"
+kurbo = "=0.13.1"
+peniko = "=0.6.1"
 vello_cpu = "=0.4.0"
 vello_common = { version = "=0.4.0", default-features = false }
 vello_gpu = { version = "=0.4.0", default-features = false }

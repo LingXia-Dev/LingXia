@@ -1,9 +1,9 @@
-use serde::Deserialize;
-use vello_cpu::{
+use kurbo::Affine;
+use peniko::{
+    Gradient,
     color::{AlphaColor, ColorSpaceTag, Srgb},
-    kurbo::Affine,
-    peniko::Gradient,
 };
+use serde::Deserialize;
 
 /// A gradient in normalized geometry plus the paint transform that places it.
 #[derive(Clone, Debug, PartialEq)]

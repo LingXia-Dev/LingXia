@@ -48,7 +48,7 @@ impl Saturation {
     }
 
     /// Mutates a caller-owned intermediate; never mutate a shared image cache entry.
-    pub fn apply(self, pixels: &mut vello_cpu::Pixmap) {
+    pub fn apply(self, pixels: &mut crate::pixmap::Pixmap) {
         let clamp_luma = self.min_luma > 0.0 || self.max_luma < 1.0;
         for pixel in pixels.data_as_u8_slice_mut().chunks_exact_mut(4) {
             let luminance = 0.213 * f32::from(pixel[0])
@@ -125,7 +125,7 @@ mod tests {
                 ],
             ),
         ] {
-            let mut pixels = vello_cpu::Pixmap::new(input.len() as u16, 1);
+            let mut pixels = crate::pixmap::Pixmap::new(input.len() as u16, 1);
             pixels
                 .data_as_u8_slice_mut()
                 .copy_from_slice(input.as_flattened());
@@ -137,7 +137,7 @@ mod tests {
             );
         }
         // Brightness clamp limits bright pixels under a dark chrome material without dropping alpha.
-        let mut bright = vello_cpu::Pixmap::new(1, 1);
+        let mut bright = crate::pixmap::Pixmap::new(1, 1);
         bright
             .data_as_u8_slice_mut()
             .copy_from_slice(&[240, 240, 240, 255]);

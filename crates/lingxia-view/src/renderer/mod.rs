@@ -1,6 +1,6 @@
 //! Backends that rasterize a shared scene.
+pub(crate) mod canvas_raster;
 pub mod cpu;
-pub(crate) mod cpu_paint;
 #[cfg(feature = "gpu")]
 pub mod gpu;
 pub(crate) mod paint_common;
@@ -25,7 +25,7 @@ pub(crate) fn micros(start: std::time::Instant) -> u64 {
     start.elapsed().as_micros().min(u64::MAX as u128) as u64
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "gpu"))]
 pub(crate) mod backdrop_tests;
 #[cfg(test)]
 mod composite_tests;

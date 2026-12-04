@@ -1,7 +1,7 @@
 //! Blurred rounded-rectangle coverage, evaluated in closed form.
 use super::canvas::IRect;
 use super::coverage::{Coverage, Row};
-use vello_cpu::kurbo::{Affine, Point};
+use kurbo::{Affine, Point};
 
 /// A seven-term approximation of `erf`.
 #[inline(always)]

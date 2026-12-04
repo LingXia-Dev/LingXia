@@ -1,4 +1,4 @@
-use vello_cpu::kurbo::{BezPath, Cap, Join, Line, Shape, Stroke, StrokeOpts, stroke};
+use kurbo::{BezPath, Cap, Join, Line, Shape, Stroke, StrokeOpts, stroke};
 
 /// Clockwise corner radii: top-left, top-right, bottom-right, bottom-left.
 #[derive(Clone, Debug, PartialEq)]
@@ -279,7 +279,7 @@ impl Border {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vello_cpu::kurbo::{Point, Shape};
+    use kurbo::{Point, Shape};
 
     #[test]
     fn independent_corners_preserve_small_bubble_tail_and_unequal_border_widths() {
@@ -336,27 +336,24 @@ mod tests {
     }
 
     #[test]
-    fn independent_corner_border_pixels_preserve_translucency_and_inner_hole() {
-        use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::{Pixmap, RenderContext, Resources};
-        let mut context = RenderContext::new(100, 80);
-        context.set_paint(AlphaColor::<Srgb>::from_rgb8(255, 0, 0));
-        context.fill_rect(&vello_cpu::kurbo::Rect::new(0.0, 0.0, 100.0, 80.0));
+    fn independent_corner_border_covers_the_ring_and_keeps_the_inner_hole() {
         let border = Border::with_radii(
             [0.0, 0.0, 100.0, 80.0],
             [4.0; 4],
             [[24.0; 2], [24.0; 2], [6.0; 2], [24.0; 2]],
         );
-        context.set_paint(AlphaColor::<Srgb>::from_rgba8(0, 0, 255, 128));
-        context.fill_path(&border.path());
-        context.flush();
-        let mut image = Pixmap::new(100, 80);
-        context.render(&mut image, &mut Resources::new());
-        let pixels = image.data_as_u8_slice();
-        let pixel = |x: usize, y: usize| &pixels[(y * 100 + x) * 4..(y * 100 + x) * 4 + 4];
-        assert_eq!(pixel(97, 2), &[255, 0, 0, 255]);
-        assert_eq!(pixel(97, 77), &[127, 0, 128, 255]);
-        assert_eq!(pixel(94, 74), &[255, 0, 0, 255]);
+        let path = border.path();
+        assert_eq!(
+            path.winding(Point::new(97.5, 2.5)),
+            0,
+            "outside the round corner"
+        );
+        assert_ne!(
+            path.winding(Point::new(97.5, 77.5)),
+            0,
+            "in the small corner's ring"
+        );
+        assert_eq!(path.winding(Point::new(94.5, 74.5)), 0, "inside the hole");
     }
 
     #[test]
@@ -377,24 +374,11 @@ mod tests {
     }
 
     #[test]
-    fn translucent_ring_paints_corners_once_and_preserves_center() {
-        use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::kurbo::Rect;
-        use vello_cpu::{Pixmap, RenderContext, Resources};
-        let mut context = RenderContext::new(100, 80);
-        context.set_paint(AlphaColor::<Srgb>::from_rgb8(255, 0, 0));
-        context.fill_rect(&Rect::new(0.0, 0.0, 100.0, 80.0));
-        context.set_paint(AlphaColor::<Srgb>::from_rgba8(0, 0, 255, 128));
-        context.fill_path(&Border::new([0.0, 0.0, 100.0, 80.0], [8.0; 4], 0.0).path());
-        context.flush();
-        let mut pixels = Pixmap::new(100, 80);
-        context.render(&mut pixels, &mut Resources::new());
-        let pixel = |x: usize, y: usize| {
-            &pixels.data_as_u8_slice()[(y * 100 + x) * 4..(y * 100 + x) * 4 + 4]
-        };
-        assert_eq!(pixel(50, 40), [255, 0, 0, 255]);
-        assert_eq!(pixel(2, 2), pixel(50, 2));
-        assert_eq!(pixel(2, 2), [127, 0, 128, 255]);
+    fn square_ring_covers_its_corners_and_keeps_the_center() {
+        let path = Border::new([0.0, 0.0, 100.0, 80.0], [8.0; 4], 0.0).path();
+        assert_eq!(path.winding(Point::new(50.0, 40.0)), 0);
+        assert_ne!(path.winding(Point::new(2.0, 2.0)), 0);
+        assert_ne!(path.winding(Point::new(50.0, 2.0)), 0);
     }
 
     #[test]

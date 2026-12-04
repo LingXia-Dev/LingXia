@@ -69,8 +69,7 @@ fn transformed_plot_selection_uses_original_geometry_inside_static_scroll_clips(
             for y in 5..45 {
                 // Stay away from exact bin edges: the host supplies f32 points.
                 let point = [x as f32 + 0.37, y as f32 + 0.29];
-                let mapped =
-                    matrix * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
+                let mapped = matrix * kurbo::Point::new(point[0] as f64, point[1] as f64);
                 let mapped = [mapped.x as f32, mapped.y as f32];
                 if plot.clips.iter().all(|clip| clip.contains(mapped)) {
                     assert_eq!(

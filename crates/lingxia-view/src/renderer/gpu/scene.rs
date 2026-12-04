@@ -2,8 +2,8 @@ use crate::{
     DisplayList,
     scene::{display::SceneKey, node::ClipSnapshot, paint::Paint},
 };
+use kurbo::Affine;
 use std::{collections::HashMap, ops::Range, sync::Arc};
-use vello_cpu::kurbo::Affine;
 
 struct Entry {
     scene: vello_gpu::Scene,

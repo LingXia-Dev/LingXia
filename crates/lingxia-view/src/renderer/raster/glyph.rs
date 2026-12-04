@@ -1,10 +1,12 @@
-//! Glyph coverage masks, rendered from the font's outlines once and reused across frames.
+//! Glyphs rendered once and reused across frames: coverage masks from outlines, and images
+//! for colour glyphs.
 use super::canvas::IRect;
+use super::color_glyph::GlyphImage;
 use super::coverage::Mask;
+use kurbo::{Affine, BezPath, Join, Stroke, StrokeOpts};
 use std::cell::OnceCell;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use vello_cpu::kurbo::{Affine, BezPath, Join, Stroke, StrokeOpts};
 
 /// Mask bytes kept; past it the least recently used half goes.
 const BUDGET: usize = 6 << 20;
@@ -25,12 +27,32 @@ struct Key {
     embolden: u32,
     coords: Vec<i16>,
     sub: [u8; 2],
+    /// The text colour, for a colour face's layers that take it; zero for other faces.
+    foreground: [u8; 4],
+}
+
+/// What a glyph draws.
+#[derive(Clone)]
+pub(crate) enum Ink {
+    /// Coverage the text colour fills.
+    Mask(Arc<Mask>),
+    /// Its own colours.
+    Image(Arc<GlyphImage>),
+}
+
+impl Ink {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Mask(m) => m.bytes(),
+            Self::Image(i) => i.bytes(),
+        }
+    }
 }
 
 #[derive(Default)]
 struct Cache {
-    masks: HashMap<Key, (Option<Arc<Mask>>, u64)>,
-    /// Faces drawn with colour, which this renderer does not draw.
+    masks: HashMap<Key, (Option<Ink>, u64)>,
+    /// Faces with colour glyphs (layers or bitmaps).
     colored: HashMap<(u64, u32), bool>,
     bytes: usize,
     tick: u64,
@@ -51,15 +73,15 @@ pub(crate) fn release() {
     cache.bytes = 0;
 }
 
-/// Whether `font` draws any glyph in colour (layers, bitmaps or SVG).
-pub(crate) fn colored(font: &parley::FontData) -> bool {
+/// Whether `font` has colour glyphs (layers or bitmaps).
+fn colored(font: &parley::FontData) -> bool {
     let key = (font.data.id(), font.index);
     if let Some(colored) = cache().colored.get(&key) {
         return *colored;
     }
-    use skrifa::raw::{TableProvider, types::Tag};
+    use skrifa::raw::types::Tag;
     let colored = skrifa::FontRef::from_index(font.data.as_ref(), font.index).is_ok_and(|f| {
-        [b"COLR", b"CBDT", b"sbix", b"SVG "]
+        [b"COLR", b"CBDT", b"sbix"]
             .iter()
             .any(|tag| f.table_data(Tag::new(tag)).is_some())
     });
@@ -76,20 +98,24 @@ pub(crate) struct Run<'a> {
     pub skew: f64,
     /// Device pixels each outline grows by, for synthetic bold.
     pub embolden: f32,
+    /// The text colour, unpremultiplied.
+    pub foreground: [u8; 4],
 }
 
-/// A glyph's mask, placed at its origin's whole pixel.
+/// A glyph's ink, placed at its origin's whole pixel.
 pub(crate) struct Placed {
-    pub mask: Arc<Mask>,
+    pub ink: Ink,
     pub dx: i32,
     pub dy: i32,
 }
 
 impl Run<'_> {
-    /// The masks of `glyphs` (device origins), in order; a glyph with no outline is skipped.
-    pub fn masks(&self, glyphs: impl Iterator<Item = (u32, f32, f32)>) -> Vec<Placed> {
+    /// The ink of `glyphs` (device origins), in order; a glyph that draws nothing is skipped.
+    pub fn glyphs(&self, glyphs: impl Iterator<Item = (u32, f32, f32)>) -> Vec<Placed> {
         let font_key = (self.font.data.id(), self.font.index);
         let cacheable = self.size <= MAX_CACHED_SIZE;
+        let color = colored(self.font);
+        let foreground = if color { self.foreground } else { [0; 4] };
         let mut placed = Vec::new();
         let mut cache = cache();
         cache.tick += 1;
@@ -110,27 +136,28 @@ impl Run<'_> {
                 embolden: self.embolden.to_bits(),
                 coords: self.coords.to_vec(),
                 sub,
+                foreground,
             };
-            let mask = match cache.masks.get_mut(&key) {
-                Some((mask, used)) => {
+            let ink = match cache.masks.get_mut(&key) {
+                Some((ink, used)) => {
                     *used = tick;
-                    mask.clone()
+                    ink.clone()
                 }
                 None => {
-                    let mask = self.render(&outlines, gid, sub).map(Arc::new);
+                    let ink = self.render(&outlines, gid, sub, color);
                     if cacheable {
-                        cache.bytes += mask.as_ref().map_or(0, |m| m.bytes()) + 64;
-                        cache.masks.insert(key, (mask.clone(), tick));
+                        cache.bytes += ink.as_ref().map_or(0, Ink::bytes) + 64;
+                        cache.masks.insert(key, (ink.clone(), tick));
                         if cache.bytes > BUDGET {
                             evict(&mut cache);
                         }
                     }
-                    mask
+                    ink
                 }
             };
-            if let Some(mask) = mask {
+            if let Some(ink) = ink {
                 placed.push(Placed {
-                    mask,
+                    ink,
                     dx: fx as i32,
                     dy: fy as i32,
                 });
@@ -139,24 +166,49 @@ impl Run<'_> {
         placed
     }
 
-    /// Glyph `gid`'s outline with its origin at `sub` steps into pixel `(0, 0)`.
+    /// Glyph `gid` with its origin at `sub` steps into pixel `(0, 0)`: in colour when `color`
+    /// and the face colours it, else its outline's coverage.
     fn render(
         &self,
         outlines: &OnceCell<Option<Outlines>>,
         gid: u32,
         sub: [u8; 2],
-    ) -> Option<Mask> {
-        let outlines = outlines.get_or_init(|| Outlines::new(self.font, self.coords));
-        let path = outlines.as_ref()?.path(gid, self.size)?;
-        let place = Affine::translate((
+        color: bool,
+    ) -> Option<Ink> {
+        let outlines = outlines
+            .get_or_init(|| Outlines::new(self.font, self.coords))
+            .as_ref()?;
+        let offset = [
             f64::from(sub[0]) / f64::from(SUBPIXELS),
             f64::from(sub[1]) / f64::from(SUBPIXELS),
-        )) * Affine::new([1.0, 0.0, -self.skew, 1.0, 0.0, 0.0])
+        ];
+        if color
+            && let Some(font) = outlines.font()
+            && let Some(image) = super::color_glyph::render(
+                &font,
+                gid,
+                self.size,
+                &outlines.coords,
+                self.skew,
+                offset,
+                self.foreground,
+            )
+        {
+            return (!image.rect.is_empty()).then(|| Ink::Image(Arc::new(image)));
+        }
+        self.mask(outlines, gid, offset)
+            .map(|m| Ink::Mask(Arc::new(m)))
+    }
+
+    fn mask(&self, outlines: &Outlines, gid: u32, offset: [f64; 2]) -> Option<Mask> {
+        let path = outlines.path(gid, self.size)?;
+        let place = Affine::translate((offset[0], offset[1]))
+            * Affine::new([1.0, 0.0, -self.skew, 1.0, 0.0, 0.0])
             * Affine::FLIP_Y;
         let limit = IRect::new(-100_000, -100_000, 100_000, 100_000);
         let mut mask = super::fill::fill(path.iter(), place, limit, 1)?;
         if self.embolden > 0.0 {
-            let stroke = vello_cpu::kurbo::stroke(
+            let stroke = kurbo::stroke(
                 path.iter(),
                 &Stroke::new(2.0 * f64::from(self.embolden)).with_join(Join::Miter),
                 &StrokeOpts::default(),
@@ -229,7 +281,7 @@ fn evict(cache: &mut Cache) {
     cache.bytes = cache
         .masks
         .values()
-        .map(|(m, _)| m.as_ref().map_or(0, |m| m.bytes()) + 64)
+        .map(|(ink, _)| ink.as_ref().map_or(0, Ink::bytes) + 64)
         .sum();
 }
 
@@ -253,11 +305,15 @@ impl Outlines {
         })
     }
 
+    fn font(&self) -> Option<skrifa::FontRef<'_>> {
+        skrifa::FontRef::from_index(self.data.as_ref(), self.index).ok()
+    }
+
     /// Glyph `gid` at `size` pixels per em, y up.
     fn path(&self, gid: u32, size: f32) -> Option<BezPath> {
         use skrifa::MetadataProvider;
         use skrifa::outline::DrawSettings;
-        let font = skrifa::FontRef::from_index(self.data.as_ref(), self.index).ok()?;
+        let font = self.font()?;
         let glyph = font.outline_glyphs().get(skrifa::GlyphId::new(gid))?;
         let mut pen = Pen(BezPath::new());
         glyph
@@ -270,7 +326,8 @@ impl Outlines {
     }
 }
 
-struct Pen(BezPath);
+#[derive(Default)]
+pub(super) struct Pen(pub BezPath);
 
 impl skrifa::outline::OutlinePen for Pen {
     fn move_to(&mut self, x: f32, y: f32) {

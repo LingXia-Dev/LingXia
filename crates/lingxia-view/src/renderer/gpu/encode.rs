@@ -3,9 +3,9 @@ use crate::renderer::paint_common::{image_geometry, pixel_snapped, snapped_clip}
 use crate::scene::display::*;
 use crate::scene::node::*;
 use crate::scene::paint::*;
+use kurbo::{Affine, Rect as PaintRect, Shape};
+use peniko::color::{AlphaColor, Srgb};
 use std::{collections::HashMap, ops::Range, sync::Arc};
-use vello_cpu::color::{AlphaColor, Srgb};
-use vello_cpu::kurbo::{Affine, Rect as PaintRect, Shape};
 
 impl DisplayList {
     #[cfg(feature = "gpu")]
@@ -119,7 +119,7 @@ impl DisplayList {
         context.set_paint(vello_gpu::Image {
             image: vello_gpu::ImageSource::external_texture(
                 crate::renderer::gpu::scene::UNDERLAY,
-                vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(
+                vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(
                     0,
                     0,
                     self.width,
@@ -129,8 +129,7 @@ impl DisplayList {
                 false,
             ),
             // Pixel-aligned and unscaled: nearest keeps it exact.
-            sampler: vello_cpu::peniko::ImageSampler::new()
-                .with_quality(vello_cpu::peniko::ImageQuality::Low),
+            sampler: peniko::ImageSampler::new().with_quality(peniko::ImageQuality::Low),
         });
         context.fill_rect(area);
     }
@@ -543,7 +542,7 @@ impl DisplayList {
                         context.set_paint(vello_gpu::Image {
                             image: vello_gpu::ImageSource::external_texture(
                                 crate::renderer::gpu::video::texture_id(player),
-                                vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(
+                                vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(
                                     0, 0, size[0], size[1],
                                 )),
                                 false,
@@ -651,7 +650,7 @@ impl DisplayList {
                             .font_embolden(embolden)
                             .glyph_transform(Affine::new([1.0, 0.0, -*skew, 1.0, 0.0, 0.0]))
                             .normalized_coords(coordinates)
-                            .fill_glyphs(glyphs.iter().copied())
+                            .fill_glyphs(glyphs.iter().copied().map(glifo::Glyph::from))
                             .map_err(|e| e.to_string())?;
                     } else {
                         glifo::GlyphRunBuilder::new(
@@ -670,7 +669,7 @@ impl DisplayList {
                         .font_embolden(embolden)
                         .glyph_transform(Affine::new([1.0, 0.0, -*skew, 1.0, 0.0, 0.0]))
                         .normalized_coords(coordinates)
-                        .fill_glyphs(glyphs.iter().copied())
+                        .fill_glyphs(glyphs.iter().copied().map(glifo::Glyph::from))
                         .map_err(|e| e.to_string())?;
                     }
                     if let Some((brush, [x, y, w, h])) = clipped {
@@ -739,12 +738,12 @@ fn trace_texture(player: &str, bounds: &[f32; 4], fit: crate::scene::image::Fit)
 }
 
 /// Clears `shape` from what is drawn beneath it, so the native view under the surface shows.
-fn cut_hole(context: &mut vello_gpu::Scene, shape: &vello_cpu::kurbo::BezPath) {
+fn cut_hole(context: &mut vello_gpu::Scene, shape: &kurbo::BezPath) {
     context.push_layer(
         None,
-        Some(vello_cpu::peniko::BlendMode::new(
-            vello_cpu::peniko::Mix::Normal,
-            vello_cpu::peniko::Compose::DestOut,
+        Some(peniko::BlendMode::new(
+            peniko::Mix::Normal,
+            peniko::Compose::DestOut,
         )),
         None,
         None,

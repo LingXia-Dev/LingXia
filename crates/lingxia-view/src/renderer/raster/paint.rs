@@ -5,44 +5,21 @@ use super::coverage::{Coverage, Mask, Minus, RRectCov, RectCov, Row};
 use super::fill::fill;
 use super::glyph;
 use super::painter::{Group, MaskFade, Painter, Source};
-use super::shader::{GradientShader, ImageShader};
+use super::shader::{GradientShader, ImageShader, SurfaceShader};
 use super::shadow::{BlurredBox, ShadowCov};
+use crate::pixmap::Pixmap;
 use crate::renderer::paint_common::{image_geometry, pixel_snapped, snapped_clip};
 use crate::scene::border::{Border, LineStyle, RoundedBox};
 use crate::scene::display::DisplayList;
 use crate::scene::node::ClipSnapshot;
 use crate::scene::paint::*;
+use kurbo::{Affine, Rect, Shape, StrokeOpts};
 use std::sync::Arc;
-use vello_cpu::Pixmap;
-use vello_cpu::kurbo::{Affine, Rect, StrokeOpts};
 
 /// Device pixels of flattening error for strokes, before the transform.
 const STROKE_TOLERANCE: f64 = 0.1;
 
 impl DisplayList {
-    /// Whether the raster draws every one of `commands`; a frame it cannot is drawn by vello.
-    pub(crate) fn raster_supports(&self, commands: &[Paint]) -> bool {
-        let gradient = |g: &vello_cpu::peniko::Gradient| GradientShader::supports(g);
-        commands.iter().all(|command| match command {
-            Paint::Text {
-                font, gradient: g, ..
-            } => {
-                (crate::text::outlines::external(font) || !glyph::colored(font))
-                    && g.as_ref().is_none_or(|b| gradient(&b.gradient))
-            }
-            Paint::Vector {
-                gradient: Some(b), ..
-            } => gradient(&b.gradient),
-            Paint::Gradient {
-                gradient: g,
-                bounds,
-                ..
-            } => gradient(&g.brush(*bounds).gradient),
-            Paint::PopMask(mask) => mask.layers.iter().all(|b| gradient(&b.gradient)),
-            _ => true,
-        })
-    }
-
     /// Draws `commands`, which start under `initial_transform`, with `painter`.
     pub(crate) fn paint_raster(
         &self,
@@ -54,7 +31,7 @@ impl DisplayList {
         let mut logical = checked_paint_transform(initial_transform)?;
         let mut transform = device * logical;
         let mut commands = commands;
-        crate::renderer::cpu_paint::fold_opacity(&mut commands);
+        fold_opacity(&mut commands);
         let early = self.early_holes(initial_transform, &commands);
         for (index, command) in commands.into_iter().enumerate() {
             for (_, at, shape) in early.iter().filter(|(outer, ..)| *outer == index) {
@@ -184,7 +161,7 @@ impl DisplayList {
                     width,
                 } => {
                     let scale = transform.determinant().abs().sqrt().max(1e-6);
-                    let outline = vello_cpu::kurbo::stroke(
+                    let outline = kurbo::stroke(
                         check_path(&points).iter(),
                         &check_stroke(width, round),
                         &StrokeOpts::default(),
@@ -236,7 +213,7 @@ impl DisplayList {
                     painter.pop(&fades, Some(keep));
                 }
                 Paint::Backdrop { .. } | Paint::PopBackdrop => {
-                    return Err("UI_COMPOSITE: backdrop requires composition".into());
+                    return Err("VIEW_COMPOSITE: backdrop requires composition".into());
                 }
                 Paint::Border {
                     corners,
@@ -328,6 +305,44 @@ impl DisplayList {
                     }
                 }
                 // No decoder feeds the CPU renderer: the box's own background shows.
+                Paint::Canvas {
+                    drawing,
+                    inks,
+                    origin,
+                    bounds,
+                    ..
+                } => {
+                    let [x, y, w, h] = bounds.map(f64::from);
+                    let canvas = Rect::new(x, y, x + w, y + h);
+                    let shown = device_rect(transform.transform_rect_bbox(canvas))
+                        .intersect(&painter.visible());
+                    if !shown.is_empty() {
+                        let (left, top) = (f64::from(shown.x0), f64::from(shown.y0));
+                        let at = Affine::translate((-left, -top)) * transform;
+                        let pixels = crate::renderer::canvas_raster::region(
+                            &drawing.0,
+                            &inks,
+                            &self.images,
+                            at * Affine::translate((f64::from(origin[0]), f64::from(origin[1]))),
+                            &(at * canvas.to_path(0.1)),
+                            [shown.width() as u16, shown.height() as u16],
+                        );
+                        let size = Rect::new(
+                            0.0,
+                            0.0,
+                            f64::from(pixels.width()),
+                            f64::from(pixels.height()),
+                        );
+                        draw_image(
+                            painter,
+                            &pixels,
+                            size,
+                            Affine::IDENTITY,
+                            Affine::translate((left, top)),
+                            None,
+                        );
+                    }
+                }
                 Paint::Video { .. } => {}
                 Paint::WebHole {
                     key,
@@ -415,6 +430,7 @@ fn draws(paint: &Paint) -> bool {
             | Paint::RasterShadow { .. }
             | Paint::Area { .. }
             | Paint::Stroke { .. }
+            | Paint::Canvas { .. }
     )
 }
 
@@ -547,7 +563,7 @@ struct Text<'a> {
     coords: &'a [i16],
     skew: f64,
     embolden: bool,
-    glyphs: &'a [vello_cpu::Glyph],
+    glyphs: &'a [crate::text::Glyph],
     ink: Option<[f32; 4]>,
     gradient: Option<&'a crate::scene::gradient::GradientBrush>,
 }
@@ -578,8 +594,9 @@ fn draw_text(painter: &mut Painter, transform: Affine, text: Text) {
                 coords,
                 skew,
                 embolden: reach * a as f32,
+                foreground: color,
             };
-            let placed = run.masks(glyphs.iter().map(|g| {
+            let placed = run.glyphs(glyphs.iter().map(|g| {
                 (
                     g.id,
                     (a * f64::from(g.x) + e) as f32,
@@ -589,13 +606,26 @@ fn draw_text(painter: &mut Painter, transform: Affine, text: Text) {
             if clipped.is_none() {
                 let color = premultiply(color);
                 for p in &placed {
-                    painter.draw(&p.mask.moved(p.dx, p.dy), Source::Solid(color));
+                    match &p.ink {
+                        glyph::Ink::Mask(mask) => {
+                            painter.draw(&mask.moved(p.dx, p.dy), Source::Solid(color))
+                        }
+                        glyph::Ink::Image(image) => {
+                            let rect = moved(image.rect, p.dx, p.dy);
+                            let shader = SurfaceShader {
+                                px: &image.px,
+                                rect,
+                                alpha: 255,
+                            };
+                            painter.draw(&RectCov::from(rect), Source::Shade(&shader));
+                        }
+                    }
                 }
                 return;
             }
-            let reach = placed.iter().fold(IRect::EMPTY, |r, p| {
-                r.union(&p.mask.moved(p.dx, p.dy).bounds())
-            });
+            let reach = placed
+                .iter()
+                .fold(IRect::EMPTY, |r, p| r.union(&ink_rect(p)));
             Some(union_masks(&placed, reach.intersect(&visible)))
         }
         _ => {
@@ -631,7 +661,19 @@ fn draw_text(painter: &mut Painter, transform: Affine, text: Text) {
     }
 }
 
-/// Glyph masks summed into one over `region`.
+fn moved(r: IRect, dx: i32, dy: i32) -> IRect {
+    IRect::new(r.x0 + dx, r.y0 + dy, r.x1 + dx, r.y1 + dy)
+}
+
+/// The device pixels a placed glyph's ink covers.
+fn ink_rect(p: &glyph::Placed) -> IRect {
+    match &p.ink {
+        glyph::Ink::Mask(m) => m.moved(p.dx, p.dy).bounds(),
+        glyph::Ink::Image(i) => moved(i.rect, p.dx, p.dy),
+    }
+}
+
+/// Glyph coverage summed into one mask over `region`; a colour glyph covers by its alpha.
 fn union_masks(placed: &[glyph::Placed], region: IRect) -> Mask {
     let mut out = Mask {
         x: region.x0,
@@ -641,22 +683,65 @@ fn union_masks(placed: &[glyph::Placed], region: IRect) -> Mask {
         data: vec![0; region.area()],
     };
     for p in placed {
-        let m = &p.mask;
-        let (mx, my) = (m.x + p.dx, m.y + p.dy);
-        for row in 0..m.h {
-            let y = my + row as i32;
-            if y < region.y0 || y >= region.y1 {
-                continue;
-            }
-            for col in 0..m.w {
-                let x = mx + col as i32;
-                if x < region.x0 || x >= region.x1 {
-                    continue;
-                }
+        let r = ink_rect(p);
+        let w = r.width();
+        let area = r.intersect(&region);
+        for y in area.y0..area.y1 {
+            for x in area.x0..area.x1 {
+                let i = (y - r.y0) as usize * w + (x - r.x0) as usize;
+                let c = match &p.ink {
+                    glyph::Ink::Mask(m) => m.data[i],
+                    glyph::Ink::Image(image) => image.px[i][3],
+                };
                 let o = &mut out.data[(y - region.y0) as usize * out.w + (x - region.x0) as usize];
-                *o = o.saturating_add(m.data[row * m.w + col]);
+                *o = o.saturating_add(c);
             }
         }
     }
     out
+}
+
+/// An opacity group around one solid-colour paint becomes that paint at the product alpha:
+/// one shape blends once either way, and the group's layer buffer and composite go.
+fn fold_opacity(commands: &mut Vec<Paint>) {
+    let mut folded = Vec::new();
+    let mut i = 0;
+    while i + 2 < commands.len() {
+        if let Paint::Opacity { alpha, .. } = commands[i]
+            && matches!(commands[i + 2], Paint::PopOpacity)
+            && let Some(color) = solid_color(&mut commands[i + 1])
+        {
+            color[3] = (f32::from(color[3]) * alpha.clamp(0.0, 1.0)).round() as u8;
+            folded.extend([i, i + 2]);
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    if folded.is_empty() {
+        return;
+    }
+    let mut index = 0;
+    commands.retain(|_| {
+        let keep = folded.binary_search(&index).is_err();
+        index += 1;
+        keep
+    });
+}
+
+/// The colour of a paint that draws a single shape in it. Not text: bitmap and colour glyphs
+/// ignore the paint colour, and overlapping glyphs would blend twice.
+fn solid_color(paint: &mut Paint) -> Option<&mut [u8; 4]> {
+    match paint {
+        Paint::Rect { color, .. }
+        | Paint::Border { color, .. }
+        | Paint::Stroke { color, .. }
+        | Paint::Shadow { color, .. }
+        | Paint::Vector {
+            color,
+            gradient: None,
+            ..
+        } => Some(color),
+        _ => None,
+    }
 }

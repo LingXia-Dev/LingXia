@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(frame.nodes.len(), 2);
         assert!(frame.nodes[1].bounds[2] > 0.0);
         assert!(frame.nodes[1].bounds[3] > 0.0);
-        let pixels = frame.pixels.data();
+        let pixels = frame.pixels.data_as_u8_slice().as_chunks::<4>().0;
         assert!(
             pixels
                 .iter()

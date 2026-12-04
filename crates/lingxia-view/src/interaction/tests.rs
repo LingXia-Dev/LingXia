@@ -992,7 +992,7 @@ fn scroll_clips_paint_and_input_geometry_and_clamps_offsets() {
     assert_eq!(scrolled.nodes[3].visible_bounds, [0.0, 20.0, 100.0, 10.0]);
     assert_eq!(scrolled.nodes[4].visible_bounds, [0.0, 30.0, 100.0, 50.0]);
     let frame = scrolled.rasterize().unwrap();
-    let pixels = frame.pixels.data();
+    let pixels = frame.pixels.data_as_u8_slice().as_chunks::<4>().0;
     assert_eq!(pixels[10 * 100 + 50], pixels[90 * 100 + 50]);
     assert_ne!(pixels[25 * 100 + 50], pixels[35 * 100 + 50]);
     assert_ne!(pixels[35 * 100 + 50], pixels[90 * 100 + 50]);

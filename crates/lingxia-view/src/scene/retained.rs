@@ -4,10 +4,10 @@ use crate::protocol::{field, tag};
 use crate::scene::display::*;
 use crate::scene::node::*;
 use crate::scene::paint::*;
+use crate::text::Glyph;
+use kurbo::Affine;
 use parley::Layout;
 use std::{collections::HashMap, ops::Range, sync::Arc};
-use vello_cpu::Glyph;
-use vello_cpu::kurbo::Affine;
 
 #[cfg(test)]
 thread_local! {
