@@ -6,11 +6,13 @@ type TextLayout = Layout<crate::text::RunBrush>;
 /// A text's family, slant and stretch (tenths of a percent).
 pub(crate) type Face = (crate::text::style::Family, crate::text::style::Slant, u16);
 
-const MAX_ENTRIES: usize = 256;
-const MAX_TEXT_BYTES: usize = 256 * 1024;
+/// Room for a full page's texts and the next frame's changes; past `NODES` entries, or half the
+/// text bytes, a new frame keeps only what the last one used.
+const MAX_ENTRIES: usize = 2 * crate::protocol::limits::NODES;
+const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_ENTRY_BYTES: usize = 16 * 1024;
-/// Broken layouts kept across frames; a page's widths and alignments per text are few.
-const MAX_BROKEN: usize = 1024;
+/// Broken layouts and ellipsis cuts: a few widths per text, trimmed the same way.
+const MAX_BROKEN: usize = 4 * crate::protocol::limits::NODES;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
@@ -29,7 +31,8 @@ pub(crate) struct Key {
     runs: u64,
 }
 impl Key {
-    pub(crate) fn new(
+    /// Everything shaping reads, for any text.
+    pub(crate) fn shaping(
         text: &str,
         size_and_spacing: (f32, f32),
         weight: f32,
@@ -37,8 +40,8 @@ impl Key {
         face: Face,
         (word_break, overflow_wrap, nowrap, features): (u8, u8, bool, &str),
         rtl: bool,
-    ) -> Option<Self> {
-        (text.len() <= MAX_ENTRY_BYTES).then(|| Self {
+    ) -> Self {
+        Self {
             text: text.into(),
             size: size_and_spacing.0.to_bits(),
             letter_spacing: size_and_spacing.1.to_bits(),
@@ -51,7 +54,11 @@ impl Key {
             features: features.into(),
             rtl,
             runs: 0,
-        })
+        }
+    }
+
+    pub(crate) fn cacheable(&self) -> bool {
+        self.text.len() <= MAX_ENTRY_BYTES
     }
 
     pub(crate) fn with_runs(mut self, runs: u64) -> Self {
@@ -85,6 +92,8 @@ pub(crate) struct ShapedText {
     /// The cache entry it was shaped as; its line breaks are cached under it.
     shape: Option<u64>,
     lines: Option<Lines>,
+    /// A hash of every shaping input: equal values measure the same, cached or not.
+    measure: Option<u64>,
 }
 
 impl std::ops::Deref for ShapedText {
@@ -105,12 +114,23 @@ impl ShapedText {
             layout,
             shape: None,
             lines: None,
+            measure: None,
         }
     }
 
-    /// The cache entry this text was shaped as; equal entries measure the same.
+    /// The cache entry this text was shaped as.
     pub(crate) fn shape_id(&self) -> Option<u64> {
         self.shape
+    }
+
+    /// What its measured size depends on; it survives eviction, so a reshape relays out nothing.
+    pub(crate) fn measure_key(&self) -> Option<u64> {
+        self.measure
+    }
+
+    pub(crate) fn with_measure(mut self, measure: u64) -> Self {
+        self.measure = Some(measure);
+        self
     }
 
     /// The cached entry and line breaks this text is laid out as; equal ids lay out the same.
@@ -140,17 +160,46 @@ struct Entry {
 #[derive(Default)]
 pub(crate) struct TextCache {
     entries: HashMap<Key, Entry>,
-    broken: HashMap<(u64, Lines), Arc<TextLayout>>,
+    /// Each broken layout and the frame that last used it.
+    broken: HashMap<(u64, Lines), (Arc<TextLayout>, u64)>,
     /// Ellipsis cuts by the whole text's entry, width and line limit; `None` when it fits.
-    cuts: HashMap<(u64, u32, Option<usize>, bool), Option<ShapedText>>,
+    cuts: HashMap<CutKey, (Option<ShapedText>, u64)>,
     text_bytes: usize,
     next: u64,
+    /// The layout pass in progress; entries carry the last one that used them.
+    frame: u64,
 }
+
+type CutKey = (u64, u32, Option<usize>, bool);
+
 impl TextCache {
+    /// Starts a layout pass. Past the soft bounds, keeps only what the last pass used, in one
+    /// sweep, so eviction costs nothing per insert and never drops a text the page still shows.
+    pub(crate) fn begin_frame(&mut self) {
+        let last = self.frame;
+        if self.entries.len() > MAX_ENTRIES / 2 || self.text_bytes > MAX_TEXT_BYTES / 2 {
+            let mut freed = 0;
+            self.entries.retain(|key, entry| {
+                let keep = entry.used == last;
+                if !keep {
+                    freed += key.text.len();
+                }
+                keep
+            });
+            self.text_bytes -= freed;
+        }
+        if self.broken.len() > MAX_BROKEN / 2 {
+            self.broken.retain(|_, (_, used)| *used == last);
+        }
+        if self.cuts.len() > MAX_BROKEN / 2 {
+            self.cuts.retain(|_, (_, used)| *used == last);
+        }
+        self.frame += 1;
+    }
+
     pub(crate) fn get(&mut self, key: &Key) -> Option<ShapedText> {
-        self.next += 1;
         let entry = self.entries.get_mut(key)?;
-        entry.used = self.next;
+        entry.used = self.frame;
         Some(ShapedText {
             layout: entry.layout.clone(),
             fallback: entry
@@ -159,30 +208,20 @@ impl TextCache {
                 .map(|fallback| (entry.layout.clone(), fallback)),
             shape: Some(entry.id),
             lines: Some(lines_of(None, None)),
+            measure: None,
         })
     }
 
-    /// Cache `layout`, unbroken lines (`break_all_lines(None)`) already applied.
+    /// Cache `layout`, unbroken lines (`break_all_lines(None)`) already applied. Past the hard
+    /// bounds within one pass the text is returned uncached.
     pub(crate) fn insert(
         &mut self,
         key: Key,
         layout: TextLayout,
         fallback: Option<(TextLayout, Vec<(usize, usize)>)>,
     ) -> ShapedText {
-        while self.entries.len() >= MAX_ENTRIES || self.text_bytes + key.text.len() > MAX_TEXT_BYTES
-        {
-            let Some(oldest) = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.used)
-                .map(|(key, _)| key.clone())
-            else {
-                break;
-            };
-            let entry = self.entries.remove(&oldest).unwrap();
-            self.text_bytes -= oldest.text.len();
-            self.broken.retain(|(id, _), _| *id != entry.id);
-            self.cuts.retain(|(id, ..), _| *id != entry.id);
+        if self.entries.len() >= MAX_ENTRIES || self.text_bytes + key.text.len() > MAX_TEXT_BYTES {
+            return ShapedText::owned(layout, fallback);
         }
         self.next += 1;
         let layout = Arc::new(layout);
@@ -194,7 +233,7 @@ impl TextCache {
                 layout: layout.clone(),
                 fallback: fallback.clone(),
                 id: self.next,
-                used: self.next,
+                used: self.frame,
             },
         );
         ShapedText {
@@ -202,6 +241,7 @@ impl TextCache {
             layout,
             shape: Some(self.next),
             lines: Some(lines_of(None, None)),
+            measure: None,
         }
     }
 
@@ -218,8 +258,9 @@ impl TextCache {
         }
         text.lines = Some(lines);
         if let Some(id) = text.shape
-            && let Some(hit) = self.broken.get(&(id, lines))
+            && let Some((hit, used)) = self.broken.get_mut(&(id, lines))
         {
+            *used = self.frame;
             text.layout = hit.clone();
             return;
         }
@@ -241,19 +282,22 @@ impl TextCache {
         if let Some(align) = align {
             Arc::make_mut(&mut text.layout).align(align, AlignmentOptions::default());
         }
-        if let Some(id) = text.shape {
-            if self.broken.len() >= MAX_BROKEN {
-                self.broken.clear();
-            }
-            self.broken.insert((id, lines), text.layout.clone());
+        if let Some(id) = text.shape
+            && self.broken.len() < MAX_BROKEN
+        {
+            self.broken
+                .insert((id, lines), (text.layout.clone(), self.frame));
         }
     }
 
     /// The ellipsis cut of the text shaped as `shape`, if one was made at this width.
-    pub(crate) fn cut(&self, key: (u64, f32, Option<usize>, bool)) -> Option<Option<ShapedText>> {
-        self.cuts
-            .get(&(key.0, key.1.to_bits(), key.2, key.3))
-            .cloned()
+    pub(crate) fn cut(
+        &mut self,
+        key: (u64, f32, Option<usize>, bool),
+    ) -> Option<Option<ShapedText>> {
+        let (cut, used) = self.cuts.get_mut(&(key.0, key.1.to_bits(), key.2, key.3))?;
+        *used = self.frame;
+        Some(cut.clone())
     }
 
     pub(crate) fn keep_cut(
@@ -261,11 +305,10 @@ impl TextCache {
         key: (u64, f32, Option<usize>, bool),
         cut: Option<ShapedText>,
     ) {
-        if self.cuts.len() >= MAX_BROKEN {
-            self.cuts.clear();
+        if self.cuts.len() < MAX_BROKEN {
+            self.cuts
+                .insert((key.0, key.1.to_bits(), key.2, key.3), (cut, self.frame));
         }
-        self.cuts
-            .insert((key.0, key.1.to_bits(), key.2, key.3), cut);
     }
 
     pub(crate) fn clear(&mut self) {
@@ -342,7 +385,7 @@ mod tests {
     #[test]
     fn cache_keys_include_all_shape_styles_and_bound_retention() {
         let key = |text: &str| {
-            Key::new(
+            Key::shaping(
                 text,
                 (16.0, 0.0),
                 400.0,
@@ -355,7 +398,6 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             )
-            .unwrap()
         };
         let mut cache = TextCache::default();
         let layout = Layout::default();
@@ -363,7 +405,7 @@ mod tests {
         cache.insert(key("label"), layout(), None);
         assert!(cache.get(&key("label")).is_some());
         for changed in [
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 2.0),
                 400.0,
@@ -376,7 +418,7 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -389,7 +431,7 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (17.0, 0.0),
                 400.0,
@@ -402,7 +444,7 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 600.0,
@@ -415,7 +457,7 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -428,7 +470,7 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -441,7 +483,7 @@ mod tests {
                 (0, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -454,7 +496,7 @@ mod tests {
                 (1, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -467,7 +509,7 @@ mod tests {
                 (2, 0, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -480,7 +522,7 @@ mod tests {
                 (0, 1, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -493,7 +535,7 @@ mod tests {
                 (0, 2, false, ""),
                 false,
             ),
-            Key::new(
+            Key::shaping(
                 "label",
                 (16.0, 0.0),
                 400.0,
@@ -507,15 +549,10 @@ mod tests {
                 false,
             ),
         ] {
-            assert!(cache.get(&changed.unwrap()).is_none());
+            assert!(cache.get(&changed).is_none());
         }
-        for i in 0..200 {
-            cache.insert(key(&format!("{i:04}{}", "x".repeat(2000))), layout(), None);
-        }
-        assert!(cache.entries.len() <= MAX_ENTRIES && cache.text_bytes <= MAX_TEXT_BYTES);
-        assert!(cache.get(&key("label")).is_none());
         assert!(
-            Key::new(
+            !Key::shaping(
                 &"x".repeat(MAX_ENTRY_BYTES + 1),
                 (16.0, 0.0),
                 400.0,
@@ -528,26 +565,30 @@ mod tests {
                 (0, 0, false, ""),
                 false
             )
-            .is_none()
+            .cacheable()
         );
         cache.clear();
         assert!(cache.entries.is_empty());
         assert_eq!(cache.text_bytes, 0);
-        for i in 0..MAX_ENTRIES {
-            cache.insert(key(&i.to_string()), layout(), None);
+        // Within one pass the hard bounds hold: past them a text is shaped but not kept.
+        for i in 0..MAX_ENTRIES + 10 {
+            let shaped = cache.insert(key(&i.to_string()), layout(), None);
+            assert_eq!(shaped.shape_id().is_some(), i < MAX_ENTRIES);
         }
-        assert!(cache.get(&key("0")).is_some());
-        cache.insert(key("new"), layout(), None);
         assert_eq!(cache.entries.len(), MAX_ENTRIES);
-        assert!(cache.get(&key("0")).is_some());
-        assert!(cache.get(&key("1")).is_none());
-        assert!(cache.get(&key("new")).is_some());
+        cache.clear();
+        for i in 0..200 {
+            let text = format!("{i:04}{}", "x".repeat(16_000));
+            let fits = cache.text_bytes + text.len() <= MAX_TEXT_BYTES;
+            let shaped = cache.insert(key(&text), layout(), None);
+            assert_eq!(shaped.shape_id().is_some(), fits);
+        }
+        assert!(cache.text_bytes <= MAX_TEXT_BYTES);
     }
 
-    #[test]
-    fn line_breaks_are_shared_across_frames_by_width_and_alignment() {
-        let key = Key::new(
-            "label",
+    fn label(text: &str) -> Key {
+        Key::shaping(
+            text,
             (16.0, 0.0),
             400.0,
             None,
@@ -559,7 +600,76 @@ mod tests {
             (0, 0, false, ""),
             false,
         )
-        .unwrap();
+    }
+
+    #[test]
+    fn a_page_of_thousands_of_texts_keeps_every_shape_from_frame_to_frame() {
+        let mut cache = TextCache::default();
+        let page = crate::protocol::limits::NODES;
+        let frame = |cache: &mut TextCache, texts: std::ops::Range<usize>| {
+            cache.begin_frame();
+            let mut ids = Vec::new();
+            for i in texts {
+                let shaped = match cache.get(&label(&i.to_string())) {
+                    Some(hit) => hit,
+                    None => cache.insert(label(&i.to_string()), Layout::default(), None),
+                };
+                ids.push(shaped.shape_id().unwrap());
+            }
+            ids
+        };
+        let first = frame(&mut cache, 0..page);
+        assert_eq!(frame(&mut cache, 0..page), first, "every text hits");
+        // A page whose texts all change keeps working, and a new frame drops only what the last
+        // one did not show.
+        frame(&mut cache, page..2 * page);
+        let after = frame(&mut cache, page..2 * page);
+        assert!(cache.entries.len() <= page);
+        assert!(cache.get(&label("0")).is_none());
+        assert_eq!(frame(&mut cache, page..2 * page), after);
+    }
+
+    #[test]
+    fn line_breaks_and_cuts_a_frame_still_uses_survive_the_trim() {
+        let mut cache = TextCache::default();
+        let mut kept = cache.insert(label("kept"), Layout::default(), None);
+        let shape = kept.shape_id().unwrap();
+        cache.break_lines(&mut kept, Some(100.0), None);
+        cache.keep_cut((shape, 40.0, Some(1), false), None);
+        let mut other = cache.insert(label("other"), Layout::default(), None);
+        for width in 0..MAX_BROKEN {
+            cache.break_lines(&mut other, Some(width as f32), None);
+        }
+        assert_eq!(cache.broken.len(), MAX_BROKEN, "the hard bound holds");
+        cache.begin_frame();
+        let mut again = cache.get(&label("kept")).unwrap();
+        cache.break_lines(&mut again, Some(100.0), None);
+        assert!(Arc::ptr_eq(&kept.layout, &again.layout));
+        assert!(cache.cut((shape, 40.0, Some(1), false)).is_some());
+        cache.begin_frame();
+        assert_eq!(
+            cache.broken.len(),
+            1,
+            "only the last frame's breaks are kept"
+        );
+        assert!(cache.cut((shape, 40.0, Some(1), false)).is_some());
+    }
+
+    #[test]
+    fn line_breaks_are_shared_across_frames_by_width_and_alignment() {
+        let key = Key::shaping(
+            "label",
+            (16.0, 0.0),
+            400.0,
+            None,
+            (
+                crate::text::style::Family::Sans,
+                crate::text::style::Slant::Normal,
+                1000,
+            ),
+            (0, 0, false, ""),
+            false,
+        );
         let mut cache = TextCache::default();
         let mut first = cache.insert(key.clone(), Layout::default(), None);
         cache.break_lines(&mut first, Some(100.0), Some(parley::Alignment::Center));
@@ -575,34 +685,5 @@ mod tests {
             2,
             "an uncached text leaves nothing behind"
         );
-    }
-
-    #[test]
-    fn an_evicted_text_takes_its_ellipsis_cuts_along() {
-        let key = |text: &str| {
-            Key::new(
-                text,
-                (16.0, 0.0),
-                400.0,
-                None,
-                (
-                    crate::text::style::Family::Sans,
-                    crate::text::style::Slant::Normal,
-                    1000,
-                ),
-                (0, 0, false, ""),
-                false,
-            )
-            .unwrap()
-        };
-        let mut cache = TextCache::default();
-        let first = cache.insert(key("0"), Layout::default(), None);
-        let shape = first.shape.unwrap();
-        cache.keep_cut((shape, 40.0, Some(1), false), None);
-        for i in 1..=MAX_ENTRIES {
-            cache.insert(key(&i.to_string()), Layout::default(), None);
-        }
-        assert!(cache.get(&key("0")).is_none());
-        assert!(cache.cut((shape, 40.0, Some(1), false)).is_none());
     }
 }

@@ -27,6 +27,9 @@ pub struct Renderer {
     pub(crate) locale: Option<parley::fontique::Language>,
     pub(crate) text: LayoutContext<crate::text::RunBrush>,
     pub(crate) text_cache: crate::text::cache::TextCache,
+    /// Text measurements Taffy asked for, so tests can see a relayout that reused them.
+    #[cfg(test)]
+    pub(crate) texts_measured: usize,
     pub(crate) shadow_cache: crate::scene::shadow::MaskCache,
     pub(crate) text_time: std::time::Duration,
     pub(crate) safe_area: style::SafeArea,
@@ -94,6 +97,8 @@ impl Default for Renderer {
             locale: None,
             text: LayoutContext::new(),
             text_cache: Default::default(),
+            #[cfg(test)]
+            texts_measured: 0,
             shadow_cache: Default::default(),
             text_time: std::time::Duration::ZERO,
             safe_area: Default::default(),
@@ -240,6 +245,7 @@ impl Renderer {
             return Err("UI_ANIMATION: page requires animation presentation scheduling".into());
         }
         self.text_time = std::time::Duration::ZERO;
+        self.text_cache.begin_frame();
         if offsets.values().any(|value| !value.is_finite()) {
             return Err("UI_SCROLL: non-finite offset".into());
         }
@@ -366,7 +372,7 @@ impl Renderer {
                 style.min_size.width = length(authored.max(need));
             }
             let measure = match &layouts[index] {
-                Some(text) => text.shape_id().map(|shape| {
+                Some(text) => text.measure_key().map(|shape| {
                     use std::hash::{Hash, Hasher};
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
                     shape.hash(&mut hasher);
@@ -447,6 +453,10 @@ impl Renderer {
                     let Some(layout) = context.and_then(|i| layouts[*i].as_mut()) else {
                         return Size::ZERO;
                     };
+                    #[cfg(test)]
+                    {
+                        self.texts_measured += 1;
+                    }
                     // Taffy supplies border-box known dimensions but content-box
                     // available space. Wrapping must match the painted content box.
                     // Min-content breaks at every opportunity: the longest word, as CSS

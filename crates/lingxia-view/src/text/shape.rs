@@ -401,32 +401,42 @@ impl Renderer {
         );
 
         let started = std::time::Instant::now();
-        let key = (cache && !matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
-            .then(|| {
-                crate::text::cache::Key::new(
-                    text,
-                    (font_size, letter_spacing),
-                    weight,
-                    line_height,
-                    (style.family.clone(), slant, style.stretch),
-                    (word_break, overflow_wrap, style.nowrap, &style.features),
-                    style.rtl,
-                )
-                .map(|key| {
-                    let hash = runs_hash(runs)
-                        ^ match style.run_dir {
-                            crate::text::style::RunDirection::Inherit => 0,
-                            crate::text::style::RunDirection::Auto => 0x9e37_79b9_7f4a_7c15,
-                            crate::text::style::RunDirection::Ltr => 0x517c_c1b7_2722_0a95,
-                            crate::text::style::RunDirection::Rtl => 0x94d0_49bb_1331_11eb,
-                        };
-                    key.with_runs(hash)
-                })
-            })
-            .flatten();
+        let shaping = cache.then(|| {
+            let hash = runs_hash(runs)
+                ^ match style.run_dir {
+                    crate::text::style::RunDirection::Inherit => 0,
+                    crate::text::style::RunDirection::Auto => 0x9e37_79b9_7f4a_7c15,
+                    crate::text::style::RunDirection::Ltr => 0x517c_c1b7_2722_0a95,
+                    crate::text::style::RunDirection::Rtl => 0x94d0_49bb_1331_11eb,
+                };
+            crate::text::cache::Key::shaping(
+                text,
+                (font_size, letter_spacing),
+                weight,
+                line_height,
+                (style.family.clone(), slant, style.stretch),
+                (word_break, overflow_wrap, style.nowrap, &style.features),
+                style.rtl,
+            )
+            .with_runs(hash)
+        });
+        let measure = shaping.as_ref().map(|key| {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            key.hash(&mut hasher);
+            (record.string(field::DIRECTION) == Some("auto")).hash(&mut hasher);
+            hasher.finish()
+        });
+        // Editors change with every keystroke, so they are measured by `measure` alone.
+        let key = shaping.filter(|key| {
+            key.cacheable() && !matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH)
+        });
         if let Some(cached) = key.as_ref().and_then(|key| self.text_cache.get(key)) {
             self.text_time += started.elapsed();
-            return Some(cached);
+            return Some(match measure {
+                Some(measure) => cached.with_measure(measure),
+                None => cached,
+            });
         }
         let shaped = {
             // Isolate inline runs with authored `dir="auto"|"ltr"|"rtl"` using FSI/LRI/RLI…PDI.
@@ -583,7 +593,10 @@ impl Renderer {
             }
         };
         self.text_time += started.elapsed();
-        Some(shaped)
+        Some(match measure {
+            Some(measure) => shaped.with_measure(measure),
+            None => shaped,
+        })
     }
 
     /// The CSS `ch` unit: the advance of "0" in the node's (scaled) font, with its numeric

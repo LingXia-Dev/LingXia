@@ -12,3 +12,50 @@ fn large_page_layout_cost() {
     page.layout(400, 800, 1.0).unwrap();
     println!("4k-node page, first layout: {:?}", started.elapsed());
 }
+
+#[test]
+fn a_render_that_changes_one_label_of_six_hundred_measures_only_that_label_again() {
+    let module = source(
+        "function render(){return h('page',{},h('input',{'aria-label':'Search',value:'cats',onInput:()=>{}}),h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:200},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Name '+i),h('text',{},'Kind '+i),h('text',{},String(i*7))))))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    page.eval("globalThis.n=1").unwrap();
+    page.layout(400, 800, 1.0).unwrap();
+    page.eval("globalThis.n=2").unwrap();
+    page.renderer.texts_measured = 0;
+    page.layout(400, 800, 1.0).unwrap();
+    assert!(
+        page.renderer.texts_measured <= 4,
+        "{} texts measured again",
+        page.renderer.texts_measured
+    );
+}
+
+// 600 distinct labels (200 rows of three) under a search field, rendered again with one changed.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib distinct_texts -- --ignored --nocapture"]
+fn distinct_texts_relayout_cost() {
+    let module = source(
+        "function render(){return h('page',{},h('input',{'aria-label':'Search',value:'cats',onInput:()=>{}}),h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:200},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Name '+i),h('text',{},'Kind '+i),h('text',{},String(i*7))))))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    page.eval("globalThis.n=0").unwrap();
+    page.layout(400, 800, 1.0).unwrap();
+    let mut samples = Vec::new();
+    for n in 1..=21 {
+        page.eval(&format!("globalThis.n={n}")).unwrap();
+        let started = std::time::Instant::now();
+        page.layout(400, 800, 1.0).unwrap();
+        let metrics = page.frame_metrics();
+        samples.push((
+            started.elapsed().as_micros(),
+            metrics.layout_us,
+            metrics.text_us,
+        ));
+    }
+    samples.sort();
+    let (total, layout, text) = samples[samples.len() / 2];
+    println!(
+        "600 texts, one changed, next render (median of 21): total {total} us, layout {layout} us, text {text} us"
+    );
+}
