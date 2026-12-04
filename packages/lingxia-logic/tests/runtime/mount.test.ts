@@ -413,20 +413,20 @@ test("page.every waits for each run to end, pauses while hidden and runs a misse
 
 test("page.after runs once, shown or not; whenHidden 'run' keeps every going; a failure is reported and the timer goes on; unload stops both", async () => {
   const seen: string[] = [];
-  let stopLate!: () => void;
-  let api!: PageLike<{}> & { after(ms: number, fn: () => void): () => void };
+  let late!: { cancel(): void };
+  let api!: PageLike<{}> & { after(ms: number, fn: () => void): { cancel(): void } };
   const page = definePage({
     setup: p => {
       api = p as never;
       p.after(50, () => { seen.push("after"); });
-      stopLate = p.after(80, () => { seen.push("late"); });
+      late = p.after(80, () => { seen.push("late"); });
       p.every(100, () => { seen.push("tick"); throw new Error("flaky"); }, { whenHidden: "run" });
       return {};
     },
   });
   const mounted = await mount(page, { lx: createLxMock(), unhandled: "allow" });
   await mounted.hide();
-  stopLate();
+  late.cancel();
   await mounted.advance(250);
   assert.deepEqual(seen, ["after", "tick", "tick"]);
   assert.deepEqual(mounted.failures.map(f => [f.source, f.error.message]), [
