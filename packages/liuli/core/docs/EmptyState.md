@@ -25,7 +25,7 @@ const notebook: VectorPath[] = [
 
 /** A first-run screen: what will be here, and the one action that starts it. */
 export function FirstRun() {
-  const created = useLocal('created', false);
+  const created = useLocal(false);
   return (
     <EmptyState
       title={created.value ? 'Notebook created' : 'No notebooks yet'}
@@ -52,7 +52,7 @@ const search: VectorPath[] = [
 
 /** No results: say what was searched, and offer a way back. */
 export function NoResults() {
-  const query = useLocal('query', 'invoice 2019');
+  const query = useLocal('invoice 2019');
   return (
     <Said>
       {say => (

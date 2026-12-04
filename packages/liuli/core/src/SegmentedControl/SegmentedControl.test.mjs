@@ -86,7 +86,7 @@ test('a value longer than the 64 characters a box name holds still draws its seg
     import { useLocal } from '@lingxia/view';
     import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
     export function render() {
-      const value = useLocal('value', '${long}');
+      const value = useLocal('${long}');
       return <page><SegmentedControl label="Mode" bind={value} items={[{ value: '${long}', label: 'Long' }, { value: 'short', label: 'Short' }]} data-testid="mode" /></page>;
     }
   `);

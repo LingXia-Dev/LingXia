@@ -6,13 +6,13 @@ const today = '2026-11-15';
 
 /** One day: the chosen day is filled, today is ringed. */
 export function Day() {
-  const day = useLocal<string | null>('day', '2026-11-19');
+  const day = useLocal<string | null>('2026-11-19');
   return <Calendar label="Due date" bind={day} today={today} data-testid="due" />;
 }
 
 /** A span: the first press starts it, the second ends it. Days before today cannot be chosen. */
 export function Stay() {
-  const stay = useLocal<CalendarRange>('stay', { start: '2026-11-18', end: '2026-11-24' });
+  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return (
     <view className="gap-2">
       <Calendar label="Stay" isRange bind={stay} min={today} today={today} data-testid="stay" />
@@ -25,13 +25,13 @@ const closed = (date: string) => calendarWeekday(date) >= 6;
 
 /** Days the app rules out stay in the grid, dimmed: here the weekends. */
 export function Weekdays() {
-  const day = useLocal<string | null>('day', null);
+  const day = useLocal<string | null>(null);
   return <Calendar label="Appointment" bind={day} isDateDisabled={closed} today={today} month="2026-12" data-testid="appointment" />;
 }
 
 /** A school timetable: its week runs Monday to Sunday wherever the user lives. */
 export function MondayFirst() {
-  const day = useLocal<string | null>('day', '2026-11-16');
+  const day = useLocal<string | null>('2026-11-16');
   return <Calendar label="Timetable" bind={day} firstWeekday={1} today={today} data-testid="timetable" />;
 }
 

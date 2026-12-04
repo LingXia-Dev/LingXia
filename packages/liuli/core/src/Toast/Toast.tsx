@@ -205,7 +205,7 @@ const edges = (inset: NonNullable<ToastRegionProps['inset']>) => {
 
 function Shown({ entry, regionId, position, inset, dismissLabel, duration, toaster, actions }: { entry: Entry; regionId: string; position: ToastPosition; inset?: ToastRegionProps['inset']; dismissLabel?: string; duration: number; toaster: Toaster; actions: Map<string, () => void> }) {
   // Rests on the middle point; a swipe to either side closes it.
-  const swipe = useLocal('swipe', 1);
+  const swipe = useLocal(1);
   const close = () => toaster.dismiss(entry.id);
   const run = actions.get(entry.id);
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
@@ -250,9 +250,9 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
  */
 export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, duration = 5000, children }: ToastRegionProps) {
   const regionId = useId();
-  const queue = useLocal<Entry[]>('toasts', []);
-  const seq = useLocal('seq', 0);
-  const slot = useLocal('slot', 0);
+  const queue = useLocal<Entry[]>([]);
+  const seq = useLocal(0);
+  const slot = useLocal(0);
   const { toaster, actions } = regionFor(queue, seq, slot);
   const head = queue.value[0];
   const urgent = head?.tone === 'danger';

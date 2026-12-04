@@ -94,8 +94,8 @@ test('onChangeEnd hears a change made without a finger, such as a key', async ()
     import { useLocal } from '@lingxia/view';
     import { Slider } from '@liulidesign/core/Slider';
     export function render() {
-      const level = useLocal('level', 20);
-      const ended = useLocal('ended', 'none');
+      const level = useLocal(20);
+      const ended = useLocal('none');
       return <page>
         <Slider label="Level" bind={level} onChangeEnd={value => ended.set(String(value))} data-testid="level" />
         <text data-testid="ended">{ended.value}</text>

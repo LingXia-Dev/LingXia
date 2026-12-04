@@ -61,7 +61,7 @@ function fitting(widths: readonly (number | undefined)[], m: Measures, least: nu
 export function OverflowList<Item>({
   items, renderItem, renderOverflow, keyOf, collapseFrom = 'end', minVisible = 0, label, className, 'data-testid': testId, ...attributes
 }: OverflowListProps<Item>) {
-  const measures = useLocal<Measures>('measures', unmeasured);
+  const measures = useLocal<Measures>(unmeasured);
   const m = measures.value;
   const keys = items.map((item, index) => (keyOf ? keyOf(item, index) : `#${index}`));
   // Folding from the start counts from the end, so the same arithmetic serves both.

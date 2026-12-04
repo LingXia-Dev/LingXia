@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'How much of a task is done, or a spinner while the amount is unknown',
   description:
     'ProgressBar shows a task that runs for a while: an upload, an export, storage used. Without `value` it draws marching dashes to say ' +
-    'the task is running. A transfer gives its streamed progress, `useStream(...).data`, as `progress` in place of `value`. Spinner, from the same import, is the small form for a wait inside a control or a list. ' +
+    'the task is running. A transfer gives its streamed progress, a streaming `useAction(...).value`, as `progress` in place of `value`. Spinner, from the same import, is the small form for a wait inside a control or a list. ' +
     'Both are drawn from plain views and vectors, so they look the same on every OS.',
   keywords: ['progress', 'progressbar', 'loading', 'spinner', 'busy', 'upload', 'download', 'meter', 'indeterminate'],
   propsType: 'ProgressBarProps',

@@ -27,7 +27,7 @@ const notes = [
 
 /** Any number on: filters that each narrow the list, read as toggle buttons. */
 export function Filters() {
-  const on = useLocal<readonly string[]>('on', ['starred']);
+  const on = useLocal<readonly string[]>(['starred']);
   const shown = notes.filter(note => (!on.value.includes('pinned') || note.pinned) && (!on.value.includes('starred') || note.starred) && (!on.value.includes('files') || note.files));
   return (
     <view className="gap-3">
@@ -64,7 +64,7 @@ const notes = [
 
 /** One on at a time, icon-only, in a toolbar: read as a radio group, each toggle named by its label. */
 export function Layout() {
-  const layout = useLocal('layout', 'grid');
+  const layout = useLocal('grid');
   return (
     <view className="gap-3">
       <ToggleButtonGroup
@@ -92,7 +92,7 @@ import { ToggleButtonGroup } from '@liulidesign/core/ToggleButtonGroup';
 
 /** One on at a time, with labels. */
 export function Single() {
-  const pen = useLocal('pen', 'medium');
+  const pen = useLocal('medium');
   return (
     <ToggleButtonGroup
       label="Pen"

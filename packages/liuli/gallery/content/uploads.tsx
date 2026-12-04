@@ -33,9 +33,9 @@ function Heading({ name, detail, status }: { name: string; detail: string; statu
 
 export function Content() {
   // Photos moves on each "Send more" press; nothing on this page runs a timer.
-  const sent = useLocal('sent', 116);
-  const paused = useLocal('paused', false);
-  const retried = useLocal('retried', false);
+  const sent = useLocal(116);
+  const paused = useLocal(false);
+  const retried = useLocal(false);
 
   const isWide = useView().env.sizeClass === 'regular';
   const photosDone = sent.value >= 182;

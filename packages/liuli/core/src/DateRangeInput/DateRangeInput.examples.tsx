@@ -9,7 +9,7 @@ const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.s
 
 /** A span of days in a form: pressing the field opens a calendar, and the second day closes it. */
 export function Stay() {
-  const stay = useLocal<CalendarRange>('stay', { start: '2026-11-18', end: '2026-11-24' });
+  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return (
     <DateRangeInput
       label="Stay"
@@ -25,7 +25,7 @@ export function Stay() {
 
 /** Nothing chosen yet, and required. */
 export function Empty() {
-  const leave = useLocal<CalendarRange>('leave', { start: null, end: null });
+  const leave = useLocal<CalendarRange>({ start: null, end: null });
   return (
     <DateRangeInput
       label="Time off"
@@ -42,7 +42,7 @@ export function Empty() {
 const set = { start: '2026-12-01', end: '2026-12-05' };
 
 export function StateInvalid() {
-  const stay = useLocal<CalendarRange>('taken', set);
+  const stay = useLocal<CalendarRange>(set);
   const isTaken = stay.value.start === set.start && stay.value.end === set.end;
   return <DateRangeInput label="Stay" bind={stay} format={short} today={today} status={isTaken ? { type: 'error', message: 'These nights are taken.' } : undefined} data-testid="invalid" />;
 }
@@ -53,13 +53,13 @@ export function StateDisabled() {
 
 /** A span that can be taken back: the clear button empties it. */
 export function Clearable() {
-  const stay = useLocal<CalendarRange>('stay', { start: '2026-11-18', end: '2026-11-24' });
+  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return <DateRangeInput label="Stay" bind={stay} format={short} today={today} placeholder="Any dates" hasClear data-testid="clearable" />;
 }
 
 /** Named spans over the calendar: one pressed fills the field and closes the calendar. */
 export function Presets() {
-  const period = useLocal<CalendarRange>('period', { start: '2026-11-09', end: '2026-11-15' });
+  const period = useLocal<CalendarRange>({ start: '2026-11-09', end: '2026-11-15' });
   return (
     <DateRangeInput
       label="Report period"

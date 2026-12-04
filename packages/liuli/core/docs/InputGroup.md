@@ -21,7 +21,7 @@ import { InputGroup, InputGroupText } from '@liulidesign/core/InputGroup';
 
 /** Fixed text before the field: the scheme is part of the address, never typed. */
 export function Website() {
-  const site = useLocal('site', '');
+  const site = useLocal('');
   return (
     <InputGroup label="Website" data-testid="website">
       <InputGroupText>https://</InputGroupText>
@@ -43,8 +43,8 @@ const currencies = [{ value: 'usd', label: 'USD' }, { value: 'eur', label: 'EUR'
 
 /** A currency and an amount entered as one price. */
 export function Price() {
-  const currency = useLocal('currency', 'usd');
-  const amount = useLocal('amount', '');
+  const currency = useLocal('usd');
+  const amount = useLocal('');
   return (
     <InputGroup label="Price" data-testid="price">
       <Select bind={currency} label="Currency" items={currencies} data-testid="currency" />
@@ -65,7 +65,7 @@ import { InputGroup } from '@liulidesign/core/InputGroup';
 
 /** A field and the action it feeds: the button ends the group. */
 export function Invite() {
-  const email = useLocal('email', '');
+  const email = useLocal('');
   return (
     <Said>
       {say => (
@@ -88,7 +88,7 @@ import { InputGroup, InputGroupText } from '@liulidesign/core/InputGroup';
 
 /** A unit after the value, and a size for the whole group. */
 export function Sizes() {
-  const [small, large] = [useLocal('small', '72.4'), useLocal('large', '72.4')];
+  const [small, large] = [useLocal('72.4'), useLocal('72.4')];
   return (
     <view className="gap-4">
       <InputGroup label="Weight, small" size="sm" data-testid="small">

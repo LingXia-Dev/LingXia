@@ -79,7 +79,7 @@ export function BottomSheet({
   const descriptionId = `${useId()}-description`;
   const shape = points[detents];
   const opening = detents === 'expandable' && initialDetent === 'full' ? 0 : shape.open;
-  const detent = useLocal(`detent-${detents}-${opening}`, opening);
+  const detent = useLocal(opening);
   const close = () => {
     // The next open starts at the opening detent and fresh scroll edges, however this one ended.
     detent.set(opening);

@@ -25,9 +25,9 @@ const earlier: Entry[] = [
 ];
 
 export function Content() {
-  const entries = useLocal<readonly Entry[]>('entries', earlier);
-  const draft = useLocal('draft', '');
-  const last = useLocal('last', '');
+  const entries = useLocal<readonly Entry[]>(earlier);
+  const draft = useLocal('');
+  const last = useLocal('');
   const list = entries.value;
   const scroll = useConversationScroll(list.length);
   // On a phone the page gives it its height, less the keyboard; beside the gallery's sidebar it sits in a scroll and brings its own.

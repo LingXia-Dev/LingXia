@@ -37,7 +37,7 @@ const mailboxes = [
 
 /** Rows that choose one of several, as a sidebar does: the chosen row is selected, the others are not. */
 export function Selection() {
-  const open = useLocal<string>('open', 'inbox');
+  const open = useLocal<string>('inbox');
   return (
     <ItemList label="Mailboxes" data-testid="mailboxes">
       {mailboxes.map(box => (
@@ -81,8 +81,8 @@ const inbox = [
 
 /** Drag a row toward its start to show its actions; the list has a heading and a line under it. */
 export function Swipe() {
-  const gone = useLocal<readonly string[]>('gone', []);
-  const flagged = useLocal<readonly string[]>('flagged', []);
+  const gone = useLocal<readonly string[]>([]);
+  const flagged = useLocal<readonly string[]>([]);
   return (
     <Said>
       {say => (
@@ -130,7 +130,7 @@ export function Compact() {
 
 /** A row without `onClick` can hold its own control at the end. */
 export function WithControl() {
-  const signedIn = useLocal('signedIn', true);
+  const signedIn = useLocal(true);
   return (
     <view className="overflow-hidden rounded-container border border-line bg-surface">
       <Item

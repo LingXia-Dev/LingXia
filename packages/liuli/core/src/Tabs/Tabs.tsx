@@ -4,6 +4,7 @@ import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as s } from '../SegmentedControl/SegmentedControl.recipe';
 import { tabsRecipe as r } from './Tabs.recipe';
 import { dataOf } from '../internal/data';
+import { useBoxes } from '../internal/boxes';
 
 export type TabsVariant = 'underline' | 'segmented';
 /** `equal` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
@@ -72,16 +73,15 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, vari
   const segmented = variant === 'segmented';
   const width: TabsWidth = segmented ? 'equal' : tabWidth;
   // Each tab is measured: a tab never narrower than its label leaves equal shares once one is long.
-  const frame = useBox('frame');
-  // Named by position: a value is any string, a box name at most 64 characters.
-  const boxes = items.map((_, at) => useBox(`tab-${at}`));
-  const widths = boxes.map(box => box.value?.width);
+  const frame = useBox();
+  const boxes = useBoxes();
+  const widths = items.map((_, at) => boxes.of(at).value?.width);
   const isMeasured = widths.every(each => each !== undefined);
   const total = widths.reduce<number>((sum, each) => sum + (each ?? 0), 0);
   const isEven = isMeasured && widths.every(each => Math.abs((each ?? 0) - (widths[0] ?? 0)) <= 0.5);
   const room = frame.value?.width;
   // A row wider than its frame fades at each edge it runs under, so a cut label reads as more tabs.
-  const edges = useLocal<{ start: boolean; end: boolean }>('edges', { start: true, end: false });
+  const edges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: false });
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
   const overflows = room !== undefined && isMeasured && total > room + 0.5;
   const share = 100 / Math.max(1, items.length);
@@ -120,7 +120,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, vari
                   // A tab chosen at the row's edge is brought fully into view.
                   onClick={() => { if (!isSelected) { onChange(item.value); reveal(tabId); } }}
                   // Its content box is the whole tab: the padding sits on the content inside.
-                  box={boxes[at]}
+                  onLayout={boxes.of(at).report}
                   className={cx(r.tab.base, segmented ? cx(s.segment.base, s.segment.size.md, s.segment.row) : cx(r.tab[width], r.tab.underline))}
                 >
                   <view aria-hidden className={cx(r.content.base, segmented ? s.content.pad.md : r.content.pad[width])}>

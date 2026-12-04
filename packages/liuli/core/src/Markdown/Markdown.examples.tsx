@@ -22,7 +22,7 @@ We leave on **Friday at 7:30** and are back *Sunday evening*. The house is
 
 /** A note: headings, emphasis, a link, a task list and a numbered list. */
 export function Note() {
-  const opened = useLocal('opened', '');
+  const opened = useLocal('');
   return (
     <view className="gap-3">
       <Markdown source={note} onLinkClick={opened.set} taskLabels={{ done: 'Done', open: 'Not done' }} data-testid="note" />

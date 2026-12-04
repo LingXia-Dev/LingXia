@@ -86,7 +86,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: PieChartProps<Row>) {
   // Without `value`, a `defaultValue` makes the choice the chart's own.
-  const own = useLocal<string | null>('chosen', defaultValue ?? null);
+  const own = useLocal<string | null>(defaultValue ?? null);
   const isOwn = given === undefined && defaultValue !== undefined;
   const selectedKey = bind ? bind.value : isOwn ? own.value : given;
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
@@ -128,7 +128,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   const facts = seriesFacts(parts.map(part => ({ name: part.name, amount: part.amount })), 'name', { field: 'amount', label: '' }, formatValue, true);
   const totalLabel = ownTotalLabel !== undefined ? ownTotalLabel : variant === 'donut' ? liuliText('@liuli.chart.total') : null;
   const centre = chosen ? [chosen.name, formatValue(chosen.amount)] : totalLabel !== null ? [totalLabel, formatValue(total)] : undefined;
-  const ring = useBox('ring');
+  const ring = useBox();
   // A tap on a slice chooses it, as its legend entry does; the legend stays the way in for a keyboard and a screen reader.
   const partAt = (event: PointerEvent) => {
     const side = Math.min(event.width, event.height);
@@ -151,8 +151,8 @@ export function PieChart<Row extends ChartRecord<Row>>({
     },
     'data-testid': testId === undefined ? undefined : `${testId}-ring`,
   } : {};
-  const centreBox = useBox('centre');
-  const figure = useBox('figure');
+  const centreBox = useBox();
+  const figure = useBox();
   // Words whose corners would cross the ring, as at large text, go under it instead.
   const [across, high, wide] = [ring.value?.width ?? 0, centreBox.value?.height ?? 0, figure.value?.width ?? 0];
   const isUnder = variant === 'donut' && across > 0 && wide > 0 && Math.hypot(wide, high) > (across * 2 * hole) / box;

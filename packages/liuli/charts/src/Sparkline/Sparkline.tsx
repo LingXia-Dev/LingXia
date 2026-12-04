@@ -82,7 +82,7 @@ export function Sparkline({
     return paths;
   });
   // A drawing is cut at its viewBox, so a line's reaches half a dot past the data: the stroke and the end dot are whole.
-  const plot = useBox('plot');
+  const plot = useBox();
   const frame = variant === 'bar' ? [0, 0, box, box] as const
     : reach(plot.value?.width ?? 96, plot.value?.height ?? heights[size], inset, variant === 'area' ? 0 : inset);
   return (

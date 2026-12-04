@@ -25,9 +25,9 @@ type Ask = { x: number; y: number; pointer: 'touch' | 'mouse' | 'keyboard' };
 /** A menu for one thing, asked for on the thing itself: a long press, a secondary click, the Menu key. */
 export function ContextMenu({ label, children, menu, items, isDisabled = false, className, 'data-testid': testId, ...attributes }: ContextMenuProps) {
   const id = useId();
-  const ask = useLocal<Ask | null>('ask', null);
+  const ask = useLocal<Ask | null>(null);
   // The last ask outlives the menu: while it closes it keeps its form and its place.
-  const shown = useLocal<Ask | null>('shown', null);
+  const shown = useLocal<Ask | null>(null);
   const { env } = useView();
   const rows = menuRows('ContextMenu', menu, items);
   const at = ask.value ?? shown.value;

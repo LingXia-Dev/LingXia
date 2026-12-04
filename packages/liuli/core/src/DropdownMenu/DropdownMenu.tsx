@@ -154,7 +154,7 @@ export const IconColumn = createContext<Column>({ isShown: false, found: { hasIc
  * shows the column one render later, on its first layout. Give `sync` to the panel's `onLayout`.
  */
 export const useIconColumn = (items: readonly DropdownMenuEntry[] | undefined) => {
-  const seen = useLocal('iconColumn', false);
+  const seen = useLocal(false);
   const found = { hasIcon: false };
   return {
     value: { isShown: hasIcons(items) || seen.value, found } satisfies Column,
@@ -190,7 +190,7 @@ interface DrilledTo { id: string; label: string }
  * reader says where it is. Shared with ContextMenu, not public.
  */
 export const useDrill = (label: string, isCompact: boolean) => {
-  const drilled = useLocal<DrilledTo | null>('drilled', null);
+  const drilled = useLocal<DrilledTo | null>(null);
   return {
     state: { open: drilled.value?.id ?? null, set: drilled.set, isCompact, parent: label } satisfies DrillState,
     name: drilled.value?.label ?? label,

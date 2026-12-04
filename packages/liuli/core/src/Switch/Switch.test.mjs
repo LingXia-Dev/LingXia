@@ -66,7 +66,7 @@ const savedPage = component => `
   let calls = 0;
   const action = () => { calls++; return new Promise<void>((resolve, reject) => { finish = ok => (ok ? resolve() : reject(Error('offline'))); }); };
   export function render() {
-    const on = useLocal('on', false);
+    const on = useLocal(false);
     return <page>
       <${component} label="Share usage data" description="Saved to your account." bind={on} changeAction={action} data-testid="saved" />
       <button data-testid="ok" onClick={() => finish(true)}>Ok</button>
@@ -156,8 +156,8 @@ test('label hidden: the mark and the row\'s line go with the next change', async
     let fail = true;
     const action = async () => { if (fail) throw Error('offline'); };
     export function render() {
-      const a = useLocal('a', false);
-      const b = useLocal('b', false);
+      const a = useLocal(false);
+      const b = useLocal(false);
       return <page>
         <Switch label="Pin" isLabelHidden bind={a} changeAction={action} data-testid="alone" />
         <Item label="Back up" endContent={<Switch label="Back up" isLabelHidden bind={b} changeAction={action} data-testid="inrow" />} />

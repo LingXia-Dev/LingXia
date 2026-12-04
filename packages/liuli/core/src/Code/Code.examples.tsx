@@ -14,7 +14,7 @@ const response = `{
 /** A command to copy: the title says what it is, and the block's copy button hands the code to the app's clipboard call. */
 export function Command() {
   // Stands in for the app's clipboard call.
-  const clipboard = useLocal('clipboard', '');
+  const clipboard = useLocal('');
   return (
     <CodeBlock
       code={install}
@@ -71,7 +71,7 @@ const config = `export default {
 
 /** A long file in a short box: past `maxHeight` the code scrolls up and down under the title's line. */
 export function Capped() {
-  const clipboard = useLocal('clipboard', '');
+  const clipboard = useLocal('');
   return <CodeBlock code={config} language="ts" label="lxapp.config.ts" title="lxapp.config.ts" maxHeight={160} onCopy={code => clipboard.set(code)} data-testid="capped" />;
 }
 

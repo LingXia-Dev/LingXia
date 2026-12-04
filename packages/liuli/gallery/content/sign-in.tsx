@@ -27,12 +27,12 @@ const column = 'w-full gap-8 md:max-w-[400px] md:self-center';
 
 export function Content() {
   const { actions } = useView() as View<Actions>;
-  const email = useLocal('email', '');
-  const password = useLocal('password', '');
-  const remember = useLocal('remember', true);
-  const tried = useLocal('tried', false);
-  const signedIn = useLocal('signedIn', false);
-  const last = useLocal('last', '');
+  const email = useLocal('');
+  const password = useLocal('');
+  const remember = useLocal(true);
+  const tried = useLocal(false);
+  const signedIn = useLocal(false);
+  const last = useLocal('');
 
   const errors = { email: emailError(email.value), password: passwordError(password.value) };
   const status = (message: string | undefined) => (tried.value && message !== undefined ? { type: 'error' as const, message } : undefined);

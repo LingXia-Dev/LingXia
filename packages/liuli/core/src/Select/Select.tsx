@@ -1,4 +1,4 @@
-import { cx, useFocus, type Child, type Local } from '@lingxia/view';
+import { cx, useElement, type Child, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { selectRecipe as r } from './Select.recipe';
@@ -57,7 +57,7 @@ export function Select(props: SelectProps) {
   const current = props.bind ? props.bind.value : props.value;
   const showClear = hasClear && current !== '' && !isDisabled;
   const dock = useClearDock(20);
-  const field = useFocus('field');
+  const field = useElement();
   const clear = () => {
     if (props.bind) props.bind.set('');
     else props.onChange('');
@@ -95,7 +95,7 @@ export function Select(props: SelectProps) {
             options={choices}
             placeholder={placeholder}
             endInset={showClear ? 36 : undefined}
-            focusHandle={field}
+            ref={field}
             aria-label={control['aria-label']}
             aria-describedby={control['aria-describedby']}
             aria-invalid={control['aria-invalid']}
@@ -111,7 +111,7 @@ export function Select(props: SelectProps) {
             options={choices}
             placeholder={placeholder}
             endInset={showClear ? 36 : undefined}
-            focusHandle={field}
+            ref={field}
             aria-label={control['aria-label']}
             aria-describedby={control['aria-describedby']}
             aria-invalid={control['aria-invalid']}

@@ -94,7 +94,7 @@ const forecast = [
 
 /** A band behind the line shades each day's range, low to high; a chosen day reads both. */
 export function Band() {
-  const day = useLocal<string | null>('day', null);
+  const day = useLocal<string | null>(null);
   return (
     <LineChart
       rows={forecast}
@@ -119,7 +119,7 @@ const checkups = [
 
 /** Readings taken on uneven days: `xValue` places each by its day, so a long gap between visits shows as one. */
 export function Spaced() {
-  const visit = useLocal<string | null>('visit', null);
+  const visit = useLocal<string | null>(null);
   return (
     <LineChart
       rows={checkups}
@@ -154,7 +154,7 @@ const series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free',
 
 /** Three lines told apart by dash as well as colour; the legend shows and hides each. */
 export function Series() {
-  const hidden = useLocal<readonly string[]>('hidden', []);
+  const hidden = useLocal<readonly string[]>([]);
   return (
     <LineChart
       rows={plans}
@@ -171,7 +171,7 @@ export function Series() {
 
 /** The same plans stacked: each band sits on the ones below, so the top line is all accounts; choosing a month reads each plan's own count. */
 export function Stacked() {
-  const month = useLocal<string | null>('month', null);
+  const month = useLocal<string | null>(null);
   return (
     <LineChart
       rows={plans}
@@ -189,7 +189,7 @@ export function Stacked() {
 
 /** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */
 export function Selected() {
-  const month = useLocal<string | null>('month', 'Apr');
+  const month = useLocal<string | null>('Apr');
   return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPosition="none" size="sm" data-testid="picked" />;
 }
 

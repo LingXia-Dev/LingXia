@@ -54,7 +54,7 @@ test('bind: a row opens from the cell it is bound to and writes back to it when 
     import { useLocal } from '@lingxia/view';
     import { Details } from '@liulidesign/core/Details';
     export function render() {
-      const open = useLocal('open', false);
+      const open = useLocal(false);
       return <page>
         <button onClick={() => open.set(true)} data-testid="show"><text>Show</text></button>
         <text data-testid="state">{open.value ? 'open' : 'closed'}</text>

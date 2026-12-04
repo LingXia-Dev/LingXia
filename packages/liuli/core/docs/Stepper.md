@@ -28,7 +28,7 @@ const checkout = [
 
 /** A task in four steps: finished steps go back, the button moves on. */
 export function Checkout() {
-  const at = useLocal('at', 1);
+  const at = useLocal(1);
   return (
     <view className="gap-4">
       <Stepper label="Checkout steps" steps={checkout} bind={at} data-testid="checkout" />
@@ -57,7 +57,7 @@ import { Stepper } from '@liulidesign/core/Stepper';
 
 /** A payment the bank refused: that step is marked to fix, and the address, once sent to the courier, cannot be changed. */
 export function NeedsAttention() {
-  const at = useLocal('at', 3);
+  const at = useLocal(3);
   const steps = [
     { key: 'cart', label: 'Cart', description: 'Three items' },
     { key: 'address', label: 'Address', description: 'Sent to the courier', isDisabled: true },

@@ -98,7 +98,7 @@ export function Calendar(props: CalendarProps) {
     else props.onChange(next);
   };
   const anchor = span ? span.start : day;
-  const own = useLocal('month', (isDate(anchor) ? anchor : now).slice(0, 7));
+  const own = useLocal((isDate(anchor) ? anchor : now).slice(0, 7));
   const shown = props.month ?? own.value;
   const [year, month] = [Number(shown.slice(0, 4)), Number(shown.slice(5, 7))];
   const show = (next: string) => {
@@ -110,8 +110,8 @@ export function Calendar(props: CalendarProps) {
     show(toDate(nextYear, nextMonth, 1).slice(0, 7));
   };
   // The title opens a year of months to jump to; choosing one shows its days again.
-  const picking = useLocal('picking', false);
-  const pickYear = useLocal('pickYear', year);
+  const picking = useLocal(false);
+  const pickYear = useLocal(year);
   const [start, end] = span ? [span.start, span.end] : [day, day];
   const press = (date: CalendarDate) => {
     if (!span) return chooseDay(date);

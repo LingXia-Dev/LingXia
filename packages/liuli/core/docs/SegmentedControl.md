@@ -20,7 +20,7 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 
 /** A unit for the numbers below it, bound to a View-local cell. */
 export function Units() {
-  const unit = useLocal('unit', 'km');
+  const unit = useLocal('km');
   const distance = unit.value === 'km' ? '12.4 km' : '7.7 mi';
   return (
     <view className="gap-3">
@@ -53,7 +53,7 @@ const themes = [
 
 /** A setting row: the control sits at the end, sized to its segments. */
 export function Appearance() {
-  const theme = useLocal('theme', 'system');
+  const theme = useLocal('system');
   return (
     <view className="flex-row items-center gap-4">
       <text className="grow basis-0 text-body text-text">Appearance</text>
@@ -81,8 +81,8 @@ const chartKinds = [
 
 /** A view switcher: icons alone, each still named by its label, and icons beside labels. */
 export function Icons() {
-  const view = useLocal('view', 'grid');
-  const shown = useLocal('shown', 'chart');
+  const view = useLocal('grid');
+  const shown = useLocal('chart');
   return (
     <view className="flex-row flex-wrap items-center gap-4">
       <SegmentedControl label="View" items={views} bind={view} size="sm" data-testid="view" />

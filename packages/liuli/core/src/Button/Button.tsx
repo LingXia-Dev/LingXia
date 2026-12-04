@@ -127,7 +127,7 @@ export function Button({
   const isDisabled = ownDisabled || group?.isDisabled === true;
   const reasonId = `${useId()}-reason`;
   const hasReason = isDisabled && disabledMessage !== undefined;
-  const pending = useLocal('pending', false);
+  const pending = useLocal(false);
   const busy = isLoading || pending.value;
   const press = async () => {
     if (busy) return;

@@ -22,8 +22,8 @@ import { Popover } from '@liulidesign/core/Popover';
 
 /** View options for a list: switches that apply at once, in a panel under the trigger. */
 export function ViewOptions() {
-  const previews = useLocal('previews', true);
-  const dates = useLocal('dates', false);
+  const previews = useLocal(true);
+  const dates = useLocal(false);
   return (
     <view className="gap-3">
       <Popover
@@ -54,7 +54,7 @@ import { Popover } from '@liulidesign/core/Popover';
 
 /** Sharing a note: the link and one action, opening above a trigger that sits low on the page. */
 export function Share() {
-  const copied = useLocal('copied', false);
+  const copied = useLocal(false);
   return (
     <view className="items-end">
       <Popover
@@ -102,7 +102,7 @@ import { Popover } from '@liulidesign/core/Popover';
 
 /** Against something that is not its trigger: a row's count opens its detail from a button at the foot of the list. */
 export function Anchored() {
-  const isOpen = useLocal('open', false);
+  const isOpen = useLocal(false);
   return (
     <view className="gap-3">
       <view className="flex-row items-center justify-between gap-3">

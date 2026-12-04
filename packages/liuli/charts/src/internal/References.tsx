@@ -1,4 +1,5 @@
-import { cx, useBox, type VectorPath } from '@lingxia/view';
+import { cx, type VectorPath } from '@lingxia/view';
+import { useBoxes } from '@liulidesign/core/internal/boxes';
 import { chartRecipe as r } from '../Chart/Chart.recipe';
 import { referenceEnds, referenceTop, type ChartReference } from './data';
 import { placeReferences, type Extent, type ReferencePlace } from './geometry';
@@ -20,7 +21,8 @@ export function useReferences(
     const value = referenceEnds(each).sort((a, b) => a - b).map(format).join('–');
     return { full: `${each.label} ${value}`, short: value, spoken: `${each.label}, ${value}` };
   });
-  const boxes = texts.map((_, index) => [useBox(`reference-${index}`), useBox(`reference-${index}-value`)] as const);
+  const measured = useBoxes();
+  const boxes = texts.map((_, index) => [measured.of(`full-${index}`), measured.of(`short-${index}`)] as const);
   const height = boxes[0]?.[0].value?.height ?? 0;
   const places: ReferencePlace[] = plot && height > 0
     ? placeReferences(references.map(each => lines(referenceTop(each))), plot, {
@@ -30,8 +32,8 @@ export function useReferences(
   const ghost = texts.length > 0 && (
     <view aria-hidden className={r.references.ghost}>
       {texts.flatMap((text, index) => [
-        <text key={`full-${index}`} box={boxes[index][0]} className={r.referenceLabel.measure}>{text.full}</text>,
-        <text key={`short-${index}`} box={boxes[index][1]} className={r.referenceLabel.measure}>{text.short}</text>,
+        <text key={`full-${index}`} onLayout={boxes[index][0].report} className={r.referenceLabel.measure}>{text.full}</text>,
+        <text key={`short-${index}`} onLayout={boxes[index][1].report} className={r.referenceLabel.measure}>{text.short}</text>,
       ])}
     </view>
   );

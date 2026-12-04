@@ -4,15 +4,15 @@ import { renderPage } from '../testing/harness.mjs';
 
 // Clearing hides the clear button, so each field takes focus back rather than letting it fall to the page.
 const cases = [
-  ['TextInput', `useLocal('v', 'Ada')`, `<TextInput label="Name" bind={value} hasClear data-testid="f" />`, {}],
-  ['SearchField', `useLocal('v', 'tea')`, `<SearchField label="Search" bind={value} data-testid="f" />`, {}],
-  ['Select', `useLocal('v', 'us')`, `<Select label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, {}],
-  ['Combobox', `useLocal('v', 'us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'fine' } }],
-  ['Combobox', `useLocal('v', 'us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'coarse' } }],
-  ['DateInput', `useLocal('v', '2026-03-14')`, `<DateInput label="Due" bind={value} hasClear data-testid="f" />`, {}],
-  ['TimeInput', `useLocal('v', '09:30')`, `<TimeInput label="Starts" bind={value} hasClear data-testid="f" />`, {}],
-  ['DateTimeInput', `useLocal('v', '2026-03-14T09:30')`, `<DateTimeInput label="Starts" bind={value} hasClear data-testid="f" />`, {}],
-  ['DateRangeInput', `useLocal('v', { start: '2026-03-14', end: '2026-03-20' })`, `<DateRangeInput label="Stay" bind={value} hasClear format={day => day} today="2026-03-14" data-testid="f" />`, { env: { pointer: 'coarse' } }],
+  ['TextInput', `useLocal('Ada')`, `<TextInput label="Name" bind={value} hasClear data-testid="f" />`, {}],
+  ['SearchField', `useLocal('tea')`, `<SearchField label="Search" bind={value} data-testid="f" />`, {}],
+  ['Select', `useLocal('us')`, `<Select label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, {}],
+  ['Combobox', `useLocal('us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'fine' } }],
+  ['Combobox', `useLocal('us')`, `<Combobox label="Country" bind={value} hasClear data-testid="f" items={[{ value: 'us', label: 'United States' }]} />`, { env: { pointer: 'coarse' } }],
+  ['DateInput', `useLocal('2026-03-14')`, `<DateInput label="Due" bind={value} hasClear data-testid="f" />`, {}],
+  ['TimeInput', `useLocal('09:30')`, `<TimeInput label="Starts" bind={value} hasClear data-testid="f" />`, {}],
+  ['DateTimeInput', `useLocal('2026-03-14T09:30')`, `<DateTimeInput label="Starts" bind={value} hasClear data-testid="f" />`, {}],
+  ['DateRangeInput', `useLocal({ start: '2026-03-14', end: '2026-03-20' })`, `<DateRangeInput label="Stay" bind={value} hasClear format={day => day} today="2026-03-14" data-testid="f" />`, { env: { pointer: 'coarse' } }],
 ];
 
 for (const [part, cell, element, options] of cases) {

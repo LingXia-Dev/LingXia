@@ -80,7 +80,7 @@ test('a reset from outside empties both parts; a part the reader set alone is ke
     import { useLocal } from '@lingxia/view';
     import { DateTimeInput } from '@liulidesign/core/DateTimeInput';
     export function render() {
-      const when = useLocal('when', '2026-11-20T09:00');
+      const when = useLocal('2026-11-20T09:00');
       return <page>
         <DateTimeInput label="Remind me" bind={when} data-testid="remind" />
         <button data-testid="reset" onClick={() => when.set('')}><text>Reset</text></button>

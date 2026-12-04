@@ -12,7 +12,7 @@ const countries = [
 
 /** A label, a placeholder until chosen, and help text. */
 export function Country() {
-  const country = useLocal('country', '');
+  const country = useLocal('');
   return (
     <Select
       bind={country}
@@ -26,7 +26,7 @@ export function Country() {
 }
 
 export function Sizes() {
-  const zone = useLocal('zone', 'cet');
+  const zone = useLocal('cet');
   const options = [{ value: 'cet', label: 'Central European Time' }, { value: 'utc', label: 'Coordinated Universal Time' }];
   return (
     <view className="gap-4">
@@ -39,8 +39,8 @@ export function Sizes() {
 
 /** Required: an error after a send with nothing chosen, cleared by a choice. */
 export function Required() {
-  const role = useLocal('role', '');
-  const tried = useLocal('tried', true);
+  const role = useLocal('');
+  const tried = useLocal(true);
   return (
     <Select
       bind={role}

@@ -28,7 +28,7 @@ const notes = [
 
 /** Rows with a menu each: hold a row, or click it with the secondary button. The row itself still opens. */
 export function Rows() {
-  const last = useLocal('last', '');
+  const last = useLocal('');
   return (
     <view className="gap-2">
       <ItemList label="Notes">
@@ -65,7 +65,7 @@ import { ContextMenu } from '@liulidesign/core/ContextMenu';
 
 /** The same menu, its rows given as data. */
 export function Data() {
-  const last = useLocal('last', '');
+  const last = useLocal('');
   return (
     <view className="gap-2">
       <ItemList label="Photos">

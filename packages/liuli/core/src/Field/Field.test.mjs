@@ -24,7 +24,7 @@ test('the status region stays mounted and empties when the status goes', async (
     import { useLocal } from '@lingxia/view';
     import { Field } from '@liulidesign/core/Field';
     export function render() {
-      const period = useLocal('period', '');
+      const period = useLocal('');
       return <page>
         <Field label="Billing period" status={period.value ? undefined : { type: 'error', message: 'Choose a period.' }}>
           {control => <select bind={period} aria-label={control['aria-label']} aria-describedby={control['aria-describedby']}

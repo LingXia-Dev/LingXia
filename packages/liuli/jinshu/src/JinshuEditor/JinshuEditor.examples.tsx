@@ -22,21 +22,21 @@ const notes = createDocument({
 
 /** The editor on a document the page holds: each edit comes back as ops the page applies. */
 export function Draft() {
-  const doc = useLocal('editor-example-doc', draft);
-  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasLeaveGuard={false} data-testid="draft" />;
+  const doc = useLocal(draft);
+  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasConfirmLeave={false} data-testid="draft" />;
 }
 
 /** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */
 export function AskAgent() {
-  const doc = useLocal('editor-ask-doc', notes);
-  const asked = useLocal<string>('editor-ask-ids', '');
+  const doc = useLocal(notes);
+  const asked = useLocal<string>('');
   return (
     <view className="gap-3">
       <JinshuEditor
         doc={doc.value}
         onOps={ops => doc.set(applyOps(doc.value, ops).doc)}
         onAskAgent={ids => asked.set(ids.join(', '))}
-        hasLeaveGuard={false}
+        hasConfirmLeave={false}
         data-testid="ask-agent"
       />
       {asked.value !== '' && <text className="text-footnote text-muted">{`Handed to the assistant: ${asked.value}`}</text>}

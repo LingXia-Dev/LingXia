@@ -23,7 +23,7 @@ const notes = ['Budget for Q3', 'Kitchen plans', 'Reading list', 'Recipes to try
 
 /** The list under the field narrows as you type, and the line between them says how many are left. */
 export function Notes() {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   const text = query.value.trim().toLowerCase();
   const found = notes.filter(note => note.toLowerCase().includes(text));
   return (
@@ -64,7 +64,7 @@ import { SearchField } from '@liulidesign/core/SearchField';
 
 /** With a label above, where the field is one of several on a form. */
 export function Labelled() {
-  const query = useLocal('order', '');
+  const query = useLocal('');
   return <SearchField label="Find an order" placeholder="Order number or name" clearLabel="Clear" bind={query} data-testid="order" />;
 }
 ```
@@ -76,7 +76,7 @@ import { useLocal } from '@lingxia/view';
 import { SearchField } from '@liulidesign/core/SearchField';
 
 export function Sizes() {
-  const query = useLocal('sized', '');
+  const query = useLocal('');
   return (
     <view className="gap-3">
       <SearchField label="Search, small" isLabelHidden placeholder="Small" clearLabel="Clear" size="sm" bind={query} data-testid="small" />

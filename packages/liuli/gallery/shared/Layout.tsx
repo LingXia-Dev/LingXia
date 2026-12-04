@@ -71,13 +71,13 @@ export function Stage({ caption, bare = false, children }: { caption?: string; b
  * hold their widest line (a label, placeholder, value or message) beside another holds one to a row.
  */
 export function StageGrid({ children, stack = false }: { children: Child; stack?: boolean }) {
-  const grid = useBox('stage-grid');
-  const em = useBox('stage-em');
+  const grid = useBox();
+  const em = useBox();
   // The grid's width and the body type's size: a change of either lays the grid two-up again and measures.
   // The stages remount on a change, so each report carries the key it was measured under; the text size
   // reaches script only through the probe's box, after the stages' own layout.
   const key = `${grid.value?.width ?? 0}:${em.value?.width ?? 0}`;
-  const oneUpAt = useLocal<string | null>('one-up-at', null);
+  const oneUpAt = useLocal<string | null>(null);
   const isOneUp = oneUpAt.value === key;
   const report = (isOver: boolean) => { if (isOver && !isOneUp && grid.value && em.value) oneUpAt.set(key); };
   // A stacked grid is one to a row below the desk width: nothing to measure, each stage takes the row.

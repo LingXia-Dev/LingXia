@@ -88,7 +88,7 @@ export function Tones() {
 | --- | --- | --- | --- |
 | `value` | `number` |  | The amount done, from 0 to `max`. Leave it out while the amount is unknown. |
 | `max` | `number` | `100` |  |
-| `progress` | `TransferProgress \| null` |  | A transfer's latest progress, such as `useStream(...).data`: determinate while it has a `fraction`, unknown while it has none or is `null` before the first value. The accessible value is in bytes when the total is known. |
+| `progress` | `TransferProgress \| null` |  | A transfer's latest progress, such as a streaming `useAction(...).value`: determinate while it has a `fraction`, unknown while it has none or is `null` before the first value. The accessible value is in bytes when the total is known. |
 | `label` (required) | `string` |  | The accessible name: what is in progress ("Uploading", "Daily goal"). Not drawn. |
 | `valueLabel` | `string` |  | The amount as the app words it ("72%", "3 of 8"): read in place of a percentage, and drawn in the middle at `md` and `lg`. |
 | `size` | `CircularProgressSize` | `'md'` | 24, 48 or 80 px. `sm` has no room for words. |

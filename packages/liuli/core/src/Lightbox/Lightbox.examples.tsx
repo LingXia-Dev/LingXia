@@ -12,8 +12,8 @@ const photos = [
 
 /** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view, and the bar can enlarge it. */
 export function FromGrid() {
-  const open = useLocal('open', false);
-  const page = useLocal('page', 0);
+  const open = useLocal(false);
+  const page = useLocal(0);
   return (
     <view className="gap-2">
       <view className="grid grid-cols-4 gap-2">
@@ -37,7 +37,7 @@ export function FromGrid() {
 
 /** One picture: no count and no dots. */
 export function Single() {
-  const open = useLocal('one', false);
+  const open = useLocal(false);
   return (
     <view className="items-start">
       <Thumbnail src={photo(5)} alt="Dunes at noon" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="one-open" />

@@ -139,14 +139,14 @@ const buttonSides = { inline: 44, full: 48 };
 
 function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate, isFull = false, className, testId, data }: ControlsProps) {
   const id = (part: string) => testId && `${testId}-${part}`;
-  const held = useLocal<{ value: number } | null>('held', null);
-  const played = useLocal('played', 0);
+  const held = useLocal<{ value: number } | null>(null);
+  const played = useLocal(0);
   // A finger on the scrubber, from the slider itself; a host without the signal leaves it false.
-  const down = useLocal('down', false);
+  const down = useLocal(false);
   // The last play asked, and the error showing then; the ring shows until the player answers.
-  const asked = useLocal<{ error: string | null } | null>('asked', null);
-  const shown = useLocal('shown', { since: player.currentTime, hidden: false });
-  const menu = useLocal('menu', false);
+  const asked = useLocal<{ error: string | null } | null>(null);
+  const shown = useLocal({ since: player.currentTime, hidden: false });
+  const menu = useLocal(false);
   const env = useView().env;
   // Each icon grows with the text, as an icon button's does; under the picture its target grows by as much,
   // over it the 44 pt target already holds the grown glyph and the row must stay inside the picture.

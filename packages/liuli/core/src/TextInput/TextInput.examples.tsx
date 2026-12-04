@@ -6,7 +6,7 @@ import { TextInput } from './TextInput';
 
 /** Bound to a View-local cell: no Logic round trip per keystroke. */
 export function Bound() {
-  const email = useLocal('email', '');
+  const email = useLocal('');
   const invalid = email.value !== '' && !email.value.includes('@');
   return (
     <TextInput
@@ -27,7 +27,7 @@ export function Bound() {
 
 /** Controlled (`value` + `onChange`), as a search field with a clear button the app names. */
 export function Search() {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   return (
     <TextInput
       value={query.value}
@@ -44,7 +44,7 @@ export function Search() {
 }
 
 export function Disabled() {
-  const code = useLocal('code', 'LX-2041');
+  const code = useLocal('LX-2041');
   return <TextInput bind={code} label="Invite code" isDisabled disabledMessage="Codes are fixed once sent." data-testid="code" />;
 }
 
@@ -54,12 +54,12 @@ export function Specimen() {
 }
 
 export function Plain() {
-  const name = useLocal('name', '');
+  const name = useLocal('');
   return <TextInput bind={name} label="Full name" placeholder="As it appears on your card" autoComplete="name" />;
 }
 
 export function Sizes() {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   return (
     <view className="gap-3">
       <TextInput bind={query} label="Small" size="sm" placeholder="Filter" />
@@ -87,9 +87,9 @@ export function StateDisabled() {
 
 /** Fixed text beside the value says its unit or its start, so the person types only what changes. */
 export function Adornments() {
-  const price = useLocal('price', '24.00');
-  const site = useLocal('site', '');
-  const weight = useLocal('weight', '');
+  const price = useLocal('24.00');
+  const site = useLocal('');
+  const weight = useLocal('');
   return (
     <view className="gap-4">
       <TextInput label="Price" bind={price} prefix="$" suffix="USD" inputMode="decimal" data-testid="price" />
@@ -101,7 +101,7 @@ export function Adornments() {
 
 /** The app is checking what was typed; the field stays editable. */
 export function Checking() {
-  const handle = useLocal('handle', 'ana');
+  const handle = useLocal('ana');
   return <TextInput bind={handle} label="Username" prefix="@" description="Checking it is free." isLoading autoCapitalize="none" data-testid="handle" />;
 }
 
@@ -112,10 +112,10 @@ export function ReadOnly() {
 
 /** Signing in: the password hides what is typed until its button shows it, and a failed sign-in moves focus back to it. */
 export function SignIn() {
-  const email = useLocal('email', 'ana@example.com');
-  const password = useLocal('password', '');
-  const checked = useLocal('checked', '');
-  const failed = useLocal('failed', false);
+  const email = useLocal('ana@example.com');
+  const password = useLocal('');
+  const checked = useLocal('');
+  const failed = useLocal(false);
   const signIn = () => {
     const ok = password.value.length >= 8;
     failed.set(!ok);
@@ -151,7 +151,7 @@ export function SignIn() {
 
 /** A link to share: read-only, with a copy button inside the box. */
 export function ShareLink() {
-  const copied = useLocal('copied', false);
+  const copied = useLocal(false);
   return (
     <TextInput
       value="https://notes.example.com/s/q8Hk2"

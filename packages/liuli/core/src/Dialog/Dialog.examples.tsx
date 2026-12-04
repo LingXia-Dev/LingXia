@@ -10,8 +10,8 @@ import { dialogRecipe } from './Dialog.recipe';
 
 /** A confirmation that interrupts: Escape and back cancel, a backdrop tap does not; the destructive action is last. */
 export function Confirm() {
-  const open = useLocal('open', false);
-  const deleted = useLocal('deleted', false);
+  const open = useLocal(false);
+  const deleted = useLocal(false);
   return (
     <view className="gap-2">
       <Button label="Delete note" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="confirm-open" />
@@ -40,9 +40,9 @@ type Actions = { publish(): Promise<void> };
 /** AlertDialog runs the action itself: the button loads until it settles, and a failure stays in the dialog to try again. */
 export function Alert() {
   const { actions } = useView() as View<Actions>;
-  const open = useLocal('open', false);
-  const offline = useLocal('offline', true);
-  const deleted = useLocal('deleted', false);
+  const open = useLocal(false);
+  const offline = useLocal(true);
+  const deleted = useLocal(false);
   return (
     <view className="gap-3">
       <Switch label="Fail the request" bind={offline} data-testid="alert-offline" />
@@ -71,8 +71,8 @@ export function Alert() {
  * Only Escape and back cancel, so a stray backdrop tap does not lose the typing.
  */
 export function Form() {
-  const open = useLocal('open', false);
-  const name = useLocal('name', '');
+  const open = useLocal(false);
+  const name = useLocal('');
   return (
     <view className="gap-2">
       <Button label="Rename" width="content" onClick={() => open.set(true)} data-testid="rename-open" />
@@ -92,7 +92,7 @@ export function Form() {
 
 /** A dialog that introduces something: a picture reaches the panel's top edges, with the close button over it. */
 export function Hero() {
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   return (
     <view className="flex-row">
       <Button label="What is new" width="content" onClick={() => open.set(true)} data-testid="hero-open" />
@@ -162,9 +162,9 @@ export function Parts() {
 
 /** Full screen: a task with its own content to scroll, closed from its header. */
 export function Full() {
-  const open = useLocal('open', false);
-  const title = useLocal('title', 'Trip to the coast');
-  const body = useLocal('body', '');
+  const open = useLocal(false);
+  const title = useLocal('Trip to the coast');
+  const body = useLocal('');
   return (
     <view className="gap-2">
       <Button label="New note" variant="primary" width="content" onClick={() => open.set(true)} data-testid="full-open" />

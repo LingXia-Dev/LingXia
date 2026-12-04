@@ -38,7 +38,7 @@ test('a chosen option that is disabled keeps its token, with no way to remove it
     import { useLocal } from '@lingxia/view';
     import { MultiSelect } from '@liulidesign/core/MultiSelect';
     export function render() {
-      const chosen = useLocal('chosen', ['archive', 'travel']);
+      const chosen = useLocal(['archive', 'travel']);
       return <page><MultiSelect label="Labels" bind={chosen} addLabel="Add a label" data-testid="labels" items={[
         { value: 'travel', label: 'Travel' }, { value: 'archive', label: 'Archive', isDisabled: true },
       ]} /></page>;

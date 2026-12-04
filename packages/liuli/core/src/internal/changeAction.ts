@@ -16,8 +16,8 @@ export function useChangeAction(
   /** Told the failure's words when one happens, and `null` at the next change: an Item row draws them. */
   report?: (message: string | null) => void,
 ) {
-  const pending = useLocal('change-pending', false);
-  const failed = useLocal('change-failed', false);
+  const pending = useLocal(false);
+  const failed = useLocal(false);
   const message = failedMessage ?? liuliText('@liuli.actionFailed');
   const change = async (next: boolean) => {
     if (pending.value) return;

@@ -3,7 +3,7 @@ import {
   reveal,
   useChannel,
   useId,
-  useLeaveGuard,
+  useConfirmLeave,
   useLocal,
   useView,
   type Child,
@@ -118,8 +118,8 @@ export interface JinshuEditorProps {
   readonly toolbarActions?: Child;
   /** Hands blocks to the app's agent as context; offered in each block's menu when set. */
   readonly onAskAgent?: (blockIds: readonly string[]) => void;
-  /** Enable `useLeaveGuard` when draft has unsaved changes. @default true */
-  readonly hasLeaveGuard?: boolean;
+  /** Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. @default true */
+  readonly hasConfirmLeave?: boolean;
   /** Unsaved changes, for the leave guard and the toolbar's Save; on a live `channel` the source's, else `saveStatus === 'dirty'`. */
   readonly isDirty?: boolean;
   /** Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry. */
@@ -620,7 +620,7 @@ function InsertBlockPanel({
   readonly onPickMedia: (kind: MediaKind) => void;
   readonly onPickTable: (rows: number, cols: number) => void;
 }) {
-  const hoverGrid = useLocal<{ readonly r: number; readonly c: number }>(`jinshu-tbl-pick-${nameKey}`, { r: 2, c: 3 });
+  const hoverGrid = useLocal<{ readonly r: number; readonly c: number }>({ r: 2, c: 3 });
   const gr = hoverGrid.value.r;
   const gc = hoverGrid.value.c;
   const blocks = SLASH_ITEMS.filter(item => !item.media && item.id !== 'table' && item.id !== 'paragraph' && allows(item.id));
@@ -699,6 +699,11 @@ function marksAt(runs: readonly Inline[], offset: number): Omit<InlineRun, 'text
  * - Direct in-place editing with auto-growing `<textarea maxRows>`, table edge bars with a danger preview, and in-place AI suggestion diff review.
  */
 export function JinshuEditor(props: JinshuEditorProps) {
+  // Keyed by the document, so another document starts with fresh editor state.
+  return <DocumentEditor key={props.docKey ?? 'default'} {...props} />;
+}
+
+function DocumentEditor(props: JinshuEditorProps) {
   const { env } = useView();
   const ownScope = useId();
   // Driven by a nav, the editor takes its scope so the nav's `scrollTo` finds the blocks.
@@ -707,7 +712,7 @@ export function JinshuEditor(props: JinshuEditorProps) {
   const activeChannel = props.channel ?? ctxChannel;
   const docKey = props.docKey ?? 'default';
 
-  const live = useLocal<any>(`jinshu-ed-live-${docKey}`, {
+  const live = useLocal<any>({
     doc: null,
     revision: 1,
     suggestions: [],
@@ -722,47 +727,47 @@ export function JinshuEditor(props: JinshuEditorProps) {
   } as EditorLiveState);
 
   const seed = blockSeeds();
-  const editingTitle = useLocal<boolean>(`jinshu-ed-title-ed-${docKey}`, false);
-  const titleDraft = useLocal<string>(`jinshu-ed-title-val-${docKey}`, '');
-  const activeId = useLocal<string | null>(`jinshu-ed-active-${docKey}`, null);
-  const draftText = useLocal<string>(`jinshu-ed-draft-${docKey}`, '');
+  const editingTitle = useLocal<boolean>(false);
+  const titleDraft = useLocal<string>('');
+  const activeId = useLocal<string | null>(null);
+  const draftText = useLocal<string>('');
   // Which ends of the bottom toolbar's scroll are reached; a cut end fades to say there is more.
-  const barEdges = useLocal<{ start: boolean; end: boolean }>('bar-edges', { start: true, end: true });
+  const barEdges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: true });
   // Measured, since a row that grows (the phone bar opening) runs under its end without a scroll event.
-  const barWidths = useLocal<{ frame: number; row: number }>('bar-widths', { frame: 0, row: 0 });
+  const barWidths = useLocal<{ frame: number; row: number }>({ frame: 0, row: 0 });
   // Whether text is selected, and the marks around the caret: written only when they change.
-  const caretMarks = useLocal(`jinshu-ed-marks-${docKey}`, '');
+  const caretMarks = useLocal('');
   const fieldId = useId();
-  const opening = useLocal<{ readonly id: string; readonly text: string } | null>(`jinshu-ed-opening-${docKey}`, null);
-  const hoveredId = useLocal<string | null>(`jinshu-ed-hover-${docKey}`, null);
-  const openedAt = useLocal(`jinshu-ed-opened-at-${docKey}`, '');
-  const selectedNonTextId = useLocal<string | null>(`jinshu-ed-sel-nt-${docKey}`, null);
+  const opening = useLocal<{ readonly id: string; readonly text: string } | null>(null);
+  const hoveredId = useLocal<string | null>(null);
+  const openedAt = useLocal('');
+  const selectedNonTextId = useLocal<string | null>(null);
   /** A block just made from the toolbar, scrolled to once it is laid out. */
-  const revealing = useLocal<string | null>(`jinshu-ed-revealing-${docKey}`, null);
-  const slashAfterId = useLocal<string | null>(`jinshu-ed-slash-${docKey}`, null);
-  const slashQuery = useLocal<string>(`jinshu-ed-slash-q-${docKey}`, '');
-  const slashIndex = useLocal<number>(`jinshu-ed-slash-idx-${docKey}`, 0);
-  const showFind = useLocal<boolean>(`jinshu-ed-find-open-${docKey}`, false);
-  const findQuery = useLocal<string>(`jinshu-ed-find-q-${docKey}`, '');
-  const replaceQuery = useLocal<string>(`jinshu-ed-repl-q-${docKey}`, '');
-  const queueCursor = useLocal<number>(`jinshu-ed-queue-cur-${docKey}`, 0);
-  const changeCursor = useLocal(`jinshu-ed-change-at-${docKey}`, { batch: '', at: 0 });
+  const revealing = useLocal<string | null>(null);
+  const slashAfterId = useLocal<string | null>(null);
+  const slashQuery = useLocal<string>('');
+  const slashIndex = useLocal<number>(0);
+  const showFind = useLocal<boolean>(false);
+  const findQuery = useLocal<string>('');
+  const replaceQuery = useLocal<string>('');
+  const queueCursor = useLocal<number>(0);
+  const changeCursor = useLocal({ batch: '', at: 0 });
   // The selected block shows its inspector only after "properties".
-  const inspecting = useLocal<boolean>(`jinshu-ed-inspect-${docKey}`, false);
-  const previewId = useLocal<string | null>(`jinshu-ed-preview-${docKey}`, null);
+  const inspecting = useLocal<boolean>(false);
+  const previewId = useLocal<string | null>(null);
   // Source mode: the whole document as one Markdown text, parsed back on leaving.
   // `useLocal` cannot type a document (open records), so the state is held as `any` and read through SourceState.
-  const source = useLocal<any>(`jinshu-ed-source-${docKey}`, null) as { value: SourceState | null; set(next: SourceState | null): void };
+  const source = useLocal<any>(null) as { value: SourceState | null; set(next: SourceState | null): void };
 
   // Link & Equation popover state (triggers own open/close via native popoverTarget; incrementing epoch closes after insert)
-  const popEpoch = useLocal<number>(`jinshu-ed-pop-ep-${docKey}`, 0);
-  const linkLabel = useLocal<string>(`jinshu-ed-link-lbl-${docKey}`, '');
-  const linkHref = useLocal<string>(`jinshu-ed-link-href-${docKey}`, 'https://');
-  const mathDraft = useLocal<string>(`jinshu-ed-math-val-${docKey}`, '\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}');
-  const gutterAddId = useLocal<string | null>(`jinshu-ed-gadd-${docKey}`, null);
+  const popEpoch = useLocal<number>(0);
+  const linkLabel = useLocal<string>('');
+  const linkHref = useLocal<string>('https://');
+  const mathDraft = useLocal<string>('\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}');
+  const gutterAddId = useLocal<string | null>(null);
 
   const chan = activeChannel
-    ? useChannel(`jinshu-editor-${docKey}`, activeChannel, {
+    ? useChannel(activeChannel, {
         params: { doc: docKey, role: 'editor' },
         onData(msg: ChannelServerMsg) {
           const cur = live.value as EditorLiveState;
@@ -848,9 +853,9 @@ export function JinshuEditor(props: JinshuEditorProps) {
   const saveStatus = props.saveStatus ?? sourceSave?.saveStatus;
   const isDirty = props.isDirty ?? sourceSave?.dirty ?? saveStatus === 'dirty';
   // The save "Save and leave" waits for; the guard stays up meanwhile, or turning clean would answer "stay".
-  const leaving = useLocal<string | null>(`jinshu-ed-leaving-${docKey}`, null);
-  const guard = useLeaveGuard(`jinshu-draft-${docKey}`, {
-    enabled: !props.isReadOnly && props.hasLeaveGuard !== false && (isDirty || leaving.value !== null),
+  const leaving = useLocal<string | null>(null);
+  const guard = useConfirmLeave({
+    enabled: !props.isReadOnly && props.hasConfirmLeave !== false && (isDirty || leaving.value !== null),
   });
 
   /** Puts text still in open fields into the document; the fields stay open. */

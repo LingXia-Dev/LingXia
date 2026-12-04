@@ -26,7 +26,7 @@ test('onCopy: gets the whole code; then the button says Copied, a status bubble 
     import { useLocal } from '@lingxia/view';
     import { CodeBlock } from '@liulidesign/core/Code';
     function Page() {
-      const got = useLocal('got', '');
+      const got = useLocal('');
       return <view>
         <CodeBlock code={'a\\nb'} label="Sample" onCopy={code => got.set(code)} data-testid="sample" />
         <text data-testid="got">{got.value}</text>

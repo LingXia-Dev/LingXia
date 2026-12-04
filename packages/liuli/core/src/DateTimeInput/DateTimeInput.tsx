@@ -59,14 +59,14 @@ export function DateTimeInput(props: DateTimeInputProps) {
   } = props;
   const size = useControlSize(ownSize);
   const { env } = useView();
-  const [groupBox, dateBox, timeBox] = [useBox('group'), useBox('date'), useBox('time')];
+  const [groupBox, dateBox, timeBox] = [useBox(), useBox(), useBox()];
   // Each part's mark grows with the text, so the room it takes does too.
   const partChrome = partFrame + (useTextGrowth(pickerMark, glyphGrowth)?.width ?? pickerMark);
   const whole = props.bind ? props.bind.value : props.value;
   const [wholeDate = '', wholeTime = ''] = whole.split('T');
   // One part can be set before the other; the whole value exists only once both are. The draft remembers what it
   // sent, so a reset from outside (a full value to '') empties both parts rather than showing the old ones.
-  const draft = useLocal('draft', { date: wholeDate, time: wholeTime, sent: whole });
+  const draft = useLocal({ date: wholeDate, time: wholeTime, sent: whole });
   const isDraft = whole === '' && draft.value.sent === '';
   const shownDate = isDraft ? draft.value.date : wholeDate;
   const shownTime = isDraft ? draft.value.time : wholeTime;

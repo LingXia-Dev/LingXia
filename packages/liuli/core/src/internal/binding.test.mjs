@@ -34,9 +34,9 @@ import { Stepper } from ${JSON.stringify(join(linked, 'src/Stepper/Stepper'))};
 import { Table } from ${JSON.stringify(join(linked, 'src/Table/Table'))};
 import { Tour } from ${JSON.stringify(join(linked, 'src/Tour/Tour'))};
 function Held() {
-  const at = useLocal('at', 2);
-  const row = useLocal<string | null>('row', null);
-  const step = useLocal<number | null>('step', 0);
+  const at = useLocal(2);
+  const row = useLocal<string | null>(null);
+  const step = useLocal<number | null>(0);
   return (
     <view>
       <view id="spot"><text>Spot</text></view>

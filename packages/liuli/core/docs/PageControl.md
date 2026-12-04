@@ -26,7 +26,7 @@ const steps = [
 
 /** Under what it pages: the dots follow the page, and pressing one goes there. */
 export function Welcome() {
-  const page = useLocal('page', 0);
+  const page = useLocal(0);
   const [title, body] = steps[page.value];
   return (
     <view className="gap-3">
@@ -50,7 +50,7 @@ const photo = (n: number) => `public/photos/photo-${n}.png`;
 
 /** Over a picture, in the colour that reads on media. */
 export function OnMedia() {
-  const page = useLocal('photo', 1);
+  const page = useLocal(1);
   return (
     <view className="relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1">
       <image src={photo(page.value + 1)} alt="" className="absolute inset-0 size-full object-cover" />

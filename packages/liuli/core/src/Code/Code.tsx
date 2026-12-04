@@ -81,7 +81,7 @@ const copiedFor = 1500;
 /** The built-in copy button; "Copied" shows in a bubble above it, off the code, which the host closes after a moment. */
 function CopyButton({ code, label, onCopy, testId }: { code: string; label: string; onCopy: (code: string) => void | Promise<unknown>; testId?: string }) {
   const id = useId();
-  const copied = useLocal('copied', false);
+  const copied = useLocal(false);
   const copy = async () => {
     try {
       await onCopy(code);
@@ -154,7 +154,7 @@ export function CodeBlock(props: CodeBlockProps) {
     return colored[index].map(run => ({ text: run.text, token: run.kind }));
   });
   // Lines that run on under an edge fade there, so a cut line reads as more to scroll to.
-  const edges = useLocal<{ start: boolean; end: boolean }>('edges', { start: true, end: true });
+  const edges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: true });
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
   const sideways = { onScrollEdge: ({ edge, at }: { edge: 'start' | 'end'; at: boolean }) => edges.set({ ...edges.value, [edge]: at }) };
   const marks = (each: (kind: LineKind, index: number) => string) =>

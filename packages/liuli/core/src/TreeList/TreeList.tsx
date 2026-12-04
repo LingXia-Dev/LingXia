@@ -63,7 +63,7 @@ export function TreeList({
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
-  const local = useLocal<readonly string[]>('open', defaultOpenBranches);
+  const local = useLocal<readonly string[]>(defaultOpenBranches);
   const shown = openBranches ?? local.value;
   const toggle = (id: string) => {
     const next = shown.includes(id) ? shown.filter(each => each !== id) : [...shown, id];

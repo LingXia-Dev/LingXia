@@ -20,7 +20,7 @@ import { TextArea } from '@liulidesign/core/TextArea';
 
 /** Bound to a View-local cell; it grows with the text up to six lines, then scrolls. */
 export function Bound() {
-  const note = useLocal('note', '');
+  const note = useLocal('');
   return (
     <TextArea
       bind={note}
@@ -44,8 +44,8 @@ import { TextArea } from '@liulidesign/core/TextArea';
 
 /** A reply box: Send on the keyboard submits, Shift+Return adds a line. */
 export function Reply() {
-  const draft = useLocal('draft', '');
-  const sent = useLocal('sent', '');
+  const draft = useLocal('');
+  const sent = useLocal('');
   return (
     <view className="gap-2">
       <TextArea
@@ -74,7 +74,7 @@ import { TextArea } from '@liulidesign/core/TextArea';
 
 /** A required field with an error that names the fix. */
 export function Invalid() {
-  const reason = useLocal('reason', '');
+  const reason = useLocal('');
   const short = reason.value.trim().length < 10;
   return (
     <TextArea
@@ -96,7 +96,7 @@ import { TextArea } from '@liulidesign/core/TextArea';
 
 /** A limit the writer can see coming. */
 export function Counted() {
-  const bio = useLocal('bio', 'Designer in Lisbon. I write about type, maps and small tools.');
+  const bio = useLocal('Designer in Lisbon. I write about type, maps and small tools.');
   return <TextArea bind={bio} label="About you" description="Shown on your profile." maxLength={160} hasCount data-testid="bio" />;
 }
 ```

@@ -82,7 +82,7 @@ export function Pagination({
   const current = pageCount === undefined ? Math.max(1, page) : Math.min(Math.max(1, page), Math.max(1, pageCount));
   const last = pageCount ?? current;
   // The numbers are shown only where they fit: first with fewer neighbours, then as the position.
-  const box = useBox('pager');
+  const box = useBox();
   const room = box.value?.width ?? Infinity;
   const fits = (around: number) => arrows + pagesShown(current, last, around).reduce<number>((sum, each) => sum + (each === null ? gapWidth : pageWidth) + between, 0) <= room;
   const around = fits(siblings) ? siblings : 0;

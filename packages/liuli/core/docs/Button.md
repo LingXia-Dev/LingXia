@@ -132,7 +132,7 @@ import { Button } from '@liulidesign/core/Button';
 
 /** The reason is read after the label while disabled. Pass translated copy; Liuli ships none. */
 export function DisabledWithReason() {
-  const agreed = useLocal('agreed', false);
+  const agreed = useLocal(false);
   return (
     <Said>
       {say => (

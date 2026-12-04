@@ -26,7 +26,7 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 
 /** The picture with its controls over it; the qualities fill the settings menu. */
 export function Standard() {
-  const player = useVideo('liuli-player-standard');
+  const player = useVideo();
   return <VideoPlayer player={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
 }
 ```
@@ -45,7 +45,7 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 
 /** The controls in a row under the picture. */
 export function UnderThePicture() {
-  const player = useVideo('liuli-player-bar');
+  const player = useVideo();
   return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
 }
 ```

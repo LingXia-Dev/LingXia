@@ -75,10 +75,10 @@ export function Split(props: SplitProps) {
   const attributes = dataOf(rest);
   const { env } = useView();
   const { hinge, width: viewportWidth, height: contentHeight } = contentHinge(env);
-  const dragged = useLocal<number | null>('asideWidth', null);
-  const grab = useLocal<{ x: number; width: number } | null>('grab', null);
-  const isOver = useLocal('handleOver', false);
-  const root = useBox('split');
+  const dragged = useLocal<number | null>(null);
+  const grab = useLocal<{ x: number; width: number } | null>(null);
+  const isOver = useLocal(false);
+  const root = useBox();
 
   // Tabletop L-stand posture: primary on upper leaf, aside on lower leaf. The lower leaf is
   // sized from the page bottom, which a Split reaches, so whatever sits above it (a header,

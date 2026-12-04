@@ -57,11 +57,11 @@ const zoomScale = 2;
 
 /** Pictures one at a time over the whole screen, shown whole. */
 export function Lightbox({ isOpen, onOpenChange, label, images, bind, index, onIndexChange, defaultIndex = 0, closeLabel = liuliText('@liuli.close'), pageLabel = (page: number, count: number) => liuliText('@liuli.pictureOf', { page: page + 1, count }), hasZoom = false, zoomInLabel = liuliText('@liuli.zoomIn'), zoomOutLabel = liuliText('@liuli.zoomOut'), 'data-testid': testId, ...attributes }: LightboxProps) {
-  const local = useLocal('page', defaultIndex);
-  const zoomed = useLocal('zoomed', false);
+  const local = useLocal(defaultIndex);
+  const zoomed = useLocal(false);
   // Where the enlarged picture has been moved to, in points, and where the drag moving it began.
-  const pan = useLocal<readonly [number, number]>('pan', [0, 0]);
-  const grab = useLocal<readonly [number, number, number, number] | null>('grab', null);
+  const pan = useLocal<readonly [number, number]>([0, 0]);
+  const grab = useLocal<readonly [number, number, number, number] | null>(null);
   const isZoomed = hasZoom && zoomed.value;
   const cell = bind ?? local;
   const page = onIndexChange !== undefined ? { value: index ?? 0 } : cell;

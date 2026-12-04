@@ -4,7 +4,7 @@ import { ProgressBar, Spinner, type TransferProgress } from './ProgressBar';
 
 /** The app words the amount; Liuli formats no numbers. */
 export function Determinate() {
-  const sent = useLocal('sent', 3);
+  const sent = useLocal(3);
   return (
     <view className="gap-3">
       <ProgressBar label="Uploading photos" value={sent.value} max={8} valueLabel={`${sent.value} of 8`} data-testid="upload" />
@@ -127,7 +127,7 @@ const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
 /** A transfer's progress as it streams: `progress={download.data}`, unknown until a size is known. */
 export function Transfer() {
-  const step = useLocal('step', 3);
+  const step = useLocal(3);
   const value = yields[step.value];
   const words = value?.total === undefined ? undefined : `${megabytes(value.loaded)} of ${megabytes(value.total)} MB`;
   return (

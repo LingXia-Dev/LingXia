@@ -27,12 +27,12 @@ test('ExpandableSheet: renders inline <webview> with corner expand button and sh
 test('FullScreenWithActions: controlled full-screen expansion renders footer actions and closes on confirm', async () => {
   const screen = await renderExample('WebView/WebView', 'FullScreenWithActions');
   const inline = screen.getByTestId('full-web');
-  assert.equal(inline.props.webSession, 'name:liuli-web-picker');
+  assert.match(inline.props.webSession, /^name:lx-/);
 
   screen.press(screen.getByTestId('full-web-expand'));
   assert.ok(screen.getByTestId('full-web-sheet'));
   const expanded = screen.getByTestId('full-web-expanded');
-  assert.equal(expanded.props.webSession, 'name:liuli-web-picker');
+  assert.equal(expanded.props.webSession, inline.props.webSession, 'the sheet shows the same live document');
 
   screen.press(screen.getByTestId('confirm'));
   assert.equal(screen.queryAll(node => node.props.testId === 'full-web-sheet').length, 0);

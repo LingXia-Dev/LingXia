@@ -17,7 +17,7 @@ const workspace = [
 
 /** A sidebar: places first, then a section that closes; the current row is selected. */
 export function Sidebar() {
-  const current = useLocal<string>('current', 'inbox');
+  const current = useLocal<string>('inbox');
   return (
     <view className="md:max-w-66 gap-4">
       <NavList label="Workspace" sections={workspace} bind={current} data-testid="workspace" />
@@ -33,7 +33,7 @@ const library = [
 
 /** Only the section in use starts open; each remembers being opened. */
 export function Closed() {
-  const current = useLocal<string>('current', 'text-input');
+  const current = useLocal<string>('text-input');
   return (
     <view className="md:max-w-66">
       <NavList label="Components" sections={library} bind={current} defaultOpenSections={['inputs']} data-testid="library" />
@@ -56,7 +56,7 @@ const mailboxes = [
 
 /** Rows with icons: each leads with its mark, muted until the row is current. */
 export function Icons() {
-  const current = useLocal<string>('current', 'inbox');
+  const current = useLocal<string>('inbox');
   return (
     <view className="md:max-w-66">
       <NavList label="Mailboxes" sections={mailboxes} bind={current} data-testid="mailboxes" />

@@ -23,7 +23,7 @@ function Press() {
 
 /** Remounting the panel replays its entrance. */
 function Enter() {
-  const round = useLocal('round', 0);
+  const round = useLocal(0);
   return (
     <view className="gap-4">
       <view key={String(round.value)} data-testid="enter-panel" className="gap-0.5 rounded-container border border-line bg-surface-overlay p-4 shadow-raised transition duration-200 ease-out starting:opacity-0 motion-safe:starting:translate-y-2">
@@ -36,7 +36,7 @@ function Enter() {
 }
 
 function DialogDemo() {
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   return (
     <view className="flex-row">
       <Button label="Open dialog" width="content" onClick={() => open.set(true)} data-testid="open-dialog" />

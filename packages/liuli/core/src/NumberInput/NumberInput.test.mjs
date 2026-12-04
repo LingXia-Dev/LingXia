@@ -33,7 +33,7 @@ test('typing: the field keeps the text while it is on its way to a number, and c
     import { useLocal } from '@lingxia/view';
     import { NumberInput } from '@liulidesign/core/NumberInput';
     export function render() {
-      const n = useLocal('n', null);
+      const n = useLocal(null);
       return <page><NumberInput label="Amount" bind={n} decrementLabel="Less" incrementLabel="More" data-testid="n" /><text data-testid="out">{JSON.stringify(n.value)}</text></page>;
     }
   `);
@@ -126,7 +126,7 @@ test('a step written in scientific notation moves by that step, not by a rounded
     import { useLocal } from '@lingxia/view';
     import { NumberInput } from '@liulidesign/core/NumberInput';
     export function render() {
-      const n = useLocal('n', 0);
+      const n = useLocal(0);
       return <page><NumberInput label="Gain" bind={n} step={1e-7} decrementLabel="Less" incrementLabel="More" data-testid="n" /><text data-testid="out">{JSON.stringify(n.value)}</text></page>;
     }
   `);

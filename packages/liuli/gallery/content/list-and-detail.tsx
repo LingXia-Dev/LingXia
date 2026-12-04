@@ -120,11 +120,11 @@ function Detail({ request }: { request: Request }) {
 
 export function Content() {
   const { env } = useView();
-  const query = useLocal('query', '');
-  const open = useLocal<string | null>('open', null);
-  const decided = useLocal<Record<string, Request['status']>>('decided', {});
+  const query = useLocal('');
+  const open = useLocal<string | null>(null);
+  const decided = useLocal<Record<string, Request['status']>>({});
   // What has been opened; a new request is unread until then.
-  const read = useLocal<readonly string[]>('read', []);
+  const read = useLocal<readonly string[]>([]);
   const isUnread = (request: Request) => request.status === 'Submitted' && !read.value.includes(request.id);
   const show = (id: string) => { open.set(id); if (!read.value.includes(id)) read.set([...read.value, id]); };
   const all = requests.map(request => ({ ...request, status: decided.value[request.id] ?? request.status }));

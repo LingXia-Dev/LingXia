@@ -26,8 +26,8 @@ const moveTargets = ['Inbox', 'Travel', 'Work', 'Recipes'];
 
 /** Choosing where a note goes: a sheet as tall as its list, dragged down or tapped outside to cancel. */
 export function MoveTo() {
-  const open = useLocal('open', false);
-  const folder = useLocal('folder', 'Inbox');
+  const open = useLocal(false);
+  const folder = useLocal('Inbox');
   return (
     <view className="gap-3">
       <Button label="Move note" width="content" onClick={() => open.set(true)} data-testid="move-open" />
@@ -65,7 +65,7 @@ const comments = [
 
 /** A long list: the sheet opens halfway and drags up to nearly the full height. */
 export function Comments() {
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   return (
     <view className="gap-3">
       <Button label="Show comments" width="content" onClick={() => open.set(true)} data-testid="comments-open" />
@@ -98,8 +98,8 @@ import { BottomSheet } from '@liulidesign/core/BottomSheet';
 
 /** A step that must be answered: no drag off, no tap outside. */
 export function Required() {
-  const open = useLocal('open', false);
-  const answer = useLocal('answer', '');
+  const open = useLocal(false);
+  const answer = useLocal('');
   return (
     <view className="gap-3">
       <Button label="Leave notebook" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="leave-open" />
@@ -133,14 +133,14 @@ import { BottomSheet } from '@liulidesign/core/BottomSheet';
 
 /** A form taller than the sheet: the fields scroll between the title and the actions, which stay put. */
 export function Form() {
-  const open = useLocal('open', false);
-  const name = useLocal('name', 'Game server');
-  const external = useLocal('external', '25565');
-  const address = useLocal('address', '192.168.1.24');
-  const internal = useLocal('internal', '25565');
-  const note = useLocal('note', '');
-  const allowed = useLocal('allowed', '');
-  const protocol = useLocal('protocol', 'TCP');
+  const open = useLocal(false);
+  const name = useLocal('Game server');
+  const external = useLocal('25565');
+  const address = useLocal('192.168.1.24');
+  const internal = useLocal('25565');
+  const note = useLocal('');
+  const allowed = useLocal('');
+  const protocol = useLocal('TCP');
   return (
     <view className="gap-3">
       <Button label="New port rule" width="content" onClick={() => open.set(true)} data-testid="rule-open" />

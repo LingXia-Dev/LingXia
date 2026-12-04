@@ -158,7 +158,7 @@ test('without a legend a chart that can choose a part offers each part to choose
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
     export function render() {
-      const chosen = useLocal<string | null>('chosen', null);
+      const chosen = useLocal<string | null>(null);
       return <page><PieChart rows={rows} nameField="k" valueField="v" label="Spending" legendPosition="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
     }
   `);

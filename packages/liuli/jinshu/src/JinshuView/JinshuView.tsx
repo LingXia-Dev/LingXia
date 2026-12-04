@@ -110,9 +110,9 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
     highlightedIds: string[];
     activities: AgentActivity[];
     batches: AgentBatch[];
-  }>(`jinshu-live-${props.docKey}`, { highlightedIds: [], activities: [], batches: [] });
+  }>({ highlightedIds: [], activities: [], batches: [] });
 
-  const channel = useChannel(`jinshu-view-${props.docKey}`, props.activeChannel, {
+  const channel = useChannel(props.activeChannel, {
     params: { doc: props.docKey, role: 'reader' },
     onData(msg) {
       const cur = snapshot.value;
@@ -204,16 +204,16 @@ function ControlledJinshuView({
   const ownScope = useId();
   // Driven by a nav, the view takes its scope so the nav's `scrollTo` finds the blocks.
   const scope = nav ? nav.scope : ownScope;
-  const obsSeq = useLocal('jinshu-obs-seq', 0);
-  const obsSession = useLocal('jinshu-obs-session', '');
-  const lightboxOpen = useLocal('jinshu-lb-open', false);
-  const lightboxIndex = useLocal('jinshu-lb-idx', 0);
-  const resumeDismissed = useLocal('jinshu-resume-dismissed', false);
-  const openedAt = useLocal('jinshu-opened-at', '');
+  const obsSeq = useLocal(0);
+  const obsSession = useLocal('');
+  const lightboxOpen = useLocal(false);
+  const lightboxIndex = useLocal(0);
+  const resumeDismissed = useLocal(false);
+  const openedAt = useLocal('');
   // Without a nav, an in-page link's target, so a fold holding it opens.
-  const ownTarget = useLocal<string | null>('jinshu-link-target', null);
+  const ownTarget = useLocal<string | null>(null);
   // Where View is in the latest batch's changed blocks.
-  const changeCursor = useLocal('jinshu-change-cursor', { batch: '', at: 0 });
+  const changeCursor = useLocal({ batch: '', at: 0 });
   const live = liveOf(obsSeq);
 
   if (doc === undefined) {
@@ -487,7 +487,7 @@ export function JinshuView(props: JinshuViewProps) {
   const ctxChannel = useJinshuChannelContext();
   const activeChannel = props.channel ?? ctxChannel;
   if (activeChannel && props.docKey && props.doc === undefined) {
-    return <LiveJinshuView {...props} activeChannel={activeChannel} docKey={props.docKey} />;
+    return <LiveJinshuView key={props.docKey} {...props} activeChannel={activeChannel} docKey={props.docKey} />;
   }
   return <ControlledJinshuView {...props} />;
 }

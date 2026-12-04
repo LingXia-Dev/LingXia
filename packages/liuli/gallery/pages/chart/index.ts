@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { definePage, lx } from '@lingxia/logic';
+import { definePage } from '@lingxia/logic';
 import { publish, returnToWorkspaceWhenWide, signIn } from '../../shared/pages';
 
 export default definePage({
@@ -13,9 +13,6 @@ export default definePage({
         unwatch?.();
       },
       actions: {
-        async open({ page }: { page: string }) {
-          await lx.nav.go({ page });
-        },
         publish,
         signIn,
       },

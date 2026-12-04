@@ -29,7 +29,7 @@ import { Button } from '@liulidesign/core/Button';
 import { TextInput } from '@liulidesign/core/TextInput';
 
 export function render() {
-  const name = useLocal('name', '');
+  const name = useLocal('');
   return (
     <page className="p-4 gap-3">
       <TextInput bind={name} label="Name" />

@@ -1,4 +1,4 @@
-import type { FocusHandle } from '@lingxia/view';
+import type { ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { Glyph, glyphGrowth, useTextGrowth } from './Glyph';
 
@@ -10,7 +10,7 @@ export function ClearButton({ label, clearLabel, onClear, field, testId, classNa
   label: string;
   clearLabel?: string;
   onClear: () => void;
-  field: FocusHandle;
+  field: ElementHandle;
   testId?: string;
   className: string;
   iconClassName: string;

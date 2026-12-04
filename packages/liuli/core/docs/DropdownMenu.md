@@ -21,7 +21,7 @@ import { Button } from '@liulidesign/core/Button';
 
 /** A labelled trigger; the menu lines up with its start edge. */
 export function Basic() {
-  const order = useLocal('order', 'Name');
+  const order = useLocal('Name');
   return (
     <view className="flex-row items-center gap-3">
       <DropdownMenu
@@ -116,7 +116,7 @@ import { IconButton } from '@liulidesign/core/IconButton';
 
 /** An icon-only "more" menu at the end of a row, aligned to the row's end edge. */
 export function More() {
-  const removed = useLocal('removed', false);
+  const removed = useLocal(false);
   return (
     <Said>
       {say => (
@@ -185,7 +185,7 @@ import { Button } from '@liulidesign/core/Button';
 
 /** A menu that sets a value: the trigger shows the choice, and the menu checks it. */
 export function Value() {
-  const appearance = useLocal('appearance', 'System');
+  const appearance = useLocal('System');
   return (
     <view className="flex-row items-center gap-3">
       <text className="grow basis-0 text-body text-text">Appearance</text>
@@ -217,9 +217,9 @@ import { Button } from '@liulidesign/core/Button';
 
 /** Options turned on and off, and one choice among several, in one menu that stays open while they change. */
 export function Checkable() {
-  const completed = useLocal('completed', true);
-  const archived = useLocal('archived', false);
-  const grouping = useLocal('grouping', 'Day');
+  const completed = useLocal(true);
+  const archived = useLocal(false);
+  const grouping = useLocal('Day');
   return (
     <DropdownMenu label="View" menu={<>
       <DropdownMenuCheckboxItem label="Show completed" value={completed.value} onChange={next => completed.set(next)} data-testid="show-completed" />
@@ -248,7 +248,7 @@ const labels = ['Work', 'Personal', 'Travel'] as const;
 
 /** An item that turns a set on and off: mixed while only some of the set is on. */
 export function StateMixed() {
-  const shown = useLocal<readonly string[]>('labels', ['Work']);
+  const shown = useLocal<readonly string[]>(['Work']);
   const isAll = shown.value.length === labels.length;
   return (
     <view className="flex-row">
@@ -276,8 +276,8 @@ import { Button } from '@liulidesign/core/Button';
 
 /** Groups under their headings, when a menu holds more than one kind of thing. */
 export function Grouped() {
-  const sort = useLocal('sort', 'Edited');
-  const completed = useLocal('done', true);
+  const sort = useLocal('Edited');
+  const completed = useLocal(true);
   return (
     <DropdownMenu label="View options" menu={<>
       <DropdownMenuGroup label="Sort by">
@@ -308,7 +308,7 @@ import { Button } from '@liulidesign/core/Button';
 
 /** A submenu for a few choices under one name; it opens at the item's side. */
 export function Submenu() {
-  const moved = useLocal('moved', 'Notes');
+  const moved = useLocal('Notes');
   return (
     <Said>
       {say => (
@@ -342,7 +342,7 @@ import { Button } from '@liulidesign/core/Button';
 
 /** Rows that change what is beside the menu keep it open, so a second press needs no reopening; Reset closes it. Reset has no icon, so it keeps the icon's space and its label lines up with the others. */
 export function Repeatable() {
-  const zoom = useLocal('zoom', 100);
+  const zoom = useLocal(100);
   return (
     <view className="flex-row items-center gap-3">
       <DropdownMenu label="Zoom" menu={<>
@@ -416,7 +416,7 @@ import { Link } from '@liulidesign/core/Link';
 
 /** On a link in a sentence: the choice is made where it is read. */
 export function InSentence() {
-  const order = useLocal('sentence-order', 'newest');
+  const order = useLocal('newest');
   return (
     <text className="text-body text-text" data-testid="sentence">
       Showing notes,{' '}

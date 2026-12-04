@@ -114,10 +114,10 @@ export function Composer(props: ComposerProps) {
   const text = draft.trim();
   const send = () => { if (text !== '' && !isSending && !isDisabled) onSubmit(text); };
   const isStoppable = isSending && onStop !== undefined && !isDisabled;
-  const surface = useBox('surface');
-  const start = useBox('start');
-  const end = useBox('end');
-  const line = useBox('line');
+  const surface = useBox();
+  const start = useBox();
+  const end = useBox();
+  const line = useBox();
   const id = useId();
   const [editorId, panelId, listId] = [`${id}-editor`, `${id}-panel`, `${id}-suggestions`];
   const caret = useLocal<number | null>(null);

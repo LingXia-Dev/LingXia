@@ -1,4 +1,4 @@
-import { cx, useFocus, useId, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useView, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -71,7 +71,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
   const { env } = useView();
   // A finger gets a sheet; a mouse gets the calendar in a panel under the field.
   const isSheet = env.pointer === 'coarse';
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   const id = useId();
   const [panelId, valueId] = [`${id}-panel`, `${id}-value`];
   const isEmpty = range.start === null;
@@ -83,7 +83,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
   };
   // With a mouse and room, two months side by side: a span across a month's end is chosen without paging.
   const isPair = !isSheet && env.sizeClass === 'regular';
-  const first = useLocal('month', (range.start ?? today).slice(0, 7));
+  const first = useLocal((range.start ?? today).slice(0, 7));
   const after = (month: string, by: number) => {
     const [year, number] = shiftMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), by);
     return toDate(year, number, 1).slice(0, 7);
@@ -147,7 +147,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
     </>
   );
   const dock = useClearDock(16);
-  const field = useFocus('field');
+  const field = useElement();
   const trigger = (control: FieldControl, clearable: boolean) => (
     <button
       popoverTarget={isSheet ? undefined : panelId}
@@ -157,7 +157,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
       aria-describedby={control['aria-describedby'] ? `${valueId} ${control['aria-describedby']}` : valueId}
       aria-expanded={isSheet ? open.value : undefined}
       disabled={control.disabled}
-      focusHandle={field}
+      ref={field}
       data-testid={testId} {...dataOf(props)}
       className={cx(c.trigger.base, c.trigger.size[size], c.trigger.pressable, status && c.trigger.status[status.type])}
     >

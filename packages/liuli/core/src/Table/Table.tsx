@@ -12,6 +12,7 @@ import { useDensity } from '../density';
 import { LayerContext } from '../internal/layer';
 import { tableRecipe as r } from './Table.recipe';
 import { dataOf } from '../internal/data';
+import { useBoxes } from '../internal/boxes';
 import { dataDirection } from '../internal/direction';
 
 export type TableValue = string | number | null | undefined;
@@ -179,7 +180,7 @@ export function Table({
   label, columns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, isHeaderSticky = false, bind, onChange: ownChange, value: own, emptyLabel, isLoading = false, sort: ownSort, onSortChange, checkedRows = [], onCheckedRowsChange, className, 'data-testid': testId, ...attributes
 }: TableProps) {
   const selectedKey = bind ? bind.value : own;
-  const localSort = useLocal<TableSort | null>('sort', null);
+  const localSort = useLocal<TableSort | null>(null);
   const sort = ownSort !== undefined ? ownSort : localSort.value;
   const setSort = (next: TableSort) => { if (ownSort === undefined) localSort.set(next); onSortChange?.(next); };
   const isSortable = columns.some(column => column.isSortable);
@@ -193,16 +194,16 @@ export function Table({
   const { env } = useView();
   // At accessibility text sizes a record's figure goes under its name, so a name never breaks inside a word.
   const isLarge = useLargeText();
-  const box = useBox('table');
-  const measured = useBox('sample');
+  const box = useBox();
+  const measured = useBox();
   const char = measured.value ? measured.value.width / sample.length : 8;
   // A number column's longest value or heading, set in the cells' type and measured.
-  const figureBoxes = columns.map((_, at) => useBox(`figure-${at}`));
+  const figureBoxes = useBoxes();
   const textOf = (row: TableRow, column: TableColumn) => (column.format ? column.format(row[column.field], row) : String(row[column.field] ?? ''));
   const longest = (column: TableColumn) => rows.reduce((most, row) => Math.max(most, textOf(row, column).length), column.header.length);
   const longestText = (column: TableColumn) => rows.reduce((most, row) => (textOf(row, column).length > most.length ? textOf(row, column) : most), column.header);
   const isFigure = (column: TableColumn) => column.align === 'end' && column.cell === undefined;
-  const widest = (column: TableColumn) => figureBoxes[columns.indexOf(column)]?.value?.width;
+  const widest = (column: TableColumn) => figureBoxes.of(column.field).value?.width;
   // Until the table is measured, a phone is taken to be 328 points wide inside its page's margins.
   const isStacked = layout === 'stacked'
     || (layout === 'auto' && isCramped(columns, (box.value?.width ?? (env.sizeClass === 'compact' ? 328 : 720)) - (isMulti ? selectWidth : 0), char, longest, widest));
@@ -395,7 +396,7 @@ export function Table({
           />)}
       <view aria-hidden className={r.measure.base}>
         <text box={measured} className={r.measure.sample}>{sample}</text>
-        {columns.map((column, at) => isFigure(column) && <text key={column.field} box={figureBoxes[at]} className={r.measure.sample}>{longestText(column)}</text>)}
+        {columns.map((column, at) => isFigure(column) && <text key={column.field} onLayout={figureBoxes.of(column.field).report} className={r.measure.sample}>{longestText(column)}</text>)}
       </view>
     </view>
   );

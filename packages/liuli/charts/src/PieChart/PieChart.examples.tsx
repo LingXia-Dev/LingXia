@@ -13,7 +13,7 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** A row in the legend chooses its part; the hole then shows that part in place of the total. */
 export function Spending() {
-  const part = useLocal<string | null>('part', null);
+  const part = useLocal<string | null>(null);
   return (
     <PieChart
       rows={spending}
@@ -37,7 +37,7 @@ const months = {
 
 /** New data moves each slice from where it was: switch the month and the parts grow and shrink into place. */
 export function Months() {
-  const month = useLocal<'sep' | 'oct'>('month', 'oct');
+  const month = useLocal<'sep' | 'oct'>('oct');
   return (
     <view className="gap-4">
       <SegmentedControl label="Month" items={[{ value: 'sep', label: 'September' }, { value: 'oct', label: 'October' }]} bind={month} size="sm" className="w-64" data-testid="month" />

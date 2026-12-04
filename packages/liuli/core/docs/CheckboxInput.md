@@ -19,7 +19,7 @@ import { useLocal } from '@lingxia/view';
 import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
 
 export function Basic() {
-  const digest = useLocal('digest', true);
+  const digest = useLocal(true);
   return <CheckboxInput bind={digest} label="Weekly digest" description="A summary of your notes every Monday." data-testid="digest" />;
 }
 ```
@@ -32,7 +32,7 @@ import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
 
 /** Owned by the app: the checkbox reports, the app decides. */
 export function Controlled() {
-  const accepted = useLocal('accepted', false);
+  const accepted = useLocal(false);
   return (
     <CheckboxInput
       value={accepted.value}
@@ -53,9 +53,9 @@ import { useLocal } from '@lingxia/view';
 import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
 
 export function Sizes() {
-  const small = useLocal('small', false);
-  const medium = useLocal('medium', true);
-  const large = useLocal('large', false);
+  const small = useLocal(false);
+  const medium = useLocal(true);
+  const large = useLocal(false);
   return (
     <view className="gap-2">
       <CheckboxInput bind={small} label="Small" size="sm" />
@@ -103,8 +103,8 @@ type Actions = { publish(): Promise<void> };
 /** `changeAction` saves the change elsewhere: the box changes at once and is busy meanwhile; a failure changes it back and says so. */
 export function Saved() {
   const { actions } = useView() as View<Actions>;
-  const reminders = useLocal('reminders', false);
-  const fail = useLocal('fail', true);
+  const reminders = useLocal(false);
+  const fail = useLocal(true);
   return (
     <view className="gap-4">
       <CheckboxInput label="Fail the request" bind={fail} data-testid="saved-fail" />

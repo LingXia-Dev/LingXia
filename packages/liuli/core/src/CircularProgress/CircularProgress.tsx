@@ -3,6 +3,7 @@ import type { ProgressAmount, ProgressBarTone } from '../ProgressBar/ProgressBar
 import { amount } from '../internal/amount';
 import { circularProgressRecipe as r } from './CircularProgress.recipe';
 import { dataOf } from '../internal/data';
+import { useBoxes, type MeasuredBox } from '../internal/boxes';
 
 export type CircularProgressSize = 'sm' | 'md' | 'lg';
 
@@ -40,17 +41,17 @@ function arc(part: number): string {
 }
 
 /** A ring in a group measures its words with the group's box and follows the group's choice. */
-interface Slot { words: Box; beside: boolean }
+interface Slot { words: MeasuredBox; beside: boolean }
 const SlotContext = createContext<Slot | null>(null);
 // Each measured box's middle, written as a ring renders: the group reads it once the box has a size.
-const holes = new WeakMap<Box, number>();
-const fits = (words: Box) => words.value === null || !holes.has(words) || Math.hypot(words.value.width, words.value.height) <= holes.get(words)!;
+const holes = new WeakMap<Box | MeasuredBox, number>();
+const fits = (words: Box | MeasuredBox) => words.value === null || !holes.has(words) || Math.hypot(words.value.width, words.value.height) <= holes.get(words)!;
 
 /** How much of a task is done, as a ring: for a tile, a row or a button where a bar has no room. */
 export function CircularProgress({ label, value, max: ownMax = 100, progress, valueLabel, size = 'md', tone = 'accent', className, 'data-testid': testId, ...attributes }: CircularProgressProps) {
   const { now, max } = amount(value, ownMax, progress);
   const slot = useContext(SlotContext);
-  const own = useBox('words');
+  const own = useBox();
   const words = slot?.words ?? own;
   const hasWords = size !== 'sm' && now !== undefined && valueLabel !== undefined;
   // The words stay in the middle while their box fits inside the stroke; at large text they move beside the ring.
@@ -76,7 +77,7 @@ export function CircularProgress({ label, value, max: ownMax = 100, progress, va
         ) : (
           now > 0 && <vector aria-hidden paths={stroke(arc(now / max), weight[size])} viewBox={box} className={cx(r.fill.base, r.fill.tone[tone])} />
         )}
-        {hasWords && <text aria-hidden box={words} className={cx(r.value.base, r.value.size[size], r.value.ghost)}>{valueLabel}</text>}
+        {hasWords && <text aria-hidden box={slot ? undefined : own} onLayout={slot?.words.report} className={cx(r.value.base, r.value.size[size], r.value.ghost)}>{valueLabel}</text>}
         {inside && text}
       </view>
       {!inside && text}
@@ -95,11 +96,11 @@ export interface CircularProgressGroupProps {
 /** Rings shown together: when one ring's words outgrow its middle, every ring in the group sets its words beside, so a row never mixes the two. */
 export function CircularProgressGroup({ children, className, 'data-testid': testId, ...attributes }: CircularProgressGroupProps) {
   const rings = childrenToArray(children).filter(ring => typeof ring === 'object');
-  const boxes = rings.map((_, i) => useBox(`words-${i}`));
-  const beside = boxes.some(words => !fits(words));
+  const boxes = useBoxes();
+  const beside = rings.some((_, i) => !fits(boxes.of(i)));
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={className}>
-      {rings.map((ring, i) => <SlotContext.Provider key={String(i)} value={{ words: boxes[i], beside }}>{ring}</SlotContext.Provider>)}
+      {rings.map((ring, i) => <SlotContext.Provider key={String(i)} value={{ words: boxes.of(i), beside }}>{ring}</SlotContext.Provider>)}
     </view>
   );
 }

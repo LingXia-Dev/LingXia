@@ -5,7 +5,7 @@ import { IconButton } from './IconButton';
 
 /** The label is never drawn and always read: name what the press does. */
 export function Toolbar() {
-  const liked = useLocal('liked', 0);
+  const liked = useLocal(0);
   return (
     <Said>
       {say => (
@@ -64,7 +64,7 @@ export function StateDisabled() {
 
 /** At the end of a row, an icon button acts on that row alone. */
 export function InRows() {
-  const removed = useLocal<readonly string[]>('removed', []);
+  const removed = useLocal<readonly string[]>([]);
   const files = ['Budget.xlsx', 'Notes.txt', 'Plan.pdf'].filter(name => !removed.value.includes(name));
   return (
     <view role="list" aria-label="Attachments" className="divide-y divide-line">

@@ -21,8 +21,8 @@ import { ActionSheet } from '@liulidesign/core/ActionSheet';
 
 /** What to do with a photo: a few actions with icons, the destructive one last, Cancel apart. */
 export function Basic() {
-  const open = useLocal('open', false);
-  const done = useLocal('done', 'Nothing yet');
+  const open = useLocal(false);
+  const done = useLocal('Nothing yet');
   const act = (what: string) => () => done.set(what);
   return (
     <view className="gap-3">
@@ -51,8 +51,8 @@ import { ActionSheet } from '@liulidesign/core/ActionSheet';
 
 /** A question with its consequence spelled out under the title; the rows are its answers. */
 export function WithMessage() {
-  const open = useLocal('open', false);
-  const done = useLocal('done', 'Draft open');
+  const open = useLocal(false);
+  const done = useLocal('Draft open');
   return (
     <view className="gap-3">
       <Button label="Close draft" width="content" onClick={() => open.set(true)} data-testid="draft-open" />
@@ -79,8 +79,8 @@ import { ActionSheet } from '@liulidesign/core/ActionSheet';
 
 /** No title to draw: the sheet keeps it as its name, and the rows speak for themselves. */
 export function Untitled() {
-  const open = useLocal('open', false);
-  const sort = useLocal('sort', 'Newest first');
+  const open = useLocal(false);
+  const sort = useLocal('Newest first');
   return (
     <view className="gap-3">
       <Button label={sort.value} endIcon="chevron-down" width="content" onClick={() => open.set(true)} data-testid="order-open" />

@@ -60,7 +60,7 @@ export type NavListProps = NavListBinding & {
 export function NavList({ label, sections, bind, value: own, onChange: ownChange, defaultOpenSections, className, 'data-testid': testId, ...attributes }: NavListProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
-  const closed = useLocal<readonly string[]>('closed', defaultOpenSections === undefined ? [] : sections.filter(section => !defaultOpenSections.includes(section.id)).map(section => section.id));
+  const closed = useLocal<readonly string[]>(defaultOpenSections === undefined ? [] : sections.filter(section => !defaultOpenSections.includes(section.id)).map(section => section.id));
   const baseId = useId();
   const rowId = (row: string) => `${baseId}-${row}`;
   const isShown = value !== null && sections.some(section => (section.title === undefined || !closed.value.includes(section.id)) && section.items.some(item => item.value === value));

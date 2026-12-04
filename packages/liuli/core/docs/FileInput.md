@@ -27,7 +27,7 @@ const more: FileInputFile = { id: 'bill', name: 'Electricity bill.pdf', detail: 
 
 /** Documents for a request: the app opens its picker and owns the list; each row says how its file stands. */
 export function Documents() {
-  const files = useLocal<readonly FileInputFile[]>('files', first);
+  const files = useLocal<readonly FileInputFile[]>(first);
   return (
     <FileInput
       label="Documents"
@@ -52,7 +52,7 @@ const more: FileInputFile = { id: 'bill', name: 'Electricity bill.pdf', detail: 
 
 /** Nothing chosen, on a required field after a failed send. */
 export function Empty() {
-  const files = useLocal<readonly FileInputFile[]>('proof', []);
+  const files = useLocal<readonly FileInputFile[]>([]);
   return (
     <FileInput
       label="Proof of address"
