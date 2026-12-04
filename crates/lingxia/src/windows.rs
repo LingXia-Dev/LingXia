@@ -33,6 +33,11 @@ pub fn gpu_page_settling() -> bool {
     lingxia_view_windows::pages_settling()
 }
 
+/// The palette canvas (`COLORREF`) of the GPU page that has come on screen without a frame.
+pub fn gpu_page_settling_canvas() -> Option<u32> {
+    lingxia_view_windows::settling_canvas()
+}
+
 /// Sample Windows host region settings (`timeZone`, `hourCycle`, `firstWeekday`) and push them
 /// to Logic and every live View session.
 pub fn refresh_windows_device_region() {

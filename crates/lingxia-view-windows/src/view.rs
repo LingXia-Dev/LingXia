@@ -329,6 +329,7 @@ fn handle(
         WM_DESTROY => {
             crate::recovery::forget(hwnd.0 as isize);
             crate::composition::forget(hwnd.0 as isize);
+            crate::set_canvas(hwnd.0 as isize, None);
             crate::uia::window_destroyed(hwnd);
             page.window_destroyed();
             None
@@ -673,10 +674,10 @@ fn paint(page: &Page, hwnd: HWND) {
             // WS_CLIPCHILDREN excludes child `<webview>`s, so filling `rcPaint` never
             // covers live content while sealing newly exposed strips during live resize
             // against transparent desktop bleed-through.
-            let color = if page.dark() {
-                0x0020_2020
-            } else {
-                0x00FF_FFFF
+            let color = match page.host().adapter().canvas.load(Ordering::Relaxed) {
+                u32::MAX if page.dark() => 0x0020_2020,
+                u32::MAX => 0x00FF_FFFF,
+                canvas => canvas,
             };
             let brush = CreateSolidBrush(COLORREF(color));
             FillRect(dc, &paint.rcPaint, brush);

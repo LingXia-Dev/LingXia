@@ -355,16 +355,24 @@ renders unseen while the outgoing one keeps the screen and the input (Android
 off screen, Apple beneath it, never at alpha 0: a layer that is not composited
 does not get its drawables back), and `revealed` retires the outgoing page. A
 host that mounts the new page at once shows its bare canvas, then its skeleton.
-Windows keeps its one-pixel clip over the outgoing page; on a first visit it
-also waits for `revealed`, so it waits out a busy frame like the others.
+Windows keeps its one-pixel clip over the outgoing page until `revealed`, first
+visits and returns alike, so it shows on the core's deadlines like the others.
+A first visit revealed past the watchdog with nothing drawn keeps the clip, so
+the outgoing page stays, until its first frame, its recovery panel, or 6 s past
+the watchdog. A navigation slide holds its snapshot at most 1 s; while the
+incoming page has not drawn, the host paints the content area beneath in that
+page's canvas (from `host_chrome`), so an early slide uncovers the canvas, as
+on the hosts that mount at once. Elsewhere a page revealed with nothing drawn is
+shown blank: the core reports how long through `HostEvents::blank_shown` (over
+`BLANK_TOLERANCE`, 50 ms), which a running test records as a `blank_page` event.
 
 Returning to a kept page shows its last frame at once, then the new one, never
 black or the bare canvas:
 
 - Where the surface keeps that frame while hidden (Harmony's window, Android's
   retained layer) the surface itself shows it.
-- Windows clips a returning page to one pixel until it presents (up to
-  300 ms) and leaves the page it replaces on screen meanwhile, since an owned
+- Windows clips a returning page to one pixel until it presents (up to the
+  300 ms deadline) and leaves the page it replaces on screen meanwhile, since an owned
   child window is shown before its swap chain is known to hold this page's
   frame at the current geometry.
 - Where the surface cannot keep the frame (an Apple page out of its window,

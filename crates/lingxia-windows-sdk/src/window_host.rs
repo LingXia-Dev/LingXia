@@ -147,10 +147,16 @@ static NAV_SNAPSHOT_SLIDES: OnceLock<Mutex<HashMap<isize, NavSnapshotSlide>>> = 
 #[cfg(feature = "components")]
 static NAV_SLIDE_HOLD: OnceLock<fn() -> bool> = OnceLock::new();
 
-/// Hold navigation slides while `hold` says the destination has nothing on screen yet.
+/// The canvas (`COLORREF`) of the page a held slide reveals, once its palette is known.
 #[cfg(feature = "components")]
-pub fn set_nav_slide_hold(hold: fn() -> bool) {
+static NAV_SLIDE_CANVAS: OnceLock<fn() -> Option<u32>> = OnceLock::new();
+
+/// Hold navigation slides while `hold` says the destination has nothing on screen yet; a slide
+/// that goes before it has drawn uncovers the destination's `canvas`.
+#[cfg(feature = "components")]
+pub fn set_nav_slide_hold(hold: fn() -> bool, canvas: fn() -> Option<u32>) {
     let _ = NAV_SLIDE_HOLD.set(hold);
+    let _ = NAV_SLIDE_CANVAS.set(canvas);
 }
 const WM_LINGXIA_RUN_CALLBACK: u32 = WindowsAndMessaging::WM_APP + 0x158;
 /// Navigation slide duration, matching the iOS/Android 300ms page transition.
@@ -6229,6 +6235,9 @@ fn paint_window_chrome(hwnd: HWND) {
                         SRCCOPY,
                     );
                     let _ = RestoreDC(hdc, saved);
+                    // The blit leaves out a shown page's rect; its canvas goes there directly.
+                    #[cfg(feature = "components")]
+                    fill_settling_canvas(hdc, hwnd, &webtag_key);
                 }
                 None => {
                     paint_chrome_into(hdc, hwnd, &webtag_key, renderer.as_ref(), &state, invalid)
@@ -6253,6 +6262,8 @@ fn paint_chrome_into(
         renderer.paint_region(hdc, state, invalid);
         let _ = RestoreDC(hdc, saved);
     }
+    #[cfg(feature = "components")]
+    fill_settling_canvas(hdc, hwnd, webtag_key);
 }
 
 /// Clips every visible webview surface hosted by `hwnd` (main content and
@@ -10921,6 +10932,19 @@ fn start_nav_snapshot_slide(host: HWND) {
                     std::thread::sleep(std::time::Duration::from_millis(8));
                 }
             }
+            // The page under the snapshot has not drawn: repaint so the slide uncovers its canvas.
+            if NAV_SLIDE_HOLD.get().is_some_and(|hold| hold()) {
+                let _ = post_to_window_thread(
+                    host_handle,
+                    Box::new(move || unsafe {
+                        let _ = windows::Win32::Graphics::Gdi::InvalidateRect(
+                            Some(hwnd_from_handle(host_handle)),
+                            None,
+                            false,
+                        );
+                    }),
+                );
+            }
             match lock_nav_snapshot_slides().get_mut(&host_handle) {
                 Some(slide) => slide.started = Some(Instant::now()),
                 None => return,
@@ -10947,6 +10971,30 @@ fn start_nav_snapshot_slide(host: HWND) {
                 }
             }
         });
+}
+
+/// While a page that has not drawn is on screen, the content area behind it shows that page's
+/// canvas, not the chrome's card: a slide that goes early uncovers it.
+#[cfg(feature = "components")]
+fn fill_settling_canvas(hdc: HDC, host: HWND, key: &str) {
+    use windows::Win32::Graphics::Gdi::{CreateRectRgnIndirect, CreateSolidBrush, FillRgn};
+    if !NAV_SLIDE_HOLD.get().is_some_and(|hold| hold()) {
+        return;
+    }
+    let Some(canvas) = NAV_SLIDE_CANVAS.get().and_then(|canvas| canvas()) else {
+        return;
+    };
+    let rect = content_rect_for_window(host, key);
+    let (radii, _) = surface_clip_style(host, key, rect);
+    // SAFETY: a paint DC on the host thread; the region and brush are freed here.
+    unsafe {
+        let region =
+            rounded_content_region(rect, radii).unwrap_or_else(|| CreateRectRgnIndirect(&rect));
+        let brush = CreateSolidBrush(COLORREF(canvas));
+        let _ = FillRgn(hdc, region, brush);
+        let _ = DeleteObject(brush.into());
+        let _ = DeleteObject(region.into());
+    }
 }
 
 #[cfg(feature = "components")]

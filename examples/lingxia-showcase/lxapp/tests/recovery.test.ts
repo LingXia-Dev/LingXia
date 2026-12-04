@@ -1,5 +1,6 @@
 import { expect, test, type Fixture } from '@lingxia/test';
 import { openDemo, openUnderTabs } from './open-demo';
+import { decodePng } from './png.js';
 
 // The host draws the recovery panel in the page's display language.
 const words = {
@@ -30,6 +31,32 @@ async function openFailing(t: Fixture, button = 'lab-recovery-open', page = 'spe
   await t.waitFor(() => t.app.nav.current(), { until: (current) => current.path.includes(page) });
   return before;
 }
+
+/** Pixels across the middle of the window: inside the page on every host, clear of a sidebar. */
+async function pageArea(t: Fixture) {
+  const shot = await decodePng((await t.automation.lxapps.screenshot()).base64);
+  const pixels: number[][] = [];
+  for (let y = Math.round(shot.height * 0.3); y < shot.height * 0.6; y += 8) {
+    for (let x = Math.round(shot.width * 0.4); x < shot.width * 0.85; x += 8) pixels.push(shot.at(x, y).slice(0, 3));
+  }
+  return pixels;
+}
+
+/** The page area once two shots in a row agree. */
+async function restingArea(t: Fixture) {
+  let area = await pageArea(t);
+  for (let previous: number[][] = []; !mostly(area, (px, i) => !!previous[i] && near(px, previous[i], 2));) {
+    await new Promise<void>((resolve) => setTimeout(resolve, 150));
+    [previous, area] = [area, await pageArea(t)];
+  }
+  return area;
+}
+
+const near = (a: number[], b: number[], within: number) => a.every((value, i) => Math.abs(value - b[i]) <= within);
+const white = (px: number[]) => near(px, [255, 255, 255], 0);
+/** All but 5% of `pixels` match. */
+const mostly = (pixels: number[][], match: (px: number[], i: number) => boolean) =>
+  pixels.filter((px, i) => !match(px, i)).length <= pixels.length * 0.05;
 
 /** The slow-load notice over a page whose first state is held, with what it offers. */
 async function slowPanel(t: Fixture) {
@@ -95,6 +122,83 @@ test('a page whose first state never comes shows the slow-load notice; Keep wait
   await t.waitFor(() => t.app.nav.stack(), { until: (stack) => stack.length === before.length });
   expect((await t.app.nav.stack()).map((page) => page.path)).toEqual(before.map((page) => page.path));
   await expect(t.app.view.testId('lab-recovery-stall')).toBeVisible();
+});
+
+// A page with no first frame (its first state held) keeps the outgoing page on screen, or shows
+// its own canvas, until the slow-load notice: never a slab of a colour it did not ask for.
+test('a page that has not drawn shows the outgoing page or its own canvas until the slow-load notice, light and dark', {
+  id: 'REVEAL-HOLD-001', expectPageFailure: { page: /spec-stall/ }, pageHealth: { blank: false },
+  covers: ['view:recovery'], start: openDemo('recovery'), requires: { chrome: true },
+}, async (t) => {
+  try {
+    await t.automation.lxapps.screenshot();
+  } catch (error) {
+    return t.skip(`the host has no window screenshot: ${String(error)}`);
+  }
+  const middle = () => pageArea(t);
+  const preference = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference));
+  for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
+    if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look as 'light' | 'dark'), look);
+    await t.app.view.testId('lab-recovery-stall').scrollIntoView();
+    const canvas = (await t.app.metrics()).content?.canvas;
+    if (!canvas) return t.skip('the host reports no canvas colour');
+    const floor = [1, 3, 5].map((i) => parseInt(canvas.slice(i, i + 2), 16));
+    // The outgoing page as it rests, scrolled to the button and drawn in this appearance.
+    const outgoing = await restingArea(t);
+    const opened = Date.now();
+    await openFailing(t, 'lab-recovery-stall', 'spec-stall');
+    const notice = () => t.app.chrome.elements().then((elements) => elements.some((e) => words.slow.includes(e.label)));
+    for (const end = Date.now() + 12_000; ;) {
+      // The notice may cover only part of the page area: look for it before judging the pixels.
+      if (await notice()) break;
+      const pixels = await middle();
+      // Pure white is a slab unless the outgoing page or the canvas is white itself.
+      const slab = canvas !== '#ffffff' && !mostly(outgoing, white) && mostly(pixels, white);
+      const held = !slab
+        && (mostly(pixels, (px, i) => near(px, outgoing[i], 12)) || mostly(pixels, (px) => near(px, floor, 3)));
+      if (!held) {
+        // The notice may have come between the look and the sample.
+        if (await notice()) break;
+        await t.attach(`held-${look}.png`, { mimeType: 'image/png', base64: (await t.automation.lxapps.screenshot()).base64 });
+        const odd = pixels.find((px, i) => !near(px, outgoing[i], 12) && !near(px, floor, 3));
+        throw new Error(`${look}: ${Date.now() - opened} ms after navigating, before the slow-load notice, the page area is ${JSON.stringify(odd)}: neither the outgoing page nor the canvas ${canvas}`);
+      }
+      if (Date.now() > end) throw new Error(`${look}: no slow-load notice within 12 s`);
+      await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    }
+    await t.app.chrome.tap(labelOf(await slowPanel(t), words.back));
+    await t.waitFor(() => t.app.nav.current(), { until: (current) => !current.path.includes('spec-stall') });
+  }
+});
+
+// Leaving a page while it holds the outgoing page brings that page back whole: no clip or window
+// of the page that never drew stays over it.
+test('going back from a page that has not drawn shows the page beneath whole', {
+  // Left before the slow-load notice, the page was slow, not failed.
+  id: 'REVEAL-HOLD-002', pageHealth: { blank: false },
+  covers: ['view:recovery', 'lx.nav.back'], start: openDemo('recovery'), requires: { chrome: true },
+}, async (t) => {
+  try {
+    await t.automation.lxapps.screenshot();
+  } catch (error) {
+    return t.skip(`the host has no window screenshot: ${String(error)}`);
+  }
+  await t.app.view.testId('lab-recovery-stall').scrollIntoView();
+  const beneath = await restingArea(t);
+  await openFailing(t, 'lab-recovery-stall', 'spec-stall');
+  // Past the first-frame watchdog, before the slow-load notice.
+  await new Promise<void>((resolve) => setTimeout(resolve, 2_600));
+  await t.app.nav.back();
+  await t.waitFor(() => t.app.nav.current(), { until: (current) => !current.path.includes('spec-stall') });
+  await new Promise<void>((resolve) => setTimeout(resolve, 400));
+  for (const end = Date.now() + 1_500; Date.now() < end;) {
+    const area = await pageArea(t);
+    if (!mostly(area, (px, i) => near(px, beneath[i], 12))) {
+      await t.attach('beneath.png', { mimeType: 'image/png', base64: (await t.automation.lxapps.screenshot()).base64 });
+      throw new Error(`after going back the page area is ${JSON.stringify(area.find((px, i) => !near(px, beneath[i], 12)))}, not the page beneath`);
+    }
+  }
 });
 
 // An update that fails over a shown page keeps the page: a banner, not a panel over it. The host

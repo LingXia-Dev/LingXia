@@ -324,6 +324,9 @@ pub fn device_region() -> (Option<String>, String, u8) {
 /// Pages coming on screen over the pages they replace, clipped until they present. Each page
 /// has its own thread, so these are shared and a page hides itself on its own.
 static SETTLING: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+/// How long a page that never presented holds the outgoing page past the reveal watchdog:
+/// longer than the core takes to raise its slow-load notice.
+const OVERDUE_LIMIT: std::time::Duration = std::time::Duration::from_secs(6);
 /// Hidden pages left on screen until no page is settling, with their threads.
 static LEAVING: Mutex<Vec<(isize, Dispatcher)>> = Mutex::new(Vec::new());
 
@@ -341,6 +344,28 @@ pub fn pages_settling() -> bool {
             .as_bool()
     });
     !queue.is_empty()
+}
+
+/// Each page window's palette canvas as a GDI `COLORREF`, once its palette is known.
+static CANVASES: Mutex<Vec<(isize, u32)>> = Mutex::new(Vec::new());
+
+pub(crate) fn set_canvas(page: isize, canvas: Option<u32>) {
+    let mut canvases = CANVASES.lock().unwrap_or_else(|p| p.into_inner());
+    canvases.retain(|(window, _)| *window != page);
+    if let Some(canvas) = canvas {
+        canvases.push((page, canvas));
+    }
+}
+
+/// The canvas (`COLORREF`) of the page latest to come on screen without a frame: what a host
+/// uncovering the content area before that frame paints there.
+pub fn settling_canvas() -> Option<u32> {
+    let page = *settling().last()?;
+    let canvases = CANVASES.lock().unwrap_or_else(|p| p.into_inner());
+    canvases
+        .iter()
+        .find(|(window, _)| *window == page)
+        .map(|(_, canvas)| *canvas)
 }
 
 fn leaving() -> MutexGuard<'static, Vec<(isize, Dispatcher)>> {
@@ -606,37 +631,16 @@ impl Page {
             queue.push(self.hwnd);
         }
         drop(queue);
-        let epoch = self.settle_epoch.get() + 1;
-        self.settle_epoch.set(epoch);
+        self.settle_epoch.set(self.settle_epoch.get() + 1);
         self.settle_presents.set(0);
         self.settling.set(true);
         self.apply_region();
         self.show_window(true);
-        let first_visit = !self.presented_once.get();
-        self.revealing.set(first_visit);
-        if first_visit {
-            // The one-pixel clip stays until the core reveals: a busy first frame waits out the
-            // busy hold like every other host, so fast data opens straight on the content.
-            self.host.reveal(false);
-        }
+        // The one-pixel clip stays until the core reveals, on the core's deadlines, so what
+        // the core reports shown (a blank first visit included) is what the user sees.
+        self.revealing.set(true);
+        self.host.reveal(self.presented_once.get());
         self.host.redraw();
-        let wait = if self.presented_once.get() {
-            std::time::Duration::from_millis(300)
-        } else {
-            std::time::Duration::from_secs(2)
-        };
-        let hwnd = self.hwnd;
-        self.host.adapter().dispatcher.post_after(
-            wait,
-            Box::new(move || {
-                if let Some(page) = view::page_for(hwnd)
-                    && page.settle_epoch.get() == epoch
-                {
-                    log::warn!(target: "lingxia_view", "page shown before a frame of its geometry presented");
-                    page.settled();
-                }
-            }),
-        );
     }
 
     /// A `width`×`height` frame at `scale` reached the screen. While settling, only frames
@@ -667,15 +671,57 @@ impl Page {
         }
     }
 
-    /// The core revealed this page: a first visit settles once its geometry has presented too.
-    pub(crate) fn revealed(&self) {
+    /// The core revealed this page. On a frame it settles once its geometry has presented too;
+    /// past the core's deadline (`hold`) it shows at once, stale or blank.
+    pub(crate) fn revealed(&self, hold: bool) {
         if !self.revealing.replace(false) || !self.settling.get() || !self.visible.get() {
             return;
         }
-        if self.settle_presents.get() >= 2 {
+        // A page that never presented keeps its one-pixel clip over the outgoing page: its
+        // window would show a blank surface. Its first frame or its recovery panel settles it.
+        if hold && !self.presented_once.get() {
+            log::warn!(target: "lingxia_view", "first frame overdue: the outgoing page stays");
+            // Past the host's slow-load notice, a page that shows nothing still comes forward.
+            let (epoch, hwnd) = (self.settle_epoch.get(), self.hwnd);
+            self.host.adapter().dispatcher.post_after(
+                OVERDUE_LIMIT,
+                Box::new(move || {
+                    if let Some(page) = view::page_for(hwnd)
+                        && page.settle_epoch.get() == epoch
+                    {
+                        log::warn!(target: "lingxia_view", "page shown with no frame after {OVERDUE_LIMIT:?}");
+                        page.settled();
+                    }
+                }),
+            );
+            return;
+        }
+        if hold || self.settle_presents.get() >= 2 {
+            if hold {
+                log::warn!(target: "lingxia_view", "page shown before a frame of its geometry presented");
+            }
+            return self.settled();
+        }
+        self.host.redraw();
+        // A frame the core saw may not reach this window's geometry (a resize in flight).
+        let epoch = self.settle_epoch.get();
+        let hwnd = self.hwnd;
+        self.host.adapter().dispatcher.post_after(
+            lingxia_view::session::host::REVEAL_DEADLINE,
+            Box::new(move || {
+                if let Some(page) = view::page_for(hwnd)
+                    && page.settle_epoch.get() == epoch
+                {
+                    page.settled();
+                }
+            }),
+        );
+    }
+
+    /// The recovery panel now covers this page: it shows at once rather than wait for a frame.
+    pub(crate) fn recovery_shown(&self) {
+        if self.settling.get() && self.visible.get() {
             self.settled();
-        } else {
-            self.host.redraw();
         }
     }
 

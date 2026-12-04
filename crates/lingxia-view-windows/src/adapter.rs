@@ -10,7 +10,7 @@ use lingxia_view::renderer::surfaces::{self, Route, Target};
 use lingxia_view::session::host::{Failure, FrameSnapshot, FrameTiming, WeakViewHost};
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -80,6 +80,8 @@ pub struct WindowsAdapter {
     pub(crate) scheme_cover: AtomicBool,
     /// Last DWM refresh period that dispatched an immediate resize present.
     resize_vblank: AtomicU64,
+    /// The page palette's canvas as a GDI `COLORREF`, or `u32::MAX` before the palette is known.
+    pub(crate) canvas: AtomicU32,
 }
 
 impl WindowsAdapter {
@@ -110,6 +112,7 @@ impl WindowsAdapter {
             see_through: AtomicBool::new(false),
             scheme_cover: AtomicBool::new(false),
             resize_vblank: AtomicU64::new(0),
+            canvas: AtomicU32::new(u32::MAX),
         }
     }
 
@@ -637,11 +640,15 @@ impl HostEvents for WindowsAdapter {
             crate::scheme_fade::shown(self.hwnd.load(Ordering::Acquire));
         }
     }
-    fn revealed(&self, _hold_surface: bool) {
+    /// A held first visit keeps the outgoing page until its first frame or recovery panel.
+    fn holds_outgoing(&self) -> bool {
+        true
+    }
+    fn revealed(&self, hold_surface: bool) {
         let page = self.hwnd.load(Ordering::Acquire);
         self.dispatcher.post(Box::new(move || {
             if let Some(page) = crate::view::page_for(page) {
-                page.revealed();
+                page.revealed(hold_surface);
             }
         }));
     }
@@ -731,6 +738,11 @@ impl HostEvents for WindowsAdapter {
             crate::recovery::show(page, failure.as_ref(), dark, back, &|key, fallback| {
                 shell.text(key, fallback)
             });
+            if failure.is_some()
+                && let Some(page) = crate::view::page_for(page)
+            {
+                page.recovery_shown();
+            }
         }));
     }
     fn copy_text(&self, text: &str) {
@@ -742,6 +754,27 @@ impl HostEvents for WindowsAdapter {
         crate::text_menu::show(self, menu);
     }
     fn host_chrome(&self, chrome: &HostChrome) {
+        let [r, g, b, a] = chrome.canvas;
+        // The window shows its GDI fill until a first frame: fill it with the page's canvas.
+        let canvas = if a == 255 {
+            u32::from_le_bytes([r, g, b, 0])
+        } else {
+            u32::MAX
+        };
+        if self.canvas.swap(canvas, Ordering::Relaxed) != canvas {
+            let hwnd = self.hwnd.load(Ordering::Acquire);
+            if hwnd != 0 {
+                crate::set_canvas(hwnd, (canvas != u32::MAX).then_some(canvas));
+                // SAFETY: only queues a repaint of this page's window.
+                let _ = unsafe {
+                    windows::Win32::Graphics::Gdi::InvalidateRect(
+                        Some(windows::Win32::Foundation::HWND(hwnd as *mut _)),
+                        None,
+                        false,
+                    )
+                };
+            }
+        }
         self.shell.host_chrome(self.token, chrome);
     }
     fn warn(&self, message: &str) {
