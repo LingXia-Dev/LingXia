@@ -93,11 +93,18 @@ impl ViewApp {
     pub fn discard(&mut self, id: ViewPageId) -> bool {
         let discarded = self.pages.remove(&id).is_some();
         if discarded {
-            // The page's JS graph is garbage now, and JavaScriptCore outside Apple has no
-            // collection timers to reclaim it: across navigation it piled up by tens of MB.
+            // The page's JS graph is garbage now: the engine's own timers would collect it
+            // later, a page close is the moment to hand it back.
             self.runtime.run_gc();
         }
         discarded
+    }
+
+    /// Runs the engine's own deferred work due on this thread (JavaScriptCore's timed
+    /// collections and heap sweeping) and returns when to run it again; `None` when the
+    /// engine has none. Only between jobs: never while a page's JavaScript runs.
+    pub fn run_engine_timers(&self) -> Option<std::time::Duration> {
+        self.runtime.run_engine_timers()
     }
 }
 

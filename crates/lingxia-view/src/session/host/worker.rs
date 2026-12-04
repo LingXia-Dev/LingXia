@@ -35,6 +35,31 @@ struct Queue {
     closed: bool,
 }
 
+enum Step {
+    Run(Job),
+    Timers,
+    Stop,
+}
+
+/// Floor on the engine's next deadline, so an overdue timer cannot spin the worker.
+const ENGINE_TIMERS_MIN_WAIT: Duration = Duration::from_millis(10);
+
+/// Runs the engine's due timers and returns when they are due next.
+fn engine_timers(app: &ViewApp) -> Option<Instant> {
+    let delay = app.run_engine_timers()?;
+    Instant::now().checked_add(delay.max(ENGINE_TIMERS_MIN_WAIT))
+}
+
+fn wait<'a>(
+    wake: &Condvar,
+    queue: std::sync::MutexGuard<'a, Queue>,
+    timeout: Duration,
+) -> std::sync::MutexGuard<'a, Queue> {
+    wake.wait_timeout(queue, timeout)
+        .unwrap_or_else(|p| p.into_inner())
+        .0
+}
+
 enum Next {
     Run(Job),
     Wait(Option<Duration>),
@@ -138,29 +163,38 @@ impl ViewWorker {
                     }
                 };
                 let (queue, wake) = &*shared;
+                // The engine arms its timers only on this thread, while a job or the timers
+                // themselves run, so asking again after each is enough.
+                let mut timers_at = engine_timers(&app);
                 loop {
-                    let job = {
+                    let step = {
                         let mut queue = queue.lock().unwrap_or_else(|p| p.into_inner());
                         loop {
-                            match queue.next(Instant::now()) {
-                                Next::Run(job) => break Some(job),
-                                Next::Stop => break None,
-                                Next::Wait(None) => {
-                                    queue = wake.wait(queue).unwrap_or_else(|p| p.into_inner())
-                                }
-                                Next::Wait(Some(left)) => {
-                                    queue = wake
-                                        .wait_timeout(queue, left)
-                                        .unwrap_or_else(|p| p.into_inner())
-                                        .0
-                                }
+                            let now = Instant::now();
+                            let left = match queue.next(now) {
+                                Next::Run(job) => break Step::Run(job),
+                                Next::Stop => break Step::Stop,
+                                Next::Wait(left) => left,
+                            };
+                            let timers = timers_at.map(|at| at.saturating_duration_since(now));
+                            if timers.is_some_and(|due| due.is_zero()) {
+                                break Step::Timers;
                             }
+                            queue = match (left, timers) {
+                                (None, None) => wake.wait(queue).unwrap_or_else(|p| p.into_inner()),
+                                (Some(a), Some(b)) => wait(wake, queue, a.min(b)),
+                                (Some(wait_for), None) | (None, Some(wait_for)) => {
+                                    wait(wake, queue, wait_for)
+                                }
+                            };
                         }
                     };
-                    match job {
-                        Some(job) => job(&mut app),
-                        None => break,
+                    match step {
+                        Step::Run(job) => job(&mut app),
+                        Step::Timers => {}
+                        Step::Stop => break,
                     }
+                    timers_at = engine_timers(&app);
                 }
                 drop(app);
                 if let Some(key) = key {
