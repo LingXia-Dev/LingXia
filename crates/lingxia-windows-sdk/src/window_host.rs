@@ -10732,20 +10732,26 @@ fn mount_nav_snapshot_overlay(
         return false;
     }
     unsafe {
-        // Show at the bottom of the owned group: inserting after the owner puts
-        // the overlay directly above the host but below the other owned
-        // overlays (status bar, tab bar), which must stay fixed on top.
+        // Directly above the host, below the windows already over it (the
+        // status bar and tab bar overlays, which must stay fixed on top):
+        // `SetWindowPos` inserts *below* the window it is given, so that is the
+        // window above the host, not the host itself.
+        let above = WindowsAndMessaging::GetWindow(host, WindowsAndMessaging::GW_HWNDPREV).ok();
+        let mut flags = WindowsAndMessaging::SWP_NOMOVE
+            | WindowsAndMessaging::SWP_NOSIZE
+            | WindowsAndMessaging::SWP_NOACTIVATE
+            | WindowsAndMessaging::SWP_SHOWWINDOW;
+        if above == Some(overlay) {
+            flags |= WindowsAndMessaging::SWP_NOZORDER;
+        }
         let _ = WindowsAndMessaging::SetWindowPos(
             overlay,
-            Some(host),
+            Some(above.unwrap_or(WindowsAndMessaging::HWND_TOP)),
             0,
             0,
             0,
             0,
-            WindowsAndMessaging::SWP_NOMOVE
-                | WindowsAndMessaging::SWP_NOSIZE
-                | WindowsAndMessaging::SWP_NOACTIVATE
-                | WindowsAndMessaging::SWP_SHOWWINDOW,
+            flags,
         );
         // The caller swaps pages next; a GPU page hides on its own thread at once, so the
         // overlay must be composed first or a blank frame shows between them.
