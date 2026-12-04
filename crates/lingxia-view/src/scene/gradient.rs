@@ -456,7 +456,7 @@ mod tests {
             r##"{"stops":[{"offset":0,"color":"#ff0000"},{"offset":1,"color":"#0000ff"}]}"##;
         for source in [
             valid.replace("\"stops\"", "\"angle\":0,\"direction\":\"top\",\"stops\""),
-            valid.replace("#ff0000", "red"),
+            valid.replace("#ff0000", "redd"),
             valid.replace("\"offset\":0", "\"offset\":2"),
             valid.replace("\"offset\":1", "\"offset\":17"),
         ] {

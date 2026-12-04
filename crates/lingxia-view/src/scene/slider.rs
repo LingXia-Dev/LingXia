@@ -519,7 +519,7 @@ pub(crate) fn pressed_fill(
     palette: &crate::theme::Palette,
 ) -> Result<[u8; 4], String> {
     use lingxia_theme::Role;
-    if let crate::theme::WireColor::Role(role, 100) = crate::theme::parse(value)? {
+    if let lingxia_theme::Color::Role(role, 100) = crate::theme::parse(value)? {
         match role {
             Role::AccentSolid => return Ok(palette.role(Role::AccentSolidPressed)),
             Role::DangerSolid => return Ok(palette.role(Role::DangerSolidPressed)),

@@ -528,21 +528,22 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 export declare function cx(...values: ClassValue[]): string;
 
 export declare function List<T>(props: DataListProps<T>): JSX.Element;
-export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: ColorValue | "currentColor" }
+export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */
 export interface Ring {
-  outer?: { width: number; offset?: number; color?: ColorValue | "currentColor"; offsetColor?: ColorValue };
-  inner?: { width: number; color?: ColorValue | "currentColor" };
+  outer?: { width: number; offset?: number; color?: Color; offsetColor?: Color };
+  inner?: { width: number; color?: Color };
 }
-export interface GradientStop { offset: number; color: ColorValue }
+/** A stop colour: any colour but `currentColor`. */
+export interface GradientStop { offset: number; color: Color }
 /** Positions are fractions of the box; conic angles are degrees clockwise from the top. */
 export type BackgroundGradient =
   | { kind?: "linear"; direction?: "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left"; angle?: number; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "radial"; shape?: "circle" | "ellipse"; size?: "closest-side" | "closest-corner" | "farthest-side" | "farthest-corner"; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "conic"; from?: number; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> };
 export interface PieLayout { center: readonly [number, number]; innerRadius: number; outerRadius: number; emphasisScale?: number }
-/** A vector paint: a page colour, a hex colour, `currentColor`, `none` or `url(#id)` naming one of the vector's `gradients`. */
-export type VectorPaint = ColorValue | `#${string}` | "currentColor" | "none" | `url(#${string})`;
+/** A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`. */
+export type VectorPaint = Color | "none" | `url(#${string})`;
 export interface VectorPath {
   /** Pairs this path with the previous source's path of the same key for `transition-[d]`; unkeyed paths pair by position. */
   key?: string;
@@ -560,10 +561,8 @@ export interface VectorGradient {
   /** Conic start angle, degrees clockwise from the top. */
   from?: number;
   units?: "objectBoundingBox" | "userSpaceOnUse"; spread?: "pad" | "reflect" | "repeat";
-  stops: ReadonlyArray<{ offset: number; color: ColorValue | `#${string}`; opacity?: number }>;
+  stops: ReadonlyArray<{ offset: number; color: Color; opacity?: number }>;
 }
-/** A canvas paint: any CSS colour or page colour; a page colour follows light and dark without a redraw. */
-export type CanvasPaint = Color;
 /** The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen. */
 export interface CanvasMatrix {
   readonly a: number; readonly b: number; readonly c: number; readonly d: number; readonly e: number; readonly f: number;
@@ -572,7 +571,7 @@ export interface CanvasMatrix {
 }
 /** A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops. */
 export interface CanvasGradient {
-  addColorStop(offset: number, color: CanvasPaint): void;
+  addColorStop(offset: number, color: Color): void;
 }
 /**
  * `createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws
@@ -652,7 +651,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
-  fillStyle: CanvasPaint | CanvasGradient | CanvasPattern; strokeStyle: CanvasPaint | CanvasGradient | CanvasPattern;
+  fillStyle: Color | CanvasGradient | CanvasPattern; strokeStyle: Color | CanvasGradient | CanvasPattern;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
   createConicGradient(startAngle: number, x: number, y: number): CanvasGradient;
@@ -663,7 +662,7 @@ export interface CanvasContext extends CanvasPathMethods {
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
    * offset and no blur, draws none.
    */
-  shadowColor: CanvasPaint; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
+  shadowColor: Color; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
   /**
    * A CSS filter list over each draw: `blur()`, `opacity()` and `drop-shadow()`, up to 8, in
    * absolute lengths. Any other function is ignored as valid CSS the canvas does not draw.

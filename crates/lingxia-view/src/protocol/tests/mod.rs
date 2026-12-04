@@ -324,7 +324,6 @@ fn typography_rejects_unbounded_numbers_and_unrecognized_families() {
         (36, json!(0)),
         (36, json!(1001)),
         (36, json!("bold")),
-        (37, json!(0)),
         (37, json!(-1)),
         (37, json!(16385)),
         (38, json!("Arial")),
@@ -493,23 +492,26 @@ fn padding_and_border_edges_are_bounded_nonnegative_lengths() {
 }
 
 #[test]
-fn current_color_is_only_accepted_for_text_borders_and_backgrounds() {
-    assert!(
-        decode(
-            json!([9, -1, "", "", "", 1, 97, "currentColor"])
-                .as_array()
-                .unwrap()
-        )
-        .is_err()
-    );
-    assert!(
-        decode(
-            json!([9, -1, "", "", "", 1, 97, "#123456"])
-                .as_array()
-                .unwrap()
-        )
-        .is_ok()
-    );
+fn every_colour_field_takes_the_css_colour_grammar() {
+    // A placeholder in currentColor draws in the editor's own colour.
+    for value in [
+        "currentColor",
+        "#123456",
+        "#f00",
+        "oklch(0.6 0.2 250)",
+        "red",
+    ] {
+        assert!(
+            decode(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_ok(),
+            "{value}"
+        );
+    }
+    for value in ["#12345", "redd", "rgb(from red r g b)"] {
+        assert!(
+            decode(json!([9, -1, "", "", "", 1, 97, value]).as_array().unwrap()).is_err(),
+            "{value}"
+        );
+    }
     for field in [5, 6, 66] {
         for value in ["currentColor", "#123456", "#12345680"] {
             assert!(

@@ -416,7 +416,7 @@ test('text utilities: transform, decoration, nowrap, alignment and families', as
   assert.equal(node('text', { className: 'font-mono' }).fontFamily, 'mono');
   assert.deepEqual([classStyle('italic'), classStyle('not-italic')], [{ fontStyle: 'italic' }, { fontStyle: 'normal' }]);
   assert.deepEqual(classStyle('font-serif'), { fontFamily: 'serif' });
-  assert.throws(() => classStyle('[font-family:Custom,sans-serif]'), /declare a bundled face with @font-face/);
+  assert.throws(() => classStyle('[font-family:Custom,sans-serif]'), /Custom is not declared with @font-face/);
 });
 
 test('outer shadows preserve layers, color overrides, variants and CSS order', async () => {
@@ -437,14 +437,14 @@ test('outer shadows preserve layers, color overrides, variants and CSS order', a
   assert.equal(classStyle(classes, env('light', 800)).boxShadow[0].color, '#00000000');
   assert.deepEqual(classStyle('shadow-danger/40'), {});
   const [palette, dark] = await compileUtilities(new Set(['shadow-red-500', 'dark:shadow-accent']));
-  assert.deepEqual([palette.error.category, dark.error.message], ['color', 'roles follow appearance; drop dark:']);
+  assert.deepEqual([palette.error, dark.error.message], [undefined, 'roles follow appearance; drop dark:'], 'a palette colour is a colour; dark: is refused only on a role');
   assert.equal(node('view', { className: classes, style: { boxShadow: 'none' } }, { env: env() }).boxShadow, 'none');
 });
 
 test('arbitrary outer shadows retain currentColor and reject unsupported or excessive geometry', async () => {
   await use(['shadow-[0_2px_4px]', 'shadow-[2px_4px_0_3px_#ff0000]', 'shadow-[0_0_257px_black]', 'inset-shadow-sm', '[box-shadow:var(--tw-shadow)]', '[box-shadow:1_2_red]']);
   assert.deepEqual(classStyle('shadow-[0_2px_4px]').boxShadow, [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
-  assert.deepEqual(classStyle('shadow-[2px_4px_0_3px_#ff0000]').boxShadow, [{ offsetX: 2, offsetY: 4, blur: 0, spread: 3, color: '#ff0000ff' }]);
+  assert.deepEqual(classStyle('shadow-[2px_4px_0_3px_#ff0000]').boxShadow, [{ offsetX: 2, offsetY: 4, blur: 0, spread: 3, color: '#ff0000' }]);
   for (const name of ['shadow-[0_0_257px_black]', 'inset-shadow-sm', '[box-shadow:var(--tw-shadow)]', '[box-shadow:1_2_red]'])
     assert.throws(() => classStyle(name), /UI_CLASS/);
 });
@@ -528,7 +528,7 @@ test('radial, conic and complete CSS gradients lower from utilities, arbitrary v
   assert.deepEqual(classStyle('bg-conic-180 from-danger to-accent').backgroundImage.from, 180);
   assert.deepEqual(classStyle('bg-[radial-gradient(circle_closest-side_at_left_top,#fff,#000_50%,#f00)]').backgroundImage, {
     kind: 'radial', shape: 'circle', size: 'closest-side', at: [0, 0], colorSpace: 'srgb',
-    stops: [{ offset: 0, color: '#ffffffff' }, { offset: .5, color: '#000000ff' }, { offset: 1, color: '#ff0000ff' }],
+    stops: [{ offset: 0, color: '#ffffff' }, { offset: .5, color: '#000000' }, { offset: 1, color: '#ff0000' }],
   });
   const glow = classStyle('bg-[image:var(--glow)]').backgroundImage;
   assert.deepEqual([glow.shape, glow.at, glow.stops.map(stop => stop.offset)], ['circle', [.5, 0], [0, .7]]);
@@ -612,12 +612,12 @@ test('stylesheets cannot silently discard browser selectors or imports', async (
     await assert.rejects(compileUtilities(new Set(['p-4']), css), /UI_CSS/);
 });
 
-test('role classes keep their role in every appearance and refuse dark: and palette colours', async () => {
+test('role classes keep their role in every appearance and refuse dark:; fixed colours lower to hex', async () => {
   await use(['bg-surface/80', 'text-muted', 'text-accent', 'dark:text-on-accent', 'text-white', 'bg-[#123456]'], '@theme inline { --color-surface: #ffffff; }');
   for (const theme of ['light', 'dark']) assert.deepEqual(classStyle('bg-surface/80 text-muted', { theme }), { backgroundColor: 'surface/80', color: 'text-muted' });
   assert.equal(classStyle('text-accent', { appearance: 'dark' }).color, 'accent');
   assert.throws(() => classStyle('dark:text-on-accent'), /UI_CLASS: dark:text-on-accent: roles follow appearance; drop dark:/);
-  for (const name of ['text-white', 'bg-[#123456]']) assert.throws(() => classStyle(name), /not a role; use a role class such as bg-surface/);
+  assert.deepEqual([classStyle('text-white'), classStyle('bg-[#123456]')], [{ color: '#ffffff' }, { backgroundColor: '#123456' }]);
 });
 
 test('a class whose colours differ by appearance lowers once, painted by look; other differences stay twins', async () => {
@@ -802,14 +802,16 @@ test('plain .class rules and @layer components classes are theme utilities', asy
   await assert.rejects(compileUtilities(new Set(['x']), '.card > .title { color: red; }'), /UI_CSS: expected @theme, :root or \[data-theme\] tokens, @utility, or a plain \.class rule/);
 });
 
-test('safe-area env() is zero inside a page; max(), min() and system font stacks fold', async () => {
+test('safe-area env() is zero inside a page; max() and min() fold; a font stack ends at its first generic', async () => {
   const rules = await compileUtilities(new Set(['pb-[max(1.5rem,env(safe-area-inset-bottom))]', 'w-[min(10px,2rem)]', 'w-[max(10px,50%)]', 'font-brand', 'font-ui', 'sr-only']),
     `@theme { --font-brand: 'Songti SC', ui-serif, serif; --font-ui: system-ui, -apple-system, 'PingFang SC', sans-serif; }`);
   const rule = name => rules.find(r => r.name === name);
   assert.equal(rule('pb-[max(1.5rem,env(safe-area-inset-bottom))]').style.paddingBottom, 24);
   assert.equal(rule('w-[min(10px,2rem)]').style.width, 10);
   assert.match(rule('w-[max(10px,50%)]').error.message, /unsupported calculation/);
-  assert.deepEqual([rule('font-brand').style.fontFamily, rule('font-ui').style.fontFamily], ['serif', 'sans-serif']);
+  // An installed face differs between platforms, so a stack names only declared faces before its generic.
+  assert.match(rule('font-brand').error.message, /Songti SC is not declared with @font-face/);
+  assert.equal(rule('font-ui').style.fontFamily, 'system-ui');
   // Visually hidden, still read: opacity leaves semantics.
   assert.deepEqual([rule('sr-only').style.position, rule('sr-only').style.opacity], ['absolute', 0]);
 });
@@ -904,4 +906,11 @@ test('a slider takes a secondary value and reads its aria-valuetext', () => {
   const props = rendered(() => h('slider', { 'aria-label': 'Seek', value: 10, secondaryValue: 140, max: 100, 'aria-valuetext': '0:10 of 1:40' })).props;
   assert.deepEqual([props.sliderSecondary, props.ariaValueText], [100, '0:10 of 1:40']);
   assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', secondaryValue: 'a' }), {}), /secondaryValue must be a finite number/);
+});
+
+test('text-[1.5em] and leading-[1.5em] are the parent\'s size, as CSS, not the element\'s own', async () => {
+  await use(['text-[1.5em]', 'text-[150%]', 'leading-[1.5em]']);
+  const root = rendered(() => h('view', { style: { fontSize: 10 } }, h('text', { className: 'text-[1.5em]' }, 'a'), h('text', { className: 'text-[150%] leading-[1.5em]' }, 'b')));
+  assert.deepEqual(root.children.map(child => child.props.fontSize), [15, 15]);
+  assert.equal(root.children[1].props.lineHeight, 22.5, 'a line height in em is its own font size');
 });

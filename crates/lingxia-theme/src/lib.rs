@@ -196,21 +196,43 @@ pub struct Accent {
     pub derive: bool,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields, default)]
 pub struct Typography {
-    pub family: Vec<String>,
+    pub family: Families,
     pub scale: BTreeMap<String, f32>,
     pub leading: BTreeMap<String, f32>,
 }
 
-impl Default for Typography {
+/// The faces `sans-serif`, `serif` and `monospace` draw in: a family the lxapp declares with
+/// `@font-face`, or `system` for the platform's. `system-ui` and `ui-*` stay the platform's.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, default)]
+pub struct Families {
+    pub sans: String,
+    pub serif: String,
+    pub mono: String,
+}
+
+impl Default for Families {
     fn default() -> Self {
-        Typography {
-            family: vec!["system-ui".into()],
-            scale: BTreeMap::new(),
-            leading: BTreeMap::new(),
+        let system = || SYSTEM_FAMILY.to_owned();
+        Families {
+            sans: system(),
+            serif: system(),
+            mono: system(),
         }
+    }
+}
+
+/// The family name that means the platform's own face.
+pub const SYSTEM_FAMILY: &str = "system";
+
+impl Families {
+    /// Each slot's declared family, `None` for the platform's.
+    pub fn declared(&self) -> [Option<&str>; 3] {
+        [&self.sans, &self.serif, &self.mono]
+            .map(|name| (name != SYSTEM_FAMILY).then_some(name.as_str()))
     }
 }
 
@@ -945,6 +967,25 @@ pub fn check(pack: &Pack) -> Vec<Problem> {
     }
     if !(pack.space.unit.is_finite() && pack.space.unit > 0.0 && pack.space.unit <= 64.0) {
         problem("pack", "space.unit must be in (0, 64]".into());
+    }
+    let families = &pack.typography.family;
+    for (slot, name) in [
+        ("sans", &families.sans),
+        ("serif", &families.serif),
+        ("mono", &families.mono),
+    ] {
+        if name.is_empty()
+            || name.len() > 64
+            || name.contains(',')
+            || name.chars().any(char::is_control)
+        {
+            problem(
+                "pack",
+                format!(
+                    "type.family.{slot} is a declared family name (at most 64 characters, no comma) or \"system\""
+                ),
+            );
+        }
     }
     let motion = &pack.motion;
     for (key, duration) in [

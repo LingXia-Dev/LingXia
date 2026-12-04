@@ -17,6 +17,7 @@ import {
 } from './schema.mjs';
 import { docs } from './docs.mjs';
 import { namedColors, systemColors } from '../../packages/lingxia-view/src/style/css-color.js';
+import { genericFamilies } from '../../packages/lingxia-view/src/style/font.js';
 
 // System colours as CSS writes them (`CanvasText`); the parser takes any case.
 const SYSTEM_WORDS = ['Selected', 'Highlight', 'Visited', 'Accent', 'Button', 'Canvas', 'Active', 'Border', 'Color', 'Field', 'Gray', 'Item', 'Link', 'Mark', 'Text', 'Face'];
@@ -294,7 +295,7 @@ function ground_(key) {
 function themeSchema(schema) {
   // Hover and pressed shades come from their solid fill; a theme does not write them.
   const roles = schema.roles.filter(role => !/-solid-(hover|pressed)$/.test(role.name));
-  const color = { type: 'string', pattern: '^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$' };
+  const color = { type: 'string', minLength: 1 };
   const look = {
     type: 'object',
     additionalProperties: false,
@@ -345,7 +346,14 @@ function themeSchema(schema) {
       type: {
         type: 'object',
         additionalProperties: false,
-        properties: { family: { type: 'array', items: { type: 'string' } }, scale: steps('type'), leading: steps('leading') },
+        properties: {
+          family: {
+            type: 'object', additionalProperties: false,
+            description: 'The faces sans-serif, serif and monospace draw in: a family the lxapp declares with @font-face, or "system".',
+            properties: Object.fromEntries(['sans', 'serif', 'mono'].map(slot => [slot, { type: 'string', minLength: 1, maxLength: 64, pattern: '^[^,]+$' }])),
+          },
+          scale: steps('type'), leading: steps('leading'),
+        },
       },
       shape: { type: 'object', additionalProperties: false, properties: { radius: steps('radius') } },
       space: { type: 'object', additionalProperties: false, properties: { unit: { type: 'number', exclusiveMinimum: 0 } } },
@@ -783,26 +791,27 @@ ${Object.entries(schema.environment).filter(([, entry]) => !entry.internal).map(
 
 /** A theme colour role; it resolves per appearance, so \`dark:\` is never needed on one. */
 export type ColorRole = ${schema.roles.filter(role => !role.internal).map(role => JSON.stringify(role.name)).join(' | ')};
-/** A role at an alpha percent, 0 to 100 (\`'accent/12'\`). */
-export type ColorAlpha = \`\${ColorRole}/\${number}\`;
 /** A colour the app's theme names, optionally at an alpha percent (\`'app.trend-up'\`, \`'app.trend-up/40'\`). */
 export type AppColor = \`app.\${string}\`;
-/** A page colour: a role or app colour, either at an alpha percent, or \`'transparent'\`. */
-export type ColorValue = ColorRole | ColorAlpha | AppColor | "transparent";
-/** A \`<plot>\` series colour: a role, usually \`'chart-1'\` to \`'chart-8'\`, or an app colour, either at an alpha percent. */
-export type ColorSeries = ColorRole | ColorAlpha | AppColor;
 /** A CSS named colour; any case is taken. */
 export type NamedColor = ${Object.keys(namedColors).map(name => JSON.stringify(name)).join(' | ')};
 /** A CSS system colour; each is a theme role (\`Canvas\` is \`canvas\`), so it follows light and dark. */
 export type SystemColor = ${Object.keys(systemColors).map(name => JSON.stringify(casedSystemColor(name))).join(' | ')};
 /**
- * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, \`currentColor\`, a colour
- * function, \`light-dark()\` or \`color-mix()\`, and a page colour. A role, an app colour or a
- * \`light-dark()\` or \`color-mix()\` of them follows light and dark without a redraw; wide gamut
- * maps to sRGB. Relative colour syntax is not supported.
+ * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, \`transparent\`,
+ * \`currentColor\`, a colour function, \`light-dark()\` or \`color-mix()\`; or a theme role, a role at an
+ * alpha percent (\`'accent/12'\`) or an app colour. A role, an app colour or a \`light-dark()\` or
+ * \`color-mix()\` of them follows light and dark; a fixed colour paints as written in every look.
+ * Wide gamut maps to sRGB. Relative colour syntax is not supported.
  */
-export type Color = ColorValue | NamedColor | SystemColor | "currentColor" | \`#\${string}\`
+export type Color = ColorRole | \`\${ColorRole}/\${number}\` | AppColor | NamedColor | SystemColor | "transparent" | "currentColor" | \`#\${string}\`
   | \`\${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(\${string})\`;
+/** A generic family: \`sans-serif\`, \`serif\` and \`monospace\` are the theme's faces; \`system-ui\` and \`ui-*\` the platform's. */
+export type GenericFamily = ${genericFamilies.map(name => JSON.stringify(name)).join(' | ')};
+/** 1 to 1000, a keyword, or \`bolder\`/\`lighter\` than the parent. */
+export type FontWeight = number | "normal" | "bold" | "bolder" | "lighter";
+/** Logical pixels, a length (\`em\` and \`%\` of the parent's size), or an absolute or relative keyword. */
+export type FontSize = number | \`\${number}\${"px" | "pt" | "em" | "rem" | "%"}\` | "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "xxx-large" | "smaller" | "larger";
 
 /** CSS-named style; each element accepts the subset its \`*Style\` type lists. */
 export interface Style {

@@ -133,11 +133,11 @@ function styles(schema) {
     '## By element', ''];
   for (const name of names) out.push(`### \`<${shown(schema, name)}>\``, '', accepted[name].filter(key => !schema.style[key].internal).map(code).join(', '), '');
   out.push('## Colour roles', '',
-    'Every colour is one of these roles, optionally with an alpha percent (`accent/12`). The utility drops a `text-`',
+    'Any CSS colour is accepted where a colour is; a theme role, optionally with an alpha percent (`accent/12`), follows',
+    'the theme. The utility drops a `text-`',
     'prefix (`text-muted`, not `text-text-muted`). The theme pack resolves each role per appearance and proves the',
     'listed contrast minimums. `defaultPalette` from `@lingxia/view/theme` holds the default pack resolved for light,', 'dark, `high-contrast-light` and `high-contrast-dark`, derived accent roles included, for proving contrast in code.',
-    'In TypeScript a role is `ColorRole`, an app colour `AppColor` (`app.<name>`), a style colour `ColorValue` (either,',
-    'with an optional `/NN`, or `transparent`) and a `<plot>` series `ColorSeries`. A theme\'s own `colors` add',
+    'In TypeScript a role is `ColorRole`, an app colour `AppColor` (`app.<name>`), and any colour `Color`. A theme\'s own `colors` add',
     'role-shaped classes and `app.<name>` values beside the roles.', '',
     'A pack writes the authored roles. Fixed roles are the same in every pack, and derived roles are computed from the',
     'authored ones and the accent seed, unless a pack sets them.', '',

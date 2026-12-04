@@ -60,7 +60,7 @@ it `min-w-0 truncate` ([Layout](layout.md)).
 
 ## Size, line height and spacing
 
-- `text-sm`, `text-[13px]`: font size in logical pixels.
+- `text-sm`, `text-[13px]`: font size in logical pixels; `text-[1.5em]` is 1.5 × the parent's size.
 - `leading-relaxed`, `leading-[1.4]`: a unitless line height is a multiplier of each node's own font size.
   `leading-6`, `leading-[24px]` are absolute and inherit as pixels.
 - `tracking-wide`, `tracking-[0.05em]`: `em` resolves on the node that sets it; descendants inherit pixels.
@@ -70,22 +70,35 @@ Fixed heights do not, so give text boxes `min-h-*`, not `h-*`.
 
 ## Fonts
 
-`font-sans` (the default), `font-serif` and `font-mono` are the platform's families. A custom family
-is a face file bundled with the lxapp and declared in the page's theme stylesheet:
+One font model serves classes, `style` and a canvas `font`: the CSS `font` shorthand
+(`style={{ font: 'italic 600 15px/1.4 serif' }}`, which resets the longhands it covers) and its
+longhands `fontStyle` (`normal`, `italic`, `oblique 12deg`), `fontVariantCaps` (`small-caps`,
+`all-small-caps`), `fontWeight` (1–1000, `bold`, `bolder`, `lighter`), `fontStretch` (50%–200% or
+`condensed` …), `fontSize`, `lineHeight` (`normal`, a multiple, a length) and `fontFamily`.
+`em` and `%` sizes are the parent's, `rem` is 16 px; all scale with the system text size.
+
+`font-sans` (the default), `font-serif` and `font-mono` are `sans-serif`, `serif` and `monospace`,
+which take the faces the theme pack names in `type.family` (`{ "sans": "Brand Sans", "serif":
+"system", "mono": "system" }`, a declared face or `system`), so a theme can re-font every page.
+`system-ui`, `ui-sans-serif`, `ui-serif`, `ui-monospace` and `ui-rounded` stay the platform's faces.
+A custom family is a face file bundled with the lxapp and declared in the page's theme stylesheet:
 
 ```css
 @font-face { font-family: "Brand Serif"; src: url("../public/fonts/brand.ttf"); }
 @theme { --font-brand: "Brand Serif", serif; }
 ```
 
-`font-brand` (or `fontFamily: 'Brand Serif, serif'`) then sets it, with the generic after it as the
-fallback. Redefining `--font-sans` (`--font-sans: "Brand Sans", sans-serif;`) makes the face the page's
-default: the root takes it, so every text without its own family does. Keep face files in a static directory such as `public/`; `src` is one `.ttf`, `.otf` or `.ttc`
-of at most 8 MiB, so subset large CJK faces. Faces load after the first frame: text shows in the
-fallback until its face arrives. An undeclared family is a `UI_FONT` build error, and a file that fails
-to load is a `UI_FONT` warning. Each file's own metadata picks it by weight and style. `font-thin` …
-`font-black` and `font-[550]` set any weight the font supports; `italic`/`not-italic` set the style. The display language is the shaping locale, so Han
-characters pick the Simplified, Traditional, Japanese or Korean face that language expects.
+`font-brand` (or `fontFamily: '"Brand Serif", serif'`) then sets it: the declared faces in order,
+then the first generic, which ends the list. Redefining `--font-sans` (`--font-sans: "Brand Sans",
+sans-serif;`) makes the face the page's default: the root takes it, so every text without its own
+family does. Keep face files in a static directory such as `public/`; `src` is one `.ttf`, `.otf`
+or `.ttc` of at most 8 MiB, so subset large CJK faces. Faces load after the first frame: text shows
+in the fallback until its face arrives. A family the build sees that is not declared (an installed
+face differs between platforms) is a `UI_FONT` error; one computed at run time is skipped and
+reported, and a file that fails to load is a `UI_FONT` warning. Each file's own metadata picks it by
+weight, style and width. The
+display language is the shaping locale, so Han characters pick the Simplified, Traditional,
+Japanese or Korean face that language expects.
 
 ## Numerals
 

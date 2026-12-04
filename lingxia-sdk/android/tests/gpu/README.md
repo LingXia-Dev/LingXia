@@ -77,8 +77,8 @@ Renderer fixtures (flex, tracking, italic, padded text, strike, vector, cover,
 percent, shadow, gradient, alignment, border) and the interactive renderer lab
 are one Logic-free lxapp in `fixtures/renderer`, a page each. Open one in the
 smoke host with `node lingxia-sdk/android/tests/gpu/smoke/run.mjs --project
-lingxia-sdk/android/tests/gpu/fixtures/renderer --page <name> --allow-literal-colors`. The flag lets these
-pages keep the exact hex and palette colours their probes read as pixels; app pages must use theme roles.
+lingxia-sdk/android/tests/gpu/fixtures/renderer --page <name>`. These pages use fixed colours, which
+their probes read as exact pixels.
 `GpuFlexBasisProbe` runs on the `flex` page: content versus zero basis,
 percentage basis and column growth, then a resize.
 

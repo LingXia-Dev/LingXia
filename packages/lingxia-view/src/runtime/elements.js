@@ -14,6 +14,7 @@ import { has, validInputText, isFrozen } from './data.js';
 import { fieldOptions, field as fieldIds, ignorableFields } from '../generated/wire.js';
 import * as check from './validate.js';
 import { defaultSeries } from '../style/color.js';
+import { dropValue, isolatesRefusals, resetDropped } from './dropped.js';
 import { keyPositions } from './keys.js';
 import { expand, invokerHandler, interestTrigger, popoverScope, dragClose, scrimMark, presenceStyle, backdropOwner, panelMark } from './toplayer.js';
 import { rangeSlider, thumbMark } from './range.js';
@@ -243,20 +244,8 @@ export function seedLowered(text) {
 }
 
 const warnedClamp = new Set();
-// Each refused value is logged once, as the native decoder logs a refused field; a value that
-// changes every frame must not grow this without bound.
-const loggedRefusals = new Set();
-const LOGGED_REFUSALS = 256;
-// Only the native engine announces a version: Node tests and the @lingxia/test host keep a refused
-// value a throw, so a test fails on it instead of reading a node without the property.
-const isolatesRefusals = () => typeof globalThis.__lingxiaViewHost?.version === 'string';
-function refuseStyle(name, message) {
-  const line = `${message}; ${name} was left off its node`;
-  if (loggedRefusals.size >= LOGGED_REFUSALS || loggedRefusals.has(line)) return;
-  loggedRefusals.add(line);
-  globalThis.console?.error(line);
-}
-export function resetStyleWarnings() { warnedClamp.clear(); loggedRefusals.clear(); }
+const refuseStyle = (name, message) => dropValue(`${message}; ${name} was left off its node`);
+export function resetStyleWarnings() { warnedClamp.clear(); resetDropped(); }
 
 function nodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal) {
   if (typeof props.className === 'string') noteEnv(classEnvFields(props.className));
@@ -284,7 +273,7 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   // An inherited line height may be a multiplier object; it keys by value, not as "[object Object]".
   // Sibling structure and data-* attributes key it only where its classes read them.
   const reads = classNodeReads(props.className);
-  const key = `${tag}\u0000${props.className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${props.disabled === true}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inline}\u0000${modal ? 1 : 0}`;
+  const key = `${tag}\u0000${props.className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${props.disabled === true}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${modal ? 1 : 0}`;
   let style = lowered.get(key);
   if (!style) {
     style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
@@ -960,7 +949,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     case 'plot': {
       check.plot(props);
       wire('plotValues', props.values); wire('plotKind', props.kind);
-      wire('plotColors', props.colors ?? defaultSeries); wire('accessibilityLabel', props.accessibilityLabel);
+      wire('plotColors', check.plotColors(props.colors, defaultSeries)); wire('accessibilityLabel', props.accessibilityLabel);
       for (const name of ['smooth', 'area']) if (props[name] !== undefined) wire(`plot${name[0].toUpperCase()}${name.slice(1)}`, +props[name]);
       for (const [key, name] of [['plotDomainMin', 'domainMin'], ['plotDomainMax', 'domainMax'], ['plotMarkerEmphasisScale', 'markerEmphasisScale'], ['plotSelectedIndex', 'selectedIndex']])
         if (props[name] !== undefined) wire(key, props[name]);

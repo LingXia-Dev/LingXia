@@ -175,7 +175,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
     throwsOn(() => h('vector', { paths: [{ ...stroke, strokeDasharray }] }), /UI_VECTOR: strokeDasharray takes up to 16 numbers from 1\/64 to 1024; got /);
   throwsOn(() => h('vector', { paths, viewBox: [0, 0, 0, 24] }), /UI_VECTOR: viewBox takes \[x, y, width, height\] with finite numbers within ±16384 and width\/height >= 1\/64; got \[0,0,0,24\]/);
   throwsOn(() => h('vector', { paths: [] }), /UI_VECTOR: paths takes 1\.\.32 path objects; got \[\]/);
-  throwsOn(() => h('vector', { paths: [{ d: 'M0 0', fill: 'url(remote)' }] }), /UI_VECTOR: fill takes 'none', 'currentColor', a hex color, a theme role or url\(#id\); got "url\(remote\)"/);
+  throwsOn(() => h('vector', { paths: [{ d: 'M0 0', fill: 'url(remote)' }] }), /UI_VECTOR: fill takes 'none', a colour or url\(#id\) of one of its gradients; got "url\(remote\)"/);
   throwsOn(() => h('vector', { paths: [{ d: 'M0 0', transform: 'perspective(1)' }] }), /UI_VECTOR: transform takes SVG transform functions .*?; got "perspective\(1\)"/);
   throwsOn(() => h('vector', { paths: [{ d: 'M0 0', strokeWidth: Infinity }] }), /UI_VECTOR: strokeWidth takes a number from 0 to 1024; got Infinity/);
 });
@@ -672,4 +672,14 @@ test('a list takes an accessible name', () => {
   commit();
   assert.equal(nodes.find(node => node.testId === 'thread').props.accessibilityLabel, 'Messages');
   throwsOn(() => h('page', {}, h(listTag, { count: 0, row: () => null, 'aria-label': 3 })), /UI_PROP/);
+});
+
+test('vector paints take the colour grammar: short hex widens before native sees it, a gradient stop too', () => {
+  const source = rendered(() => h('vector', {
+    paths: [{ d: 'M0 0h4v4z', fill: '#f00', stroke: 'rgb(0 0 255 / 50%)' }, { d: 'M0 0h4v4z', fill: 'url(#g)' }],
+    gradients: { g: { type: 'linear', stops: [{ offset: 0, color: '#0f08' }, { offset: 1, color: 'accent/40' }] } },
+  })).props.vectorSource;
+  assert.deepEqual([source.paths[0].fill, source.paths[0].stroke], ['#ff0000', '#0000ff80']);
+  assert.deepEqual(source.gradients.g.stops.map(stop => stop.color), ['#00ff0088', 'accent/40']);
+  assert.throws(() => describe(() => h('vector', { paths: [{ d: 'M0 0', fill: 'url(#g)' }], gradients: { g: { type: 'linear', stops: [{ offset: 0, color: 'currentColor' }] } } }), {}), /UI_COLOR: a vector gradient stop: currentColor/);
 });

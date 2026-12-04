@@ -213,7 +213,6 @@ export async function discoverSharedPackages(root, pages, {
 export async function buildSharedChunk(root, output, {
   version,
   dev,
-  literalColors,
   appColors,
   tsconfig,
   runtime,
@@ -236,7 +235,7 @@ export async function buildSharedChunk(root, output, {
   const chunkEntry = [
     `export * from ${JSON.stringify(publicEntry)};`,
     `export * from ${JSON.stringify(host)};`,
-    `export { configureClasses, configureFonts, configureI18n, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
+    `export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
     `export { h, __lxFn } from ${JSON.stringify(jsx)};`,
     pkgExports,
   ].join('\n');
@@ -275,7 +274,7 @@ export async function buildSharedChunk(root, output, {
           const contents = await readFile(path, 'utf8');
           const loader = scriptLoader(path);
           const label = relative(root, path).split('\\').join('/');
-          const analysed = analyse(path, contents, label, sourceLabel(root, path), loader, literalColors, dev, appColors);
+          const analysed = analyse(path, contents, label, sourceLabel(root, path), loader, dev, appColors);
           const owner = authored(root, path) ? null : packageOf(path);
           modules.set(pathKey(path), { names: analysed.names, file: analysed.file, problems: analysed.problems, owner });
           return { contents: analysed.annotated, loader, resolveDir: dirname(path) };

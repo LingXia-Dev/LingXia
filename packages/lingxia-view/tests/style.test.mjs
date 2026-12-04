@@ -105,9 +105,11 @@ test('positioning, layering and clipping are native box properties', () => {
 
 test('outer shadows, gradients and backdrop filters are bounded composite values', () => {
   assert.deepEqual(style({ boxShadow: [{ offsetY: 2, blur: 4 }] }).boxShadow, [{ offsetX: 0, offsetY: 2, blur: 4, spread: 0, color: 'currentColor' }]);
-  for (const value of [null, {}, 'red', [{ inset: true }], [{ blur: -1 }], [{ blur: 257 }], [{ spread: 1025 }], [{ offsetX: null }], [{ color: 'red' }], Array(9).fill({})])
-    rejects({ boxShadow: value }, /UI_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*#RRGGBB\/#RRGGBBAA or a theme role \}; got /);
-  rejects({ ring: { outer: { width: -1 } } }, /UI_SHADOW: ring takes 'none' or \{ outer\?: .*#RRGGBB\/#RRGGBBAA or a theme role.*?\}; got \{"outer":\{"width":-1\}\}/);
+  for (const value of [null, {}, 'red', [{ inset: true }], [{ blur: -1 }], [{ blur: 257 }], [{ spread: 1025 }], [{ offsetX: null }], Array(9).fill({})])
+    rejects({ boxShadow: value }, /UI_SHADOW: boxShadow takes 'none' or 0\.\.8 layers of \{ offsetX\?: -1024\.\.1024.*a colour \}; got /);
+  assert.equal(style({ boxShadow: [{ color: 'red' }] }).boxShadow[0].color, '#ff0000');
+  rejects({ boxShadow: [{ color: 'redd' }] }, /UI_COLOR: a shadow: 'redd' is not a colour; did you mean 'red'/);
+  rejects({ ring: { outer: { width: -1 } } }, /UI_SHADOW: ring takes 'none' or \{ outer\?: .*a colour.*?\}; got \{"outer":\{"width":-1\}\}/);
   assert.equal(style({ boxShadow: 'none' }).boxShadow, 'none');
   const gradient = { direction: 'right', stops: [{ offset: 0, color: '#ff0000' }, { offset: 1, color: '#0000ff80' }] };
   assert.deepEqual(style({ backgroundImage: gradient }).backgroundGradient, { ...gradient, colorSpace: 'srgb' });
@@ -154,8 +156,9 @@ test('typography: CSS line-height multipliers inherit and recompute per font siz
   assert.equal(style({ lineHeight: '24px' }, 'text').lineHeight, 24);
   assert.equal(style({ fontSize: 20, letterSpacing: '0.1em' }, 'text').letterSpacing, 2);
   assert.equal(style({ fontFamily: 'monospace', fontWeight: 650 }, 'text').fontFamily, 'mono');
-  for (const value of [{ fontWeight: 0 }, { fontWeight: 1001 }, { fontWeight: 'bold' }, { lineHeight: 0 }, { lineHeight: Infinity }, { lineHeight: '24' },
-    { fontFamily: 'mono' }, { fontFamily: 'Brand, cursive' }]) rejects(value, /UI_STYLE_VALUE/, 'text');
+  assert.equal(style({ fontWeight: 'bold' }, 'text').fontWeight, 700);
+  for (const value of [{ lineHeight: 0 }, { lineHeight: Infinity }, { lineHeight: '24' }]) rejects(value, /UI_STYLE_VALUE/, 'text');
+  for (const value of [{ fontWeight: 0 }, { fontWeight: 1001 }, { fontFamily: 'mono' }, { fontFamily: 'Brand, cursive' }]) rejects(value, /UI_FONT/, 'text');
   // A unitless number is a multiple of the font size; past 4 it clamps at run time and warns once in dev.
   assert.equal(style({ fontSize: 10, lineHeight: 4 }, 'text').lineHeight, 40);
   reset();
@@ -174,14 +177,15 @@ test('typography: CSS line-height multipliers inherit and recompute per font siz
   assert.deepEqual([line.textDecorationStyle, line.textDecorationColor], ['dotted', 'accent/50']);
   assert.equal(style({ textDecorationColor: 'currentColor' }, 'text').textDecorationColor, 'currentColor');
   rejects({ textDecorationStyle: 'wavy' }, /UI_STYLE_VALUE/, 'text');
-  rejects({ textDecorationColor: 'red' }, /UI_COLOR/, 'text');
+  assert.equal(style({ textDecorationColor: 'red' }, 'text').textDecorationColor, '#ff0000');
+  rejects({ textDecorationColor: '#12345' }, /UI_COLOR: textDecorationColor: /, 'text');
 });
 
 test('opacity, placeholder and scroll axes accept only their element and range', () => {
   for (const opacity of [0, 0.25, 1]) assert.equal(style({ opacity }).opacity, opacity);
   for (const opacity of [-0.01, 1.01, NaN, Infinity, '0.5', null, true]) rejects({ opacity }, /UI_STYLE_VALUE/);
   assert.equal(style({ placeholderColor: 'text-muted/50' }, 'input').placeholderColor, 'text-muted/50');
-  for (const value of [null, 1, true, {}]) rejects({ placeholderColor: value }, /UI_STYLE_VALUE/, 'input');
+  for (const value of [null, 1, true, {}]) rejects({ placeholderColor: value }, /UI_COLOR: placeholderColor: a colour is a string/, 'input');
   rejects({ placeholderColor: 'text-muted' }, /not supported on <view>/);
   assert.equal(style({ overflowX: 'auto' }, 'scroll').scrollAxis, 'horizontal');
   rejects({ overflowX: 'auto' }, /UI_STYLE: overflowX is not supported on <view>/);
@@ -275,4 +279,43 @@ test('out-of-range percentage string literals fail audit, runtime values clamp, 
     ));
     assert.equal(warns.length, 2);
   } finally { globalThis.__lingxiaWarn = prev; }
+});
+
+test('one colour grammar in every slot: CSS colours lower to hex, roles and color-mix stay live', () => {
+  const props = style({ backgroundColor: '#f00', color: 'oklch(0.6 0.2 250)', borderColor: 'color-mix(in oklab, accent 30%, surface)', borderWidth: 1 }, 'view');
+  assert.deepEqual([props.background, props.borderColor], ['#ff0000', 'color-mix(in oklab, accent 30%, surface 70%)']);
+  assert.equal(style({ color: 'rgb(255 0 0 / 50%)' }, 'text').color, '#ff000080');
+  assert.equal(style({ color: 'light-dark(#fff, text)' }, 'text').color, 'light-dark(#ffffff,text)');
+  rejects({ color: 'rgb(from red r g b)' }, /UI_COLOR: color: relative colour syntax .* is valid CSS but not supported/, 'text');
+});
+
+test('a colour computed at run time that the grammar refuses is dropped on a device, logged once, and rings its node in dev', t => {
+  const host = globalThis.__lingxiaViewHost;
+  const errors = [];
+  const error = console.error;
+  globalThis.__lingxiaViewHost = { ...host, version: 'test' };
+  console.error = message => errors.push(message);
+  t.after(() => { globalThis.__lingxiaViewHost = host; console.error = error; });
+  reset();
+  const bad = `#${'12'}`;
+  const props = style({ backgroundColor: bad, opacity: 0.5 });
+  assert.equal(props.background, undefined, 'the colour is left off');
+  assert.equal(props.opacity, 0.5, 'the rest of the style stays');
+  assert.ok(props.ring, 'dev rings the node that lost a value');
+  style({ backgroundColor: bad });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^UI_COLOR: backgroundColor: .*backgroundColor was left off its node/);
+});
+
+test('text sizes in em and % follow the parent, as CSS; the font shorthand sets its longhands', () => {
+  const root = rendered(() => h('view', { style: { fontSize: 10 } }, h('text', { style: { fontSize: '1.5em' } }, 'a'), h('text', { style: { fontSize: '200%' } }, 'b')));
+  assert.deepEqual(root.children.map(child => child.props.fontSize), [15, 20]);
+  const text = style({ font: 'italic small-caps 600 18px/1.5 serif' }, 'text');
+  assert.deepEqual([text.fontStyle, text.fontVariantCaps, text.fontWeight, text.fontSize, text.lineHeight, text.fontFamily],
+    ['italic', 'small-caps', 600, 18, 27, 'serif']);
+  assert.equal(style({ font: '16px serif', fontWeight: 300 }, 'text').fontWeight, 300, 'a longhand in the same style wins');
+  assert.equal(style({ fontStyle: 'oblique 12deg' }, 'text').fontStyle, 'oblique 12');
+  assert.equal(style({ fontStretch: 'condensed' }, 'text').fontStretch, 75);
+  assert.deepEqual([style({ fontFamily: 'system-ui' }, 'text').fontFamily, style({ fontFamily: 'ui-monospace' }, 'text').fontFamily], ['ui-sans', 'ui-mono']);
+  assert.equal(style({ lineHeight: 'normal' }, 'text').lineHeight, 0);
 });

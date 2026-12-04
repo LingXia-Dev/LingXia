@@ -6,7 +6,7 @@ import { render, page } from './state.js';
 import { noteEnv } from './memo.js';
 import { limits } from '../generated/contract.js';
 import { parseColor, wireColor } from '../style/css-color.js';
-import { parseFont, serializeFont, resolveWeight } from '../style/font.js';
+import { genericWire, parseFont, serializeFont, resolveWeight } from '../style/font.js';
 import { COORD, IDENTITY, Path2D, finite, flatten, matrixInit, pathData, pathMethods, pointInPath, pointInStroke, thrown, times } from './canvas-path.js';
 import { parseFilter } from './canvas-filter.js';
 
@@ -61,15 +61,12 @@ const utf8 = text => { let n = 0; for (const ch of text) { const c = ch.codePoin
 // A font as the FONT op carries it: size with its unit (px, em, rem, %) for native to resolve
 // against the <canvas> element, declared families and one generic slot.
 const FONT_UNITS = { px: 0, em: 1, rem: 2, '%': 3 };
-const GENERIC_SLOT = { 'sans-serif': 'sans', 'system-ui': 'sans', 'ui-sans-serif': 'sans', 'ui-rounded': 'sans', emoji: 'sans',
-  serif: 'serif', 'ui-serif': 'serif', cursive: 'serif', fantasy: 'serif', math: 'serif', fangsong: 'serif',
-  monospace: 'mono', 'ui-monospace': 'mono' };
 function canvasFont(parsed) {
   const { size, families } = parsed;
   if (!(size.value <= FONT_SIZE)) return { kind: 'unsupported', message: `UI_FONT: a canvas font is at most ${FONT_SIZE}${size.unit}` };
   const names = families.filter(family => !family.generic).map(family => family.name);
   if (names.some(name => name.includes('\n'))) return { kind: 'invalid', message: 'UI_FONT: a family name has a line break' };
-  const generic = GENERIC_SLOT[families.find(family => family.generic)?.name] ?? 'sans';
+  const generic = genericWire[families.find(family => family.generic)?.name] ?? 'sans';
   return Object.freeze({
     size: size.value, unit: FONT_UNITS[size.unit], weight: resolveWeight(parsed.weight, 400),
     style: parsed.style === 'italic' ? 1 : parsed.style === 'oblique' ? 2 : 0, angle: parsed.obliqueAngle ?? 0,

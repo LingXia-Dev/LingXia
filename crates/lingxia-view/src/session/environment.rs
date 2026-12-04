@@ -255,6 +255,13 @@ impl ViewSession {
         }
         self.wire.borrow_mut().set_scales(scales.clone())?;
         self.renderer.control_radius = scales.control_radius();
+        if self.renderer.theme_families != *scales.families() {
+            self.renderer.theme_families = scales.families().clone();
+            self.canvas_measure
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .refonted(&self.renderer);
+        }
         self.scales = scales;
         self.paint_records = None;
         self.renderer.clear_text_cache();

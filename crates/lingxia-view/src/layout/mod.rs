@@ -43,6 +43,8 @@ pub struct Renderer {
     pub(crate) editing: Option<String>,
     /// `@font-face` names this page declared, to the families their loaded files registered.
     pub(crate) font_faces: std::collections::HashMap<String, Vec<String>>,
+    /// The theme pack's faces for `sans`, `serif` and `mono`, from the page's scales.
+    pub(crate) theme_families: crate::text::shape::ThemeFamilies,
     /// The layout tree of the last frame, whose cached boxes the next one starts from.
     pub(crate) layout_tree: Option<persistent::LayoutTree>,
     /// Ink boxes of laid-out glyph runs, relative to the run origin.
@@ -102,6 +104,7 @@ impl Default for Renderer {
             focused: None,
             editing: None,
             font_faces: Default::default(),
+            theme_families: Default::default(),
             layout_tree: None,
             ink_cache: HashMap::new(),
             videos,

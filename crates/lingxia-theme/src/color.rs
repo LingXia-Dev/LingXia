@@ -174,12 +174,17 @@ impl Serialize for Rgba {
     }
 }
 
+/// A pack colour is any fixed CSS colour; a role or `light-dark()` would make the pack refer to itself.
 impl<'de> Deserialize<'de> for Rgba {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let text = String::deserialize(deserializer)?;
-        Rgba::parse(&text).ok_or_else(|| {
-            serde::de::Error::custom(format!("expected #rrggbb or #rrggbbaa, got {text}"))
-        })
+        match parse_color(&text) {
+            Ok(Color::Rgba(rgba)) => Ok(rgba),
+            Ok(_) => Err(serde::de::Error::custom(format!(
+                "a theme colour is a fixed CSS colour such as #365cdd or oklch(0.55 0.2 265), not {text}"
+            ))),
+            Err(error) => Err(serde::de::Error::custom(error)),
+        }
     }
 }
 

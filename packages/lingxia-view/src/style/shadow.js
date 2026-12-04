@@ -1,10 +1,10 @@
-import { isPaintColor } from './color.js';
+import { lowerColor } from './color.js';
 const show = value => {
   if (typeof value === 'number') return String(value);
   try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); }
   catch { return typeof value; }
 };
-const COLOR_FORMS = "'currentColor', #RRGGBB/#RRGGBBAA or a theme role";
+const COLOR_FORMS = 'a colour';
 export function normalizeShadows(value) {
   if (value === 'none') return value;
   const invalid = () => { throw Error(`UI_SHADOW: boxShadow takes 'none' or 0..8 layers of { offsetX?: -1024..1024, offsetY?: -1024..1024, blur?: 0..256, spread?: -1024..1024, color?: ${COLOR_FORMS} }; got ${show(value)}`); };
@@ -19,17 +19,12 @@ export function normalizeShadows(value) {
           (key === 'blur' ? number < 0 || number > 256 : Math.abs(number) > 1024)) invalid();
       result[key] = number;
     }
-    result.color = shadow.color === undefined ? 'currentColor' : shadow.color;
-    if (result.color !== 'currentColor' && !isPaintColor(result.color)) invalid();
+    result.color = shadow.color === undefined ? 'currentColor' : lowerColor(shadow.color, 'a shadow');
     return result;
   });
 }
 
-const ringColor = (value, invalid) => {
-  const color = value === undefined ? 'currentColor' : value;
-  if (color !== 'currentColor' && !isPaintColor(color)) invalid();
-  return color;
-};
+const ringColor = value => value === undefined ? 'currentColor' : lowerColor(value, 'a ring');
 
 /** A ring as `{ outer?: { width, offset, color, offsetColor? }, inner?: { width, color } }`, or `'none'`. */
 export function normalizeRing(value) {
@@ -42,12 +37,12 @@ export function normalizeRing(value) {
   if (value.outer !== undefined) {
     const { width, offset = 0, color, offsetColor } = value.outer;
     if (!plain(value.outer, ['width', 'offset', 'color', 'offsetColor']) || !size(width) || !size(offset)) invalid();
-    result.outer = { width, offset, color: ringColor(color, invalid) };
-    if (offsetColor !== undefined) result.outer.offsetColor = ringColor(offsetColor, invalid);
+    result.outer = { width, offset, color: ringColor(color) };
+    if (offsetColor !== undefined) result.outer.offsetColor = ringColor(offsetColor);
   }
   if (value.inner !== undefined) {
     if (!plain(value.inner, ['width', 'color']) || !size(value.inner.width)) invalid();
-    result.inner = { width: value.inner.width, color: ringColor(value.inner.color, invalid) };
+    result.inner = { width: value.inner.width, color: ringColor(value.inner.color) };
   }
   return result;
 }

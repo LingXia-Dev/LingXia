@@ -411,7 +411,7 @@ test('font takes the CSS shorthand; one it cannot take is ignored and keeps the 
     ctx.font = 'oblique 10deg large ui-monospace';
     ctx.fillText('b', 0, 0);
   });
-  assert.deepEqual(texts, ['Noto Sans SC\nInter\nsans', 'a', 'mono', 'b']);
+  assert.deepEqual(texts, ['Noto Sans SC\nInter\nui-sans', 'a', 'ui-mono', 'b'], 'system-ui and ui-monospace are the platform faces');
   assert.deepEqual(ops, [OP.FONT, 1.5, 1, 700, 0, 0, 0, OP.FILL_TEXT, 1, 0, 0, 0, OP.FONT, 1.2, 2, 400, 2, 10, 2, OP.FILL_TEXT, 3, 0, 0, 0]);
   assert.equal(failures.length, 5);
   assert.match(failures.find(m => m.includes('caption')), /\(valid CSS, not supported\)/);

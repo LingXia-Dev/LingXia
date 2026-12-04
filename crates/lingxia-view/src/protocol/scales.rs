@@ -16,6 +16,8 @@ pub enum Slot {
 pub struct Scales {
     pub revision: u64,
     slots: Vec<Slot>,
+    /// The pack's declared faces for `sans`, `serif` and `mono`; `None` is the platform's.
+    families: crate::text::shape::ThemeFamilies,
 }
 
 /// The step a resolved field came from, kept to resolve it again when the scales change.
@@ -64,6 +66,11 @@ impl Scales {
 
     /// The values `pack` gives each slot.
     pub fn from_pack(pack: &lingxia_theme::Pack, revision: u64) -> Result<Scales, String> {
+        let families = pack
+            .typography
+            .family
+            .declared()
+            .map(|name| name.map(Arc::from));
         let pack = serde_json::to_value(lingxia_theme::complete(pack.clone()))
             .map_err(|e| e.to_string())?;
         let slots = SCALES
@@ -88,7 +95,11 @@ impl Scales {
                 })
             })
             .collect::<Result<_, String>>()?;
-        Ok(Scales { revision, slots })
+        Ok(Scales {
+            revision,
+            slots,
+            families,
+        })
     }
 
     /// As the host pushes it in the environment's `scales` key.
@@ -102,10 +113,11 @@ impl Scales {
                 Slot::None => Value::Null,
             })
             .collect();
-        serde_json::json!({ "revision": self.revision, "values": values })
+        serde_json::json!({ "revision": self.revision, "values": values, "families": self.families.iter().map(|name| name.as_deref()).collect::<Vec<_>>() })
     }
 
-    /// The host's `scales` push: `{revision, values}`, one value per slot.
+    /// The host's `scales` push: `{revision, values, families}`, one value per slot and the
+    /// `sans`, `serif` and `mono` faces (`null` for the platform's).
     pub fn decode(pushed: &Value) -> Result<Scales, String> {
         let invalid = || "UI_ENVIRONMENT: invalid scales".to_string();
         let revision = pushed["revision"].as_u64().ok_or_else(invalid)?;
@@ -134,7 +146,35 @@ impl Scales {
             })
             .collect::<Option<_>>()
             .ok_or_else(invalid)?;
-        Ok(Scales { revision, slots })
+        let families = pushed["families"]
+            .as_array()
+            .filter(|families| families.len() == 3)
+            .and_then(|families| {
+                let mut out: crate::text::shape::ThemeFamilies = Default::default();
+                for (slot, family) in out.iter_mut().zip(families) {
+                    *slot = match family {
+                        Value::Null => None,
+                        Value::String(name)
+                            if (1..=64).contains(&name.len()) && !name.contains(',') =>
+                        {
+                            Some(Arc::from(name.as_str()))
+                        }
+                        _ => return None,
+                    };
+                }
+                Some(out)
+            })
+            .ok_or_else(invalid)?;
+        Ok(Scales {
+            revision,
+            slots,
+            families,
+        })
+    }
+
+    /// The pack's faces for `sans`, `serif` and `mono`.
+    pub fn families(&self) -> &crate::text::shape::ThemeFamilies {
+        &self.families
     }
 
     /// The small control radius rings around text take.

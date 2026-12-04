@@ -65,16 +65,29 @@ tailwind-merge, so a caller's `className` overrides a component's: `cx('rounded-
 is round. Classes under different variants keep Tailwind's order (`md:p-8` beats a later `p-2` at `md`). Every utility
 the default theme defines is listed in [utilities](../reference/utilities.md) as supported or refused.
 
-## Colours are roles
+## Colours
 
-Colours name a theme role, never a value: `bg-surface`, `text-muted`, `border-line`,
+Every slot that takes a colour (a class, a `style` value, a shadow, a gradient stop, a vector
+paint, `<plot colors>`, a canvas `fillStyle`, a theme colour) takes one grammar: any CSS Color 4/5
+colour (`#f00`, `rgb()`, `hsl()`, `oklch()`, `color()`, a named colour, `transparent`),
+`light-dark(a, b)`, `color-mix()`, `currentColor` outside gradient stops, plus a theme role
+(`surface`, `accent/12`, `role(accent)`), an app colour (`app.brand-band/40`) and the CSS system
+colours, which are roles (`Canvas` is `surface`). A fixed colour is the same in both appearances; a
+role follows the theme, and `color-mix()` over roles is mixed again whenever the palette changes.
+Relative colour syntax (`rgb(from …)`) is valid CSS that the View does not take.
+
+A colour the build can see that the grammar refuses fails it with `UI_COLOR`. A colour computed at
+run time that it refuses is dropped, as the web drops it: the rest of the style stays, the node is
+ringed in development, and the error is logged once, which fails an `lxdev test` that does not
+expect it. A release build only logs.
+
+Prefer roles: `bg-surface`, `text-muted`, `border-line`,
 `bg-accent-solid text-on-accent-solid`, with opacity modifiers (`bg-text/8`). A filled control that is
 pressed or switched (a primary or destructive button, a checked mark, a switch track, a selected day, a
 stepper, a floating button) takes `accent-solid` or `danger-solid`: in dark they are a deeper fill than
 `accent` and `danger`, which stay for text, icons, rings and filled labels such as a badge (`bg-accent text-on-accent`). The theme pack resolves roles per
-appearance, so `dark:` on a colour, palette ladders (`gray-200`) and hex fail with `UI_COLOR`; so do hex
-colours in `style`. Complete CSS gradients (`bg-[radial-gradient(…)]`) and shadow layers may use literal
-colours. The roles are listed in [styles](../reference/styles.md#colour-roles).
+appearance, so `dark:` on a role fails with `UI_COLOR`; on a fixed colour (`bg-white dark:bg-gray-900`)
+it picks one per appearance. The roles are listed in [styles](../reference/styles.md#colour-roles).
 
 On `<text>`, `bg-clip-text` draws its background (colour or gradient) through the glyphs instead of
 behind the box: `bg-clip-text text-transparent bg-linear-to-r from-accent to-danger`. Each such text costs
@@ -127,7 +140,7 @@ against every stop in each look. `lingxia theme check` lists every app colour's 
 
 ```tsx error UI_COLOR
 export function render() {
-  return <page className="bg-white"><text className="text-gray-500">Hex and ladders fail</text></page>;
+  return <page className="bg-surface dark:bg-surface-sunken"><text className="text-[#12345]">Neither builds</text></page>;
 }
 ```
 
@@ -268,9 +281,8 @@ resets earlier longhands, as in CSS.
 
 Structured values have object forms: `backgroundImage` takes `{ kind, stops, … }` (linear, radial,
 conic), `boxShadow` an array of `{ offsetX, offsetY, blur, spread, color }`, `translate`/`scale` a
-number or a pair, `rotate` degrees, `transformOrigin` a pair of box fractions. Literal colours in `style` are
-roles (`'surface'`, `'accent/12'`), `currentColor` or `transparent`; gradient stops, shadows and colours computed at render time may
-also be hex.
+number or a pair, `rotate` degrees, `transformOrigin` a pair of box fractions. Colours in `style` take the
+grammar above; `font` takes the CSS shorthand ([text](text.md#fonts)).
 
 ```tsx error UI_STYLE
 export function render() {

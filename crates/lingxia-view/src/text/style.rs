@@ -2,37 +2,99 @@
 use crate::protocol::{Record, field, tag};
 use parley::Alignment;
 
-/// A family as the wire names it: a generic, or a declared face with a generic fallback.
+/// A family as the wire names it: a generic, or declared faces in order before a generic.
+/// `Sans`, `Serif` and `Mono` take the theme pack's faces; the `Ui*` generics are the platform's.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Family {
     Sans,
     Mono,
     Serif,
-    /// A face the page declared with `@font-face`; drawn in the generic until it loads.
-    Named(std::sync::Arc<str>, Box<Family>),
+    UiSans,
+    UiSerif,
+    UiMono,
+    UiRounded,
+    /// Faces the page declared with `@font-face`; drawn in the generic until one loads.
+    Named(std::sync::Arc<[std::sync::Arc<str>]>, Box<Family>),
 }
 
 impl Family {
-    /// `sans`, `mono`, `serif`, or `Name,generic` for a declared face.
-    pub(crate) fn parse(source: &str) -> Self {
-        match source {
+    fn generic_named(name: &str) -> Self {
+        match name {
             "mono" => Self::Mono,
             "serif" => Self::Serif,
-            "sans" => Self::Sans,
-            named => match named.rsplit_once(',') {
-                Some((name, generic)) => Self::Named(name.into(), Box::new(Self::parse(generic))),
-                None => Self::Named(named.into(), Box::new(Self::Sans)),
-            },
+            "ui-sans" => Self::UiSans,
+            "ui-serif" => Self::UiSerif,
+            "ui-mono" => Self::UiMono,
+            "ui-rounded" => Self::UiRounded,
+            _ => Self::Sans,
+        }
+    }
+
+    /// A generic (`sans`, `serif`, `mono`, `ui-sans`, `ui-serif`, `ui-mono`, `ui-rounded`), or
+    /// declared names before one: `Inter,Noto Sans,sans`.
+    pub(crate) fn parse(source: &str) -> Self {
+        match source.rsplit_once(',') {
+            Some((names, generic)) => Self::Named(
+                names.split(',').map(std::sync::Arc::from).collect(),
+                Box::new(Self::generic_named(generic)),
+            ),
+            None => Self::generic_named(source),
         }
     }
 
     pub(crate) fn generic(&self) -> parley::style::GenericFamily {
         use parley::style::GenericFamily;
         match self {
-            Self::Sans => GenericFamily::SansSerif,
-            Self::Mono => GenericFamily::Monospace,
-            Self::Serif => GenericFamily::Serif,
+            Self::Sans | Self::UiSans | Self::UiRounded => GenericFamily::SansSerif,
+            Self::Mono | Self::UiMono => GenericFamily::Monospace,
+            Self::Serif | Self::UiSerif => GenericFamily::Serif,
             Self::Named(_, fallback) => fallback.generic(),
+        }
+    }
+
+    /// The theme pack's slot this generic takes its face from: sans, serif, mono.
+    pub(crate) fn theme_slot(&self) -> Option<usize> {
+        match self {
+            Self::Sans => Some(0),
+            Self::Serif => Some(1),
+            Self::Mono => Some(2),
+            Self::Named(_, fallback) => fallback.theme_slot(),
+            _ => None,
+        }
+    }
+}
+
+/// `font-style`: upright, italic, or oblique at an angle in tenths of a degree.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Slant {
+    #[default]
+    Normal,
+    Italic,
+    Oblique(i16),
+}
+
+impl Slant {
+    /// `normal`, `italic`, `oblique` or `oblique <degrees>`, within ±90.
+    pub(crate) fn parse(source: &str) -> Option<Self> {
+        match source {
+            "normal" => Some(Self::Normal),
+            "italic" => Some(Self::Italic),
+            "oblique" => Some(Self::Oblique(140)),
+            other => other
+                .strip_prefix("oblique ")
+                .and_then(|angle| angle.parse::<f32>().ok())
+                .filter(|angle| (-90.0..=90.0).contains(angle))
+                .map(|angle| Self::Oblique((angle * 10.0).round() as i16)),
+        }
+    }
+
+    pub(crate) fn font_style(self) -> parley::style::FontStyle {
+        match self {
+            Self::Normal => parley::style::FontStyle::Normal,
+            Self::Italic => parley::style::FontStyle::Italic,
+            Self::Oblique(tenths) => {
+                parley::style::FontStyle::Oblique(Some(f32::from(tenths) / 10.0))
+            }
         }
     }
 }
@@ -42,7 +104,9 @@ pub(crate) struct TextStyle {
     pub(crate) size: f32,
     pub(crate) max_text_scale: Option<f32>,
     pub(crate) family: Family,
-    pub(crate) italic: bool,
+    pub(crate) slant: Slant,
+    /// `font-stretch` in tenths of a percent, 1000 normal.
+    pub(crate) stretch: u16,
     pub(crate) weight: f32,
     pub(crate) line_height: Option<f32>,
     pub(crate) letter_spacing: f32,
@@ -61,7 +125,10 @@ pub(crate) struct TextStyle {
     pub(crate) run_dir: RunDirection,
     /// `user-select`: 0 none, 1 text, 2 all; inherited.
     pub(crate) select: u8,
-    /// OpenType feature settings in CSS source form; empty for `normal`.
+    /// `font-variant-numeric` and `font-variant-caps`, each inherited on its own.
+    pub(crate) numeric: String,
+    pub(crate) caps: u8,
+    /// Both as OpenType feature settings in CSS source form; empty for `normal`.
     pub(crate) features: String,
 }
 
@@ -273,13 +340,27 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             Some(_) => 0,
             None => parent.as_ref().map(|p| p.select).unwrap_or(0),
         };
-        let features = match record.string(field::FONT_VARIANT_NUMERIC) {
+        let numeric = match record.string(field::FONT_VARIANT_NUMERIC) {
             Some(value) => numeric_features(value),
             None => parent
                 .as_ref()
-                .map(|p| p.features.clone())
+                .map(|p| p.numeric.clone())
                 .unwrap_or_default(),
         };
+        let caps = match record.string(field::FONT_VARIANT_CAPS) {
+            Some("small-caps") => 1,
+            Some("all-small-caps") => 2,
+            Some(_) => 0,
+            None => parent.as_ref().map(|p| p.caps).unwrap_or(0),
+        };
+        let features = [
+            numeric.as_str(),
+            ["", "\"smcp\" 1", "\"c2sc\" 1, \"smcp\" 1"][usize::from(caps)],
+        ]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
         let align = match record.string(field::TEXT_ALIGN) {
             Some("left") => Alignment::Left,
             Some("right") => Alignment::Right,
@@ -311,16 +392,22 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
                     .map(|p| p.family.clone())
                     .unwrap_or(Family::Sans)
             });
-        let italic = record
+        let slant = record
             .string(field::FONT_STYLE)
-            .map(|style| style == "italic")
-            .unwrap_or_else(|| parent.as_ref().is_some_and(|p| p.italic));
+            .and_then(Slant::parse)
+            .unwrap_or_else(|| parent.as_ref().map(|p| p.slant).unwrap_or_default());
+        let stretch = record
+            .number(field::FONT_STRETCH)
+            .map(|percent| (percent.clamp(50.0, 200.0) * 10.0).round() as u16)
+            .unwrap_or_else(|| parent.as_ref().map(|p| p.stretch).unwrap_or(1000));
         let weight = record
             .number(field::FONT_WEIGHT)
             .unwrap_or_else(|| parent.as_ref().map(|p| p.weight).unwrap_or(400.0));
-        let line_height = record
-            .number(field::LINE_HEIGHT)
-            .or_else(|| parent.as_ref().and_then(|p| p.line_height));
+        // 0 is `normal`: the face's own spacing, ending an inherited height.
+        let line_height = match record.number(field::LINE_HEIGHT) {
+            Some(height) => (height > 0.0).then_some(height),
+            None => parent.as_ref().and_then(|p| p.line_height),
+        };
         let letter_spacing = record
             .number(field::LETTER_SPACING)
             .unwrap_or_else(|| parent.as_ref().map(|p| p.letter_spacing).unwrap_or(0.0));
@@ -360,7 +447,8 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             size: font_size,
             max_text_scale,
             family,
-            italic,
+            slant,
+            stretch,
             weight,
             line_height,
             letter_spacing,
@@ -372,6 +460,8 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
             transform,
             nowrap,
             collapse,
+            numeric,
+            caps,
             features,
             rtl: directions[index],
             run_dir: match record.string(field::DIRECTION) {
@@ -402,4 +492,37 @@ fn button_ink(record: &crate::protocol::Record) -> Option<String> {
     } else {
         "text".into()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Family, Slant};
+
+    #[test]
+    fn a_family_list_ends_at_its_generic_and_only_the_theme_generics_take_the_pack_faces() {
+        let Family::Named(names, generic) = Family::parse("Inter,Noto Sans,serif") else {
+            panic!("a named list");
+        };
+        assert_eq!(
+            names.iter().map(|n| n.as_ref()).collect::<Vec<_>>(),
+            ["Inter", "Noto Sans"]
+        );
+        assert_eq!(
+            (*generic, Family::parse("ui-mono")),
+            (Family::Serif, Family::UiMono)
+        );
+        assert_eq!(
+            ["sans", "serif", "mono", "ui-sans", "ui-rounded"]
+                .map(|g| Family::parse(g).theme_slot()),
+            [Some(0), Some(1), Some(2), None, None]
+        );
+    }
+
+    #[test]
+    fn font_style_is_normal_italic_or_an_oblique_angle() {
+        assert_eq!(Slant::parse("oblique 12"), Some(Slant::Oblique(120)));
+        assert_eq!(Slant::parse("oblique"), Some(Slant::Oblique(140)));
+        assert_eq!(Slant::parse("italic"), Some(Slant::Italic));
+        assert_eq!(Slant::parse("oblique 91"), None);
+    }
 }

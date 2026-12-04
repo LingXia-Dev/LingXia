@@ -1,19 +1,19 @@
 import { compile } from 'tailwindcss';
 import postcss from 'postcss';
-import { parse, formatHex8 } from 'culori';
 import { readFile } from 'node:fs/promises';
 import { tokenSelectorTheme, validateTokens, fontFaces, classRulesAsUtilities } from './stylesheets.mjs';
 import { lowerAnimation, transitionEasing as lowerEasing } from './animation.mjs';
 import { css as cssStyle, keywords, style as styleTable, limits, roles, scales, scaleDefaults } from '../src/generated/contract.js';
+import { parseColor as parseCssColor, wireColor } from '../src/style/css-color.js';
+import { parseFontLonghand } from '../src/style/font.js';
 
 // Tailwind owns utility expansion and cascade order; this module lowers each
 // rule's declarations to the CSS-named style the native renderer accepts and
 // reports everything else instead of quietly producing a different design.
 
 class Unsupported extends Error {}
-// A colour that is not a role; reported as UI_COLOR rather than unsupported.
-class RoleError extends Unsupported {}
-const roleClasses = 'use a role class such as bg-surface, text-muted, border-line or bg-accent text-on-accent';
+// A colour the grammar refuses; reported as UI_COLOR rather than unsupported.
+class ColorError extends Unsupported {}
 const unsupported = message => { throw new Unsupported(message); };
 
 // calc() arithmetic over px, rem, em, %, vw and vh; rem resolves to 16px.
@@ -154,35 +154,16 @@ function values(value, count, lower) {
   return count === 4 ? [top, right, bottom, left] : count === 2 ? [top, right] : [top];
 }
 
-function parseColor(value) {
-  const role = value.match(/^role\(((?:app\.)?[a-z0-9-]+)\)$/);
-  if (role) return { role: role[1] };
-  const mix = value.match(/^color-mix\(in (?:srgb|oklab), (.+) ([\d.]+)%, transparent\)$/);
-  const result = mix ? parseColor(mix[1]) : parse(value);
-  if (!result) unsupported(`unsupported color: ${value}`);
-  if (mix) result.alpha = (result.alpha ?? 1) * Number(mix[2]) / 100;
+// One colour through the shared grammar; Tailwind's `role(x)` theme values are the role itself.
+function parsed(value) {
+  const result = parseCssColor(value.replace(/\brole\(((?:app\.)?[a-z0-9-]+)\)/g, '$1'));
+  if (result.kind === 'invalid' || result.kind === 'unsupported') throw new ColorError(result.message.replace(/^UI_COLOR: /, ''));
   return result;
 }
 
-// Roles lower to `role` or `role/NN`; anything else is a literal.
-function color(value) {
-  const parsed = parseColor(value);
-  if (!parsed.role) return formatHex8(parsed);
-  const percent = Math.round((parsed.alpha ?? 1) * 100);
-  return percent === 100 ? parsed.role : `${parsed.role}/${percent}`;
-}
-
-// Set for one compileUtilities pass of a renderer test fixture.
-let literalColors = false;
-// The app colours of the compile in progress, named in a refusal so the author sees them.
-let appColorClasses = '';
-
-// Class colours must be roles or app colours; transparent is the one literal they keep.
-function roleColor(value) {
-  const lowered = color(value);
-  if (!literalColors && lowered.startsWith('#') && !/^#[0-9a-f]{6}00$/.test(lowered)) throw new RoleError(`not a role; ${roleClasses}${appColorClasses}`);
-  return lowered;
-}
+/** A colour as the wire carries it: `#rrggbb[aa]`, a role or app colour, `light-dark()`, a live `color-mix()`. */
+const color = value => wireColor(parsed(value));
+const isColor = value => { try { parsed(value); return true; } catch { return false; } };
 
 /** The Tailwind colour names for the roles: `text-muted` is `muted`, so the class reads `text-muted`. */
 // The View's own variants and utility: `exit:` styles a removed element's ghost; `track:`, `range:`,
@@ -200,6 +181,9 @@ export const viewExtensions = `@custom-variant exit (&:where(.lx-exit));
 @custom-variant secondary (&::-lx-secondary);
 @custom-variant thumb (&::-lx-thumb);
 @theme {
+  --font-sans: sans-serif;
+  --font-serif: serif;
+  --font-mono: monospace;
   --ease-spring: spring(0);
   --ease-spring-bouncy: spring(0.25);
 }
@@ -271,29 +255,24 @@ function variables(value, vars, depth = 0) {
 // Families the theme declared with `@font-face`, by name, for the compile in progress.
 let declaredFaces = new Set();
 
+// The first generic ends a CSS family list: it always matches, so what follows never shows. Every
+// name before it must be a face the theme declared.
 function fontFamily(value) {
-  const named = value.split(',').map(family => family.trim().replace(/^['"]|['"]$/g, ''));
-  // A declared face first, the generic after it as the fallback.
-  if (declaredFaces.has(named[0])) {
-    const generic = [...named].reverse().map(family => family.toLowerCase()).find(family => ['serif', 'sans-serif', 'monospace'].includes(family)) ?? 'sans-serif';
-    return `${named[0]}, ${generic}`;
-  }
-  const families = named.map(family => family.toLowerCase());
-  // A stack that names the platform's own UI family is a system stack: the named faces before it
-  // are what that platform's generic already resolves to.
-  const system = { 'ui-serif': 'serif', 'ui-monospace': 'monospace', 'ui-sans-serif': 'sans-serif', 'system-ui': 'sans-serif', '-apple-system': 'sans-serif' };
-  const marker = families.find(family => system[family]);
-  const tail = families.at(-1);
-  if (marker && (['serif', 'sans-serif', 'monospace'].includes(tail) ? tail === system[marker] : true)) return system[marker];
-  const stacks = [
-    ['serif', ['ui-serif', 'georgia', 'cambria', 'times new roman', 'times', 'serif']],
-    ['monospace', ['ui-monospace', 'sfmono-regular', 'menlo', 'monaco', 'consolas', 'liberation mono', 'courier new', 'monospace']],
-    ['sans-serif', ['ui-sans-serif', 'system-ui', 'sans-serif', 'apple color emoji', 'segoe ui emoji', 'segoe ui symbol', 'noto color emoji']],
-    ['sans-serif', ['-apple-system', 'blinkmacsystemfont', 'segoe ui', 'roboto', 'helvetica neue', 'noto sans', 'arial', 'sans-serif', 'apple color emoji', 'segoe ui emoji', 'segoe ui symbol', 'noto color emoji']],
-  ];
-  for (const [native, stack] of stacks)
-    if (families.join(',') === stack.join(',') || (families.length === 1 && families[0] === native)) return native;
-  return unsupported(`unsupported font-family: ${value} (declare a bundled face with @font-face in the theme, or use font-sans, font-serif or font-mono)`);
+  const list = parseFontLonghand('fontFamily', value);
+  if (list.kind !== 'value') unsupported(`font-family: ${list.message.replace(/^UI_FONT: /, '')}`);
+  const end = list.value.findIndex(entry => entry.generic);
+  const faces = end < 0 ? list.value : list.value.slice(0, end);
+  const missing = faces.find(entry => !declaredFaces.has(entry.name));
+  if (missing) unsupported(`unsupported font-family: ${missing.name} is not declared with @font-face in the theme (declare a bundled face, or use font-sans, font-serif, font-mono or a generic such as system-ui)`);
+  const name = entry => /^-?[a-z_][\w-]*(?: -?[a-z_][\w-]*)*$/i.test(entry.name) ? entry.name : JSON.stringify(entry.name);
+  return [...faces.map(name), end < 0 ? 'sans-serif' : list.value[end].name].join(', ');
+}
+
+// A font longhand kept as authored once the shared grammar takes it; the element lowers it in place.
+function fontText(key, value) {
+  const checked = parseFontLonghand(key, value.trim());
+  if (checked.kind !== 'value') unsupported(`${key}: ${checked.message.replace(/^UI_FONT: /, '')}`);
+  return value.trim();
 }
 
 function degrees(text) {
@@ -367,7 +346,7 @@ function cssGradient(value) {
   const match = value.trim().match(/^(linear|radial|conic)-gradient\(([\s\S]*)\)$/);
   if (!match) unsupported(`unsupported background-image: ${value}`);
   const kind = match[1], args = postcss.list.comma(match[2]);
-  const isStop = text => Boolean(parse(postcss.list.space(text)[0] ?? '')) || /^(?:color-mix|role)\(/.test(text);
+  const isStop = text => isColor(postcss.list.space(text)[0] ?? '');
   const position = args.length && !isStop(args[0]) ? gradientPosition(args.shift()) : undefined;
   const offset = token => {
     if (/^-?(?:\d*\.)?\d+%$/.test(token)) return number(token);
@@ -379,8 +358,8 @@ function cssGradient(value) {
   for (const arg of args) {
     const [tint, ...positions] = postcss.list.space(arg);
     if (!isStop(tint) || positions.length > 2) unsupported(`unsupported gradient stop: ${arg}`);
-    // A complete CSS gradient is artwork, so its stops may be literal; from-/via-/to- utilities are roles.
     const hex = color(tint);
+    if (hex === 'currentColor') unsupported('currentColor in a gradient stop (name the colour)');
     if (!positions.length) stops.push({ color: hex });
     for (const position of positions) stops.push({ color: hex, offset: offset(position) });
   }
@@ -447,7 +426,7 @@ function gradientDeclaration(prop, raw, local, gradient) {
       const offset = number(value);
       if (Math.abs(offset) > 16) unsupported('gradient stop exceeds native bounds');
       gradient[`${match[1]}Offset`] = offset;
-    } else gradient[`${match[1]}Color`] = roleColor(value);
+    } else gradient[`${match[1]}Color`] = color(value);
   }
 }
 
@@ -488,8 +467,8 @@ function shadowLayers(value, local) {
 
 function shadowDeclaration(prop, raw, local, shadow) {
   if (prop === '--tw-shadow') shadow.layers = shadowLayers(raw, local);
-  else if (prop === '--tw-shadow-color') shadow.color = roleColor(variables(raw,local));
-  else if (prop === '--tw-ring-color') shadow.ringColor = roleColor(variables(raw,local));
+  else if (prop === '--tw-shadow-color') shadow.color = color(variables(raw,local));
+  else if (prop === '--tw-ring-color') shadow.ringColor = color(variables(raw,local));
   else if (prop === '--tw-ring-shadow') {
     const match = raw.match(/^var\(--tw-ring-inset,\)\s+0 0 0 calc\((.+?) \+ var\(--tw-ring-offset-width\)\) var\(--tw-ring-color, currentcolor\)$/i);
     if (!match) unsupported(`unsupported ring geometry: ${raw}`);
@@ -502,12 +481,12 @@ function shadowDeclaration(prop, raw, local, shadow) {
     if (offset < 0 || offset > 1024) unsupported('ring offset exceeds native bounds');
     shadow.ringOffset = offset;
   }
-  else if (prop === '--tw-ring-offset-color') shadow.ringOffsetColor = roleColor(variables(raw,local));
+  else if (prop === '--tw-ring-offset-color') shadow.ringOffsetColor = color(variables(raw,local));
   else if (prop === '--tw-ring-offset-shadow') {
     // The band CSS paints in the offset colour; the native ring leaves a gap unless a role fills it.
     if (!/^var\(--tw-ring-inset,\)\s+0 0 0 var\(--tw-ring-offset-width\) var\(--tw-ring-offset-color\)$/i.test(raw)) unsupported(`unsupported ring offset: ${raw}`);
   }
-  else if (prop === '--tw-inset-ring-color') shadow.insetRingColor = roleColor(variables(raw,local));
+  else if (prop === '--tw-inset-ring-color') shadow.insetRingColor = color(variables(raw,local));
   else if (prop === '--tw-inset-ring-shadow') {
     const match = raw.match(/^inset 0 0 0 (.+?) var\(--tw-inset-ring-color, currentcolor\)$/i);
     if (!match) unsupported(`unsupported inset ring geometry: ${raw}`);
@@ -549,9 +528,12 @@ function maskPosition(text) {
   if (unit === 'px' || (unit === '' && value === 0)) return { px: value };
   return unsupported(`unsupported mask position: ${text}`);
 }
+// A fade reads only the colour's alpha: a role's `/NN`, or a fixed colour's own.
 function maskAlpha(text) {
-  const hex = color(text.trim());
-  return parseInt(hex.slice(7, 9) || 'ff', 16) / 255;
+  const value = parsed(text.trim());
+  if (value.kind === 'rgba') return value.rgba[3] / 255;
+  if (value.kind === 'role' || value.kind === 'app') return value.alpha / 100;
+  return unsupported(`mask colour ${text} (a mask reads only alpha; write black/NN or transparent)`);
 }
 function maskLayer(source) {
   const match = source.trim().match(/^linear-gradient\(([\s\S]*)\)$/);
@@ -666,9 +648,12 @@ function lowered(prop, key, value) {
     }
     // The native radius is bounded and clamps to half the shorter box edge.
     case 'length': return prop.endsWith('radius') && /^calc\(infinity\s*\*\s*1px\)$/.test(value) ? 16384 : number(value, true);
-    case 'font-size': return number(value, true);
-    case 'number': case 'opacity': case 'font-weight': return number(value);
-    case 'color': return ['borderColor', 'backgroundColor', 'textDecorationColor'].includes(key) && value.toLowerCase() === 'currentcolor' ? 'currentColor' : roleColor(value);
+    // `em` and `%` of a font size are the parent's, which only the element's place in the tree knows.
+    case 'font-size': return /^-?(?:\d*\.)?\d+(?:em|%)$/.test(value.trim()) ? fontText('fontSize', value) : number(value, true);
+    case 'font-weight': return /^(?:normal|bold|bolder|lighter)$/i.test(value.trim()) ? fontText('fontWeight', value) : number(value);
+    case 'font-style': case 'font-stretch': case 'font-variant-caps': return fontText(key, value);
+    case 'number': case 'opacity': return number(value);
+    case 'color': return ['borderColor', 'backgroundColor', 'textDecorationColor'].includes(key) && value.toLowerCase() === 'currentcolor' ? 'currentColor' : color(value);
     case 'aspect-ratio': {
       if (value === 'auto') return value;
       const ratio = value.match(/^((?:\d*\.)?\d+)\s*(?:\/\s*((?:\d*\.)?\d+))?$/);
@@ -706,6 +691,7 @@ function lowered(prop, key, value) {
       return em ? `${Number(em[1])}em` : value === 'normal' ? 0 : number(value, true);
     }
     case 'line-height': {
+      if (/^(?:normal|-?(?:\d*\.)?\d+(?:em|%))$/.test(value.trim())) return fontText('lineHeight', value);
       const result = evaluate(value), { value: amount, unit } = result;
       if (unit?.startsWith('@')) return reference(result);
       if (unit === 'px') return `${amount}px`;
@@ -1118,14 +1104,13 @@ function inert(name) {
 // Keys the core resolves against the palette at paint; gradients and vectors take literals.
 const lookKey = /^(color|[a-z]+Color)$/;
 const lookFree = new Set(['gradient', 'backgroundImage', 'maskImage', 'fill', 'stroke']);
-const wireColor = /^(#[0-9a-f]{6}([0-9a-f]{2})?|(app\.)?[a-z][a-z0-9-]*(\/\d{1,3})?)$/;
 
 /** `light` and `dark` as one value whose differing colours become `light-dark(…)`, so an
  * appearance switch repaints without a rerun; undefined when anything else differs. */
 function pairLooks(light, dark, key = '') {
   if (JSON.stringify(light) === JSON.stringify(dark)) return light;
   if (typeof light === 'string' && typeof dark === 'string')
-    return lookKey.test(key) && wireColor.test(light) && wireColor.test(dark) ? `light-dark(${light},${dark})` : undefined;
+    return lookKey.test(key) && ![light, dark].some(side => side === 'currentColor' || side.startsWith('light-dark(')) ? `light-dark(${light},${dark})` : undefined;
   if (!light || !dark || typeof light !== 'object' || typeof dark !== 'object' || lookFree.has(key)) return undefined;
   if (Array.isArray(light) !== Array.isArray(dark)) return undefined;
   const keys = Object.keys(light);
@@ -1139,9 +1124,11 @@ function pairLooks(light, dark, key = '') {
   return out;
 }
 
-const paintsColor = result => Object.keys(result.style).some(key => styleTable[key]?.lower === 'color') ||
-  Boolean(result.gradient) || result.shadow?.color !== undefined || result.shadow?.ringColor !== undefined
-  || result.shadow?.ringOffsetColor !== undefined || result.shadow?.insetRingColor !== undefined;
+// A role already follows appearance, so `dark:` on one is a mistake; a fixed colour may pair by look.
+const themed = value => typeof value === 'string' && value !== 'currentColor' && !value.startsWith('#');
+const paintsRole = result => Object.entries(result.style).some(([key, value]) => styleTable[key]?.lower === 'color' && themed(value)) ||
+  ['fromColor', 'viaColor', 'toColor'].some(key => themed(result.gradient?.[key])) ||
+  ['color', 'ringColor', 'ringOffsetColor', 'insetRingColor'].some(key => themed(result.shadow?.[key]));
 
 // A warm dev compiler rebuilds one page per save; Tailwind's compile of the theme is the slow part.
 const compilers = new Map();
@@ -1161,7 +1148,7 @@ function compilerFor(theme) {
 }
 
 /** Lowered rules for every candidate Tailwind generates; unsupported ones carry an error. */
-export async function compileUtilities(candidates, theme = '', { literalColors: literal = false, appColors = [] } = {}) {
+export async function compileUtilities(candidates, theme = '') {
   candidates = candidates instanceof Set ? candidates : new Set(candidates);
   const tokens = postcss.parse(theme);
   const converted = classRulesAsUtilities(tokens);
@@ -1186,9 +1173,7 @@ export async function compileUtilities(candidates, theme = '', { literalColors: 
     for (const name of theme === 'all' ? ['light', 'dark'] : [theme])
       for (const decl of rule.nodes) if (decl.type === 'decl' && decl.prop.startsWith('--')) palettes[name][decl.prop] = decl.value;
   });
-  literalColors = literal;
-  appColorClasses = appColors.length ? `, or one of this app's colours: ${appColors.map(name => name.startsWith("on-") ? `text-${name}` : `bg-${name}`).join(', ')}` : '';
-  try { root.walkRules(rule => {
+  root.walkRules(rule => {
     const target = selectorTarget(rule.selector);
     if (!target || !candidates.has(target.name) || markers.has(target.name)) return;
     const { name } = target;
@@ -1217,16 +1202,16 @@ export async function compileUtilities(candidates, theme = '', { literalColors: 
       };
       const light = when.appearance === 'dark' ? undefined : lower(palettes.light);
       const dark = lower(palettes.dark);
-      if (when.appearance === 'dark' && !literal && paintsColor(dark)) throw new RoleError('roles follow appearance; drop dark:');
+      if (when.appearance === 'dark' && paintsRole(dark)) throw new ColorError('roles follow appearance; drop dark:');
       const looks = when.appearance ? undefined : pairLooks(light, dark);
       if (when.appearance || JSON.stringify(light) === JSON.stringify(dark)) rules.push({ name, when, ...dark });
       else if (looks) rules.push({ name, when, ...looks });
       else rules.push({ name, when: { ...when, appearance: 'light' }, ...light }, { name, when: { ...when, appearance: 'dark' }, ...dark });
     } catch (error) {
       if (!(error instanceof Unsupported) && !String(error.message).startsWith('UI_ANIMATION')) throw error;
-      rules.push({ name, error: { category: error instanceof RoleError ? 'color' : 'unsupported', message: error.message } });
+      rules.push({ name, error: { category: error instanceof ColorError ? 'color' : 'unsupported', message: error.message } });
     }
-  }); } finally { literalColors = false; appColorClasses = ''; }
+  });
   for (const name of markers) if (candidates.has(name)) rules.push({ name, when: {}, style: {} });
   return rules;
 }

@@ -4,6 +4,11 @@
 export const genericFamilies = Object.freeze(['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif',
   'ui-sans-serif', 'ui-monospace', 'ui-rounded', 'emoji', 'math', 'fangsong']);
 const GENERIC = new Set(genericFamilies);
+// Generic families on the wire: `sans`, `serif` and `mono` take the theme pack's faces; `system-ui`
+// and `ui-*` always mean the platform's own.
+export const genericWire = Object.freeze({ 'sans-serif': 'sans', serif: 'serif', monospace: 'mono', 'system-ui': 'ui-sans',
+  'ui-sans-serif': 'ui-sans', 'ui-serif': 'ui-serif', 'ui-monospace': 'ui-mono', 'ui-rounded': 'ui-rounded', emoji: 'sans',
+  cursive: 'serif', fantasy: 'serif', math: 'serif', fangsong: 'serif' });
 const WIDE = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer', 'default']);
 const SYSTEM = new Set(['caption', 'icon', 'menu', 'message-box', 'small-caption', 'status-bar']);
 export const stretchKeywords = Object.freeze({ 'ultra-condensed': 50, 'extra-condensed': 62.5, condensed: 75, 'semi-condensed': 87.5,

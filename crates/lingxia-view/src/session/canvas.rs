@@ -63,6 +63,7 @@ pub(super) struct Measurer {
     contexts: parley::LayoutContext<crate::text::RunBrush>,
     pub(super) locale: Option<parley::fontique::Language>,
     pub(super) faces: HashMap<String, Vec<String>>,
+    pub(super) theme: crate::text::shape::ThemeFamilies,
     pub(super) scale: crate::text::scale::TextScale,
     /// Each canvas's own font size and text-scale cap, as its last drawing was decoded.
     bases: HashMap<u64, (Option<f32>, Option<f32>)>,
@@ -83,6 +84,7 @@ impl Measurer {
             contexts: parley::LayoutContext::new(),
             locale: renderer.locale,
             faces: renderer.font_faces.clone(),
+            theme: renderer.theme_families.clone(),
             scale: renderer.text_scale.clone(),
             bases: HashMap::new(),
             guessed: HashSet::new(),
@@ -94,6 +96,7 @@ impl Measurer {
     pub(super) fn refonted(&mut self, renderer: &crate::layout::Renderer) {
         self.fonts = renderer.fonts.clone();
         self.faces = renderer.font_faces.clone();
+        self.theme = renderer.theme_families.clone();
         self.locale = renderer.locale;
         self.cache.clear();
     }
@@ -195,6 +198,7 @@ impl Measurer {
                 &mut self.contexts,
                 self.locale,
                 &self.faces,
+                &self.theme,
                 text,
                 &font,
                 rtl == 1.0,

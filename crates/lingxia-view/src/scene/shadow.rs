@@ -443,7 +443,7 @@ mod tests {
             r#"[{"blur":-1}]"#,
             r#"[{"blur":257}]"#,
             r#"[{"spread":1025}]"#,
-            r#"[{"color":"red"}]"#,
+            r#"[{"color":"redd"}]"#,
         ] {
             assert!(
                 BoxShadow::parse(&crate::test_value(source)).is_err(),

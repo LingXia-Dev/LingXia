@@ -1,6 +1,5 @@
-import { isColorName } from './color.js';
+import { lowerColor } from './color.js';
 
-const hex = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const directions = ['top', 'right', 'bottom', 'left', 'top-right', 'bottom-right', 'bottom-left', 'top-left'];
 const geometry = { linear: ['direction', 'angle'], radial: ['shape', 'size', 'radii', 'at'], conic: ['from', 'at'] };
 const sizes = ['closest-side', 'closest-corner', 'farthest-side', 'farthest-corner'];
@@ -34,10 +33,9 @@ export function normalizeGradient(value) {
   const stops = value.stops.map(stop => {
     if (!stop || typeof stop !== 'object' || Array.isArray(stop) ||
         Object.keys(stop).some(key => key !== 'offset' && key !== 'color') ||
-        typeof stop.offset !== 'number' || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous ||
-        typeof stop.color !== 'string' || !(hex.test(stop.color) || isColorName(stop.color))) invalid();
+        typeof stop.offset !== 'number' || !Number.isFinite(stop.offset) || stop.offset < low || stop.offset > high || stop.offset < previous) invalid();
     previous = stop.offset;
-    return { offset: stop.offset, color: stop.color };
+    return { offset: stop.offset, color: lowerColor(stop.color, 'a gradient stop', { current: false }) };
   });
   const result = kind === 'linear' ? {} : { kind };
   for (const key of [...keys, 'layerSize', 'layerPosition']) if (value[key] !== undefined) result[key] = Array.isArray(value[key]) ? [...value[key]] : value[key];

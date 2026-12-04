@@ -127,14 +127,11 @@ pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
 }
 
 /// A wire color; default tokens resolve to their light value.
-/// A literal `#rrggbb[aa]`; vector paints and gradient stops take only these.
+/// A fixed colour in any CSS form, as `lingxia_theme::parse_color` reads it.
 pub fn color(value: &str) -> Result<[u8; 4], String> {
     match crate::theme::parse(value)? {
-        crate::theme::WireColor::Literal(rgba) => Ok(rgba),
-        crate::theme::WireColor::Role(..)
-        | crate::theme::WireColor::App(..)
-        | crate::theme::WireColor::Look(..)
-        | crate::theme::WireColor::Mix(..) => Err("UI_COLOR: expected #rrggbb or #rrggbbaa".into()),
+        lingxia_theme::Color::Rgba(rgba) => Ok(rgba.0),
+        _ => Err("UI_COLOR: expected a fixed colour".into()),
     }
 }
 
@@ -302,16 +299,28 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         field::STATE_STYLES => state_styles(tag, value).map(drop),
         field::FONT_FAMILY => ensure(
             value.as_str().is_some_and(|family| {
-                matches!(family, "sans" | "mono" | "serif")
-                    || family.rsplit_once(',').is_some_and(|(name, generic)| {
-                        matches!(generic, "sans" | "mono" | "serif")
-                            && (1..=64).contains(&name.len())
-                            && name.bytes().all(|b| {
-                                b.is_ascii_alphanumeric() || matches!(b, b' ' | b'_' | b'-')
-                            })
+                let mut parts: Vec<&str> = family.split(',').collect();
+                let generic = parts.pop().unwrap_or_default();
+                super::options("font-family").is_some_and(|generics| generics.contains(&generic))
+                    && parts.len() <= 4
+                    && parts.iter().all(|name| {
+                        (1..=64).contains(&name.len()) && !name.chars().any(char::is_control)
                     })
             }),
             "UI_STYLE: invalid font family",
+        ),
+        field::FONT_STYLE => ensure(
+            value
+                .as_str()
+                .and_then(crate::text::style::Slant::parse)
+                .is_some(),
+            "UI_STYLE: invalid font style",
+        ),
+        field::FONT_STRETCH => ensure(
+            value
+                .as_f64()
+                .is_some_and(|percent| (50.0..=200.0).contains(&percent)),
+            "UI_STYLE: font stretch is 50 to 200 percent",
         ),
         field::MASK_IMAGE => crate::scene::mask::parse(value).map(drop),
         field::DATA_ATTRIBUTES => ensure(
@@ -648,14 +657,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         | field::PLACEHOLDER_COLOR
         | field::TEXT_DECORATION_COLOR => {
             let value = value.as_str().ok_or("UI_STYLE: expected color")?;
-            if !matches!(
-                id,
-                field::COLOR
-                    | field::BORDER_COLOR
-                    | field::BACKGROUND
-                    | field::TEXT_DECORATION_COLOR
-            ) || value != "currentColor"
-            {
+            if value != "currentColor" {
                 crate::theme::parse(value)?;
             }
             Ok(())
@@ -771,8 +773,8 @@ fn number(id: usize, value: &Value) -> Result<(), String> {
         .as_f64()
         .filter(|v| v.is_finite() && *v >= 0.0 && *v <= 16384.0)
         .ok_or("UI_STYLE: invalid length")?;
-    if matches!(id, field::FONT_SIZE | field::LINE_HEIGHT) && value == 0.0 {
-        return Err("UI_STYLE: font size and line height must be positive".into());
+    if id == field::FONT_SIZE && value == 0.0 {
+        return Err("UI_STYLE: font size must be positive".into());
     }
     if (matches!(id, field::BACKDROP_BLUR | field::FILTER_BLUR) && value > 64.0)
         || (id == field::BACKDROP_SATURATION && value > 16.0)

@@ -23,7 +23,8 @@ import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
 import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages } from './packages.mjs';
 import { existsSync, statSync } from 'node:fs';
-import { colorProblem, seriesProblem } from '../src/style/color.js';
+import { colorProblem } from '../src/style/color.js';
+import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { readFile, mkdir, writeFile, realpath, rename, rm } from 'node:fs/promises';
 import { resolve, dirname, join, relative, isAbsolute, sep, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -156,12 +157,55 @@ function pageRoot(node) {
   return name === 'render';
 }
 
-export function audit(source, filename, { literalColors = false, appColors } = {}) {
+const fontLonghands = new Set(['fontStyle', 'fontVariantCaps', 'fontWeight', 'fontStretch', 'fontSize', 'lineHeight', 'fontFamily']);
+function fontProblem(name, text) {
+  const parsed = name === 'font' ? parseFont(text) : parseFontLonghand(name, text);
+  return parsed.kind === 'invalid' || parsed.kind === 'unsupported' ? parsed.message.replace(/^UI_FONT: /, `UI_FONT: ${name}: `) : undefined;
+}
+
+export function audit(source, filename, { appColors } = {}) {
   const file = parseSource(filename, source);
   const checker = sourceChecker(file);
   const problems = [];
   const report = (node, message) => problems.push(`${filename}:${position(file, node)}: ${message}`);
+  // `color`, `offsetColor`, `fill` and `stroke` string literals anywhere in a style or prop value.
+  const literalColorsIn = (node, where, visitLiteral) => {
+    const walk = child => {
+      if (ts.isPropertyAssignment(child) && ['color', 'offsetColor', 'fill', 'stroke'].includes(child.name.getText(file).replace(/['"]/g, '')))
+        for (const literal of stringLiterals(checker, child.initializer)) visitLiteral(child.name.getText(file).replace(/['"]/g, ''), literal);
+      ts.forEachChild(child, walk);
+    };
+    walk(node);
+  };
+  const nestedColors = (node, where, stops) => literalColorsIn(node, where, (_, literal) => {
+    const problem = colorProblem(literal.text, where, appColors, { current: !stops });
+    if (problem) report(literal, problem);
+  });
+  const vectorColors = node => literalColorsIn(node, 'vector', (key, literal) => {
+    if ((key === 'fill' || key === 'stroke') && (literal.text === 'none' || /^url\(#.+\)$/.test(literal.text))) return;
+    const problem = colorProblem(literal.text, `a vector ${key === 'color' ? 'gradient stop' : key}`, appColors, { current: key !== 'color' });
+    if (problem) report(literal, problem);
+  });
+  // `ctx.fillStyle = …`, `ctx.font = …` and `gradient.addColorStop(…, colour)` on the View's canvas types.
+  const canvasTarget = (node, names) => {
+    const type = checker.getTypeAtLocation(node);
+    const symbol = type.getSymbol() ?? type.aliasSymbol;
+    return symbol && names.includes(symbol.getName());
+  };
   const visit = node => {
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(node.left)
+        && ['fillStyle', 'strokeStyle', 'shadowColor', 'font'].includes(node.left.name.text) && canvasTarget(node.left.expression, ['CanvasContext']))
+      for (const literal of stringLiterals(checker, node.right)) {
+        const property = node.left.name.text;
+        const problem = property === 'font' ? fontProblem('font', literal.text) : colorProblem(literal.text, `ctx.${property}`, appColors);
+        if (problem) report(literal, problem);
+      }
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === 'addColorStop'
+        && node.arguments[1] && canvasTarget(node.expression.expression, ['CanvasGradient']))
+      for (const literal of stringLiterals(checker, node.arguments[1])) {
+        const problem = colorProblem(literal.text, 'addColorStop', appColors);
+        if (problem) report(literal, problem);
+      }
     if (ts.isJsxFragment(node) && pageRoot(node)) report(node, 'UI_FRAGMENT: a page returns one layout node; put the fragment inside <page>');
     if (ts.isJsxElement(node) && ['button', 'checkbox'].includes(node.openingElement.tagName.getText(file))) {
       const content = node.children.filter(child => !(ts.isJsxText(child) && !child.text.trim()));
@@ -204,21 +248,31 @@ export function audit(source, filename, { literalColors = false, appColors } = {
         const key = prop.name.getText(file);
         if (!acceptsProp(tag, key))
           report(prop, `UI_PROP: ${key} is not a property of <${tag}>${propHint(key)}`);
-        const series = tag === 'plot' && key === 'colors' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
-        if (!literalColors && series && ts.isArrayLiteralExpression(series)) for (const item of series.elements) {
-          const problem = ts.isStringLiteralLike(item) && seriesProblem(item.text, appColors);
-          if (problem) report(item, problem);
-        }
+        const expression = prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
+        if (tag === 'plot' && key === 'colors' && expression && ts.isArrayLiteralExpression(expression)) for (const item of expression.elements)
+          for (const literal of stringLiterals(checker, item)) {
+            const problem = colorProblem(literal.text, 'a plot colour', appColors, { current: false });
+            if (problem) report(literal, problem);
+          }
+        if (tag === 'vector' && (key === 'paths' || key === 'gradients') && expression) vectorColors(expression);
         const style = key === 'style' && prop.initializer && ts.isJsxExpression(prop.initializer) && prop.initializer.expression;
         if (style && ts.isObjectLiteralExpression(style)) for (const entry of style.properties) {
           if (!ts.isPropertyAssignment(entry) && !ts.isShorthandPropertyAssignment(entry)) continue;
           const name = entry.name.getText(file).replace(/['"]/g, '');
           if (name === 'animation') report(entry, 'UI_ANIMATION: inline animation is not supported; use animate-* utilities');
           else { const problem = styleProblem(elementKind(node), name); if (problem) report(entry, problem); }
-          const literal = ts.isPropertyAssignment(entry) && ts.isStringLiteralLike(entry.initializer) && entry.initializer.text;
-          const colorIssue = !literalColors && literal !== false && styleTable[name]?.lower === 'color' && colorProblem(literal, name, appColors);
-          if (colorIssue) report(entry, colorIssue);
           const valueExpr = ts.isPropertyAssignment(entry) ? entry.initializer : entry.name;
+          if (styleTable[name]?.lower === 'color') for (const literal of stringLiterals(checker, valueExpr)) {
+            const problem = colorProblem(literal.text, name, appColors);
+            if (problem) report(literal, problem);
+          }
+          if (name === 'boxShadow' || name === 'ring' || name === 'backgroundGradient') nestedColors(valueExpr, name, name === 'backgroundGradient');
+          // A number is already px (or a weight, or a line-height multiplier).
+          if (name === 'font' || fontLonghands.has(name)) for (const literal of stringLiterals(checker, valueExpr)) {
+            if (ts.isNumericLiteral(literal)) continue;
+            const problem = fontProblem(name, literal.text);
+            if (problem) report(literal, problem);
+          }
           for (const number of numericStyleLiterals(checker, valueExpr)) {
             const valueIssue = styleValueProblem(name, number);
             if (valueIssue) report(entry, valueIssue);
@@ -461,8 +515,8 @@ const analyses = new Map();
 let analysisHits = 0, analysisMisses = 0;
 // `label` names the file in source positions, `id` in component and closure ids.
 // `dev` builds map the transformed text back to the author's for esbuild's source map.
-function analyse(path, contents, label, id, loader, literalColors, dev, appColors) {
-  const key = `${literalColors}\0${dev}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
+function analyse(path, contents, label, id, loader, dev, appColors) {
+  const key = `${dev}\0${[...appColors ?? []]}\0${label}\0${id}\0${path}`;
   const cached = analyses.get(key);
   if (cached?.contents === contents) { analysisHits++; return cached; }
   analysisMisses++;
@@ -483,7 +537,7 @@ function analyse(path, contents, label, id, loader, literalColors, dev, appColor
   const transformed = loader.endsWith('x') ? stabilizeClosures(sited, path, id, stages) : stamped;
   const annotated = identify(transformed, path, id);
   const analysed = {
-    contents, file, names, problems: audit(contents, path, { literalColors, appColors }),
+    contents, file, names, problems: audit(contents, path, { appColors }),
     annotated: dev ? annotated + insertionMapComment(contents, annotated, stages, basename(path)) : annotated,
   };
   analyses.delete(key);
@@ -580,13 +634,12 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * followed to literals (`{ location, expression, reason }`).
  */
 /**
- * `literalColors` admits hex and palette colours for renderer test fixtures whose probes read exact
- * pixels; app builds never set it. Required: `messages`, the compiled i18n `index.js` to bundle
+ * Required: `messages`, the compiled i18n `index.js` to bundle
  * (`null` without catalogues), and `inputsRecord`, the file a dev build records its inputs in.
  * `looks`, the theme's four resolved looks as wire colour names to hex, lets text on a gradient
  * be measured against its stops. `minify` defaults to release builds with a shared chunk.
  */
-export async function buildPages(root, pages, output, catalogs = {}, { dev = false, literalColors = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify } = {}) {
+export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -628,7 +681,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       tsconfig, runtimeRoot, publicEntry, jsx, compiledMessages,
     });
     chunk = await buildSharedChunk(root, output, {
-      version, dev, literalColors, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
+      version, dev, appColors: appColors.names, tsconfig, runtime, publicEntry, host, jsx, runtimeRoot,
       compiledMessages, sharedPackages, analyse, writeAtomic, shimDir: dirname(recordPath),
     });
     if (dev && chunk.chunkInputs.length) inputs['lx:view'] = chunk.chunkInputs;
@@ -653,7 +706,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     let bundled;
     const pageEntry = chunk
       ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
-      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`;
+      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`;
     try {
       bundled = await build({
         stdin: { contents: pageEntry, resolveDir: root },
@@ -731,7 +784,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             const contents = await readFile(path, 'utf8');
             const loader = scriptLoader(path);
             const label = relative(root, path).split('\\').join('/');
-            const analysed = analyse(path, contents, label, sourceLabel(root, path), loader, literalColors, dev, appColors.names);
+            const analysed = analyse(path, contents, label, sourceLabel(root, path), loader, dev, appColors.names);
             problems.push(...analysed.problems);
             sourceFiles.push(analysed.file);
             for (const name of analysed.names) candidates.add(name);
@@ -759,7 +812,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // (a template over known parts, a cx map passed by name); one with any untraced part adds none.
     for (const { value, complete } of usages) if (complete) for (const name of value.split(/\s+/)) if (name) candidates.add(name);
     // `font-sans` lowers the theme's `--font-sans`; a non-default one is the page's family.
-    const classes = await compileUtilities(new Set([...candidates, 'font-sans']), theme, { literalColors, appColors: appColors.list });
+    const classes = await compileUtilities(new Set([...candidates, 'font-sans']), theme);
     const sans = classes.find(rule => rule.name === 'font-sans');
     if (sans?.error && !candidates.has('font-sans')) problems.push(`${page}: UI_FONT: --font-sans: ${sans.error.message}`);
     const pageFamily = sans?.style?.fontFamily === 'sans-serif' ? undefined : sans?.style?.fontFamily;
@@ -768,7 +821,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     const unknown = [...new Set(usages.flatMap(({ value }) => value.split(/\s+/)).filter(name => name && !rulesByName.has(name)))];
     const suggestions = await nearestSupported(unknown, theme);
     // A name the checks reach but the collection missed is a valid utility the table lacks, not a typo.
-    const uncollected = new Map(unknown.length ? (await compileUtilities(new Set(unknown), theme, { literalColors, appColors: appColors.list })).map(rule => [rule.name, rule]) : []);
+    const uncollected = new Map(unknown.length ? (await compileUtilities(new Set(unknown), theme)).map(rule => [rule.name, rule]) : []);
     for (const { value, location, tag, focusable, disabled } of usages) {
       const names = value.split(/\s+/).filter(Boolean);
       const grid = names.includes('grid');
@@ -838,7 +891,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       module += `__lxView.configureSourceMap(${JSON.stringify({ sources: named, mappings })});\n`;
       module += `__lxView.enableHotSwap();\n`;
     } else if (!dev) {
-      module += `__lxView.configureI18n(false);\n`;
+      module += `__lxView.configureI18n(false);\n__lxView.configureRelease();\n`;
     }
     const manifest = moduleManifest(version, {
       minField: fieldFloor(sourceFiles, usages, rulesByName),

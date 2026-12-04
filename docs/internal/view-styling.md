@@ -147,11 +147,34 @@ custom properties. Appearance-specific values compile into separate rules;
 the isolate selects them from `View.env.appearance`. Palette blocks accept only
 custom properties and a matching `color-scheme`.
 
-Colours are roles from `contracts/view/schema.json` (`roles`). The compiler injects
-`--color-<role>: role(<role>)` after the project theme, so classes lower to `role` or `role/NN` and
-a project token cannot redefine one; the build refuses other colours (`UI_COLOR`) unless
-`literalColors` is set for pixel fixtures. How roles resolve to colours at run time, and where the
-pack comes from, is in [theme.md](theme.md).
+## Colour grammar
+
+One `<color>` grammar, `src/style/css-color.js` (`parseColor`, `wireColor`), serves every slot:
+Tailwind lowering, the compiler's literal audit, `lowerStyle`, shadows, gradients, vector paths,
+plot series and canvas paints. Native decodes the wire through `lingxia_theme::parse_color` only.
+The wire is `#rrggbb[aa]`, `role[/NN]`, `app.<name>[/NN]`, `light-dark(a,b)`, `currentColor` or
+`color-mix(in <space>, a p%, b q%)`; a mix over roles is resolved against the live palette, so it
+must never be folded to hex at build. `currentColor` is refused in gradient stops and plot series:
+there is no element colour to follow. Relative colour syntax is `unsupported`, not `invalid`.
+
+The compiler injects `--color-<role>: role(<role>)` after the project theme, so a project token
+cannot redefine a role. Fixed colours are legal in every slot; `dark:` is refused only on a role.
+Liuli enforces roles-only for itself in its `check.mjs`. How roles resolve at run time, and where
+the pack comes from, is in [theme.md](theme.md).
+
+A literal the audit can see fails the build. A run-time value the grammar refuses goes through
+`runtime/dropped.js`: off a device (Node tests) it throws; on one the property is left off, the
+error is logged once per message (bounded), and dev rings the node. Release builds call
+`configureRelease()` and only log. Never make a run-time colour a render error: the web drops it.
+
+## Font model
+
+`src/style/font.js` parses the `font` shorthand and each longhand for classes, `style` and canvas
+`font` alike. `em`/`%` font sizes are the parent's (as CSS), resolved in `lowerStyle`; the `em`
+scale slot is for box lengths only. The wire family is `Face,Face2,generic`: only declared faces,
+then one generic. `sans`/`serif`/`mono` take the pack's `type.family` faces (pushed with the
+scales); `ui-sans`/`ui-serif`/`ui-mono`/`ui-rounded` (from `system-ui` and `ui-*`) never do.
+`fontStyle` is `normal`, `italic` or `oblique <deg>`; `lineHeight` 0 is `normal`.
 
 A component package's `tokens.css` names steps, never values: an alias is `var(--<step>)` and a
 size is `calc(var(--spacing) * N)`. A literal there lowers to a fixed number the pack cannot reach.

@@ -2,7 +2,8 @@ import { utf8Bytes, has } from './data.js';
 import { limits } from '../generated/contract.js';
 import { fieldOptions } from '../generated/wire.js';
 import { checkKeys, keyPayload, settled } from './keys.js';
-import { seriesProblem, isColorName } from '../style/color.js';
+import { lowerColor } from '../style/color.js';
+import { dropValue } from './dropped.js';
 import { pathSegments, pathSegmentsProblem } from './vector-path.js';
 
 // Per-element value checks; native decoding re-validates everything it receives.
@@ -13,7 +14,6 @@ export function label(value, code, required = false) {
 }
 
 const finiteWithin = (value, bound) => typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= bound;
-const hexColor = value => typeof value === 'string' && /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value);
 const pathKeys = ['key', 'd', 'fill', 'stroke', 'strokeWidth', 'strokeDasharray', 'strokeDashoffset', 'strokeLinecap', 'strokeLinejoin', 'transform', 'vectorEffect', 'pathLength'];
 const gradientKeys = ['type', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'fx', 'fy', 'fr', 'from', 'units', 'spread', 'stops'];
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
@@ -22,6 +22,12 @@ const show = value => {
   try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); }
   catch { return typeof value; }
 };
+
+// A colour the grammar refuses is dropped, as SVG ignores a bad paint, and reported.
+function paint(value, where, options) {
+  try { return lowerColor(value, where, options); }
+  catch (error) { dropValue(`${error.message}; it was left off`); }
+}
 
 function vectorGradient(id, gradient) {
   const invalid = () => { throw Error(`UI_VECTOR: invalid gradient ${id}`); };
@@ -36,7 +42,7 @@ function vectorGradient(id, gradient) {
       (gradient.spread !== undefined && !['pad', 'reflect', 'repeat'].includes(gradient.spread)) ||
       !Array.isArray(gradient.stops) || !gradient.stops.length || gradient.stops.length > 16 ||
       gradient.stops.some(stop => !plain(stop) || Object.keys(stop).some(k => !['offset', 'color', 'opacity'].includes(k)) ||
-        !finiteWithin(stop.offset, 1) || stop.offset < 0 || !(hexColor(stop.color) || isColorName(stop.color)) ||
+        !finiteWithin(stop.offset, 1) || stop.offset < 0 ||
         (stop.opacity !== undefined && (!finiteWithin(stop.opacity, 1) || stop.opacity < 0)))) invalid();
 }
 
@@ -50,6 +56,7 @@ export function vector(props, fit) {
   if (!plain(gradients) || Object.keys(gradients).length > 8) throw Error('UI_VECTOR: at most 8 gradients');
   for (const [id, gradient] of Object.entries(gradients)) vectorGradient(id, gradient);
   const keys = new Set();
+  const paths = [];
   for (const path of props.paths) {
     if (!plain(path) || Object.keys(path).some(k => !pathKeys.includes(k)) ||
         typeof path.d !== 'string' || !path.d.length || path.d.length > limits.vectorPathBytes)
@@ -57,13 +64,21 @@ export function vector(props, fit) {
     // A segment takes at least one character, so a short `d` is within the limit uncounted.
     const segments = path.d.length > limits.vectorPathSegments && pathSegmentsProblem(pathSegments(path.d));
     if (segments) throw Error(segments);
+    const lowered = { ...path };
     for (const key of ['fill', 'stroke']) {
       const value = path[key];
-      if (value === undefined || value === 'none' || value === 'currentColor' || hexColor(value) || isColorName(value)) continue;
+      if (value === undefined || value === 'none') continue;
       const id = typeof value === 'string' && value.match(/^url\(#(.+)\)$/)?.[1];
-      if (!id) throw Error(`UI_VECTOR: ${key} takes 'none', 'currentColor', a hex color, a theme role or url(#id); got ${show(value)}`);
-      if (!has(gradients, id)) throw Error(`UI_VECTOR: unknown gradient ${id}`);
+      if (!id && typeof value === 'string' && /^url\(/i.test(value)) throw Error(`UI_VECTOR: ${key} takes 'none', a colour or url(#id) of one of its gradients; got ${JSON.stringify(value)}`);
+      if (id) {
+        if (!has(gradients, id)) throw Error(`UI_VECTOR: unknown gradient ${id}`);
+        continue;
+      }
+      const wire = paint(value, `a vector ${key}`);
+      if (wire === undefined) delete lowered[key];
+      else lowered[key] = wire;
     }
+    paths.push(lowered);
     if (path.vectorEffect !== undefined && !['none', 'non-scaling-stroke'].includes(path.vectorEffect)) throw Error('UI_VECTOR: invalid vector effect');
     if (path.key !== undefined && (typeof path.key !== 'string' || !path.key || path.key.length > 64)) throw Error('UI_VECTOR: a path key is 1..64 characters');
     if (path.key !== undefined && keys.has(path.key)) throw Error('UI_VECTOR: path keys are unique');
@@ -81,7 +96,12 @@ export function vector(props, fit) {
     if (path.strokeWidth !== undefined && (typeof path.strokeWidth !== 'number' || !Number.isFinite(path.strokeWidth) || path.strokeWidth < 0 || path.strokeWidth > 1024))
       throw Error(`UI_VECTOR: strokeWidth takes a number from 0 to 1024; got ${show(path.strokeWidth)}`);
   }
-  const source = { viewBox: box, paths: props.paths, ...(Object.keys(gradients).length ? { gradients } : {}), ...(fit === undefined ? {} : { fit }) };
+  const lowered = Object.fromEntries(Object.entries(gradients).map(([id, gradient]) => [id, { ...gradient,
+    stops: gradient.stops.flatMap(stop => {
+      const color = paint(stop.color, 'a vector gradient stop', { current: false });
+      return color === undefined ? [] : [{ ...stop, color }];
+    }) }]));
+  const source = { viewBox: box, paths, ...(Object.keys(lowered).length ? { gradients: lowered } : {}), ...(fit === undefined ? {} : { fit }) };
   if (JSON.stringify(source).length > limits.vectorSourceBytes) throw Error('UI_VECTOR: source too large');
   return source;
 }
@@ -117,10 +137,14 @@ export function plot(props) {
   if (props.onSelect !== undefined && typeof props.onSelect !== 'function') throw Error('UI_PLOT: onSelect must be a function');
   if (props.selectedIndex !== undefined && (!Number.isInteger(props.selectedIndex) || props.selectedIndex < -1 || props.selectedIndex >= props.values.length))
     throw Error('UI_PLOT: invalid selected index');
-  if (props.colors !== undefined) {
-    if (!Array.isArray(props.colors) || !props.colors.length || props.colors.length > 16) throw Error('UI_PLOT: expected 1..16 colors');
-    for (const color of props.colors) if (!(hexColor(color) && color.length !== 4 && color.length !== 5) && seriesProblem(color)) throw Error(seriesProblem(color));
-  }
+  if (props.colors !== undefined && (!Array.isArray(props.colors) || !props.colors.length || props.colors.length > 16)) throw Error('UI_PLOT: expected 1..16 colors');
+}
+
+/** A plot's series colours on the wire; a refused one is dropped, and none left is the default series. */
+export function plotColors(colors, fallback) {
+  if (colors === undefined) return fallback;
+  const lowered = colors.map(color => paint(color, 'a plot colour', { current: false })).filter(color => color !== undefined);
+  return lowered.length ? lowered : fallback;
 }
 
 export function sliderValue({ min, max, step }, value) {

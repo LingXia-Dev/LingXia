@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 type TextLayout = Layout<crate::text::RunBrush>;
+/// A text's family, slant and stretch (tenths of a percent).
+pub(crate) type Face = (crate::text::style::Family, crate::text::style::Slant, u16);
 
 const MAX_ENTRIES: usize = 256;
 const MAX_TEXT_BYTES: usize = 256 * 1024;
@@ -17,7 +19,7 @@ pub(crate) struct Key {
     letter_spacing: u32,
     weight: u32,
     line_height: Option<u32>,
-    face: (crate::text::style::Family, bool),
+    face: Face,
     word_break: u8,
     overflow_wrap: u8,
     nowrap: bool,
@@ -32,7 +34,7 @@ impl Key {
         size_and_spacing: (f32, f32),
         weight: f32,
         line_height: Option<f32>,
-        face: (crate::text::style::Family, bool),
+        face: Face,
         (word_break, overflow_wrap, nowrap, features): (u8, u8, bool, &str),
         rtl: bool,
     ) -> Option<Self> {
@@ -345,7 +347,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             )
@@ -362,7 +368,11 @@ mod tests {
                 (16.0, 2.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             ),
@@ -371,7 +381,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, true),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Italic,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             ),
@@ -380,7 +394,11 @@ mod tests {
                 (17.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             ),
@@ -389,7 +407,11 @@ mod tests {
                 (16.0, 0.0),
                 600.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             ),
@@ -398,7 +420,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 Some(24.0),
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             ),
@@ -407,7 +433,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Mono, false),
+                (
+                    crate::text::style::Family::Mono,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             ),
@@ -416,7 +446,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (1, 0, false, ""),
                 false,
             ),
@@ -425,7 +459,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (2, 0, false, ""),
                 false,
             ),
@@ -434,7 +472,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 1, false, ""),
                 false,
             ),
@@ -443,7 +485,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 2, false, ""),
                 false,
             ),
@@ -452,7 +498,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, true, ""),
                 false,
             ),
@@ -470,7 +520,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000
+                ),
                 (0, 0, false, ""),
                 false
             )
@@ -497,7 +551,11 @@ mod tests {
             (16.0, 0.0),
             400.0,
             None,
-            (crate::text::style::Family::Sans, false),
+            (
+                crate::text::style::Family::Sans,
+                crate::text::style::Slant::Normal,
+                1000,
+            ),
             (0, 0, false, ""),
             false,
         )
@@ -527,7 +585,11 @@ mod tests {
                 (16.0, 0.0),
                 400.0,
                 None,
-                (crate::text::style::Family::Sans, false),
+                (
+                    crate::text::style::Family::Sans,
+                    crate::text::style::Slant::Normal,
+                    1000,
+                ),
                 (0, 0, false, ""),
                 false,
             )

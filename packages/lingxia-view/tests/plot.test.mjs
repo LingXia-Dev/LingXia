@@ -25,14 +25,15 @@ test('plot uses append-only wire fields with bounded JSON arrays', () => {
   assert.deepEqual(audit('const view = <plot kind="line" aria-label="Trend" values={[1,2]} colors={["chart-2"]} />;', 'plot.tsx'), []);
 });
 
-test('plot series are roles: chart-1..5 by default, hex refused at build with the role to use', () => {
+test('plot series take any colour: chart-1..5 by default, short hex widened, a bad one dropped', () => {
   reset();
   assert.deepEqual(rendered(() => plot({ colors: undefined }), view).props.plotColors, ['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']);
-  // The build refuses authored hex; the runtime refuses only what the wire cannot carry.
-  for (const colors of [['url(file)'], ['brand']])
-    assert.throws(() => describe(() => plot({ colors }), view), /UI_COLOR: ".+" is not a role; plot series use 'chart-1' to 'chart-8'/);
-  assert.deepEqual(audit('const v = <plot kind="bar" aria-label="A" values={[1]} colors={["#123456"]} />;', 'plot.tsx'),
-    [`plot.tsx:1:65: UI_COLOR: "#123456" is not a role; plot series use 'chart-1' to 'chart-8'`]);
+  assert.deepEqual(rendered(() => plot({ colors: ['#f00', 'oklch(0.6 0.2 250)', 'accent/40'] }), view).props.plotColors, ['#ff0000', '#0081f1', 'accent/40']);
+  // Off a device a dropped colour throws, so a test sees it; on one it is logged and left off.
+  for (const colors of [['url(file)'], ['brand'], ['currentColor']])
+    assert.throws(() => describe(() => plot({ colors }), view), /UI_COLOR: a plot colour: .+; it was left off/);
+  assert.deepEqual(audit('const v = <plot kind="bar" aria-label="A" values={[1]} colors={["#123456"]} />;', 'plot.tsx'), []);
+  assert.match(audit('const v = <plot kind="bar" aria-label="A" values={[1]} colors={["#12345"]} />;', 'plot.tsx')[0], /^plot\.tsx:1:65: UI_COLOR: a plot colour: /);
 });
 
 test('invalid plot data, palette and children fail before commit', () => {

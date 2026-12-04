@@ -7,19 +7,24 @@
   warns `UI_STYLE_STATIC`. Unitless `lineHeight` is a multiplier. Each element accepts only styles it renders.
 - RTL: use `ps`/`ms`/`start-`/`text-start` etc.; they mirror with `env.direction` (from the
   display language) or a `dir` prop. Mirror icons with `rtl:-scale-x-100`.
-- Colours are theme roles, never hex: `bg-surface`, `text-muted`, `border-line` (decorative) or
+- One colour grammar everywhere (classes, `style`, shadows, gradients, vector paints, plot, canvas, theme): any CSS colour,
+  `light-dark()`, `color-mix()` (over roles it stays live), a role (`accent/12`) or `app.<name>`; `rgb(from …)` is refused.
+  A bad literal fails the build (`UI_COLOR`); a bad run-time value is dropped and logged, which fails `lxdev test`.
+- Prefer theme roles to fixed colours: `bg-surface`, `text-muted`, `border-line` (decorative) or
   `border-line-strong` (editors, controls; a border, divide, ring or 1 px divider fill (`h-px bg-text/8`) in another role at an opacity fails `UI_CLASS_EDGE`; a divider fill is `bg-line`), `bg-accent-solid text-on-accent-solid` (pressed or switched controls; badges and labels keep `bg-accent text-on-accent`, `accent` text and rings), `bg-text/8`; plot series
-  `chart-1`..`chart-8`; controls over video `bg-media text-on-media` (tracks `on-media/25`). Roles follow appearance, so `dark:` on a colour fails (`UI_COLOR`). Inside `bg-surface-raised` or `bg-surface-overlay`, `line` and `line-strong` draw with that surface's own pair, so keep writing `border-line`.
+  `chart-1`..`chart-8`; controls over video `bg-media text-on-media` (tracks `on-media/25`). Roles follow appearance, so `dark:` on a role fails (`UI_COLOR`). Inside `bg-surface-raised` or `bg-surface-overlay`, `line` and `line-strong` draw with that surface's own pair, so keep writing `border-line`.
 - Type, radius, spacing and motion are theme steps: `text-sm`, `rounded-lg`, `p-4`, `duration-fast|base|slow`,
   `ease-standard|enter|exit|spring` (not milliseconds). Liuli's names come from the same ramps:
   `text-caption|footnote|body|callout|title|display`, `rounded-checkbox|segment|control|container|dialog`, `*-control-sm|md|lg`.
-  Arbitrary values (`p-[13px]`) stay fixed and do not follow the theme.
+  Arbitrary values (`p-[13px]`) stay fixed and do not follow the theme; `text-[1.5em]` is the parent's size × 1.5.
+- Fonts: `style.font` takes the CSS shorthand; `fontStyle` (incl. `oblique 12deg`), `fontVariantCaps`, `fontStretch` too.
+  `sans-serif`/`serif`/`monospace` take the theme's `type.family` faces; `system-ui`/`ui-*` stay the platform's. Undeclared families fail (`UI_FONT`).
 
 ## Theme
 
 - `theme.json` at the lxapp root gives the lxapp its own look: `{"name":"…","version":1,"accent":{"seed":"#…","derive":true}}`
   derives every accent role from one colour; `appearance` may also set surfaces, lines, text and status colours
-  for light and dark, and `type`, `shape.radius`, `space.unit` and `motion` retune the steps. Every other role
+  for light and dark, and `type`, `shape.radius`, `space.unit` and `motion` retune the steps (`type.family` `{sans, serif, mono}`: a declared face or `"system"`). Every other role
   is derived to pass its contrast pairs.
 - Without a `theme.json`, pages use the host's theme ([`theme`](../../app/project.md#theme)), else the
   LingXia default. `"extends": "<id>"` starts from a theme file beside it.

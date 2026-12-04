@@ -350,7 +350,7 @@ Children: none.
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
 | `kind` | `"bar" \| "line" \| "pie"` | yes | The chart: bars, a line, or a pie. |
 | `values` | `readonly number[]` | yes | The data, one number per bar, point or slice. |
-| `colors` | `readonly ColorSeries[]` | yes | Chart colour roles, 1..16, cycled over bars and slices; a line uses the first. |
+| `colors` | `readonly Color[]` | yes | Series colours, 1..16, cycled over bars and slices; a line uses the first. `chart-1` to `chart-8` follow the theme. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
 | `smooth` | `boolean` |  | Draw a line chart as a smooth curve. |
 | `area` | `boolean` |  | Fill under a line chart. |

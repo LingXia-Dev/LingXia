@@ -31,7 +31,6 @@
   },
   "dependencies": {
     "@lingxia/logic": "~0.32.0",
-    "culori": "^4.0.2",
     "esbuild": "0.25.12",
     "postcss": "^8.5.31",
     "regexpu-core": "^6.5.5",

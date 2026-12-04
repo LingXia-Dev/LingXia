@@ -321,6 +321,8 @@ pub mod field {
     pub const INERT: usize = 282;
     pub const ANCHOR_TRY: usize = 283;
     pub const CANVAS_DRAWING: usize = 284;
+    pub const FONT_STRETCH: usize = 285;
+    pub const FONT_VARIANT_CAPS: usize = 286;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -450,7 +452,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("textDecorationLine", "text-decoration-line"),
     ("heightAuto", "dimension-auto"),
     ("submitOnEnter", "input-flag"),
-    ("fontStyle", "font-style"),
+    ("fontStyle", "string"),
     ("domainMin", "plot-domain"),
     ("domainMax", "plot-domain"),
     ("flexWrap", "flex-wrap"),
@@ -651,6 +653,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("inert", "flag"),
     ("anchorTry", "string"),
     ("canvas", "canvas-drawing"),
+    ("fontStretch", "number"),
+    ("fontVariantCaps", "font-variant-caps"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -658,8 +662,8 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
     match kind {
         "snap-stop" => Some(&["normal", "always"]),
         "aria-current" => Some(&["page", "step", "true"]),
-        "font-family" => Some(&["sans", "mono", "serif"]),
-        "font-style" => Some(&["normal", "italic"]),
+        "font-family" => Some(&["sans", "serif", "mono", "ui-sans", "ui-serif", "ui-mono", "ui-rounded"]),
+        "font-variant-caps" => Some(&["normal", "small-caps", "all-small-caps"]),
         "flex-wrap" => Some(&["nowrap", "wrap", "wrap-reverse"]),
         "flex-direction" => Some(&["row", "column", "row-reverse", "column-reverse"]),
         "display" => Some(&["flex", "grid", "none", "block", "inline-flex", "inline-block"]),
@@ -1560,4 +1564,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::CANVAS]), parent: None },
+    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: None, parent: None },
 ];

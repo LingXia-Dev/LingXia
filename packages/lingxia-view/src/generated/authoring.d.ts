@@ -527,21 +527,22 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 export declare function cx(...values: ClassValue[]): string;
 
 export declare function List<T>(props: DataListProps<T>): JSX.Element;
-export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: ColorValue | "currentColor" }
+export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */
 export interface Ring {
-  outer?: { width: number; offset?: number; color?: ColorValue | "currentColor"; offsetColor?: ColorValue };
-  inner?: { width: number; color?: ColorValue | "currentColor" };
+  outer?: { width: number; offset?: number; color?: Color; offsetColor?: Color };
+  inner?: { width: number; color?: Color };
 }
-export interface GradientStop { offset: number; color: ColorValue }
+/** A stop colour: any colour but `currentColor`. */
+export interface GradientStop { offset: number; color: Color }
 /** Positions are fractions of the box; conic angles are degrees clockwise from the top. */
 export type BackgroundGradient =
   | { kind?: "linear"; direction?: "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left"; angle?: number; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "radial"; shape?: "circle" | "ellipse"; size?: "closest-side" | "closest-corner" | "farthest-side" | "farthest-corner"; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> }
   | { kind: "conic"; from?: number; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> };
 export interface PieLayout { center: readonly [number, number]; innerRadius: number; outerRadius: number; emphasisScale?: number }
-/** A vector paint: a page colour, a hex colour, `currentColor`, `none` or `url(#id)` naming one of the vector's `gradients`. */
-export type VectorPaint = ColorValue | `#${string}` | "currentColor" | "none" | `url(#${string})`;
+/** A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`. */
+export type VectorPaint = Color | "none" | `url(#${string})`;
 export interface VectorPath {
   /** Pairs this path with the previous source's path of the same key for `transition-[d]`; unkeyed paths pair by position. */
   key?: string;
@@ -559,10 +560,8 @@ export interface VectorGradient {
   /** Conic start angle, degrees clockwise from the top. */
   from?: number;
   units?: "objectBoundingBox" | "userSpaceOnUse"; spread?: "pad" | "reflect" | "repeat";
-  stops: ReadonlyArray<{ offset: number; color: ColorValue | `#${string}`; opacity?: number }>;
+  stops: ReadonlyArray<{ offset: number; color: Color; opacity?: number }>;
 }
-/** A canvas paint: any CSS colour or page colour; a page colour follows light and dark without a redraw. */
-export type CanvasPaint = Color;
 /** The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen. */
 export interface CanvasMatrix {
   readonly a: number; readonly b: number; readonly c: number; readonly d: number; readonly e: number; readonly f: number;
@@ -571,7 +570,7 @@ export interface CanvasMatrix {
 }
 /** A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops. */
 export interface CanvasGradient {
-  addColorStop(offset: number, color: CanvasPaint): void;
+  addColorStop(offset: number, color: Color): void;
 }
 /**
  * `createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws
@@ -651,7 +650,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
-  fillStyle: CanvasPaint | CanvasGradient | CanvasPattern; strokeStyle: CanvasPaint | CanvasGradient | CanvasPattern;
+  fillStyle: Color | CanvasGradient | CanvasPattern; strokeStyle: Color | CanvasGradient | CanvasPattern;
   createLinearGradient(x0: number, y0: number, x1: number, y1: number): CanvasGradient;
   createRadialGradient(x0: number, y0: number, r0: number, x1: number, y1: number, r1: number): CanvasGradient;
   createConicGradient(startAngle: number, x: number, y: number): CanvasGradient;
@@ -662,7 +661,7 @@ export interface CanvasContext extends CanvasPathMethods {
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
    * offset and no blur, draws none.
    */
-  shadowColor: CanvasPaint; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
+  shadowColor: Color; shadowBlur: number; shadowOffsetX: number; shadowOffsetY: number;
   /**
    * A CSS filter list over each draw: `blur()`, `opacity()` and `drop-shadow()`, up to 8, in
    * absolute lengths. Any other function is ignored as valid CSS the canvas does not draw.
@@ -840,26 +839,27 @@ export interface Env {
 
 /** A theme colour role; it resolves per appearance, so `dark:` is never needed on one. */
 export type ColorRole = "canvas" | "surface" | "surface-raised" | "surface-sunken" | "line" | "text" | "text-muted" | "text-faint" | "accent" | "on-accent" | "accent-soft" | "on-accent-soft" | "danger" | "on-danger" | "danger-soft" | "success" | "on-success" | "success-soft" | "warning" | "on-warning" | "warning-soft" | "focus" | "scrim" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "line-strong" | "selection" | "shadow" | "media" | "on-media" | "surface-overlay" | "knob" | "success-mark" | "warning-mark" | "danger-mark" | "media-canvas" | "info" | "on-info" | "info-soft" | "info-mark" | "hue-1" | "hue-2" | "hue-3" | "hue-4" | "hue-5" | "hue-6" | "hue-7" | "hue-8" | "hue-1-soft" | "hue-2-soft" | "hue-3-soft" | "hue-4-soft" | "hue-5-soft" | "hue-6-soft" | "hue-7-soft" | "hue-8-soft" | "chart-6" | "chart-7" | "chart-8" | "accent-solid" | "on-accent-solid" | "danger-solid" | "on-danger-solid" | "accent-solid-hover" | "accent-solid-pressed" | "danger-solid-hover" | "danger-solid-pressed" | "neutral-soft";
-/** A role at an alpha percent, 0 to 100 (`'accent/12'`). */
-export type ColorAlpha = `${ColorRole}/${number}`;
 /** A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`). */
 export type AppColor = `app.${string}`;
-/** A page colour: a role or app colour, either at an alpha percent, or `'transparent'`. */
-export type ColorValue = ColorRole | ColorAlpha | AppColor | "transparent";
-/** A `<plot>` series colour: a role, usually `'chart-1'` to `'chart-8'`, or an app colour, either at an alpha percent. */
-export type ColorSeries = ColorRole | ColorAlpha | AppColor;
 /** A CSS named colour; any case is taken. */
 export type NamedColor = "aliceblue" | "antiquewhite" | "aqua" | "aquamarine" | "azure" | "beige" | "bisque" | "black" | "blanchedalmond" | "blue" | "blueviolet" | "brown" | "burlywood" | "cadetblue" | "chartreuse" | "chocolate" | "coral" | "cornflowerblue" | "cornsilk" | "crimson" | "cyan" | "darkblue" | "darkcyan" | "darkgoldenrod" | "darkgray" | "darkgreen" | "darkgrey" | "darkkhaki" | "darkmagenta" | "darkolivegreen" | "darkorange" | "darkorchid" | "darkred" | "darksalmon" | "darkseagreen" | "darkslateblue" | "darkslategray" | "darkslategrey" | "darkturquoise" | "darkviolet" | "deeppink" | "deepskyblue" | "dimgray" | "dimgrey" | "dodgerblue" | "firebrick" | "floralwhite" | "forestgreen" | "fuchsia" | "gainsboro" | "ghostwhite" | "gold" | "goldenrod" | "gray" | "green" | "greenyellow" | "grey" | "honeydew" | "hotpink" | "indianred" | "indigo" | "ivory" | "khaki" | "lavender" | "lavenderblush" | "lawngreen" | "lemonchiffon" | "lightblue" | "lightcoral" | "lightcyan" | "lightgoldenrodyellow" | "lightgray" | "lightgreen" | "lightgrey" | "lightpink" | "lightsalmon" | "lightseagreen" | "lightskyblue" | "lightslategray" | "lightslategrey" | "lightsteelblue" | "lightyellow" | "lime" | "limegreen" | "linen" | "magenta" | "maroon" | "mediumaquamarine" | "mediumblue" | "mediumorchid" | "mediumpurple" | "mediumseagreen" | "mediumslateblue" | "mediumspringgreen" | "mediumturquoise" | "mediumvioletred" | "midnightblue" | "mintcream" | "mistyrose" | "moccasin" | "navajowhite" | "navy" | "oldlace" | "olive" | "olivedrab" | "orange" | "orangered" | "orchid" | "palegoldenrod" | "palegreen" | "paleturquoise" | "palevioletred" | "papayawhip" | "peachpuff" | "peru" | "pink" | "plum" | "powderblue" | "purple" | "rebeccapurple" | "red" | "rosybrown" | "royalblue" | "saddlebrown" | "salmon" | "sandybrown" | "seagreen" | "seashell" | "sienna" | "silver" | "skyblue" | "slateblue" | "slategray" | "slategrey" | "snow" | "springgreen" | "steelblue" | "tan" | "teal" | "thistle" | "tomato" | "turquoise" | "violet" | "wheat" | "white" | "whitesmoke" | "yellow" | "yellowgreen";
 /** A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark. */
 export type SystemColor = "Canvas" | "CanvasText" | "AccentColor" | "AccentColorText" | "Field" | "FieldText" | "GrayText" | "Highlight" | "HighlightText" | "LinkText" | "VisitedText" | "ActiveText" | "Mark" | "MarkText" | "ButtonFace" | "ButtonText" | "ButtonBorder" | "SelectedItem" | "SelectedItemText";
 /**
- * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `currentColor`, a colour
- * function, `light-dark()` or `color-mix()`, and a page colour. A role, an app colour or a
- * `light-dark()` or `color-mix()` of them follows light and dark without a redraw; wide gamut
- * maps to sRGB. Relative colour syntax is not supported.
+ * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`,
+ * `currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an
+ * alpha percent (`'accent/12'`) or an app colour. A role, an app colour or a `light-dark()` or
+ * `color-mix()` of them follows light and dark; a fixed colour paints as written in every look.
+ * Wide gamut maps to sRGB. Relative colour syntax is not supported.
  */
-export type Color = ColorValue | NamedColor | SystemColor | "currentColor" | `#${string}`
+export type Color = ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | "transparent" | "currentColor" | `#${string}`
   | `${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(${string})`;
+/** A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's. */
+export type GenericFamily = "serif" | "sans-serif" | "monospace" | "cursive" | "fantasy" | "system-ui" | "ui-serif" | "ui-sans-serif" | "ui-monospace" | "ui-rounded" | "emoji" | "math" | "fangsong";
+/** 1 to 1000, a keyword, or `bolder`/`lighter` than the parent. */
+export type FontWeight = number | "normal" | "bold" | "bolder" | "lighter";
+/** Logical pixels, a length (`em` and `%` of the parent's size), or an absolute or relative keyword. */
+export type FontSize = number | `${number}${"px" | "pt" | "em" | "rem" | "%"}` | "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "xxx-large" | "smaller" | "larger";
 
 /** CSS-named style; each element accepts the subset its `*Style` type lists. */
 export interface Style {
@@ -943,8 +943,8 @@ export interface Style {
   opacity?: number;
   /** `hidden` clips the subtree to the border box and its radius. */
   overflow?: "visible" | "hidden";
-  /** Fill behind the content, as a colour role. */
-  backgroundColor?: ColorValue | "currentColor";
+  /** Fill behind the content. */
+  backgroundColor?: Color;
   /** A linear, radial or conic gradient painted behind the content. */
   backgroundImage?: BackgroundGradient | "none";
   /** Corner radius of every corner. */
@@ -981,8 +981,8 @@ export interface Style {
   borderInlineEndWidth?: number;
   /** Line style of every border. */
   borderStyle?: "solid" | "dashed" | "dotted";
-  /** Colour of every border, as a colour role. */
-  borderColor?: ColorValue | "currentColor";
+  /** Colour of every border. */
+  borderColor?: Color;
   /** Shadows painted outside the border box, up to the first listed on top. */
   boxShadow?: ReadonlyArray<BoxShadow> | "none";
   /** A focus-style outline: an outer ring with an optional gap, and an inner ring. */
@@ -1045,20 +1045,26 @@ export interface Style {
   gridAutoFlow?: "row" | "column" | "row dense" | "column dense";
   /** Inline alignment of every grid item in its cell. */
   justifyItems?: "start" | "center" | "end" | "stretch" | "baseline" | "safe center" | "safe end";
-  /** Text and icon colour, as a colour role; inherited. */
-  color?: ColorValue;
-  /** Font size in logical pixels, scaled by the system text size; inherited. */
-  fontSize?: number;
+  /** Text and icon colour; inherited. */
+  color?: Color;
+  /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
+  font?: string;
+  /** Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
+  fontSize?: FontSize;
   /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
   textScaleMax?: number;
-  /** Font weight, 1..1000; inherited. */
-  fontWeight?: number;
-  /** A generic family or a font the app declares; inherited. */
-  fontFamily?: "sans-serif" | "monospace" | "serif" | (string & {});
-  /** Upright or italic; inherited. */
-  fontStyle?: "normal" | "italic";
-  /** Line height as a multiple of the font size, or in pixels; inherited. */
-  lineHeight?: number | `${number}px`;
+  /** Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. */
+  fontWeight?: FontWeight;
+  /** A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. */
+  fontFamily?: GenericFamily | (string & {});
+  /** Upright, italic, or oblique at an angle; inherited. */
+  fontStyle?: "normal" | "italic" | "oblique" | `oblique ${number}deg`;
+  /** Width of the face, 50% to 200%, where the font has widths; inherited. */
+  fontStretch?: "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed" | "normal" | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" | `${number}%`;
+  /** Small capitals from the font's own glyphs; inherited. */
+  fontVariantCaps?: "normal" | "small-caps" | "all-small-caps";
+  /** Line height as a multiple of the font size, `normal`, or a length (`em` and `%` of its own font size); inherited. */
+  lineHeight?: number | "normal" | `${number}${"px" | "em" | "rem" | "%"}`;
   /** Extra space between letters, in pixels or `em`; inherited. */
   letterSpacing?: number | `${number}em`;
   /** Numeric glyph variants such as `tabular-nums`; inherited. */
@@ -1071,8 +1077,8 @@ export interface Style {
   textDecorationLine?: "none" | "line-through" | "underline";
   /** Line style of the decoration. */
   textDecorationStyle?: "solid" | "dashed" | "dotted";
-  /** Colour of the decoration, as a colour role. */
-  textDecorationColor?: ColorValue | "currentColor";
+  /** Colour of the decoration. */
+  textDecorationColor?: Color;
   /** Case change applied when shown; the text itself is unchanged. */
   textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
   /** `text` paints the background through the glyphs only. */
@@ -1099,8 +1105,8 @@ export interface Style {
   scrollSnapType?: "none" | "x" | "y";
   /** Edge of this child a snapping scroll rests on. */
   scrollSnapAlign?: "none" | "start" | "center" | "end";
-  /** Colour of an editor's placeholder, as a colour role. */
-  placeholderColor?: ColorValue;
+  /** Colour of an editor's placeholder. */
+  placeholderColor?: Color;
   /** How the picture fills its box: `cover` crops, `contain` letterboxes, `fill` stretches. */
   objectFit?: "cover" | "contain" | "fill";
   /** Where the picture sits in its box when it does not fill it, such as `top` or `25% 75%`. */
@@ -1191,8 +1197,8 @@ export namespace StyleGroup {
     opacity?: number;
     /** `hidden` clips the subtree to the border box and its radius. */
     overflow?: "visible" | "hidden";
-    /** Fill behind the content, as a colour role. */
-    backgroundColor?: ColorValue | "currentColor";
+    /** Fill behind the content. */
+    backgroundColor?: Color;
     /** A linear, radial or conic gradient painted behind the content. */
     backgroundImage?: BackgroundGradient | "none";
     /** Corner radius of every corner. */
@@ -1229,8 +1235,8 @@ export namespace StyleGroup {
     borderInlineEndWidth?: number;
     /** Line style of every border. */
     borderStyle?: "solid" | "dashed" | "dotted";
-    /** Colour of every border, as a colour role. */
-    borderColor?: ColorValue | "currentColor";
+    /** Colour of every border. */
+    borderColor?: Color;
     /** Shadows painted outside the border box, up to the first listed on top. */
     boxShadow?: ReadonlyArray<BoxShadow> | "none";
     /** A focus-style outline: an outer ring with an optional gap, and an inner ring. */
@@ -1301,20 +1307,26 @@ export namespace StyleGroup {
   }
   /** Text colour, font, line height, spacing, alignment, decoration, wrapping and selection; inherited. */
   export interface Text {
-    /** Text and icon colour, as a colour role; inherited. */
-    color?: ColorValue;
-    /** Font size in logical pixels, scaled by the system text size; inherited. */
-    fontSize?: number;
+    /** Text and icon colour; inherited. */
+    color?: Color;
+    /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
+    font?: string;
+    /** Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
+    fontSize?: FontSize;
     /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
     textScaleMax?: number;
-    /** Font weight, 1..1000; inherited. */
-    fontWeight?: number;
-    /** A generic family or a font the app declares; inherited. */
-    fontFamily?: "sans-serif" | "monospace" | "serif" | (string & {});
-    /** Upright or italic; inherited. */
-    fontStyle?: "normal" | "italic";
-    /** Line height as a multiple of the font size, or in pixels; inherited. */
-    lineHeight?: number | `${number}px`;
+    /** Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. */
+    fontWeight?: FontWeight;
+    /** A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. */
+    fontFamily?: GenericFamily | (string & {});
+    /** Upright, italic, or oblique at an angle; inherited. */
+    fontStyle?: "normal" | "italic" | "oblique" | `oblique ${number}deg`;
+    /** Width of the face, 50% to 200%, where the font has widths; inherited. */
+    fontStretch?: "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed" | "normal" | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" | `${number}%`;
+    /** Small capitals from the font's own glyphs; inherited. */
+    fontVariantCaps?: "normal" | "small-caps" | "all-small-caps";
+    /** Line height as a multiple of the font size, `normal`, or a length (`em` and `%` of its own font size); inherited. */
+    lineHeight?: number | "normal" | `${number}${"px" | "em" | "rem" | "%"}`;
     /** Extra space between letters, in pixels or `em`; inherited. */
     letterSpacing?: number | `${number}em`;
     /** Numeric glyph variants such as `tabular-nums`; inherited. */
@@ -1327,8 +1339,8 @@ export namespace StyleGroup {
     textDecorationLine?: "none" | "line-through" | "underline";
     /** Line style of the decoration. */
     textDecorationStyle?: "solid" | "dashed" | "dotted";
-    /** Colour of the decoration, as a colour role. */
-    textDecorationColor?: ColorValue | "currentColor";
+    /** Colour of the decoration. */
+    textDecorationColor?: Color;
     /** Case change applied when shown; the text itself is unchanged. */
     textTransform?: "none" | "uppercase" | "lowercase" | "capitalize";
     /** How spaces and newlines collapse and whether lines wrap. */
@@ -1390,8 +1402,8 @@ export namespace StyleGroup {
   }
   /** The placeholder colour of an editor. */
   export interface Editor {
-    /** Colour of an editor's placeholder, as a colour role. */
-    placeholderColor?: ColorValue;
+    /** Colour of an editor's placeholder. */
+    placeholderColor?: Color;
   }
   /** How cut text ends. */
   export interface Ellipsis {
@@ -1400,35 +1412,41 @@ export namespace StyleGroup {
   }
   /** The accent colour of a control. */
   export interface Accent {
-    /** Text and icon colour, as a colour role; inherited. */
-    color?: ColorValue;
+    /** Text and icon colour; inherited. */
+    color?: Color;
   }
   /** Colour, font and decoration of a run inside text. */
   export interface Run {
-    /** Text and icon colour, as a colour role; inherited. */
-    color?: ColorValue;
-    /** Font size in logical pixels, scaled by the system text size; inherited. */
-    fontSize?: number;
+    /** Text and icon colour; inherited. */
+    color?: Color;
+    /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
+    font?: string;
+    /** Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
+    fontSize?: FontSize;
     /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
     textScaleMax?: number;
-    /** Font weight, 1..1000; inherited. */
-    fontWeight?: number;
-    /** A generic family or a font the app declares; inherited. */
-    fontFamily?: "sans-serif" | "monospace" | "serif" | (string & {});
-    /** Upright or italic; inherited. */
-    fontStyle?: "normal" | "italic";
+    /** Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. */
+    fontWeight?: FontWeight;
+    /** A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. */
+    fontFamily?: GenericFamily | (string & {});
+    /** Upright, italic, or oblique at an angle; inherited. */
+    fontStyle?: "normal" | "italic" | "oblique" | `oblique ${number}deg`;
+    /** Width of the face, 50% to 200%, where the font has widths; inherited. */
+    fontStretch?: "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed" | "normal" | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" | `${number}%`;
+    /** Small capitals from the font's own glyphs; inherited. */
+    fontVariantCaps?: "normal" | "small-caps" | "all-small-caps";
     /** Extra space between letters, in pixels or `em`; inherited. */
     letterSpacing?: number | `${number}em`;
     /** Underline or strike-through. */
     textDecorationLine?: "none" | "line-through" | "underline";
     /** Line style of the decoration. */
     textDecorationStyle?: "solid" | "dashed" | "dotted";
-    /** Colour of the decoration, as a colour role. */
-    textDecorationColor?: ColorValue | "currentColor";
+    /** Colour of the decoration. */
+    textDecorationColor?: Color;
     /** Numeric glyph variants such as `tabular-nums`; inherited. */
     fontVariantNumeric?: string;
-    /** Fill behind the content, as a colour role. */
-    backgroundColor?: ColorValue | "currentColor";
+    /** Fill behind the content. */
+    backgroundColor?: Color;
   }
 }
 
@@ -1757,7 +1775,7 @@ export type PlotProps = Omit<Props, "style" | "children" | "role"> & { role?: Pl
   /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** The chart: bars, a line, or a pie. */ kind: "bar" | "line" | "pie";
   /** The data, one number per bar, point or slice. */ values: readonly number[];
-  /** Chart colour roles, 1..16, cycled over bars and slices; a line uses the first. */ colors: readonly ColorSeries[];
+  /** Series colours, 1..16, cycled over bars and slices; a line uses the first. `chart-1` to `chart-8` follow the theme. */ colors: readonly Color[];
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
   /** Draw a line chart as a smooth curve. */ smooth?: boolean;
   /** Fill under a line chart. */ area?: boolean;

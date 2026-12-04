@@ -5,7 +5,9 @@ import { limits, options, scales, scaledFields, scaleDefaults } from '../generat
 import { normalizeRing, normalizeShadows } from './shadow.js';
 import { appliesTo, lineHeightProblem } from './hints.js';
 import { normalizeGradient } from './gradient.js';
-import { wireColorProblem } from './color.js';
+import { lowerColor } from './color.js';
+import { genericWire, parseFont, parseFontLonghand, resolveWeight } from './font.js';
+import { dropValue, marksDropped } from '../runtime/dropped.js';
 import { utf8Bytes, has } from '../runtime/data.js';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -147,16 +149,54 @@ function option(name, key, value) {
   return value;
 }
 
-// A generic, or a face the theme declared with `@font-face` before its generic fallback.
-const generics = { 'sans-serif': 'sans', monospace: 'mono', serif: 'serif' };
-function family(name, value) {
-  if (typeof value !== 'string') invalid(name, value, 'a family name');
-  const parts = value.split(',').map(part => part.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
-  if (parts.length === 1 && generics[parts[0]]) return generics[parts[0]];
-  const [face, fallback = 'sans-serif'] = parts;
-  if (parts.length > 2 || !generics[fallback] || Object.values(generics).includes(face)) invalid(name, value, 'sans-serif, serif, monospace, or one @font-face family before one of them');
-  if (!declaredFamily(face)) throw Error(`UI_FONT: ${face} is not declared with @font-face in the page's theme`);
-  return `${face},${generics[fallback]}`;
+const fontValue = (name, value) => {
+  const parsed = parseFontLonghand(name, value);
+  if (parsed.kind !== 'value') throw Error(parsed.message.replace(/^UI_FONT: /, `UI_FONT: ${name}: `));
+  return parsed.value;
+};
+
+/**
+ * A family list on the wire: the declared faces it names, in order, then one generic. A name the
+ * page did not declare is skipped, as the web skips a font it does not have, and reported.
+ */
+export function family(name, value) {
+  const families = fontValue('fontFamily', value);
+  const faces = [];
+  let generic;
+  for (const entry of families) {
+    if (entry.generic) { generic = genericWire[entry.name]; break; }
+    if (!declaredFamily(entry.name)) dropValue(`UI_FONT: ${entry.name} is not declared with @font-face; ${name} skipped it`);
+    else if (!faces.includes(entry.name)) faces.push(entry.name);
+  }
+  return [...faces, generic ?? 'sans'].join(',');
+}
+
+// The `font` shorthand as its longhands, each written as that longhand takes it.
+function fontLonghands(value) {
+  const font = parseFont(value);
+  if (font.kind !== 'font') throw Error(font.message.replace(/^UI_FONT: /, 'UI_FONT: font: '));
+  const measure = ({ value, unit, keyword }) => keyword ?? (unit === '' ? value : `${value}${unit}`);
+  return {
+    fontStyle: font.style === 'oblique' ? `oblique ${font.obliqueAngle}deg` : font.style,
+    fontVariantCaps: font.variantCaps,
+    fontWeight: font.weight,
+    fontStretch: `${font.stretch}%`,
+    fontSize: measure(font.size),
+    lineHeight: font.lineHeight === 'normal' ? 'normal' : measure(font.lineHeight),
+    fontFamily: font.families.map(entry => entry.generic ? entry.name : JSON.stringify(entry.name)).join(', '),
+  };
+}
+
+// A relative font size resolves against the parent's, a step staying a step.
+function fontSizeOf(value, parent, warn) {
+  if (isStep(value) || typeof value === 'number') {
+    if (!isStep(value) && finite(value) && value <= 0) invalid('fontSize', value, 'a number above 0');
+    return length('fontSize', value, undefined, warn);
+  }
+  const size = fontValue('fontSize', value);
+  const lowered = size.unit === 'px' ? size.value : size.unit === 'rem' ? size.value * 16 : times(parent, size.unit === '%' ? size.value / 100 : size.value);
+  if (!isStep(lowered) && !(lowered > 0)) invalid('fontSize', value, 'a size above 0');
+  return length('fontSize', lowered, undefined, warn);
 }
 
 function backdrop(name, value) {
@@ -294,7 +334,7 @@ function objectPosition(value) {
 
 // Refusals of a value, which may come from data: with `refuse`, the property is left off its node.
 // A property the element does not take, an animation and a theme step misused stay authoring errors.
-const refusable = error => /^UI_(?:STYLE_VALUE|COLOR|SHADOW|GRADIENT):/.test(error?.message ?? '');
+const refusable = error => /^UI_(?:STYLE_VALUE|COLOR|FONT|SHADOW|GRADIENT):/.test(error?.message ?? '');
 // What marks a node that lost a property, as the native decoder marks one that lost a field.
 const refusedRing = { inner: { width: 2, color: '#ff3b30' } };
 
@@ -311,11 +351,19 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
       refuse(name, error.message);
     }
   };
-  let fontSize = inherited.fontSize;
-  if (style.fontSize !== undefined) attempt('fontSize', () => {
-    if (!isStep(style.fontSize) && finite(style.fontSize) && style.fontSize <= 0) invalid('fontSize', style.fontSize, 'a number above 0');
-    fontSize = length('fontSize', style.fontSize, undefined, warn);
+  // `font` resets every longhand the same layer does not set, as the cascade does.
+  if (style.font !== undefined) attempt('font', () => {
+    const longhands = fontLonghands(style.font);
+    const expanded = { ...style };
+    delete expanded.font;
+    const accepted = kindOf(tag).style;
+    for (const longhand in longhands) if (style[longhand] === undefined && accepted.includes(longhand)) expanded[longhand] = longhands[longhand];
+    style = expanded;
   });
+  if (style.font !== undefined) { style = { ...style }; delete style.font; }
+  let fontSize = inherited.fontSize;
+  if (style.fontSize !== undefined) attempt('fontSize', () => { fontSize = fontSizeOf(style.fontSize, inherited.fontSize, warn); });
+  let fontWeight = inherited.fontWeight;
   let lineHeight = inherited.lineHeight;
   const transform = {}, lines = {}, safe = { bits: 0 };
   const names = Object.keys(style).sort((a, b) => Number(shorthand(b)) - Number(shorthand(a)));
@@ -370,12 +418,20 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
       case 'number': out[key] = length(name, value, undefined, warn); break;
       case 'opacity': if (!finite(value) || value < 0 || value > 1) invalid(name, value, 'a number from 0 to 1'); out[key] = value; break;
       case 'font-size': out[key] = fontSize; break;
-      case 'font-weight': if (!finite(value) || value < 1 || value > 1000) invalid(name, value, 'a number from 1 to 1000'); out[key] = value; break;
+      case 'font-weight': fontWeight = out[key] = resolveWeight(fontValue(name, value), inherited.fontWeight ?? 400); break;
+      case 'font-style': {
+        const slant = fontValue(name, value);
+        out[key] = slant.style === 'oblique' ? `oblique ${slant.obliqueAngle}` : slant.style;
+        break;
+      }
+      case 'font-stretch': {
+        const stretch = fontValue(name, value);
+        out[key] = Math.min(200, Math.max(50, stretch));
+        break;
+      }
+      case 'font-variant-caps': out[key] = fontValue(name, value); break;
       case 'color': {
-        if (typeof value !== 'string' || !value) invalid(name, value, 'a colour');
-        const problem = wireColorProblem(value, name);
-        if (problem) throw Error(problem);
-        out[key] = value === 'transparent' ? '#00000000' : value;
+        out[key] = lowerColor(value, name);
         break;
       }
       case 'gradient': out[key] = normalizeGradient(value); break;
@@ -418,12 +474,21 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
       case 'family': out[key] = family(name, value); break;
       case 'line-height':
         if (isStep(value)) lineHeight = value;
-        else if (typeof value === 'string' && /^\d+(?:\.\d+)?px$/.test(value)) lineHeight = length(name, Number(value.slice(0, -2)), undefined, warn);
+        else if (typeof value === 'string' && value.trim().toLowerCase() === 'normal') lineHeight = 'normal';
+        else if (typeof value === 'string') {
+          // A length computes to points here, so descendants inherit points, as in CSS.
+          const height = fontValue(name, value);
+          if (height.unit === '') lineHeight = { multiplier: height.value };
+          else lineHeight = length(name, height.unit === 'px' ? height.value : height.unit === 'rem' ? height.value * 16
+            : times(fontSize, height.unit === '%' ? height.value / 100 : height.value), undefined, warn);
+          if (lineHeight.multiplier !== undefined && !(lineHeight.multiplier > 0 && lineHeight.multiplier <= limits.lineHeightMultiplier))
+            invalid(name, value, `a multiplier above 0 up to ${limits.lineHeightMultiplier}`);
+        }
         else if (finite(value) && value > 0 && value <= limits.lineHeightMultiplier) lineHeight = { multiplier: value };
         else if (finite(value) && lineHeightProblem(value)) {
           warn?.(name, `${lineHeightProblem(value)}; clamped to ${limits.lineHeightMultiplier}`);
           lineHeight = { multiplier: limits.lineHeightMultiplier };
-        } else invalid(name, value, `a multiplier above 0 up to ${limits.lineHeightMultiplier}, or <n>px`);
+        } else invalid(name, value, `normal, a multiplier above 0 up to ${limits.lineHeightMultiplier}, or a length`);
         break;
       case 'letter-spacing': {
         const em = typeof value === 'string' && value.match(/^(-?\d+(?:\.\d+)?)em$/);
@@ -444,7 +509,7 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
       default: throw Error(`UI_STYLE: ${name} has no native lowering`);
     }
   }
-  if (refused.size && kindOf(tag).style.includes('ring')) out.ring = normalizeRing(refusedRing);
+  if (refused.size && marksDropped() && kindOf(tag).style.includes('ring')) out.ring = normalizeRing(refusedRing);
   if (Object.keys(transform).length) out.transform = transform;
   if (safe.bits) out.alignSafe = safe.bits;
   // Longhands win over the shorthand whatever their order, as in CSS.
@@ -455,7 +520,9 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
     out[`grid${axis}`] = end === 'auto' ? start : `${start} / ${end}`;
   }
   // A multiplier recomputes against each node's font size; pixels inherit natively.
-  if (style.lineHeight !== undefined || (lineHeight && typeof lineHeight === 'object' && !isStep(lineHeight))) {
+  // `normal` is 0 on the wire: the face's own line spacing, overriding an inherited height.
+  if (lineHeight === 'normal') { if (style.lineHeight !== undefined) out.lineHeight = 0; }
+  else if (style.lineHeight !== undefined || (lineHeight && typeof lineHeight === 'object' && !isStep(lineHeight))) {
     let pixels = lineHeight?.multiplier !== undefined ? times(fontSize, lineHeight.multiplier) : lineHeight;
     if (!isStep(pixels)) {
       if (!(pixels > 0)) invalid('lineHeight', pixels, `a height above 0 up to ${limits.styleNumber} points`);
@@ -473,7 +540,7 @@ export function lowerStyle(tag, style, env, inherited = { fontSize: 14 }, warn, 
     const { name, family } = scales[value[0]];
     if (!scaledFields[family].includes(key)) throw Error(`UI_SCALE: ${key} does not take the theme step ${name}; it takes ${Object.entries(scaledFields).filter(([, keys]) => keys.includes(key)).map(([family]) => family).join(', ') || 'no step'}`);
   }
-  return { fields: out, typography: { fontSize, lineHeight } };
+  return { fields: out, typography: { fontSize, lineHeight, ...(fontWeight === undefined ? {} : { fontWeight }) } };
 }
 
 // A slider part as `[field, value, …]` pairs; sizes are plain points, as the part has no box to resolve against.

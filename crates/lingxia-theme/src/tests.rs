@@ -2022,3 +2022,54 @@ fn under_high_contrast_a_separator_stands_off_every_tint_it_sits_on() {
         }
     }
 }
+
+#[test]
+fn a_pack_colour_is_any_fixed_css_colour_and_never_a_role() {
+    let pack: Pack = serde_json::from_str(
+        r##"{ "name": "c", "version": 1, "appearance": { "light": { "accent": "oklch(0.55 0.2 265)", "danger": "#c00", "text": "rgb(23 32 51)" } } }"##,
+    )
+    .unwrap();
+    let light = &pack.appearance.light;
+    assert_eq!(light["danger"], hex("#cc0000"));
+    assert_eq!(light["text"], hex("#172033"));
+    assert_eq!(
+        light["accent"],
+        parse_color("oklch(0.55 0.2 265)")
+            .map(|c| match c {
+                Color::Rgba(rgba) => rgba,
+                _ => unreachable!(),
+            })
+            .unwrap()
+    );
+    for bad in [
+        "surface",
+        "light-dark(#fff, #000)",
+        "#12345",
+        "currentColor",
+    ] {
+        let source = format!(
+            r#"{{ "name": "c", "version": 1, "appearance": {{ "light": {{ "accent": "{bad}" }} }} }}"#
+        );
+        assert!(serde_json::from_str::<Pack>(&source).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn type_family_names_a_face_for_each_generic_or_the_system() {
+    let pack: Pack = serde_json::from_str(
+        r#"{ "name": "f", "version": 1, "type": { "family": { "sans": "Brand Sans" } } }"#,
+    )
+    .unwrap();
+    assert_eq!(
+        pack.typography.family.declared(),
+        [Some("Brand Sans"), None, None]
+    );
+    assert_eq!(check(&complete(pack.clone())), vec![]);
+    let mut bad = pack;
+    bad.typography.family.mono = "A, B".into();
+    assert!(
+        check(&complete(bad))
+            .iter()
+            .any(|problem| problem.message.contains("type.family.mono"))
+    );
+}

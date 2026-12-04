@@ -1009,7 +1009,7 @@ mod tests {
         }
         for extra in [
             json!({"d":"M0 0h2","strokeWidth":-1}),
-            json!({"d":"M0 0h2","fill":"red"}),
+            json!({"d":"M0 0h2","fill":"redd"}),
         ] {
             assert!(Vector::parse(&json!({"viewBox":[0,0,24,24],"paths":[extra]})).is_err());
         }

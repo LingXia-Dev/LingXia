@@ -1,6 +1,6 @@
 //! The resolved role palette pages paint with; colours never reach the View.
 
-use lingxia_theme::{Appearance, Prefs, ROLE_COUNT, Role};
+use lingxia_theme::{Appearance, Color, Prefs, ROLE_COUNT, Role};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
@@ -131,13 +131,17 @@ impl Palette {
     /// A wire colour: `#rrggbb[aa]`, a role or app colour, either with `/NN` alpha percent,
     /// `light-dark(light, dark)` of those, or a `color-mix()` of them blended at paint.
     pub fn resolve(&self, value: &str) -> Result<[u8; 4], String> {
-        let ([r, g, b, a], percent) = match parse(value)? {
-            WireColor::Literal(rgba) => return Ok(rgba),
-            WireColor::Look(light, dark) => {
-                return self.resolve(if self.2 { dark } else { light });
+        self.resolve_color(&parse(value)?)
+    }
+
+    fn resolve_color(&self, color: &Color) -> Result<[u8; 4], String> {
+        let ([r, g, b, a], percent) = match color {
+            Color::Rgba(rgba) => return Ok(rgba.0),
+            Color::LightDark(light, dark) => {
+                return self.resolve_color(if self.2 { dark } else { light });
             }
-            WireColor::Mix(mix) => {
-                let (a, b) = (self.resolve(mix.a)?, self.resolve(mix.b)?);
+            Color::Mix(mix) => {
+                let (a, b) = (self.resolve_color(&mix.a)?, self.resolve_color(&mix.b)?);
                 let mixed = lingxia_theme::mix_rgba(
                     mix.space,
                     mix.hue,
@@ -148,8 +152,9 @@ impl Palette {
                 );
                 return Ok(mixed.0);
             }
-            WireColor::Role(role, percent) => (self.role(role), percent),
-            WireColor::App(name, percent) => (self.app_or_neutral(name)?, percent),
+            Color::Role(role, percent) => (self.role(*role), *percent),
+            Color::App(name, percent) => (self.app_or_neutral(name)?, *percent),
+            Color::CurrentColor => return Err(CURRENT.into()),
         };
         Ok([
             r,
@@ -176,149 +181,42 @@ impl Palette {
     }
 }
 
-pub(crate) enum WireColor<'a> {
-    Literal([u8; 4]),
-    Role(Role, u8),
-    /// An app colour by name; which names exist is the pushed theme's question.
-    App(&'a str, u8),
-    /// A class value that differs by appearance, lowered at paint so the switch needs no rerun.
-    Look(&'a str, &'a str),
-    /// `color-mix(in <space>[ <hue> hue], a p%, b q%)` of colours that follow the theme.
-    Mix(WireMix<'a>),
-}
+const CURRENT: &str = "UI_COLOR: currentColor is not taken here";
 
-pub(crate) struct WireMix<'a> {
-    pub space: lingxia_theme::ColorSpace,
-    pub hue: lingxia_theme::HueMethod,
-    pub a: &'a str,
-    pub a_percent: f64,
-    pub b: &'a str,
-    pub b_percent: f64,
-}
-
-/// `value` split at its top-level commas.
-fn split_top(value: &str) -> Vec<&str> {
-    let (mut parts, mut depth, mut start) = (Vec::new(), 0usize, 0);
-    for (i, byte) in value.bytes().enumerate() {
-        match byte {
-            b'(' => depth += 1,
-            b')' => depth = depth.saturating_sub(1),
-            b',' if depth == 0 => {
-                parts.push(value[start..i].trim());
-                start = i + 1;
-            }
-            _ => {}
+/// A wire colour through the one `<color>` grammar; `currentColor` is the caller's to handle.
+/// Parses are cached, since a page repeats a few dozen colours every frame.
+pub(crate) fn parse(value: &str) -> Result<Color, String> {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    const CACHED: usize = 1024;
+    thread_local! {
+        static CACHE: RefCell<HashMap<String, Result<Color, String>>> = RefCell::new(HashMap::new());
+    }
+    let parsed = CACHE.with(|cache| {
+        if let Some(hit) = cache.borrow().get(value) {
+            return hit.clone();
         }
-    }
-    parts.push(value[start..].trim());
-    parts
-}
-
-// `<wire colour> <p>%`; an operand is any wire colour but another mix.
-fn mix_operand(part: &str) -> Result<(&str, f64), String> {
-    let bad = || "UI_COLOR: a color-mix() operand is a colour and a percentage 0-100".to_string();
-    let (color, percent) = part.rsplit_once(' ').ok_or_else(bad)?;
-    let percent = percent
-        .strip_suffix('%')
-        .and_then(|p| p.parse::<f64>().ok())
-        .filter(|p| (0.0..=100.0).contains(p))
-        .ok_or_else(bad)?;
-    let color = color.trim();
-    if matches!(parse(color)?, WireColor::Mix(_)) {
-        return Err("UI_COLOR: a color-mix() does not nest".into());
-    }
-    Ok((color, percent))
-}
-
-fn parse_mix(inner: &str) -> Result<WireMix<'_>, String> {
-    let bad = || "UI_COLOR: expected color-mix(in <space>, a p%, b q%)".to_string();
-    let [head, a, b] = split_top(inner)[..] else {
-        return Err(bad());
-    };
-    let mut words = head.strip_prefix("in ").ok_or_else(bad)?.split_whitespace();
-    let space = words
-        .next()
-        .and_then(lingxia_theme::ColorSpace::from_name)
-        .ok_or_else(bad)?;
-    let hue = match (words.next(), words.next(), words.next()) {
-        (None, ..) => lingxia_theme::HueMethod::Shorter,
-        (Some(method), Some("hue"), None) if space.polar() => {
-            lingxia_theme::HueMethod::from_name(method).ok_or_else(bad)?
+        let parsed = lingxia_theme::parse_color(value).map_err(|error| error.to_string());
+        let mut cache = cache.borrow_mut();
+        if cache.len() >= CACHED {
+            cache.clear();
         }
-        _ => return Err(bad()),
-    };
-    let ((a, a_percent), (b, b_percent)) = (mix_operand(a)?, mix_operand(b)?);
-    if a_percent + b_percent <= 0.0 {
-        return Err(bad());
+        cache.insert(value.to_owned(), parsed.clone());
+        parsed
+    })?;
+    if contains_current(&parsed) {
+        return Err(CURRENT.into());
     }
-    Ok(WireMix {
-        space,
-        hue,
-        a,
-        a_percent,
-        b,
-        b_percent,
-    })
+    Ok(parsed)
 }
 
-pub(crate) fn parse(value: &str) -> Result<WireColor<'_>, String> {
-    if let Some(inner) = value
-        .strip_prefix("color-mix(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        return parse_mix(inner).map(WireColor::Mix);
+fn contains_current(color: &Color) -> bool {
+    match color {
+        Color::CurrentColor => true,
+        Color::LightDark(light, dark) => contains_current(light) || contains_current(dark),
+        Color::Mix(mix) => contains_current(&mix.a) || contains_current(&mix.b),
+        _ => false,
     }
-    if let Some(pair) = value
-        .strip_prefix("light-dark(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let [light, dark] = split_top(pair)[..] else {
-            return Err("UI_COLOR: light-dark() takes two colours".into());
-        };
-        for side in [light, dark] {
-            if matches!(parse(side)?, WireColor::Look(..)) {
-                return Err("UI_COLOR: light-dark() does not nest".into());
-            }
-        }
-        return Ok(WireColor::Look(light, dark));
-    }
-    parse_one(value)
-}
-
-fn parse_one(value: &str) -> Result<WireColor<'_>, String> {
-    if value.starts_with('#') {
-        return lingxia_theme::Rgba::parse(value)
-            .map(|color| WireColor::Literal(color.0))
-            .ok_or_else(|| "UI_COLOR: expected #rrggbb or #rrggbbaa".into());
-    }
-    let (name, percent) = match value.split_once('/') {
-        Some((name, alpha)) => (
-            name,
-            alpha
-                .parse::<u8>()
-                .ok()
-                .filter(|p| *p <= 100 && !alpha.starts_with('+'))
-                .ok_or("UI_COLOR: a role alpha is 0-100")?,
-        ),
-        None => (value, 100),
-    };
-    if let Some(app) = name.strip_prefix("app.") {
-        let kebab = app.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        }) && app.starts_with(|first: char| first.is_ascii_lowercase());
-        return if kebab {
-            Ok(WireColor::App(app, percent))
-        } else {
-            Err(format!("UI_COLOR: {name} is not an app colour name"))
-        };
-    }
-    let role = Role::from_name(name)
-        .filter(|role| role.authorable())
-        .ok_or_else(|| format!("UI_COLOR: unknown role {name}"))?;
-    Ok(WireColor::Role(role, percent))
 }
 
 #[cfg(test)]
@@ -338,7 +236,7 @@ mod tests {
             light.resolve("#12345680").unwrap(),
             [0x12, 0x34, 0x56, 0x80]
         );
-        for bad in ["brand", "text/101", "text/x", "#1234", "Surface", "text/+5"] {
+        for bad in ["brand", "text/101", "text/x", "#12345", "currentColor"] {
             assert!(light.resolve(bad).is_err(), "{bad}");
         }
     }
@@ -375,11 +273,7 @@ mod tests {
         );
         let pushed = Palette::builtin(false).clone().for_look(true);
         assert_eq!(pushed.resolve(value).unwrap(), [255, 0, 0, 128]);
-        for bad in [
-            "light-dark(text)",
-            "light-dark(text, brand)",
-            "light-dark(text, light-dark(text, text))",
-        ] {
+        for bad in ["light-dark(text)", "light-dark(text, brand)"] {
             assert!(Palette::builtin(false).resolve(bad).is_err(), "{bad}");
         }
     }
@@ -471,7 +365,6 @@ mod tests {
         assert_eq!(dark.resolve(inside).unwrap(), [0, 0, 0, 255]);
         for bad in [
             "color-mix(in srgb, accent 50%)",
-            "color-mix(in srgb, accent, surface)",
             "color-mix(in srgb longer hue, accent 50%, surface 50%)",
             "color-mix(in nowhere, accent 50%, surface 50%)",
             "color-mix(in srgb, accent 150%, surface 50%)",

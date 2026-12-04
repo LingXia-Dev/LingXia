@@ -660,25 +660,29 @@ test('a theme that redefines --font-sans re-fonts the whole page from its root',
     assert.doesNotMatch(await load(root), /configureFonts\(\[/);
     assert.equal(tree(describePage()).props.fontFamily, undefined, 'the default stack leaves the engine default');
     await writeFile(join(root, 'theme.css'), '@theme { --font-sans: Missing, sans-serif; }');
-    await assert.rejects(build(), /UI_FONT: --font-sans: unsupported font-family: Missing, sans-serif/);
+    await assert.rejects(build(), /UI_FONT: --font-sans: unsupported font-family: Missing is not declared with @font-face/);
   });
 });
 
 // The exact colour diagnostics the docs reference quotes.
-test('page colours are roles: palette classes, dark: colours and hex literals fail naming the role to use', async () => {
+test('a palette class and a hex style are colours; dark: on a role and a malformed colour fail', async () => {
   await project({ 'page.tsx': '' }, async (root, build) => {
     const fails = async (page, message) => {
       await writeFile(join(root, 'page.tsx'), page);
       await assert.rejects(build(), error => { assert.match(error.message, /page\.tsx:1:\d+: UI_COLOR/); assert.ok(error.message.includes(message), error.message); return true; });
     };
-    await fails('export function render() { return <text className="text-gray-500">Hi</text>; }',
-      'UI_COLOR: text-gray-500: not a role; use a role class such as bg-surface, text-muted, border-line or bg-accent text-on-accent');
     await fails('export function render() { return <view className="bg-surface dark:bg-surface-raised" />; }',
       'UI_COLOR: dark:bg-surface-raised: roles follow appearance; drop dark:');
-    await fails(`export function render() { return <view style={{ backgroundColor: '#ffffff' }} />; }`,
-      `UI_COLOR: "#ffffff" is not a role; backgroundColor uses a role such as 'surface', 'text-muted', 'line', 'accent' or 'accent/12'`);
-    await writeFile(join(root, 'page.tsx'), 'export function render() { return <view className="bg-transparent dark:p-2 border-line-strong shadow-md" />; }');
+    await fails(`export function render() { return <view style={{ backgroundColor: '#12345' }} />; }`,
+      'UI_COLOR: backgroundColor: ');
+    await fails(`export function render() { return <view style={{ backgroundColor: 'rgb(from red r g b)' }} />; }`,
+      'is valid CSS but not supported');
+    await writeFile(join(root, 'page.tsx'), `export function render() { return <view className="text-gray-500 bg-transparent dark:p-2 border-line-strong shadow-md" style={{ backgroundColor: '#fff' }} />; }`);
     await build();
+    await load(root);
+    const view = tree(describePage());
+    assert.equal(view.props.color, '#6a7282');
+    assert.equal(view.props.background, '#ffffff', 'short hex is widened before it reaches the wire');
   });
 });
 
@@ -699,12 +703,10 @@ test("an app's own colours from theme.json are classes, style values and plot se
       await writeFile(join(root, 'page.tsx'), source);
       await assert.rejects(build(), error => { assert.ok(error.message.includes(message), error.message); return true; });
     };
-    await fails('export function render() { return <text className="text-gray-500">Hi</text>; }',
-      "or one of this app's colours: bg-trend-up, bg-brand-band, text-on-brand-band");
     await fails(`export function render() { return <text style={{ color: 'app.trend-down' }}>Hi</text>; }`,
-      `UI_COLOR: "app.trend-down" is not in this app's theme; this app's colours: app.trend-up, app.brand-band, app.on-brand-band`);
+      `UI_COLOR: color: app.trend-down is not in this app's theme; this app's colours: app.trend-up, app.brand-band, app.on-brand-band`);
     await fails(`export function render() { return <plot kind="line" aria-label="Trend" values={[1, 2]} colors={['app.trend-down']} />; }`,
-      'UI_COLOR: "app.trend-down" is not a role');
+      'app.trend-down is not in this app\'s theme');
     await writeFile(join(root, 'page.tsx'), `export function render() { return <plot kind="line" aria-label="Trend" values={[1, 2]} colors={['app.trend-up', 'chart-2']} />; }`);
     await build();
     await writeFile(join(root, 'theme.json'), JSON.stringify({ name: 'h', version: 1, colors: { center: { light: '#0f7b3f', dark: '#5bd28a', use: 'graphic' } } }));
@@ -735,13 +737,30 @@ test('text on a gradient over an app colour names its pair and reads against eve
   });
 });
 
-test('renderer test fixtures may keep literal colours only through the build option', async () => {
-  await project({ 'page.tsx': `export function render() { return <view className="bg-[#ff0000] dark:bg-white" style={{ borderColor: '#0000ff' }} />; }` }, async root => {
-    await assert.rejects(build(root, ['page.tsx'], join(root, 'dist')), /UI_COLOR/);
-    await build(root, ['page.tsx'], join(root, 'dist'), {}, { literalColors: true });
+test('a fixed colour builds in every slot, and dark: may change it', async () => {
+  await project({ 'page.tsx': `export function render() { return <view className="bg-[#ff0000] dark:bg-white" style={{ borderColor: 'oklch(0.6 0.2 250)' }} />; }` }, async root => {
+    await build(root, ['page.tsx'], join(root, 'dist'));
     await load(root);
-    assert.equal(tree(describePage()).props.background, '#ff0000ff');
+    assert.equal(tree(describePage()).props.background, '#ff0000');
+    assert.equal(tree(describePage()).props.borderColor, '#0081f1');
   });
+});
+
+test('a colour or font literal the build sees fails at the literal, naming the fix', () => {
+  for (const [source, pattern] of [
+    [`<view style={{ color: 'reed' }}/>`, /UI_COLOR: color: 'reed' is not a colour; did you mean 'red'\?/],
+    [`<view style={{ backgroundColor: on ? 'surface' : '#ggg' }}/>`, /UI_COLOR: backgroundColor: #ggg is not a hex colour/],
+    [`<view style={{ color: 'rgb(from red r g b)' }}/>`, /UI_COLOR: color: relative colour syntax .* is valid CSS but not supported/],
+    [`<plot kind="bar" values={[1]} colors={['chart-1', 'bleu']} aria-label="x"/>`, /UI_COLOR: a plot colour: 'bleu' is not a colour/],
+    [`<vector paths={[{ d: 'M0 0', fill: '#12' }]}/>`, /UI_COLOR: a vector fill: #12 is not a hex colour/],
+    [`<text style={{ font: 'bold serif' }}>x</text>`, /UI_FONT: font: /],
+    [`<text style={{ fontWeight: 'heavy' }}>x</text>`, /UI_FONT: fontWeight: /],
+  ]) flags(`export function render(){ return ${source}; }`, pattern);
+  for (const source of [
+    `<view style={{ color: on ? '#f00' : 'text-muted', backgroundColor: 'color-mix(in oklab, accent 40%, surface)' }}/>`,
+    `<vector paths={[{ d: 'M0 0', fill: '#f00', stroke: 'none' }]}/>`,
+    `<text style={{ font: '600 15px/1.4 sans-serif', fontStretch: 'condensed' }}>x</text>`,
+  ]) assert.deepEqual(audit(`export function render(){ return ${source}; }`, 'page.tsx'), [], source);
 });
 
 test('controls a screen reader announces need a name, and the message names the fix', () => {

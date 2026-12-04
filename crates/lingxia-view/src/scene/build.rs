@@ -197,7 +197,7 @@ impl Renderer {
             let own = record
                 .string(field::BACKGROUND)
                 .and_then(|value| match crate::theme::parse(value) {
-                    Ok(crate::theme::WireColor::Role(role, _)) => Some(role),
+                    Ok(lingxia_theme::Color::Role(role, _)) => Some(role),
                     _ => None,
                 })
                 .filter(|role| {
@@ -908,6 +908,7 @@ impl Renderer {
                 let tint = if placeholder {
                     record
                         .string(field::PLACEHOLDER_COLOR)
+                        .filter(|tint| *tint != "currentColor")
                         .unwrap_or(colors[index])
                 } else {
                     colors[index]

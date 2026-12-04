@@ -7,8 +7,9 @@ in the compiler, or the environment's `palette` / `scales` keys. Authoring rules
 
 ## Invariants
 
-- Pages name roles and scale steps, never values. A colour that is not a role fails the build
-  (`UI_COLOR`); only renderer fixtures may set `literalColors`.
+- A page may name any CSS colour; only roles, `app.*` and `color-mix()` over them follow the theme.
+  Liuli and kit stay roles-only (their own `check.mjs`). A pack colour is any fixed CSS colour,
+  parsed by `parse_color`; a role or `light-dark()` in a pack is refused.
 - `roles` and `scales` in the schema are append-only slot lists. Slot indices are generated into
   Rust and JS; reordering one breaks every shipped bundle.
 - Every pack that ships passes the `lingxia-theme` check. No path renders an unchecked pack: the
@@ -25,7 +26,9 @@ in the compiler, or the environment's `palette` / `scales` keys. Authoring rules
 ## Pack
 
 One JSON document: `appearance` (role colours for light and dark), `accent` (seed, derive), `type`
-(scale, leading, family), `shape.radius`, `space.unit`, `motion` (fast, base, slow, easing, enter,
+(scale, leading, family `{sans, serif, mono}`: a face the lxapp declares with `@font-face`, or
+`system`; it is what `sans-serif`/`serif`/`monospace` draw in, pushed with the scales, while
+`system-ui`/`ui-*` stay the platform's), `shape.radius`, `space.unit`, `motion` (fast, base, slow, easing, enter,
 exit). Completion fills what a pack leaves out from the default pack built into
 `lingxia-theme`.
 

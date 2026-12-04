@@ -9,6 +9,9 @@ use vello_cpu::Glyph;
 
 /// CSS `font-optical-sizing: auto`: a face with an `opsz` axis takes the drawn size, as
 /// CoreText does; its default is often a display cut (SF's is 28) that sets body text tight.
+/// The theme pack's faces for `sans`, `serif` and `mono`; `None` is the platform's.
+pub(crate) type ThemeFamilies = [Option<std::sync::Arc<str>>; 3];
+
 /// What a rich paragraph's shaping reads from its runs: ranges and the run styles pushed per range.
 fn runs_hash(runs: &[(std::ops::Range<usize>, &TextStyle)]) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -21,7 +24,8 @@ fn runs_hash(runs: &[(std::ops::Range<usize>, &TextStyle)]) -> u64 {
         (
             run.size.to_bits(),
             run.weight.to_bits(),
-            run.italic,
+            run.slant,
+            run.stretch,
             run.run_dir,
         )
             .hash(&mut hasher);
@@ -167,6 +171,7 @@ impl crate::scene::canvas::Shaper for Renderer {
             &mut self.text,
             self.locale,
             &self.font_faces,
+            &self.theme_families,
             text,
             font,
             rtl,
@@ -181,6 +186,7 @@ pub(crate) fn shape_canvas(
     contexts: &mut parley::LayoutContext<crate::text::RunBrush>,
     locale: Option<parley::style::Language>,
     faces: &std::collections::HashMap<String, Vec<String>>,
+    theme: &ThemeFamilies,
     text: &str,
     font: &crate::scene::canvas::Font,
     rtl: bool,
@@ -203,7 +209,7 @@ pub(crate) fn shape_canvas(
     }));
     builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
     builder.push_default(StyleProperty::Locale(locale));
-    builder.push_default(Renderer::canvas_stack(faces, font));
+    builder.push_default(Renderer::canvas_stack(faces, theme, font));
     if font.letter_spacing != 0.0 {
         builder.push_default(StyleProperty::LetterSpacing(font.letter_spacing));
     }
@@ -284,42 +290,54 @@ pub(crate) fn shape_canvas(
 }
 
 impl Renderer {
-    /// A declared face (once loaded) before its generic fallback.
+    /// Declared faces (once loaded) in order, then the generic: the theme pack's face for `sans`,
+    /// `serif` and `mono` when the page registered it, and the platform's generic after it.
     pub(crate) fn font_stack(
         faces: &std::collections::HashMap<String, Vec<String>>,
+        theme: &ThemeFamilies,
+        family: &crate::text::style::Family,
+    ) -> parley::style::FontFamily<'static> {
+        let names: &[std::sync::Arc<str>] = match family {
+            crate::text::style::Family::Named(names, _) => names,
+            _ => &[],
+        };
+        Self::stack(faces, theme, names.iter().map(|name| name.as_ref()), family)
+    }
+
+    fn stack<'a>(
+        faces: &std::collections::HashMap<String, Vec<String>>,
+        theme: &'a ThemeFamilies,
+        names: impl Iterator<Item = &'a str>,
         family: &crate::text::style::Family,
     ) -> parley::style::FontFamily<'static> {
         use parley::style::{FontFamily, FontFamilyName};
-        match family {
-            crate::text::style::Family::Named(name, fallback) => match faces.get(name.as_ref()) {
-                Some(registered) => FontFamily::List(std::borrow::Cow::Owned(
-                    registered
-                        .iter()
-                        .map(|face| FontFamilyName::Named(std::borrow::Cow::Owned(face.clone())))
-                        .chain([FontFamilyName::Generic(fallback.generic())])
-                        .collect(),
-                )),
-                None => FontFamily::Single(FontFamilyName::Generic(fallback.generic())),
-            },
-            generic => FontFamily::Single(FontFamilyName::Generic(generic.generic())),
+        let themed = family.theme_slot().and_then(|slot| theme[slot].as_deref());
+        let list: Vec<FontFamilyName<'static>> = names
+            .chain(themed)
+            .filter_map(|name| faces.get(name))
+            .flatten()
+            .map(|face| FontFamilyName::Named(std::borrow::Cow::Owned(face.clone())))
+            .chain([FontFamilyName::Generic(family.generic())])
+            .collect();
+        if list.len() == 1 {
+            FontFamily::Single(FontFamilyName::Generic(family.generic()))
+        } else {
+            FontFamily::List(std::borrow::Cow::Owned(list))
         }
     }
 
     /// A canvas font's families in order: each declared face the page registered, then the generic.
     pub(crate) fn canvas_stack(
         faces: &std::collections::HashMap<String, Vec<String>>,
+        theme: &ThemeFamilies,
         font: &crate::scene::canvas::Font,
     ) -> parley::style::FontFamily<'static> {
-        use parley::style::{FontFamily, FontFamilyName};
-        let names: Vec<FontFamilyName<'static>> = font
-            .families
-            .iter()
-            .filter_map(|name| faces.get(name.as_ref()))
-            .flatten()
-            .map(|face| FontFamilyName::Named(std::borrow::Cow::Owned(face.clone())))
-            .chain([FontFamilyName::Generic(font.generic.generic())])
-            .collect();
-        FontFamily::List(std::borrow::Cow::Owned(names))
+        Self::stack(
+            faces,
+            theme,
+            font.families.iter().map(|name| name.as_ref()),
+            &font.generic,
+        )
     }
 
     /// Shape one record's text at the system text scale; the cache keys every shaping input.
@@ -375,9 +393,9 @@ impl Renderer {
         let line_height = style.line_height.map(|height| height * text_ratio);
         let letter_spacing = style.letter_spacing * text_ratio;
         let font_size = scaled_font_size;
-        let (weight, italic, word_break, overflow_wrap) = (
+        let (weight, slant, word_break, overflow_wrap) = (
             style.weight,
-            style.italic,
+            style.slant,
             style.word_break,
             style.overflow_wrap,
         );
@@ -390,7 +408,7 @@ impl Renderer {
                     (font_size, letter_spacing),
                     weight,
                     line_height,
-                    (style.family.clone(), italic),
+                    (style.family.clone(), slant, style.stretch),
                     (word_break, overflow_wrap, style.nowrap, &style.features),
                     style.rtl,
                 )
@@ -472,11 +490,12 @@ impl Renderer {
                 builder.push_default(StyleProperty::FontSize(font_size));
                 builder.push_default(optical_size(font_size));
                 builder.push_default(StyleProperty::LetterSpacing(letter_spacing));
-                builder.push_default(StyleProperty::FontStyle(if italic {
-                    FontStyle::Italic
-                } else {
-                    FontStyle::Normal
-                }));
+                builder.push_default(StyleProperty::FontStyle(slant.font_style()));
+                if style.stretch != 1000 {
+                    builder.push_default(StyleProperty::FontWidth(
+                        parley::style::FontWidth::from_ratio(f32::from(style.stretch) / 1000.0),
+                    ));
+                }
                 if matches!(record.tag, tag::INPUT | tag::SEARCH) || style.nowrap {
                     builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
                 }
@@ -496,7 +515,11 @@ impl Renderer {
                         .push_default(StyleProperty::FontFeatures(style.features.as_str().into()));
                 }
                 builder.push_default(StyleProperty::Locale(self.locale));
-                builder.push_default(Self::font_stack(&self.font_faces, &style.family));
+                builder.push_default(Self::font_stack(
+                    &self.font_faces,
+                    &self.theme_families,
+                    &style.family,
+                ));
                 if let Some(height) = line_height {
                     builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(height)));
                 }
@@ -510,15 +533,19 @@ impl Renderer {
                         range.clone(),
                     );
                     builder.push(
-                        StyleProperty::FontStyle(if run.italic {
-                            FontStyle::Italic
-                        } else {
-                            FontStyle::Normal
-                        }),
+                        StyleProperty::FontStyle(run.slant.font_style()),
                         range.clone(),
                     );
+                    if run.stretch != style.stretch {
+                        builder.push(
+                            StyleProperty::FontWidth(parley::style::FontWidth::from_ratio(
+                                f32::from(run.stretch) / 1000.0,
+                            )),
+                            range.clone(),
+                        );
+                    }
                     builder.push(
-                        Self::font_stack(&self.font_faces, &run.family),
+                        Self::font_stack(&self.font_faces, &self.theme_families, &run.family),
                         range.clone(),
                     );
                     if run.letter_spacing != style.letter_spacing {
@@ -594,7 +621,12 @@ impl Renderer {
         builder.push_default(optical_size(scaled));
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(style.weight)));
         builder.push_default(StyleProperty::Locale(self.locale));
-        builder.push_default(Self::font_stack(&self.font_faces, &style.family));
+        builder.push_default(StyleProperty::FontStyle(style.slant.font_style()));
+        builder.push_default(Self::font_stack(
+            &self.font_faces,
+            &self.theme_families,
+            &style.family,
+        ));
         let mut layout = builder.build(text);
         layout.break_all_lines(None);
         layout.full_width()
