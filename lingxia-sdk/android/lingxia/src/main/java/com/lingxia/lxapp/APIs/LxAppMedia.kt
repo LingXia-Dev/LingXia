@@ -249,8 +249,7 @@ internal object LxAppMedia {
             val outputFile = File(outputPath)
             outputFile.parentFile?.let { parent ->
                 if (!parent.exists() && !parent.mkdirs()) {
-                    LxLog.e(TAG, "compressImage: failed to create parent for $outputPath")
-                    return ""
+                    return errorResult("Failed to prepare output path")
                 }
             }
             val success = ImageOps.transcodeToJpeg(
@@ -269,10 +268,10 @@ internal object LxAppMedia {
                 errorResult("Transcode failed")
             }
         } catch (oom: OutOfMemoryError) {
-            LxLog.e(TAG, "compressImage OOM for $uri", oom)
+            LxLog.w(TAG, "compressImage OOM", oom)
             errorResult("Out of memory during compression")
         } catch (e: Exception) {
-            LxLog.e(TAG, "compressImage failed: ${e.message}", e)
+            LxLog.w(TAG, "compressImage failed", e)
             errorResult(e.message ?: "compressImage failed")
         }
     }
