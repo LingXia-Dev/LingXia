@@ -303,7 +303,6 @@ impl DisplayList {
                         );
                     }
                 }
-                // No decoder feeds the CPU renderer: the box's own background shows.
                 Paint::Canvas {
                     drawing,
                     inks,
@@ -342,7 +341,31 @@ impl DisplayList {
                         );
                     }
                 }
-                Paint::Video { .. } => {}
+                // A player on a platform layer under the page shows through its cleared picture;
+                // until its first frame, and for any other player, the box's background shows.
+                Paint::Video {
+                    player,
+                    bounds,
+                    radius,
+                    fit,
+                    position,
+                } => {
+                    if let Some(size) = crate::renderer::video::layer_size(player) {
+                        let picture =
+                            crate::scene::image::placement(size, *bounds, *fit, *position)
+                                .unwrap_or(*bounds);
+                        let shape = rounded(*bounds, *radius, None);
+                        painter
+                            .clips
+                            .push(clip_box(transform, &shape, painter.visible()));
+                        if let Some(area) =
+                            area(transform, &rounded(picture, 0.0, None), painter.visible())
+                        {
+                            painter.draw(&area, Source::Clear);
+                        }
+                        painter.clips.pop();
+                    }
+                }
                 Paint::WebHole {
                     key,
                     picture,

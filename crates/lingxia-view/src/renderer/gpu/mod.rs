@@ -11,7 +11,7 @@ pub(crate) mod scene;
 pub(crate) mod surface;
 pub(crate) mod text;
 pub(crate) mod timing;
-pub mod video;
+pub use super::video;
 pub(crate) mod video_quad;
 
 pub use wgpu;

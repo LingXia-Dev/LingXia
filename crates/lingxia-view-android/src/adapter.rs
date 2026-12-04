@@ -5,6 +5,7 @@ use jni::{Env, JValue, JavaVM, jni_sig, jni_str};
 use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
 use lingxia_view::platform::*;
+use lingxia_view::renderer::video::{LayerBox, LayerPlacement};
 use lingxia_view::semantics::projection::Event;
 use lingxia_view::session::host::{
     Failure, FrameSnapshot, FrameTiming, RecoveryAction, WeakViewHost,
@@ -153,9 +154,10 @@ pub(super) struct AndroidAdapter {
     orientation: Mutex<Option<lingxia_view::scene::video::Orientation>>,
     /// A window overlay: frames are clear wherever the page draws nothing.
     pub(super) see_through: AtomicBool,
-    /// Display frames keep coming for a playing video's new frames.
-    #[cfg(all(feature = "gpu", target_os = "android"))]
+    /// Display frames keep coming for a playing video's new frames, or its layer's place.
     ticking: Arc<AtomicBool>,
+    /// The video boxes of the last CPU frame shown, and the layer places Java last took.
+    layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
 }
 
 pub(super) enum Frame {
@@ -225,8 +227,8 @@ impl AndroidAdapter {
             chrome_snapshot: AtomicU64::new(0),
             orientation: Default::default(),
             see_through: Default::default(),
-            #[cfg(all(feature = "gpu", target_os = "android"))]
             ticking: Default::default(),
+            layers: Default::default(),
         }
     }
 
@@ -245,6 +247,54 @@ impl AndroidAdapter {
 
     fn images(&self) -> std::sync::MutexGuard<'_, HashMap<u64, Box<dyn Send>>> {
         self.images.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Places the layer players of the last CPU frame's video boxes (`boxes`, when a frame was
+    /// just shown) and hands Java the places that changed; true while that frame draws video.
+    fn sync_layers(&self, boxes: Option<Vec<LayerBox>>) -> bool {
+        // Held across the call so Java takes places in the order they were made.
+        let mut layers = self.layers.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(boxes) = boxes {
+            layers.0 = boxes;
+        }
+        if layers.0.is_empty() && layers.1.is_empty() {
+            return false;
+        }
+        let drawing = !layers.0.is_empty();
+        let placed = lingxia_view::renderer::video::place_layers(&layers.0);
+        if placed == layers.1 {
+            return drawing;
+        }
+        let ids: Vec<i64> = placed.iter().map(|p| p.layer as i64).collect();
+        // Rounded outward: the layer fills the edge pixels the cleared box blends.
+        let rects: Vec<i32> = placed
+            .iter()
+            .flat_map(|p| {
+                let [x, y, w, h] = p.rect;
+                let (left, top) = (x.floor(), y.floor());
+                [
+                    left as i32,
+                    top as i32,
+                    ((x + w).ceil() - left) as i32,
+                    ((y + h).ceil() - top) as i32,
+                ]
+            })
+            .collect();
+        layers.1 = placed;
+        self.java(|env, platform| {
+            let id_array = env.new_long_array(ids.len())?;
+            id_array.set_region(env, 0, &ids)?;
+            let rect_array = env.new_int_array(rects.len())?;
+            rect_array.set_region(env, 0, &rects)?;
+            env.call_method(
+                platform,
+                jni_str!("videoLayers"),
+                jni_sig!("([J[I)V"),
+                &[JValue::Object(&id_array), JValue::Object(&rect_array)],
+            )?;
+            Ok(())
+        });
+        drawing
     }
 
     /// Run `work` with this thread's JNI environment; a thrown Java exception
@@ -329,6 +379,12 @@ impl Presenter for AndroidAdapter {
             Route::Wait => return Ok(None),
             #[cfg(all(feature = "gpu", target_os = "android"))]
             Route::Gpu(surface) => {
+                // Players on this route draw as textures: no layer stays placed.
+                self.layers
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .0
+                    .clear();
                 return Ok(Some(Frame::Gpu {
                     surface,
                     revision: generation.get(),
@@ -433,6 +489,7 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
         return;
     };
     let (epoch, mut scratch) = host.adapter().scratch.take();
+    let boxes = lingxia_view::renderer::video::layer_boxes(&display);
     let started = Instant::now();
     let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
@@ -494,13 +551,28 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     );
     scratch.recycle(pixels);
     host.adapter().scratch.put(epoch, scratch);
+    // The first frame that draws video starts display frames, which keep its layers placed.
+    if presented
+        && host.adapter().sync_layers(Some(boxes))
+        && !host.adapter().ticking.swap(true, Ordering::AcqRel)
+    {
+        let weak = host.downgrade();
+        host.adapter().post(Box::new(move || {
+            if let Some(host) = weak.upgrade() {
+                host.tick();
+            }
+        }));
+    }
     host.deferred_presented(generation, presented);
 }
 
 impl FrameScheduler for AndroidAdapter {
-    #[cfg(all(feature = "gpu", target_os = "android"))]
     fn tick(&self) -> bool {
-        let ticking = lingxia_view::renderer::surfaces::tick(self.gpu.load(Ordering::Acquire));
+        #[cfg(all(feature = "gpu", target_os = "android"))]
+        let gpu = lingxia_view::renderer::surfaces::tick(self.gpu.load(Ordering::Acquire));
+        #[cfg(not(all(feature = "gpu", target_os = "android")))]
+        let gpu = false;
+        let ticking = self.sync_layers(None) || gpu;
         self.ticking.store(ticking, Ordering::Release);
         ticking
     }

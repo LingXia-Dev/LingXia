@@ -23,6 +23,10 @@ mod cpu_surface;
 mod fonts;
 #[cfg(all(feature = "gpu", target_os = "android"))]
 mod gpu_surface;
+#[cfg(target_os = "android")]
+mod layer;
+#[cfg(target_os = "android")]
+mod player;
 #[cfg(all(feature = "gpu", target_os = "android"))]
 mod video;
 #[cfg(all(feature = "gpu", target_os = "android"))]
@@ -350,10 +354,26 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         #[cfg(feature = "hot-swap")]
         method!("nativeSwapModule", "(JLjava/lang/String;)V", swap_module),
     ];
-    #[cfg(all(feature = "gpu", target_os = "android"))]
-    video::register(env);
+    #[cfg(target_os = "android")]
+    install_players(env);
     // SAFETY: every entry above names a function with the matching signature.
     unsafe { env.register_native_methods(class, &methods) }
+}
+
+/// Pages on the GPU import video frames as textures; pages on the CPU show each player on its own
+/// layer under the page.
+#[cfg(target_os = "android")]
+fn install_players(env: &mut Env) {
+    if !player::register(env) {
+        adapter::log("GpuVideo is missing: <video> plays nothing");
+        return;
+    }
+    #[cfg(feature = "gpu")]
+    if gpu_enabled() {
+        lingxia_view::renderer::video::install(video::open);
+        return;
+    }
+    lingxia_view::renderer::video::install(layer::open);
 }
 
 #[unsafe(no_mangle)]

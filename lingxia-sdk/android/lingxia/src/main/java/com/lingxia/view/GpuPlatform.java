@@ -13,6 +13,9 @@ interface GpuPlatform {
     String environment();
     /** The user's accessibility timeout for content that goes away by itself, in ms; 0 when unset. */
     int readingTimeMs();
+    /** CPU pages: layer player {@code layers[i]} shows at {@code rects[4i..4i+4]} ({@code x, y,
+     *  width, height} in surface pixels), under the page; layers not named go. Any thread. */
+    void videoLayers(long[] layers, int[] rects);
     /** Raster thread: the surface a CPU frame is written into directly, or null while it shows nothing. */
     android.view.Surface cpuSurface();
     /** Raster thread: draw a CPU frame of premultiplied RGBA rows, readable only during the call,

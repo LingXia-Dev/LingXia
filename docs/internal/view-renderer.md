@@ -260,6 +260,11 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
   Geometry is bounded by a shared plot budget on both sides of the wire.
+- `<video>` players live in `renderer/video` for both backends. On the GPU a frame is
+  a texture. On the CPU (Android) the player renders into its own platform layer under
+  the page, placed at the picture's device-pixel bounding box, and the frame clears the
+  picture's box once the layer shows a frame: opacity, blur, masks and transforms do
+  not reach the video's pixels, and a player drawn in two boxes shows in the larger.
 
 GPU presenters on one device share one GPU context; caches stay per presenter.
 A presenter holds at least two in-flight targets: presenting a revision must not be

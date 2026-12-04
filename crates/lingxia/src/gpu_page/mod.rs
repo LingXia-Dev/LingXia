@@ -966,9 +966,8 @@ pub(crate) fn warm() {
 /// Connects GPU `<video>` audibility and focus-loss pause to the host audio coordinator. Only
 /// once the coordinator runs: a change reported before it attaches would be latched but lost.
 pub(crate) fn wire_video_audio_focus() {
-    // A CPU-only Android build has no video player.
     #[cfg(any(
-        all(target_os = "android", feature = "android-gpu"),
+        target_os = "android",
         target_os = "ios",
         target_os = "macos",
         target_env = "ohos",
@@ -982,13 +981,13 @@ pub(crate) fn wire_video_audio_focus() {
             );
         }
         #[cfg(target_os = "android")]
-        use lingxia_view_android::lingxia_view::renderer::gpu::video;
+        use lingxia_view_android::lingxia_view::renderer::video;
         #[cfg(any(target_os = "ios", target_os = "macos"))]
-        use lingxia_view_apple::lingxia_view::renderer::gpu::video;
+        use lingxia_view_apple::lingxia_view::renderer::video;
         #[cfg(target_env = "ohos")]
-        use lingxia_view_harmony::lingxia_view::renderer::gpu::video;
+        use lingxia_view_harmony::lingxia_view::renderer::video;
         #[cfg(windows)]
-        use lingxia_view_windows::lingxia_view::renderer::gpu::video;
+        use lingxia_view_windows::lingxia_view::renderer::video;
 
         video::set_audibility_observer(on_video_audible);
         lingxia_platform::traits::audio::set_gpu_video_pauser(video::pause_for_focus);

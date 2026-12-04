@@ -11,6 +11,7 @@ pub mod render_thread;
 pub mod sentinel;
 #[cfg(feature = "gpu")]
 pub mod surfaces;
+pub mod video;
 
 /// What drawing and presenting a deferred frame took, as the adapter that drew it measured.
 #[derive(Clone, Debug, Default)]
@@ -30,20 +31,14 @@ pub(crate) mod backdrop_tests;
 #[cfg(test)]
 mod composite_tests;
 
-/// Video player costs for frame metrics; null without the GPU renderer.
+/// Video player costs for frame metrics.
 pub fn video_stats() -> serde_json::Value {
-    #[cfg(feature = "gpu")]
-    return gpu::video::stats();
-    #[cfg(not(feature = "gpu"))]
-    serde_json::Value::Null
+    video::stats()
 }
 
 /// Player `key`'s box is laid out `height` points tall.
 pub(crate) fn video_layout(key: &str, height: f32) {
-    #[cfg(feature = "gpu")]
-    gpu::video::lay_out(key, height);
-    #[cfg(not(feature = "gpu"))]
-    let _ = (key, height);
+    video::lay_out(key, height);
 }
 
 /// The page's scene asks player `key` to play `source`.
@@ -51,56 +46,37 @@ pub(crate) fn video_configure(
     key: &str,
     source: Result<crate::scene::video::Source, crate::scene::video::VideoError>,
 ) {
-    #[cfg(feature = "gpu")]
-    gpu::video::configure(key, source);
-    #[cfg(not(feature = "gpu"))]
-    let _ = (key, source);
+    video::configure(key, source);
 }
 
 /// Player `key`'s state; `None` until a frame draws it.
 pub(crate) fn video_status(key: &str) -> Option<crate::scene::video::Status> {
-    #[cfg(feature = "gpu")]
-    return gpu::video::status(key);
-    #[cfg(not(feature = "gpu"))]
-    {
-        let _ = key;
-        None
-    }
+    video::status(key)
 }
 
 /// Player `key` has a frame (or a still) to draw.
 pub(crate) fn video_has_frame(key: &str) -> bool {
-    #[cfg(feature = "gpu")]
-    return gpu::video::frame_size(key).is_some();
-    #[cfg(not(feature = "gpu"))]
-    {
-        let _ = key;
-        false
-    }
+    video::frame_size(key).is_some()
+}
+
+/// Player `key` shows on a platform layer under the page rather than through the renderer.
+pub(crate) fn video_on_layer(key: &str) -> bool {
+    video::on_layer(key)
 }
 
 /// The page of video scope `scope` hid or showed.
 pub(crate) fn video_hidden(scope: u64, hidden: bool) {
-    #[cfg(feature = "gpu")]
-    gpu::video::set_hidden(scope, hidden);
-    #[cfg(not(feature = "gpu"))]
-    let _ = (scope, hidden);
+    video::set_hidden(scope, hidden);
 }
 
 /// The page of video scope `scope` closed.
 pub(crate) fn video_forget(scope: u64) {
-    #[cfg(feature = "gpu")]
-    gpu::video::forget(scope);
-    #[cfg(not(feature = "gpu"))]
-    let _ = scope;
+    video::forget(scope);
 }
 
 /// Drop a single player `key` (e.g. an unmounted `<webview>`).
 pub(crate) fn video_forget_key(key: &str) {
-    #[cfg(feature = "gpu")]
-    gpu::video::forget_key(key);
-    #[cfg(not(feature = "gpu"))]
-    let _ = key;
+    video::forget_key(key);
 }
 
 /// A handle's or Logic's command to player `key`.
@@ -108,14 +84,5 @@ pub(crate) fn video_command(
     key: &str,
     op: crate::scene::video::VideoOp,
 ) -> Result<(), crate::scene::video::VideoError> {
-    #[cfg(feature = "gpu")]
-    return gpu::video::command(key, op);
-    #[cfg(not(feature = "gpu"))]
-    {
-        let _ = (key, op);
-        Err(crate::scene::video::VideoError::new(
-            "VIDEO_NO_PLAYER",
-            "this renderer plays no video",
-        ))
-    }
+    video::command(key, op)
 }

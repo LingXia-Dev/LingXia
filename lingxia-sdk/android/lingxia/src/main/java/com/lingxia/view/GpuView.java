@@ -224,6 +224,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private final Listener listener;
     private final UiSurface surface;
     private final GpuWebView webviews;
+    /** CPU pages' video players, under the page surface. */
+    private final GpuVideoLayer videoLayer;
+    /** A CPU page placed a video layer: its frames carry alpha, cleared where a picture shows. */
+    private volatile boolean videoLayered;
     public interface WebViewResolver { View resolve(String webId); }
     public void setWebViewResolver(WebViewResolver resolver) {
         webviews.setProvider(resolver == null ? null : resolver::resolve);
@@ -340,6 +344,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         feedback = new View(context);
         feedback.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         webviews = new GpuWebView(context, this);
+        videoLayer = new GpuVideoLayer(context);
         surface = new UiSurface();
         ime = new GpuIme(surface, new GpuIme.Host() {
             @Override public void editingChanged() {
@@ -409,7 +414,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         // setSeeThrough switches an overlay to TRANSLUCENT before it attaches.
         surface.getHolder().setFormat(gpuEnabled()
             ? android.graphics.PixelFormat.RGBA_8888 : android.graphics.PixelFormat.RGBX_8888);
+        // A CPU page's video layers are default-z SurfaceViews: the page stacks over them. Set
+        // before attaching, as older systems apply a SurfaceView's z only then.
+        if (!gpuEnabled()) surface.setZOrderMediaOverlay(true);
         surface.getHolder().addCallback(this);
+        addView(videoLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(webviews, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(surface, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(feedback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -439,8 +448,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private void prepareInstance() {
         forgetFrame();
         inputReplies.clear();
-        if (webviews.getParent() != this || surface.getParent() != this) {
+        if (webviews.getParent() != this || surface.getParent() != this || videoLayer.getParent() != this) {
             removeAllViews();
+            addView(videoLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             addView(webviews, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             addView(surface, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             addView(feedback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
@@ -560,6 +570,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         // screen while its surface is retained (SurfaceView ignores alpha), otherwise by releasing it.
         boolean shown = isShown();
         surface.setVisibility(shown && (active || surfaceRetained) ? View.VISIBLE : View.INVISIBLE);
+        videoLayer.setShown(shown && active && revealed && !holdSurface);
         if (KEEP_SURFACES) {
             boolean onScreen = active && revealed && !holdSurface;
             surface.setTranslationX(onScreen ? 0f : OFF_SCREEN);
@@ -798,6 +809,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             MeasureSpec.makeMeasureSpec(surfaceHeight, MeasureSpec.EXACTLY));
         webviews.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(surfaceHeight, MeasureSpec.EXACTLY));
+        videoLayer.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(surfaceHeight, MeasureSpec.EXACTLY));
     }
 
     @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
@@ -974,6 +987,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         finishSurfaceRedraws();
         recovery.clear();
         webviews.clearAll();
+        videoLayer.clear();
         cancel();
         destroyed = true;
         inputReplies.clear();
@@ -1073,6 +1087,13 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             return manager == null ? 0 : manager.getRecommendedTimeoutMillis(0,
                 android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT | android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
         }
+        @Override public void videoLayers(long[] layers, int[] rects) { onMain(() -> {
+            if (destroyed) return;
+            if (!videoLayer.place(layers, rects) || videoLayered || seeThrough || gpuEnabled()) return;
+            // The cleared picture must show the layer, not black: the page's frames now carry alpha.
+            videoLayered = true;
+            surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
+        }); }
         @Override public android.view.Surface cpuSurface() {
             // A retained hidden page keeps its surface and draws its catch-up frame, as on the GPU.
             android.view.Surface target = surface.getHolder().getSurface();
@@ -1090,8 +1111,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 Canvas canvas = surface.getHolder().lockCanvas();
                 if (canvas == null) return false;
                 try {
-                    // A see-through frame blends nothing over the last one.
-                    if (seeThrough) canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
+                    // A frame with alpha blends nothing over the last one.
+                    if (seeThrough || videoLayered) canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
                     canvas.drawBitmap(cpuFrame, 0, 0, null);
                 }
                 finally { surface.getHolder().unlockCanvasAndPost(canvas); }
