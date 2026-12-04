@@ -16,6 +16,15 @@ pub type Shared = Arc<Mutex<Presenter>>;
 static SURFACES: LazyLock<Mutex<HashMap<u64, Shared>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// The device domain of the last presenter, kept once every presenter has gone: a page
+/// replaced by another (a relaunch, going home) detaches before the next attaches, and a new
+/// domain is a new device whose pipelines compile from scratch, hundreds of ms of a blank page.
+static RETAINED: Mutex<Option<super::gpu::Context>> = Mutex::new(None);
+
+fn retained() -> MutexGuard<'static, Option<super::gpu::Context>> {
+    RETAINED.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 fn registry() -> Result<MutexGuard<'static, HashMap<u64, Shared>>, String> {
     SURFACES
         .lock()
@@ -158,8 +167,8 @@ pub fn attach(
             wait.as_secs().max(1)
         ));
     }
-    // The registry retains the device domain only while a presenter exists.
     let shared = registry()?.values().next().cloned();
+    let kept = retained().clone();
     let opened = match shared {
         Some(presenter) => {
             let context = lock(&presenter)?.context();
@@ -179,7 +188,18 @@ pub fn attach(
                 opened => opened,
             }
         }
-        None => open(Default::default(), source, width, height),
+        None => match kept {
+            Some(context) => match open(context, source.clone(), width, height) {
+                // The kept device was lost while no page used it: start on a new one.
+                Err(error) if error.starts_with(LOST) => {
+                    log::warn!(target: "lingxia_view", "{error}; opening a new device");
+                    retained().take();
+                    open(Default::default(), source, width, height)
+                }
+                opened => opened,
+            },
+            None => open(Default::default(), source, width, height),
+        },
     };
     match &opened {
         Ok(_) => lock_down().up(),
@@ -187,6 +207,7 @@ pub fn attach(
         Err(_) => {}
     }
     let presenter = opened?;
+    *retained() = Some(presenter.context());
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     registry()?.insert(id, Arc::new(Mutex::new(presenter)));
     Ok(id)
@@ -345,6 +366,8 @@ fn rebuild() -> Result<(), String> {
         context.get_or_insert_with(|| rebuilt.context());
         registry()?.insert(id, Arc::new(Mutex::new(rebuilt)));
     }
+    // The lost domain is not kept for the next page.
+    *retained() = context;
     failed.map_or(Ok(()), Err)
 }
 
