@@ -121,7 +121,7 @@ export function Hero() {
  */
 export function Specimen() {
   return (
-    <view className="p-2.5 gap-2 rounded-container border border-line bg-surface-overlay shadow-[0_2px_4px_rgb(0_0_0/0.10),0_6px_14px_rgb(0_0_0/0.18)]">
+    <view className="p-2.5 gap-2 rounded-container border border-line bg-surface-overlay shadow-[0_2px_4px_--alpha(var(--color-shadow)/10%),0_6px_14px_--alpha(var(--color-shadow)/18%)]">
       <text className="text-footnote font-semibold text-text">Delete note?</text>
       <LayerContext.Provider value="overlay">
         <view className="flex-row justify-end gap-1.5">

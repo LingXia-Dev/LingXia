@@ -27,6 +27,11 @@ tile drawing to `../gallery/shared/Specimens.tsx`; the generator adds it to the 
   `Date`), no OS or form-factor branching (`Intl` is standard across every View engine).
 - Classes come from the recipe and `cx`; no class literals in components, no template or `+`
   assembly. Recipes use logical sides (`ps`, `me`, `start-*`), theme roles and no `dark:`.
+- Colours are theme roles only: no hex, colour function, named colour or `light-dark()` in a style,
+  paint, canvas or arbitrary class value (masks excepted). Fonts are type steps and weights: no px/rem
+  `text-[…]`, `font-[…]`, inline `fontSize`/`fontFamily`; canvas `font` is in `em` with a generic family.
+  A colour that must not follow the theme (a QR code's black on white) has `// fixed colour: <why>` on
+  the line above.
 - Layout uses `view` with flex classes, not the `column`/`row`/`grid`/`stack`/`spacer` tags.
 - Props: booleans are `is*`/`has*`; no `disabled`, `checked`, `open`, `onPress`, `onClose`,
   `onValueChange`, `style`, `ref`, or `left*`/`right*` names.

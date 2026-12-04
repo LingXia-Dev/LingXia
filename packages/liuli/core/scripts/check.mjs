@@ -52,6 +52,15 @@ const iconNames = new Set(Object.keys(JSON.parse(readFileSync(resolve(dirname(fi
 const iconProps = new Set(['startIcon', 'endIcon']);
 const replacedProps = new Set(['disabled', 'checked', 'open', 'onPress', 'onClose', 'onValueChange', 'style', 'ref']);
 
+// Colours are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS colour, Liuli may not.
+const namedColors = new Set(Object.keys((await import('../../../lingxia-view/src/style/css-color.js')).namedColors));
+const colourToken = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/i;
+const hasColour = text => colourToken.test(text) || text.split(/[\s_,()/]+/).some(word => namedColors.has(word.toLowerCase()));
+const paintKeys = /^(?:fill|stroke|colou?rs?|stopColor|[a-z]+Colou?r)$/;
+const canvasPaints = new Set(['fillStyle', 'strokeStyle', 'shadowColor']);
+const genericFamilies = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|fangsong|ui-[a-z-]+)$/;
+const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : node?.getText();
+
 // A specimen that can be pressed answers visibly: no empty handler, and no button or link left
 // without one. `Said`, `Held` and `unused` in src/example.tsx are the ways to answer.
 const pressed = new Set(['Button', 'IconButton', 'Link']);
@@ -87,7 +96,18 @@ if (basename(core) === 'core' && existsSync(galleryDir)) {
     const text = readFileSync(path, 'utf8');
     if (text.startsWith('// Generated')) continue;
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-    answers(file, (node, rule, message) => problems.push(`${rel(path)}:${file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1}: ${rule}: ${message}`));
+    const report = (node, rule, message) => {
+      const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
+      if (!(rule === 'colour' && fixedColour(text, line))) problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
+    };
+    answers(file, report);
+    const visit = node => {
+      checkPaint(node, report);
+      if (ts.isJsxAttribute(node) && node.name.getText(file) === 'className')
+        for (const each of classLiterals(node.initializer)) for (const word of each.text.split(/\s+/).filter(Boolean)) checkClassWord(word, each, report);
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
   }
 }
 
@@ -100,7 +120,7 @@ for (const path of files) {
   const role = kind(path);
   const report = (node, rule, message) => {
     const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
-    problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
+    if (!(rule === 'colour' && fixedColour(text, line))) problems.push(`${rel(path)}:${line + 1}: ${rule}: ${message}`);
   };
 
   if (role === 'examples') answers(file, report);
@@ -138,7 +158,13 @@ for (const path of files) {
         if (prop !== 'className') continue;
         const value = ts.isJsxExpression(attribute.initializer) ? attribute.initializer.expression : attribute.initializer;
         checkClassName(value, role, report);
+        if (role !== 'test') for (const each of classLiterals(attribute.initializer)) for (const word of each.text.split(/\s+/).filter(Boolean)) checkClassWord(word, each, report);
       }
+    }
+    if (role !== 'test') {
+      checkPaint(node, report);
+      if (ts.isPropertyAssignment(node) && nameOf(node.name) === 'fontFamily' && inStyle(node))
+        report(node, 'font', 'an inline fontFamily; families come from the theme (font-sans, font-mono)');
     }
     if (role === 'source' && ts.isJsxText(node) && /\p{L}/u.test(node.text))
       report(node, 'words', `"${node.text.trim()}" is fixed English; name a @${wordsNamespace}.* word with ${wordsHelper} so it follows the page's language`);
@@ -146,6 +172,7 @@ for (const path of files) {
     if (role === 'source' && (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) && /Props$/.test(node.name.text))
       checkProps(node, report);
     for (const token of classTokens(node, role)) {
+      checkClassWord(token.text, token.node, report);
       if (/(^|:)dark:/.test(token.text) || token.text.startsWith('dark:')) report(token.node, 'class', `${token.text}: colours follow the theme; no dark: in Liuli`);
       if (role === 'recipe' && physical.test(token.text)) report(token.node, 'rtl', `${token.text} is a physical side; use the logical form (ps-, me-, start-, text-start)`);
       if (role === 'recipe' && rawStep.test(token.text)) report(token.node, 'token', `${token.text} is a raw step; use Liuli's name (text-body, rounded-control, duration-fast, ease-standard)`);
@@ -156,6 +183,88 @@ for (const path of files) {
     ts.forEachChild(node, visit);
   };
   visit(file);
+}
+
+// A colour that must not follow the theme (a QR code a camera reads) says why on the line above.
+function fixedColour(text, line) { return /\/\/ fixed colour: \S/.test(text.split('\n')[line - 1] ?? ''); }
+
+/** Where a string ends up once conditions, unions and arrays are stepped over: a paint, a style value or a canvas font. */
+function placeOf(node) {
+  let at = node;
+  while (ts.isParenthesizedExpression(at.parent) || ts.isConditionalExpression(at.parent) || ts.isArrayLiteralExpression(at.parent) ||
+    ts.isAsExpression(at.parent) || ts.isSatisfiesExpression(at.parent) || ts.isLiteralTypeNode(at.parent) || ts.isUnionTypeNode(at.parent) ||
+    ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent) || ts.isJsxExpression(at.parent) ||
+    (ts.isBinaryExpression(at.parent) && at.parent.left !== at && at.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)) at = at.parent;
+  const parent = at.parent;
+  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isJsxAttribute(parent)) && paintKeys.test(nameOf(parent.name))) return 'paint';
+  if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(parent.left)) {
+    if (canvasPaints.has(parent.left.name.text)) return 'paint';
+    if (parent.left.name.text === 'font') return 'canvas-font';
+  }
+  if (ts.isCallExpression(parent) && ts.isPropertyAccessExpression(parent.expression) && parent.expression.name.text === 'addColorStop') return 'paint';
+  if (ts.isPropertyAssignment(parent) && inStyle(parent)) return `style:${nameOf(parent.name)}`;
+  return undefined;
+}
+function inStyle(node) {
+  for (let at = node.parent; at; at = at.parent) {
+    if (ts.isJsxAttribute(at) || ts.isPropertyAssignment(at)) return nameOf(at.name) === 'style';
+    if (ts.isBlock(at) || ts.isSourceFile(at)) return false;
+  }
+  return false;
+}
+
+/** Colour literals in paints and style values, `light-dark()` anywhere, and fonts outside the theme's steps. */
+function checkPaint(node, report) {
+  if (ts.isNumericLiteral(node)) {
+    if (placeOf(node) === 'style:fontSize') report(node, 'font', `fontSize ${node.text} is a raw size; use a type step class (text-footnote, text-body, text-title)`);
+    return;
+  }
+  if (!ts.isStringLiteral(node) && !ts.isNoSubstitutionTemplateLiteral(node) && !ts.isTemplateExpression(node)) return;
+  // A template's literal parts, with each substitution standing in as `0`.
+  const text = ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map(span => `0${span.literal.text}`).join('') : node.text;
+  if (/\blight-dark\(/i.test(text)) return report(node, 'colour', 'light-dark() picks colours per appearance; a theme role already follows it');
+  const place = placeOf(node);
+  if (place === 'paint' || place?.startsWith('style:')) {
+    if (hasColour(text)) report(node, 'colour', `'${text}' is a colour literal; use a theme role (text, surface, accent, line, chart-1, accent/12)`);
+    if (place === 'style:fontSize') report(node, 'font', `fontSize '${text}' is a raw size; use a type step class (text-footnote, text-body, text-title)`);
+  }
+  if (place === 'canvas-font') {
+    const tokens = text.trim().split(/\s+/);
+    const at = tokens.findIndex(token => /^[\d.]+[a-z%]+(?:\/\S+)?$/i.test(token));
+    if (at < 0) return;
+    if (!/^[\d.]+em(?:\/|$)/i.test(tokens[at])) report(node, 'font', `canvas font '${text}': size it in em, so it follows the page's text size`);
+    const families = tokens.slice(at + 1).join(' ').split(',').map(family => family.trim().replace(/^['"]|['"]$/g, ''));
+    if (families.some(family => !genericFamilies.test(family))) report(node, 'font', `canvas font '${text}': name a generic family (sans-serif, serif, monospace, system-ui), which the theme maps`);
+  }
+}
+
+/** Arbitrary colours, raw font sizes and arbitrary font families in one class word. */
+function checkClassWord(word, node, report) {
+  const bare = word.replace(/^(?:[a-z0-9@-]+:|\[[^\]]*\]:)*!?-?/, '');
+  // A mask reads only each stop's alpha, so its colours never paint.
+  if (/\blight-dark\(/i.test(bare) || bare.startsWith('mask-')) return;
+  const arbitrary = /^([a-z][a-z0-9-]*?)-(\[(.+)\]|\((.+)\))(?:\/\S+)?$/.exec(bare);
+  const property = /^\[([a-z-]+):(.+)\]$/.exec(bare);
+  const value = (arbitrary?.[3] ?? arbitrary?.[4] ?? property?.[2] ?? '').replaceAll('_', ' ');
+  if (value && (hasColour(value) || /^colou?r:/.test(value)))
+    report(node, 'colour', `${word} is an arbitrary colour; use a role utility (bg-surface, text-muted, border-line, shadow-shadow/10)`);
+  if (arbitrary && arbitrary[1] === 'text' && /^(?:length:)?[\d.]+(?:px|rem|em|pt)$/.test(value))
+    report(node, 'font', `${word} is a raw font size; use a type step (text-footnote, text-body, text-title)`);
+  if (arbitrary && arbitrary[1] === 'font')
+    report(node, 'font', `${word} is an arbitrary font; families and weights come from the theme (font-mono, font-medium, font-semibold)`);
+  if (property && /^font(?:-family|-size)?$/.test(property[1]))
+    report(node, 'font', `${word} sets a font directly; use the theme's type steps and weights`);
+}
+
+/** The string literals a className expression can yield. */
+function classLiterals(node) {
+  const found = [];
+  const visit = at => {
+    if (ts.isStringLiteral(at) || ts.isNoSubstitutionTemplateLiteral(at)) found.push(at);
+    ts.forEachChild(at, visit);
+  };
+  if (node) visit(node);
+  return found;
 }
 
 /** Class words in recipe string literals. */

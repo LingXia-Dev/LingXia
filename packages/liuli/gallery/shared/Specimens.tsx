@@ -48,8 +48,8 @@ export function ShapeAndSpacingSpecimen() {
 export function ElevationSpecimen() {
   return (
     <view className="mb-5 flex-row items-end gap-3">
-      <view className="w-12 h-9 rounded-control border border-line bg-surface-overlay shadow-[0_1px_2px_rgb(0_0_0/0.06),0_3px_8px_rgb(0_0_0/0.08)]" />
-      <view className="w-14 h-11 rounded-container border border-line bg-surface-overlay shadow-[0_2px_4px_rgb(0_0_0/0.10),0_10px_22px_rgb(0_0_0/0.22)]" />
+      <view className="w-12 h-9 rounded-control border border-line bg-surface-overlay shadow-[0_1px_2px_--alpha(var(--color-shadow)/6%),0_3px_8px_--alpha(var(--color-shadow)/8%)]" />
+      <view className="w-14 h-11 rounded-container border border-line bg-surface-overlay shadow-[0_2px_4px_--alpha(var(--color-shadow)/10%),0_10px_22px_--alpha(var(--color-shadow)/22%)]" />
     </view>
   );
 }

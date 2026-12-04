@@ -1,4 +1,4 @@
-import { cx, useBox, useLocal, useView, type ColorAlpha, type ColorRole, type PointerEvent, type VectorPath, type Local } from '@lingxia/view';
+import { cx, useBox, useLocal, useView, type Color, type ColorRole, type PointerEvent, type VectorPath, type Local } from '@lingxia/view';
 import { Chart, ChartLegend, type ChartColor, type ChartField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf } from '../internal/data';
@@ -117,7 +117,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
       const [from, to] = [turned, turned + (part.amount / total) * 2 * Math.PI];
       turned = to;
       const role: ColorRole = part.color ? roleOf(part.color) : 'line-strong';
-      const fill: ColorRole | ColorAlpha = chosen && chosen !== part ? `${role}/35` : role;
+      const fill: Color = chosen && chosen !== part ? `${role}/35` : role;
       const rim = chosen === part ? grown : outer;
       // Keyed by the part, so new data moves each slice from where it was.
       if (parts.length > 1) return { key: part.key, d: sector(inner, rim, from, to, gap), fill };
