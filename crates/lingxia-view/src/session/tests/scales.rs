@@ -191,7 +191,7 @@ fn a_running_transition_keeps_its_length_across_a_scales_push() {
     let at = |index: u64| Duration::from_micros(index * 16_667);
     let base = slot("duration.base");
     let mut page = ViewSession::new(&source(&format!(
-        "function render(){{const open=useLocal('open',false);return h('page',{{}},\
+        "function render(){{const open=useLocal(false);return h('page',{{}},\
          h('button',{{'data-testid':'toggle',onClick(){{open.set(!open.value)}},style:{{width:40,height:10}}}},'T'),\
          h('view',{{'data-testid':'panel',style:{{width:100,height:open.value?80:20,\
          transition:{{properties:['size'],durationMs:[{base},1,0],delayMs:0,easing:'linear'}}}}}}))}}"

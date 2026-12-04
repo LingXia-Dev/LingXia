@@ -73,7 +73,7 @@ fn without_automation_a_failed_handler_is_logged_and_the_page_stays() {
         ),
     ] {
         let page = format!(
-            "function render(){{const n=useLocal('n',0);return h('button',{{'data-testid':'go',style:{{width:100,height:40}},onClick:()=>{{n.set(n.value+1);return ({handler})()}}}},'n'+n.value)}}"
+            "function render(){{const n=useLocal(0);return h('button',{{'data-testid':'go',style:{{width:100,height:40}},onClick:()=>{{n.set(n.value+1);return ({handler})()}}}},'n'+n.value)}}"
         );
         let worker = ViewWorker::spawn(name).unwrap();
         let platform = Platform::new(&[&worker]);

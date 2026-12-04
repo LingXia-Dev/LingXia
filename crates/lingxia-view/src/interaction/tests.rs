@@ -1207,7 +1207,7 @@ fn shared_fields_paint_like_deep_copies_and_rebind_without_comparing() {
 fn a_tap_inside_a_value_places_the_caret_there_in_every_input_kind() {
     for props in ["", "type:'number',", "inputMode:'numeric',"] {
         let module = crate::session::tests::source(&format!(
-            "function render(){{const v=useLocal('v','');return h('input',{{bind:v,{props}autoFocus:true,style:{{height:40,fontSize:20,padding:8}}}})}}"
+            "function render(){{const v=useLocal('');return h('input',{{bind:v,{props}autoFocus:true,style:{{height:40,fontSize:20,padding:8}}}})}}"
         ));
         let mut page = crate::ViewSession::new(&module).unwrap();
         let first = page.prepare_native(200, 80, 1.0, true, None, Ok).unwrap();

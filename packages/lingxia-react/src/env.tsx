@@ -51,8 +51,9 @@ export function useEnv(): Env {
   });
 }
 
-/** LIFO back-navigation handler (intercepts Back only, never Home). */
-export function useBackHandler(enabled: boolean, onBack: () => void): void {
+/** While `enabled` (by default), Back calls `onBack` instead of leaving; the newest handler wins, and Home is never caught. */
+export function useBackHandler(onBack: () => void, options?: { enabled?: boolean }): void {
+  const enabled = options?.enabled ?? true;
   const latest = React.useRef(onBack);
   React.useEffect(() => {
     latest.current = onBack;

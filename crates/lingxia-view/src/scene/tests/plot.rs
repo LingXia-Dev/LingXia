@@ -55,7 +55,7 @@ fn shared_plot_hit_uses_rendered_content_and_ancestor_clips() {
 fn shared_selection_dispatch_rejects_stale_frames_and_wrong_nodes() {
     use crate::PlotSelection::{Index, Next, Point};
     let source = crate::session::tests::source(
-        "function render(){const selected=useLocal('selected',-1);return h('plot',{kind:'pie',values:[1,0,1],colors:['#0000ff'],'aria-label':'Series',selectedIndex:selected.value,onSelect:index=>selected.set(index),style:{width:100,height:100}})}",
+        "function render(){const selected=useLocal(-1);return h('plot',{kind:'pie',values:[1,0,1],colors:['#0000ff'],'aria-label':'Series',selectedIndex:selected.value,onSelect:index=>selected.set(index),style:{width:100,height:100}})}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let frame = page.layout(100, 100, 1.0).unwrap();
@@ -302,7 +302,7 @@ fn line_markers_have_white_centers_blue_rings_and_round_corners() {
 #[test]
 fn selection_snapshot_and_events_follow_the_committed_generation() {
     let source = crate::session::tests::source(
-        "function render(){const selected=useLocal('selected',-1);return h('plot',{kind:'line',values:[10,20],colors:['#0000ff'],'aria-label':'Series',selectedIndex:selected.value,onSelect:index=>selected.set(index)})}",
+        "function render(){const selected=useLocal(-1);return h('plot',{kind:'line',values:[10,20],colors:['#0000ff'],'aria-label':'Series',selectedIndex:selected.value,onSelect:index=>selected.set(index)})}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let frame = page.layout(100, 100, 1.0).unwrap();

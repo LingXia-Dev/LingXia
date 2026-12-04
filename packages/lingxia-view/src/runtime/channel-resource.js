@@ -8,33 +8,37 @@ export function channelResource(state, report) {
   const close = () => {
     ticket++;
     const old = channel; channel = undefined;
-    update({ connecting: false, connected: false });
+    if (old || snapshot.status === 'connecting') update({ status: 'closed' });
     old?.close();
   };
   const connect = async () => {
-    if (!mounted || !definition.topic || snapshot.connecting || snapshot.connected) return;
+    if (!mounted || !definition.topic || snapshot.status === 'connecting' || snapshot.status === 'connected') return;
     const current = ++ticket;
-    update({ connecting: true, connected: false, error: null });
+    update({ status: 'connecting', error: null });
     try {
       const opened = await definition.channels.open(definition.topic, definition.params);
       if (!mounted || current !== ticket) { opened.close(); return; }
       channel = opened;
-      update({ connecting: false, connected: true });
-      if (definition.onData) opened.on('data', value => {
-        if (mounted && current === ticket) definition.onData(value);
+      update({ status: 'connected' });
+      // With `onData` the messages go there, and `value` never renders the page per message.
+      opened.on('data', value => {
+        if (!mounted || current !== ticket) return;
+        if (definition.onData) definition.onData(value);
+        else update({ value: value ?? null });
       });
       opened.on('error', error => {
-        if (mounted && current === ticket) update({ error: resourceError(error) });
+        if (mounted && current === ticket) update({ status: 'failed', error: resourceError(error) });
       });
       opened.on('close', ({ error }) => {
         if (mounted && current === ticket) {
           channel = undefined;
-          update({ connecting: false, connected: false, ...(error ? { error: resourceError(error) } : {}) });
+          if (error) update({ status: 'failed', error: resourceError(error) });
+          else if (snapshot.status !== 'failed') update({ status: 'closed' });
         }
       });
     } catch (error) {
       if (mounted && current === ticket) {
-        update({ connecting: false, connected: false, error: resourceError(error) });
+        update({ status: 'failed', error: resourceError(error) });
       }
     }
   };

@@ -1,7 +1,7 @@
 //! Automation's `blur` on an editor.
 use super::*;
 
-const PAGE: &str = "function render(){const a=useLocal('a',''),b=useLocal('b',''),log=useLocal('log','');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('input',{'data-testid':'b',bind:b,'aria-label':'B',onBlur:say('b-')}),h('button',{'data-testid':'go',onClick(){}},'Go'),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const a=useLocal(''),b=useLocal(''),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('input',{'data-testid':'b',bind:b,'aria-label':'B',onBlur:say('b-')}),h('button',{'data-testid':'go',onClick(){}},'Go'),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn blur_takes_focus_from_the_editor_that_holds_it_and_leaves_any_other_match_alone() {

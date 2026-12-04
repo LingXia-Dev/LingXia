@@ -6,7 +6,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
     let host = platform.host(
         worker,
         &source(
-            "function render(){const log=useLocal('log','');return h('page',{},h('link',{'data-testid':'card','aria-label':'Open card',onClick(){log.set(log.value+'card ')},style:{padding:12,gap:8}},h('text',{'data-testid':'title'},'Title'),h('button',{'data-testid':'like',onClick(){log.set(log.value+'like ')}},'Like')),h('text',{'data-testid':'log'},log.value||'-'))}",
+            "function render(){const log=useLocal('');return h('page',{},h('link',{'data-testid':'card','aria-label':'Open card',onClick(){log.set(log.value+'card ')},style:{padding:12,gap:8}},h('text',{'data-testid':'title'},'Title'),h('button',{'data-testid':'like',onClick(){log.set(log.value+'like ')}},'Like')),h('text',{'data-testid':'log'},log.value||'-'))}",
         ),
         false,
     );

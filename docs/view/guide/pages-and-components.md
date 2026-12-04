@@ -26,7 +26,7 @@ function Card({ title, children }: { title: string; children?: Child }) {
 }
 
 function Row({ title, done, onToggle }: { title: string; done: boolean; onToggle: () => void }) {
-  const expanded = useLocal('expanded', false);
+  const expanded = useLocal(false);
   return (
     <view className="gap-1">
       <view className="flex-row items-center gap-2">
@@ -106,7 +106,7 @@ function Term({ word, meaning }: { word: string; meaning: string }) {
 }
 
 export function render() {
-  const words = useLocal('words', [['GPU', 'draws the page'], ['View', 'describes it']]);
+  const words = useLocal([['GPU', 'draws the page'], ['View', 'describes it']]);
   return (
     <page className="p-4 gap-1">
       {words.value.map(([word, meaning]) => <Fragment key={word}><Term word={word} meaning={meaning} /></Fragment>)}
@@ -207,9 +207,10 @@ export function render() {
 
 ## Local state belongs to a component instance
 
-`useLocal(name, initial)` is keyed by `name` and the component's position (or key path) in the tree,
-not by call order; `useLocal(initial)` is keyed by call order within the component. A position counts the authored children, so `{cond && <Banner />}` appearing or
-disappearing leaves the state of the siblings after it alone. Two `useLocal` calls with the same name in one component fail (`UI_LOCAL`). A cell
+A `useLocal` cell is keyed by the component's position (or key path) in the tree and by its call site
+in the component, never by call order ([how hooks keep their state](state-and-data.md#how-hooks-keep-their-state)).
+A position counts the authored children, so `{cond && <Banner />}` appearing or
+disappearing leaves the state of the siblings after it alone. A cell
 that a render does not declare is dropped when that render commits, so a conditionally declared
 cell loses its value while the condition is false.
 
@@ -241,7 +242,7 @@ function Choice({ value }: { value: string }) {
 }
 
 function Choices({ children }: { children?: Child }) {
-  const selected = useLocal('selected', 'a');
+  const selected = useLocal('a');
   return <Selected.Provider value={selected}><view className="flex-row gap-2">{children}</view></Selected.Provider>;
 }
 

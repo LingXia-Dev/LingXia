@@ -34,7 +34,7 @@ fn a_box_reads_its_content_size_in_render_and_follows_each_change() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const box=useBox('m'),wide=useLocal('wide',false),n=useLocal('n',0),log=useLocal('log','');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+'x'+s.height+';')},style:{width:wide.value?200:120,height:50,padding:10,borderWidth:1,borderColor:'#000000'}}),h('button',{'data-testid':'widen',onClick(){wide.set(true)}},'W'),h('button',{'data-testid':'again',onClick(){n.set(n.value+1)}},'A'),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'),h('text',{'data-testid':'n-'+n.value},'n'))}",
+        "function render(){const box=useBox(),wide=useLocal(false),n=useLocal(0),log=useLocal('');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+'x'+s.height+';')},style:{width:wide.value?200:120,height:50,padding:10,borderWidth:1,borderColor:'#000000'}}),h('button',{'data-testid':'widen',onClick(){wide.set(true)}},'W'),h('button',{'data-testid':'again',onClick(){n.set(n.value+1)}},'A'),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'),h('text',{'data-testid':'n-'+n.value},'n'))}",
     );
     assert_eq!(
         count(&host, "box-98x28"),
@@ -60,7 +60,7 @@ fn a_box_costs_one_more_frame_and_then_settles() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render(){const box=useBox('m');const b=box.value;return h('page',{},h('view',{box,style:{width:33,height:20}}),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'))}"),
+        &source("function render(){const box=useBox();const b=box.value;return h('page',{},h('view',{box,style:{width:33,height:20}}),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'))}"),
         false,
     );
     host.set_visible(true);
@@ -85,7 +85,7 @@ fn text_button_scroll_vector_and_plot_report_a_box_and_a_remounted_element_repor
     let host = page(
         &platform,
         &worker,
-        "function render(){const seen=useLocal('seen',''),shown=useLocal('shown',true);const on=t=>s=>{if(s.width>0&&s.height>0)seen.set(seen.value+t)};return h('page',{},h('button',{'data-testid':'flip',onClick(){shown.set(!shown.value)}},'F'),shown.value&&h('text',{key:'t',onLayout:on('T')},'Text'),h('scroll',{onLayout:on('S'),style:{height:40}},h('view',{style:{height:200}})),h('vector',{onLayout:on('V'),paths:[{d:'M0 0L10 10',stroke:'#000000'}],style:{width:20,height:20}}),h('plot',{onLayout:on('P'),kind:'bar',values:[1,2],'aria-label':'P',style:{height:60}}),h('button',{onLayout:on('B'),onClick(){}},'Go'),h('text',{'data-testid':'seen-'+seen.value.split('').sort().join('')},'s'))}",
+        "function render(){const seen=useLocal(''),shown=useLocal(true);const on=t=>s=>{if(s.width>0&&s.height>0)seen.set(seen.value+t)};return h('page',{},h('button',{'data-testid':'flip',onClick(){shown.set(!shown.value)}},'F'),shown.value&&h('text',{key:'t',onLayout:on('T')},'Text'),h('scroll',{onLayout:on('S'),style:{height:40}},h('view',{style:{height:200}})),h('vector',{onLayout:on('V'),paths:[{d:'M0 0L10 10',stroke:'#000000'}],style:{width:20,height:20}}),h('plot',{onLayout:on('P'),kind:'bar',values:[1,2],'aria-label':'P',style:{height:60}}),h('button',{onLayout:on('B'),onClick(){}},'Go'),h('text',{'data-testid':'seen-'+seen.value.split('').sort().join('')},'s'))}",
     );
     assert_eq!(count(&host, "seen-BPSTV"), 1, "each element reported once");
     click(&platform, &host, "flip");
@@ -138,7 +138,7 @@ fn a_box_delivers_its_content_widths_to_the_page() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const box=useBox('m');const b=box.value;return h('page',{},h('view',{box,style:{width:300}},h('text',{style:{fontSize:16}},'Hello wonderful world')),h('text',{'data-testid':'fits-'+(b?String(b.minContentWidth>0&&b.maxContentWidth>b.minContentWidth&&b.maxContentWidth<b.width):'none')},'f'))}",
+        "function render(){const box=useBox();const b=box.value;return h('page',{},h('view',{box,style:{width:300}},h('text',{style:{fontSize:16}},'Hello wonderful world')),h('text',{'data-testid':'fits-'+(b?String(b.minContentWidth>0&&b.maxContentWidth>b.minContentWidth&&b.maxContentWidth<b.width):'none')},'f'))}",
     );
     assert_eq!(count(&host, "fits-true"), 1);
 }
@@ -148,7 +148,7 @@ fn a_box_delivers_its_content_widths_to_the_page() {
 fn a_hot_swap_measures_every_box_again() {
     let worker = ViewWorker::spawn("test-box-swap").unwrap();
     let platform = Platform::new(&[&worker]);
-    let render = "function render(){const box=useBox('m'),log=useLocal('log','');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+';')},style:{width:40,height:20}}),h('text',{'data-testid':'box-'+(b?b.width:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'))}";
+    let render = "function render(){const box=useBox(),log=useLocal('');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+';')},style:{width:40,height:20}}),h('text',{'data-testid':'box-'+(b?b.width:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'))}";
     let module = source(&(String::from(render) + "\nenableHotSwap();"));
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);

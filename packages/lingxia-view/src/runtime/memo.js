@@ -160,12 +160,13 @@ function keep(record) {
   for (const [key, entry] of record.closures) render.candidate.closures?.set(key, entry);
   // A recalled subtree did not run again: its canvases stay as it resolved them.
   for (const [cell, entry] of record.canvases) render.candidate.canvases.set(cell, entry);
+  for (const cell of record.refs.keys()) render.candidate.refs.set(cell, true);
   for (const nested of record.nested) keep(nested);
 }
 
 /** Starts tracking what the component at `scope` builds from. */
 export function enter(scope, contexts) {
-  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), view: false, nested: [], closures: [], canvases: new Map(), handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
+  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
   render.frames.push(frame);
   render.collectors.push(frame.cells);
   return frame;
@@ -211,7 +212,7 @@ export function leave(frame) {
 export function remember(frame, tag, props, children, parent, result) {
   if (frame.view || result?.fragment || topLayerSize() !== frame.top || !render.candidate.memo) return;
   const record = { scope: frame.scope, tag, props, children, parent, arena: currentArena(), result,
-    cells: frame.cells, reads: frame.reads, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, view: viewStamp(render.view),
+    cells: frame.cells, reads: frame.reads, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, refs: frame.refs, view: viewStamp(render.view),
     env: new Map([...(frame.env.has('*') ? ['*'] : frame.env)].map(key => [key, envValue(render.view, key)])),
     handles: handlesIssued() !== frame.handles, lists: render.lists !== frame.lists };
   render.candidate.memo.set(frame.scope, record);

@@ -2,7 +2,7 @@ import { useLocal, useView } from '@lingxia/view';
 
 export function render() {
   const { env } = useView();
-  const narrow = useLocal('flex-narrow', false);
+  const narrow = useLocal(false);
   return <view className="bg-white text-black" style={{paddingTop:env.insets.top,paddingLeft:8}}>
     <button data-testid="flex-resize" onClick={()=>narrow.set(!narrow.value)} className="h-11 bg-blue-500 text-white">Resize</button>
     <view className="gap-3" style={{width:narrow.value?240:300}}>

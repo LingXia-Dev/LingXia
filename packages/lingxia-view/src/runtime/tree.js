@@ -20,6 +20,7 @@ import { webFullscreenFallback, webFullscreenDrawn, resolveBareWeb, resetWebView
 import { now, spent } from './profile.js';
 import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
+import { commitRefs, resetRefs } from './element.js';
 
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
@@ -54,9 +55,9 @@ function runCandidate(view, lookup, build, recall = null) {
   render.thrown = '';
   resetArena();
   Object.assign(render, { active: true, view, lookupLocals: lookup, recall: recall?.memo, recallClosures: recall?.closures });
-  render.candidate = { locals: new Map(), declarations: new Set(), callbacks: new Map(), lists: new Map(), resources: new Map(), resourceNames: new Set(), view,
+  render.candidate = { locals: new Map(), callbacks: new Map(), lists: new Map(), resources: new Map(), hookSites: new Set(), refs: new Map(), view,
     memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map(), canvases: new Map() };
-  try { render.scope = 'root'; return build(render.candidate); }
+  try { render.scope = 'root'; render.hookPath = []; return build(render.candidate); }
   // A render that throws reverts to the committed page: every pending update is dropped,
   // not only the one that threw, so state that makes render fail cannot wedge each retry.
   // Recorded first: an interrupt cannot be caught, so this is the render's own error even if
@@ -144,6 +145,7 @@ export function prepareWindows(windows) {
     candidate.memo = new Map(base.memo);
     candidate.closures = new Map(base.closures);
     candidate.canvases = new Map(base.canvases);
+    candidate.refs = new Map(base.refs);
     candidate.baseLocals = new Map(base.baseLocals);
     retainCells(candidate.baseLocals);
     const encoding = now();
@@ -172,6 +174,7 @@ function commitCandidate() {
   }
   const retained = new Set(page.locals.values()), next = new Map(), definitions = new Map();
   commitCanvases(candidate.canvases, retained);
+  commitRefs(candidate.refs);
   for (const [cell, resource] of page.resources) if (!retained.has(cell)) resource.dispose();
   for (const cell of retained) {
     const entry = candidate.resources.get(cell) ?? previous?.resources.get(cell);
@@ -239,7 +242,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs();
   wireReset();
 }
 

@@ -203,7 +203,7 @@ fn frame_metrics_distinguish_reuse_and_preserve_the_last_success() {
 #[test]
 fn list_windows_keep_root_render_and_offscreen_row_state() {
     let source = source(
-        "globalThis.roots=0; globalThis.rows=0; function Item({i}){const n=useLocal('n',0);return h('button',{'data-testid':'row-'+i,onClick:()=>n.set(n.value+1)},`${i}:${n.value}`)} function render(){globalThis.roots++;return h(listTag,{'data-testid':'feed',count:1000,height:()=>100,row:i=>{globalThis.rows++;return h(Item,{key:String(i),i})}})}",
+        "globalThis.roots=0; globalThis.rows=0; function Item({i}){const n=useLocal(0);return h('button',{'data-testid':'row-'+i,onClick:()=>n.set(n.value+1)},`${i}:${n.value}`)} function render(){globalThis.roots++;return h(listTag,{'data-testid':'feed',count:1000,height:()=>100,row:i=>{globalThis.rows++;return h(Item,{key:String(i),i})}})}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(200, 300, 1.0).unwrap();
@@ -580,7 +580,7 @@ fn image_completion_uses_retained_view_and_rejects_evicted_sources() {
 #[test]
 fn reach_handles_are_published_without_running_callbacks_and_reject_stale_input() {
     let source = source(
-        "function render(){const calls=useLocal('calls',0);return h('scroll',{onReachStart:()=>calls.set(calls.value+1),onReachEnd:()=>calls.set(calls.value+10)},h('text',{},String(calls.value)))}",
+        "function render(){const calls=useLocal(0);return h('scroll',{onReachStart:()=>calls.set(calls.value+1),onReachEnd:()=>calls.set(calls.value+10)},h('text',{},String(calls.value)))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(100, 100, 1.0).unwrap();
@@ -607,7 +607,7 @@ fn reach_handles_are_published_without_running_callbacks_and_reject_stale_input(
 #[test]
 fn a_scroll_edge_payload_reaches_the_callback_as_edge_and_at() {
     let source = source(
-        "function render(){const seen=useLocal('seen','');return h('scroll',{onScrollEdge:({edge,at})=>seen.set(seen.value+edge+':'+at+';')},h('text',{},seen.value))}",
+        "function render(){const seen=useLocal('');return h('scroll',{onScrollEdge:({edge,at})=>seen.set(seen.value+edge+':'+at+';')},h('text',{},seen.value))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(100, 100, 1.0).unwrap();
@@ -648,7 +648,7 @@ fn a_styled_link_is_one_interest_trigger() {
 #[test]
 fn native_scroll_reuses_committed_description_and_preserves_click_handles() {
     let source = source(
-        "let renders=0; function render(){renders++; const n=useLocal('n',0); return h('scroll',{'data-testid':'feed'},h('button',{style:{height:300},onClick:()=>n.set(n.value+1)},`${renders}:${n.value}`))}",
+        "let renders=0; function render(){renders++; const n=useLocal(0); return h('scroll',{'data-testid':'feed'},h('button',{style:{height:300},onClick:()=>n.set(n.value+1)},`${renders}:${n.value}`))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let initial = page.layout(100, 100, 1.0).unwrap();
@@ -820,7 +820,7 @@ fn committed_channel_resource_opens_without_input_and_quiesces_after_redraw() {
     use serde_json::json;
     let module = source(
         &(String::from(
-            "function render(view){const last=useLocal('last','waiting');const feed=useChannel('feed',view.actions.ticker,{params:{},onData:v=>last.set(v)});return h('view',{},h('text',{},feed.connected?'connected':'waiting'),h('text',{},last.value));}",
+            "function render(view){const last=useLocal('waiting');const feed=useChannel(view.actions.ticker,{params:{},onData:v=>last.set(v)});return h('view',{},h('text',{},feed.status==='connected'?'connected':'waiting'),h('text',{},last.value));}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
     );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
@@ -859,7 +859,7 @@ fn stream_bridge_events_render_and_cancel_through_the_page_endpoint() {
     use serde_json::json;
     let module = source(
         &(String::from(
-            "let stream;function render({actions}){const value=useLocal('value','');return h('view',{},h('button',{onClick:()=>{stream=actions.watch();stream.on('data',v=>value.set(v));}},'Start'),h('text',{},value.value),h('button',{onClick:()=>stream.cancel()},'Stop'))}",
+            "let stream;function render({actions}){const value=useLocal('');return h('view',{},h('button',{onClick:()=>{stream=actions.watch();stream.on('data',v=>value.set(v));}},'Start'),h('text',{},value.value),h('button',{onClick:()=>stream.cancel()},'Stop'))}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['watch'],__modes:{watch:'stream'}};"),
     );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
@@ -891,7 +891,7 @@ fn channel_bridge_opens_delivers_and_sends_on_the_bound_endpoint() {
     use serde_json::json;
     let module = source(
         &(String::from(
-            "let channel;function render({channels}){const value=useLocal('value','');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.on('data',v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
+            "let channel;function render({channels}){const value=useLocal('');return h('view',{},h('button',{onClick:async()=>{channel=await channels.open('ticker');channel.on('data',v=>{value.set(v);channel.send({symbol:'MSFT'})})}},'Connect'),h('text',{},value.value),h('button',{onClick:()=>channel.close()},'Close'))}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"),
     );
     let mut page = ViewSession::new_with_logic(&module, true).unwrap();
@@ -929,7 +929,7 @@ fn composing_uses_native_layout_and_commits_back_to_local_state() {
     use crate::text::input::Edit;
     for search in [false, true] {
         let module = source(
-            "let renders=0;function render(){renders++;const draft=useLocal('draft',''),sent=useLocal('sent','');return h('view',{},h('input',{key:'draft',bind:draft,autoFocus:true,onSubmit:v=>sent.set(v)}),h('text',{},draft.value+'|'+sent.value+'|'+renders))}",
+            "let renders=0;function render(){renders++;const draft=useLocal(''),sent=useLocal('');return h('view',{},h('input',{key:'draft',bind:draft,autoFocus:true,onSubmit:v=>sent.set(v)}),h('text',{},draft.value+'|'+sent.value+'|'+renders))}",
         );
         let module = if search {
             module.replace("h('input',{", "h('input',{type:'search',")
@@ -1456,7 +1456,7 @@ fn editor_budget_failure_preserves_the_previous_input_connection() {
 fn failed_input_presentation_restores_buffer_and_invalidates_the_connection() {
     use crate::text::input::Edit;
     let module = source(
-        "function render(){const draft=useLocal('draft','old');return h('view',{},h('input',{bind:draft,autoFocus:true}),h('text',{},draft.value))}",
+        "function render(){const draft=useLocal('old');return h('view',{},h('input',{bind:draft,autoFocus:true}),h('text',{},draft.value))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(200, 200, 1.0).unwrap();
@@ -1491,7 +1491,7 @@ fn failed_input_presentation_restores_buffer_and_invalidates_the_connection() {
 fn host_undo_redo_updates_bound_values_and_failed_frames_restore_history() {
     use serde_json::{Value, json};
     let module = source(
-        "function render(){const draft=useLocal('draft','');return h('input',{bind:draft,autoFocus:true})}",
+        "function render(){const draft=useLocal('');return h('input',{bind:draft,autoFocus:true})}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(200, 100, 1.0).unwrap();
@@ -1563,7 +1563,7 @@ fn a_resent_fill_of_a_controlled_input_with_a_late_echo_never_duplicates() {
 fn host_input_messages_preserve_composition_and_reject_stale_connections() {
     use serde_json::{Value, json};
     let module = source(
-        "function render(){const draft=useLocal('draft','');return h('input',{bind:draft})}",
+        "function render(){const draft=useLocal('');return h('input',{bind:draft})}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(200, 100, 1.0).unwrap();
@@ -1632,7 +1632,7 @@ fn host_input_messages_preserve_composition_and_reject_stale_connections() {
 #[test]
 fn slider_events_are_numeric_generation_bound_and_commit_transactionally() {
     let module = source(
-        "function render(){const value=useLocal('value',0);return h('slider',{'aria-label':'Volume',bind:value,min:0,max:10,step:3})}",
+        "function render(){const value=useLocal(0);return h('slider',{'aria-label':'Volume',bind:value,min:0,max:10,step:3})}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(200, 100, 1.0).unwrap();
@@ -1661,7 +1661,7 @@ fn slider_events_are_numeric_generation_bound_and_commit_transactionally() {
 #[test]
 fn an_unbound_slider_keeps_its_dragged_value_and_reports_each_change_once() {
     let module = source(
-        "function render(){const seen=useLocal('seen','');return h('view',{},h('slider',{'aria-label':'Volume',min:0,max:10,step:3,onChange:v=>seen.set(seen.value+v+',')}),h('slider',{'aria-label':'Free',min:0,max:10}),h('text',{},seen.value))}",
+        "function render(){const seen=useLocal('');return h('view',{},h('slider',{'aria-label':'Volume',min:0,max:10,step:3,onChange:v=>seen.set(seen.value+v+',')}),h('slider',{'aria-label':'Free',min:0,max:10}),h('text',{},seen.value))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let range = |frame: &crate::scene::display::DisplayList, index: usize| {
@@ -1702,7 +1702,7 @@ fn an_unbound_slider_keeps_its_dragged_value_and_reports_each_change_once() {
 #[test]
 fn text_events_are_typed_generation_bound_and_safely_encoded() {
     let module = source(
-        "function render(){const draft=useLocal('draft','');return h('view',{},h('input',{bind:draft}),h('text',{},draft.value))}",
+        "function render(){const draft=useLocal('');return h('view',{},h('input',{bind:draft}),h('text',{},draft.value))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.prepare_native(300, 300, 1.0, true, None, Ok).unwrap();
@@ -1730,7 +1730,7 @@ fn bridge_needs_a_connection_and_state_then_roundtrips_actions() {
     use serde_json::json;
     let source = source(
         &(String::from(
-            "function render({data,actions}){const result=useLocal('result','');return h('button',{onClick:async()=>{result.set(await actions.increment({step:1}))}},`${data.count}/${result.value}`)}",
+            "function render({data,actions}){const result=useLocal('');return h('button',{onClick:async()=>{result.set(await actions.increment({step:1}))}},`${data.count}/${result.value}`)}",
         ) + "\nglobalThis.__lingxiaActionCatalog={__names:['increment'],__modes:{increment:'call'}};"),
     );
     let mut page = ViewSession::new_with_logic(&source, true).unwrap();
@@ -1762,7 +1762,7 @@ fn bridge_needs_a_connection_and_state_then_roundtrips_actions() {
 #[test]
 fn radio_binding_commits_exclusive_selection_and_rejects_stale_frames() {
     let source = source(
-        "function render(){const pace=useLocal('pace','daily');return h('radio',{bind:pace,options:[{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}]})}",
+        "function render(){const pace=useLocal('daily');return h('radio',{bind:pace,options:[{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}]})}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     let first = session.layout(240, 140, 1.0).unwrap();
@@ -1779,7 +1779,7 @@ fn radio_binding_commits_exclusive_selection_and_rejects_stale_frames() {
 #[test]
 fn boolean_binding_updates_only_on_accepted_current_generation_activation() {
     let source = source(
-        "function render(){const v=useLocal('checked',false);return h('checkbox',{bind:v},'Preference')}",
+        "function render(){const v=useLocal(false);return h('checkbox',{bind:v},'Preference')}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     let first = session.layout(240, 100, 1.0).unwrap();
@@ -1804,7 +1804,7 @@ fn boolean_binding_updates_only_on_accepted_current_generation_activation() {
 #[test]
 fn an_unbound_checkbox_owns_its_state_and_reports_each_change_once() {
     let source = source(
-        "function render(){const seen=useLocal('seen','');const n=useLocal('n',0);return h('view',{},h('checkbox',{onChange:v=>seen.set(seen.value+(v?'1':'0'))},'Own'),h('switch',{'aria-label':'Free'}),h('checkbox',{value:false,onChange:()=>n.set(n.value+1)},'Fixed'),h('text',{},seen.value+'|'+n.value))}",
+        "function render(){const seen=useLocal('');const n=useLocal(0);return h('view',{},h('checkbox',{onChange:v=>seen.set(seen.value+(v?'1':'0'))},'Own'),h('switch',{'aria-label':'Free'}),h('checkbox',{value:false,onChange:()=>n.set(n.value+1)},'Fixed'),h('text',{},seen.value+'|'+n.value))}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     let frame = session.layout(240, 300, 1.0).unwrap();
@@ -1848,7 +1848,7 @@ fn action_response_runs_async_continuation_on_view_worker() {
         return;
     }
     let source = source(
-        "function render({actions}){const n=useLocal('n',0);return h('button',{onClick:async()=>{const result=await actions.increment({step:1});n.set(result.count)}},n.value)}",
+        "function render({actions}){const n=useLocal(0);return h('button',{onClick:async()=>{const result=await actions.increment({step:1});n.set(result.count)}},n.value)}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     session
@@ -1879,7 +1879,7 @@ fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
     }
     use serde_json::{Value, json};
     let source = source(
-        "function render(){const guard=useLeaveGuard('draft',{enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.pending??'editing')}",
+        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.pending??'editing')}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     session
@@ -1952,7 +1952,7 @@ fn environment_is_atomic_immutable_and_survives_reset() {
 #[test]
 fn session_retains_state_and_rejects_stale_frame_input() {
     let source = source(
-        "function render(){const n=useLocal('count',0);return h('button',{'data-testid':'counter',onClick:()=>n.set(n.value+1)},n.value)}",
+        "function render(){const n=useLocal(0);return h('button',{'data-testid':'counter',onClick:()=>n.set(n.value+1)},n.value)}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     let first = session.render(300, 500, 1.0).unwrap();
@@ -2009,7 +2009,7 @@ fn snapshot_gates_first_render_and_ack_does_not_depend_on_render_success() {
 #[test]
 fn native_validation_failure_does_not_commit_state_or_handlers() {
     let source = source(
-        "let bad=false;function render(){const n=useLocal('count',0);return h('button',{style:bad?{bogus:1}:{fontSize:14},onClick:()=>{n.set(n.value+1);bad=!bad}},n.value)}",
+        "let bad=false;function render(){const n=useLocal(0);return h('button',{style:bad?{bogus:1}:{fontSize:14},onClick:()=>{n.set(n.value+1);bad=!bad}},n.value)}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     let first = session.render(300, 500, 1.0).unwrap();
@@ -2369,7 +2369,7 @@ fn a_page_near_a_limit_is_warned_once() {
 #[test]
 fn a_click_refused_for_a_superseded_frame_is_recorded_for_the_host() {
     let module = source(
-        "function render(){const n=useLocal('n',0);return h('button',{onClick:()=>n.set(n.value+1)},`n ${n.value}`)}",
+        "function render(){const n=useLocal(0);return h('button',{onClick:()=>n.set(n.value+1)},`n ${n.value}`)}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(100, 50, 1.0).unwrap();
@@ -2400,7 +2400,7 @@ fn a_click_refused_for_a_superseded_frame_is_recorded_for_the_host() {
 #[test]
 fn a_declined_frame_keeps_a_tap_and_a_rejected_one_reverts_it() {
     let module = source(
-        "function render(){const n=useLocal('n',0);return h('button',{onClick:()=>n.set(n.value+1),style:n.value===2?{animation:{name:'x'}}:{}},`n ${n.value}`)}",
+        "function render(){const n=useLocal(0);return h('button',{onClick:()=>n.set(n.value+1),style:n.value===2?{animation:{name:'x'}}:{}},`n ${n.value}`)}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(100, 50, 1.0).unwrap();
@@ -2428,7 +2428,7 @@ fn a_declined_frame_keeps_a_tap_and_a_rejected_one_reverts_it() {
 #[test]
 fn composed_text_reaches_the_page_and_survives_blur_through_input_requests() {
     let module = source(
-        "function render(){const name=useLocal('name','');return h('view',{},h('input',{key:'name',bind:name}),h('button',{key:'go',disabled:!name.value,onClick(){}},'Say '+name.value))}",
+        "function render(){const name=useLocal('');return h('view',{},h('input',{key:'name',bind:name}),h('button',{key:'go',disabled:!name.value,onClick(){}},'Say '+name.value))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(300, 200, 1.0).unwrap();
@@ -2838,7 +2838,7 @@ fn element_ids_are_one_namespace_across_list_rows() {
 #[test]
 fn a_list_at_its_end_that_shrinks_to_fit_is_at_both_edges() {
     let source = source(
-        "function render(){const n=useLocal('n',6);return h('view',{},h('button',{onClick:()=>n.set(2)},'Two rows'),h('scroll',{style:{height:100}},...Array.from({length:n.value},(_,i)=>h('view',{key:String(i),style:{height:40}}))))}",
+        "function render(){const n=useLocal(6);return h('view',{},h('button',{onClick:()=>n.set(2)},'Two rows'),h('scroll',{style:{height:100}},...Array.from({length:n.value},(_,i)=>h('view',{key:String(i),style:{height:40}}))))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(100, 300, 1.0).unwrap();
@@ -2873,7 +2873,7 @@ fn a_list_at_its_end_that_shrinks_to_fit_is_at_both_edges() {
 #[test]
 fn a_scroll_edge_from_a_superseded_frame_reaches_the_current_callback() {
     let source = source(
-        "function render(){const n=useLocal('n',2),end=useLocal('end','');return h('view',{},h('button',{onClick:()=>n.set(12)},end.value||'none'),h('scroll',{style:{height:100},onScrollEdge:(e)=>end.set(e.edge+'='+e.at)},...Array.from({length:n.value},(_,i)=>h('view',{key:String(i),style:{height:40}}))))}",
+        "function render(){const n=useLocal(2),end=useLocal('');return h('view',{},h('button',{onClick:()=>n.set(12)},end.value||'none'),h('scroll',{style:{height:100},onScrollEdge:(e)=>end.set(e.edge+'='+e.at)},...Array.from({length:n.value},(_,i)=>h('view',{key:String(i),style:{height:40}}))))}",
     );
     let mut page = ViewSession::new(&source).unwrap();
     let first = page.layout(100, 300, 1.0).unwrap();

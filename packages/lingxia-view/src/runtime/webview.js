@@ -1,7 +1,7 @@
-// `useWebView(name)` and `<webview>` runtime state: shared page-scoped web sessions across
+// `useWebView()` and `<webview>` runtime state: shared page-scoped web sessions across
 // inline boxes and `<dialog>` / sheet overlays, plus bare `<dialog>` fallback for HTML5 fullscreen.
 import { h } from './nodes.js';
-import { local, cellOf, useId } from './hooks.js';
+import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 import { sited } from './errors.js';
@@ -13,7 +13,6 @@ const readers = new Map();
 const latest = new Map();
 const latestSource = new Map();
 const latestLabel = new Map();
-const NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 const bareSessionMark = Symbol('bare fullscreen webview session');
 
 // One `<webview>` session shown full screen at a time (`"name:<n>"` or `"el:<id>"`), or null.
@@ -74,12 +73,11 @@ function setWebFullscreen(session) {
   }
 }
 
-export function useWebView(name) {
-  if (name === undefined) name = useId();
-  else if (typeof name !== 'string' || !NAME.test(name))
-    throw Error('UI_WEBVIEW: useWebView takes a name of 1..64 letters, digits, "_", "." or "-"');
+export function useWebView() {
+  if (arguments.length) throw Error('UI_WEBVIEW: useWebView takes no arguments');
+  const key = hookKey('useWebView'), name = siteName(key);
   const session = `name:${name}`;
-  const binding = local(name, latest.get(name) ?? empty, 'webview');
+  const binding = local(key, latest.get(name) ?? empty, 'webview');
   const { cell } = cellOf(binding);
   let reader = cell.webReader;
   if (!reader) {
@@ -154,7 +152,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
   const bareSession = props[bareSessionMark];
   const name = props.web === undefined ? undefined : webSessionName(props.web);
   if (props.web !== undefined && name === undefined)
-    throw Error('UI_WEBVIEW: web takes the handle useWebView(name) returns');
+    throw Error('UI_WEBVIEW: web takes the handle useWebView() returns');
   const session = bareSession ?? (name === undefined ? `el:${identity}` : `name:${name}`);
   const candidateSources = render.candidate.webSources ??= new Map();
   if (props.src !== undefined) {

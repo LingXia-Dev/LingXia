@@ -16,7 +16,7 @@ function setup(draw) {
   const changes = [];
   let hero, read;
   const page = () => {
-    hero = useVideo('hero');
+    hero = useVideo();
     read = hero.fullscreen;
     return h('view', {},
       h('video', { player: hero, src: 'a.mp4', poster: 'a.jpg', onFullscreenChange: ({ fullscreen }) => changes.push(fullscreen) }),
@@ -41,7 +41,8 @@ test('a page that draws no full screen view gets the bare picture on black, whic
   assert.equal(read(), true);
   assert.ok(by(list, 'lx-fullscreen-video'));
   // The same player again, with no controls of the runtime's own.
-  assert.deepEqual(list.filter(node => node.tag === 'video').map(node => node.props.videoPlayer), ['name:hero', 'name:hero']);
+  const [own, bare] = list.filter(node => node.tag === 'video').map(node => node.props.videoPlayer);
+  assert.match(own, /^name:lx-/); assert.equal(bare, own, 'the bare view shows the same player');
   assert.equal(list.filter(node => node.tag === 'button').length, 2, 'the page button and the dialog backdrop only');
   assert.deepEqual(turns, ['free'], 'a picture of no known shape leaves the window free');
   assert.equal(escapeOverlay(), true);
@@ -85,7 +86,7 @@ test('a page that draws its own full screen dialog with the player gets no secon
 });
 
 test('a dialog that shows another player does not stand in for this one', () => {
-  const draw = () => h('dialog', { open: true, 'data-testid': 'other', 'aria-label': 'Side' }, h('video', { player: useVideo('side'), src: 'b.mp4' }));
+  const draw = () => h('dialog', { open: true, 'data-testid': 'other', 'aria-label': 'Side' }, h('video', { player: useVideo(), src: 'b.mp4' }));
   const { nodes, done } = setup(draw);
   dispatch(by(nodes(), 'enter').props.onClick);
   const list = nodes();
@@ -99,7 +100,7 @@ test('a list row that draws the full screen dialog gets no second one', () => {
   globalThis.__lingxiaVideoCommand = () => '';
   globalThis.__lingxiaVideoOrientation = () => '';
   const Row = () => {
-    const clip = useVideo('clip');
+    const clip = useVideo();
     return h('view', {},
       h('video', { player: clip, src: 'a.mp4' }),
       h('button', { 'data-testid': 'enter', onClick: () => clip.requestFullscreen() }),

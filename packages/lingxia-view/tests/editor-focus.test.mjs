@@ -10,7 +10,7 @@ test('onFocus and onBlur are handlers on an input and a textarea; an editor with
   reset();
   const seen = [];
   const view = () => {
-    const a = useLocal('a', ''), b = useLocal('b', '');
+    const a = useLocal(''), b = useLocal('');
     return h('page', {},
       h('input', { bind: a, 'aria-label': 'A', 'data-testid': 'a', onFocus: () => seen.push('a+'), onBlur: () => seen.push('a-') }),
       h('textarea', { bind: b, 'aria-label': 'B', 'data-testid': 'b', onFocus: () => seen.push('b+') }),
@@ -46,7 +46,7 @@ test('setSelection and replaceRange reach the bound editor as a counted range, a
   reset();
   let cell, changes = [];
   const view = () => {
-    cell = useLocal('body', 'hello world');
+    cell = useLocal('hello world');
     return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onSelectionChange: range => changes.push(range) }));
   };
   let body = byId(render(view), 'b');
@@ -66,7 +66,7 @@ test('setSelection and replaceRange reach the bound editor as a counted range, a
 test('a selection call checks its offsets against the value and keeps a surrogate pair whole', () => {
   reset();
   let cell;
-  render(() => { cell = useLocal('t', 'a\u{1f600}b'); return h('page', {}, h('input', { bind: cell, 'aria-label': 'T' })); });
+  render(() => { cell = useLocal('a\u{1f600}b'); return h('page', {}, h('input', { bind: cell, 'aria-label': 'T' })); });
   assert.throws(() => cell.setSelection(2, 1), /UI_LOCAL: setSelection takes UTF-16 offsets/);
   assert.throws(() => cell.setSelection(0, 5), /0 <= start <= end <= 4/);
   assert.throws(() => cell.setSelection(2, 2), /split no character/);
@@ -79,7 +79,7 @@ test('a button and a link hear focus and blur with focusVisible; an editor\'s fo
   const seen = [];
   const say = name => event => seen.push(`${name}${event.focusVisible ? 'v' : 'p'}${typeof event.timeStamp === 'number' ? '' : '?'}`);
   const view = () => {
-    const a = useLocal('a', '');
+    const a = useLocal('');
     return h('page', {},
       h('button', { 'data-testid': 'save', onClick() {}, onFocus: say('save+'), onBlur: say('save-') }, 'Save'),
       h('text', {}, h('link', { 'data-testid': 'help', onClick() {}, onFocus: say('help+') }, 'Help')),

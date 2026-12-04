@@ -25,7 +25,7 @@ Styles each element accepts are in [styles.md](styles.md).
 | `"aria-required"` | `boolean` |  |
 | `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. |
 | `tabIndex` | `-1` | `-1` makes a non-interactive element programmatically focusable without entering the Tab order. |
-| `focusHandle` | `FocusHandle` | Focus handle from `useFocus()`; calling `handle.focus()` focuses this element on the next frame. |
+| `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. |
 
 `style` takes the element's own style subset; `className` takes complete Tailwind utilities.
 
@@ -447,7 +447,7 @@ Children: none. At most one of `src` or `sources` (`UI_PROP`).
 | `onQualityChange` | `(event: VideoQualityChange & TimeStamped) => void` |  | Called when a new quality is on screen. |
 | `onFullscreenChange` | `(event: { readonly fullscreen: boolean }) => void` |  | Called when it enters or leaves full screen. |
 
-`src` plays one file; `sources` offers the same video at several qualities; not both (`UI_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle's `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `player={useVideo(name)}` on the `<video>` that gives the source makes it the page's player, and another `<video player>` with no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.
+`src` plays one file; `sources` offers the same video at several qualities; not both (`UI_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle's `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `player={useVideo()}` on the `<video>` that gives the source makes it the page's player, and another `<video player>` with no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.
 
 ## `<webview>`
 
@@ -482,5 +482,5 @@ Children: none. `pointerAxis` need `onPointer`: the build refuses them otherwise
 | `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |
 | `onFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
 | `frameRate` | `number` |  | The most frames a second `onFrame` runs at; default the display's rate. |
-| `ref` | `Canvas` |  | A `useCanvas` handle, for `draw` and `append` from handlers. |
+| `ref` | `Canvas` |  | A `useCanvas` handle, for `draw`, `append`, `focus` and `reveal` from handlers. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |

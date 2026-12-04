@@ -5,12 +5,12 @@ import { useLocal } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ actions }: View) {
-  const email = useLocal('email', '');
-  const code = useLocal('code', '');
-  const plan = useLocal('plan', 'basic');
-  const news = useLocal('news', true);
-  const seats = useLocal('seats', 3);
-  const busy = useLocal('busy', false);
+  const email = useLocal('');
+  const code = useLocal('');
+  const plan = useLocal('basic');
+  const news = useLocal(true);
+  const seats = useLocal(3);
+  const busy = useLocal(false);
   const field = 'px-3 py-2 rounded-lg border border-line bg-surface text-sm focus:border-accent';
   const submit = async () => {
     busy.set(true);
@@ -60,7 +60,7 @@ Every control is controlled. Either bind a `useLocal` cell of the right type:
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const name = useLocal('name', '');
+  const name = useLocal('');
   return <page className="p-4"><input bind={name} aria-label="Name" /></page>;
 }
 ```
@@ -118,7 +118,7 @@ import { useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ actions }: View) {
-  const password = useLocal('password', '');
+  const password = useLocal('');
   const signIn = useAction(actions.signIn);
   const submit = async () => {
     if (!(await signIn.run({ password: password.value })).ok) password.focus();
@@ -172,8 +172,8 @@ Choosing runs `onInput` then `onSubmit`, as typing and Return would. The value i
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const day = useLocal('day', '');
-  const amount = useLocal('amount', '');
+  const day = useLocal('');
+  const amount = useLocal('');
   return (
     <page className="p-4 gap-2">
       <input bind={day} type="date" min="2024-01-01" aria-label="Start date" placeholder="Start date" />
@@ -204,7 +204,7 @@ state changes ease over 150 ms. The thumb rests evenly inside the track, and the
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const wifi = useLocal('wifi', true);
+  const wifi = useLocal(true);
   return (
     <switch bind={wifi} className="track:w-11 track:h-6 checked:track:bg-success thumb:size-5 active:thumb:w-6">
       Wi-Fi
@@ -245,7 +245,7 @@ Style its parts with `track:`, `range:`, `secondary:` and `thumb:`, after a stat
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const at = useLocal('at', 80);
+  const at = useLocal(80);
   return (
     <slider bind={at} max={185} secondaryValue={120} aria-label="Seek" aria-valuetext="1:20 of 3:05"
       className="track:h-[3px] active:track:h-[5px] thumb:size-0 active:thumb:size-3 focus-visible:thumb:size-3 focus-visible:thumb:ring-2" />
@@ -271,7 +271,7 @@ at each other, and `onChange` and `onChangeEnd` take `[lower, upper]`:
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const price = useLocal<readonly [number, number]>('price', [20, 60]);
+  const price = useLocal<readonly [number, number]>([20, 60]);
   return (
     <slider values={price.value} onChange={price.set} step={5} aria-label="Price" thumbLabels={['From', 'To']}
       className="w-full text-accent thumb:size-5" />

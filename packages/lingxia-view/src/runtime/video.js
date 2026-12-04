@@ -1,5 +1,5 @@
-// `useVideo(name)`: the page's player, read during render and driven from handlers.
-import { local, cellOf, useId } from './hooks.js';
+// `useVideo()`: the page's player, read during render and driven from handlers.
+import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
 
@@ -10,7 +10,6 @@ const empty = Object.freeze({ paused: true, ended: false, buffering: false, seek
 const players = new WeakMap();
 // Each mounted reader of a name, with the fields it read on its last render.
 const readers = new Map();
-const NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 // The player the page shows full screen, by name: one at a time, as a window has one.
 let fullscreenName = null;
 // Each player's last reported state.
@@ -58,11 +57,18 @@ function setFullscreen(name) {
 /** The player name a `player` prop carries, or undefined when it is not a `useVideo` handle. */
 export const playerName = handle => players.get(handle);
 
-export function useVideo(name) {
-  if (name === undefined) name = useId();
-  else if (typeof name !== 'string' || !NAME.test(name)) throw Error('UI_VIDEO: useVideo takes a name of 1..64 letters, digits, "_", "." or "-"');
+export function useVideo() {
+  if (arguments.length) throw Error('UI_VIDEO: useVideo takes no arguments');
+  const key = hookKey('useVideo');
+  return player(key, siteName(key));
+}
+
+/** A handle on the player `name` another view already shows: the runtime's own full screen view. */
+export const usePlayer = name => player(hookKey('usePlayer'), name);
+
+function player(key, name) {
   // A view mounted later (the full screen one) starts from the player's last state, not blank.
-  const binding = local(name, latest.get(name) ?? empty, 'video');
+  const binding = local(key, latest.get(name) ?? empty, 'video');
   const { cell } = cellOf(binding);
   let reader = cell.videoReader;
   if (!reader) {

@@ -9,8 +9,8 @@ import { useLocal, useRequest } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const note = useRequest('note', actions.load, { id: data.id });
-  const draft = useLocal('draft', '');
+  const note = useRequest(actions.load, { params: { id: data.id } });
+  const draft = useLocal('');
   return (
     <page className="bg-canvas">
       <scroll className="grow">
@@ -62,7 +62,7 @@ on a fresh checkout); the lxapp's `tsconfig.json` lists `.lingxia/types` in `roo
   selector engine, no event bubbling. A tag you do not find in [elements](reference/elements.md) does not exist.
 - **Candidate, then commit.** Every render produces a candidate frame. The host lays it out and, if
   anything fails, keeps the last good frame and discards the candidate with its state changes. Resources
-  (`useRequest`, `useStream`, `useChannel`, `useLeaveGuard`) start only once a frame commits.
+  (`useRequest`, `useChannel`, `useConfirmLeave`) start only once a frame commits.
 - **Tailwind at build time.** The official Tailwind compiler runs when you build. Each utility is lowered
   to native style or refused with a diagnostic; nothing CSS-shaped runs on the device.
 - **The host owns chrome.** Navigation bar, tab bar, status bar, safe areas, keyboard, pull-to-refresh,
@@ -90,7 +90,7 @@ rendered by the test suite. Blocks marked `tsx error UI_…` show code that is r
 | [Canvas](guide/canvas.md) | `paint`, drawing from handlers, `onFrame`, the 2D context, colours and fonts |
 | [Inputs and forms](guide/inputs-and-forms.md) | editors, toggles, radios, sliders, keyboards, pickers |
 | [Lists and scrolling](guide/lists-and-scrolling.md) | `<List>`, `<scroll>`, anchors, reach events, overscroll |
-| [State and data](guide/state-and-data.md) | `useLocal`, `useRequest`, `useStream`, `useChannel`, `useLeaveGuard` |
+| [State and data](guide/state-and-data.md) | hook keys, `useLocal`, `useElement`, `useAction`, `useRequest`, `useChannel`, `useConfirmLeave`, `useBackHandler` |
 | [Interaction](guide/interaction.md) | buttons, press states, gestures, hit testing |
 | [Overlays](guide/overlays.md) | dialogs, popovers, menus, sheets, the host bars |
 | [Accessibility](guide/accessibility.md) | labels, roles, headings, live regions, hidden content |

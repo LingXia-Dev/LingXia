@@ -1,7 +1,7 @@
 //! Moving editor focus: `enterKeyHint` next/previous and a binding's `focus()`.
 use crate::ViewSession;
 
-const FORM: &str = "function render(){const a=useLocal('a',''),b=useLocal('b',''),c=useLocal('c',''),sent=useLocal('sent','');return h('view',{},h('input',{key:'a',bind:a,autoFocus:true,enterKeyHint:'next',onSubmit:()=>sent.set('a')}),h('input',{key:'off',value:'',disabled:true}),h('input',{key:'b',bind:b,enterKeyHint:'previous'}),h('input',{key:'c',bind:c,enterKeyHint:'next',onSubmit:()=>{sent.set('c');a.focus()}}),h('text',{},'['+sent.value+']'))}";
+const FORM: &str = "function render(){const a=useLocal(''),b=useLocal(''),c=useLocal(''),sent=useLocal('');return h('view',{},h('input',{key:'a',bind:a,autoFocus:true,enterKeyHint:'next',onSubmit:()=>sent.set('a')}),h('input',{key:'off',value:'',disabled:true}),h('input',{key:'b',bind:b,enterKeyHint:'previous'}),h('input',{key:'c',bind:c,enterKeyHint:'next',onSubmit:()=>{sent.set('c');a.focus()}}),h('text',{},'['+sent.value+']'))}";
 
 fn focused(frame: &crate::DisplayList) -> Vec<usize> {
     frame
@@ -61,7 +61,7 @@ fn submitting_an_unfocused_editor_runs_its_input_method_action() {
 #[test]
 fn after_the_user_ends_editing_a_focus_the_page_makes_raises_no_keyboard() {
     let mut page = ViewSession::new(&super::source(
-        "function render(){const a=useLocal('a','');return h('view',{},h('input',{key:'a',bind:a,autoFocus:true}),h('button',{onClick:()=>a.focus()},'again'))}",
+        "function render(){const a=useLocal('');return h('view',{},h('input',{key:'a',bind:a,autoFocus:true}),h('button',{onClick:()=>a.focus()},'again'))}",
     ))
     .unwrap();
     let frame = page.layout(300, 400, 1.0).unwrap();
@@ -92,7 +92,7 @@ fn after_the_user_ends_editing_a_focus_the_page_makes_raises_no_keyboard() {
 #[test]
 fn focus_within_styles_the_ancestors_of_the_focused_editor() {
     let module = super::source(
-        "function render(){const a=useLocal('a',''),b=useLocal('b','');return h('view',{style:{backgroundColor:'#ffffff'}},h('view',{className:'ring',style:{padding:10,height:60}},h('input',{key:'a',bind:a})),h('input',{key:'b',bind:b}))}",
+        "function render(){const a=useLocal(''),b=useLocal('');return h('view',{style:{backgroundColor:'#ffffff'}},h('view',{className:'ring',style:{padding:10,height:60}},h('input',{key:'a',bind:a})),h('input',{key:'b',bind:b}))}",
     )
     .replace(
         "__lingxiaPublish(render);",
@@ -132,7 +132,7 @@ fn focus_within_styles_the_ancestors_of_the_focused_editor() {
 #[test]
 fn an_editor_scrolled_out_of_view_keeps_focus() {
     let mut page = ViewSession::new(&super::source(
-        "function render(){const a=useLocal('a','');return h('scroll',{style:{height:200}},h('input',{key:'a',bind:a,autoFocus:true}),h('view',{style:{height:2000}}))}",
+        "function render(){const a=useLocal('');return h('scroll',{style:{height:200}},h('input',{key:'a',bind:a,autoFocus:true}),h('view',{style:{height:2000}}))}",
     ))
     .unwrap();
     let frame = page.layout(300, 400, 1.0).unwrap();
@@ -160,7 +160,7 @@ fn an_editor_scrolled_out_of_view_keeps_focus() {
 fn a_submit_that_clears_a_focused_textarea_repaints_it_empty() {
     use crate::text::input::Edit;
     let mut page = ViewSession::new(&super::source(
-        "function render(){const draft=useLocal('draft','');const sent=useLocal('sent','');return h('view',{},h('textarea',{key:'reply',bind:draft,autoFocus:true,onSubmit:()=>{sent.set(draft.value);draft.set('')}}),h('text',{},'['+sent.value+']'))}",
+        "function render(){const draft=useLocal('');const sent=useLocal('');return h('view',{},h('textarea',{key:'reply',bind:draft,autoFocus:true,onSubmit:()=>{sent.set(draft.value);draft.set('')}}),h('text',{},'['+sent.value+']'))}",
     ))
     .unwrap();
     let frame = page.layout(300, 400, 1.0).unwrap();

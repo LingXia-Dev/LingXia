@@ -1,7 +1,7 @@
 import { applyPatch, immutable, shared } from './data.js';
 import { render, page, outsideRender } from './state.js';
 import { actionInfo, currentActions, leaveGuards, report } from './actions.js';
-import { actionResource, streamResource, requestResource } from './resources.js';
+import { actionResource, requestResource } from './resources.js';
 import { channelResource } from './channel-resource.js';
 import { noteRead, noteView, noteContext, noteEnv } from './memo.js';
 import { classesReadTheme, classesReadSizeClass, classesReadViewport } from '../style/classes.js';
@@ -33,33 +33,44 @@ const bindings = new WeakMap();
 /** The cell behind a `useLocal` binding, if it is one. */
 export function cellOf(binding) { return bindings.get(binding); }
 
-export const focusHandleSymbol = Symbol('lingxia.focus');
+/** Compiled hook calls push their site's key around the call, so keys compose through custom hooks. */
+export function hookIn(key) { render.hookPath.push(key); }
+export function hookOut(value) { render.hookPath.pop(); return value; }
 
-/** A focus handle for any focusable control or `tabIndex={-1}` element (`focusHandle={handle}`). */
-export function useFocus(name) {
-  const local = name === undefined ? useLocal(0) : useLocal(`__focus:${name}`, 0);
-  const { cell } = cellOf(local);
-  return (cell.focusHandle ??= Object.freeze({
-    [focusHandleSymbol]: cell,
-    focus() {
-      local.focus();
-    },
-  }));
+/**
+ * The key of the hook call now running, claimed once per scope and render: the compiler's site
+ * path, else (code the compiler did not see) its order among such calls in the scope.
+ */
+export function hookKey(what) {
+  if (!render.active || render.scope === null) throw Error(`UI_SCOPE: ${what} outside render`);
+  const { candidate, scope, hookPath } = render;
+  let key;
+  if (hookPath.length) key = hookPath.join('/');
+  else {
+    const counts = candidate.hookOrder ??= new Map();
+    const order = counts.get(scope) ?? 0;
+    counts.set(scope, order + 1);
+    key = `~${order}`;
+  }
+  const site = `${scope}\u0000${key}`;
+  if (candidate.hookSites.has(site))
+    throw Error(`UI_HOOK: ${what} at ${JSON.stringify(key)} ran twice in one render of ${scope}; call a function that holds hooks once, or make it a component`);
+  candidate.hookSites.add(site);
+  return key;
 }
 
-export function local(name, initial, resource = '', order) {
-  if (!render.active || render.scope === null || (order === undefined && (typeof name !== 'string' || !name || name.length > 256)))
+/** One cell per `kind` and key in the scope now rendering; a plain local has no kind. */
+export function local(key, initial, kind = '') {
+  if (!render.active || render.scope === null || typeof key !== 'string' || !key || key.length > 1024)
     throw Error('UI_SCOPE: invalid local state');
   const { candidate, scope } = render;
-  // An unnamed local is keyed by its call order in the component, as React's hooks are.
-  const key = JSON.stringify(order !== undefined ? [scope, order] : resource ? [scope, resource, name] : [scope, name]);
-  if (!resource && candidate.declarations.has(key)) throw Error(`UI_LOCAL: duplicate declaration ${JSON.stringify(name)} in ${scope}`);
-  candidate.declarations.add(key);
-  const cell = candidate.locals.get(key) ?? render.lookupLocals?.get(key) ?? page.locals.get(key) ?? { value: immutable(initial, 0, true) };
-  candidate.locals.set(key, cell);
-  for (const collector of render.collectors) collector.set(key, cell);
+  const id = JSON.stringify(kind ? [scope, kind, key] : [scope, key]);
+  const cell = candidate.locals.get(id) ?? render.lookupLocals?.get(id) ?? page.locals.get(id) ?? { value: immutable(initial, 0, true) };
+  candidate.locals.set(id, cell);
+  for (const collector of render.collectors) collector.set(id, cell);
   // One binding per cell, so a closure that captured it stays equal across renders.
   if (cell.binding) return cell.binding;
+  const where = `${JSON.stringify(key)} in ${scope}`;
   const binding = cell.binding = Object.freeze({
     get value() {
       if (render.active) noteRead(cell);
@@ -68,34 +79,34 @@ export function local(name, initial, resource = '', order) {
     set(value) {
       outsideRender('state mutation');
       // A cell of the prepared candidate takes the value when that candidate commits.
-      if (page.locals.get(key) !== cell && render.candidate?.locals.get(key) !== cell)
-        throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
+      if (page.locals.get(id) !== cell && render.candidate?.locals.get(id) !== cell)
+        throw Error(`UI_LOCAL: ${where} is no longer mounted`);
       if (typeof value === 'function') value = value(page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       page.updates.set(cell, immutable(value, 0, true));
     },
     focus() {
       outsideRender('focus');
-      if (page.locals.get(key) !== cell) throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
+      if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where} is no longer mounted`);
       // The bound editor sends the bumped request; re-rendering with the current value carries it.
       cell.focus = (cell.focus ?? 0) + 1;
       page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
     },
     showPicker() {
       outsideRender('showPicker');
-      if (page.locals.get(key) !== cell) throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
+      if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where} is no longer mounted`);
       cell.picker = (cell.picker ?? 0) + 1;
       page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
     },
     setSelection(start, end) {
       outsideRender('setSelection');
-      const value = editorValue(key, cell, name, scope, 'setSelection');
+      const value = editorValue(id, cell, where, 'setSelection');
       selectionRange(value, start, end, 'setSelection');
       cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end];
       page.updates.set(cell, value);
     },
     replaceRange(start, end, text) {
       outsideRender('replaceRange');
-      const value = editorValue(key, cell, name, scope, 'replaceRange');
+      const value = editorValue(id, cell, where, 'replaceRange');
       selectionRange(value, start, end, 'replaceRange');
       if (typeof text !== 'string') throw Error('UI_LOCAL: replaceRange takes (start, end, text) with text a string');
       const at = start + text.length;
@@ -103,13 +114,13 @@ export function local(name, initial, resource = '', order) {
       page.updates.set(cell, immutable(value.slice(0, start) + text + value.slice(end), 0, true));
     },
   });
-  bindings.set(binding, { key, cell });
+  bindings.set(binding, { key: id, cell });
   return binding;
 }
 
 // A text cell's latest value, for the selection calls on the editor bound to it.
-function editorValue(key, cell, name, scope, call) {
-  if (page.locals.get(key) !== cell) throw Error(`UI_LOCAL: ${JSON.stringify(name)} in ${scope} is no longer mounted`);
+function editorValue(id, cell, where, call) {
+  if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where} is no longer mounted`);
   const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
   if (typeof value !== 'string') throw Error(`UI_LOCAL: ${call} belongs to a text cell bound to an editor`);
   return value;
@@ -124,24 +135,16 @@ function selectionRange(value, start, end, call) {
 
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export function useRef(initial) {
-  if (!render.active || render.scope === null) throw Error('UI_SCOPE: useRef outside render');
-  const counts = render.candidate.refOrder ??= new Map();
-  const order = counts.get(render.scope) ?? 0;
-  counts.set(render.scope, order + 1);
-  const { cell } = bindings.get(local(`#ref:${order}`, null));
+  if (arguments.length !== 1) throw Error('UI_LOCAL: useRef takes (initial)');
+  const { cell } = bindings.get(local(hookKey('useRef'), null));
   // A hot swap brings the value over as data.
   return cell.ref ??= Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial });
 }
 
-/** `useLocal(initial)` keys the cell by call order; `useLocal(name, initial)` by name, which keeps it across reorders and edits. */
-export function useLocal(...args) {
-  if (args.length === 2) return local(args[0], args[1]);
-  if (args.length !== 1) throw Error('UI_LOCAL: useLocal takes (initial) or (name, initial)');
-  if (!render.active || render.scope === null) throw Error('UI_SCOPE: invalid local state');
-  const counts = render.candidate.localOrder ??= new Map();
-  const order = counts.get(render.scope) ?? 0;
-  counts.set(render.scope, order + 1);
-  return local(`#${order}`, args[0], '', order);
+/** A cell of JSON state keyed by its call site. */
+export function useLocal(initial) {
+  if (arguments.length !== 1) throw Error('UI_LOCAL: useLocal takes (initial)');
+  return local(hookKey('useLocal'), initial);
 }
 // Two 32-bit FNV-1a passes with different seeds: an id collision would fail the page with UI_ID.
 function hashId(text) {
@@ -154,14 +157,9 @@ function hashId(text) {
   return a.toString(36) + b.toString(36);
 }
 
-/** `site` is the compiler's stamp for the call; uncompiled code is keyed by call order instead. */
-export function useId(site) {
-  if (!render.active || render.scope === null) throw Error('UI_SCOPE: useId outside render');
-  const counts = render.candidate.idOrder ??= new Map();
-  const base = `${render.scope}\u0000${site ?? '#'}`;
-  const seen = counts.get(base) ?? 0;
-  counts.set(base, seen + 1);
-  const text = seen ? `${base}\u0000${seen}` : base;
+/** An id unique to the call site's component instance. */
+export function useId() {
+  const text = `${render.scope}\u0000${hookKey('useId')}`;
   let id = ids.get(text);
   if (id === undefined) {
     // Scope paths run long in a deep page, and every render asks again for the same ids.
@@ -170,6 +168,9 @@ export function useId(site) {
   }
   return id;
 }
+
+/** A page-unique name for a hook's native object, from its scope and key. */
+export const siteName = key => `lx-${hashId(`${render.scope}\u0000${key}`)}`;
 const ids = new Map();
 
 export function hasLocalUpdates() { return page.updates.size > 0 || page.invalidated === true; }
@@ -276,139 +277,94 @@ function scopedEnv() {
 }
 
 // Before the catalog arrives a page renders with no actions; resources wait for it.
-function pageAction(action, code, mode) {
+function pageAction(action, code, modes) {
   if (action === undefined && !Object.keys(render.view.actions).length) return undefined;
   const info = typeof action === 'function' ? actionInfo(action) : undefined;
-  if (!info || info.mode !== mode || info.name.includes('.'))
-    throw Error(`${code}: expected a ${mode === 'stream' ? 'streaming' : 'unary'} action from view.actions`);
-  return { action, name: info.name };
+  if (!info || !modes.includes(info.mode) || info.name.includes('.'))
+    throw Error(`${code}: expected ${modes.length > 1 ? 'an' : 'a unary'} action from view.actions`);
+  return { action, name: info.name, stream: info.mode === 'stream' };
 }
 
-function own(name, initial, kind, code, create, definition) {
-  const binding = local(name, initial, kind);
-  const { key, cell } = bindings.get(binding);
+// Options are a plain object of known keys, so a misspelt one is an error, not a no-op.
+function options(value, keys, code, shape) {
+  if (value === undefined) return {};
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key => !keys.includes(key)))
+    throw Error(`${code}: expected ${shape}`);
+  if (value.enabled !== undefined && typeof value.enabled !== 'boolean') throw Error(`${code}: enabled is a boolean`);
+  if (value.onData !== undefined && typeof value.onData !== 'function') throw Error(`${code}: onData is a function`);
+  return value;
+}
+
+function own(key, initial, kind, create, definition) {
+  const binding = local(key, initial, kind);
+  const { key: id, cell } = bindings.get(binding);
   // Resources settle asynchronously; once their cell unmounts the update has no reader.
   const state = { get value() { return binding.value; }, set(value) {
-    if (page.locals.get(key) === cell || render.candidate?.locals.get(key) === cell) binding.set(value);
+    if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) binding.set(value);
   } };
-  const { candidate } = render;
-  if (candidate.resourceNames.has(cell)) throw Error(`${code}: duplicate resource name`);
-  candidate.resourceNames.add(cell);
   const resource = page.resources.get(cell) ?? create(state);
-  candidate.resources.set(cell, { resource, definition });
+  render.candidate.resources.set(cell, { resource, definition });
   return resource;
 }
 
 const guard = (what, fn) => (...args) => { outsideRender(what); return fn(...args); };
+const inFlight = status => status === 'pending' || status === 'streaming' || status === 'connecting';
 
-export function nextHookOrder(bucket, message = 'UI_SCOPE: hook outside render') {
-  if (!render.active || render.scope === null) throw Error(message);
-  const counts = render.candidate[bucket] ??= new Map();
-  const order = counts.get(render.scope) ?? 0;
-  counts.set(render.scope, order + 1);
-  return `#${order}`;
+// A resource's fields read live from its state; `value` is left out while `onData` takes the items.
+function view(resource, fields, methods) {
+  const out = {};
+  for (const field of fields) Object.defineProperty(out, field, { enumerable: true, get: () => resource.state[field] });
+  Object.defineProperty(out, 'pending', { enumerable: true, get: () => inFlight(resource.state.status) });
+  return Object.freeze(Object.assign(out, methods));
 }
 
-/** `useRequest(action, params?)` keys by call order; `useRequest(name, action, params?)` by name. Pass `null` or `false` as `action` to pause loading. */
-export function useRequest(...args) {
-  let name, action, params;
-  if (typeof args[0] === 'string') {
-    [name, action, ...params] = args;
-  } else {
-    name = nextHookOrder('requestOrder', 'UI_SCOPE: useRequest outside render');
-    [action, ...params] = args;
-  }
-  if (params.length > 1) throw Error('UI_REQUEST: expected at most one JSON payload');
-  const paused = action === null || action === false;
-  const target = paused ? undefined : pageAction(action, 'UI_REQUEST', 'call');
-  const payload = params[0] === undefined ? undefined : immutable(params[0]);
-  const resource = own(name, { pending: false, stale: false, value: null, error: null }, 'request', 'UI_REQUEST', requestResource,
-    { action: target?.action, paused, params: payload, key: JSON.stringify(payload) });
-  return Object.freeze({
-    get pending() { return resource.state.pending; },
-    get stale() { return resource.state.stale; },
-    get value() { return resource.state.value; },
-    get error() { return resource.state.error; },
-    reload: guard('request reload', resource.reload),
-  });
+/** Loads a Logic action after commit, and again when `params` (as JSON) change; a stream's `value` is its latest item. */
+export function useRequest(action, settings) {
+  const key = hookKey('useRequest');
+  if (arguments.length > 2) throw Error('UI_REQUEST: useRequest takes (action, { params, enabled })');
+  const { params, enabled = true } = options(settings, ['params', 'enabled'], 'UI_REQUEST', '{ params?, enabled? }');
+  const target = pageAction(action, 'UI_REQUEST', ['call', 'stream']);
+  const payload = params === undefined ? undefined : immutable(params);
+  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'request', requestResource,
+    { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) });
+  return view(resource, target?.stream ? ['status', 'stale', 'value', 'result', 'error'] : ['status', 'stale', 'value', 'error'],
+    { reload: guard('request reload', resource.reload) });
 }
 
-/** `useAction(action)` keys by call order in the component; `useAction(name, action)` by name. */
-export function useAction(...args) {
-  if (args.length < 1 || args.length > 2) throw Error('UI_ACTION: useAction takes (action) or (name, action)');
-  const name = args.length === 1
-    ? nextHookOrder('actionOrder', 'UI_SCOPE: useAction outside render')
-    : args[0];
-  const target = pageAction(args[args.length - 1], 'UI_ACTION', 'call');
-  const resource = own(name, { pending: false, error: null }, 'action', 'UI_ACTION', actionResource, { action: target?.action });
-  return Object.freeze({
-    get pending() { return resource.state.pending; },
-    get error() { return resource.state.error; },
-    run: guard('action run', resource.run),
-  });
+/** One action run from handlers; a stream adds `cancel` and `onData`. */
+export function useAction(action, settings) {
+  const key = hookKey('useAction');
+  if (arguments.length > 2) throw Error('UI_ACTION: useAction takes (action, { onData })');
+  const target = pageAction(action, 'UI_ACTION', ['call', 'stream']);
+  const { onData } = options(settings, target?.stream === false ? [] : ['onData'], 'UI_ACTION', target?.stream === false ? 'no options for a unary action' : '{ onData? }');
+  const resource = own(key, { status: 'idle', value: null, result: null, error: null }, 'action', actionResource, { action: target?.action, stream: target?.stream, onData });
+  const run = guard('action run', resource.run);
+  if (!target?.stream) return view(resource, ['status', 'value', 'error'], { run });
+  return view(resource, onData ? ['status', 'result', 'error'] : ['status', 'value', 'result', 'error'], { run, cancel: guard('action cancel', resource.cancel) });
 }
 
-/** `useStream(action, options?)` keys by call order; `useStream(name, action, options?)` by name. */
-export function useStream(...args) {
-  let name, action, options;
-  if (typeof args[0] === 'string') {
-    [name, action, options = {}] = args;
-  } else {
-    name = nextHookOrder('streamOrder', 'UI_SCOPE: useStream outside render');
-    [action, options = {}] = args;
-  }
-  if (!options || typeof options !== 'object' || (options.onData !== undefined && typeof options.onData !== 'function'))
-    throw Error('UI_STREAM: onData must be a function');
-  const target = pageAction(action, 'UI_STREAM', 'stream');
-  const resource = own(name, { status: 'idle', error: null, result: null, data: null }, 'stream', 'UI_STREAM', streamResource,
-    { action: target?.action, onData: options.onData });
-  return Object.freeze({
-    get status() { return resource.state.status; },
-    get error() { return resource.state.error; },
-    get result() { return resource.state.result; },
-    get data() { return resource.state.data; },
-    start: guard('stream mutation', resource.start), cancel: guard('stream mutation', resource.cancel),
-  });
-}
-
-/** `useChannel(action, options?)` keys by call order; `useChannel(name, action, options?)` by name. */
-export function useChannel(...args) {
-  let name, action, options;
-  if (typeof args[0] === 'string') {
-    [name, action, options = {}] = args;
-  } else {
-    name = nextHookOrder('channelOrder', 'UI_SCOPE: useChannel outside render');
-    [action, options = {}] = args;
-  }
-  if (!options || typeof options !== 'object' || (options.onData !== undefined && typeof options.onData !== 'function'))
-    throw Error('UI_CHANNEL: expected { params?, onData? }');
-  const target = pageAction(action, 'UI_CHANNEL', 'call');
-  const params = options.params === undefined ? undefined : immutable(options.params);
-  const resource = own(name, { connecting: false, connected: false, error: null }, 'channel', 'UI_CHANNEL',
+/** A two-way channel to a Logic action, open while mounted; reopens when `params` change. */
+export function useChannel(action, settings) {
+  const key = hookKey('useChannel');
+  if (arguments.length > 2) throw Error('UI_CHANNEL: useChannel takes (action, { params, onData })');
+  const { params: given, onData } = options(settings, ['params', 'onData'], 'UI_CHANNEL', '{ params?, onData? }');
+  const target = pageAction(action, 'UI_CHANNEL', ['call']);
+  const params = given === undefined ? undefined : immutable(given);
+  const resource = own(key, { status: 'closed', value: null, error: null }, 'channel',
     state => channelResource(state, report),
-    { topic: target?.name, params, key: JSON.stringify(params), onData: options.onData, channels: render.view.channels });
-  return Object.freeze({
-    get connecting() { return resource.state.connecting; },
-    get connected() { return resource.state.connected; },
-    get error() { return resource.state.error; },
+    { topic: target?.name, params, key: JSON.stringify(params), onData, channels: render.view.channels });
+  return view(resource, onData ? ['status', 'error'] : ['status', 'value', 'error'], {
     connect: guard('channel resource mutation', resource.connect),
     close: guard('channel resource mutation', resource.close),
     send: guard('channel resource mutation', resource.send),
   });
 }
 
-/** `useLeaveGuard(enabled | { enabled })` keys by call order; `useLeaveGuard(name, enabled | { enabled })` by name. */
-export function useLeaveGuard(...args) {
-  let name, options;
-  if (typeof args[0] === 'string') {
-    [name, options] = args;
-  } else {
-    name = nextHookOrder('leaveOrder', 'UI_SCOPE: useLeaveGuard outside render');
-    [options] = args;
-  }
-  const enabled = typeof options === 'boolean' ? options : options?.enabled;
-  if (typeof enabled !== 'boolean') throw Error('UI_LEAVE: expected boolean or { enabled: boolean }');
-  const resource = own(name, { pending: null, requests: 0, error: null }, 'leave', 'UI_LEAVE', leaveGuards.resource, { enabled });
+/** While `enabled`, Back and Home ask the page before it leaves. */
+export function useConfirmLeave(settings) {
+  const key = hookKey('useConfirmLeave');
+  const { enabled = true } = options(settings, ['enabled'], 'UI_LEAVE', '{ enabled? }');
+  const resource = own(key, { pending: null, requests: 0, error: null }, 'leave', leaveGuards.resource, { enabled });
   return Object.freeze({
     get pending() { return resource.state.pending; },
     get requests() { return resource.state.requests; },
@@ -418,14 +374,11 @@ export function useLeaveGuard(...args) {
 }
 
 /** LIFO back-navigation handler (intercepts Back only, never Home). */
-export function useBackHandler(enabled, onBack) {
-  if (!render.active || render.scope === null) throw Error('UI_SCOPE: useBackHandler outside render');
-  if (typeof enabled !== 'boolean') throw Error('UI_BACK: enabled must be a boolean');
-  if (typeof onBack !== 'function') throw Error('UI_BACK: onBack must be a function');
-  const counts = render.candidate.backOrder ??= new Map();
-  const order = counts.get(render.scope) ?? 0;
-  counts.set(render.scope, order + 1);
-  own(`#${order}`, null, 'back', 'UI_BACK', leaveGuards.backHandler, { enabled, onBack });
+export function useBackHandler(onBack, settings) {
+  const key = hookKey('useBackHandler');
+  if (typeof onBack !== 'function') throw Error('UI_BACK: useBackHandler takes (onBack, { enabled })');
+  const { enabled = true } = options(settings, ['enabled'], 'UI_BACK', '{ enabled? }');
+  own(key, null, 'back', leaveGuards.backHandler, { enabled, onBack });
 }
 
 // The host pushes these when the lxapp's surface changes; it repaints only pages whose View read one.

@@ -31,7 +31,7 @@ function compile(source, emit = false) {
 
 test('useLocal results print as named types, never as an expanded object', () => {
   const { diagnostics, declaration } = compile(`export function cells() {
-  return { text: useLocal(''), named: useLocal('note', 'x'), choice: useLocal<'a' | 'b'>('a'), count: useLocal(0),
+  return { text: useLocal(''), named: useLocal('x'), choice: useLocal<'a' | 'b'>('a'), count: useLocal(0),
     flag: useLocal(false), maybe: useLocal<string | null>(null), record: useLocal({ a: 1 }) };
 }`, true);
   assert.deepEqual(diagnostics, []);
@@ -42,7 +42,7 @@ test('useLocal results print as named types, never as an expanded object', () =>
 });
 
 test('only a string cell has focus()', () => {
-  assert.deepEqual(compile(`export function F() { useLocal('').focus(); useLocal('n', 'x').focus(); useLocal<'a' | 'b'>('a').focus(); return null; }`).diagnostics, []);
+  assert.deepEqual(compile(`export function F() { useLocal('').focus(); useLocal('x').focus(); useLocal<'a' | 'b'>('a').focus(); return null; }`).diagnostics, []);
   const absent = ['useLocal(0)', 'useLocal(false)', 'useLocal({ a: 1 })', 'useLocal([1])', 'useLocal<string | null>(null)'];
   const { diagnostics } = compile(`export function F() {\n${absent.map(cell => `  ${cell}.focus();`).join('\n')}\n  return null;\n}`);
   assert.equal(diagnostics.filter(text => /Property 'focus' does not exist on type 'Local<.*>'/.test(text)).length, absent.length, diagnostics.join('\n'));

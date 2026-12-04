@@ -232,7 +232,7 @@ test('a <video> names one source, or a player that has one', () => {
   clean('const a = <video src="a.mp4"/>;');
   clean('const a = <video player={hero}/>;');
   clean('const a = <video {...rest}/>;');
-  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: UI_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo(name)} to show a player another <video> gives a source']);
+  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: UI_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo()} to show a player another <video> gives a source']);
   assert.deepEqual(audit('const a = <video src="a.mp4" sources={list}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
     'UI_PROP: src and sources both name the video; give src for one file, or sources for a choice of quality',
     'UI_PROP: sources and src both name the video; give src for one file, or sources for a choice of quality',
@@ -1052,7 +1052,7 @@ test('an element its props make a keyboard stop takes focus-visible:', async () 
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
-  const at = useLocal('at', 2);
+  const at = useLocal(2);
   return <view>
     <view onPointer={() => {}} aria-label="Month" aria-valuenow={at.value} aria-valuemax={11} className="h-10 focus-visible:bg-danger" />
     <view drag="x" dragSnapPoints={[0, 40]} aria-label="Card" className="w-10 h-10 focus-visible:bg-danger" />
@@ -1069,7 +1069,7 @@ test('UI_INERT warns on a control with no handler, bind or disabled; invokers, m
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
-  const on = useLocal('on', false);
+  const on = useLocal(false);
   const more = { onClick() {} };
   return <view>
     <select aria-label="Size" options={[{ value: 's', label: 'S' }]} />

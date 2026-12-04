@@ -1,7 +1,7 @@
 import { useLocal, useView } from '@lingxia/view';
 export function render() {
   const { env } = useView();
-  const strike = useLocal('strike-fixture', false);
+  const strike = useLocal(false);
   return <view className="bg-white text-black p-4 gap-4" style={{ paddingTop: env.insets.top + 16 }}>
     <button data-testid="strike-toggle" className="h-12 bg-blue-600 text-white" onClick={() => strike.set(!strike.value)}>Toggle decoration</button>
     <view className={strike.value ? 'line-through' : 'no-underline'}>

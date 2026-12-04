@@ -12,7 +12,7 @@ fn replace(text: &str) -> Edit {
 
 fn page(props: &str) -> (ViewSession, String, u64) {
     let module = super::source(&format!(
-        "function render(){{const v=useLocal('v','');return h('view',{{}},h('input',{{key:'i',bind:v,autoFocus:true,{props}}}),h('text',{{}},'['+v.value+']'))}}"
+        "function render(){{const v=useLocal('');return h('view',{{}},h('input',{{key:'i',bind:v,autoFocus:true,{props}}}),h('text',{{}},'['+v.value+']'))}}"
     ));
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(300, 300, 1.0).unwrap();
@@ -141,7 +141,7 @@ fn the_frame_carries_the_keyboard_configuration_core_decided() {
 #[test]
 fn a_text_field_focused_after_a_numeric_one_takes_letters() {
     let module = super::source(
-        "function render(){const n=useLocal('n','');const t=useLocal('t','');return h('view',{},h('input',{key:'n',bind:n,type:'number',inputMode:'numeric'}),h('input',{key:'t',bind:t}),h('text',{},'['+n.value+'|'+t.value+']'))}",
+        "function render(){const n=useLocal('');const t=useLocal('');return h('view',{},h('input',{key:'n',bind:n,type:'number',inputMode:'numeric'}),h('input',{key:'t',bind:t}),h('text',{},'['+n.value+'|'+t.value+']'))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(300, 300, 1.0).unwrap();

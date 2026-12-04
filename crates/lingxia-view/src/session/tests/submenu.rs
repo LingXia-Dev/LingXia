@@ -8,7 +8,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>, dir: &str) -> ViewHost<Fa
     let host = platform.host(
         worker,
         &source(&format!(
-            "function render(){{const log=useLocal('log','');return h('page',{{dir:'{dir}'}},h('button',{{popoverTarget:'menu','data-testid':'more'}},'More'),h('text',{{'data-testid':'log'}},log.value||'-'),h('popover',{{id:'menu',mode:'auto',role:'menu','aria-label':'Actions','data-testid':'menu',style:{{width:80}}}},h('button',{{role:'menuitem','data-testid':'rename'}},'Rename'),h('button',{{role:'menuitem',popoverTarget:'move','data-testid':'move-to'}},'Move to')),h('popover',{{id:'move',mode:'auto',role:'menu','aria-label':'Move to','data-testid':'move',style:{{width:80}}}},h('button',{{role:'menuitem','data-testid':'inbox',onClick(){{log.set(log.value+'inbox ')}}}},'Inbox'),h('button',{{role:'menuitem','data-testid':'archive'}},'Archive')))}}"
+            "function render(){{const log=useLocal('');return h('page',{{dir:'{dir}'}},h('button',{{popoverTarget:'menu','data-testid':'more'}},'More'),h('text',{{'data-testid':'log'}},log.value||'-'),h('popover',{{id:'menu',mode:'auto',role:'menu','aria-label':'Actions','data-testid':'menu',style:{{width:80}}}},h('button',{{role:'menuitem','data-testid':'rename'}},'Rename'),h('button',{{role:'menuitem',popoverTarget:'move','data-testid':'move-to'}},'Move to')),h('popover',{{id:'move',mode:'auto',role:'menu','aria-label':'Move to','data-testid':'move',style:{{width:80}}}},h('button',{{role:'menuitem','data-testid':'inbox',onClick(){{log.set(log.value+'inbox ')}}}},'Inbox'),h('button',{{role:'menuitem','data-testid':'archive'}},'Archive')))}}"
         )),
         false,
     );

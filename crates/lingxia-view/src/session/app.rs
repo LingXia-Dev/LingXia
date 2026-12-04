@@ -134,7 +134,7 @@ mod tests {
     fn page_contexts_are_isolated_and_discarded_ids_cannot_target_replacements() {
         let mut app = ViewApp::new(2).unwrap();
         let source = source(
-            "let moduleCount=0;function render(){const n=useLocal('n',0);return h('button',{onClick:()=>{n.set(n.value+1);moduleCount++}},`${n.value}/${moduleCount}`)}",
+            "let moduleCount=0;function render(){const n=useLocal(0);return h('button',{onClick:()=>{n.set(n.value+1);moduleCount++}},`${n.value}/${moduleCount}`)}",
         );
         let a = app.create(&source, false).unwrap();
         let b = app.create(&source, false).unwrap();

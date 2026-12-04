@@ -43,7 +43,7 @@ test('runtime validates <webview> and useWebView props and refuses children or p
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com' }), {}), /UI_WEBVIEW: aria-label is required/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': '   ' }), {}), /UI_WEBVIEW: aria-label is required/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', web: {} }), {}), /UI_WEBVIEW: web takes the handle useWebView/);
-  assert.throws(() => describe(() => { useWebView('bad name'); return h('page', {}); }, {}), /UI_WEBVIEW: useWebView takes a name/);
+  assert.throws(() => describe(() => { useWebView('map'); return h('page', {}); }, {}), /UI_WEBVIEW: useWebView takes no arguments/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', onMessage: 42 }), {}), /UI_WEBVIEW: onMessage takes a function/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map' }, 'child'), {}), /UI_CHILD: <webview> takes no children/);
   assert.throws(
@@ -57,7 +57,7 @@ test('<webview> fans out load, message, blocked and error events and updates use
   const seen = [];
   let handle;
   const page = () => {
-    handle = useWebView('terms');
+    handle = useWebView();
     return h('page', {},
       h('text', { 'data-testid': 'title' }, handle.title || '-'),
       h('webview', {
@@ -79,7 +79,7 @@ test('<webview> fans out load, message, blocked and error events and updates use
   const web = by(list, 'doc');
   assert.equal(web.tag, 'webview');
   assert.equal(web.props.webSrc, 'docs/terms.html#s2');
-  assert.equal(web.props.webSession, 'name:terms');
+  assert.match(web.props.webSession, /^name:lx-/);
   assert.equal(web.props.accessibilityLabel, 'Terms of service');
 
   assert.equal(dispatch(web.props.onWebEvent, JSON.stringify({
@@ -109,8 +109,8 @@ test('<webview> fans out load, message, blocked and error events and updates use
 test('useWebView shares one webSession across an inline card and a 70% <dialog> sheet with no runtime close button', () => {
   reset();
   function MapPicker() {
-    const map = useWebView('map');
-    const open = useLocal('open', false);
+    const map = useWebView();
+    const open = useLocal(false);
     return h('page', {},
       h('view', { 'data-testid': 'card' },
         h('webview', {
@@ -139,12 +139,13 @@ test('useWebView shares one webSession across an inline card and a 70% <dialog> 
   }
   let list = decode(describe(MapPicker, {}));
   assert.equal(by(list, 'sheet'), undefined);
-  assert.equal(by(list, 'inline-map').props.webSession, 'name:map');
+  const session = by(list, 'inline-map').props.webSession;
+  assert.match(session, /^name:lx-/);
 
   dispatch(by(list, 'expand').props.onClick);
   list = decode(describe(MapPicker, {}));
   assert.ok(by(list, 'sheet'));
-  assert.equal(by(list, 'sheet-map').props.webSession, 'name:map');
+  assert.equal(by(list, 'sheet-map').props.webSession, session, 'one handle, one session');
   assert.equal(by(list, 'sheet-map').props.webSrc, 'https://maps.example.com/pick');
   assert.equal(by(list, 'lx-webview-close'), undefined);
   assert.equal(by(list, 'lx-fullscreen-webview'), undefined);

@@ -9,7 +9,7 @@ import { configureClasses } from '../src/style/classes.js';
 test('slider clamps and snaps numeric proposals including a partial final interval', () => {
   reset(); let calls = 0;
   const render = () => {
-    const value = useLocal('value', 0);
+    const value = useLocal(0);
     return h('slider', { 'aria-label': 'Volume', min: 0, max: 10, step: 3, value: value.value, onChange: next => { calls++; value.set(next); } });
   };
   let slider = rendered(render);
@@ -30,14 +30,15 @@ test('slider clamps and snaps numeric proposals including a partial final interv
 
 test('slider validates bounds, finite numeric binding, labels and disabled callbacks', () => {
   reset();
-  const render = () => h('slider', { 'aria-label': 'Intensity', bind: useLocal('intensity', 0.5), min: -1, max: 1, step: 0.25 });
+  const render = () => h('slider', { 'aria-label': 'Intensity', bind: useLocal(0.5), min: -1, max: 1, step: 0.25 });
   assert.equal(dispatch(rendered(render).props.onSliderChange, -0.6), true);
   assert.equal(rendered(render).props.sliderValue, -0.5);
   for (const props of [{ value: null }, { value: '1' }, { value: NaN }, { min: null }, { max: 0 }, { step: 0 }, { step: 101 }, { step: 0.00000001 },
     { min: 1e9, max: 1e9 + 1 }, { 'aria-label': '' }, { onChange: 1 }, { bind: { value: 1, set() {} } }])
     assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', ...props }), {}), /UI_SLIDER/);
   assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', min: 10, max: 5, step: 1 }), {}), /UI_SLIDER: range takes finite min < max within ±1e9 and step > 0 .*?; got min=10, max=5, step=1/);
-  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', bind: useLocal('bad', '1') }), {}), /UI_SLIDER/);
+  reset();
+  assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range', bind: useLocal('1') }), {}), /UI_SLIDER/);
   assert.throws(() => describe(() => h('slider', { 'aria-label': 'Range' }, 'label'), {}), /UI_CHILD/);
   const disabled = rendered(() => h('slider', { 'aria-label': 'Range', disabled: true, onChange() {} }));
   assert.equal(disabled.props.onSliderChange, undefined);
@@ -70,7 +71,7 @@ test('an unbound slider leaves its value to the core and reports each value the 
 test('onChangeEnd hears a change when its press lifts, and at once without a press', () => {
   reset(); const calls = [];
   const render = () => {
-    const value = useLocal('value', 0);
+    const value = useLocal(0);
     return h('slider', { 'aria-label': 'Volume', value: value.value, onChange: next => { calls.push(['change', next]); value.set(next); }, onChangeEnd: next => calls.push(['end', next]) });
   };
   const step = value => { dispatch(rendered(render).props.onSliderChange, value); };
@@ -93,7 +94,7 @@ test('two values make a named group of two sliders over one track that cannot cr
   reset(); const calls = [];
   configureClasses(await compileUtilities(new Set(['w-64', 'mx-4', 'h-10', 'px-2', 'text-accent', 'thumb:bg-accent', 'bg-surface'])));
   const render = () => {
-    const range = useLocal('range', [20, 60]);
+    const range = useLocal([20, 60]);
     return h('page', {}, h('slider', { 'aria-label': 'Price', thumbLabels: ['From', 'To'], values: range.value, step: 10, 'data-testid': 'price',
       className: 'w-64 mx-4 h-10 px-2 text-accent thumb:bg-accent bg-surface',
       onChange: next => { calls.push(['change', next]); range.set(next); }, onChangeEnd: next => calls.push(['end', next]) }));

@@ -10,7 +10,7 @@ fn pad(axis: &str, scroll: bool) -> String {
         "h('view',{},"
     };
     format!(
-        "function render(){{const log=useLocal('log',''),hits=useLocal('hits',0);const on=e=>log.set(log.value+e.phase+'@'+Math.round(e.x)+','+Math.round(e.y)+' ');return h('page',{{}},{wrap}h('view',{{onPointer:on,pointerAxis:'{axis}','data-testid':'pad',style:{{marginTop:20,marginLeft:10,width:80,height:60,padding:5}}}},h('button',{{'data-testid':'in',onClick(){{hits.set(hits.value+1)}},style:{{width:40,height:30}}}},'B')),h('view',{{style:{{height:900}}}})),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'hits'}},String(hits.value)))}}"
+        "function render(){{const log=useLocal(''),hits=useLocal(0);const on=e=>log.set(log.value+e.phase+'@'+Math.round(e.x)+','+Math.round(e.y)+' ');return h('page',{{}},{wrap}h('view',{{onPointer:on,pointerAxis:'{axis}','data-testid':'pad',style:{{marginTop:20,marginLeft:10,width:80,height:60,padding:5}}}},h('button',{{'data-testid':'in',onClick(){{hits.set(hits.value+1)}},style:{{width:40,height:30}}}},'B')),h('view',{{style:{{height:900}}}})),h('text',{{'data-testid':'log'}},log.value||'-'),h('text',{{'data-testid':'hits'}},String(hits.value)))}}"
     )
 }
 
@@ -218,7 +218,7 @@ fn a_mouse_with_no_button_down_hovers_and_leaves() {
 /// A pad that reports a value 0..4 and steps it from its handler; `at` reads the value.
 fn stepper(axis: &str) -> String {
     format!(
-        "function render(){{const i=useLocal('i',2),log=useLocal('log','');const on=e=>{{if(e.phase==='increment')i.set(Math.min(4,i.value+1));if(e.phase==='decrement')i.set(Math.max(0,i.value-1));log.set(log.value+e.phase+':'+e.pointer+' ')}};return h('page',{{}},h('view',{{onPointer:on,pointerAxis:'{axis}','data-testid':'pad','aria-label':'Sales','aria-valuenow':i.value,'aria-valuemin':0,'aria-valuemax':4,'aria-valuetext':'Month '+i.value,style:{{width:80,height:60}}}}),h('text',{{'data-testid':'at'}},String(i.value)),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
+        "function render(){{const i=useLocal(2),log=useLocal('');const on=e=>{{if(e.phase==='increment')i.set(Math.min(4,i.value+1));if(e.phase==='decrement')i.set(Math.max(0,i.value-1));log.set(log.value+e.phase+':'+e.pointer+' ')}};return h('page',{{}},h('view',{{onPointer:on,pointerAxis:'{axis}','data-testid':'pad','aria-label':'Sales','aria-valuenow':i.value,'aria-valuemin':0,'aria-valuemax':4,'aria-valuetext':'Month '+i.value,style:{{width:80,height:60}}}}),h('text',{{'data-testid':'at'}},String(i.value)),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
     )
 }
 

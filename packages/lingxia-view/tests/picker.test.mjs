@@ -297,7 +297,7 @@ test('showPicker() asks a date editor for its picker and warns on an editor that
   try {
     const cells = {};
     const view = () => {
-      cells.day = useLocal('day', '2026-10-29'); cells.off = useLocal('off', '2026-10-29'); cells.name = useLocal('name', '');
+      cells.day = useLocal('2026-10-29'); cells.off = useLocal('2026-10-29'); cells.name = useLocal('');
       return h('view', {},
         h('input', { 'data-testid': 'day', type: 'date', bind: cells.day, 'aria-label': 'Day' }),
         h('input', { 'data-testid': 'off', type: 'date', bind: cells.off, disabled: true, 'aria-label': 'Off' }),

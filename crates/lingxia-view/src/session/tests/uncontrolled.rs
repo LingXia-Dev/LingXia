@@ -55,7 +55,7 @@ fn an_unbound_select_keeps_its_choice_and_reports_each_change_once() {
     let host = shown(
         &platform,
         &worker,
-        "function render(){const seen=useLocal('seen','');return h('page',{},h('select',{'data-testid':'pick','aria-label':'Fruit',placeholder:'Pick one',options:[{value:'a',label:'Apple'},{value:'b',label:'Banana'}],onChange:v=>seen.set(seen.value+v+',')}),h('select',{'data-testid':'free','aria-label':'Size',options:[{value:'s',label:'Small'},{value:'l',label:'Large'}]}),h('text',{'data-testid':'seen'},seen.value||'-'))}",
+        "function render(){const seen=useLocal('');return h('page',{},h('select',{'data-testid':'pick','aria-label':'Fruit',placeholder:'Pick one',options:[{value:'a',label:'Apple'},{value:'b',label:'Banana'}],onChange:v=>seen.set(seen.value+v+',')}),h('select',{'data-testid':'free','aria-label':'Size',options:[{value:'s',label:'Small'},{value:'l',label:'Large'}]}),h('text',{'data-testid':'seen'},seen.value||'-'))}",
     );
     assert_eq!(query(&host, "pick")["text"], "Pick one");
     for _ in 0..2 {

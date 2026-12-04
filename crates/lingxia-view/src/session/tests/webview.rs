@@ -17,7 +17,7 @@ fn webview_requires_aria_label_and_projects_semantics_and_replaced_layout() {
 
     let module = source(
         "globalThis.src='https://example.com/a';globalThis.sheet=false;globalThis.show=true;\
-         function render(){const web=useWebView('doc');return h('page',{},globalThis.show&&h('webview',{web,'aria-label':'Article','data-testid':'wv',src:globalThis.src}),globalThis.show&&h('dialog',{open:globalThis.sheet,'aria-label':'Sheet','data-testid':'sheet',style:{width:'100%',height:'70%',marginTop:'auto',marginBottom:0,marginLeft:0,marginRight:0}},h('webview',{web,'aria-label':'Article','data-testid':'wv-sheet',style:{width:'100%',height:'100%'}})))}",
+         function render(){const web=useWebView();return h('page',{},globalThis.show&&h('webview',{web,'aria-label':'Article','data-testid':'wv',src:globalThis.src}),globalThis.show&&h('dialog',{open:globalThis.sheet,'aria-label':'Sheet','data-testid':'sheet',style:{width:'100%',height:'70%',marginTop:'auto',marginBottom:0,marginLeft:0,marginRight:0}},h('webview',{web,'aria-label':'Article','data-testid':'wv-sheet',style:{width:'100%',height:'100%'}})))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let first = page.layout(300, 400, 1.0).unwrap();
@@ -363,7 +363,7 @@ fn a_web_view_box_that_hands_its_view_to_a_dialog_shows_its_picture() {
     use crate::scene::paint::Paint;
     let module = source(
         "globalThis.full=false;\
-         function render(){const web=useWebView('doc');return h('page',{},h('webview',{web,'aria-label':'Article','data-testid':'inline',src:'https://example.com',style:{width:120,height:80}}),h('dialog',{open:globalThis.full,'aria-label':'Full','data-testid':'full',style:{width:200,height:200}},h('webview',{web,'aria-label':'Article','data-testid':'wv-full',style:{width:'100%',height:'100%'}})))}",
+         function render(){const web=useWebView();return h('page',{},h('webview',{web,'aria-label':'Article','data-testid':'inline',src:'https://example.com',style:{width:120,height:80}}),h('dialog',{open:globalThis.full,'aria-label':'Full','data-testid':'full',style:{width:200,height:200}},h('webview',{web,'aria-label':'Article','data-testid':'wv-full',style:{width:'100%',height:'100%'}})))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let pictures = |display: &crate::DisplayList| -> Vec<[f32; 4]> {
@@ -395,7 +395,7 @@ fn a_web_view_box_that_hands_its_view_to_a_dialog_shows_its_picture() {
 #[test]
 fn a_web_view_takes_the_page_appearance_live() {
     let module = source(
-        "function render(){const web=useWebView('doc');return h('page',{},h('webview',{web,'aria-label':'Article',src:'https://example.com',style:{width:120,height:80}}))}",
+        "function render(){const web=useWebView();return h('page',{},h('webview',{web,'aria-label':'Article',src:'https://example.com',style:{width:120,height:80}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let dark = |page: &mut ViewSession| {

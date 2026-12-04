@@ -7,7 +7,7 @@ use crate::semantics::{
 
 fn frame(render: &str) -> PresentedFrame {
     let source = crate::session::tests::source(&format!(
-        "function render(){{const n=useLocal('n',0);return {render}}}"
+        "function render(){{const n=useLocal(0);return {render}}}"
     ));
     let mut page = crate::ViewSession::new(&source).unwrap();
     let display = page.layout(300, 400, 1.0).unwrap();

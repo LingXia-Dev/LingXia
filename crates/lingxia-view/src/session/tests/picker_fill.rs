@@ -6,7 +6,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
     let host = platform.host(
         worker,
         &source(
-            "function render(){const due=useLocal('due','');const at=useLocal('at','');const log=useLocal('log','');return h('view',{},h('input',{'data-testid':'due',type:'date',bind:due}),h('input',{'data-testid':'at',type:'time',bind:at}),h('text',{'data-testid':'log'},'['+due.value+']'))}",
+            "function render(){const due=useLocal('');const at=useLocal('');const log=useLocal('');return h('view',{},h('input',{'data-testid':'due',type:'date',bind:due}),h('input',{'data-testid':'at',type:'time',bind:at}),h('text',{'data-testid':'log'},'['+due.value+']'))}",
         ),
         false,
     );
@@ -83,7 +83,7 @@ fn a_value_past_the_pickers_bounds_fails_the_fill_naming_the_bound() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const day=useLocal('day','');const at=useLocal('at','');return h('view',{},h('input',{'data-testid':'back',type:'date',min:'2026-12-18',max:'2027-01-31',bind:day}),h('input',{'data-testid':'quiet',type:'time',min:'18:00',max:'23:45',bind:at}))}",
+            "function render(){const day=useLocal('');const at=useLocal('');return h('view',{},h('input',{'data-testid':'back',type:'date',min:'2026-12-18',max:'2027-01-31',bind:day}),h('input',{'data-testid':'quiet',type:'time',min:'18:00',max:'23:45',bind:at}))}",
         ),
         false,
     );

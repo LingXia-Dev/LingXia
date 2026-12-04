@@ -2,8 +2,8 @@ import { useLocal, useView } from '@lingxia/view';
 
 export function render() {
   const { env } = useView();
-  const value = useLocal('shadow-input', 'MMMM');
-  const cleared = useLocal('shadow-cleared', false);
+  const value = useLocal('MMMM');
+  const cleared = useLocal(false);
   return <view className="bg-white p-4 gap-3" style={{paddingTop:env.insets.top+16}}>
     <button data-testid="shadow-toggle" className="w-60 h-10 bg-blue-600 text-white" onClick={() => cleared.set(!cleared.value)}>Toggle shadow</button>
     <view className="grid *:col-start-1 *:row-start-1 w-70 h-24">

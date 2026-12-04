@@ -2,7 +2,7 @@
 use super::*;
 use crate::interaction::view::Key;
 
-const PAGE: &str = "function render(){const c=useLocal('c',false),s=useLocal('s',false),q=useLocal('q',''),notes=useLocal('notes',''),log=useLocal('log','');const say=t=>()=>log.set(log.value+t+' ');return h('page',{},h('checkbox',{'data-testid':'c','aria-label':'Opt in',value:c.value,onChange(v){c.set(v);say('c:'+v)()}}),h('switch',{'data-testid':'s','aria-label':'Wi-Fi',value:s.value,onChange(v){s.set(v);say('s:'+v)()}}),h('button',{'data-testid':'b',onClick:say('press')},'Press'),h('scroll',{'data-testid':'sc',style:{height:60}},h('button',{'data-testid':'inner',onClick:say('inner')},'Inner'),h('view',{style:{height:400}})),h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit')}),h('textarea',{'data-testid':'notes',bind:notes,'aria-label':'Notes'}),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const c=useLocal(false),s=useLocal(false),q=useLocal(''),notes=useLocal(''),log=useLocal('');const say=t=>()=>log.set(log.value+t+' ');return h('page',{},h('checkbox',{'data-testid':'c','aria-label':'Opt in',value:c.value,onChange(v){c.set(v);say('c:'+v)()}}),h('switch',{'data-testid':'s','aria-label':'Wi-Fi',value:s.value,onChange(v){s.set(v);say('s:'+v)()}}),h('button',{'data-testid':'b',onClick:say('press')},'Press'),h('scroll',{'data-testid':'sc',style:{height:60}},h('button',{'data-testid':'inner',onClick:say('inner')},'Inner'),h('view',{style:{height:400}})),h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit')}),h('textarea',{'data-testid':'notes',bind:notes,'aria-label':'Notes'}),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 struct Bench {
     platform: Platform,

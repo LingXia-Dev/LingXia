@@ -752,7 +752,8 @@ function authoring(source, api) {
     if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; reference/elements.md says where the others go. */`,
       `export type ${type}Role = ${allowed.length ? allowed.map(entry => JSON.stringify(entry)).join(' | ') : 'never'};`);
     const role = narrowed ? `role?: ${type}Role; ` : '';
-    const omitted = ['style', 'children', ...(narrowed ? ['role'] : []), ...runOnly];
+    // An element's own prop of a common name (`<canvas ref>`) replaces the common one.
+    const omitted = ['style', 'children', ...(narrowed ? ['role'] : []), ...runOnly, ...common.filter(prop => Object.hasOwn(element.props, prop) && prop !== 'style' && prop !== 'children')];
     // A trait's key and props move out of the flat props into a union: without the key they are `never`.
     const traits = Object.values(table.trait).filter(entry => entry.on.includes(name) && typedTrait(element, entry));
     const groups = Object.values(table.exclusive).filter(entry => entry.on.includes(name));

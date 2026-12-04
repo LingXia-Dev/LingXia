@@ -1,7 +1,7 @@
 import { useLocal, useView } from '@lingxia/view';
 export function render() {
   const { env } = useView();
-  const italic = useLocal('italic-enabled', false);
+  const italic = useLocal(false);
   const sample = 'Italic sample ffi';
   const row = 'w-[280px] h-11 text-[28px] leading-10';
   return <view className="bg-white text-black p-4 gap-4" style={{ paddingTop: env.insets.top + 16 }}>

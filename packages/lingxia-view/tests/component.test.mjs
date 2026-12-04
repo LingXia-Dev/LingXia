@@ -10,7 +10,7 @@ beforeEach(() => reset());
 test('data List keeps item state through reorder and rejects duplicate keys', () => {
   let items = [{id:'a'}, {id:'b'}]; const cells = new Map();
   const render = () => h(List, {items, getKey:item => item.id, renderItem:item => {
-    const cell = useLocal('value', item.id); cells.set(item.id, cell);
+    const cell = useLocal(item.id); cells.set(item.id, cell);
     return h('text', {}, cell.value);
   }});
   describe(render, {}); cells.get('a').set('changed'); describe(render, {});
@@ -57,7 +57,7 @@ test('a stale element handle cannot be read or cloned', () => {
 test('a clone joins className, replaces other props and keeps local state in its place', () => {
   const props = [], cells = [];
   function Trigger({ className, label }) {
-    const cell = useLocal('count', 0); cells.push(cell); props.push({ className, label });
+    const cell = useLocal(0); cells.push(cell); props.push({ className, label });
     return h('text', {}, `${label} ${cell.value}`);
   }
   function Wrap({ clone, children }) {
@@ -96,12 +96,10 @@ test('cloneElement takes one element and leaves key and children alone', () => {
   }, {});
 });
 
-test('duplicate locals fail with component context, while custom hook namespaces stay independent', () => {
-  const useDraft = name => useLocal(`${name}/value`, '');
-  function Bad() { useDraft('draft'); useDraft('draft'); return h('text'); }
-  assert.throws(() => describe(() => h(Bad), {}), /UI_LOCAL: duplicate declaration.*draft\/value[\s\S]*at Bad/);
+test('two calls of a custom hook keep their own state', () => {
+  const useDraft = () => useLocal('');
   let first, second;
-  const render = () => { first = useDraft('first'); second = useDraft('second'); return h('text', {}, first.value + second.value); };
+  const render = () => { first = useDraft(); second = useDraft(); return h('text', {}, first.value + second.value); };
   describe(render, {}); first.set('a'); second.set('b');
   assert.ok(describe(render, {}).includes('ab'));
   first.set('discarded'); prepare(render, {}); discard();
@@ -110,7 +108,7 @@ test('duplicate locals fail with component context, while custom hook namespaces
 
 test('a declined candidate keeps pending updates; a rejected one and reset drop them', () => {
   let count;
-  const render = () => { count = useLocal('count', 0); return h('text', {}, `n ${count.value}`); };
+  const render = () => { count = useLocal(0); return h('text', {}, `n ${count.value}`); };
   describe(render, {});
   count.set(1); prepare(render, {}); discard(true);
   assert.ok(describe(render, {}).includes('n 1'), 'the frame the target declined did not cost the update');
@@ -122,14 +120,14 @@ test('a declined candidate keeps pending updates; a rejected one and reset drop 
 
 test('empty invoked components retain own state and dispose descendants only after commit', () => {
   let visible = true, owner, child;
-  function Child() { child = useLocal('value', 'child'); return h('text', {}, child.value); }
-  function Optional({ visible }) { owner = useLocal('value', 'owner'); return visible ? h(Child) : null; }
+  function Child() { child = useLocal('child'); return h('text', {}, child.value); }
+  function Optional({ visible }) { owner = useLocal('owner'); return visible ? h(Child) : null; }
   const render = () => h('view', {}, h(Optional, { visible }));
   describe(render, {}); owner.set('kept'); child.set('changed'); describe(render, {});
   visible = false; prepare(render, {}); discard(); visible = true;
   assert.ok(describe(render, {}).includes('changed'));
   visible = false; describe(render, {}); assert.equal(owner.value, 'kept');
-  assert.throws(() => child.set('stale'), /UI_LOCAL: "value" in .* is no longer mounted/); visible = true;
+  assert.throws(() => child.set('stale'), /UI_LOCAL: "~0" in .* is no longer mounted/); visible = true;
   assert.ok(describe(render, {}).includes('child')); assert.equal(owner.value, 'kept');
   for (const value of [null, undefined, false, true]) {
     assert.doesNotThrow(() => describe(() => h('view', {}, h(() => value)), {}));
@@ -140,8 +138,8 @@ test('empty invoked components retain own state and dispose descendants only aft
 test('an empty component keeps its request while removing its descendant request', () => {
   configureActions({__names:['load'], __modes:{load:'call'}});
   const view = createView({}, {}); let visible = true;
-  function Child() { useRequest('load', view.actions.load, {owner:'child'}); return h('text'); }
-  function Optional({ visible }) { useRequest('load', view.actions.load, {owner:'parent'}); return visible ? h(Child) : null; }
+  function Child() { useRequest(view.actions.load, { params: {owner:'child'} }); return h('text'); }
+  function Optional({ visible }) { useRequest(view.actions.load, { params: {owner:'parent'} }); return visible ? h(Child) : null; }
   const render = () => h('view', {}, h(Optional, { visible }));
   describe(render, view); const started = takeActionRequests().map(JSON.parse);
   assert.equal(started.length, 2);
@@ -153,22 +151,25 @@ test('an empty component keeps its request while removing its descendant request
 
 test('local JSON domain omits optional object fields without admitting invalid array values', () => {
   let local;
-  const render = () => { local = useLocal('draft', {title:'one', note:undefined, nested:{missing:undefined}}); return h('text'); };
+  const render = () => { local = useLocal({title:'one', note:undefined, nested:{missing:undefined}}); return h('text'); };
   describe(render, {}); assert.deepEqual(local.value, {title:'one', nested:{}});
   local.set({title:'two', note:undefined}); describe(render, {});
   assert.deepEqual(local.value, {title:'two'}); assert.ok(Object.isFrozen(local.value));
-  for (const initial of [undefined, [undefined], new Date(), {callback() {}}, Infinity])
-    assert.throws(() => describe(() => { useLocal('invalid', initial); return h('text'); }, {}), /UI_LOCAL/);
+  for (const initial of [undefined, [undefined], new Date(), {callback() {}}, Infinity]) {
+    reset();
+    assert.throws(() => describe(() => { useLocal(initial); return h('text'); }, {}), /UI_LOCAL/);
+  }
 });
 
 test('set takes an updater that reads the latest value, including one not yet rendered', () => {
   let count;
-  const render = () => { count = useLocal('count', 0); return h('text', {}, String(count.value)); };
+  const render = () => { count = useLocal(0); return h('text', {}, String(count.value)); };
   describe(render, {});
   count.set(n => n + 1); count.set(n => n + 1); count.set(5); count.set(n => n * 2);
   assert.ok(describe(render, {}).includes('10'));
   assert.equal(count.value, 10);
-  const list = (() => { let cell; describe(() => { cell = useLocal('items', ['a']); return h('text'); }, {}); return cell; })();
+  reset();
+  const list = (() => { let cell; describe(() => { cell = useLocal(['a']); return h('text'); }, {}); return cell; })();
   list.set(items => [...items, 'b']);
   assert.throws(() => list.set(items => { items.push('c'); return items; }), TypeError);
 });
@@ -193,7 +194,7 @@ test('fragments lay their children out in their place, keeping each child slot',
 
 test('local state inside a fragment child survives a sibling appearing before the group', () => {
   let cell;
-  function Counter() { cell = useLocal('n', 0); return h('text', {}, String(cell.value)); }
+  function Counter() { cell = useLocal(0); return h('text', {}, String(cell.value)); }
   let extra = false;
   const render = () => h('view', {}, extra && h('text', {}, 'new'), h(Fragment, null, h(Counter)));
   describe(render, {}); cell.set(5); describe(render, {});
@@ -201,10 +202,10 @@ test('local state inside a fragment child survives a sibling appearing before th
   assert.ok(rendered(render).children.some(child => child.text === '5'));
 });
 
-test('useLocal(initial) keys state by call order, independent of named locals', () => {
+test('uncompiled useLocal calls are keyed by call order, per component instance', () => {
   const cells = [];
   function Counter() {
-    const a = useLocal(0), named = useLocal('label', 'x'), b = useLocal('');
+    const a = useLocal(0), named = useLocal('x'), b = useLocal('');
     cells.splice(0, 3, a, named, b);
     return h('text', {}, `${a.value}|${named.value}|${b.value}`);
   }
@@ -213,7 +214,7 @@ test('useLocal(initial) keys state by call order, independent of named locals', 
   cells[0].set(5); cells[2].set('typed');
   const output = describe(render, {});
   assert.ok(output.includes('5|x|typed'));
-  assert.throws(() => describe(() => { useLocal(); return h('text'); }, {}), /UI_LOCAL: useLocal takes \(initial\) or \(name, initial\)/);
+  assert.throws(() => describe(() => { useLocal(); return h('text'); }, {}), /UI_LOCAL: useLocal takes \(initial\)/);
 });
 
 test('details, summary and progress are not elements; the build names the primitives that replace them', () => {

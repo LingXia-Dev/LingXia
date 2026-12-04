@@ -10,7 +10,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
     let host = platform.host(
         worker,
         &source(
-            "function render(){const r=useLocal('r',[20,60]);const log=useLocal('log','');return h('page',{},h('slider',{'data-testid':'price','aria-label':'Price',thumbLabels:['From','To'],values:r.value,step:10,style:{width:96,height:40},onChange(v){r.set(v)},onChangeEnd(v){log.set(log.value+v.join('-')+' ')}}),h('text',{'data-testid':'now'},r.value.join('-')),h('text',{'data-testid':'log'},log.value||'-'))}",
+            "function render(){const r=useLocal([20,60]);const log=useLocal('');return h('page',{},h('slider',{'data-testid':'price','aria-label':'Price',thumbLabels:['From','To'],values:r.value,step:10,style:{width:96,height:40},onChange(v){r.set(v)},onChangeEnd(v){log.set(log.value+v.join('-')+' ')}}),h('text',{'data-testid':'now'},r.value.join('-')),h('text',{'data-testid':'log'},log.value||'-'))}",
         ),
         false,
     );

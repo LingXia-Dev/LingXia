@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 fn page(dir: &str) -> ViewSession {
     let module = super::source(&format!(
-        "function render(){{const at=useLocal('at',0);return h('page',{{dir:'{dir}'}},h('view',{{'data-testid':'panel',drag:'x',dragSnapPoints:[0,'50%',-30],snapBind:at,'aria-label':'Panel',style:{{width:120,height:40}}}},h('text',{{'data-testid':'label'}},'at '+at.value)))}}"
+        "function render(){{const at=useLocal(0);return h('page',{{dir:'{dir}'}},h('view',{{'data-testid':'panel',drag:'x',dragSnapPoints:[0,'50%',-30],snapBind:at,'aria-label':'Panel',style:{{width:120,height:40}}}},h('text',{{'data-testid':'label'}},'at '+at.value)))}}"
     ));
     ViewSession::new(&module).unwrap()
 }
@@ -68,7 +68,7 @@ fn an_offset_moves_the_whole_subtree_and_a_settle_sets_the_bound_index() {
 #[test]
 fn a_release_the_start_render_overtook_still_reaches_the_element() {
     let module = super::source(
-        "function render(){const last=useLocal('last','none');return h('page',{},h('view',{'data-testid':'card',drag:'x',dragSnapPoints:[0,50],'aria-label':'Card',onDragStart(){last.set('dragging')},onDragEnd(e){last.set('released at '+e.index)},style:{width:40,height:40}}),h('text',{'data-testid':'last'},last.value))}",
+        "function render(){const last=useLocal('none');return h('page',{},h('view',{'data-testid':'card',drag:'x',dragSnapPoints:[0,50],'aria-label':'Card',onDragStart(){last.set('dragging')},onDragEnd(e){last.set('released at '+e.index)},style:{width:40,height:40}}),h('text',{'data-testid':'last'},last.value))}",
     );
     let mut session = ViewSession::new(&module).unwrap();
     let display = session.layout(200, 100, 1.0).unwrap();
@@ -163,7 +163,7 @@ fn a_dragged_dialog_knows_which_points_hide_it_and_its_scrim_follows_how_much_sh
 #[test]
 fn a_pager_snaps_on_the_pages_inside_its_content_row() {
     let module = super::source(
-        "function render(){const at=useLocal('at',0);return h('page',{},h('scroll',{'data-testid':'pager',snapBind:at,style:{width:100,height:50,overflowX:'auto',scrollSnapType:'x',scrollSnapStop:'always'}},h('view',{style:{flexDirection:'row'}},['a','b','c'].map(k=>h('view',{key:k,style:{width:100,height:50,flexShrink:0,scrollSnapAlign:'start'}})))))}",
+        "function render(){const at=useLocal(0);return h('page',{},h('scroll',{'data-testid':'pager',snapBind:at,style:{width:100,height:50,overflowX:'auto',scrollSnapType:'x',scrollSnapStop:'always'}},h('view',{style:{flexDirection:'row'}},['a','b','c'].map(k=>h('view',{key:k,style:{width:100,height:50,flexShrink:0,scrollSnapAlign:'start'}})))))}",
     );
     let mut session = ViewSession::new(&module).unwrap();
     let display = session.layout(100, 50, 1.0).unwrap();

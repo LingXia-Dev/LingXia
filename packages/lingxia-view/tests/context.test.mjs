@@ -37,7 +37,7 @@ test('a Provider wraps one element and holds plain values; useContext belongs to
   // A Local binding is a handle: providing it reads nothing.
   let ran = 0;
   function Reader() { ran++; return h('text', {}, String(useContext(Ctx).value)); }
-  const render = () => { const n = useLocal('n', 4); return h(Ctx.Provider, { value: n }, h(Reader)); };
+  const render = () => { const n = useLocal(4); return h(Ctx.Provider, { value: n }, h(Reader)); };
   assert.deepEqual(texts(describe(render, createView({}, {}))), ['4']);
   assert.equal(ran, 1);
 });
@@ -49,7 +49,7 @@ test('a changed value re-runs its readers and what encloses them, not siblings t
   function Wrapper() { runs.Wrapper++; return h('view', {}, h(Reader)); }
   function Other() { runs.Other++; return h('text', {}, 'other'); }
   let mode;
-  const render = () => { mode = useLocal('mode', 'a');
+  const render = () => { mode = useLocal('a');
     return h(Mode.Provider, { value: { mode: mode.value } }, h('view', {}, h(Wrapper), h(Other))); };
   const run = () => { const out = texts(prepare(render, createView({}, {}), all)); commit(); return out; };
   assert.deepEqual(run(), ['a', 'other']);
@@ -67,7 +67,7 @@ test('a reader under a provider inside a recalled component still matches', () =
   function Reader() { runs++; return h('text', {}, useContext(Mode)); }
   function Section({ label }) { return h(Mode.Provider, { value: label }, h('view', {}, h(Reader))); }
   let outer;
-  const render = () => { outer = useLocal('outer', 0); return h('view', {}, h('text', {}, String(outer.value)), h(Section, { label: 'x' })); };
+  const render = () => { outer = useLocal(0); return h('view', {}, h('text', {}, String(outer.value)), h(Section, { label: 'x' })); };
   prepare(render, createView({}, {}), all); commit();
   outer.set(1);
   assert.deepEqual(texts(prepare(render, createView({}, {}), all)), ['1', 'x']); commit();
@@ -81,7 +81,7 @@ test('List rows read the providers above the list and re-render when they change
   // The list sits in a component that does not read the context, so only the chain check re-runs it.
   function Rows() { return h(listTag, { count: 1, row: i => h(Cell, { i }) }); }
   function Factory() { return h(listTag, { count: 1, row: () => h('text', {}, `f:${useContext(Label)}`) }); }
-  const render = () => { prefix = useLocal('prefix', 'a');
+  const render = () => { prefix = useLocal('a');
     return h(Label.Provider, { value: prefix.value }, h('view', {}, h(Rows), h(Factory))); };
   assert.deepEqual(texts(prepare(render, createView({}, {}), all)), ['a0', 'f:a']); commit();
   prefix.set('b');
@@ -96,7 +96,7 @@ test('a reader keeps matching after its context module is swapped for a new obje
   assert.deepEqual(texts(describe(() => h(before.Provider, { value: 'provided' }, h(Reader)), createView({}, {}))), ['provided']);
   // Swapping keeps the Provider's scope, so state under it survives.
   let count;
-  function Counter() { count = useLocal('n', 0); return h('button', { onClick: () => count.set(count.value + 1) }, String(count.value)); }
+  function Counter() { count = useLocal(0); return h('button', { onClick: () => count.set(count.value + 1) }, String(count.value)); }
   const page = context => () => h(context.Provider, { value: 'v' }, h(Counter));
   const buttons = buffer => decode(buffer).filter(node => node.tag === 'button');
   const [button] = buttons(prepare(page(before), createView({}, {}), all)); commit();

@@ -6,8 +6,8 @@ import type { View } from './$types';
 
 // React: const [query, setQuery] = useState(''); useEffect(() => { fetch(…) }, [query]);
 export function render({ data, actions }: View) {
-  const query = useLocal('query', data.query);
-  const results = useRequest('results', actions.search, { query: query.value });
+  const query = useLocal(data.query);
+  const results = useRequest(actions.search, { params: { query: query.value } });
   return (
     <page>
       <view className="p-4 gap-2">
@@ -64,9 +64,9 @@ no React and no DOM. This page lists what changes.
 | `input`, `textarea` | `<input>`, `<textarea>` |
 | `input type="checkbox"`, radio buttons, `select`, `input type="range"` | `<checkbox>`/`<switch>`, `<radio>`, `<select>`, `<slider>` |
 | `form` | none: state + an action ([Inputs and forms](inputs-and-forms.md)) |
-| `video` | `<video>` (`useVideo(name)` shares a player with a full-screen `<dialog>`) |
+| `video` | `<video>` (`useVideo()` shares a player with a full-screen `<dialog>`) |
 | `audio` | none: play it from Logic with `lx.audio` and draw the player from its `state` |
-| `iframe` | `<webview>` (`useWebView(name)` shares a live document with a `<dialog>` or sheet) |
+| `iframe` | `<webview>` (`useWebView()` shares a live document with a `<dialog>` or sheet) |
 | `canvas` | `<canvas paint onFrame>` with the web's 2D context, no effect or `getContext`; [Canvas](canvas.md) |
 | scrolling `div` | `<scroll>`; long lists `<List>` |
 
@@ -76,14 +76,18 @@ Unknown tags fail the build (`UI_TAG`). Text must be inside `<text>`; a bare str
 
 | React | View |
 | --- | --- |
-| `useState` | `useLocal(initial)`, keyed by call order, or `useLocal(name, initial)`, keyed by name; JSON values only |
-| `useEffect` + `fetch` | `useRequest(name, action, params)` |
-| `useEffect` subscriptions, WebSockets | `useChannel`, `useStream` |
+| `useState` | `useLocal(initial)`; JSON values only |
+| Rules of Hooks | a hook may sit under a condition (each call is keyed by its call site; a skipped one drops its state), but not in a loop or `.map` callback (`UI_HOOK`): render each item as a keyed component |
+| `useEffect` + `fetch` | `useRequest(action, { params })` |
+| `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRequest` on an `async *` action |
 | `useContext` | `createContext` and `useContext`, or `useView()` for the page data and environment |
-| `useRef` | `useRef(initial)`, React's `{ current }`; for a canvas, `useCanvas()` attached with `ref` |
+| `useRef` | `useRef(initial)`, React's `{ current }` |
+| `ref` | takes a handle from `useElement()` or, on a `<canvas>`, `useCanvas()`; the handle is never null and is not a `{ current }` box |
+| `useRef<HTMLElement>(null)` + `ref.current?.focus()` | `const field = useElement()`, `ref={field}`, then `field.focus()` or `field.reveal()` from a handler |
 | `useMemo`, `useCallback`, `memo` | not needed: a component re-runs only when its props, the cells it reads or the environment change, and closures keep their identity while what they capture is unchanged |
 | `useReducer` | a `useLocal` cell and plain functions |
-| `beforeunload` / router blockers | `useLeaveGuard` |
+| `beforeunload` / router blockers | `useConfirmLeave` |
+| a Back-button listener | `useBackHandler(onBack)` |
 
 There are no effects and no lifecycle callbacks in the View. Side effects happen in event handlers and
 in Logic. A handler may act after an `await` too: await the action, then act on its answer
@@ -149,7 +153,8 @@ The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`,
 | `matchMedia('(prefers-color-scheme: dark)')` | `env.appearance`, `dark:` |
 | `window.innerWidth`, media queries | `env.viewport`, `sm:`/`md:`/… |
 | `navigator.language`, `Intl` | `env.language`; format in Logic |
-| an element's size (`getBoundingClientRect`, `ResizeObserver`) | `useBox(name)` and `box={box}`, or `onLayout` |
-| `element.scrollIntoView()` | `reveal(id)` for a child of a `<scroll>`; a `<List>` `anchor` for a row |
+| `getBoundingClientRect()` in a handler | `useElement()`'s `box` |
+| an element's size in render (`ResizeObserver`) | `useBox()` and `box={box}`, or `onLayout` |
+| `element.scrollIntoView()` | `handle.reveal()` or `reveal(id)` for a child of a `<scroll>`; a `<List>` `anchor` for a row |
 | `user-select: text` by default | text is not selectable until `select-text` |
 | a selection across elements | selection stays within one `<text>` |

@@ -108,7 +108,7 @@ test('@lingxia/view/testing render(..., { points: true }) reads every node in po
     await writeFile(join(root, 'lxapp.json'), '{}');
     await writeFile(join(root, 'page.tsx'), `import { useLocal } from '@lingxia/view';
 export function render() {
-  const wide = useLocal('wide', false);
+  const wide = useLocal(false);
   return <view data-testid="box" className={wide.value ? 'p-8 rounded-lg' : 'p-4 rounded-lg'}><button data-testid="grow" onClick={() => wide.set(true)}>Grow</button></view>;
 }`);
     const plain = await render(join(root, 'page.tsx'));

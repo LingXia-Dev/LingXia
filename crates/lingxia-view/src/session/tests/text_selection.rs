@@ -3,7 +3,7 @@ use crate::ViewSession;
 
 fn page(render: &str) -> ViewSession {
     ViewSession::new(&super::source(&format!(
-        "function render(){{const t=useLocal('t','hello brave new world');return {render}}}"
+        "function render(){{const t=useLocal('hello brave new world');return {render}}}"
     )))
     .unwrap()
 }

@@ -2,7 +2,6 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { decode, rendered } from './support/wire.mjs';
 import { h, listTag, describe, prepare, commit, reset, useLocal, useId, createView } from '../src/internal.js';
-import { stampIds } from '../compiler/index.mjs';
 
 beforeEach(() => reset());
 
@@ -23,9 +22,9 @@ test('an open popover carries its id as the element id', () => {
 });
 
 test('useId is stable across renders, distinct per instance, call site and list row', () => {
-  function Field({ label }) { const a = useId('Field#0'), b = useId('Field#1'); return h('view', { id: a, 'aria-label': label }, h('text', { id: b }, label)); }
+  function Field({ label }) { const a = useId(), b = useId(); return h('view', { id: a, 'aria-label': label }, h('text', { id: b }, label)); }
   let n;
-  const page = () => { n = useLocal('n', 0);
+  const page = () => { n = useLocal(0);
     return h('page', {}, h(Field, { key: 'one', label: `one ${n.value}` }), h(Field, { key: 'two', label: 'two' }),
       h(listTag, { count: 2, itemKeys: ['p', 'q'], row: () => h(Field, { label: 'row' }) })); };
   const first = ids(prepare(page, createView({}, {}), all)); commit();
@@ -33,7 +32,7 @@ test('useId is stable across renders, distinct per instance, call site and list 
   assert.ok(first.every(id => /^lx-[0-9a-z]+$/.test(id)));
   n.set(1);
   assert.deepEqual(ids(prepare(page, createView({}, {}), all)), first);
-  assert.throws(() => useId('x'), /UI_SCOPE/);
+  assert.throws(() => useId(), /UI_SCOPE/);
 });
 
 test('uncompiled code keys useId by call order', () => {
@@ -42,17 +41,10 @@ test('uncompiled code keys useId by call order', () => {
   assert.ok(a && b && a !== b);
 });
 
-test('the compiler stamps each useId call with its function and ordinal', () => {
-  const out = stampIds("function Tabs(){ const a = useId(); const b = useId(); return a + b; }\nconst Panel = () => useId();\nuseId('kept');", 'tabs.tsx');
-  assert.match(out, /useId\("Tabs#0"\).*useId\("Tabs#1"\)/s);
-  assert.match(out, /useId\("Panel#0"\)/);
-  assert.match(out, /useId\('kept'\)/);
-});
-
 test('useId stays stable and distinct past the id cache, across renders that evict it', () => {
   // More ids than the cache keeps (4096), so a second render re-derives evicted ones.
   const rows = 1100;
-  function Row() { return h('text', {}, [useId('Row#0'), useId('Row#1'), useId('Row#2'), useId('Row#3')].join(' ')); }
+  function Row() { return h('text', {}, [useId(), useId(), useId(), useId()].join(' ')); }
   const page = () => h('page', {}, Array.from({ length: rows }, (_, i) => h(Row, { key: `r${i}` })));
   const every = { root: { start: 0, end: 1, leading: 0, trailing: 0 } };
   const texts = buffer => decode(buffer).filter(node => node.tag === 'text').flatMap(node => node.text.split(' '));

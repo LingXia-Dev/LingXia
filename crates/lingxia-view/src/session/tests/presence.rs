@@ -20,7 +20,7 @@ fn page(shown: bool, scroll: bool) -> ViewSession {
         format!("shown.value && {panel}")
     };
     let module = super::source(&format!(
-        "function render(){{const shown=useLocal('shown',{shown});return h('page',{{style:{{backgroundColor:'#ffffff'}}}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{position:'absolute',left:150,top:0,width:40,height:20}}}},'T'),{content})}}"
+        "function render(){{const shown=useLocal({shown});return h('page',{{style:{{backgroundColor:'#ffffff'}}}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{position:'absolute',left:150,top:0,width:40,height:20}}}},'T'),{content})}}"
     ))
     .replace(
         "__lingxiaPublish(render);",
@@ -254,7 +254,7 @@ fn reentering_replaces_the_ghost_and_resumes_from_it() {
 fn a_sheet_holding_a_scroll_slides_in_by_composition() {
     let sheet = "h('dialog',{open:shown.value,'aria-label':'Sheet','data-testid':'sheet',className:'starting:down exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:60,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}},h('scroll',{'data-testid':'inner',style:{height:40}},h('view',{style:{height:300}})))";
     let module = super::source(&format!(
-        "function render(){{const shown=useLocal('shown',false);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{width:40,height:20}}}},'T'),{sheet})}}"
+        "function render(){{const shown=useLocal(false);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{width:40,height:20}}}},'T'),{sheet})}}"
     ))
     .replace(
         "__lingxiaPublish(render);",
@@ -293,7 +293,7 @@ fn a_sheet_holding_a_scroll_slides_in_by_composition() {
 fn a_sheet_dragged_off_reopens_on_its_resting_point() {
     let sheet = "h('dialog',{open:open.value,onClose(){open.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],snapBind:at,className:'starting:down exit:down',style:{marginTop:'auto',marginBottom:0,width:200,height:100,backgroundColor:'#000000',transition:{properties:['transform'],durationMs:200,delayMs:0,easing:'linear'}}},h('text',{},'Hi'))";
     let module = super::source(&format!(
-        "function render(){{const open=useLocal('open',false);const at=useLocal('at',1);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{at.set(1);open.set(true)}},style:{{width:40,height:20}}}},'T'),{sheet})}}"
+        "function render(){{const open=useLocal(false);const at=useLocal(1);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{at.set(1);open.set(true)}},style:{{width:40,height:20}}}},'T'),{sheet})}}"
     ))
     .replace(
         "__lingxiaPublish(render);",

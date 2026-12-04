@@ -124,12 +124,31 @@ cannot state.
   the components around it, on every render. Memo records keep the environment fields their subtree read,
   by page code or by class lowering; a component nothing reads env in survives
   any environment change. Components that need typed page data take it through props.
-- `useLocal([name,] initial)` holds JSON state, keyed by name or by call
-  order. `set` on a prepared candidate's cell applies when that candidate
-  commits; `set` on an unmounted cell throws `UI_LOCAL` naming its scope.
-- `useRef(initial)` is a sealed `{ current }` on a call-order cell: writes never
+- Hook keys are compiler-stamped call sites: each keyed hook call runs inside
+  `__lxIn(key)`/`__lxOut(…)`, `key` being its assigned variable when unique in
+  the function, else `#<ordinal>`. Keys compose, so a custom hook's calls nest
+  under its own site. Keyless hooks (`useContext`, `useView`, `useEnv`,
+  `useNow`) are not stamped. Call order is never read for compiled code;
+  uncompiled code (the runtime's own tests) falls back to call order in the
+  scope. A site claimed twice in one scope and render throws `UI_HOOK`; a keyed
+  hook in a loop body or an iteration callback (`map`, `forEach`, …) is a build
+  error `UI_HOOK`. A site skipped by a render drops its state at commit. No hook
+  takes a name.
+- A component's scope carries its `key`, also when another component returns it
+  as its root (no sibling slot holds the key there), so a new key starts fresh state.
+- `useLocal(initial)` holds JSON state. `set` on a prepared candidate's cell
+  applies when that candidate commits; `set` on an unmounted cell throws
+  `UI_LOCAL` naming its scope.
+- `useRef(initial)` is a sealed `{ current }` on a site cell: writes never
   render, and a recalled subtree keeps it; hot swap carries `current` only when it
   round-trips as JSON, as a copy.
+- `ref` attaches a handle (`useElement`, `useCanvas`) to one element of its kind
+  (`UI_REF`, `UI_CANVAS` on a `<canvas>`; a second element is refused too). The
+  attachment is recorded in the candidate and in every open component frame, so
+  a recalled subtree keeps it; commit records the attached set, and a member
+  call on an unattached handle does nothing (dev builds warn once). The
+  element's id is the author's `id`, else one derived from the handle's site.
+  Members throw `UI_RENDER` in render.
 - A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
   component renders (a recalled subtree keeps its canvases through the memo frame)
   and from the element's layout event; `pad.draw`/`append` throw in render and, once the element
@@ -143,13 +162,18 @@ cannot state.
   `draw` or `append`: it keeps the picture and reports once per canvas and message.
   The queue hands native a prefix within `canvasWork` per take (at least one); the rest
   waits for the next frame, and only eight frames' worth waiting refuses a drawing.
-- `useRequest(name, action, params?)` starts after commit and repeats on new
-  params or a new action catalog. A reload keeps the previous `value` and sets
-  `stale`.
-- `useStream`, `useChannel` and `useLeaveGuard` own committed resources:
-  nothing starts for a candidate render that is discarded, and unmounting
-  disposes them.
-- Resource errors are `{ code, message }`.
+- `useRequest(action, { params?, enabled? })` starts after commit and repeats
+  on new params (as JSON) or a new action catalog. A reload keeps the previous
+  `value` and sets `stale`.
+- `useRequest`, `useAction` on a stream, `useChannel` and `useConfirmLeave` own
+  committed resources: nothing starts for a candidate render that is discarded,
+  and unmounting disposes them.
+- Resources are unions keyed by their own `status` (request: `idle|pending|done|failed`,
+  plus `streaming` on a stream; action adds `canceled` on a stream; channel:
+  `closed|connecting|connected|failed`); unary `done` carries a non-null `value`
+  (a stream's `done` a non-null `result`),
+  `failed` a `{ code, message }` error. `useAction` on a stream with `onData`
+  never sets resource state per item, so items render nothing by themselves.
 - Actions are references from `view.actions`; string action names are not
   accepted. Reading an action before the catalog arrives yields `undefined`
   and the hook waits; once the catalog is present, an unknown name fails.

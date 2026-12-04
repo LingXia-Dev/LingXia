@@ -6,7 +6,8 @@ import { classElementProblem, gridProblem, gridRefuses, tagHint } from '../style
 import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
-import { cellOf, local, envOf, focusHandleSymbol, scopedSizeClass, noteViewportRead } from './hooks.js';
+import { cellOf, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
+import { attachRef } from './element.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -426,8 +427,11 @@ export function resolveNode(node, identity, depth = 0, parent = {}) {
   // Where a render that never returns was, for UI_TIMEOUT.
   if (location) render.site = `${typeof tag === 'function' ? tag.name || '<anonymous>' : `<${tag}>`} (${location})`;
   if (typeof tag === 'function') {
-    const previous = render.scope, scope = `${identity}/component:${componentId(tag)}`;
-    render.scope = scope;
+    // A keyed component another component returns has no sibling slot to carry its key; the scope
+    // does, so a new key starts fresh state there too.
+    const own = original.key === undefined || identity.endsWith(`/key:${JSON.stringify(original.key)}`) ? '' : `/key:${JSON.stringify(original.key)}`;
+    const previous = render.scope, scope = `${identity}${own}/component:${componentId(tag)}`, outerPath = render.hookPath;
+    render.scope = scope; render.hookPath = [];
     const supplied = children.length === 0 ? undefined : children.length === 1 ? children[0] : children;
     try {
       if (isProvider(tag)) return provide(tag, original, children, parent.contexts,
@@ -448,7 +452,7 @@ export function resolveNode(node, identity, depth = 0, parent = {}) {
       return result;
     }
     catch (error) { throw located(error, `${tag.name || '<anonymous>'}${location ? ` (${location})` : ''}`); }
-    finally { render.scope = previous; }
+    finally { render.scope = previous; render.hookPath = outerPath; }
   }
   try {
     // Checked as authored, so a closed popover or dialog fails too; its expanded panel is not re-checked.
@@ -580,6 +584,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (data) wire('dataAttributes', data);
   if (props.dir !== undefined) wire('direction', props.dir);
   semantics(tag, props, wire);
+  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire);
+  if (refCell) {
+    const total = (refCell.focusCount ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
+    if (total > 0) wire('focusRequest', total);
+  }
   if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
   // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapChange`.
   if (tag === 'scroll' && props.snapIndex !== undefined) {
@@ -638,17 +647,19 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   // The element's content box once laid out, and after each change.
   // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
-  if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas') {
+  // A handle's `box` reads the same report, on the elements that lay out a box.
+  if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
     if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>');
     const { onLayout } = props;
     if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('UI_PROP: onLayout takes a function');
     const binding = props.box === undefined ? undefined : boxBinding(props.box);
-    if (props.box !== undefined && !binding) throw Error('UI_PROP: box takes the handle useBox(name) returns');
+    if (props.box !== undefined && !binding) throw Error('UI_PROP: box takes the handle useBox() returns');
     const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
     on('onLayout', payload => {
       const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload);
       const size = { width, height, minContentWidth, maxContentWidth }, held = binding?.value;
       if (sized) canvasLayout(sized, width, height);
+      if (refCell) refCell.box = Object.freeze(size);
       if (binding && !(held && Object.keys(size).every(key => held[key] === size[key]))) binding.set(size);
       onLayout?.(size);
     }, 'text');
@@ -807,7 +818,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.autoFocus !== undefined) wire('autoFocus', +props.autoFocus);
       // A textarea whose Return key names an action submits instead of breaking the line.
       if (tag === 'textarea' && ['done', 'go', 'search', 'send'].includes(props.enterKeyHint)) wire('submitOnEnter', 1);
-      if (props.bind !== undefined && cellOf(props.bind).cell.focus && props.focusHandle === undefined) wire('focusRequest', cellOf(props.bind).cell.focus);
+      if (props.bind !== undefined && cellOf(props.bind).cell.focus && props.ref === undefined) wire('focusRequest', cellOf(props.bind).cell.focus);
       if (props.bind !== undefined && cellOf(props.bind).cell.selection) wire('selectionRequest', cellOf(props.bind).cell.selection);
       if (props.bind !== undefined && cellOf(props.bind).cell.picker) {
         const request = cellOf(props.bind).cell.picker;
@@ -900,7 +911,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     case 'video': {
       check.video(props);
       const name = props.player === undefined ? undefined : playerName(props.player);
-      if (props.player !== undefined && name === undefined) throw Error('UI_VIDEO: player takes the handle useVideo(name) returns');
+      if (props.player !== undefined && name === undefined) throw Error('UI_VIDEO: player takes the handle useVideo() returns');
       const source = props.src ?? props.sources;
       if (source === undefined && name === undefined) throw Error(`UI_PROP: ${authoringRules.exclusive.videoSource.missing}`);
       if (props.src !== undefined) wire('videoSrc', props.src);
@@ -1197,13 +1208,6 @@ function semantics(tag, props, wire) {
   if (props.tabIndex !== undefined) {
     if (props.tabIndex !== -1) throw Error('UI_PROP: tabIndex must be -1');
     wire('tabIndex', -1);
-  }
-  if (props.focusHandle !== undefined) {
-    const cell = props.focusHandle?.[focusHandleSymbol];
-    if (!cell) throw Error('UI_PROP: focusHandle must come from useFocus()');
-    noteRead(cell);
-    const total = (cell.focus ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
-    if (total > 0) wire('focusRequest', total);
   }
   if (accessibilityHidden !== undefined) {
     if (typeof accessibilityHidden !== 'boolean') throw Error('UI_PROP: aria-hidden must be boolean');

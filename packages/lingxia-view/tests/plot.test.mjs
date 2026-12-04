@@ -58,7 +58,7 @@ test('selection delivers bounded numeric indices only from committed handles', (
   reset();
   let calls = [];
   const render = () => {
-    const selected = useLocal('selected', -1);
+    const selected = useLocal(-1);
     return plot({ selectedIndex: selected.value, onSelect: index => { calls.push(index); selected.set(index); } });
   };
   const fields = wire => tree(wire).props;

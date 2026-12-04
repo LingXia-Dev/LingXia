@@ -20,7 +20,7 @@ test('useNow holds the pinned minute and re-renders only when advance crosses a 
 let renders = 0;
 function Clock() { renders++; return <text data-testid="clock">{new Date(useNow('minute')).toISOString().slice(11, 19)}</text>; }
 export function render() {
-  const stamp = useLocal('stamp', 0);
+  const stamp = useLocal(0);
   return <view><Clock /><button data-testid="tap" onClick={event => stamp.set(event.timeStamp)}>Tap</button><text data-testid="stamp">{String(stamp.value)}</text><text data-testid="renders">{String(renders)}</text></view>;
 }
 `, async page => {

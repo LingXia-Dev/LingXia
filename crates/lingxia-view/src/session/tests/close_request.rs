@@ -6,7 +6,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
     let host = platform.host(
         worker,
         &source(
-            "function render(){const log=useLocal('log','');return h('page',{},h('button',{popoverTarget:'menu','data-testid':'more'},'More'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'menu',mode:'auto',role:'menu','aria-label':'View','data-testid':'menu',style:{width:80},onCloseRequest(){const asked=log.value.includes('ask');log.set(log.value+'ask ');return asked}},h('button',{role:'menuitem',keepOpen:true,'data-testid':'zoom',onClick(){log.set(log.value+'zoom ')}},'Zoom in'),h('button',{role:'menuitem','data-testid':'reset'},'Reset')))}",
+            "function render(){const log=useLocal('');return h('page',{},h('button',{popoverTarget:'menu','data-testid':'more'},'More'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'menu',mode:'auto',role:'menu','aria-label':'View','data-testid':'menu',style:{width:80},onCloseRequest(){const asked=log.value.includes('ask');log.set(log.value+'ask ');return asked}},h('button',{role:'menuitem',keepOpen:true,'data-testid':'zoom',onClick(){log.set(log.value+'zoom ')}},'Zoom in'),h('button',{role:'menuitem','data-testid':'reset'},'Reset')))}",
         ),
         false,
     );

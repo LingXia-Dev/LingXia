@@ -16,7 +16,7 @@ async function withPage(source, run) {
 
 const page = `import { useLocal } from '@lingxia/view';
 export function render() {
-  const doc = useLocal('doc', 'ab'), line = useLocal('line', ''), seen = useLocal('seen', '');
+  const doc = useLocal('ab'), line = useLocal(''), seen = useLocal('');
   return <view>
     <textarea data-testid="doc" bind={doc} aria-label="Doc" onPaste={event => {
       seen.set(JSON.stringify({ text: event.text, html: event.html ?? null, files: event.files.length, omitted: event.omitted, selection: event.selection, plain: event.plain, stamped: event.timeStamp > 0 }));

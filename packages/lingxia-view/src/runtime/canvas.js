@@ -1,7 +1,8 @@
-// `useCanvas(name)`: a recorded 2D drawing that a `<canvas>` shows. `draw` records the calls into a
+// `useCanvas()`: a recorded 2D drawing that a `<canvas>` shows. `draw` records the calls into a
 // compact op stream (a Float64Array plus a colour table) that travels beside the frame: the element
 // names only its canvas, so drawing again repaints that canvas without rendering the page.
-import { local, cellOf, nextHookOrder } from './hooks.js';
+import { local, cellOf, hookKey, siteName } from './hooks.js';
+import { elementMembers, registerHandle, canvasSource } from './element.js';
 import { render, page } from './state.js';
 import { noteEnv } from './memo.js';
 import { limits } from '../generated/contract.js';
@@ -77,7 +78,6 @@ function canvasFont(parsed) {
 const defaultFont = canvasFont(parseFont('10px sans-serif'));
 const show = value => { try { return (JSON.stringify(value) ?? typeof value).slice(0, 40); } catch { return typeof value; } };
 
-const handles = new WeakMap(), sources = new WeakMap();
 
 const canvasError = message => thrown('Error', message);
 
@@ -741,7 +741,8 @@ export function takeCanvas() {
 // A canvas's own state, on the cell of its handle or of its element: `size` is null until laid
 // out; `clock` is its `onFrame` time and the frame time it was last delivered at.
 const canvasOf = (cell, name) => cell.canvas ??= { id: nextCanvas++, name, size: null, shown: null, clock: null, waiting: [], warned: false };
-const named = canvas => canvas.name === undefined ? 'a canvas' : `canvas ${JSON.stringify(canvas.name)}`;
+// A site keyed by position (`#1`) or call order (`~1`) has no name worth showing.
+const named = canvas => canvas.name === undefined || /^[#~]/.test(canvas.name.split('/').pop()) ? 'a canvas' : `canvas ${JSON.stringify(canvas.name)}`;
 
 function replace(canvas, drawing, force = false) {
   // Relative font sizes resolve natively against the element, whose size may have changed.
@@ -796,7 +797,7 @@ const messageOf = error => error instanceof Error ? error.message : String(error
 /** The cell a `<canvas>` element draws through: its `ref` handle's, else one of its own. */
 export function canvasCell(props, identity) {
   if (props.ref === undefined) return cellOf(local(identity, null, 'canvas-element')).cell;
-  const cell = sources.get(props.ref);
+  const cell = canvasSource(props.ref);
   if (!cell) throw Error('UI_CANVAS: ref takes the handle useCanvas() returns');
   return cell;
 }
@@ -811,7 +812,6 @@ export function resolveCanvas(props, identity) {
   const cell = canvasCell(props, identity);
   const canvas = canvasOf(cell, props.ref === undefined ? undefined : cell.canvas?.name);
   const { candidate } = render;
-  if (candidate.canvases.has(cell)) throw Error(`UI_CANVAS: ${named(canvas)} is attached to two <canvas> elements; a useCanvas handle shows in one`);
   const held = committed.get(cell);
   // Only a new `onFrame` restarts one that threw.
   const entry = { paint, onFrame, rate: frameRate ?? 0, failed: onFrame !== undefined && held?.onFrame === onFrame && held.failed };
@@ -950,15 +950,14 @@ function toImage(canvas, options = {}) {
   return promise;
 }
 
-export function useCanvas(name) {
-  const given = name;
-  if (name === undefined) name = nextHookOrder('canvasOrder', 'UI_SCOPE: useCanvas outside render');
-  else if (typeof name !== 'string' || !name.length || name.length > 64) throw Error('UI_CANVAS: useCanvas takes a name of 1..64 characters');
-  const binding = local(name, null, 'canvas');
+export function useCanvas() {
+  if (arguments.length) throw Error('UI_CANVAS: useCanvas takes no arguments');
+  const key = hookKey('useCanvas');
+  const binding = local(key, null, 'canvas');
   const { cell } = cellOf(binding);
-  let handle = handles.get(cell);
-  if (handle) return handle;
-  const canvas = canvasOf(cell, given);
+  if (cell.handle) return cell.handle;
+  const canvas = canvasOf(cell, key);
+  cell.elementName = siteName(key);
   // From handlers only; on a canvas whose element has left, it does nothing.
   const reach = what => {
     if (render.active) throw Error(`UI_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
@@ -969,7 +968,7 @@ export function useCanvas(name) {
     }
     return false;
   };
-  handle = Object.freeze({
+  const handle = cell.handle = Object.freeze(Object.defineProperties({
     draw(paintFn) {
       if (typeof paintFn !== 'function') throw Error('UI_CANVAS: draw takes a function (ctx, size) => void');
       if (!reach('draw')) return;
@@ -987,7 +986,7 @@ export function useCanvas(name) {
       if (render.active) throw Error('UI_CANVAS: toImage runs in a handler, not in render');
       return toImage(canvas, options);
     },
-  });
-  handles.set(cell, handle); sources.set(handle, cell);
+  }, elementMembers(cell, () => named(canvas))));
+  registerHandle(handle, cell, 'canvas');
   return handle;
 }

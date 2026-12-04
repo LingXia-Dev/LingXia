@@ -253,7 +253,7 @@ test('a controlled popover follows open; opening one auto popover closes the oth
   reset();
   const calls = [];
   const view = () => {
-    const a = useLocal('a', false), b = useLocal('b', false);
+    const a = useLocal(false), b = useLocal(false);
     return h('page', {},
       h('button', { popoverTarget: 'a', 'data-testid': 'open-a' }, 'A'),
       h('button', { popoverTarget: 'b', 'data-testid': 'open-b' }, 'B'),
@@ -467,7 +467,7 @@ test('closeAfter rides a manual popover\'s layer and its expiry closes it as a l
   const { closeAfterExpired } = await import('../src/runtime/toplayer.js');
   const calls = [];
   const view = () => {
-    const shown = useLocal('shown', true);
+    const shown = useLocal(true);
     return h('page', {}, h('popover', { id: 'toast', mode: 'manual', open: shown.value, closeAfter: 4000,
       onToggle: next => { calls.push(next); shown.set(next); }, 'data-testid': 'toast' }, h('text', {}, 'Saved')));
   };

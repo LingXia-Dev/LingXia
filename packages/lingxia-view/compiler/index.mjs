@@ -287,6 +287,8 @@ export function audit(source, filename, { appColors } = {}) {
         }
       }
     }
+    const hook = keyedHook(node);
+    if (hook && inLoop(node)) report(node, `UI_HOOK: ${hook} runs in a loop, so its passes would share one state; render each item as a keyed component that calls it`);
     if (contextCall(node) && !moduleContext(node.parent)) report(node, 'UI_CONTEXT: createContext belongs at module top level, as a const');
     if (ts.isIdentifier(node) && ['window', 'document', 'HTMLElement', 'localStorage'].includes(node.text)) {
       const parent = node.parent;
@@ -341,26 +343,72 @@ export function annotate(source, filename, label, log) {
   return spliceInserts(source, inserts.sort((a, b) => b[0] - a[0]), log);
 }
 
+// Hooks that hold nothing per call site take no key.
+const keyless = new Set(['useContext', 'useView', 'useEnv', 'useNow']);
+const hookName = callee => ts.isIdentifier(callee) ? callee.text
+  : ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression) ? callee.name.text : undefined;
+/** The name of the keyed hook `node` calls (`useX(…)`, `ns.useX(…)`), or undefined. */
+export function keyedHook(node) {
+  if (!ts.isCallExpression(node) || node.questionDotToken) return undefined;
+  const name = hookName(node.expression);
+  return name && /^use[A-Z0-9]/.test(name) && !keyless.has(name) ? name : undefined;
+}
+const unwrapped = node => {
+  while (ts.isParenthesizedExpression(node.parent) || ts.isAsExpression(node.parent) || ts.isSatisfiesExpression(node.parent) || ts.isNonNullExpression(node.parent)) node = node.parent;
+  return node;
+};
+const assignedName = call => {
+  const outer = unwrapped(call);
+  return ts.isVariableDeclaration(outer.parent) && outer.parent.initializer === outer && ts.isIdentifier(outer.parent.name) ? outer.parent.name.text : undefined;
+};
+
 /**
- * Gives each `useId()` call its site, `<enclosing function>#<ordinal>`: ids then survive edits
- * elsewhere in the module and hot swaps.
+ * Keys each hook call by its site: the variable it is assigned to when that is unique in its
+ * function, else `#<ordinal>` there. The call runs inside `__lxIn(key)`/`__lxOut(…)`, so the keys of
+ * a custom hook's own calls nest under its call site's.
  */
-export function stampIds(source, filename, log) {
-  if (!source.includes('useId(')) return source;
+export function stampHooks(source, filename, log) {
+  if (!/\buse[A-Z0-9]/.test(source)) return source;
   const file = parseSource(filename, source);
-  const inserts = [], counts = new Map();
+  const owners = new Map();
   const visit = node => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'useId' && !node.arguments.length) {
-      const owner = ts.findAncestor(node.parent, n => ts.isFunctionLike(n));
-      const name = owner?.name?.getText(file) ?? (owner && ts.isVariableDeclaration(owner.parent) ? owner.parent.name.getText(file) : '') ?? '';
-      const ordinal = counts.get(owner) ?? 0;
-      counts.set(owner, ordinal + 1);
-      inserts.push([node.arguments.end, JSON.stringify(`${name}#${ordinal}`)]);
+    if (keyedHook(node)) {
+      const owner = ts.findAncestor(node.parent, ts.isFunctionLike);
+      if (owner) {
+        if (!owners.has(owner)) owners.set(owner, []);
+        owners.get(owner).push(node);
+      }
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
-  return spliceInserts(source, inserts.sort((a, b) => b[0] - a[0]), log);
+  const inserts = [];
+  for (const calls of owners.values()) {
+    const counts = new Map();
+    for (const call of calls) { const name = assignedName(call); if (name) counts.set(name, (counts.get(name) ?? 0) + 1); }
+    calls.forEach((call, ordinal) => {
+      const name = assignedName(call);
+      const key = name && counts.get(name) === 1 ? name : `#${ordinal}`;
+      inserts.push([call.getStart(file), `(__lxIn(${JSON.stringify(key)}), __lxOut(`], [call.end, '))']);
+    });
+  }
+  // From the end; at one position a call's close goes before an enclosing call's.
+  return spliceInserts(source, inserts.sort((a, b) => b[0] - a[0] || (a[1] === '))' ? -1 : 1)), log);
+}
+
+const iterating = new Set(['map', 'forEach', 'flatMap', 'filter', 'reduce', 'reduceRight', 'some', 'every', 'find', 'findIndex', 'findLast', 'findLastIndex', 'sort', 'from']);
+/** Whether a hook call runs once per pass of a loop: in a loop body, or in an iteration callback. */
+function inLoop(call) {
+  for (let node = call; node.parent; node = node.parent) {
+    const parent = node.parent;
+    if ((ts.isForStatement(parent) && node !== parent.initializer) || ((ts.isForOfStatement(parent) || ts.isForInStatement(parent)) && node === parent.statement)
+        || ts.isWhileStatement(parent) || ts.isDoStatement(parent)) return true;
+    if (ts.isFunctionLike(node)) {
+      const host = unwrapped(node).parent;
+      return Boolean(host && ts.isCallExpression(host) && host.arguments.includes(unwrapped(node)) && ts.isPropertyAccessExpression(host.expression) && iterating.has(host.expression.name.text));
+    }
+  }
+  return false;
 }
 
 /**
@@ -531,7 +579,7 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   };
   collect(file);
   const stages = dev ? [] : undefined;
-  const stamped = stampIds(contents, path, stages);
+  const stamped = stampHooks(contents, path, stages);
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
   const transformed = loader.endsWith('x') ? stabilizeClosures(sited, path, id, stages) : stamped;

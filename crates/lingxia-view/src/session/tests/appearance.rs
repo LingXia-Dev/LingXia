@@ -137,7 +137,7 @@ fn a_page_that_starts_reading_the_theme_renders_on_the_next_change() {
         &worker,
         &page_source(
             &format!(
-                "const on=useLocal('on',false);return h('page',{{}},{BOX},h('button',{{'data-testid':'on',onClick(){{on.set(true)}}}},'On'),h('text',{{'data-testid':'look'}},on.value?'look '+env.appearance:'look -'),h('text',{{'data-testid':'runs'}},'runs '+globalThis.runs))"
+                "const on=useLocal(false);return h('page',{{}},{BOX},h('button',{{'data-testid':'on',onClick(){{on.set(true)}}}},'On'),h('text',{{'data-testid':'look'}},on.value?'look '+env.appearance:'look -'),h('text',{{'data-testid':'runs'}},'runs '+globalThis.runs))"
             ),
             "[]",
         ),
@@ -228,7 +228,7 @@ fn a_theme_change_racing_a_render_leaves_the_page_reading_the_new_theme() {
             &worker,
             &page_source(
                 &format!(
-                    "const n=useLocal('n',0);return h('page',{{}},{BOX},h('button',{{'data-testid':'pick',onClick(){{n.set(n.value+1)}}}},'Pick'),h('text',{{'data-testid':'look'}},'look '+env.appearance+' '+n.value))"
+                    "const n=useLocal(0);return h('page',{{}},{BOX},h('button',{{'data-testid':'pick',onClick(){{n.set(n.value+1)}}}},'Pick'),h('text',{{'data-testid':'look'}},'look '+env.appearance+' '+n.value))"
                 ),
                 "[]",
             ),

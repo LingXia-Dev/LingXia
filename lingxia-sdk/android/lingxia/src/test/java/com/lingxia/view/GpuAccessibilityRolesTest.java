@@ -49,7 +49,7 @@ public class GpuAccessibilityRolesTest {
         long host = GpuView.nativeHostCreate(fake, "test:jvm-select", false, 0);
         try {
             GpuView.nativeLoad(host, GpuNative.module(
-                "function render(){const p=useLocal('p','');return h('view',{},"
+                "function render(){const p=useLocal('');return h('view',{},"
                 + "h('select',{'data-testid':'p',bind:p,'aria-label':'Billing plan',placeholder:'Choose a plan',"
                 + "options:[{value:'m',label:'Monthly'},{value:'y',label:'Yearly'}],style:{height:40}}),"
                 + "h('input',{'data-testid':'e','aria-label':'Name',style:{height:40}}))}"));
@@ -78,7 +78,7 @@ public class GpuAccessibilityRolesTest {
         long host = GpuView.nativeHostCreate(fake, "test:jvm-roles", false, 0);
         try {
             GpuView.nativeLoad(host, GpuNative.module(
-                "function render(){const n=useLocal('n',0);return h('view',{},"
+                "function render(){const n=useLocal(0);return h('view',{},"
                 + "h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1),style:{height:60}},'Add'),"
                 + "h('text',{'data-testid':'h',role:'heading',headingLevel:3},'Plans'),"
                 + "h('view',{'data-testid':'list',role:'list'},h('view',{style:{flexDirection:'row'},'data-testid':'a',role:'listitem'},h('text',{},'Water')),h('view',{style:{flexDirection:'row'},'data-testid':'b',role:'listitem'},h('text',{},'Power'))),"

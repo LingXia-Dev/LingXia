@@ -21,6 +21,8 @@ function resourceError(error: unknown): ResourceError {
   });
 }
 
+const ABORTED: ResourceError = Object.freeze({ code: "E_ABORT", message: "canceled" });
+
 /** Keeps a resource's state and whether its component is still mounted. */
 function useResourceState<S>(initial: S) {
   const [state, setState] = React.useState(initial);
@@ -45,218 +47,341 @@ function useLatest<T>(value: T) {
   return ref;
 }
 
-type Params = [] | [unknown?];
-
-// ---------------------------------------------------------------------------
-// useAction
-// ---------------------------------------------------------------------------
-
-/** How one `run` settled; an action that returns nothing succeeds with `value` `null`. */
-export type ActionOutcome<R> =
-  | { readonly ok: true; readonly value: [R] extends [void] ? null : DeepReadonly<R> }
-  | { readonly ok: false; readonly error: ResourceError };
-
-export interface ActionResource<P extends unknown[], R> {
-  /** The latest `run` is in flight. */
-  readonly pending: boolean;
-  /** The latest `run`'s failure, or `null`; cleared when the next one starts. */
-  readonly error: ResourceError | null;
-  /** Calls the action. Never rejects: resolves `{ ok: true, value }` or `{ ok: false, error }`. */
-  run(...params: P): Promise<ActionOutcome<R>>;
-}
-
-/** One action called from handlers, with its busy and failed state. */
-export function useAction<P extends Params, R>(
-  action: (...params: P) => Promise<R>,
-): ActionResource<P, R> {
-  const [state, update] = useResourceState({ pending: false, error: null as ResourceError | null });
-  const latest = useLatest(action);
-  const ticket = React.useRef(0);
-  const run = React.useCallback(
-    async (...params: P): Promise<ActionOutcome<R>> => {
-      const current = ++ticket.current;
-      update({ pending: true, error: null });
-      try {
-        const value = await latest.current(...params);
-        if (current === ticket.current) update({ pending: false });
-        return Object.freeze({ ok: true, value: (value ?? null) as never });
-      } catch (error) {
-        const failure = resourceError(error);
-        if (current === ticket.current) update({ pending: false, error: failure });
-        return Object.freeze({ ok: false, error: failure });
-      }
-    },
-    [latest, update],
+function isStream(value: unknown): value is LxStream<unknown, unknown> {
+  const candidate = value as { on?: unknown; cancel?: unknown; result?: unknown } | null;
+  return (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    typeof candidate.on === "function" &&
+    typeof candidate.cancel === "function" &&
+    candidate.result instanceof Promise
   );
-  return { ...state, run };
 }
+
+// A page action takes at most one JSON payload; an absent one is not sent as `undefined`.
+function call(action: (...args: any[]) => unknown, params: unknown): unknown {
+  return params === undefined ? action() : action(params);
+}
+
+type Params = [] | [unknown?];
+type Pending = "pending" | "streaming";
+const isPending = (status: string) => status === "pending" || status === "streaming";
+
+/** What a unary action settles with: `null` for one that returns nothing, as JSON carries it. */
+type Settled<R> = [R] extends [void] ? null : DeepReadonly<R>;
+type Unpending<S> = S & { readonly pending: false };
+/** Drops `value` from every member of a resource union: what a resource with `onData` gives. */
+type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
 
 // ---------------------------------------------------------------------------
 // useRequest
 // ---------------------------------------------------------------------------
 
-export interface RequestResource<T> {
-  /** A load is in flight; `value` keeps the previous result until it settles. */
-  readonly pending: boolean;
-  /** `value` belongs to an earlier load than the one in flight or failed. */
-  readonly stale: boolean;
-  readonly value: DeepReadonly<T> | null;
-  readonly error: ResourceError | null;
+/** `useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight. */
+export type RequestResource<T> = (
+  | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: ResourceError }>
+) & {
+  /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
-}
+};
 
-/**
- * Loads a unary action on mount and whenever its payload changes. Pass
- * `null` or `false` to pause loading.
- */
+/** `useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
+export type StreamRequestResource<T, R> = (
+  | Unpending<{ readonly status: "idle"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
+  | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly stale: false; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: DeepReadonly<T> | null; readonly result: DeepReadonly<R>; readonly stale: boolean; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: ResourceError }>
+) & { reload(): Promise<void> };
+
+/** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
+export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P extends []
+  ? { params?: never }
+  : [] extends P
+    ? { params?: P[0] }
+    : { params: P[0] });
+
+type RequestStatus = "idle" | "pending" | "streaming" | "done" | "failed";
+
+/** Loads an action on mount and again when `params` change; a reload keeps `value` and sets `stale`. */
+export function useRequest<P extends Params, T, R>(
+  action: (...params: P) => LxStream<T, R>,
+  ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]
+): StreamRequestResource<T, R>;
 export function useRequest<P extends Params, R>(
-  action: ((...params: P) => Promise<R>) | null | false,
-  ...params: P
-): RequestResource<R> {
+  action: (...params: P) => Promise<R>,
+  ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]
+): RequestResource<R>;
+export function useRequest(
+  action: (...params: any[]) => unknown,
+  options?: { params?: unknown; enabled?: boolean },
+): RequestResource<unknown> | StreamRequestResource<unknown, unknown> {
   const [state, update] = useResourceState({
-    pending: false,
+    status: "idle" as RequestStatus,
+    stream: false,
+    value: null as unknown,
+    result: null as unknown,
     stale: false,
-    value: null as DeepReadonly<R> | null,
     error: null as ResourceError | null,
   });
-  const paused = action === null || action === false;
-  const latest = useLatest({ action, params, value: state.value });
+  const enabled = options?.enabled ?? true;
+  const latest = useLatest({ action, params: options?.params, enabled });
   const ticket = React.useRef(0);
+  const running = React.useRef<LxStream<unknown, unknown> | undefined>(undefined);
+
+  const stop = React.useCallback(() => {
+    ticket.current++;
+    const old = running.current;
+    running.current = undefined;
+    old?.cancel();
+  }, []);
+
   const reload = React.useCallback(async () => {
-    const { action, params } = latest.current;
-    if (!action) return;
-    const current = ++ticket.current;
-    update({ pending: true, stale: latest.current.value !== null, error: null });
+    if (!latest.current.enabled) return;
+    stop();
+    const current = ticket.current;
+    const live = () => current === ticket.current;
+    update((prev) => ({ status: "pending", stale: prev.value !== null, result: null, error: null }));
+    let fresh = false;
     try {
-      const value = (await action(...params)) as DeepReadonly<R>;
-      if (current === ticket.current) update({ pending: false, stale: false, value, error: null });
-    } catch (error) {
-      if (current === ticket.current) {
-        update({ pending: false, stale: latest.current.value !== null, error: resourceError(error) });
+      const pending = call(latest.current.action, latest.current.params);
+      if (!isStream(pending)) {
+        const value = (await pending) ?? null;
+        if (live()) update({ status: "done", stream: false, value, stale: false });
+        return;
       }
+      running.current = pending;
+      update({ stream: true });
+      pending.on("data", (item) => {
+        if (!live()) return;
+        fresh = true;
+        update({ status: "streaming", value: item ?? null, stale: false });
+      });
+      const result = (await pending.result) ?? null;
+      if (!live()) return;
+      running.current = undefined;
+      update((prev) => ({ status: "done", result, stale: !fresh && prev.value !== null }));
+    } catch (error) {
+      if (!live()) return;
+      running.current = undefined;
+      update((prev) => ({
+        status: "failed",
+        stale: !fresh && prev.value !== null,
+        error: resourceError(error),
+      }));
     }
-  }, [latest, update]);
-  const actionKey = paused ? null : (getMethodKey(action) ?? action);
-  const paramsKey = stableParamKey(params[0]);
+  }, [latest, stop, update]);
+
+  const actionKey = getMethodKey(action) ?? action;
+  const paramsKey = stableParamKey(options?.params);
   React.useEffect(() => {
-    if (paused) {
-      ticket.current++;
-      update({ pending: false });
+    if (!enabled) {
+      stop();
+      update((prev) => (isPending(prev.status) ? { status: "idle", stale: false, error: null } : {}));
       return;
     }
     void reload();
-    return () => {
-      ticket.current++;
-    };
-  }, [actionKey, paramsKey, paused, reload, update]);
-  return { ...state, reload };
+    return stop;
+  }, [actionKey, paramsKey, enabled, reload, stop, update]);
+
+  const { stream, result, ...shown } = state;
+  return {
+    ...shown,
+    ...(stream ? { result } : {}),
+    pending: isPending(state.status),
+    reload,
+  } as RequestResource<unknown>;
 }
 
 // ---------------------------------------------------------------------------
-// useStream
+// useAction
 // ---------------------------------------------------------------------------
 
-export interface StreamResource<P extends unknown[], R, T = unknown> {
-  readonly status: "idle" | "streaming" | "completed" | "canceled" | "failed";
-  readonly error: ResourceError | null;
-  readonly result: DeepReadonly<R> | null;
-  /** The latest value the stream yielded; `null` before the first and after a restart. */
-  readonly data: DeepReadonly<T> | null;
-  start(...params: P): void;
+/** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
+export type ActionOutcome<R> =
+  | { readonly ok: true; readonly value: Settled<R> }
+  | { readonly ok: false; readonly error: ResourceError };
+
+/** `useAction` on a unary action; narrow on `status`. `pending`: the latest `run` is in flight. */
+export type ActionResource<P extends unknown[], R> = (
+  | Unpending<{ readonly status: "idle"; readonly value: null; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: ResourceError }>
+) & {
+  /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. */
+  run(...params: P): Promise<ActionOutcome<R>>;
+};
+
+/** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */
+export type StreamActionResource<P extends unknown[], T, R> = (
+  | Unpending<{ readonly status: "idle"; readonly value: null; readonly result: null; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
+  | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: DeepReadonly<T> | null; readonly result: DeepReadonly<R>; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "canceled"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: null }>
+) & {
+  /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
+  run(...params: P): Promise<ActionOutcome<R>>;
   cancel(): void;
-}
+};
 
-/** Runs a streaming action (an `async *` page action) when `start` is called. */
-export function useStream<P extends Params, T, R>(
+type ActionStatus = "idle" | Pending | "done" | "failed" | "canceled";
+type Outcome = ActionOutcome<unknown>;
+
+/**
+ * One action run from handlers, with its state. On a stream, `onData` takes each item instead of
+ * `value`, so the page does not render per item.
+ */
+export function useAction<P extends Params, T, R>(
   action: (...params: P) => LxStream<T, R>,
-  options?: { onData?: (value: DeepReadonly<T>) => void },
-): StreamResource<P, R, T> {
-  const [state, update, mounted] = useResourceState({
-    status: "idle" as StreamResource<P, R, T>["status"],
+  options: { onData: (item: DeepReadonly<T>) => void },
+): WithoutValue<StreamActionResource<P, T, R>>;
+export function useAction<P extends Params, T, R>(
+  action: (...params: P) => LxStream<T, R>,
+): StreamActionResource<P, T, R>;
+export function useAction<P extends Params, R>(action: (...params: P) => Promise<R>): ActionResource<P, R>;
+export function useAction(
+  action: (...params: any[]) => unknown,
+  options?: { onData?: (item: unknown) => void },
+): ActionResource<Params, unknown> | WithoutValue<StreamActionResource<Params, unknown, unknown>> {
+  const [state, update] = useResourceState({
+    status: "idle" as ActionStatus,
+    stream: false,
+    value: null as unknown,
+    result: null as unknown,
     error: null as ResourceError | null,
-    result: null as DeepReadonly<R> | null,
-    data: null as DeepReadonly<T> | null,
   });
   const latest = useLatest({ action, onData: options?.onData });
   const ticket = React.useRef(0);
-  const stream = React.useRef<LxStream<T, R> | undefined>(undefined);
+  const running = React.useRef<{ stream: LxStream<unknown, unknown>; settle: (outcome: Outcome) => void } | undefined>(
+    undefined,
+  );
+
+  // Stops the running stream; its `run` resolves `E_ABORT` even if the stream never reports one.
+  const abort = React.useCallback(() => {
+    const old = running.current;
+    running.current = undefined;
+    if (!old) return false;
+    old.stream.cancel();
+    old.settle(Object.freeze({ ok: false, error: ABORTED }));
+    return true;
+  }, []);
 
   const cancel = React.useCallback(() => {
     ticket.current++;
-    const old = stream.current;
-    stream.current = undefined;
-    if (old) {
-      old.cancel();
-      update({ status: "canceled" });
-    }
-  }, [update]);
+    if (abort()) update({ status: "canceled" });
+  }, [abort, update]);
 
-  const start = React.useCallback(
-    (...params: P) => {
-      cancel();
+  const run = React.useCallback(
+    (...params: Params): Promise<Outcome> => {
+      abort();
       const current = ++ticket.current;
-      const live = () => mounted.current && current === ticket.current;
-      const fail = (error: unknown) => {
-        stream.current = undefined;
-        update({ status: "failed", error: resourceError(error) });
+      const live = () => current === ticket.current;
+      const fail = (error: unknown): Outcome => {
+        const failure = resourceError(error);
+        if (live()) update({ status: "failed", error: failure });
+        return Object.freeze({ ok: false, error: failure });
       };
-      update({ status: "streaming", error: null, result: null, data: null });
+      update({ status: "pending", value: null, result: null, error: null });
+      let pending: unknown;
       try {
-        const opened = latest.current.action(...params);
-        stream.current = opened;
-        opened.on("data", (value) => {
-          if (!live()) return;
-          update({ data: (value ?? null) as DeepReadonly<T> | null });
-          latest.current.onData?.(value as DeepReadonly<T>);
-        });
-        opened.result.then(
+        pending = call(latest.current.action, params[0]);
+      } catch (error) {
+        return Promise.resolve(fail(error));
+      }
+      if (!isStream(pending)) {
+        return Promise.resolve(pending).then(
           (value) => {
-            if (!live()) return;
-            stream.current = undefined;
-            update({ status: "completed", result: (value ?? null) as DeepReadonly<R> | null });
+            const settled = value ?? null;
+            if (live()) update({ status: "done", stream: false, value: settled });
+            return Object.freeze({ ok: true, value: settled as never });
+          },
+          fail,
+        );
+      }
+      const stream = pending;
+      update({ stream: true });
+      return new Promise<Outcome>((resolve) => {
+        let settled = false;
+        const settle = (outcome: Outcome) => {
+          if (settled) return;
+          settled = true;
+          if (running.current?.stream === stream) running.current = undefined;
+          resolve(outcome);
+        };
+        running.current = { stream, settle };
+        let streaming = false;
+        stream.on("data", (item) => {
+          if (!live()) return;
+          const onData = latest.current.onData;
+          if (!onData) {
+            update({ status: "streaming", value: item ?? null });
+            return;
+          }
+          if (!streaming) update({ status: "streaming" });
+          streaming = true;
+          onData(item);
+        });
+        stream.result.then(
+          (value) => {
+            const result = value ?? null;
+            if (live()) update({ status: "done", result });
+            settle(Object.freeze({ ok: true, value: result as never }));
           },
           (error) => {
-            if (!live()) return;
-            if (toBridgeError(error).code === "E_ABORT") {
-              stream.current = undefined;
-              update({ status: "canceled", error: resourceError(error) });
-            } else {
-              fail(error);
+            const failure = resourceError(error);
+            if (live()) {
+              update(failure.code === "E_ABORT" ? { status: "canceled" } : { status: "failed", error: failure });
             }
+            settle(Object.freeze({ ok: false, error: failure }));
           },
         );
-      } catch (error) {
-        fail(error);
-      }
+      });
     },
-    [cancel, latest, mounted, update],
+    [abort, latest, update],
   );
 
   React.useEffect(
     () => () => {
       ticket.current++;
-      stream.current?.cancel();
-      stream.current = undefined;
+      abort();
     },
-    [],
+    [abort],
   );
-  return { ...state, start, cancel };
+
+  const { stream, value, result, ...shown } = state;
+  return {
+    ...shown,
+    ...(stream && options?.onData ? {} : { value }),
+    ...(stream ? { result } : {}),
+    pending: isPending(state.status),
+    run,
+    cancel,
+  } as ActionResource<Params, unknown>;
 }
 
 // ---------------------------------------------------------------------------
 // useChannel
 // ---------------------------------------------------------------------------
 
-export interface ChannelResource<S = unknown> {
-  readonly connecting: boolean;
-  readonly connected: boolean;
-  readonly error: ResourceError | null;
-  /** Opens it again after `close` or a failure. */
+/** A channel opened by `useChannel`; narrow on `status`. `value` is the latest message, absent with `onData`. */
+export type ChannelResource<T = unknown, S = unknown> = (
+  | Unpending<{ readonly status: "closed"; readonly value: DeepReadonly<T> | null; readonly error: null }>
+  | { readonly status: "connecting"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly error: null }
+  | Unpending<{ readonly status: "connected"; readonly value: DeepReadonly<T> | null; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly error: ResourceError }>
+) & {
   connect(): Promise<void>;
+  /** Closes the channel and keeps it closed across renders until `connect()`. */
   close(): void;
-  /** Throws while disconnected. */
+  /** Throws while not connected. */
   send(payload: S): void;
-}
+};
 
 /** The Logic end of a page channel, shaped as `PageChannel<Send, Receive>`. */
 interface PageChannelEnd<Send, Receive> {
@@ -269,13 +394,16 @@ interface PageChannelEnd<Send, Receive> {
   ): () => void;
 }
 
-type ChannelOptions<P, T> = { params?: P; onData?: (message: DeepReadonly<T>) => void };
+type ChannelOptions<P> = undefined extends P ? [options?: { params?: P }] : [options: { params: P }];
+type ChannelDataOptions<P, T> = undefined extends P
+  ? [options: { params?: P; onData: (message: DeepReadonly<T>) => void }]
+  : [options: { params: P; onData: (message: DeepReadonly<T>) => void }];
 
 // A page action crosses as JSON, so one passed here is the Logic end of a channel, opened by name.
 function openChannel(method: (...args: any[]) => unknown, params: unknown): Promise<LxChannel<unknown, unknown>> {
   const name = (method as { __logicFunc?: unknown }).__logicFunc === true ? getMethodKey(method) : undefined;
   if (name === undefined) {
-    return Promise.resolve(params === undefined ? method() : method(params)) as Promise<LxChannel<unknown, unknown>>;
+    return Promise.resolve(call(method, params)) as Promise<LxChannel<unknown, unknown>>;
   }
   const channel = window.LingXiaBridge?.raw?.channel;
   if (!channel?.open) return Promise.reject(new Error("LingXiaBridge channel API is not ready"));
@@ -285,24 +413,31 @@ function openChannel(method: (...args: any[]) => unknown, params: unknown): Prom
 /** A method that resolves an `LxChannel` (a native route's channel). */
 export function useChannel<P, T, S>(
   action: (params: P) => Promise<LxChannel<T, S>>,
-  ...args: undefined extends P ? [options?: ChannelOptions<P, T>] : [options: ChannelOptions<P, T>]
-): ChannelResource<S>;
+  ...options: ChannelDataOptions<P, T>
+): WithoutValue<ChannelResource<T, S>>;
+export function useChannel<P, T, S>(
+  action: (params: P) => Promise<LxChannel<T, S>>,
+  ...options: ChannelOptions<P>
+): ChannelResource<T, S>;
 /**
- * Opens a two-way channel to a page action written
- * `(params, channel: PageChannel<Send, Receive>)` in Logic, on mount and when
- * `params` change: `onData` hears what Logic sends, `send` takes what it receives.
+ * Opens a two-way channel to a page action written `(params, channel: PageChannel<Send, Receive>)`
+ * in Logic after commit, and again when `params` change; unmounting closes it.
  */
 export function useChannel<P, T, S>(
   action: (params: P, channel: PageChannelEnd<T, S>) => unknown,
-  ...args: undefined extends P ? [options?: ChannelOptions<P, T>] : [options: ChannelOptions<P, T>]
-): ChannelResource<S>;
+  ...options: ChannelDataOptions<P, T>
+): WithoutValue<ChannelResource<T, S>>;
+export function useChannel<P, T, S>(
+  action: (params: P, channel: PageChannelEnd<T, S>) => unknown,
+  ...options: ChannelOptions<P>
+): ChannelResource<T, S>;
 export function useChannel(
   action: (...args: any[]) => unknown,
-  options?: ChannelOptions<unknown, unknown>,
-): ChannelResource<unknown> {
+  options?: { params?: unknown; onData?: (message: unknown) => void },
+): ChannelResource | WithoutValue<ChannelResource> {
   const [state, update, mounted] = useResourceState({
-    connecting: false,
-    connected: false,
+    status: "closed" as "closed" | "connecting" | "connected" | "failed",
+    value: null as unknown,
     error: null as ResourceError | null,
   });
   const latest = useLatest({ action, params: options?.params, onData: options?.onData });
@@ -315,7 +450,7 @@ export function useChannel(
     busy.current = false;
     const old = channel.current;
     channel.current = undefined;
-    update({ connecting: false, connected: false });
+    update({ status: "closed", error: null });
     old?.close();
   }, [update]);
 
@@ -323,8 +458,9 @@ export function useChannel(
     if (busy.current || channel.current) return;
     const current = ++ticket.current;
     const live = () => mounted.current && current === ticket.current;
+    const fail = (error: unknown) => update({ status: "failed", error: resourceError(error) });
     busy.current = true;
-    update({ connecting: true, connected: false, error: null });
+    update({ status: "connecting", error: null });
     try {
       const opened = await openChannel(latest.current.action, latest.current.params);
       if (!live()) {
@@ -333,22 +469,31 @@ export function useChannel(
       }
       busy.current = false;
       channel.current = opened;
-      update({ connecting: false, connected: true });
-      opened.on("data", (value) => {
-        if (live()) latest.current.onData?.(value as DeepReadonly<unknown>);
+      update({ status: "connected" });
+      opened.on("data", (message) => {
+        if (!live()) return;
+        const onData = latest.current.onData;
+        if (onData) onData(message);
+        else update({ value: message ?? null });
       });
       opened.on("close", ({ error }) => {
         if (!live()) return;
         channel.current = undefined;
-        update({ connecting: false, connected: false, ...(error ? { error: resourceError(error) } : {}) });
+        if (error) fail(error);
+        else update({ status: "closed" });
       });
       opened.on("error", (error) => {
-        if (live()) update({ error: resourceError(error) });
+        if (!live()) return;
+        // A failed channel is done: drop it so `connect()` opens a fresh one.
+        ticket.current++;
+        channel.current = undefined;
+        fail(error);
+        opened.close();
       });
     } catch (error) {
       if (!live()) return;
       busy.current = false;
-      update({ connecting: false, connected: false, error: resourceError(error) });
+      fail(error);
     }
   }, [latest, mounted, update]);
 
@@ -364,11 +509,19 @@ export function useChannel(
     return close;
   }, [actionKey, paramsKey, connect, close]);
 
-  return { ...state, connect, close, send };
+  const { value, ...shown } = state;
+  return {
+    ...shown,
+    ...(options?.onData ? {} : { value }),
+    pending: state.status === "connecting",
+    connect,
+    close,
+    send,
+  } as ChannelResource;
 }
 
 // ---------------------------------------------------------------------------
-// useLeaveGuard
+// useConfirmLeave
 // ---------------------------------------------------------------------------
 
 export type LeaveReason = "back" | "home";
@@ -388,11 +541,11 @@ export interface LeaveGuard {
 type LeaveWindow = Window & { __lingxiaDispatchLeaveRequest?: (reason: LeaveReason) => void };
 
 /**
- * Holds the page against back and home while enabled. A request sets
- * `pending`; show your confirmation and call `answer`.
+ * While `enabled` (by default), Back and Home ask before leaving: `pending` names which, and
+ * `answer(true)` leaves. Nested guards answer newest first.
  */
-export function useLeaveGuard(options: boolean | { enabled: boolean }): LeaveGuard {
-  const enabled = typeof options === "boolean" ? options : options.enabled;
+export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
+  const enabled = options?.enabled ?? true;
   const [state, update] = useResourceState({
     pending: null as LeaveReason | null,
     requests: 0,
@@ -428,7 +581,7 @@ export function useLeaveGuard(options: boolean | { enabled: boolean }): LeaveGua
 
   const request = React.useCallback((reason: LeaveReason) => {
     const dispatch = (window as LeaveWindow).__lingxiaDispatchLeaveRequest;
-    if (!dispatch) throw new Error("useLeaveGuard: the page bridge is not ready");
+    if (!dispatch) throw new Error("useConfirmLeave: the page bridge is not ready");
     dispatch(reason);
   }, []);
 

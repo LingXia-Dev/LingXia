@@ -73,23 +73,25 @@ export default definePage({
 });
 ```
 
-### `useStream`
+### Streaming with `useAction`
 
 The same hook in a GPU View and in React:
 
 ```tsx
 const { actions } = useView<typeof page>();
 const [reply, setReply] = useState('');
-const chat = useStream(actions.onSend, {
+const chat = useAction(actions.onSend, {
   onData: (chunk) => { if (chunk.type === 'token') setReply((text) => text + chunk.token); },
 });
 
-chat.start({ text: input }); // payload at start
-// chat.status: 'idle' | 'streaming' | 'completed' | 'canceled' | 'failed'
-// chat.data (latest chunk), chat.result, chat.error, chat.cancel()
+await chat.run({ text: input }); // cancels a running one; resolves { ok, value: return } or { ok: false, error }
+// chat.status: 'idle' | 'pending' | 'streaming' | 'done' | 'canceled' | 'failed'
+// chat.result (once 'done'), chat.error (once 'failed'), chat.cancel()
 ```
 
+Without `onData`, `chat.value` is the latest item (re-renders per item); with it there is no `value`.
 A thrown generator ends with `status: 'failed'` and `error`; `cancel()` ends with `'canceled'`.
+`useRequest(actions.onSend, { params })` starts the stream from render instead.
 
 ## Channel
 
@@ -120,8 +122,9 @@ const session = useChannel(actions.syncSession, {
   onData: (msg) => { if (msg.type === 'update') applyUpdate(msg.update); },
 });
 
-// session.send(msg), session.close(), session.connect(),
-// session.connecting, session.connected, session.error
+// session.send(msg), session.close(), session.connect(), session.error,
+// session.status: 'closed' | 'connecting' | 'connected' | 'failed'
+// session.value: latest message, only without onData
 ```
 
 It opens on mount and reopens when `params` change; `connect()` opens it again

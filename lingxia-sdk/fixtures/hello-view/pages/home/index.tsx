@@ -4,7 +4,7 @@ import { useLocal, useView } from '@lingxia/view';
 // one local and one handler.
 export function render() {
   const { env } = useView();
-  const greetings = useLocal('greetings', 0);
+  const greetings = useLocal(0);
   const compact = env.viewport.height < 480;
   const count = greetings.value;
   return (
