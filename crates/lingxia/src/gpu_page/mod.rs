@@ -37,6 +37,7 @@ pub(crate) mod state;
     target_env = "ohos",
     windows
 ))]
+#[cfg_attr(not(feature = "webview"), path = "webviews_unsupported.rs")]
 pub(crate) mod webviews;
 
 /// Identifies one native page shell from creation to disposal.

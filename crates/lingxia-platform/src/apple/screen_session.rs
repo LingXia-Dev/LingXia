@@ -1,8 +1,11 @@
-//! The login session an automation run shares with the person at the Mac.
-//! Public API only.
+//! The login session an automation run shares with the person at the Mac, and keeping its
+//! display awake for the run. Public API only.
 
+use objc2::rc::Retained;
+use objc2::runtime::AnyObject;
+use objc2::{class, msg_send};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFString, CFType};
-
+use objc2_foundation::NSString;
 /// The key `CGSessionCopyCurrentDictionary` sets while the session's screen
 /// is locked; absent otherwise.
 const SCREEN_IS_LOCKED_KEY: &str = "CGSSessionScreenIsLocked";
@@ -30,7 +33,7 @@ fn screen_locked_in(session: &CFDictionary) -> bool {
 /// A user-activity assertion: it wakes a display that is already asleep, as
 /// someone touching the keyboard would, and is released when it drops.
 /// Keeping an awake display awake is the display-sleep activity's job.
-pub struct UserActivity(objc2_io_kit::IOPMAssertionID);
+struct UserActivity(objc2_io_kit::IOPMAssertionID);
 
 impl Drop for UserActivity {
     fn drop(&mut self) {
@@ -38,7 +41,7 @@ impl Drop for UserActivity {
     }
 }
 
-pub fn declare_user_activity(reason: &str) -> Option<UserActivity> {
+fn declare_user_activity(reason: &str) -> Option<UserActivity> {
     const IO_RETURN_SUCCESS: objc2_io_kit::IOReturn = 0;
     let name = CFString::from_str(reason);
     let mut id: objc2_io_kit::IOPMAssertionID = 0;
@@ -51,6 +54,69 @@ pub fn declare_user_activity(reason: &str) -> Option<UserActivity> {
         )
     };
     (status == IO_RETURN_SUCCESS).then_some(UserActivity(id))
+}
+
+/// An `NSProcessInfo` activity that keeps the display (and the system) from
+/// idle sleep until it drops.
+struct DisplayAwakeActivity(Retained<AnyObject>);
+
+// The token is only passed back to `-[NSProcessInfo endActivity:]`, which is
+// thread-safe.
+unsafe impl Send for DisplayAwakeActivity {}
+unsafe impl Sync for DisplayAwakeActivity {}
+
+impl Drop for DisplayAwakeActivity {
+    fn drop(&mut self) {
+        unsafe {
+            let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+            if !info.is_null() {
+                let _: () = msg_send![info, endActivity: &*self.0];
+            }
+        }
+    }
+}
+
+fn begin_display_awake_activity(reason: &str) -> Option<DisplayAwakeActivity> {
+    // NSActivityIdleDisplaySleepDisabled | NSActivityUserInitiated
+    const NS_ACTIVITY_IDLE_DISPLAY_SLEEP_DISABLED: u64 = 1 << 40;
+    const NS_ACTIVITY_USER_INITIATED: u64 = 0x00FF_FFFF;
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let info: *mut AnyObject = msg_send![class!(NSProcessInfo), processInfo];
+        if info.is_null() {
+            return None;
+        }
+        let reason = NSString::from_str(reason);
+        let activity: *mut AnyObject = msg_send![
+            info,
+            beginActivityWithOptions: NS_ACTIVITY_IDLE_DISPLAY_SLEEP_DISABLED
+                | NS_ACTIVITY_USER_INITIATED,
+            reason: &*reason
+        ];
+        Retained::retain(activity).map(DisplayAwakeActivity)
+    })
+}
+
+/// Wakes the display and keeps it awake while it lives. An automation run
+/// holds one: WebKit stops animation frames for a page whose display is
+/// asleep, so rAF- and transition-driven UI would never move under a spec.
+pub struct DisplayAwake {
+    _activity: DisplayAwakeActivity,
+    _user_activity: Option<UserActivity>,
+}
+
+/// Public API only: a user-activity assertion (`IOPMAssertionDeclareUserActivity`)
+/// wakes a display that is already asleep -- the display-sleep activity alone
+/// only keeps an awake one awake -- and an `NSProcessInfo` activity with
+/// `NSActivityIdleDisplaySleepDisabled` keeps it on; both end when the guard
+/// drops. Neither unlocks a locked screen, and neither helps a page in a
+/// fully covered window: WebKit pauses its animation frames and nothing
+/// public changes that.
+pub fn keep_display_awake(reason: &str) -> Option<DisplayAwake> {
+    let user_activity = declare_user_activity(reason);
+    begin_display_awake_activity(reason).map(|activity| DisplayAwake {
+        _activity: activity,
+        _user_activity: user_activity,
+    })
 }
 
 #[cfg(test)]

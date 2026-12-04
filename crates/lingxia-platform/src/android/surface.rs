@@ -4,7 +4,7 @@ use jni::objects::{JClass, JObject, JValue};
 use jni::{jni_sig, jni_str};
 use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
-use lingxia_webview::WebTag;
+use lingxia_surface::WebTag;
 
 impl SurfacePresenter for Platform {
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error> {

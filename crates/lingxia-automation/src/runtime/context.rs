@@ -278,7 +278,10 @@ fn make_host(
     // A locked screen hides every page: animation frames stop, so a spec
     // waiting on a sheet cannot pass. `undefined` where the platform cannot
     // tell.
-    host.set("screenLocked", JSFunc::new(ctx, screen_locked)?)?;
+    host.set(
+        "screenLocked",
+        JSFunc::new(ctx, lingxia_platform::screen_session::screen_locked)?,
+    )?;
     crate::network::attach_host_functions(
         ctx,
         &host,
@@ -385,21 +388,6 @@ fn attach_attempts(ctx: &JSContext, host: &JSObject, shared: &Arc<RunShared>) ->
         })?,
     )?;
     Ok(())
-}
-
-fn screen_locked() -> Option<bool> {
-    #[cfg(target_os = "macos")]
-    {
-        lingxia_webview::platform::apple::screen_locked()
-    }
-    #[cfg(target_os = "windows")]
-    {
-        lingxia_platform::windows::screen_locked()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        None
-    }
 }
 
 /// The run a host function belongs to, while it is still kept.

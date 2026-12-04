@@ -17,7 +17,7 @@ fn call_clipboard(
             let callback_id = callback_id.to_string();
             let mut forwarded: Vec<&str> = args.iter().map(String::as_str).collect();
             forwarded.push(&callback_id);
-            lingxia_webview::platform::harmony::tsfn::call_arkts(&method, &forwarded)
+            lingxia_messaging::arkts::call_arkts(&method, &forwarded)
                 .map_err(|e| Error::internal(format!("Failed to call clipboard: {e}")))
         })
         .await?;

@@ -3,7 +3,7 @@
 //! with camelCase keys, and failures coded by their kind.
 
 use crate::error::{coded, with_json_data};
-use crate::resolve::{js_object_to_json, json_to_js};
+use crate::resolve::{camel_keys, js_object_to_json, json_to_js};
 use lingxia_browser::page::{
     self, ActionOptions, AfterAction, ClickOptions, ElementTarget, NavigationWait, OptionChoice,
     PageAction, kinds,
@@ -45,36 +45,6 @@ pub(crate) fn browser_err(error: BrowserAutomationError) -> RongJSError {
 
 fn usage(message: impl Into<String>) -> RongJSError {
     browser_err(page::usage(message))
-}
-
-fn camel(key: &str) -> String {
-    let mut out = String::with_capacity(key.len());
-    let mut upper = false;
-    for ch in key.chars() {
-        if ch == '_' {
-            upper = true;
-        } else if upper {
-            out.extend(ch.to_uppercase());
-            upper = false;
-        } else {
-            out.push(ch);
-        }
-    }
-    out
-}
-
-/// The page payloads use the wire's snake_case keys; JS sees camelCase.
-/// Page payload keys are fixed names, never page data.
-pub(crate) fn camel_keys(value: Value) -> Value {
-    match value {
-        Value::Object(map) => Value::Object(
-            map.into_iter()
-                .map(|(key, value)| (camel(&key), camel_keys(value)))
-                .collect::<Map<_, _>>(),
-        ),
-        Value::Array(items) => Value::Array(items.into_iter().map(camel_keys).collect()),
-        other => other,
-    }
 }
 
 fn parse<T: DeserializeOwned + Default>(method: &str, options: Option<JSObject>) -> JSResult<T> {

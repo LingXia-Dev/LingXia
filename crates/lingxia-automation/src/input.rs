@@ -73,7 +73,7 @@ async fn app_mouse(
         .await
         .map_err(|err| auto_err(err.to_string()))?;
     let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &crate::browser::camel_keys(json))
+    json_to_js(ctx, &crate::resolve::camel_keys(json))
 }
 
 async fn app_keyboard(
@@ -92,7 +92,7 @@ async fn app_keyboard(
         .await
         .map_err(|err| auto_err(err.to_string()))?;
     let json = serde_json::to_value(&result).map_err(|err| auto_err(err.to_string()))?;
-    json_to_js(ctx, &crate::browser::camel_keys(json))
+    json_to_js(ctx, &crate::resolve::camel_keys(json))
 }
 
 fn mouse_button(raw: &Option<String>) -> JSResult<mouse::AppMouseButton> {

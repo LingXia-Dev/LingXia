@@ -57,6 +57,8 @@ pub mod harmony;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
+pub mod screen_session;
+
 #[cfg(not(any(
     target_os = "android",
     target_os = "ios",

@@ -28,8 +28,8 @@ never touched its API.
 | Host functions | `#[lingxia::native(...)]`, `lingxia::host::*` (`HostCancel`, `await_or_cancel`, `Progress`, `ChannelContext`), `HostAddon`, `register_host_addon`, `lingxia::spawn` | The proc-macro crate is an implementation detail. |
 | Logic extensions | none: an app reaches Logic through `#[lingxia::native]` routes (`sync` for an answer in place) | `LxLogicExtension` stays inside the runtime and first-party providers. |
 | Runtime types | `LxApp`, surface and page request types, provider traits (`lingxia::provider`) | Only types an author legitimately needs; no runtime orchestration types. |
-| Product domains | `app`, `assets`, `device`, `file`, `media`, `splash`, `update`, `url_callback`, `task`, `wifi`, `location`, `network`, `navigation`, `log` | Grouped by what they do, not by owning crate. |
-| Opt-in products | `embedded_browser` (`browser-runtime`), `terminal` (`terminal-runtime`), `capture`, `automation_runtime`, `product_cli`, `dev` (`devtool`) | Each behind its feature, so a product build without it carries none of the code. |
+| Product domains | `app`, `assets`, `device`, `file`, `media`, `splash`, `update`, `task`, `wifi`, `location`, `network`, `navigation`, `log` | Grouped by what they do, not by owning crate. |
+| Opt-in products | `url_callback` and `UrlCallbackSurface` (`webview`, on by default), `embedded_browser` (`browser-runtime`, which needs `webview`), `terminal` (`terminal-runtime`), `capture`, `automation_runtime`, `product_cli`, `dev` (`devtool`) | Each behind its feature, so a product build without it carries none of the code. |
 
 ## Host app update
 

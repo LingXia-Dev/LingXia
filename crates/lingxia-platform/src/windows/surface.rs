@@ -4,8 +4,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use lingxia_surface::WebTag;
 use lingxia_surface::{Edge, LayoutPresentationPlan, SurfaceInteraction};
-use lingxia_webview::WebTag;
 use lingxia_webview::platform::windows::{WindowsWebViewHandler, find_webview_handler};
 use lingxia_webview::runtime as webview_runtime;
 use lingxia_windows_contract::{

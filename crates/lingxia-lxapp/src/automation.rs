@@ -10,6 +10,7 @@ use crate::debug;
 use crate::lxapp::LxApp;
 use crate::startup::split_path_query;
 use crate::{NavigationType, PageInstance};
+#[cfg(feature = "webview")]
 use lingxia_webview::WebView;
 use serde_json::Value;
 use std::sync::Arc;
@@ -182,11 +183,11 @@ pub fn gesture_target(
     page_name: Option<&str>,
 ) -> Result<lingxia_platform::traits::gesture::GestureTarget, String> {
     let (page, _) = resolve_page(app, page_name)?;
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[cfg(all(feature = "webview", any(target_os = "ios", target_os = "macos")))]
     let view = page
         .webview()
         .map(|webview| webview.get_swift_webview_ptr());
-    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+    #[cfg(not(all(feature = "webview", any(target_os = "ios", target_os = "macos"))))]
     let view = None;
     Ok(lingxia_platform::traits::gesture::GestureTarget::Page {
         app_id: app.appid.clone(),
@@ -207,6 +208,38 @@ fn resolve_current_page(app: &Arc<LxApp>) -> Result<PageInstance, String> {
     app.current_page().map_err(|err| err.to_string())
 }
 
+/// What a WebView-only action answers in a build without WebView pages.
+#[cfg(not(feature = "webview"))]
+fn no_webview_page<T>(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<T, String> {
+    resolve_page(app, page_name)?;
+    Err("E_UNSUPPORTED: this needs a WebView page; this build has no WebView support".into())
+}
+
+/// Evaluates `script` in the page's WebView; `None` when it has none (a GPU page, or a build
+/// without WebView pages).
+pub async fn eval_in_page_webview(
+    page: &PageInstance,
+    script: &str,
+) -> Option<Result<Value, String>> {
+    #[cfg(feature = "webview")]
+    let evaluated = match page.webview() {
+        Some(webview) => Some(
+            webview
+                .evaluate_javascript(script)
+                .await
+                .map_err(|err| err.to_string()),
+        ),
+        None => None,
+    };
+    #[cfg(not(feature = "webview"))]
+    let evaluated = {
+        let _ = (page, script);
+        None
+    };
+    evaluated
+}
+
+#[cfg(feature = "webview")]
 /// Resolve a page's attached WebView, erroring while it is not ready. A GPU page has none, which
 /// is not a readiness problem: the caller asked for something only a WebView page does.
 pub fn resolve_webview(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<Arc<WebView>, String> {
@@ -603,15 +636,20 @@ pub async fn wait_page_runtime_ready(
 // ===================== page WebView actions =====================
 
 /// Evaluate JavaScript in the target page WebView.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_eval(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
     js: &str,
 ) -> Result<Value, String> {
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .evaluate_javascript(js)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// Query DOM nodes in the target page; returns the query-script payload.
@@ -709,6 +747,7 @@ pub async fn page_click(
 }
 
 /// [`page_click`], optionally forced: see `ClickOptions::force`.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_click_with(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -721,13 +760,18 @@ pub async fn page_click_with(
             .act(selector, index, gpu::GpuAction::Click { force })
             .await;
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .click(selector, lingxia_webview::ClickOptions { index, force })
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// Type text into the matching editable node without clearing it.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_type(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -741,7 +785,8 @@ pub async fn page_type(
             .act(selector, index, gpu::GpuAction::Type { text })
             .await;
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .type_text(
             selector,
             text,
@@ -751,7 +796,10 @@ pub async fn page_type(
             },
         )
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// Replace the matching editable node's content with `text`.
@@ -766,6 +814,7 @@ pub async fn page_fill(
 }
 
 /// [`page_fill`], optionally forced: see `FillOptions::force`.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_fill_with(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -780,17 +829,22 @@ pub async fn page_fill_with(
             .act(selector, index, gpu::GpuAction::Fill { text, force })
             .await;
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .fill(
             selector,
             text,
             lingxia_webview::FillOptions { index, force },
         )
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// Send a key press to the target page WebView.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_press(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -804,7 +858,8 @@ pub async fn page_press(
             .act(selector.unwrap_or(""), index, gpu::GpuAction::Press { key })
             .await;
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .press(
             key,
             lingxia_webview::PressOptions {
@@ -813,7 +868,10 @@ pub async fn page_press(
             },
         )
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// A window-level key request on the current GPU page, run in-process: its window is never
@@ -915,6 +973,7 @@ mod gpu_key_tests {
 
 /// Capture a PNG screenshot of the target page; see [`gpu::GpuPageAutomation::screenshot`]
 /// for `allow_not_ready`.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_screenshot(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -923,10 +982,14 @@ pub async fn page_screenshot(
     if let Some(page) = gpu::backend(app, page_name)? {
         return page.screenshot(allow_not_ready).await;
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .take_screenshot()
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// The page's accessibility tree, in reading order: `{ renderer?, nodes: [{ role,
@@ -1144,6 +1207,7 @@ pub async fn page_select_option(
 
 /// Scroll the target page WebView by a pixel delta. A GPU page has no one page scroller: reveal
 /// an element, or scroll as a person does.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_scroll(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -1155,10 +1219,14 @@ pub async fn page_scroll(
                     locator.scrollIntoView(), or view.swipe() / view.fling() to scroll as a person does"
             .into());
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .scroll(dx, dy, lingxia_webview::ScrollOptions)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// Scroll the first element matching `selector` into view.
@@ -1171,6 +1239,7 @@ pub async fn page_scroll_to(
 }
 
 /// Scroll a match of `selector` (default the first) into view.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_scroll_to_index(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -1183,10 +1252,14 @@ pub async fn page_scroll_to_index(
     if index.is_some_and(|index| index > 0) {
         return Err("page scrollTo: a WebView page reveals only the first match".into());
     }
-    resolve_webview(app, page_name)?
+    #[cfg(feature = "webview")]
+    let result = resolve_webview(app, page_name)?
         .scroll_to(selector, lingxia_webview::ScrollOptions)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// How long a GPU reveal keeps trying on new frames before it fails: an entering dialog's

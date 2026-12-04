@@ -19,7 +19,7 @@ mod ffi {
 impl Wifi for Platform {
     fn start_wifi(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts("startWifi", &[&callback_id_str])
+        lingxia_messaging::arkts::call_arkts("startWifi", &[&callback_id_str])
             .map_err(|e| Error::internal(format!("Failed to start WiFi: {}", e)))
     }
 
@@ -27,7 +27,7 @@ impl Wifi for Platform {
         let callback_id_str = request.callback_id.to_string();
         let password = request.password.unwrap_or_default();
 
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        lingxia_messaging::arkts::call_arkts(
             "connectWifi",
             &[&callback_id_str, &request.ssid, &password],
         )
@@ -36,17 +36,14 @@ impl Wifi for Platform {
 
     fn get_wifi_list(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts("getWifiList", &[&callback_id_str])
+        lingxia_messaging::arkts::call_arkts("getWifiList", &[&callback_id_str])
             .map_err(|e| Error::internal(format!("Failed to get WiFi list: {}", e)))
     }
 
     fn get_connected_wifi(&self, request: WifiGetConnectedRequest) -> Result<(), Error> {
         let callback_id_str = request.callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "getConnectedWifi",
-            &[&callback_id_str],
-        )
-        .map_err(|e| Error::internal(format!("Failed to get connected WiFi: {}", e)))
+        lingxia_messaging::arkts::call_arkts("getConnectedWifi", &[&callback_id_str])
+            .map_err(|e| Error::internal(format!("Failed to get connected WiFi: {}", e)))
     }
 
     fn is_wifi_enabled(&self) -> Result<bool, Error> {
@@ -65,19 +62,13 @@ impl Wifi for Platform {
 
     fn add_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "addWifiStateListener",
-            &[&callback_id_str],
-        )
-        .map_err(|e| Error::internal(format!("Failed to add WiFi state listener: {}", e)))
+        lingxia_messaging::arkts::call_arkts("addWifiStateListener", &[&callback_id_str])
+            .map_err(|e| Error::internal(format!("Failed to add WiFi state listener: {}", e)))
     }
 
     fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "removeWifiStateListener",
-            &[&callback_id_str],
-        )
-        .map_err(|e| Error::internal(format!("Failed to remove WiFi state listener: {}", e)))
+        lingxia_messaging::arkts::call_arkts("removeWifiStateListener", &[&callback_id_str])
+            .map_err(|e| Error::internal(format!("Failed to remove WiFi state listener: {}", e)))
     }
 }

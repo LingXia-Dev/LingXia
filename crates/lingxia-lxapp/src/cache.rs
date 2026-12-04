@@ -255,13 +255,19 @@ pub mod product {
             .map_err(|err| {
                 lingxia_error::Error::internal(format!("cache cleanup task failed: {err}"))
             })??;
+        #[cfg(feature = "webview")]
         record_webview_result(
             &mut report,
             lingxia_webview::data_store::clear_cache(None).await,
         );
+        #[cfg(not(feature = "webview"))]
+        {
+            report.webview = "unsupported";
+        }
         Ok(report)
     }
 
+    #[cfg(feature = "webview")]
     fn record_webview_result(
         report: &mut ClearReport,
         result: Result<(), lingxia_webview::WebViewError>,
@@ -680,6 +686,7 @@ pub mod product {
             assert_eq!(path.join("old").exists(), result.is_none());
         }
 
+        #[cfg(feature = "webview")]
         #[test]
         fn webview_unsupported_and_failure_are_distinct() {
             let mut report = ClearReport::default();

@@ -181,7 +181,7 @@ pub fn register_runner_host() {
 /// app is in the background. Development hosts only (the Runner, a dev
 /// session): it costs battery. Apple only; a no-op elsewhere.
 pub fn keep_responsive_for_development() {
-    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    #[cfg(all(feature = "webview", any(target_os = "macos", target_os = "ios")))]
     lingxia_webview::platform::apple::keep_responsive_for_development();
 }
 

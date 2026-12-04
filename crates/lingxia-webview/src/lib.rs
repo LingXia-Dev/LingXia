@@ -10,9 +10,6 @@
 
 use thiserror::Error;
 
-#[cfg(any(all(target_os = "linux", target_env = "ohos"), test))]
-mod bridge_payload;
-
 /// WebView-specific error types
 #[derive(Error, Debug, Clone, PartialEq, Eq)]
 pub enum WebViewError {
@@ -290,19 +287,16 @@ pub mod platform {
             BRIDGE_DOWNSTREAM_CSP_SOURCE, BRIDGE_DOWNSTREAM_URL,
             configure_user_agent_override_for_webviews, keep_responsive_for_development,
         };
-        #[cfg(target_os = "macos")]
-        pub use crate::apple::{DisplayAwake, keep_display_awake, screen_locked};
     }
 
     #[cfg(all(target_os = "linux", target_env = "ohos"))]
     pub mod harmony {
         pub use crate::harmony::{
-            DisplayAwake, check_navigation_policy, check_new_window_policy,
-            check_web_permission_policy, complete_pending_screenshot_request, keep_display_awake,
-            notify_webview_state, on_document_commit, on_file_chooser_requested, on_page_begin,
-            on_page_end, on_render_exited, on_web_fullscreen_changed,
-            schemehandler::register_custom_schemes, tsfn, webview_controller_created,
-            webview_controller_destroyed,
+            check_navigation_policy, check_new_window_policy, check_web_permission_policy,
+            complete_pending_screenshot_request, notify_webview_state, on_document_commit,
+            on_file_chooser_requested, on_page_begin, on_page_end, on_render_exited,
+            on_web_fullscreen_changed, schemehandler::register_custom_schemes,
+            webview_controller_created, webview_controller_destroyed,
         };
 
         #[doc(hidden)]

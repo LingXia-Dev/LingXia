@@ -1,4 +1,6 @@
 #![cfg_attr(not(feature = "js-appservice"), allow(dead_code, unused_imports))]
+// Helpers shared with WebView pages (scripts, policies) stay compiled without them.
+#![cfg_attr(not(feature = "webview"), allow(dead_code))]
 
 #[cfg(all(test, target_vendor = "apple"))]
 use lingxia_platform::apple_host_stubs;
@@ -81,6 +83,7 @@ pub use lingxia_update::default_channel;
 pub use lingxia_update::{
     Channel, PluginVersionReq, RuntimeCompatibilityError, SemanticVersion, Version, VersionError,
 };
+#[cfg(feature = "webview")]
 pub use lingxia_webview::url_callback;
 pub use lxapp::app_display;
 /// Host-owned data-root override for isolated test runs. Not an lxapp API.
@@ -106,11 +109,11 @@ pub use lxapp::{
     PageSurface, PageSurfaceRequest, PageSurfaceTarget, PageTarget, PageWebView,
     PluginFlowResolution, PresentationKind, ResolvedPage, SceneId, ShellPresence,
     ShellPresentation, ShellSurfaceIdentity, SurfaceKind, SurfacePosition, SurfaceRole,
-    UrlCallbackSurface, UrlCallbackWaitError, add_display_language_effective_listener,
-    await_page_webview, await_page_webview_then, begin_display_language_test_run,
-    block_lxapp_admission, browser_main_surface_id, browser_main_tab_id,
-    bundled_lxapp_asset_available, clear_active_display_language_session_override,
-    clear_display_language_session_override, close_lxapp,
+    add_display_language_effective_listener, await_page_webview, await_page_webview_then,
+    begin_display_language_test_run, block_lxapp_admission, browser_main_surface_id,
+    browser_main_tab_id, bundled_lxapp_asset_available,
+    clear_active_display_language_session_override, clear_display_language_session_override,
+    close_lxapp,
     config::LxAppInfo,
     create_page_instance, display_language, display_language_state, display_language_state_update,
     dispose_page_instance, dispose_page_instance_by_id, drain_lxapps,
@@ -150,10 +153,13 @@ pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
     set_host_contrast_preference,
 };
+#[cfg(feature = "webview")]
+pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 #[doc(hidden)]
 pub use native_authority::NativeControlPlaneAuthority;
 pub use native_component::{NativeComponentHost, register_native_component_host};
 pub use page::config::{OrientationConfig, PageOrientation, PageRenderer};
+#[cfg(feature = "webview")]
 pub use page::embedded_document::{
     BlockedLoad, BlockedLoadHandler, BlockedReason, EmbedDocumentMessage, EmbeddedDocument,
     EmbeddedDocumentOptions, EmbeddedErrorCode, EmbeddedSourceError, OpenEmbeddedError,
@@ -191,6 +197,14 @@ pub use update::{
 
 // Re-export for internal crate usage
 pub(crate) use provider::get_provider;
+
+/// What a WebView-only operation answers in a build without the `webview` feature.
+#[cfg(not(feature = "webview"))]
+pub(crate) fn webview_unsupported(what: &str) -> lingxia_error::Error {
+    lingxia_error::Error::not_supported(format!(
+        "{what} needs WebView support, which this build leaves out"
+    ))
+}
 
 pub fn js_appservice_supported() -> bool {
     cfg!(feature = "js-appservice")

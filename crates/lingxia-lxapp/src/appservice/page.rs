@@ -8,6 +8,7 @@ use crate::lxapp::LxApp;
 use crate::page::PageInstance;
 use crate::warn;
 use lingxia_error::code;
+#[cfg(feature = "webview")]
 use lingxia_webview::{DocumentGeneration, DocumentOutboundGate};
 use rong::{
     Class, JSContext, JSFunc, JSObject, JSResult, JSSymbol, JSValue, JsonToJSValue, RongJSError,
@@ -447,6 +448,12 @@ fn read_async_iterator_step(
 }
 
 impl ViewTransport for PageSvc {
+    #[cfg(not(feature = "webview"))]
+    fn post_message_to_view(&self, _message_json: String) -> Result<(), lingxia_error::Error> {
+        Err(crate::webview_unsupported("a WebView page message"))
+    }
+
+    #[cfg(feature = "webview")]
     fn post_message_to_view(&self, message_json: String) -> Result<(), lingxia_error::Error> {
         if let Some(controller) = self.page.webview_controller() {
             controller
@@ -457,6 +464,7 @@ impl ViewTransport for PageSvc {
         }
     }
 
+    #[cfg(feature = "webview")]
     fn post_message_to_document(
         &self,
         expected_generation: DocumentGeneration,

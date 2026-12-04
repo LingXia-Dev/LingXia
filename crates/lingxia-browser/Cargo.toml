@@ -14,7 +14,7 @@ categories = ["web-programming", "api-bindings"]
 [dependencies]
 lingxia-service = { workspace = true }
 lingxia-error = { workspace = true }
-lxapp = { workspace = true, default-features = false }
+lxapp = { workspace = true, default-features = false, features = ["webview"] }
 lingxia-log = { workspace = true }
 lingxia-transfer = { workspace = true, features = ["http-proxy"] }
 lingxia-settings = { workspace = true }

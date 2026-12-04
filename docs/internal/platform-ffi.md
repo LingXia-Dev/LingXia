@@ -62,9 +62,9 @@ exchange async platform results and pub-sub events without circular crate depend
 
 | Platform | Bridge Mechanism | Key Bootstrap & Threading Invariants |
 | --- | --- | --- |
-| **Android** | JNI | `JNI_OnLoad` stores the `JavaVM` across runtime, platform, and WebView layers. Caching Java class global refs **must** run inside the Java → native init call (on the app classloader), never in `JNI_OnLoad` where `FindClass` can fail; failed lookups must clear pending JNI exceptions. Non-JNI Rust threads attach per call. |
+| **Android** | JNI | `JNI_OnLoad` stores the `JavaVM` across runtime, platform, and (with `webview`) WebView layers. Caching Java class global refs **must** run inside the Java → native init call (on the app classloader), never in `JNI_OnLoad` where `FindClass` can fail; failed lookups must clear pending JNI exceptions. Non-JNI Rust threads attach per call. |
 | **Apple** | Bidirectional `swift-bridge` + `objc2`/`dispatch2` | Generates two Swift packages: Rust → Swift exports (owning the single shared swift-bridge core runtime) and Swift → Rust callbacks (which strips its duplicate core). |
-| **HarmonyOS** | OHOS N-API (`napi-ohos`) | Strict init order: initialize the Rust → ArkTS `ThreadSafeFunction` callback channel and GPU page bridge, require a non-null resource manager, wire surface frame capture, and only then boot the runtime. |
+| **HarmonyOS** | OHOS N-API (`napi-ohos`) | Strict init order: initialize the Rust → ArkTS `ThreadSafeFunction` callback channel (`lingxia-messaging`) and GPU page bridge, require a non-null resource manager, wire surface frame capture, and only then boot the runtime. |
 | **Windows** | Pure in-process Rust | Host binaries link `lingxia-windows-sdk` (Layer 6) alongside `lingxia` (Layer 5). `lingxia-windows-contract` (Layer 2) holds the shared host backend trait, chrome renderer, aside-panel state, and DirectComposition surface capture hook (for surfaces invisible to GDI). |
 
 ---

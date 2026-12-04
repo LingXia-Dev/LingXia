@@ -11,6 +11,7 @@ mod media;
 mod mouse;
 mod network;
 mod pull_to_refresh;
+pub(crate) mod screen_session;
 mod screenshot;
 mod surface;
 mod ui_update;

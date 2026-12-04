@@ -28,6 +28,8 @@ mod mouse;
 mod network;
 mod pull_to_refresh;
 mod resources;
+#[cfg(target_os = "macos")]
+pub(crate) mod screen_session;
 mod screenshot;
 mod surface;
 mod ui_update;

@@ -1,5 +1,5 @@
 use crate::traits::network::Network;
-use lingxia_webview::platform::harmony::tsfn::call_arkts;
+use lingxia_messaging::arkts::call_arkts;
 
 use super::Platform;
 use lingxia_error::Error;

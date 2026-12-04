@@ -61,9 +61,9 @@ Names omit the `lingxia-` prefix.
 - `host-config`: the host app's parsed `lingxia.yaml` configuration, its env and Runner flags, and the product identity shared by every layer. "Host", not "app": an lxapp's own configuration lives in `lxapp`.
 - `provider`: host provider contracts (registry, update, logs).
 - `log`: structured log domain and the in-memory pipeline.
-- `messaging`: cross-platform message passing primitives.
+- `messaging`: cross-platform message passing primitives, and the HarmonyOS Rust→ArkTS callback channel every layer calls through.
 - `settings`: preferences store.
-- `surface`: surface roles, kinds and positions.
+- `surface`: surface roles, kinds and positions, and `WebTag`, the tag naming a page's view or a WebView.
 - `shell`: platform-neutral shell state and policy (sidebar actions, pins).
 - `update`: update domain models and policy.
 - `control-protocol`: control and dev-session wire types and method names.
@@ -73,7 +73,9 @@ Names omit the `lingxia-` prefix.
 
 **Platform**
 
-- `webview`: generic WebView hosting; no lxapp knowledge.
+- `webview`: generic WebView hosting; no lxapp knowledge. `lxapp` and the facade
+  take it only behind their `webview` feature, except on Windows, where it also
+  hosts GPU page windows and so is always linked.
 - `platform`: the platform layer for Android, iOS, macOS, HarmonyOS, Windows.
 - `windows-contract`: Windows host UI traits shared by `platform` and `windows-sdk`.
 - `device-io`: sessionless desktop input, accessibility, windows, clipboard, processes.

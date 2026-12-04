@@ -4617,6 +4617,9 @@ dependencies = [
 name = "lingxia-messaging"
 version = "0.32.0"
 dependencies = [
+ "log",
+ "napi-ohos",
+ "serde_json",
  "tokio",
 ]
 
@@ -4697,6 +4700,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-core-location",
  "objc2-foundation",
+ "objc2-io-kit",
  "objc2-photos",
  "ohos-raw-sys",
  "ohos_hilog",
@@ -4831,6 +4835,7 @@ dependencies = [
 name = "lingxia-surface"
 version = "0.32.0"
 dependencies = [
+ "log",
  "serde",
  "serde_json",
  "thiserror 2.0.20",
@@ -5019,6 +5024,8 @@ dependencies = [
  "jni",
  "libc",
  "lingxia-error",
+ "lingxia-messaging",
+ "lingxia-surface",
  "log",
  "napi-derive-ohos",
  "napi-ohos",
@@ -5027,7 +5034,6 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation",
- "objc2-io-kit",
  "objc2-web-kit",
  "ohos-raw-sys",
  "ohos-web-sys",

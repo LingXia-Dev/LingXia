@@ -665,6 +665,10 @@ jobs:
         run: |
           cargo check --target aarch64-linux-android -p lingxia --lib --features android-gpu
           cargo check --target aarch64-linux-android -p lingxia --lib
+          # What a new app ships: no WebView, with and without the GPU renderer, and its dev build.
+          cargo check --target aarch64-linux-android -p lingxia --lib --no-default-features --features standard,android-gpu
+          cargo check --target aarch64-linux-android -p lingxia --lib --no-default-features --features standard
+          cargo check --target aarch64-linux-android -p lingxia-control-runtime --lib --features test-runtime
 
   # The Windows host stack (lingxia-windows-sdk / -contract / -build and the Windows
   # backends of lingxia-platform / lingxia-webview / lingxia-shell) is
@@ -936,6 +940,9 @@ jobs:
       # The Runner enables it by default; lint that path too.
       - name: Clippy (lingxia automation feature)
         run: cargo clippy -p lingxia --all-targets --features automation -- -D warnings -A clippy::let_underscore_future
+
+      - name: Clippy (automation without WebView)
+        run: cargo clippy -p lingxia --no-default-features --features standard,automation-runtime -- -D warnings -A clippy::let_underscore_future
 
       - name: Test macOS activity viewer against WindowServer
         run: cargo run -p lingxia-device-io --features supervision --example pip_viewer

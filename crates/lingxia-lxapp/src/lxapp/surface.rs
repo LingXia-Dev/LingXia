@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 static SURFACE_CLOSE_OBSERVER: OnceLock<fn(&str, &str) -> bool> = OnceLock::new();
 type SurfaceActiveMainObserver = fn(Option<&str>, Option<&str>) -> bool;
@@ -1799,6 +1798,7 @@ pub struct LxAppRuntimeSurfaceInfo {
     pub ephemeral_web_data: bool,
 }
 
+#[cfg(feature = "webview")]
 /// A presented URL surface paired with a URL-callback interception channel:
 /// the web content loads in the surface, and the navigation to the callback
 /// URL is cancelled and delivered here instead. Dropping the handle closes the
@@ -1810,12 +1810,14 @@ pub enum UrlCallbackWaitError {
     Cancelled,
 }
 
+#[cfg(feature = "webview")]
 pub struct UrlCallbackSurface {
     appid: String,
     surface: PageSurface,
     channel: lingxia_webview::url_callback::UrlCallbackChannel,
 }
 
+#[cfg(feature = "webview")]
 impl UrlCallbackSurface {
     /// The presented surface.
     pub fn surface(&self) -> &PageSurface {
@@ -1835,7 +1837,7 @@ impl UrlCallbackSurface {
         loop {
             tokio::select! {
                 url = self.channel.recv() => return Ok(url),
-                _ = tokio::time::sleep(Duration::from_millis(50)) => {
+                _ = tokio::time::sleep(std::time::Duration::from_millis(50)) => {
                     let open = crate::lxapp::try_get(&self.appid)
                         .is_some_and(|app| app.has_surface(&self.surface.id));
                     if !open {
@@ -1855,6 +1857,7 @@ impl UrlCallbackSurface {
     pub fn close(self) {}
 }
 
+#[cfg(feature = "webview")]
 impl Drop for UrlCallbackSurface {
     fn drop(&mut self) {
         // A vanished lxapp already took its surfaces with it.
@@ -1998,7 +2001,10 @@ impl LxApp {
                     Some(created.resolved_path),
                 )
             }
+            #[cfg(feature = "webview")]
             PageSurfaceTarget::Url(url) => (url, String::new(), SurfaceContentKind::Url, None),
+            #[cfg(not(feature = "webview"))]
+            PageSurfaceTarget::Url(_) => return Err(crate::webview_unsupported("a URL surface")),
         };
 
         let content_page_instance_id = if page_instance_id.is_empty() {
@@ -2347,6 +2353,7 @@ impl LxApp {
         }
     }
 
+    #[cfg(feature = "webview")]
     /// Present a URL surface and intercept the navigation to `callback_url`
     /// (see [`lingxia_webview::url_callback`] for the matching rules): await
     /// [`UrlCallbackSurface::wait`] to handle callback or dismissal.

@@ -4,7 +4,7 @@ use crate::traits::video_player::VideoPlayerCommand;
 use lingxia_error::Error;
 
 fn call(name: &str, args: &[&str]) -> Result<(), Error> {
-    lingxia_webview::platform::harmony::tsfn::call_arkts(name, args)
+    lingxia_messaging::arkts::call_arkts(name, args)
         .map_err(|e| Error::internal(format!("{name} failed: {e}")))
 }
 

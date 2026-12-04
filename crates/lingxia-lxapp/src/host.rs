@@ -29,7 +29,7 @@ pub mod testing;
 pub use lxapp_state::{FromLxApp, LxAppState};
 pub mod page_state;
 pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call};
-#[cfg(feature = "automation")]
+#[cfg(all(feature = "automation", feature = "webview"))]
 mod embedded_document_probe;
 #[cfg(all(feature = "automation", feature = "js-appservice"))]
 mod native_mocks;
@@ -1829,7 +1829,7 @@ pub fn register_builtin_routes() {
     REGISTERED.get_or_init(|| {
         device::register_all();
         navigation::register_all();
-        #[cfg(feature = "automation")]
+        #[cfg(all(feature = "automation", feature = "webview"))]
         embedded_document_probe::register_all();
         navigator::register_all();
     });

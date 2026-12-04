@@ -1,5 +1,6 @@
 pub(crate) mod config;
 pub(crate) mod definition;
+#[cfg(feature = "webview")]
 pub(crate) mod embedded_document;
 pub(crate) mod runtime;
 #[rustfmt::skip]
@@ -19,7 +20,9 @@ pub use definition::{register_page_resolver, resolve_page_path};
 
 use crate::bridge::PageBridge;
 use crate::lifecycle::PageLifecycleEvent;
-use crate::lxapp::{self, LxAppSessionStatus, navbar::NavigationBarState};
+#[cfg(feature = "webview")]
+use crate::lxapp::LxAppSessionStatus;
+use crate::lxapp::{self, navbar::NavigationBarState};
 use crate::page::config::{
     OrientationConfig, OrientationOverride, PageConfig, PageOrientation, PageRenderer,
 };
@@ -30,15 +33,18 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[cfg(feature = "webview")]
 use lingxia_log::{LogBuilder, LogLevel as LxLogLevel, LogTag};
-use lingxia_platform::traits::app_runtime::{
-    AnimationType, AppRuntime, OpenUrlRequest, OpenUrlTarget,
-};
+use lingxia_platform::traits::app_runtime::{AnimationType, AppRuntime};
+#[cfg(feature = "webview")]
+use lingxia_platform::traits::app_runtime::{OpenUrlRequest, OpenUrlTarget};
+use lingxia_surface::WebTag;
+#[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
+#[cfg(feature = "webview")]
 use lingxia_webview::{
     IncomingWebMessage, LoadDataRequest, LogLevel, NativeWebViewId, NavigationOutcome,
-    NavigationPolicy, NewWindowPolicy, WebTag, WebView, WebViewBuilder, WebViewController,
-    WebViewDelegate,
+    NavigationPolicy, NewWindowPolicy, WebView, WebViewBuilder, WebViewController, WebViewDelegate,
 };
 use ring::rand::{SecureRandom, SystemRandom};
 
@@ -201,6 +207,7 @@ pub(crate) struct PageInstanceInner {
     unloaded_tx: watch::Sender<u64>,
 
     // Canonical attempt-correlation fold over typed navigation events.
+    #[cfg(feature = "webview")]
     navigation_progress: Arc<std::sync::Mutex<lingxia_webview::NavigationProgress>>,
 
     // Serializes teardown/rebuild transitions of the owed reset, so the timer
@@ -211,6 +218,7 @@ pub(crate) struct PageInstanceInner {
     /// instance stay; [`PageInstance::ensure_live_webview`] recreates the view.
     discarded: AtomicBool,
     /// Third-party documents this page shows, by node id.
+    #[cfg(feature = "webview")]
     embedded_documents:
         Mutex<std::collections::HashMap<String, embedded_document::EmbeddedDocument>>,
     /// The attached GPU View holds a module instance no connection has used yet.
@@ -569,6 +577,7 @@ impl PageInstance {
         let (loaded_tx, _) = watch::channel(0u64);
         let (unloaded_tx, _) = watch::channel(0u64);
         let inner = Arc::new(PageInstanceInner {
+            #[cfg(feature = "webview")]
             navigation_progress: Arc::new(std::sync::Mutex::new(Default::default())),
             reset_transition: Arc::new(std::sync::Mutex::new(())),
             id,
@@ -591,6 +600,7 @@ impl PageInstance {
             loaded_tx,
             unloaded_tx,
             discarded: AtomicBool::new(false),
+            #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             gpu_module_fresh: AtomicBool::new(false),
             webview_create_in_flight: AtomicBool::new(true),
@@ -630,6 +640,7 @@ impl PageInstance {
         let (loaded_tx, _) = watch::channel(0u64);
         let (unloaded_tx, _) = watch::channel(0u64);
         let inner = Arc::new(PageInstanceInner {
+            #[cfg(feature = "webview")]
             navigation_progress: Arc::new(std::sync::Mutex::new(Default::default())),
             reset_transition: Arc::new(std::sync::Mutex::new(())),
             id,
@@ -652,6 +663,7 @@ impl PageInstance {
             loaded_tx,
             unloaded_tx,
             discarded: AtomicBool::new(false),
+            #[cfg(feature = "webview")]
             embedded_documents: Mutex::new(std::collections::HashMap::new()),
             gpu_module_fresh: AtomicBool::new(false),
             webview_create_in_flight: AtomicBool::new(false),
@@ -683,7 +695,13 @@ impl PageInstance {
     }
 
     pub(crate) fn has_live_webview(&self) -> bool {
-        self.webview().is_some() && !self.is_discarded()
+        self.has_webview() && !self.is_discarded()
+    }
+
+    /// Whether a WebView is attached; never without WebView support.
+    pub(crate) fn has_webview(&self) -> bool {
+        self.page_view()
+            .is_some_and(|view| !matches!(view, PageView::Gpu(_)))
     }
 
     pub(crate) fn has_live_view(&self) -> bool {
@@ -713,6 +731,7 @@ impl PageInstance {
         if let Ok(mut webview_guard) = self.inner.view.lock() {
             let _ = webview_guard.take();
         }
+        #[cfg(feature = "webview")]
         if let Some(webview) = view.webview() {
             destroy_webview_if_matches(&self.webtag(), &webview);
         }
@@ -752,6 +771,7 @@ impl PageInstance {
                     // one would fail every later reload.
                     let attached = page.inner.view.lock().ok().and_then(|mut v| v.take());
                     if let Some(view) = attached {
+                        #[cfg(feature = "webview")]
                         if let Some(webview) = view.webview() {
                             destroy_webview_if_matches(&page.webtag(), &webview);
                         }
@@ -783,7 +803,17 @@ impl PageInstance {
                 page.finish_webview_setup(result);
             }));
         } else {
+            #[cfg(feature = "webview")]
             self.spawn_strict_webview(setup_callback);
+            #[cfg(not(feature = "webview"))]
+            {
+                drop(setup_callback);
+                let error = crate::webview_unsupported(&format!("page {}", self.path()));
+                crate::error!("{error}")
+                    .with_appid(self.appid())
+                    .with_path(self.path());
+                self.finish_webview_setup(Err(error.to_string()));
+            }
         }
     }
 
@@ -851,6 +881,7 @@ impl PageInstance {
         }
     }
 
+    #[cfg(feature = "webview")]
     fn spawn_strict_webview<F, Fut>(&self, setup_callback: F)
     where
         F: Fn(&PageInstance) -> Fut + Send + 'static,
@@ -1086,6 +1117,7 @@ impl PageInstance {
         // Transparent so the host-owned page background shows through.
         const PARKED_DOCUMENT: &str = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
              <style>html,body{background:transparent}</style></head><body></body></html>";
+        #[cfg(feature = "webview")]
         if let Some(controller) = self.webview_controller()
             && let Err(err) =
                 controller.load_data(LoadDataRequest::new(PARKED_DOCUMENT, &self.base_url()))
@@ -1157,7 +1189,7 @@ impl PageInstance {
                 return Ok(());
             }
         }
-        if self.webview().is_none() {
+        if !self.has_webview() {
             return Ok(());
         }
         if let Err(error) = self.reload_view() {
@@ -1209,6 +1241,7 @@ impl PageInstance {
     }
 
     /// Attach WebView to this page (called when WebView is ready)
+    #[cfg(feature = "webview")]
     pub fn attach_webview(&self, webview: Arc<WebView>) {
         let mut should_reset_lifecycle = false;
         if let Ok(mut webview_guard) = self.inner.view.lock() {
@@ -1225,6 +1258,7 @@ impl PageInstance {
         }
     }
 
+    #[cfg(feature = "webview")]
     /// Admit a platform-attested WebView message into this page's bridge.
     ///
     /// The message context remains attached through protocol decode and host
@@ -1632,6 +1666,7 @@ impl PageInstance {
             more: update.preference == crate::lxapp::ContrastPreference::More,
             revision: update.revision,
         });
+        #[cfg(feature = "webview")]
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
             let dark = app.appearance_state().resolved.is_dark();
@@ -1645,6 +1680,7 @@ impl PageInstance {
             pack: pack.to_owned(),
             revision,
         });
+        #[cfg(feature = "webview")]
         if let Some(webview) = self.webview() {
             let app = self.owning_lxapp();
             let dark = app.appearance_state().resolved.is_dark();
@@ -1700,6 +1736,9 @@ impl PageInstance {
 
     /// Run a host-to-View script in this page's document, if it has one.
     pub(crate) fn push_view_script(&self, script: &str) {
+        #[cfg(not(feature = "webview"))]
+        let _ = script;
+        #[cfg(feature = "webview")]
         if let Some(webview) = self.webview() {
             let _ = webview.exec_js(script);
         }
@@ -1916,6 +1955,7 @@ impl PageInstance {
     }
 
     /// Get WebView if available
+    #[cfg(feature = "webview")]
     pub fn webview(&self) -> Option<Arc<WebView>> {
         self.page_view().and_then(|view| view.webview())
     }
@@ -1949,7 +1989,7 @@ impl PageInstance {
 
     /// Return a non-blocking readiness snapshot suitable for devtools.
     pub fn automation_state(&self) -> PageAutomationState {
-        let webview_attached = self.webview().is_some();
+        let webview_attached = self.has_webview();
         let webview_result = self
             .inner
             .webview_ready_rx
@@ -2102,6 +2142,7 @@ impl PageInstance {
         // A document the WebView loaded itself (reload, in-place navigation)
         // has no back-request listener yet; a stale guard would trap the user.
         self.set_leave_guard(LeaveGuard::default());
+        #[cfg(feature = "webview")]
         if !self.inner.document_start_scripts.is_empty()
             && let Some(webview) = self.webview()
         {
@@ -2149,6 +2190,7 @@ impl PageInstance {
     }
 
     async fn handle_loaded_async(&self) {
+        #[cfg(feature = "webview")]
         if !self.inner.page_scripts.is_empty()
             && let Some(webview) = self.webview()
         {
@@ -2222,6 +2264,7 @@ impl PageInstance {
     }
 
     /// Get the WebView controller for this page (returns None if not ready)
+    #[cfg(feature = "webview")]
     pub(crate) fn webview_controller(&self) -> Option<Arc<dyn WebViewController>> {
         if let Some(webview) = self.webview() {
             Some(webview as Arc<dyn WebViewController>)
@@ -2258,6 +2301,15 @@ impl PageInstance {
             }
             return self.connect_gpu_bridge(&view);
         }
+        #[cfg(feature = "webview")]
+        let result = self.reload_web_document();
+        #[cfg(not(feature = "webview"))]
+        let result = Err(crate::webview_unsupported(&format!("page {}", self.path())));
+        result
+    }
+
+    #[cfg(feature = "webview")]
+    fn reload_web_document(&self) -> Result<(), lingxia_error::Error> {
         let lxapp = self.owning_lxapp();
         let path = self.path();
         let config_load_error = self
@@ -2700,6 +2752,7 @@ impl PageInstance {
         // WebViews a reLaunch retires, destroyed once the new page is on the
         // stack: destroying first would leave the app without a current page
         // for as long as the platform takes to tear them down.
+        #[cfg(feature = "webview")]
         let mut retired_webviews = Vec::new();
 
         // 2. Handle page stack modifications
@@ -2721,8 +2774,10 @@ impl PageInstance {
                         if page.owes_on_unload() {
                             page.dispatch_lifecycle_event(PageLifecycleEvent::OnUnload);
                         }
+                        #[cfg(feature = "webview")]
                         let webview = page.webview();
                         page.detach_webview();
+                        #[cfg(feature = "webview")]
                         if let Some(webview) = webview {
                             retired_webviews.push((page.webtag(), webview));
                         }
@@ -2801,6 +2856,7 @@ impl PageInstance {
             });
         }
         let pushed = lxapp.push_to_page_stack(&target_page);
+        #[cfg(feature = "webview")]
         for (webtag, webview) in retired_webviews {
             destroy_webview_if_matches(&webtag, &webview);
         }
@@ -3067,6 +3123,7 @@ impl PageInstance {
 
 /// Owned form of a `NavigationOutcome`, so the progress lock is released
 /// before the handlers run.
+#[cfg(feature = "webview")]
 enum ClassifiedNavigation {
     Started,
     Loaded,
@@ -3074,6 +3131,7 @@ enum ClassifiedNavigation {
     Superseded,
 }
 
+#[cfg(feature = "webview")]
 impl WebViewDelegate for PageInstance {
     fn on_web_content_process_terminated(&self, native_view: NativeWebViewId) {
         if self
@@ -3161,7 +3219,7 @@ impl WebViewDelegate for PageInstance {
         }
 
         if let Err(e) = self.handle_incoming_web_message(message) {
-            if self.document_is_departing() || self.webview().is_none() {
+            if self.document_is_departing() || !self.has_webview() {
                 debug!("Dropping view message after page unload")
                     .with_appid(self.inner.appid.clone())
                     .with_path(self.inner.path.clone());
@@ -3198,6 +3256,7 @@ impl WebViewDelegate for PageInstance {
     }
 }
 
+#[cfg(feature = "webview")]
 fn decode_console_envelope(msg: &str) -> Option<(LogLevel, String)> {
     let json = serde_json::from_str::<Value>(msg).ok()?;
     json.get("__lingxia_console__")
@@ -3229,6 +3288,7 @@ impl Drop for PageInstanceInner {
     fn drop(&mut self) {
         // Native components mounted by this page (if any) go down with it.
         crate::native_component::notify_page_destroyed(self.webtag.key());
+        #[cfg(feature = "webview")]
         embedded_document::destroy_all(&self.embedded_documents);
 
         // Destroy WebView if it exists

@@ -43,9 +43,10 @@ pub use lingxia_host_config::SettingsDestination;
 pub use lxapp::{AppSessionClass, LxApp};
 pub use lxapp::{
     FloatDismiss, LxAppSecurityPrivilege, PageQueryInput, PageSurface, PageSurfaceRequest,
-    PageSurfaceTarget, SurfaceInteraction, SurfaceKind, SurfacePosition, SurfaceRole,
-    UrlCallbackSurface, UrlCallbackWaitError, WindowChrome,
+    PageSurfaceTarget, SurfaceInteraction, SurfaceKind, SurfacePosition, SurfaceRole, WindowChrome,
 };
+#[cfg(feature = "webview")]
+pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 
 /// Result of successfully initializing a LingXia host runtime.
 ///
@@ -273,12 +274,16 @@ pub mod terminal {
 /// Host app update helpers and update event types.
 pub mod update;
 /// Process-local URL callback channels for native handoff flows.
+#[cfg(feature = "webview")]
 pub mod url_callback;
-#[cfg(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "macos",
-    target_env = "ohos"
+#[cfg(all(
+    feature = "webview",
+    any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos"
+    )
 ))]
 mod webview_error;
 /// Wi-Fi control, scanning, and state subscriptions.

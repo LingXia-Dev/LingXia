@@ -524,7 +524,7 @@ fn reply_to_view_req(
     };
     let page = page_svc.get_page();
     // Cancellation is teardown control flow; a concurrent WebView detach is expected.
-    if canceled || page.document_is_departing() || page.webview().is_none() {
+    if canceled || page.document_is_departing() || !page.has_webview() {
         debug!("Dropping bridge response for departed page: {}", e)
             .with_appid(page.appid())
             .with_path(page.path());
@@ -1174,7 +1174,7 @@ async fn handle_service_message(
                         if let Some(page_svc) = page_svc {
                             if let Err(e) = handle_bridge_source(&page_svc, *message).await {
                                 let page = page_svc.get_page();
-                                if page.document_is_departing() || page.webview().is_none() {
+                                if page.document_is_departing() || !page.has_webview() {
                                     debug!(
                                         "[Worker {}] Dropping bridge response for departed page: {}",
                                         worker_id, e

@@ -229,14 +229,11 @@ fn notify_arkts(component_id: &str, event: &str, payload: Option<&str>) {
         _ => {}
     }
     let result = match payload {
-        Some(payload) => lingxia_webview::platform::harmony::tsfn::call_arkts(
+        Some(payload) => lingxia_messaging::arkts::call_arkts(
             "videoPlayerEvent",
             &[component_id, event, payload],
         ),
-        None => lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "videoPlayerEvent",
-            &[component_id, event],
-        ),
+        None => lingxia_messaging::arkts::call_arkts("videoPlayerEvent", &[component_id, event]),
     };
 
     if let Err(e) = result {
@@ -3881,7 +3878,7 @@ impl VideoPlayerManager for Platform {
     fn set_player_callback(&self, component_id: &str, callback_id: u64) -> Result<(), Error> {
         store_video_callback_id(component_id, callback_id);
         let callback_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        lingxia_messaging::arkts::call_arkts(
             "setVideoPlayerCallback",
             &[component_id, &callback_str],
         )

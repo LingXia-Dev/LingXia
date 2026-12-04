@@ -1,6 +1,7 @@
 //! `lx.automation().lxapp().system` — dev-only system dialog answer booking and
 //! normalized native request recording (`t.app.system.answer` / `requests` / `clear`).
 
+#[cfg(feature = "system-answer")]
 use crate::resolve::{js_object_to_json, json_to_js};
 use crate::{auto_err, require_host_context};
 use rong::{

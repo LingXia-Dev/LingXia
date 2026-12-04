@@ -93,17 +93,14 @@ impl MediaInteraction for Platform {
             Error::internal(format!("Failed to serialize preview media payload: {}", e))
         })?;
 
-        lingxia_webview::platform::harmony::tsfn::call_arkts("previewMedia", &[json.as_str()])
+        lingxia_messaging::arkts::call_arkts("previewMedia", &[json.as_str()])
             .map_err(|e| Error::internal(format!("Failed to preview media: {}", e)))
     }
 
     fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
-            "closePreview",
-            &[callback_id_str.as_str()],
-        )
-        .map_err(|e| Error::internal(format!("Failed to cancel preview media: {}", e)))
+        lingxia_messaging::arkts::call_arkts("closePreview", &[callback_id_str.as_str()])
+            .map_err(|e| Error::internal(format!("Failed to cancel preview media: {}", e)))
     }
 
     async fn pick_media(&self, request: PickMediaRequest) -> Result<String, Error> {
@@ -150,11 +147,8 @@ impl MediaInteraction for Platform {
                 Error::internal(format!("Failed to serialize pickMedia payload: {}", e))
             })?;
 
-            lingxia_webview::platform::harmony::tsfn::call_arkts(
-                "chooseMedia",
-                &[payload_json.as_str()],
-            )
-            .map_err(|e| Error::internal(format!("Failed to start pickMedia flow: {}", e)))
+            lingxia_messaging::arkts::call_arkts("chooseMedia", &[payload_json.as_str()])
+                .map_err(|e| Error::internal(format!("Failed to start pickMedia flow: {}", e)))
         })
         .await
     }
@@ -181,11 +175,8 @@ impl MediaInteraction for Platform {
                 Error::internal(format!("Failed to serialize scanCode payload: {}", e))
             })?;
 
-            lingxia_webview::platform::harmony::tsfn::call_arkts(
-                "scanCode",
-                &[payload_json.as_str()],
-            )
-            .map_err(|e| Error::internal(format!("Failed to start scanCode flow: {}", e)))
+            lingxia_messaging::arkts::call_arkts("scanCode", &[payload_json.as_str()])
+                .map_err(|e| Error::internal(format!("Failed to start scanCode flow: {}", e)))
         })
         .await
     }
@@ -248,7 +239,7 @@ impl MediaRuntime for Platform {
 fn save_media_resource(file_uri: &str, resource_type: i32, callback_id: u64) -> Result<(), Error> {
     let media_type_str = resource_type.to_string();
     let callback_id_str = callback_id.to_string();
-    lingxia_webview::platform::harmony::tsfn::call_arkts(
+    lingxia_messaging::arkts::call_arkts(
         "saveMedia",
         &[file_uri, &media_type_str, &callback_id_str],
     )

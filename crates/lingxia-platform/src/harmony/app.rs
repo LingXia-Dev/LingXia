@@ -549,7 +549,7 @@ impl AppRuntime for Platform {
         } else {
             request.panel_id.clone()
         };
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        lingxia_messaging::arkts::call_arkts(
             "openLxApp",
             &[
                 &request.appid,
@@ -564,12 +564,12 @@ impl AppRuntime for Platform {
 
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         let session = session_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts("closeLxApp", &[&appid, &session])
+        lingxia_messaging::arkts::call_arkts("closeLxApp", &[&appid, &session])
             .map_err(|e| Error::internal(format!("Failed to hide lxapp: {}", e)))
     }
 
     fn exit(&self) -> Result<(), Error> {
-        lingxia_webview::platform::harmony::tsfn::call_arkts("exitApp", &[])
+        lingxia_messaging::arkts::call_arkts("exitApp", &[])
             .map_err(|e| Error::internal(format!("Failed to exit app: {}", e)))
     }
 
@@ -629,7 +629,7 @@ impl AppRuntime for Platform {
         animation_type: crate::traits::app_runtime::AnimationType,
     ) -> Result<(), Error> {
         let anim_type_int = animation_type as i32;
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        lingxia_messaging::arkts::call_arkts(
             "navigate",
             &[&appid, &webtag, &anim_type_int.to_string()],
         )
@@ -652,7 +652,7 @@ impl AppRuntime for Platform {
             }
             let url = req.url;
             crate::rt::native_call(|callback_id| {
-                lingxia_webview::platform::harmony::tsfn::call_arkts(
+                lingxia_messaging::arkts::call_arkts(
                     "openExternal",
                     &[&url, &callback_id.to_string()],
                 )
@@ -667,11 +667,8 @@ impl AppRuntime for Platform {
         Box::pin(async move {
             crate::rt::native_call(|callback_id| {
                 let callback_id = callback_id.to_string();
-                lingxia_webview::platform::harmony::tsfn::call_arkts(
-                    "activateBrowserTab",
-                    &[&tab_id, &callback_id],
-                )
-                .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
+                lingxia_messaging::arkts::call_arkts("activateBrowserTab", &[&tab_id, &callback_id])
+                    .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
             })
             .await?;
             Ok(())
@@ -689,7 +686,7 @@ impl AppRuntime for Platform {
             _ => "external",
         };
         let owner_session = req.owner_session_id.to_string();
-        lingxia_webview::platform::harmony::tsfn::call_arkts(
+        lingxia_messaging::arkts::call_arkts(
             "launchWithUrl",
             &[&req.url, target_str, &req.owner_appid, &owner_session],
         )
@@ -714,7 +711,7 @@ impl crate::traits::share::ShareService for Platform {
 
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();
-            lingxia_webview::platform::harmony::tsfn::call_arkts(
+            lingxia_messaging::arkts::call_arkts(
                 "share",
                 &[
                     request.title.as_deref().unwrap_or_default(),
@@ -815,7 +812,7 @@ fn notification_call(name: &'static str, args: &[&str]) -> Result<String, Error>
             let callback_id = callback_id.to_string();
             let mut call: Vec<&str> = vec![&callback_id];
             call.extend(args.iter().map(String::as_str));
-            lingxia_webview::platform::harmony::tsfn::call_arkts(name, &call)
+            lingxia_messaging::arkts::call_arkts(name, &call)
                 .map_err(|e| Error::internal(format!("{name} failed: {e}")))
         }))?;
     if let Some(why) = word.strip_prefix("unsupported:") {

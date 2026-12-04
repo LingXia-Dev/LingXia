@@ -122,6 +122,7 @@ pub extern "system" fn JNI_OnLoad(vm: JavaVM, _: *mut std::os::raw::c_void) -> j
     crate::logging::init();
     initialize_jni(vm.clone());
     lingxia_platform::initialize_jni(vm.clone());
+    #[cfg(feature = "webview")]
     lingxia_webview::platform::android::initialize_jni(vm);
 
     info!("Rust library loaded successfully");
@@ -380,6 +381,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_onPageShow(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 /// The WebView object of `page`, ready to hand to a container. A cached page
 /// re-enters the transition immediately, so its live scheme is stamped before
 /// it becomes visible, not after the show animation.
@@ -402,10 +404,14 @@ fn java_page_view_of<'l>(
     page: &lxapp::PageInstance,
 ) -> Result<JObject<'l>, jni::errors::Error> {
     if page.renderer() == lxapp::PageRenderer::Gpu {
-        gpu_page::java_view(env, page)
-    } else {
-        java_webview_of(env, page)
+        return gpu_page::java_view(env, page);
     }
+    #[cfg(feature = "webview")]
+    let view = java_webview_of(env, page);
+    // Such a page never got a view: it failed to open as not supported.
+    #[cfg(not(feature = "webview"))]
+    let view = Ok(JObject::null());
+    view
 }
 
 fn deliver_page_view(
@@ -470,6 +476,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_awaitPageView<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 /// Tell `callback` how waiting for a page's WebView ended:
 /// status 0 ready, 1 failed, 2 the page is gone.
 fn deliver_page_webview(
@@ -499,6 +506,7 @@ fn deliver_page_webview(
     });
 }
 
+#[cfg(feature = "webview")]
 /// The WebView of the page a container must present, or a callback when it
 /// is ready. `webtag` names one page instance exactly; null means the app's
 /// current page. Returns the WebView when it is ready now (`callback` is then
@@ -542,6 +550,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_awaitPageWebView<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_findWebViewByPageInstanceId<'a>(
     mut env: EnvUnowned<'a>,
@@ -1642,17 +1651,12 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_openStandaloneBrowserTab<'
         if session_id <= 0 {
             return Ok(JString::null());
         }
-        let data_mode = if ephemeral_web_data {
-            lingxia_webview::WebViewDataMode::Ephemeral
-        } else {
-            lingxia_webview::WebViewDataMode::ProfileDefault
-        };
         let tab_id = match crate::browser::open_standalone_for_app(
             &appid,
             session_id as u64,
             &url,
             None,
-            data_mode,
+            ephemeral_web_data,
             url_callback,
         ) {
             Ok(tab_id) => tab_id,
@@ -1783,6 +1787,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_getBuiltinBrowserAppId<'a>
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 /// The WebView a browser tab shows. A tab on an internal page has a page
 /// instance keyed by the tab's path; one on an external document has only
 /// the tab's own WebView.
@@ -1917,6 +1922,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_asideCommand<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_urlCallbackDispatch<'a>(
     mut env: EnvUnowned<'a>,
@@ -1930,6 +1936,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_urlCallbackDispatch<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+#[cfg(feature = "webview")]
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_lingxia_app_NativeApi_webviewLoadErrorDocument<'a>(
     mut env: EnvUnowned<'a>,
