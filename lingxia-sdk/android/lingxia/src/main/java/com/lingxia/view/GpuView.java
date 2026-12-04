@@ -453,6 +453,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void resume() {
         nativeGpuActive(true);
         active = true; frozen = false; updateSurfaceVisibility();
+        // A CPU page waited for a surface it can draw on; it has one again.
+        if (!gpuEnabled()) requestFrame();
         afterLayout();
     }
     /** Sync visibility and any pending reveal once this page is laid out where it shows. */
@@ -1072,11 +1074,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT | android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
         }
         @Override public android.view.Surface cpuSurface() {
+            // A retained hidden page keeps its surface and draws its catch-up frame, as on the GPU.
             android.view.Surface target = surface.getHolder().getSurface();
-            return active && target.isValid() ? target : null;
+            return (active || surfaceRetained) && target.isValid() ? target : null;
         }
         @Override public boolean presentPixels(java.nio.ByteBuffer rgba, int width, int height) {
-            if (!active || !surface.getHolder().getSurface().isValid()) return false;
+            if (!(active || surfaceRetained) || !surface.getHolder().getSurface().isValid()) return false;
             synchronized (cpuFrameLock) {
                 // One bitmap per size: a full-screen frame per present would churn the GC.
                 if (cpuFrame == null || cpuFrame.getWidth() != width || cpuFrame.getHeight() != height) {

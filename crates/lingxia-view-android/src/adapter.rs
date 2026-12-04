@@ -249,6 +249,24 @@ impl AndroidAdapter {
 
     /// Run `work` with this thread's JNI environment; a thrown Java exception
     /// is logged and cleared.
+    /// Whether Java has a surface a CPU frame can be shown on now.
+    fn cpu_drawable(&self) -> bool {
+        if cfg!(not(target_os = "android")) {
+            return true;
+        }
+        self.java(|env, platform| {
+            let surface = env
+                .call_method(
+                    platform,
+                    jni_str!("cpuSurface"),
+                    jni_sig!("()Landroid/view/Surface;"),
+                    &[],
+                )?
+                .l()?;
+            Ok(!surface.is_null())
+        })
+    }
+
     pub(super) fn java<T: Default>(
         &self,
         work: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>,
@@ -324,6 +342,9 @@ impl Presenter for AndroidAdapter {
             }
             #[cfg(not(all(feature = "gpu", target_os = "android")))]
             Route::Gpu(_) => return Ok(None),
+            // A frame Java cannot take would be refused and prepared again at once: a hidden
+            // page would rasterize without end. Java asks for a frame when it can take one.
+            Route::Cpu if !self.cpu_drawable() => return Ok(None),
             Route::Cpu => {}
         }
         Ok(Some(Frame::Cpu(display, generation)))
