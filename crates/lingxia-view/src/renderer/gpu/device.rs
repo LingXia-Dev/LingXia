@@ -9,6 +9,9 @@ pub(crate) fn renderer_limits() -> wgpu::Limits {
     wgpu::Limits {
         max_texture_dimension_1d: 4096,
         max_texture_dimension_2d: 4096,
+        // D3D12 commits one shader-visible descriptor heap of this many views up front: the
+        // default million is 61 MB of RAM on an integrated GPU for a few hundred live views.
+        max_non_sampler_bindings: 65_536,
         ..wgpu::Limits::downlevel_webgl2_defaults()
     }
 }
@@ -253,6 +256,9 @@ impl Devices {
             // Timestamps measure sampled redraws; nothing depends on them.
             required_features: adapter.features() & wgpu::Features::TIMESTAMP_QUERY,
             required_limits,
+            // `Performance` suballocates from 128 MB (GPU) and 64 MB (host) blocks, mostly
+            // empty for a UI and RAM on an integrated GPU; these grow from 8 MB and 4 MB.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         };
         #[cfg(target_os = "android")]

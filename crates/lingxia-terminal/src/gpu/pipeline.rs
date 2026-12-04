@@ -159,13 +159,19 @@ impl GpuContext {
 
         let adapter = request_adapter(&self.instance, compatible_surface)?;
         let available = adapter.limits();
-        let required_limits = wgpu::Limits::downlevel_webgl2_defaults()
-            .using_resolution(available.clone())
-            .using_alignment(available);
+        let required_limits = wgpu::Limits {
+            // The default million views is a 61 MB D3D12 descriptor heap committed up front.
+            max_non_sampler_bindings: 65_536,
+            ..wgpu::Limits::downlevel_webgl2_defaults()
+        }
+        .using_resolution(available.clone())
+        .using_alignment(available);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("LingXia Terminal GPU"),
             required_features: wgpu::Features::empty(),
             required_limits,
+            // `Performance` suballocates from 128 MB (GPU) and 64 MB (host) blocks.
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
             ..Default::default()
         }))
         .map_err(|error| format!("terminal GPU device unavailable: {error}"))?;
