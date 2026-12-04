@@ -69,7 +69,12 @@ impl BlurredBox {
         let y0 = self.r1 - (self.h * 0.5 - y.abs());
         let x0 = self.r1 - (self.w * 0.5 - x.abs());
         let (x1, y1) = (x0.max(0.0), y0.max(0.0));
-        let d_pos = (x1.powf(self.exponent) + y1.powf(self.exponent)).powf(self.inv_exponent);
+        // Beside a straight edge one term is zero and the norm is the other.
+        let d_pos = if x1 == 0.0 || y1 == 0.0 {
+            x1 + y1
+        } else {
+            (x1.powf(self.exponent) + y1.powf(self.exponent)).powf(self.inv_exponent)
+        };
         let d_neg = x0.max(y0).min(0.0);
         let d = d_pos + d_neg - self.r1;
         (self.scale * (erf7(self.inv * (self.min_edge + d)) - erf7(self.inv * d))).clamp(0.0, 1.0)

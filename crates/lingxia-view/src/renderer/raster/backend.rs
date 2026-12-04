@@ -13,11 +13,21 @@ use std::ops::Range;
 pub(crate) struct RasterBackend<'a> {
     list: &'a DisplayList,
     buffers: &'a mut Buffers,
+    /// Buffers of the threads that draw other bands of a surface.
+    workers: &'a mut Vec<Buffers>,
 }
 
 impl<'a> RasterBackend<'a> {
-    pub fn new(list: &'a DisplayList, buffers: &'a mut Buffers) -> Self {
-        Self { list, buffers }
+    pub fn new(
+        list: &'a DisplayList,
+        buffers: &'a mut Buffers,
+        workers: &'a mut Vec<Buffers>,
+    ) -> Self {
+        Self {
+            list,
+            buffers,
+            workers,
+        }
     }
 }
 
@@ -31,6 +41,24 @@ fn push_clips(painter: &mut Painter, clips: &[ClipSnapshot]) {
         let shape = super::paint::clip_shape(clip, Affine::IDENTITY, painter.visible());
         painter.clips.push(shape);
     }
+}
+
+/// `draw` over all of `target`, band by band across the threads.
+fn banded(
+    target: &mut Pixmap,
+    buffers: &mut Buffers,
+    workers: &mut Vec<Buffers>,
+    draw: &(dyn Fn(&mut Painter) -> Result<(), String> + Sync),
+) -> Result<(), String> {
+    let frame = IRect::frame(target.width(), target.height());
+    super::in_bands(
+        pixels(target),
+        frame,
+        buffers,
+        workers,
+        &|rows, band, buffers| super::paint_band(rows, band, frame, 0, [0; 4], buffers, draw),
+    )
+    .map(|_| ())
 }
 
 fn surface_of(pixmap: &Pixmap) -> Surface {
@@ -59,17 +87,33 @@ impl Backend for RasterBackend<'_> {
         }
         let list = self.list;
         let (background, paints) = list.composition_span(span)?;
-        let (width, height) = (target.width(), target.height());
-        let px = pixels(target);
-        let mut painter = Painter::new(px, width, height, self.buffers);
-        push_clips(&mut painter, clips);
-        if background && !list.see_through {
-            let frame = painter.frame;
-            painter.draw(&RectCov::from(frame), Source::Solid(super::BACKGROUND));
-        }
+        let frame = IRect::frame(target.width(), target.height());
         let start = list.transform_before(paints.start);
-        list.paint_raster(&mut painter, start, list.commands[paints].to_vec())?;
-        painter.finish();
+        let mut commands = list.commands[paints].to_vec();
+        super::paint::fold_opacity(&mut commands);
+        let draw = |painter: &mut Painter| {
+            push_clips(painter, clips);
+            if background && !list.see_through {
+                let frame = painter.frame;
+                painter.draw(&RectCov::from(frame), Source::Solid(super::BACKGROUND));
+            }
+            list.paint_raster(painter, start, &commands)
+        };
+        let px = pixels(target);
+        // A blur's band would read rows other bands are drawing: it draws on one thread.
+        if list.blur_margin(&commands) > 0 {
+            let mut painter = Painter::band(px, frame, self.buffers);
+            draw(&mut painter)?;
+            painter.finish();
+            return Ok(());
+        }
+        super::in_bands(
+            px,
+            frame,
+            self.buffers,
+            self.workers,
+            &|rows, band, buffers| super::paint_band(rows, band, frame, 0, [0; 4], buffers, &draw),
+        )?;
         Ok(())
     }
 
@@ -86,15 +130,17 @@ impl Backend for RasterBackend<'_> {
         layer: &Layer,
         clips: &[ClipSnapshot],
     ) -> Result<(), String> {
-        let mut surface = surface_of(source);
         let mut alpha = 255;
         let mut clip = None;
+        // Only a mask or a blur changes the source's pixels: those work on a copy.
+        let mut changed = None;
         match layer {
             Layer::Clip(shape) => clip = Some(*shape),
             Layer::Opacity(a) | Layer::Backdrop { opacity: a, .. } => {
                 alpha = (a.clamp(0.0, 1.0) * 255.0).round() as u8
             }
             Layer::Mask(mask) => {
+                let mut surface = surface_of(source);
                 let fades: Vec<GradientShader> = mask
                     .layers
                     .iter()
@@ -104,8 +150,10 @@ impl Backend for RasterBackend<'_> {
                 let keep = super::fill::fill(mask.path.iter(), Affine::IDENTITY, surface.rect, 0)
                     .unwrap_or_default();
                 apply_mask(&mut surface, &fades, Some(&keep as &dyn Coverage));
+                changed = Some(surface);
             }
             Layer::Blur(sigma) => {
+                let mut surface = surface_of(source);
                 let rect = surface.rect;
                 super::blur::blur(
                     &mut surface.px,
@@ -114,18 +162,26 @@ impl Backend for RasterBackend<'_> {
                     *sigma,
                     &mut self.buffers.blur,
                 );
+                changed = Some(surface);
             }
         }
-        let (width, height) = (target.width(), target.height());
-        let mut painter = Painter::new(pixels(target), width, height, self.buffers);
-        push_clips(&mut painter, clips);
-        if let Some(shape) = clip {
-            push_clips(&mut painter, &[shape]);
-        }
-        let frame = painter.frame;
-        let shader = SurfaceShader::new(&surface, alpha);
-        painter.draw(&RectCov::from(frame), Source::Shade(&shader));
-        Ok(())
+        let shader = match &changed {
+            Some(surface) => SurfaceShader::new(surface, alpha),
+            None => SurfaceShader {
+                px: source.data_as_u8_slice().as_chunks::<4>().0,
+                rect: IRect::frame(source.width(), source.height()),
+                alpha,
+            },
+        };
+        banded(target, self.buffers, self.workers, &|painter| {
+            push_clips(painter, clips);
+            if let Some(shape) = clip {
+                push_clips(painter, &[shape]);
+            }
+            let frame = painter.frame;
+            painter.draw(&RectCov::from(frame), Source::Shade(&shader));
+            Ok(())
+        })
     }
 
     fn filter(
@@ -146,27 +202,101 @@ impl Backend for RasterBackend<'_> {
             return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         let (width, height) = (source.width(), source.height());
-        let Some(region) = crate::scene::backdrop_region::Region::new(*clip, width, height, *blur)?
-        else {
+        let Some((filtered, region)) = self.filtered(source, *clip, *blur, saturation)? else {
             return self.blank(extent);
         };
-        let mut filtered = backdrop(source, &region, *blur, &mut self.buffers.blur);
+        let mut output = Pixmap::new(width, height);
+        place(
+            &mut output,
+            &filtered,
+            &region,
+            &[*clip],
+            self.buffers,
+            self.workers,
+        )?;
+        Ok(output)
+    }
+
+    const INLINE_BACKDROPS: bool = true;
+
+    fn backdrop_into(
+        &mut self,
+        target: &mut Pixmap,
+        _target_extent: Extent,
+        layer: &Layer,
+        _frame: (u16, u16),
+        clips: &[ClipSnapshot],
+    ) -> Result<(), String> {
+        let Layer::Backdrop {
+            clip,
+            blur,
+            saturation,
+            ..
+        } = layer
+        else {
+            return Err("UI_COMPOSITE: expected backdrop".into());
+        };
+        let Some((filtered, region)) = self.filtered(target, *clip, *blur, saturation)? else {
+            return Ok(());
+        };
+        let mut clips = clips.to_vec();
+        clips.push(*clip);
+        place(
+            target,
+            &filtered,
+            &region,
+            &clips,
+            self.buffers,
+            self.workers,
+        )
+    }
+}
+
+impl RasterBackend<'_> {
+    /// The backdrop of `clip` in `source`, blurred and saturated, with where it goes.
+    fn filtered(
+        &mut self,
+        source: &Pixmap,
+        clip: ClipSnapshot,
+        blur: f32,
+        saturation: &crate::scene::color_filter::Saturation,
+    ) -> Result<Option<(Pixmap, crate::scene::backdrop_region::Region)>, String> {
+        let Some(region) = crate::scene::backdrop_region::Region::new(
+            clip,
+            source.width(),
+            source.height(),
+            blur,
+        )?
+        else {
+            return Ok(None);
+        };
+        let mut filtered = backdrop(source, &region, blur, &mut self.buffers.blur);
         if !saturation.is_identity() {
             saturation.apply(&mut filtered);
         }
-        let mut output = Pixmap::new(width, height);
-        let mut painter = Painter::new(pixels(&mut output), width, height, self.buffers);
-        push_clips(&mut painter, &[*clip]);
-        if let Some(shader) = ImageShader::new(&filtered, region.placement()) {
-            let r = region.bounds();
-            painter.draw(
-                &RectCov::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32),
-                Source::Shade(&shader),
-            );
-        }
-        drop(painter);
-        Ok(output)
+        Ok(Some((filtered, region)))
     }
+}
+
+/// `filtered` stretched over its region of `target`, inside `clips`.
+fn place(
+    target: &mut Pixmap,
+    filtered: &Pixmap,
+    region: &crate::scene::backdrop_region::Region,
+    clips: &[ClipSnapshot],
+    buffers: &mut Buffers,
+    workers: &mut Vec<Buffers>,
+) -> Result<(), String> {
+    let Some(shader) = ImageShader::new(filtered, region.placement()) else {
+        return Ok(());
+    };
+    let r = region.bounds();
+    let area = RectCov::new(r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32);
+    banded(target, buffers, workers, &|painter| {
+        push_clips(painter, clips);
+        painter.draw(&area, Source::Shade(&shader));
+        Ok(())
+    })
 }
 
 /// The capture under `region`, reduced by its scale, mirrored past its edges and blurred.
@@ -244,7 +374,8 @@ mod tests {
             .layout(96, 96, 1.0)
             .unwrap();
         let mut buffers = Buffers::default();
-        let mut backend = RasterBackend::new(&list, &mut buffers);
+        let mut workers = Vec::new();
+        let mut backend = RasterBackend::new(&list, &mut buffers, &mut workers);
         for blur in [4.0, 20.0] {
             let output = backend
                 .filter(

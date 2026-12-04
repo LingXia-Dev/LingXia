@@ -7,6 +7,8 @@ use std::sync::Arc;
 #[derive(Default)]
 pub struct Scratch {
     pub(crate) raster: crate::renderer::raster::Buffers,
+    /// The other bands' workers'.
+    pub(crate) workers: Vec<crate::renderer::raster::Buffers>,
     pixmap: Option<Pixmap>,
 }
 

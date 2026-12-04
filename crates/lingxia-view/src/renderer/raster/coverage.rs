@@ -84,6 +84,11 @@ impl Coverage for RectCov {
         }
         Row::Partial
     }
+
+    fn full_span(&self, y: i32) -> Option<(i32, i32)> {
+        let (l, r) = self.inner_columns();
+        (overlap(y as f32, self.y0, self.y1) >= 1.0 && l < r).then_some((l, r))
+    }
 }
 
 /// An axis-aligned box with elliptical corners: top-left, top-right, bottom-right, bottom-left.

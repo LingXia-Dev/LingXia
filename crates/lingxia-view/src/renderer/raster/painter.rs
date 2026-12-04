@@ -38,6 +38,8 @@ pub(crate) struct Buffers {
     spans: Vec<(i32, i32)>,
     surfaces: Vec<Vec<Px>>,
     pub(crate) blur: Vec<Px>,
+    /// A band's rows and their margin, when it is drawn apart from the frame.
+    pub(crate) band: Vec<Px>,
 }
 
 pub(crate) struct Painter<'a> {
@@ -51,8 +53,8 @@ pub(crate) struct Painter<'a> {
 }
 
 impl<'a> Painter<'a> {
-    pub fn new(frame_px: &'a mut [Px], width: u16, height: u16, buffers: &'a mut Buffers) -> Self {
-        let frame = IRect::frame(width, height);
+    /// Draws into `frame`, a band of rows or the whole frame, held in `frame_px`.
+    pub fn band(frame_px: &'a mut [Px], frame: IRect, buffers: &'a mut Buffers) -> Self {
         Self {
             frame_px,
             frame,
@@ -103,13 +105,27 @@ impl<'a> Painter<'a> {
         for y in area.y0..area.y1 {
             spans.clear();
             shape.spans(y, area.x0, area.x1, &mut spans);
-            for &(x0, x1) in &spans {
+            // Columns the shape covers fully skip its coverage: only the edges compute it.
+            let full = shape.full_span(y);
+            let pieces = spans.iter().flat_map(|&(x0, x1)| match full {
+                Some((l, r)) => {
+                    let l = l.clamp(x0, x1);
+                    let r = r.clamp(l, x1);
+                    [(x0, l, false), (l, r, true), (r, x1, false)]
+                }
+                None => [(x0, x1, false), (x1, x1, false), (x1, x1, false)],
+            });
+            for (x0, x1, inside) in pieces {
                 let len = (x1 - x0) as usize;
                 if len == 0 {
                     continue;
                 }
                 let coverage = &mut buffers.coverage[..len];
-                let shaped = shape.row(y, x0, x1, coverage);
+                let shaped = if inside {
+                    Row::Full
+                } else {
+                    shape.row(y, x0, x1, coverage)
+                };
                 if shaped == Row::Empty {
                     continue;
                 }
@@ -284,7 +300,7 @@ mod tests {
     fn a_draw_lands_only_inside_its_clip_and_a_group_fades_as_one() {
         let mut px = vec![[0u8; 4]; 16];
         let mut buffers = Buffers::default();
-        let mut painter = Painter::new(&mut px, 4, 4, &mut buffers);
+        let mut painter = Painter::band(&mut px, IRect::frame(4, 4), &mut buffers);
         painter.clips.push(ClipShape::Box(RRectCov::new(
             RectCov::new(1.0, 0.0, 3.0, 4.0),
             [[0.0; 2]; 4],
@@ -305,7 +321,7 @@ mod tests {
     fn a_blur_reaches_past_the_clip_it_is_drawn_under_only_when_it_closes() {
         let mut px = vec![[0u8; 4]; 32 * 32];
         let mut buffers = Buffers::default();
-        let mut painter = Painter::new(&mut px, 32, 32, &mut buffers);
+        let mut painter = Painter::band(&mut px, IRect::frame(32, 32), &mut buffers);
         painter.push(Group::Blur(2.0));
         painter.draw(
             &RectCov::new(12.0, 12.0, 20.0, 20.0),

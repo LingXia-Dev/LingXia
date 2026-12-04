@@ -299,3 +299,36 @@ fn the_composited_path_draws_what_the_direct_path_does() {
         assert!(worst <= 2, "@{scale}x: off by {worst}");
     }
 }
+
+#[test]
+fn bands_draw_what_one_painter_draws() {
+    let body = "h('view',{style:{width:120,height:120,padding:6,gap:4,backgroundColor:'#ffffff'}},\
+        h('view',{style:{height:24,borderRadius:10,backgroundColor:'#ff336680',boxShadow:[{blur:6,color:'#00000060'}]}}),\
+        h('view',{style:{height:30,backgroundColor:'#0000ff',filter:'blur(4px)'}}),\
+        h('text',{style:{fontSize:14}},'Hello raster bands'),\
+        h('view',{style:{height:30,backgroundColor:'#ff8800',maskImage:[{to:'bottom',stops:[{offset:0,alpha:1},{offset:1,alpha:0}]}]}}))";
+    for scale in SCALES {
+        let banded = page(body, scale).rasterize().unwrap().pixels;
+        let mut whole = page(body, scale);
+        let mut commands = std::mem::take(&mut whole.commands);
+        super::paint::fold_opacity(&mut commands);
+        let mut pixels = Pixmap::new(whole.width, whole.height);
+        let px = super::backend::pixels(&mut pixels);
+        px.fill(super::BACKGROUND);
+        let mut buffers = super::Buffers::default();
+        let mut painter = super::painter::Painter::band(
+            px,
+            super::canvas::IRect::frame(whole.width, whole.height),
+            &mut buffers,
+        );
+        whole
+            .paint_raster(&mut painter, kurbo::Affine::IDENTITY, &commands)
+            .unwrap();
+        painter.finish();
+        drop(painter);
+        assert!(
+            banded.data_as_u8_slice() == pixels.data_as_u8_slice(),
+            "@{scale}x: bands differ from one painter"
+        );
+    }
+}

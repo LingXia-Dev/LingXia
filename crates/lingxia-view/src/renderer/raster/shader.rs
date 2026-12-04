@@ -202,6 +202,9 @@ impl Shader for GradientShader {
     }
 }
 
+/// One gradient segment's colour at a fraction of it.
+type Interpolate = Box<dyn Fn(f32) -> Px>;
+
 /// The gradient's colours at `LUT` even steps of `t`, premultiplied.
 fn color_table(gradient: &peniko::Gradient) -> Box<[Px; LUT]> {
     let stops = &gradient.stops;
@@ -215,7 +218,7 @@ fn color_table(gradient: &peniko::Gradient) -> Box<[Px; LUT]> {
         [p.r, p.g, p.b, p.a]
     };
     let mut segment = 0usize;
-    let mut cached: Option<(usize, Box<dyn Fn(f32) -> Px>)> = None;
+    let mut cached: Option<(usize, Interpolate)> = None;
     for (i, entry) in lut.iter_mut().enumerate() {
         let t = i as f32 / (LUT - 1) as f32;
         if t <= stops[0].offset {
@@ -289,6 +292,78 @@ impl<'a> ImageShader<'a> {
     }
 }
 
+impl ImageShader<'_> {
+    /// Bilinear along a row of an axis-aligned map: the two source rows are blended once into
+    /// the columns the row reads, then each pixel blends two neighbours, stepping in 16.16.
+    fn shade_aligned(&self, u: f64, v: f64, step: f64, out: &mut [Px]) {
+        let (w, h) = (
+            i64::from(self.pixels.width()),
+            i64::from(self.pixels.height()),
+        );
+        let texels = self.pixels.data_as_u8_slice().as_chunks::<4>().0;
+        let sv = v - 0.5;
+        let fy = sv.floor();
+        let wy = ((sv - fy) * 256.0) as u32;
+        let ty = fy as i64;
+        let row = |y: i64| y.clamp(0, h - 1) as usize * w as usize;
+        let (top, bottom) = (row(ty), row(ty + 1));
+        let start = ((u - 0.5) * 65536.0) as i64;
+        let delta = (step * 65536.0) as i64;
+        let end = start + delta * (out.len() as i64 - 1);
+        // Source columns the row reads, one past each end for the right-hand neighbour.
+        let first = (start.min(end) >> 16).clamp(0, w - 1);
+        let last = ((start.max(end) >> 16) + 1).clamp(0, w - 1);
+        let mut blended = [[0u16; 4]; 512];
+        let span = (last - first + 1) as usize;
+        if span > blended.len() {
+            return self.shade_general(u, v, step, 0.0, out);
+        }
+        for (i, b) in blended[..span].iter_mut().enumerate() {
+            let x = first as usize + i;
+            let (t, d) = (texels[top + x], texels[bottom + x]);
+            for c in 0..4 {
+                // The vertical blend keeps its eight bits of weight: at most 255 × 256.
+                b[c] = (u32::from(t[c]) * (256 - wy) + u32::from(d[c]) * wy) as u16;
+            }
+        }
+        let mut fixed = start;
+        for o in out.iter_mut() {
+            let tx = fixed >> 16;
+            let wx = ((fixed >> 8) & 0xff) as u32;
+            let x0 = (tx.clamp(first, last) - first) as usize;
+            let x1 = ((tx + 1).clamp(first, last) - first) as usize;
+            let (l, r) = (blended[x0], blended[x1]);
+            for c in 0..4 {
+                let v = u32::from(l[c]) * (256 - wx) + u32::from(r[c]) * wx;
+                o[c] = ((v + (1 << 15)) >> 16) as u8;
+            }
+            fixed += delta;
+        }
+    }
+
+    /// Bilinear at any affine map.
+    fn shade_general(&self, mut u: f64, mut v: f64, a: f64, b: f64, out: &mut [Px]) {
+        for o in out.iter_mut() {
+            let (su, sv) = (u - 0.5, v - 0.5);
+            let (fx, fy) = (su.floor(), sv.floor());
+            let (tx, ty) = (fx as i32, fy as i32);
+            let wx = ((su - fx) * 256.0) as u32;
+            let wy = ((sv - fy) * 256.0) as u32;
+            let p00 = self.texel(tx, ty);
+            let p10 = self.texel(tx + 1, ty);
+            let p01 = self.texel(tx, ty + 1);
+            let p11 = self.texel(tx + 1, ty + 1);
+            for c in 0..4 {
+                let top = u32::from(p00[c]) * (256 - wx) + u32::from(p10[c]) * wx;
+                let bottom = u32::from(p01[c]) * (256 - wx) + u32::from(p11[c]) * wx;
+                o[c] = ((top * (256 - wy) + bottom * wy + (1 << 15)) >> 16) as u8;
+            }
+            u += a;
+            v += b;
+        }
+    }
+}
+
 impl Shader for ImageShader<'_> {
     fn shade(&self, y: i32, x0: i32, out: &mut [Px]) {
         let p = self.inverse * Point::new(f64::from(x0) + 0.5, f64::from(y) + 0.5);
@@ -300,27 +375,10 @@ impl Shader for ImageShader<'_> {
                 u += a;
                 v += b;
             }
+        } else if b == 0.0 {
+            self.shade_aligned(u, v, a, out);
         } else {
-            for o in out.iter_mut() {
-                let (su, sv) = (u - 0.5, v - 0.5);
-                let (fx, fy) = (su.floor(), sv.floor());
-                let (tx, ty) = (fx as i32, fy as i32);
-                let wx = ((su - fx) * 256.0) as u32;
-                let wy = ((sv - fy) * 256.0) as u32;
-                let p00 = self.texel(tx, ty);
-                let p10 = self.texel(tx + 1, ty);
-                let p01 = self.texel(tx, ty + 1);
-                let p11 = self.texel(tx + 1, ty + 1);
-                let mut px = [0u8; 4];
-                for c in 0..4 {
-                    let top = u32::from(p00[c]) * (256 - wx) + u32::from(p10[c]) * wx;
-                    let bottom = u32::from(p01[c]) * (256 - wx) + u32::from(p11[c]) * wx;
-                    px[c] = ((top * (256 - wy) + bottom * wy + (1 << 15)) >> 16) as u8;
-                }
-                *o = px;
-                u += a;
-                v += b;
-            }
+            self.shade_general(u, v, a, b, out);
         }
     }
 }

@@ -26,6 +26,100 @@ use kurbo::Affine;
 /// The page background under every opaque frame.
 const BACKGROUND: canvas::Px = [246, 247, 251, 255];
 
+/// The fewest rows a band has: below it, a thread costs more than it draws.
+const MIN_BAND: usize = 64;
+
+/// Threads a frame draws on: the cores, up to four.
+fn threads() -> usize {
+    static THREADS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *THREADS.get_or_init(|| {
+        std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(4)
+    })
+}
+
+/// What draws one band: its rows of the frame, their box, and the band's own buffers.
+type BandPaint<'p> =
+    dyn Fn(&mut [canvas::Px], IRect, &mut Buffers) -> Result<bool, String> + Sync + 'p;
+
+/// Runs `paint` over `px`, the rows of `frame`, band by band on up to [`threads`] threads,
+/// each with its own buffers; whether any band cleared a pixel. A short frame is one band.
+fn in_bands(
+    px: &mut [canvas::Px],
+    frame: IRect,
+    own: &mut Buffers,
+    workers: &mut Vec<Buffers>,
+    paint: &BandPaint,
+) -> Result<bool, String> {
+    let threads = threads();
+    if threads == 1 || frame.height() < 2 * MIN_BAND {
+        return paint(px, frame, own);
+    }
+    // More bands than threads: one slow band does not hold the rest.
+    let rows = (frame.height() / (2 * threads)).max(MIN_BAND);
+    workers.resize_with(threads - 1, Default::default);
+    let width = frame.width();
+    let queue = std::sync::Mutex::new(px.chunks_mut(rows * width).enumerate());
+    let work = |buffers: &mut Buffers| -> Result<bool, String> {
+        let mut cleared = false;
+        loop {
+            let Some((index, band)) = queue.lock().unwrap_or_else(|p| p.into_inner()).next() else {
+                return Ok(cleared);
+            };
+            let y0 = frame.y0 + (index * rows) as i32;
+            let rect = IRect::new(frame.x0, y0, frame.x1, y0 + (band.len() / width) as i32);
+            cleared |= paint(band, rect, buffers)?;
+        }
+    };
+    std::thread::scope(|scope| {
+        let others: Vec<_> = workers
+            .iter_mut()
+            .map(|buffers| scope.spawn(|| work(buffers)))
+            .collect();
+        let mut cleared = work(own)?;
+        for other in others {
+            cleared |= other
+                .join()
+                .map_err(|_| "UI_RENDER: a raster band panicked".to_string())??;
+        }
+        Ok(cleared)
+    })
+}
+
+/// Draws `band`'s rows into `rows` with `draw`. With a margin it draws over the band and the
+/// rows around it, which start as `background`, and keeps the band's.
+fn paint_band(
+    rows: &mut [canvas::Px],
+    band: IRect,
+    frame: IRect,
+    margin: usize,
+    background: canvas::Px,
+    buffers: &mut Buffers,
+    draw: &(dyn Fn(&mut painter::Painter) -> Result<(), String> + Sync),
+) -> Result<bool, String> {
+    if margin == 0 {
+        let mut painter = painter::Painter::band(rows, band, buffers);
+        draw(&mut painter)?;
+        painter.finish();
+        return Ok(painter.cleared);
+    }
+    let margin = margin as i32;
+    let wide = IRect::new(band.x0, band.y0 - margin, band.x1, band.y1 + margin).intersect(&frame);
+    let mut px = std::mem::take(&mut buffers.band);
+    px.clear();
+    px.resize(wide.area(), background);
+    let mut painter = painter::Painter::band(&mut px, wide, buffers);
+    let drawn = draw(&mut painter);
+    painter.finish();
+    let cleared = painter.cleared;
+    drop(painter);
+    let start = (band.y0 - wide.y0) as usize * wide.width();
+    rows.copy_from_slice(&px[start..start + rows.len()]);
+    buffers.band = px;
+    drawn.map(|()| cleared)
+}
+
 /// Memory pressure: drops the cached glyphs.
 pub fn release() {
     glyph::release();
@@ -39,18 +133,28 @@ impl DisplayList {
     /// Like [`Self::rasterize`], reusing what the page's previous frame left in `scratch`.
     pub fn rasterize_with(mut self, scratch: &mut Scratch) -> Result<Frame, String> {
         if self.requires_composition() {
-            return self.composited(&mut scratch.raster);
+            return self.composited(&mut scratch.raster, &mut scratch.workers);
         }
         let mut pixels = scratch.pixmap(self.width, self.height);
-        let (width, height) = (self.width, self.height);
-        let commands = std::mem::take(&mut self.commands);
+        let frame = IRect::frame(self.width, self.height);
+        let mut commands = std::mem::take(&mut self.commands);
+        paint::fold_opacity(&mut commands);
+        let background = if self.see_through { [0; 4] } else { BACKGROUND };
         let px = backend::pixels(&mut pixels);
-        px.fill(if self.see_through { [0; 4] } else { BACKGROUND });
-        let mut painter = painter::Painter::new(px, width, height, &mut scratch.raster);
-        self.paint_raster(&mut painter, Affine::IDENTITY, commands)?;
-        painter.finish();
-        let cleared = painter.cleared;
-        drop(painter);
+        px.fill(background);
+        let margin = self.blur_margin(&commands);
+        let draw = |painter: &mut painter::Painter| {
+            self.paint_raster(painter, Affine::IDENTITY, &commands)
+        };
+        let cleared = in_bands(
+            px,
+            frame,
+            &mut scratch.raster,
+            &mut scratch.workers,
+            &|rows, band, buffers| {
+                paint_band(rows, band, frame, margin, background, buffers, &draw)
+            },
+        )?;
         pixels.set_may_have_transparency(self.see_through || cleared);
         Ok(Frame {
             pixels,
@@ -61,12 +165,38 @@ impl DisplayList {
     /// The frame drawn group by group through the shared composition plan, as frames with
     /// backdrops are; for any frame, to hold the two paths to each other.
     pub fn rasterize_composited(self) -> Result<Frame, String> {
-        self.composited(&mut Buffers::default())
+        self.composited(&mut Buffers::default(), &mut Vec::new())
     }
 
-    fn composited(self, buffers: &mut Buffers) -> Result<Frame, String> {
+    /// Rows a band draws past each of its edges, so a blur at its edge sees what is beyond.
+    pub(super) fn blur_margin(&self, commands: &[crate::scene::paint::Paint]) -> usize {
+        use crate::scene::paint::Paint;
+        let mut logical = Affine::IDENTITY;
+        let mut reach = 0usize;
+        for command in commands {
+            match command {
+                Paint::Transform(matrix) => logical = *matrix,
+                Paint::Blur { radius, .. } => {
+                    let [sx, _, _, sy, _, _] = logical.as_coeffs();
+                    let sigma = radius * self.scale * ((sx * sy).abs().sqrt() as f32);
+                    if sigma.is_finite() {
+                        reach = reach.max((3.0 * sigma).ceil() as usize + 2);
+                    }
+                }
+                _ => {}
+            }
+        }
+        // A blur inside a blur reaches as far again.
+        2 * reach
+    }
+
+    fn composited(
+        self,
+        buffers: &mut Buffers,
+        workers: &mut Vec<Buffers>,
+    ) -> Result<Frame, String> {
         let plan = self.composition_plan()?;
-        let mut backend = backend::RasterBackend::new(&self, buffers);
+        let mut backend = backend::RasterBackend::new(&self, buffers, workers);
         let mut pixels = plan.render(&mut backend)?;
         pixels.recompute_may_have_transparency();
         Ok(Frame {

@@ -198,6 +198,32 @@ fn run(job: &Job) -> Result<Value, String> {
         let json = serde_json::to_string_pretty(&display.nodes).map_err(|e| e.to_string())?;
         std::fs::write(path, json).map_err(|e| e.to_string())?;
     }
+    // `CORPUS_RASTER=<n>`: also the median of n CPU rasterizations of the frame, reusing one
+    // page's scratch as an adapter does.
+    let raster_us = match std::env::var("CORPUS_RASTER")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+    {
+        Some(n) if n > 0 => {
+            let mut scratch = lingxia_view::renderer::cpu::Scratch::default();
+            let mut raster = Vec::new();
+            let relayout = std::env::var_os("CORPUS_RELAYOUT").is_some();
+            for _ in 0..n {
+                let copy = if relayout {
+                    layout(&mut page, width, height, job.scale, at)?
+                } else {
+                    display.clone()
+                };
+                let start = std::time::Instant::now();
+                let frame = copy.rasterize_with(&mut scratch)?;
+                raster.push(start.elapsed().as_micros() as u64);
+                scratch.recycle(frame.pixels);
+            }
+            raster.sort_unstable();
+            Value::from(raster[n / 2])
+        }
+        _ => Value::Null,
+    };
     let mut hash = Value::Null;
     let mut composed = Value::Null;
     if job.png.is_some() || job.hash || job.composed.is_some() {
@@ -227,6 +253,7 @@ fn run(job: &Job) -> Result<Value, String> {
     }
     times.sort_unstable();
     Ok(json!({
+        "rasterUs": raster_us,
         "cost": cost,
         "layoutPasses": metrics.layout_passes,
         "viewPasses": metrics.view_passes,
