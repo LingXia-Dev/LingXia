@@ -9,10 +9,12 @@ test('feedback.state() distinguishes modal toast from focused alert', {
   expect(idle.focused).toBe(false);
   expect(idle.dialog).toBe(null);
 
+  // The handle outlives this eval, so the test takes its toast down before the next one.
   await t.app.logic.eval(({ lx }) => {
-    lx.ui.toast('Saving...', { modal: true, duration: 5000 });
+    (globalThis as any).feedbackStateToast = lx.ui.toast('Saving...', { modal: true, durationMs: 5000 });
   });
-  const toastState = await t.app.feedback.state();
+  // The toast shows after the call returns.
+  const toastState = await t.waitFor(() => t.app.feedback.state(), { until: state => state.toast !== null });
   expect(toastState.blocksInput).toBe(true);
   expect(toastState.focused).toBe(false);
   expect(toastState.toast?.modal).toBe(true);
@@ -34,6 +36,9 @@ test('feedback.state() distinguishes modal toast from focused alert', {
   const afterDialog = await t.app.feedback.state();
   expect(afterDialog.dialog).toBe(null);
   expect(afterDialog.focused).toBe(false);
+
+  await t.app.logic.eval(() => (globalThis as any).feedbackStateToast.dismiss());
+  await t.waitFor(() => t.app.feedback.state(), { until: state => !state.blocksInput });
 });
 
 test('system.answer() and system.requests() cover external system dialogs without OS UI', {
