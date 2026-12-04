@@ -712,9 +712,13 @@ impl ViewSession {
         let limit = eval_limit();
         let (result, overrun) = self.budget.run(&self.abort, budget, limit, || {
             crate::engine::refresh_stack(&self.context);
-            let value = work()?;
-            <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
-            Ok(value)
+            // One scope for the evaluation and the reads after it: on JavaScriptCore it is one
+            // VM entry, not one per engine call, which on Windows each walk the whole stack.
+            self.context.handle_scope(|| {
+                let value = work()?;
+                <crate::engine::Active as crate::engine::Engine>::drain_jobs(&self.context)?;
+                Ok(value)
+            })
         });
         let result = match (frame, overrun, result) {
             // A render that finishes is kept however slow: a page fast enough at rest still
