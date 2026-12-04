@@ -30,8 +30,8 @@ function groupOf(item: Download, data: Data, isTwelveHour: boolean): string {
 }
 
 export function render({ data, actions }: View) {
-  const query = useLocal('query', '');
-  const filter = useLocal<string>('filter', 'all');
+  const query = useLocal('');
+  const filter = useLocal<string>('all');
   const pause = useAction(actions.pause);
   const resume = useAction(actions.resume);
   const retry = useAction(actions.retry);

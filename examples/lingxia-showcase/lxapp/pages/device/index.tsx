@@ -10,7 +10,7 @@ const number = (value: unknown, suffix = '') =>
   typeof value === 'number' && Number.isFinite(value) ? `${Number.isInteger(value) ? value : value.toFixed(2)}${suffix}` : '--';
 
 export function render({ data, actions }: View) {
-  const phone = useLocal('phone', '');
+  const phone = useLocal('');
   const requested = String(data.currentType ?? 'device');
   const type: DeviceTitle = (titles as readonly string[]).includes(requested) ? (requested as DeviceTitle) : 'device';
   const info = (data.deviceInfo ?? {}) as Record<string, unknown>;

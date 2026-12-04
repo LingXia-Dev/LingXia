@@ -1,4 +1,4 @@
-import { t, List, useLocal, useRequest, useStream, type ReadonlyData, type Stream } from '@lingxia/view';
+import { t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
 import { Chart } from '../../shared/chart';
 import type { ChartData } from '../../shared/stream-types';
@@ -42,25 +42,25 @@ function digest(text: string) {
 }
 
 export function render({ data, actions }: View) {
-  const draft = useLocal('message', '');
-  const tokens = useLocal('tokens', '');
-  const artifact = useLocal<ChartData | null>('artifact', null);
-  const tailRevision = useLocal('tail-revision', 0);
-  const stream = useStream('response', actions.onSend, {
+  const draft = useLocal('');
+  const tokens = useLocal('');
+  const artifact = useLocal<ChartData | null>(null);
+  const tailRevision = useLocal(0);
+  const stream = useAction(actions.onSend, {
     onData(chunk) {
       if (chunk.type === 'token') tokens.set(tokens.value + chunk.token);
       else artifact.set(chunk.chart);
       tailRevision.set(tailRevision.value + 1);
     },
   });
-  const conversation = useRequest('conversation', actions.onConversation);
-  const pending = stream.status === 'streaming';
+  const conversation = useRequest(actions.onConversation);
+  const pending = stream.pending;
   const busy = pending || !!data.isStreaming;
   const send = () => {
     if (busy || !draft.value.trim()) return;
     tokens.set('');
     artifact.set(null);
-    stream.start({ text: draft.value.trim(), chartKind: 'auto' });
+    stream.run({ text: draft.value.trim(), chartKind: 'auto' });
     draft.set('');
   };
   const messages = data.messages;

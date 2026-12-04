@@ -46,7 +46,7 @@ function TodoRow({ todo, blocked, onToggle, onDelete }: { todo: Todo; blocked: b
 }
 
 export function render({ data, actions, env }: View) {
-  const draft = useLocal('draft', '');
+  const draft = useLocal('');
   const add = useAction(actions.addTodo);
   const toggle = useAction(actions.toggleTodo);
   const remove = useAction(actions.deleteTodo);

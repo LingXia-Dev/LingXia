@@ -6,7 +6,7 @@ import { labels, readouts } from './text';
 
 // One note that opens at the inline end of whichever button asked for it.
 export function BesideDemo() {
-  const which = useLocal<'none' | 'start' | 'end' | 'wide'>('lab-beside-which', 'none');
+  const which = useLocal<'none' | 'start' | 'end' | 'wide'>('none');
   const t = useSay();
   const toggle = (name: 'start' | 'end' | 'wide') => () => which.set(which.value === name ? 'none' : name);
   return (
@@ -30,9 +30,9 @@ export function BesideDemo() {
 // Its caret faces the target after any flip and stays on the target's centre line when the
 // callout is pushed in from the screen edge, as it is for the target at the edge.
 export function GapDemo() {
-  const side = useLocal<'none' | 'below' | 'above'>('lab-gap-side', 'none');
-  const nudged = useLocal('lab-gap-nudged', false);
-  const edge = useLocal('lab-gap-edge', false);
+  const side = useLocal<'none' | 'below' | 'above'>('none');
+  const nudged = useLocal(false);
+  const edge = useLocal(false);
   const t = useSay();
   const toggle = (next: 'below' | 'above') => () => side.set(side.value === next ? 'none' : next);
   const below = side.value !== 'above';
@@ -66,9 +66,9 @@ export function GapDemo() {
 
 // A row that asks for its own menu: a held finger or a secondary click, never a tap.
 export function MenuDemo() {
-  const asked = useLocal('lab-menu-asked', 'none');
-  const open = useLocal('lab-menu-open', false);
-  const last = useLocal('lab-menu-last', 'none');
+  const asked = useLocal('none');
+  const open = useLocal(false);
+  const last = useLocal('none');
   const t = useSay();
   const pick = (name: string) => () => { last.set(name); open.set(false); };
   return (
@@ -90,8 +90,8 @@ export function MenuDemo() {
 
 // A menu whose zoom items act and leave it open; "Reset" is an ordinary item.
 export function StayDemo() {
-  const zoom = useLocal('lab-stay-zoom', 100);
-  const open = useLocal('lab-stay-open', false);
+  const zoom = useLocal(100);
+  const open = useLocal(false);
   const t = useSay();
   const item = 'px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken focus-visible:bg-surface-sunken';
   return (
@@ -111,9 +111,9 @@ export function StayDemo() {
 
 // A popover that hears Escape and Back first, and keeps itself open while its draft is kept.
 export function RefuseDemo() {
-  const open = useLocal('lab-refuse-open', false);
-  const keep = useLocal('lab-refuse-keep', true);
-  const asked = useLocal('lab-refuse-asked', 0);
+  const open = useLocal(false);
+  const keep = useLocal(true);
+  const asked = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -132,7 +132,7 @@ export function RefuseDemo() {
 
 // A menu whose "Move to" item opens a second menu at its side; a choice there closes both.
 export function SubmenuDemo() {
-  const last = useLocal('lab-submenu-last', 'none');
+  const last = useLocal('none');
   const t = useSay();
   const item = 'px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken focus-visible:bg-surface-sunken';
   const panel = 'w-36 rounded-lg border border-line-strong bg-surface p-1';
@@ -157,10 +157,10 @@ export function SubmenuDemo() {
 }
 
 // Dialogs and popovers draw in the top layer: above the page and unclipped by their demo's card.
-const useLast = () => useLocal('overlay-last', 'none');
+const useLast = () => useLocal('none');
 
 export function DialogDemo() {
-  const open = useLocal('overlay-confirm', false);
+  const open = useLocal(false);
   const last = useLast();
   const t = useSay();
   const close = (value: string) => { last.set(value); open.set(false); };
@@ -182,7 +182,7 @@ export function DialogDemo() {
 }
 
 export function SheetDemo() {
-  const open = useLocal('overlay-sheet', false);
+  const open = useLocal(false);
   const last = useLast();
   const t = useSay();
   // The sheet covers the bars; its content clears the home indicator or gesture bar.
@@ -226,8 +226,8 @@ export function MoreDemo() {
 }
 
 export function PickersDemo() {
-  const day = useLocal('lab-picker-day', '');
-  const time = useLocal('lab-picker-time', '');
+  const day = useLocal('');
+  const time = useLocal('');
   const t = useSay();
   const field = 'grow basis-0 px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm';
   return (

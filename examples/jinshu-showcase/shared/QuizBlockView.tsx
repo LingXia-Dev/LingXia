@@ -5,7 +5,7 @@ import type { quizBlock } from './fixtures';
 
 /** Interactive custom extension block rendered via `<JinshuView customBlocks={{ 'x-demo-quiz': QuizBlockView }}>`. */
 export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {
-  const chosen = useLocal<number | null>(`quiz-${block.id}`, null);
+  const chosen = useLocal<number | null>(null);
   const isAnswered = chosen.value !== null;
   const isCorrect = chosen.value === block.attrs.answerIndex;
 

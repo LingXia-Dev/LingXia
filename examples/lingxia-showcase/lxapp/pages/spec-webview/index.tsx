@@ -13,25 +13,25 @@ type BootMsg = {
 };
 
 export function render() {
-  const web = useWebView('spec-web');
+  const web = useWebView();
   const { env } = useView();
-  const src = useLocal('wv-src', 'public/embed/demo.html');
-  const sheetOpen = useLocal('wv-sheet', false);
-  const dialogOpen = useLocal('wv-dialog', false);
-  const loadedTitle = useLocal('wv-title', '');
-  const loadedUrl = useLocal('wv-url', '');
-  const bootEpoch = useLocal('wv-epoch', '');
-  const lastHash = useLocal('wv-hash', '');
-  const htmlTaps = useLocal('wv-html-taps', 0);
-  const fabTaps = useLocal('wv-fab-taps', 0);
-  const origins = useLocal('wv-origin', '');
-  const iframeClean = useLocal('wv-iframe-clean', 'pending');
-  const coalesced = useLocal('wv-coalesced', '');
-  const queued = useLocal('wv-queued', '');
-  const oversizeErr = useLocal('wv-oversize', '');
-  const floodLast = useLocal('wv-flood-last', 0);
-  const blockedUrl = useLocal('wv-blocked', '');
-  const lastErr = useLocal('wv-error', '');
+  const src = useLocal('public/embed/demo.html');
+  const sheetOpen = useLocal(false);
+  const dialogOpen = useLocal(false);
+  const loadedTitle = useLocal('');
+  const loadedUrl = useLocal('');
+  const bootEpoch = useLocal('');
+  const lastHash = useLocal('');
+  const htmlTaps = useLocal(0);
+  const fabTaps = useLocal(0);
+  const origins = useLocal('');
+  const iframeClean = useLocal('pending');
+  const coalesced = useLocal('');
+  const queued = useLocal('');
+  const oversizeErr = useLocal('');
+  const floodLast = useLocal(0);
+  const blockedUrl = useLocal('');
+  const lastErr = useLocal('');
 
   const onLoad = (ev: WebViewLoad) => {
     loadedTitle.set(ev.title);

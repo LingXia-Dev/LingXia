@@ -9,8 +9,8 @@ import { ScreenDemo } from './screen';
 // A theme change repaints a page that never read the theme without running it, and runs one that did.
 const runsByPage = new WeakMap<object, number>();
 export function ThemeDemo() {
-  const reads = useLocal('lab-appearance-reads', false);
-  const instance = useLocal('lab-appearance-instance', 0);
+  const reads = useLocal(false);
+  const instance = useLocal(0);
   const { env } = useView();
   const t = useSay();
   const runs = (runsByPage.get(instance) ?? 0) + 1;
@@ -45,9 +45,9 @@ export function DirectionDemo() {
 
 // `data-*` reads the element's own props; `has-*` and `focus-within:` follow what is below it.
 export function StateDemo() {
-  const agreed = useLocal('variants-agreed', false);
-  const open = useLocal('variants-open', false);
-  const note = useLocal('variants-note', '');
+  const agreed = useLocal(false);
+  const open = useLocal(false);
+  const note = useLocal('');
   const t = useSay();
   return (
     <>

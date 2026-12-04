@@ -12,7 +12,7 @@ const sources = [{ src: 'public/video/q360.mp4', label: '360p' }, { src: 'public
 
 // A tall clip: full screen keeps a phone upright instead of turning it.
 function Portrait() {
-  const video = useVideo('portrait');
+  const video = useVideo();
   return (
     <view className="gap-2">
       <view className="items-center">
@@ -25,11 +25,11 @@ function Portrait() {
 }
 
 function Hero({ actions }: { actions: View['actions'] }) {
-  const hero = useVideo('hero');
+  const hero = useVideo();
   return (
     <view className="gap-2">
       {/* Unsized: a full-width 16:9 box. */}
-      <video data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} player={hero} src={clips[0]} autoPlay muted loop aria-label={t('video.testPattern')} className="rounded-2xl" />
+      <video id="hero" data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} player={hero} src={clips[0]} autoPlay muted loop aria-label={t('video.testPattern')} className="rounded-2xl" />
       {/* A wide clip: full screen turns a phone. */}
       <VideoControls player={hero} variant="bar" data-testid="video-hero-controls" />
       <view className="flex-row items-center justify-between gap-3">
@@ -59,10 +59,10 @@ function Hero({ actions }: { actions: View['actions'] }) {
 
 // Two files of one clip: a switch keeps the position and never shows black.
 function Quality({ actions }: { actions: View['actions'] }) {
-  const video = useVideo('quality');
+  const video = useVideo();
   return (
     <view className="gap-2">
-      <video data-testid="video-quality" player={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
+      <video id="quality" data-testid="video-quality" player={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
       <view className="flex-row items-center justify-between gap-2">
         <text data-testid="video-quality-state" className="text-muted">
           {video.quality} · {video.videoHeight}p · {video.currentTime.toFixed(1)}s
@@ -89,7 +89,7 @@ function Quality({ actions }: { actions: View['actions'] }) {
 }
 
 function PublicQuality() {
-  const video = useVideo('public');
+  const video = useVideo();
   return (
     <view className="gap-2">
       <video data-testid="video-public" player={video} sources={PUBLIC_VIDEO} autoPlay muted loop aria-label={t('video.bigBuckBunny')} className="rounded-2xl" />
@@ -114,7 +114,7 @@ function PublicQuality() {
 }
 
 function Stream() {
-  const video = useVideo('stream');
+  const video = useVideo();
   return (
     <view className="gap-2">
       <video data-testid="video-stream" player={video} src={PUBLIC_STREAM} autoPlay muted loop aria-label={t('video.hlsTest')} className="rounded-2xl" />

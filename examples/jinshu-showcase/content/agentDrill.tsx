@@ -37,7 +37,7 @@ function Call({ call, isOpen, onToggle }: { readonly call: CallLog; readonly isO
 /** The latest run: what was called, what came back, what it means. */
 function LatestRun({ run, onOpenPage }: { readonly run: RunLog; readonly onOpenPage: AgentDrillProps['onOpenPage'] }) {
   // Results fold so the scenarios stay in view; a read's markup is the point, so it shows open.
-  const open = useLocal<string>('drill-open', '');
+  const open = useLocal<string>('');
   const isOpen = (i: number) =>
     open.value.startsWith(`${run.id}:`) ? open.value === `${run.id}:${i}` : run.scenario === 'read' && i === run.calls.length - 1;
   return (

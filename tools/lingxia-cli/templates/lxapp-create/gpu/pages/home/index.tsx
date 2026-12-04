@@ -1,19 +1,19 @@
-import { useAction, useLocal, useStream } from '@lingxia/view';
+import { useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const name = useLocal('name', '');
-  const greeting = useLocal('greeting', '');
-  const greet = useStream('greet', actions.greet, {
+  const name = useLocal('');
+  const greeting = useLocal('');
+  const greet = useAction(actions.greet, {
     onData: word => greeting.set(greeting.value ? `${greeting.value} ${word}` : word),
   });
   const reset = useAction(actions.reset);
   const trimmed = name.value.trim();
-  const streaming = greet.status === 'streaming';
+  const streaming = greet.pending;
   const submit = () => {
     if (!trimmed || streaming) return;
     greeting.set('');
-    greet.start({ name: trimmed });
+    greet.run({ name: trimmed });
   };
 
   return (

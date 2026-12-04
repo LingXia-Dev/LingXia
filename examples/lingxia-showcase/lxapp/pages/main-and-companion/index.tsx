@@ -7,7 +7,7 @@ import '../../theme/index.css';
 /** Split alone: the companion beside the main content on a wide screen, below it at a tabletop fold, in a sheet on a phone. */
 export function render() {
   const { env } = useView();
-  const notesOpen = useLocal('adaptive-notes-open', false);
+  const notesOpen = useLocal(false);
 
   return (
     <page title="Main and companion" data-testid="adaptive-page">

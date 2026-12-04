@@ -31,7 +31,7 @@ export function AddressesDemo() {
 }
 
 export function RichTextDemo() {
-  const presses = useLocal('presses', 0);
+  const presses = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -100,10 +100,10 @@ export function SelectionDemo() {
 // text. Arrows move the active option, Enter takes it, Escape closes; a tap on one takes it too.
 export function TypeaheadDemo() {
   const fruits = ['Apple', 'Apricot', 'Banana', 'Cherry', 'Grape'];
-  const query = useLocal('lab-type-query', '');
-  const open = useLocal('lab-type-open', false);
-  const active = useLocal('lab-type-active', 0);
-  const last = useLocal('lab-type-last', 'none');
+  const query = useLocal('');
+  const open = useLocal(false);
+  const active = useLocal(0);
+  const last = useLocal('none');
   const matches = fruits.filter(name => name.toLowerCase().startsWith(query.value.toLowerCase()));
   const shown = open.value && matches.length > 0;
   const take = (name: string) => { query.set(name); open.set(false); last.set(`picked ${name}`); };
@@ -142,8 +142,8 @@ export function TypeaheadDemo() {
 
 // A field's hint, error, required and invalid states, a tooltip, and a dialog that interrupts.
 export function FormSemanticsDemo() {
-  const zip = useLocal('form-zip', '');
-  const confirm = useLocal('form-confirm', false);
+  const zip = useLocal('');
+  const confirm = useLocal(false);
   const hint = useId();
   const error = useId();
   const invalid = zip.value.length > 0 && !/^\d{5}$/.test(zip.value);
@@ -173,7 +173,7 @@ export function Term({ word, meaning }: { word: string; meaning: string }) {
 
 // A parent box over three: it is checked when all are, mixed when some are.
 export function PartlyDemo() {
-  const picked = useLocal<readonly boolean[]>('lab-partly-picked', [false, false, false]);
+  const picked = useLocal<readonly boolean[]>([false, false, false]);
   const t = useSay();
   const names = t(labels.toppings).split('|');
   const count = picked.value.filter(Boolean).length;
@@ -239,7 +239,7 @@ export function LinkNotesDemo() {
 
 // A link that takes no press beside one that does.
 export function LinkOffDemo() {
-  const taps = useLocal('lab-link-taps', 0);
+  const taps = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -269,8 +269,8 @@ export function UnderlinesDemo() {
 
 // Two thumbs on one track: the pair while it moves, and the pair where the press ended.
 export function RangeDemo() {
-  const range = useLocal<readonly [number, number]>('lab-range-values', [20, 60]);
-  const done = useLocal('lab-range-done', 'none');
+  const range = useLocal<readonly [number, number]>([20, 60]);
+  const done = useLocal('none');
   const t = useSay();
   return (
     <>
@@ -284,11 +284,11 @@ export function RangeDemo() {
 // Fields by type: each asks the system for its own keyboard or picker. The two narrow ones truncate:
 // the placeholder and the resting value end in an ellipsis; focused, the value scrolls.
 export function FieldsDemo() {
-  const code = useLocal('code', '');
-  const amount = useLocal('amount', '');
-  const day = useLocal('day', '');
-  const time = useLocal('time', '');
-  const email = useLocal('email', 'accounts.payable.northwest@billing.example.com');
+  const code = useLocal('');
+  const amount = useLocal('');
+  const day = useLocal('');
+  const time = useLocal('');
+  const email = useLocal('accounts.payable.northwest@billing.example.com');
   const t = useSay();
   const field = 'px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm';
   return (
@@ -314,9 +314,9 @@ export function FieldsDemo() {
 // One field per number keyboard: `type="number"` and `inputMode="decimal"` ask for digits with a
 // point, `inputMode="numeric"` for digits alone. Each says under it what the user should see.
 export function KeyboardsDemo() {
-  const number = useLocal('key-number', '');
-  const numeric = useLocal('key-numeric', '');
-  const decimal = useLocal('key-decimal', '');
+  const number = useLocal('');
+  const numeric = useLocal('');
+  const decimal = useLocal('');
   const t = useSay();
   const field = 'px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm';
   const column = 'grow basis-0 min-w-0 gap-1';

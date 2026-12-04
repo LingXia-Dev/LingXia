@@ -129,7 +129,7 @@ function EntryRow({ item, actions, children }: { item: Entry; actions: View['act
 }
 
 export function render({ data, actions }: View) {
-  const expanded = useLocal<Record<string, boolean>>('api-sections', {});
+  const expanded = useLocal<Record<string, boolean>>({});
   const toggle = (id: string) => expanded.set({ ...expanded.value, [id]: !expanded.value[id] });
   return (
     <Page testId="api-page">

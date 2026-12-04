@@ -40,7 +40,7 @@ export default function ChannelPage() {
   });
 
   const switchSymbol = (symbol: string) => {
-    if (symbol === active || !session.connected) return;
+    if (symbol === active || session.status !== 'connected') return;
     setActive(symbol);
     setHistory([]);
     setLatest(null);
@@ -63,11 +63,11 @@ export default function ChannelPage() {
       <div className="flex items-center gap-2 mb-4">
         <div
           className={`w-2 h-2 rounded-full ${
-            session.connected ? 'bg-green-500' : session.connecting ? 'bg-yellow-400' : 'bg-surface-300'
+            session.status === 'connected' ? 'bg-green-500' : session.status === 'connecting' ? 'bg-yellow-400' : 'bg-surface-300'
           }`}
         />
         <span className="text-xs text-gray-500" data-testid="channel-status">
-          {session.connected ? 'Connected' : session.connecting ? 'Connecting...' : 'Disconnected'}
+          {session.status === 'connected' ? 'Connected' : session.status === 'connecting' ? 'Connecting...' : 'Disconnected'}
         </span>
       </div>
 
@@ -148,7 +148,7 @@ export default function ChannelPage() {
         <button
           data-testid="channel-disconnect"
           onClick={() => session.close()}
-          disabled={!session.connected}
+          disabled={session.status !== 'connected'}
           className="flex-1 py-3 rounded-xl text-sm font-medium bg-surface-200 text-gray-700 disabled:opacity-40"
         >
           Disconnect
@@ -156,7 +156,7 @@ export default function ChannelPage() {
         <button
           data-testid="channel-reconnect"
           onClick={() => void session.connect()}
-          disabled={session.connected || session.connecting}
+          disabled={session.status === 'connected' || session.status === 'connecting'}
           className="flex-1 py-3 rounded-xl text-sm font-medium bg-blue-600 text-white disabled:opacity-40"
         >
           Reconnect

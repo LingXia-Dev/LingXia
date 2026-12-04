@@ -1,18 +1,18 @@
-import { t, useAction, useLocal, useStream } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { said } from '../../shared/lib/said';
 import { Button, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const title = useLocal('native-title', '');
-  const progress = useLocal('native-progress', '');
+  const title = useLocal('');
+  const progress = useLocal('');
   const add = useAction(actions.add);
   const findMissing = useAction(actions.findMissing);
-  const exporting = useStream('export', actions.export, {
+  const exporting = useAction(actions.export, {
     onData: step => progress.set(t('native.exportStep', { done: String(step.done), total: String(step.total) })),
   });
-  const streaming = exporting.status === 'streaming';
+  const streaming = exporting.pending;
   const busy = add.pending || findMissing.pending || streaming;
   const submit = () => {
     if (busy) return;
@@ -48,7 +48,7 @@ export function render({ data, actions }: View) {
         <Button
           testId="native-export"
           disabled={busy || data.notes.length === 0}
-          onClick={() => { progress.set(''); exporting.start(); }}
+          onClick={() => { progress.set(''); exporting.run(); }}
         >
           {t('native.export')}
         </Button>

@@ -8,11 +8,11 @@ const changeClass = (value: number) => (value < 0 ? 'text-danger' : value > 0 ? 
 const formatChange = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(2)}`;
 
 export function render({ actions }: View) {
-  const symbols = useLocal<string[]>('symbols', []);
-  const symbol = useLocal('symbol', '');
-  const history = useLocal<TickerUpdate[]>('history', []);
-  const latest = useLocal<TickerUpdate | null>('latest', null);
-  const channel = useChannel('ticker', actions.tickerSession, {
+  const symbols = useLocal<string[]>([]);
+  const symbol = useLocal('');
+  const history = useLocal<TickerUpdate[]>([]);
+  const latest = useLocal<TickerUpdate | null>(null);
+  const channel = useChannel(actions.tickerSession, {
     params: {},
     onData(message) {
       if (message.type === 'init') {
@@ -27,21 +27,21 @@ export function render({ actions }: View) {
     },
   });
   const subscribe = (value: string) => {
-    if (!channel.connected || value === symbol.value) return;
+    if (channel.status !== 'connected' || value === symbol.value) return;
     channel.send({ type: 'subscribe', symbol: value });
     symbol.set(value);
     history.set([]);
     latest.set(null);
   };
-  const status = channel.connected ? t('channel.connected') : channel.connecting ? t('channel.connecting') : t('channel.disconnected');
+  const status = channel.status === 'connected' ? t('channel.connected') : channel.status === 'connecting' ? t('channel.connecting') : t('channel.disconnected');
   return (
     <Page testId="channel-page">
       <view className="flex-row items-center gap-2">
         <view
           className={
-            channel.connected
+            channel.status === 'connected'
               ? 'w-2 h-2 rounded-full bg-success'
-              : channel.connecting
+              : channel.status === 'connecting'
                 ? 'w-2 h-2 rounded-full bg-warning'
                 : 'w-2 h-2 rounded-full bg-line'
           }
@@ -58,7 +58,7 @@ export function render({ actions }: View) {
               size="sm"
               variant={value === symbol.value ? 'primary' : 'secondary'}
               testId={`channel-symbol-${value}`}
-              disabled={!channel.connected}
+              disabled={channel.status !== 'connected'}
               onClick={() => subscribe(value)}
               className="rounded-full"
             >
@@ -110,10 +110,10 @@ export function render({ actions }: View) {
         </scroll>
       </Section>
       <view className="grid gap-3 grid-cols-2">
-        <Button variant="secondary" testId="channel-disconnect" disabled={!channel.connected} onClick={() => channel.close()}>
+        <Button variant="secondary" testId="channel-disconnect" disabled={channel.status !== 'connected'} onClick={() => channel.close()}>
           {t('channel.disconnect')}
         </Button>
-        <Button testId="channel-reconnect" disabled={channel.connecting || channel.connected} onClick={() => channel.connect()}>
+        <Button testId="channel-reconnect" disabled={channel.status === 'connecting' || channel.status === 'connected'} onClick={() => channel.connect()}>
           {t('channel.reconnect')}
         </Button>
       </view>

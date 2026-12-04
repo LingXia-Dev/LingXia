@@ -59,7 +59,7 @@ function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemo
   onRemove: (id: string) => void;
   onMenu: (target: MenuTarget, at: MenuAsk) => void;
 }) {
-  const hovered = useLocal('hovered', false);
+  const hovered = useLocal(false);
   return (
     <view
       onPointerEnter={() => hovered.set(true)}
@@ -93,9 +93,9 @@ function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemo
 }
 
 function History({ data, actions }: View) {
-  const query = useLocal('query', '');
-  const clearing = useLocal('clearing', false);
-  const menu = useLocal<{ target: MenuTarget; at: MenuAsk } | null>('menu', null);
+  const query = useLocal('');
+  const clearing = useLocal(false);
+  const menu = useLocal<{ target: MenuTarget; at: MenuAsk } | null>(null);
   const search = useAction(actions.search);
   const clearBrowsingData = useAction(actions.clearBrowsingData);
   const loadMore = useAction(actions.loadMore);

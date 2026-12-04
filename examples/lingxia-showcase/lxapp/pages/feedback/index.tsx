@@ -6,11 +6,11 @@ import type { View } from './$types';
 
 export function render({ actions }: View) {
   const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`) }));
-  const category = useLocal('category', 'product');
-  const message = useLocal('message', '');
-  const email = useLocal('email', '');
-  const submitting = useLocal('submitting', false);
-  const failure = useLocal('error', '');
+  const category = useLocal('product');
+  const message = useLocal('');
+  const email = useLocal('');
+  const submitting = useLocal(false);
+  const failure = useLocal('');
   const canSubmit = Boolean(message.value.trim()) && !submitting.value;
   const submit = async () => {
     if (!canSubmit) return;
