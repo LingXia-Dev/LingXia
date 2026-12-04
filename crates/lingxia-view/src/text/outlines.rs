@@ -43,6 +43,8 @@ pub fn set_glyph_outlines(provider: Box<dyn GlyphOutlines>) {
 
 /// Glyph paths kept per face; past it the least recently used quarter goes.
 const FACE_GLYPHS: usize = 2048;
+/// Variation instances kept per face; past it the face starts over.
+const MAX_VARIATIONS: usize = 64;
 
 type FaceKey = (u64, u32);
 
@@ -50,8 +52,17 @@ struct Face {
     /// No glyf, CFF or CFF2: only the platform can outline it.
     external: bool,
     units_per_em: f64,
-    glyphs: HashMap<(u16, Vec<i16>), (Arc<BezPath>, u64)>,
+    /// Glyph and variation (an index into `variations`) to its path and when it was last used.
+    glyphs: HashMap<(u16, usize), (Arc<BezPath>, u64)>,
+    /// The variation coordinates glyphs were outlined at; few per face.
+    variations: Vec<Vec<i16>>,
     tick: u64,
+}
+
+impl Face {
+    fn variation(&self, coords: &[i16]) -> Option<usize> {
+        self.variations.iter().position(|known| known == coords)
+    }
 }
 
 fn faces() -> std::sync::MutexGuard<'static, HashMap<FaceKey, Face>> {
@@ -88,6 +99,7 @@ fn describe(font: &parley::FontData) -> Face {
             .and_then(|f| f.head().ok())
             .map_or(1000.0, |head| f64::from(head.units_per_em())),
         glyphs: HashMap::new(),
+        variations: Vec::new(),
         tick: 0,
     }
 }
@@ -97,33 +109,34 @@ pub(crate) fn external(font: &parley::FontData) -> bool {
     with_face(font, |face| face.external)
 }
 
-fn outline(font: &parley::FontData, gid: u16, coords: &[i16]) -> Option<(Arc<BezPath>, f64)> {
-    let provider = PROVIDER.get()?;
-    let cached = with_face(font, |face| {
-        face.tick += 1;
-        let tick = face.tick;
-        let units = face.units_per_em;
-        face.glyphs.get_mut(&(gid, coords.to_vec())).map(|entry| {
-            entry.1 = tick;
-            (entry.0.clone(), units)
-        })
-    });
-    if cached.is_some() {
-        return cached;
-    }
+/// Outlines a glyph the face has not kept, outside the faces lock, and keeps it.
+fn outline(
+    provider: &dyn GlyphOutlines,
+    font: &parley::FontData,
+    gid: u16,
+    coords: &[i16],
+) -> Option<Arc<BezPath>> {
     let file = files().get(&font.data.id()).cloned();
     let path = Arc::new(provider.outline(font, file.as_deref(), gid, coords)?);
-    Some(with_face(font, |face| {
+    with_face(font, |face| {
         if face.glyphs.len() >= FACE_GLYPHS {
             let mut ticks: Vec<u64> = face.glyphs.values().map(|(_, t)| *t).collect();
             ticks.sort_unstable();
             let cut = ticks[FACE_GLYPHS / 4];
             face.glyphs.retain(|_, (_, t)| *t > cut);
         }
+        let variation = face.variation(coords).unwrap_or_else(|| {
+            if face.variations.len() >= MAX_VARIATIONS {
+                face.variations.clear();
+                face.glyphs.clear();
+            }
+            face.variations.push(coords.to_vec());
+            face.variations.len() - 1
+        });
         face.glyphs
-            .insert((gid, coords.to_vec()), (path.clone(), face.tick));
-        (path, face.units_per_em)
-    }))
+            .insert((gid, variation), (path.clone(), face.tick));
+    });
+    Some(path)
 }
 
 /// Font units to the run's pixels for one glyph: its origin, the synthesized slant, the size.
@@ -142,16 +155,33 @@ pub(crate) fn run_path(
     skew: f64,
     glyphs: &[Glyph],
 ) -> Option<BezPath> {
+    let provider = PROVIDER.get()?;
+    // One lock for the run's kept glyphs; only the missing ones are outlined.
+    let (units, kept) = with_face(font, |face| {
+        face.tick += 1;
+        let tick = face.tick;
+        let variation = face.variation(coords);
+        let kept: Vec<_> = glyphs
+            .iter()
+            .map(|glyph| {
+                let gid = u16::try_from(glyph.id).ok()?;
+                let entry = face.glyphs.get_mut(&(gid, variation?))?;
+                entry.1 = tick;
+                Some(entry.0.clone())
+            })
+            .collect();
+        (face.units_per_em, kept)
+    });
     let mut run = BezPath::new();
-    for glyph in glyphs {
+    for (glyph, path) in glyphs.iter().zip(kept) {
         let Ok(gid) = u16::try_from(glyph.id) else {
             continue;
         };
-        let Some((path, units)) = outline(font, gid, coords) else {
+        let Some(path) = path.or_else(|| outline(provider.as_ref(), font, gid, coords)) else {
             continue;
         };
-        let placed = placement(glyph, size, units, skew) * path.as_ref().clone();
-        run.extend(placed.elements().iter().copied());
+        let placement = placement(glyph, size, units, skew);
+        run.extend(path.elements().iter().map(|element| placement * *element));
     }
     (!run.elements().is_empty()).then_some(run)
 }

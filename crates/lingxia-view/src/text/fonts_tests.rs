@@ -250,6 +250,85 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
     assert_eq!(drawn, 5);
 }
 
+// Encoding a 600-glyph run of platform-outlined Han again, as every frame that draws it does.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib outlined_run -- --ignored --nocapture"]
+fn outlined_run_cost() {
+    use crate::text::outlines::{self, GlyphOutlines};
+    use vello_cpu::kurbo::{BezPath, Rect, Shape};
+    let path = Path::new(
+        "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc",
+    );
+    if std::fs::read(path).is_err() {
+        eprintln!("skipped: no PingFang UI on this host");
+        return;
+    }
+    struct Square;
+    impl GlyphOutlines for Square {
+        fn outline(
+            &self,
+            _: &outlines::FontData,
+            _: Option<&Path>,
+            _: u16,
+            _: &[i16],
+        ) -> Option<BezPath> {
+            Some(Rect::new(0.0, 0.0, 1000.0, 1000.0).to_path(0.1))
+        }
+    }
+    outlines::set_glyph_outlines(Box::new(Square));
+    let mut fonts = FontContext {
+        collection: Collection::new(CollectionOptions {
+            shared: false,
+            system_fonts: false,
+        }),
+        source_cache: Default::default(),
+    };
+    SystemFonts::from_files(vec![(
+        "zh-Hans".into(),
+        path.to_path_buf(),
+        "PingFangSC-Regular".to_owned(),
+    )])
+    .apply(&mut fonts.collection);
+    let mut layouts = LayoutContext::<()>::new();
+    let text = "首页轻输语设置消息通知".repeat(60);
+    let mut builder = layouts.ranged_builder(&mut fonts, &text, 1.0, true);
+    builder.push_default(Generic::SansSerif);
+    builder.push_default(StyleProperty::Locale(locale("zh-Hans-CN")));
+    let mut layout = builder.build(&text);
+    layout.break_all_lines(None);
+    let runs: Vec<_> = layout
+        .lines()
+        .flat_map(|line| line.items().collect::<Vec<_>>())
+        .filter_map(|item| match item {
+            parley::PositionedLayoutItem::GlyphRun(run) => Some((
+                run.run().font().clone(),
+                run.glyphs()
+                    .map(|g| vello_cpu::Glyph {
+                        id: g.id,
+                        x: g.x,
+                        y: g.y,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let encode = || {
+        for (font, glyphs) in &runs {
+            outlines::run_path(font, 16.0, &[], 0.0, glyphs).unwrap();
+        }
+    };
+    encode();
+    let started = std::time::Instant::now();
+    for _ in 0..50 {
+        encode();
+    }
+    println!(
+        "600 outlined glyphs, encoded again: {} us",
+        started.elapsed().as_micros() / 50
+    );
+}
+
 /// A generic family named by file is the default face where no system collection has one.
 #[test]
 fn a_generic_family_by_file_is_the_default_face() {
