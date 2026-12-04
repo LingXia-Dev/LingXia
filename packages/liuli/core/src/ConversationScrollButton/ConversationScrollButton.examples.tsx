@@ -7,7 +7,7 @@ const opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`,
 
 /** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */
 export function Follow() {
-  const messages = useLocal('messages', opening);
+  const messages = useLocal(opening);
   const list = messages.value;
   const scroll = useConversationScroll(list.length);
   const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);

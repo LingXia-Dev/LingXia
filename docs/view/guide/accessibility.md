@@ -6,7 +6,7 @@ import { useLocal } from '@lingxia/view';
 const bills = ['Water', 'Power', 'Internet'];
 
 export function render() {
-  const paid = useLocal<string[]>('paid', []);
+  const paid = useLocal<string[]>([]);
   const status = paid.value.length ? `${paid.value.length} of ${bills.length} paid` : 'Nothing paid yet';
   return (
     <page className="p-4 gap-3">

@@ -21,7 +21,7 @@ export function render({ data, actions }: View) {
 }
 
 function Bubble({ text }: { text: string }) {
-  const expanded = useLocal('expanded', false);
+  const expanded = useLocal(false);
   return (
     <button onClick={() => expanded.set(!expanded.value)} className="self-start rounded-2xl bg-surface-sunken text-text px-3 py-2">
       <text className={expanded.value ? 'text-sm' : 'text-sm line-clamp-3'}>{text}</text>
@@ -93,7 +93,8 @@ export function render() {
 
 `reveal(id)`, called in a handler, scrolls the element with that `id` into view inside its
 `<scroll>`s once the handler's render is on screen. It moves no further than needed and does
-nothing for an id no element has. A list moves with its `anchor`.
+nothing for an id no element has. A `useElement()` handle's `reveal()` does the same for the element
+it is attached to. A list moves with its `anchor`.
 
 ### Snapping
 

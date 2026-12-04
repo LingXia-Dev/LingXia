@@ -56,7 +56,7 @@ test('defaultValue and defaultValue start an unbound control once and are refuse
     assert.deepEqual([props.checked, props.defaultValue], [undefined, 1]);
     assert.equal(rendered(() => h(tag, { defaultValue: false, 'aria-label': 'x' })).props.defaultValue, 0);
     assert.throws(() => describe(() => h(tag, { defaultValue: true, value: false, onChange() {}, 'aria-label': 'x' }), {}), /UI_CHECK: defaultValue starts a control without value or bind/);
-    assert.throws(() => describe(() => h(tag, { defaultValue: true, bind: useLocal('on', false), 'aria-label': 'x' }), {}), /UI_CHECK: bind requires/);
+    assert.throws(() => describe(() => h(tag, { defaultValue: true, bind: useLocal(false), 'aria-label': 'x' }), {}), /UI_CHECK: bind requires/);
     assert.throws(() => describe(() => h(tag, { defaultValue: 1, 'aria-label': 'x' }), {}), /UI_CHECK: defaultValue must be boolean/);
   }
   // A slider's start snaps as its value would.

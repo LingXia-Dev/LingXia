@@ -6,7 +6,7 @@ const isAddress = (text: string) => (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) ? u
 
 /** Who an invitation goes to: type or paste addresses, separated by commas; one that is not an address stays to be fixed. */
 export function Recipients() {
-  const to = useLocal<readonly string[]>('to', ['mira@harbour.co']);
+  const to = useLocal<readonly string[]>(['mira@harbour.co']);
   return (
     <Tokenizer
       bind={to}
@@ -21,13 +21,13 @@ export function Recipients() {
 
 /** Tags for a post: free words, a comma ends each one. */
 export function Tags() {
-  const tags = useLocal<readonly string[]>('tags', ['ferries', 'summer']);
+  const tags = useLocal<readonly string[]>(['ferries', 'summer']);
   return <Tokenizer bind={tags} label="Tags" placeholder="Add a tag" size="sm" data-testid="tags" />;
 }
 
 /** Empty and required, after a failed send. */
 export function Empty() {
-  const words = useLocal<readonly string[]>('words', []);
+  const words = useLocal<readonly string[]>([]);
   return (
     <Tokenizer
       bind={words}

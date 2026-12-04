@@ -541,7 +541,7 @@ it as `env.insets`. One rule on every page and platform:
 - Declarative `<page title>` owns the page navigation bar title; direct
   `<page>` children may pass `bleed` (`boolean | 'top' | 'bottom' | 'horizontal'`)
   to extend to the physical screen edge beneath bars and cutouts.
-- `useBackHandler(enabled, onBack)`: while enabled, Back calls `onBack` and
+- `useBackHandler(onBack, { enabled })`: while enabled (the default), Back calls `onBack` and
   the page stays. The most recently mounted enabled handler takes the press.
   Home is never intercepted. On the home app's first page only a back handler
   takes Back; a leave guard there does not, and Back backgrounds the app.

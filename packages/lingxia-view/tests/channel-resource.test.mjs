@@ -18,8 +18,8 @@ function ack(id, extra = {}) { receiveActionResponse({ v: 2, kind: 'ch.ack', id,
 test('resource opens only after commit and survives redraw/window refinement without reopening', async () => {
   const view = setup(); let session, latest;
   const render = () => {
-    latest = useLocal('last', '');
-    session = useChannel('feed', useView().actions.ticker, { params: undefined, onData: value => latest.set(value) });
+    latest = useLocal('');
+    session = useChannel(useView().actions.ticker, { params: undefined, onData: value => latest.set(value) });
     return h('text', {}, latest.value);
   };
   prepare(render, view); assert.deepEqual(requests(), []); discard();
@@ -27,7 +27,7 @@ test('resource opens only after commit and survives redraw/window refinement wit
   const [open] = requests(); assert.equal(open.kind, 'ch.open');
   assert.equal(Object.hasOwn(open, 'params'), false, 'omitted channel params stay omitted');
   assert.equal(hasLocalUpdates(), true);
-  ack(open.id); await flush(); assert.equal(session.connected, true);
+  ack(open.id); await flush(); assert.equal(session.status, 'connected');
   receiveActionResponse({ v: 2, kind: 'ch.data', id: open.id, seq: 0, payload: 'tick' });
   assert.equal(latest.value, 'tick');
   describe(render, view); prepareWindows({}); commit();
@@ -39,7 +39,7 @@ test('resource opens only after commit and survives redraw/window refinement wit
 
 test('late acknowledgement after removal closes instead of invoking old callbacks', async () => {
   const view = setup(); let calls = 0;
-  describe(() => { useChannel('feed', useView().actions.ticker, { params: undefined, onData() { calls++; } }); return h('text'); }, view);
+  describe(() => { useChannel(useView().actions.ticker, { params: undefined, onData() { calls++; } }); return h('text'); }, view);
   const [open] = requests();
   describe(() => h('text'), view);
   ack(open.id); await flush();
@@ -50,45 +50,40 @@ test('late acknowledgement after removal closes instead of invoking old callback
 
 test('rejected automatic open reports state, manual reconnect works and close stays closed across redraw', async () => {
   const view = setup(); let session;
-  const render = () => { session = useChannel('feed', useView().actions.ticker, { params: undefined, onData() {} }); return h('text'); };
+  const render = () => { session = useChannel(useView().actions.ticker, { params: undefined, onData() {} }); return h('text'); };
   describe(render, view); const [open] = requests();
   ack(open.id, { ok: false, error: { code: 'FAILED', message: 'offline' } }); await flush();
-  assert.deepEqual(session.error, { code: 'FAILED', message: 'offline' }); assert.equal(session.connecting, false);
+  assert.deepEqual(session.error, { code: 'FAILED', message: 'offline' }); assert.notEqual(session.status, 'connecting');
   const connected = session.connect(); const [retry] = requests(); ack(retry.id); await connected;
-  assert.equal(session.connected, true); assert.equal(session.error, null);
+  assert.equal(session.status, 'connected'); assert.equal(session.error, null);
   session.close(); assert.equal(requests().length, 1);
   describe(render, view); assert.deepEqual(requests(), []);
-  assert.equal(session.connected, false);
+  assert.notEqual(session.status, 'connected');
 });
 
 test('parameter replacement only takes effect on commit and old close cannot disconnect new resource', async () => {
   const view = setup(); let session;
   const render = symbol => () => {
-    session = useChannel('feed', useView().actions.ticker, { params: { symbol }, onData() {} });
+    session = useChannel(useView().actions.ticker, { params: { symbol }, onData() {} });
     return h('text');
   };
   describe(render('A'), view); const [first] = requests(); ack(first.id); await flush();
-  prepare(render('B'), view); discard(); assert.deepEqual(requests(), []); assert.equal(session.connected, true);
+  prepare(render('B'), view); discard(); assert.deepEqual(requests(), []); assert.equal(session.status, 'connected');
   describe(render('B'), view); const frames = requests();
   assert.deepEqual(frames.map(x => x.kind), ['ch.close', 'ch.open']);
-  ack(frames[1].id); await flush(); assert.equal(session.connected, true);
+  ack(frames[1].id); await flush(); assert.equal(session.status, 'connected');
   reset(); await flush();
   assert.throws(() => session.send('stale'), /disconnected/);
 });
 
-test('resource names are scoped and render-time connection mutation is forbidden', () => {
+test('channels are scoped per component and render-time connection mutation is forbidden', () => {
   const view = setup();
-  const Row = () => { useChannel('feed', useView().actions.ticker, { params: undefined, onData() {} }); return h('text'); };
+  const Row = () => { useChannel(useView().actions.ticker, { params: undefined, onData() {} }); return h('text'); };
   describe(() => h('view', {}, h(Row, { key: 'a' }), h(Row, { key: 'b' })), view);
   assert.equal(requests().length, 2);
-  assert.throws(() => describe(() => {
-    useChannel('same', useView().actions.ticker, { params: undefined, onData() {} });
-    useChannel('same', useView().actions.ticker, { params: undefined, onData() {} });
-    return h('text');
-  }, view), /duplicate/);
   for (const method of ['send', 'close', 'connect']) {
     assert.throws(() => describe(() => {
-      const session = useChannel('feed', useView().actions.ticker, { params: undefined, onData() {} }); session[method]();
+      const session = useChannel(useView().actions.ticker, { params: undefined, onData() {} }); session[method]();
       return h('text');
     }, view), /during render/);
   }
@@ -99,7 +94,7 @@ test('list refinement retains resources with row state and shrinking closes remo
   const view = setup(); let count = 3;
   const window = (start, end) => ({ root: { start, end, leading: start * 100, trailing: (count - end) * 100 } });
   const Row = ({ i }) => {
-    useChannel('feed', useView().actions.ticker, { params: { i }, onData() {} }); return h('text', {}, i);
+    useChannel(useView().actions.ticker, { params: { i }, onData() {} }); return h('text', {}, i);
   };
   const render = () => h(listTag, { count, height: () => 100, row: i => h(Row, { key: String(i), i }) });
   prepare(render, view, window(0, 1)); prepareWindows(window(0, 2)); commit();
@@ -118,7 +113,7 @@ test('list refinement retains resources with row state and shrinking closes remo
 test('callbacks change only at commit and a reset invalidates pending resource opens', async () => {
   const view = setup(), seen = [];
   const render = label => () => {
-    useChannel('feed', useView().actions.ticker, { params: undefined, onData: value => seen.push([label, value]) }); return h('text');
+    useChannel(useView().actions.ticker, { params: undefined, onData: value => seen.push([label, value]) }); return h('text');
   };
   describe(render('A'), view); const [open] = requests(); ack(open.id); await flush();
   prepare(render('B'), view); discard();
@@ -136,9 +131,9 @@ test('callbacks change only at commit and a reset invalidates pending resource o
 
 test('a send-only channel needs no onData and requires explicit params', async () => {
   const view = setup(); let session;
-  describe(() => { session = useChannel('out', useView().actions.ticker, { params: { room: 'a' } }); return h('text'); }, view);
+  describe(() => { session = useChannel(useView().actions.ticker, { params: { room: 'a' } }); return h('text'); }, view);
   const [open] = requests(); assert.deepEqual(open.params, { room: 'a' }); ack(open.id); await flush();
   session.send('hello');
   assert.equal(requests()[0].payload, 'hello');
-  assert.throws(() => describe(() => { useChannel('bad', useView().actions.ticker, { onData: 'nope' }); return h('text'); }, view), /UI_CHANNEL: expected \{ params\?, onData\? \}/);
+  assert.throws(() => describe(() => { useChannel(useView().actions.ticker, { onData: 'nope' }); return h('text'); }, view), /UI_CHANNEL: onData is a function/);
 });

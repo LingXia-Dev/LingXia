@@ -170,8 +170,8 @@ export function AlertDialog({
   'data-testid': testId,
   ...attributes
 }: AlertDialogProps) {
-  const pending = useLocal('pending', false);
-  const failed = useLocal('failed', false);
+  const pending = useLocal(false);
+  const failed = useLocal(false);
   const change = (next: boolean) => {
     if (pending.value) return;
     if (!next) failed.set(false);

@@ -30,8 +30,8 @@ const steps: TourStep[] = [
 
 /** Three things on a small screen, shown one at a time; the tour can be skipped or stepped back. */
 export function Welcome() {
-  const step = useLocal<number | null>('step', null);
-  const query = useLocal('query', '');
+  const step = useLocal<number | null>(null);
+  const query = useLocal('');
   return (
     <Said>
       {say => (

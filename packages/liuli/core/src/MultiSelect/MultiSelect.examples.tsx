@@ -13,7 +13,7 @@ const labels = [
 
 /** Labels for a note: the chosen ones are tokens in the field, the list opens from its end. */
 export function Labels() {
-  const chosen = useLocal<readonly string[]>('chosen', ['travel', 'recipes']);
+  const chosen = useLocal<readonly string[]>(['travel', 'recipes']);
   return (
     <MultiSelect
       bind={chosen}
@@ -28,7 +28,7 @@ export function Labels() {
 
 /** Nothing chosen yet, on a required field after a failed send. */
 export function Empty() {
-  const chosen = useLocal<readonly string[]>('none', []);
+  const chosen = useLocal<readonly string[]>([]);
   return (
     <MultiSelect
       bind={chosen}
@@ -63,7 +63,7 @@ export function playground() {
 
 /** Channels with an icon and a second line each in the list; the tokens keep only the name. */
 export function WithIconsAndDescriptions() {
-  const chosen = useLocal<readonly string[]>('channels', ['mail']);
+  const chosen = useLocal<readonly string[]>(['mail']);
   return (
     <MultiSelect
       bind={chosen}

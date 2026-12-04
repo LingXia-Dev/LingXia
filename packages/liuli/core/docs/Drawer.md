@@ -23,9 +23,9 @@ import { Drawer } from '@liulidesign/core/Drawer';
 
 /** Filters for the list behind it: the list stays in view while they are chosen. */
 export function Filters() {
-  const open = useLocal('open', false);
-  const sort = useLocal<string | null>('sort', 'edited');
-  const kinds = useLocal<readonly string[]>('kinds', ['notes', 'lists']);
+  const open = useLocal(false);
+  const sort = useLocal<string | null>('edited');
+  const kinds = useLocal<readonly string[]>(['notes', 'lists']);
   return (
     <view className="items-start gap-2">
       <Button label="Filters" startIcon="filter" onClick={() => open.set(true)} data-testid="filters-open" />
@@ -64,7 +64,7 @@ import { Drawer } from '@liulidesign/core/Drawer';
 
 /** From the start edge, for the places of an app. */
 export function Navigation() {
-  const open = useLocal('nav', false);
+  const open = useLocal(false);
   return (
     <view className="items-start">
       <Button label="Menu" startIcon="menu" onClick={() => open.set(true)} data-testid="nav-open" />

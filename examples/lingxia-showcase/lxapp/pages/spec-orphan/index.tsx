@@ -4,8 +4,8 @@ import { Button, Page } from '../../shared/ui';
 
 // For specs only: a date field that leaves the page while its picker is open; the picker goes with it.
 export function render() {
-  const shown = useLocal('lab-orphan-shown', true);
-  const day = useLocal('lab-orphan-day', '2026-10-21');
+  const shown = useLocal(true);
+  const day = useLocal('2026-10-21');
   return (
     <Page testId="spec-orphan">
       {shown.value

@@ -6,7 +6,7 @@ export function render({ data, actions }: { data: { doc: JinshuDocument }; actio
   return (
     <page>
       <scroll className="grow">
-        <JinshuEditor doc={data.doc} onOps={ops => actions.ops(ops)} hasLeaveGuard={false} data-testid="editor" />
+        <JinshuEditor doc={data.doc} onOps={ops => actions.ops(ops)} hasConfirmLeave={false} data-testid="editor" />
       </scroll>
     </page>
   );

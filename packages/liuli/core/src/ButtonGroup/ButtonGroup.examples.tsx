@@ -6,7 +6,7 @@ import { ButtonGroup, type ButtonGroupProps } from './ButtonGroup';
 
 /** Actions on one thing sit together, the main one last. */
 export function Actions() {
-  const outcome = useLocal('outcome', 'Draft');
+  const outcome = useLocal('Draft');
   return (
     <view className="gap-3">
       <ButtonGroup label="Draft actions" data-testid="actions">

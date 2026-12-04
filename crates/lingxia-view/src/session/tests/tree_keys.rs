@@ -8,7 +8,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>, dir: &str) -> ViewHost<Fa
     let host = platform.host(
         worker,
         &source(&format!(
-            "function render(){{const open=useLocal('open',false);return h('page',{{dir:'{dir}'}},h('view',{{role:'tree','aria-label':'Food'}},h('button',{{role:'treeitem','aria-level':1,'aria-expanded':open.value,'data-testid':'fruit',onClick(){{open.set(!open.value)}}}},'Fruit'),open.value&&h('button',{{role:'treeitem','aria-level':2,'data-testid':'apple',onClick(){{}}}},'Apple'),h('button',{{role:'treeitem','aria-level':1,'data-testid':'nuts',onClick(){{}}}},'Nuts')))}}"
+            "function render(){{const open=useLocal(false);return h('page',{{dir:'{dir}'}},h('view',{{role:'tree','aria-label':'Food'}},h('button',{{role:'treeitem','aria-level':1,'aria-expanded':open.value,'data-testid':'fruit',onClick(){{open.set(!open.value)}}}},'Fruit'),open.value&&h('button',{{role:'treeitem','aria-level':2,'data-testid':'apple',onClick(){{}}}},'Apple'),h('button',{{role:'treeitem','aria-level':1,'data-testid':'nuts',onClick(){{}}}},'Nuts')))}}"
         )),
         false,
     );

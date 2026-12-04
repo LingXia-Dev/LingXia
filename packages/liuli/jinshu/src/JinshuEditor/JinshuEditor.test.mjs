@@ -70,7 +70,7 @@ import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/Jinshu
 function Editor() {
   const { actions } = useView();
   if (!actions?.syncDoc) return <view />;
-  return <JinshuEditor channel={actions.syncDoc} docKey="w3" onAskAgent={ids => void actions.ask({ ids })} hasLeaveGuard={false} data-testid="w3" />;
+  return <JinshuEditor channel={actions.syncDoc} docKey="w3" onAskAgent={ids => void actions.ask({ ids })} hasConfirmLeave={false} data-testid="w3" />;
 }
 export function render() {
   return <page><Editor /></page>;
@@ -609,7 +609,7 @@ import { ${name} } from ${JSON.stringify(`${linked}/src/${component}`)};
 function Doc() {
   const { actions } = useView();
   if (!actions?.syncDoc) return <view />;
-  return <${name} channel={actions.syncDoc} docKey="w3" hasLeaveGuard={false} />;
+  return <${name} channel={actions.syncDoc} docKey="w3" hasConfirmLeave={false} />;
 }
 export function render() { return <page><Doc /></page>; }
 `,
@@ -1152,7 +1152,7 @@ const doc = createDocument({ blocks: [
 ] });
 export function render() {
   const nav = useJinshuNav();
-  return <page><text>{'target:' + String(nav.state.targetBlockId)}</text><JinshuEditor doc={doc} nav={nav} hasLeaveGuard={false} /></page>;
+  return <page><text>{'target:' + String(nav.state.targetBlockId)}</text><JinshuEditor doc={doc} nav={nav} hasConfirmLeave={false} /></page>;
 }
 `,
     { env: desk },

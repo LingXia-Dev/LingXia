@@ -19,13 +19,13 @@ test('an unbound editor sends no value, so it keeps what is typed; a bound one s
   for (const [tag, kind] of [['input', {}], ['textarea', {}], ['input', { type: 'search' }]]) {
     assert.equal(Object.hasOwn(rendered(() => h(tag, { ...kind })).props, 'inputValue'), false, `${tag} unbound`);
     assert.equal(rendered(() => h(tag, { ...kind, value: '' })).props.inputValue, '', `${tag} value=""`);
-    assert.equal(rendered(() => h(tag, { ...kind, bind: useLocal(`${tag}-${kind.type}`, '') })).props.inputValue, '', `${tag} bound`);
+    assert.equal(rendered(() => h(tag, { ...kind, bind: useLocal('') })).props.inputValue, '', `${tag} bound`);
   }
 });
 
 test('local string bindings receive only typed committed text events', () => {
   reset();
-  const render = () => { const draft = useLocal('draft', ''); return h('view', {}, h('input', { bind: draft }), h('text', {}, draft.value)); };
+  const render = () => { const draft = useLocal(''); return h('view', {}, h('input', { bind: draft }), h('text', {}, draft.value)); };
   const handle = rendered(render).children[0].props.onInput;
   assert.equal(dispatch(handle), false);
   assert.equal(dispatch(handle, 42), false);
@@ -39,14 +39,14 @@ test('local string bindings receive only typed committed text events', () => {
 test('beside bind, onInput hears each change after the cell took it, and may rewrite the cell', () => {
   reset(); const heard = [];
   const render = () => {
-    const draft = useLocal('typed', '');
+    const draft = useLocal('');
     return h('textarea', { bind: draft, onInput: value => { heard.push([value, draft.value]); if (value.startsWith('# ')) draft.set(value.slice(2)); } });
   };
   assert.equal(dispatch(rendered(render).props.onInput, 'Hi'), true);
   assert.deepEqual(heard, [['Hi', 'Hi']]);
   assert.equal(dispatch(rendered(render).props.onInput, '# Title'), true);
   assert.equal(rendered(render).props.inputValue, 'Title');
-  assert.throws(() => describe(() => h('input', { bind: useLocal('handler', ''), onInput: 'x' }), {}), /UI_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(''), onInput: 'x' }), {}), /UI_INPUT/);
 });
 
 test('input callbacks survive discarded candidates and disabled inputs register none', () => {
@@ -66,8 +66,8 @@ test('input descriptions validate text, bindings, children and props', () => {
     assert.throws(() => describe(() => h('input', props), {}), /UI_INPUT/);
   assert.throws(() => describe(() => h('textarea', {}, 'child'), {}), /UI_CHILD/);
   assert.throws(() => describe(() => h('input', { onClick() {} }), {}), /UI_PROP/);
-  assert.throws(() => describe(() => h('input', { bind: useLocal('bad', 42) }), {}), /UI_INPUT/);
-  assert.throws(() => describe(() => h('input', { bind: useLocal('ambiguous', ''), value: 'x' }), {}), /UI_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(42) }), {}), /UI_INPUT/);
+  assert.throws(() => describe(() => h('input', { bind: useLocal(''), value: 'x' }), {}), /UI_INPUT/);
 });
 
 test('text event validation rejects oversized and malformed UTF-16 payloads', () => {
@@ -81,7 +81,7 @@ test('text event validation rejects oversized and malformed UTF-16 payloads', ()
 
 test('bind rejects cells removed from the current candidate', () => {
   reset(); let saved;
-  describe(() => { saved = useLocal('draft', 'old'); return h('text', {}, saved.value); }, {});
+  describe(() => { saved = useLocal('old'); return h('text', {}, saved.value); }, {});
   describe(() => h('text', {}, 'removed'), {});
   assert.throws(() => describe(() => h('input', { bind: saved }), {}), /UI_INPUT/);
 });
@@ -95,7 +95,7 @@ test('ASCII fast validation preserves the exact UTF-8 byte limit', () => {
 
 test('search binds committed text and submits through a search keyboard', () => {
   reset(); let submitted = '';
-  const render = () => h('input', { type: 'search', bind: useLocal('query', ''), onSubmit: value => submitted = value });
+  const render = () => h('input', { type: 'search', bind: useLocal(''), onSubmit: value => submitted = value });
   const first = rendered(render);
   assert.equal(first.tag, 'search'); assert.equal(first.props.keyboard, 'search');
   assert.equal(dispatch(first.props.onInput, 'coffee'), true);

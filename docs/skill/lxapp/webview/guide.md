@@ -19,13 +19,14 @@ a panel naming itself.
 |---|---|---|
 | `useView<typeof page>()` | `{ data, actions }` — this page's Logic state and actions | on every update |
 | `useEnv()` | the [environment](#environment) | when a field it read changes |
-| `useAction(actions.x)` | `{ pending, error, run }`; `run` never rejects: `{ ok, value }` or `{ ok: false, error }` | per call |
-| `useRequest(actions.x, payload?)` | `{ pending, stale, value, error, reload }`; loads on mount and when the payload changes; `null` pauses | per load |
-| `useLeaveGuard(enabled)` | a [leave guard](#leaving-a-page-with-unsaved-changes) | per request |
+| `useAction(actions.x)` | `{ status, pending, value, error, run }`; `run` never rejects: `{ ok, value }` or `{ ok: false, error }` | per call |
+| `useRequest(actions.x, { params?, enabled? })` | `{ status, pending, stale, value, error, reload }`; loads on mount and when `params` change; `enabled: false` holds it off | per load |
+| `useChannel(actions.x, { params?, onData? })` | a [channel](../bridge.md) | per message without `onData` |
+| `useConfirmLeave({ enabled? })` | a [leave guard](#leaving-a-page-with-unsaved-changes) | per request |
 
-Names and shapes are the GPU View's ([GPU authoring](../gpu/authoring.md)), minus the
-`name` overloads React does not need. Streams and channels: `useStream` / `useChannel`
-([Bridge](../bridge.md)); catalogue text: `useText` ([text in several languages](../guide.md#text-in-several-languages)).
+Names and shapes are the GPU View's ([GPU authoring](../gpu/authoring.md)): narrow on `status`;
+on an `async *` action `useAction`/`useRequest` stream ([Bridge](../bridge.md)).
+Catalogue text: `useText` ([text in several languages](../guide.md#text-in-several-languages)).
 Errors are `{ code, message }`.
 
 `data` is deeply read-only. In a dev session a write throws.
@@ -136,14 +137,14 @@ back, the edge swipe — the page stays and the guard's `pending` turns to
 what they asked), `false` to stay. Works without Logic.
 
 ```tsx
-import { useLeaveGuard } from '@lingxia/react';
+import { useConfirmLeave } from '@lingxia/react';
 
-const guard = useLeaveGuard(dirty);
+const guard = useConfirmLeave({ enabled: dirty });
 {guard.pending && <ConfirmDiscard onDone={(leave) => guard.answer(leave)} />}
 ```
 
 `guard.request('back')` asks as the user's back would (a custom back button).
-`useBackHandler(enabled, onBack)` takes Back alone, as in a GPU View.
+`useBackHandler(onBack, { enabled? })` takes Back alone, as in a GPU View.
 
 Without a framework, hold while dirty and release when clean:
 

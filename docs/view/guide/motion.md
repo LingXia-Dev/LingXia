@@ -7,7 +7,7 @@ no JavaScript runs per frame.
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const shown = useLocal('shown', true);
+  const shown = useLocal(true);
   return (
     <page className="p-4 gap-4">
       <button onClick={() => shown.set(!shown.value)}
@@ -85,7 +85,7 @@ time a transition by a spring:
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const on = useLocal('on', false);
+  const on = useLocal(false);
   return (
     <page className="p-4">
       <button aria-label="Expand" onClick={() => on.set(!on.value)} className="w-40 rounded-full bg-surface-sunken p-1">
@@ -114,7 +114,7 @@ own transition:
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   return (
     <page className="p-4 gap-4">
       <button onClick={() => open.set(!open.value)} className="self-start rounded-xl bg-accent-solid text-on-accent-solid px-4 py-2">Toggle</button>
@@ -142,7 +142,7 @@ like `transition-layout` it adds to the other `transition-*` properties.
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   return (
     <page className="p-4 gap-2">
       <button onClick={() => open.set(!open.value)} className="h-11 rounded-lg bg-accent-solid text-on-accent-solid">Details</button>
@@ -179,7 +179,7 @@ const weeks = [[12, 18, 15, 26, 22], [24, 14, 20, 12, 28]];
 const line = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${i * 25} ${40 - v}`).join(' ');
 
 export function render() {
-  const week = useLocal('week', 0);
+  const week = useLocal(0);
   return (
     <page className="p-4 gap-3">
       <vector viewBox={[0, 0, 100, 40]} className="w-full h-24 text-accent transition-[d] duration-300"
@@ -205,7 +205,7 @@ moves the others instead of jumping:
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const rows = useLocal('rows', ['a', 'b', 'c']);
+  const rows = useLocal(['a', 'b', 'c']);
   return (
     <page className="p-4 gap-2">
       <button onClick={() => rows.set([...rows.value].reverse())} className="self-start rounded-xl bg-accent-solid text-on-accent-solid px-4 py-2">Reverse</button>

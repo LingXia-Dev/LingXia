@@ -83,7 +83,7 @@ test('a count of no pages still shows one page, never page 0', async () => {
     import { useLocal } from '@lingxia/view';
     import { Pagination } from '@liulidesign/core/Pagination';
     export function render() {
-      const at = useLocal('at', 1);
+      const at = useLocal(1);
       return <page><Pagination label="Pages" variant="${variant}" bind={at} pageCount={0} data-testid="p" /></page>;
     }
   `;

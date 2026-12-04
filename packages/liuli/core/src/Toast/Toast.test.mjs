@@ -197,7 +197,7 @@ test('a showing toast leaves the rest of the page pressable: its top-layer box n
       import { ToastRegion, useToast } from '@liulidesign/core/Toast';
       function Page() {
         const toast = useToast();
-        const count = useLocal('count', 0);
+        const count = useLocal(0);
         return <view>
           <Button label="Save" onClick={() => toast.show({ message: 'Saved', action: { label: 'Undo', onClick: () => {} } })} data-testid="save" />
           <Button label="Count" onClick={() => count.set(count.value + 1)} data-testid="count" />

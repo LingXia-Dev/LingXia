@@ -2,7 +2,7 @@
 //! answers automation with the failure and tries again only when something changes.
 use super::*;
 
-const PAGE: &str = "function render(){const n=useLocal('n',0);return h('button',{'data-testid':'go',style:{width:100,height:40},onClick(){n.set(n.value+1)}},'n'+n.value)}";
+const PAGE: &str = "function render(){const n=useLocal(0);return h('button',{'data-testid':'go',style:{width:100,height:40},onClick(){n.set(n.value+1)}},'n'+n.value)}";
 
 fn query(host: &ViewHost<Fake>) -> Result<serde_json::Value, String> {
     host.automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"go\"]"}))

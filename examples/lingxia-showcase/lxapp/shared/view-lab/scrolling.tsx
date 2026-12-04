@@ -41,7 +41,7 @@ export function StickyDemo() {
 
 // A sideways scroll that stops on a page; `bind` reads the page it rests on and moves it.
 export function SnapDemo() {
-  const page = useLocal('pager', 0);
+  const page = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -69,8 +69,8 @@ type HeldActions = { holdPage(choice: HeldChoice): Promise<void>; holdPanel(choi
 export function HeldDemo({ view }: Needs<{ held: HeldSnap }, HeldActions>) {
   const { data, actions } = view;
   const held = data.held;
-  const slow = useLocal('held-slow', true);
-  const refused = useLocal<'none' | 'page' | 'panel'>('held-refused', 'none');
+  const slow = useLocal(true);
+  const refused = useLocal<'none' | 'page' | 'panel'>('none');
   // Called straight from `onSnapChange`, so the element waits for the answer; a refusal is shown.
   const page = useAction(actions.holdPage);
   const panel = useAction(actions.holdPanel);
@@ -101,7 +101,7 @@ export function HeldDemo({ view }: Needs<{ held: HeldSnap }, HeldActions>) {
 
 // A pager with dots under the pages, a tap on one jumps there; the pages read "n of m" as a list.
 export function DotsDemo() {
-  const page = useLocal('kit-pager-page', 0);
+  const page = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -130,9 +130,9 @@ export function ContainedDemo() {
 
 // A shadow at each edge with more content beyond it, from the edges the scroll reports.
 export function EdgesDemo() {
-  const many = useLocal('lab-edges-many', true);
-  const start = useLocal('lab-edges-start', true);
-  const end = useLocal('lab-edges-end', false);
+  const many = useLocal(true);
+  const start = useLocal(true);
+  const end = useLocal(false);
   const t = useSay();
   const rows = many.value ? 12 : 2;
   return (
@@ -160,8 +160,8 @@ export function EdgesDemo() {
 const rows = Object.freeze(Array.from({ length: 40 }, (_, index) => Object.freeze({ id: `row-${index + 1}`, label: `Row ${index + 1}` })));
 
 export function FilterDemo() {
-  const query = useLocal('controls-query', '');
-  const picked = useLocal('controls-picked', '');
+  const query = useLocal('');
+  const picked = useLocal('');
   const t = useSay();
   const shown = Object.freeze(rows.filter(row => row.label.toLowerCase().includes(query.value.toLowerCase())));
   return (

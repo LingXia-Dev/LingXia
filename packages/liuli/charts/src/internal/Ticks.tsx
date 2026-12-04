@@ -22,8 +22,8 @@ const gap = 8;
  * after layout, so the first frame draws `children` and the fitted labels follow.
  */
 export function Ticks({ texts, layout, inset = 0, places, children }: TicksProps) {
-  const row = useBox('ticks');
-  const widest = useBox('tick');
+  const row = useBox();
+  const widest = useBox();
   const longest = texts.reduce((a, b) => (b.length > a.length ? b : a), '');
   const width = row.value?.width ?? 0;
   const tick = widest.value?.width ?? 0;

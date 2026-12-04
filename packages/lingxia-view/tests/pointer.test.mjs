@@ -51,7 +51,7 @@ test('an onPointer element may report the value its handler steps; other element
 
 const page = `import { useLocal } from '@lingxia/view';
 export function render() {
-  const at = useLocal('at', 'none');
+  const at = useLocal('none');
   return <view>
     <view data-testid="plot" className="h-40" pointerAxis="x" onPointer={e => at.set(e.phase + ' ' + Math.round(e.x / e.width * 100) + '%')} />
     <text data-testid="out">{at.value}</text>

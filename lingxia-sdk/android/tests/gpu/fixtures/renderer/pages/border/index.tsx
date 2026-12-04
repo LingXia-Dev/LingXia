@@ -2,10 +2,10 @@ import { useLocal, useView } from '@lingxia/view';
 
 export function render() {
   const { env } = useView();
-  const value = useLocal('border-input', 'MMMM');
-  const range = useLocal('border-range', 0);
-  const selection = useLocal('border-selection', -1);
-  const clicks = useLocal('border-clicks', 0);
+  const value = useLocal('MMMM');
+  const range = useLocal(0);
+  const selection = useLocal(-1);
+  const clicks = useLocal(0);
   return <view className="bg-white" style={{ paddingTop: env.insets.top, paddingBottom: env.insets.bottom }}>
     <view className="p-3 gap-2">
       <button data-testid="border-ring" onClick={() => clicks.set(clicks.value + 1)} className="w-40 h-16 rounded-3xl border-8 border-[#ff0000]/50 bg-white text-black">Ring</button>

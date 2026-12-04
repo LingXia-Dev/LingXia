@@ -1,5 +1,5 @@
 // Drawing, media and control demos of the View catalogue: each is the body of one demo.
-import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useStream, useVideo, useWebView, type CanvasContext, type CanvasSize, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
+import { createContext, Fragment, List, useCanvas, useContext, useId, useLocal, useRef, useAction, useVideo, useWebView, type CanvasContext, type CanvasSize, type Local, type PointerEvent, type VectorPath } from '@lingxia/view';
 import { Button, Icon } from '../ui';
 import { Readout, useSay, type Needs } from './demo';
 import { labels, readouts } from './text';
@@ -41,7 +41,7 @@ export function BordersDemo() {
 // A gap between a fill and its ring, a filled gap, an inset ring; the button and the switch ring
 // only from a key. The second avatar's ring is the surface's colour, so it cuts into the first.
 export function RingsDemo() {
-  const on = useLocal('lab-ring-switch', false);
+  const on = useLocal(false);
   const t = useSay();
   return (
     <>
@@ -108,7 +108,7 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 // A player the page drives itself: one button, and the time read from the player. The clip
 // ships with the app and rests on its poster until it plays.
 export function VideoDemo() {
-  const clip = useVideo('lab-clip');
+  const clip = useVideo();
   const t = useSay();
   const at = clock(clip.currentTime), of = clock(clip.duration ?? 0);
   return (
@@ -126,11 +126,11 @@ export function VideoDemo() {
 
 // A packaged HTML document shared between an inline card and a 70%-height `<dialog>` sheet without reloading.
 export function WebViewDemo() {
-  const web = useWebView('lab-web');
-  const hash = useLocal('lab-webview-hash', '');
-  const ackHash = useLocal('lab-webview-ack', '');
-  const sheet = useLocal('lab-webview-sheet', false);
-  const taps = useLocal('lab-webview-taps', 0);
+  const web = useWebView();
+  const hash = useLocal('');
+  const ackHash = useLocal('');
+  const sheet = useLocal(false);
+  const taps = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -195,11 +195,11 @@ const pinText = (pin: Pin | null) => (pin ? `${pin.x},${pin.y} moves=${pin.moves
 // The same page twice, which cannot scroll: a drag on the first passes to the screen, the second
 // keeps every drag that starts on it and moves its pin.
 export function WebDragsDemo() {
-  const plainWeb = useWebView('lab-web-plain');
-  const ownWeb = useWebView('lab-web-own');
-  const plain = useLocal<Pin | null>('lab-web-plain-pin', null);
-  const own = useLocal<Pin | null>('lab-web-own-pin', null);
-  const loaded = useLocal('lab-web-drags-loaded', 0);
+  const plainWeb = useWebView();
+  const ownWeb = useWebView();
+  const plain = useLocal<Pin | null>(null);
+  const own = useLocal<Pin | null>(null);
+  const loaded = useLocal(0);
   const src = 'public/embed/pin.html';
   const t = useSay();
   const take = (into: Local<Pin | null>) => (ev: { data: unknown }) => {
@@ -228,9 +228,9 @@ export function WebDragsDemo() {
 // A page with no hash and no script for its theme: only `prefers-color-scheme`, which the web
 // view takes from the View page's appearance. It reports what it reads, and each change.
 export function WebSchemeDemo() {
-  const web = useWebView('lab-web-scheme');
-  const read = useLocal<{ scheme: string; changes: number; background: string } | null>('lab-web-scheme-read', null);
-  const loads = useLocal('lab-web-scheme-loads', 0);
+  const web = useWebView();
+  const read = useLocal<{ scheme: string; changes: number; background: string } | null>(null);
+  const loads = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -252,9 +252,9 @@ export function WebSchemeDemo() {
 // A web page in a box that scales: in motion and while small it draws as its picture, which
 // scales with the box; at full size the live page returns.
 export function WebMotionDemo() {
-  const web = useWebView('lab-web-motion');
-  const faded = useLocal('lab-web-motion-faded', false);
-  const loads = useLocal('lab-web-motion-loads', 0);
+  const web = useWebView();
+  const faded = useLocal(false);
+  const loads = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -270,9 +270,9 @@ export function WebMotionDemo() {
 
 // A page taller than its box: a drag inside scrolls it to its edge; the next drag belongs to the screen.
 export function WebScrollDemo() {
-  const web = useWebView('lab-web-scroll');
-  const at = useLocal<{ top: number; end: boolean } | null>('lab-web-scroll-at', null);
-  const loads = useLocal('lab-web-scroll-loads', 0);
+  const web = useWebView();
+  const at = useLocal<{ top: number; end: boolean } | null>(null);
+  const loads = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -299,7 +299,7 @@ const plots = {
 
 // Bar, pie and line plots; a bar takes the selection.
 export function PlotDemo() {
-  const picked = useLocal('plots-picked', -1);
+  const picked = useLocal(-1);
   const t = useSay();
   return (
     <>
@@ -317,7 +317,7 @@ export function PlotDemo() {
 // Ten thousand dots in two `points` calls: one mark set each natively, drawn again only for a new
 // sample or a new size. Roles resolve natively, so light and dark need no redraw.
 export function ScatterDemo() {
-  const seed = useLocal('scatter-seed', 1);
+  const seed = useLocal(1);
   const t = useSay();
   const paint = (ctx: CanvasContext, { width, height }: CanvasSize) => {
     let state = (seed.value * 2654435761) % 4294967296 || 1;
@@ -368,7 +368,7 @@ const pad = (ctx: CanvasContext) => {
 export function SketchDemo() {
   const canvas = useCanvas();
   const pen = useRef({ line: [] as number[] });
-  const strokes = useLocal<readonly (readonly number[])[]>('sketch-strokes', []);
+  const strokes = useLocal<readonly (readonly number[])[]>([]);
   const t = useSay();
   const onPointer = (event: PointerEvent) => {
     const { x, y } = event;
@@ -438,8 +438,10 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
   const canvas = useCanvas();
   const trace = useRef<Trace>({ x: 0, y: 0, width: 0 }).current;
   const t = useSay();
-  const series = useStream('live', view.actions.liveSeries, {
+  const last = useLocal<number | null>(null);
+  const series = useAction(view.actions.liveSeries, {
     onData(value) {
+      last.set(value);
       if (trace.x === 0 || trace.x + STEP > trace.width) {
         trace.x = 0;
         canvas.draw((ctx, size) => { grid(ctx, size); segment(ctx, size, trace, value); });
@@ -448,17 +450,17 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
       }
     },
   });
-  const running = series.status === 'streaming';
+  const running = series.pending;
   const toggle = () => {
     if (running) series.cancel();
-    else { trace.x = 0; series.start(); }
+    else { trace.x = 0; series.run(); }
   };
   return (
     <>
       <canvas data-testid="lab-live-canvas" ref={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button testId="lab-live-toggle" size="sm" onClick={toggle}>{t(running ? labels.pause : labels.play)}</Button>
-        <Readout testId="lab-live-value" state={`value=${series.data ?? 'none'}`}>{t(readouts.live(series.data))}</Readout>
+        <Readout testId="lab-live-value" state={`value=${last.value ?? 'none'}`}>{t(readouts.live(last.value))}</Readout>
       </view>
     </>
   );
@@ -473,7 +475,7 @@ const grid = (ctx: CanvasContext, { width, height }: CanvasSize) => {
 
 // A bar and a ring with a value a screen reader hears as a share, and both with none.
 export function ProgressDemo() {
-  const done = useLocal('progress-done', 40);
+  const done = useLocal(40);
   const t = useSay();
   return (
     <>
@@ -492,11 +494,11 @@ const field = 'px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm
 
 // A radio group, a stepped slider, a slider styled by its parts, two switches and a growing field.
 export function ControlsDemo() {
-  const size = useLocal('controls-size', 'm');
-  const volume = useLocal('controls-volume', 40);
-  const scrub = useLocal('controls-scrub', 30);
-  const power = useLocal('controls-power', false);
-  const notes = useLocal('controls-notes', '');
+  const size = useLocal('m');
+  const volume = useLocal(40);
+  const scrub = useLocal(30);
+  const power = useLocal(false);
+  const notes = useLocal('');
   const t = useSay();
   const [small, medium, large, extra] = t(labels.sizes).split('|');
   return (
@@ -520,8 +522,8 @@ export function ControlsDemo() {
 
 // One select with an option that cannot be chosen, and a narrow one whose long label stays on one line.
 export function SelectDemo() {
-  const plan = useLocal('plan', '');
-  const billing = useLocal('controls-billing', 'q');
+  const plan = useLocal('');
+  const billing = useLocal('q');
   const t = useSay();
   const [monthly, quarterly, yearly] = t(labels.plans).split('|');
   const [long, short] = t(labels.billings).split('|');
@@ -542,8 +544,8 @@ const ChoiceGroup = createContext<ChoiceState>({ size: 'md', picked: null, menu:
 const choices = Object.freeze(['alpha', 'beta', 'gamma']);
 
 export function SharedDemo() {
-  const size = useLocal<'sm' | 'md'>('choices-size', 'md');
-  const picked = useLocal('choices-picked', 'alpha');
+  const size = useLocal<'sm' | 'md'>('md');
+  const picked = useLocal('alpha');
   const menu = useId();
   const t = useSay();
   return (
@@ -582,8 +584,8 @@ function Choice({ value }: { value: string }) {
 
 // Fragments add no box: the terms sit directly in the column, and a keyed group moves as one.
 export function PiecesDemo() {
-  const words = useLocal('fragment-words', [['GPU', 'draws the page'], ['View', 'describes it'], ['Logic', 'owns the data']]);
-  const note = useLocal('fragment-note', false);
+  const words = useLocal([['GPU', 'draws the page'], ['View', 'describes it'], ['Logic', 'owns the data']]);
+  const note = useLocal(false);
   const t = useSay();
   return (
     <>
@@ -627,7 +629,7 @@ export const webDemos = {
 };
 // The card navigates; the button inside it is its own control and keeps the press to itself.
 export function BlockLinkDemo() {
-  const liked = useLocal('block-link-liked', false);
+  const liked = useLocal(false);
   const t = useSay();
   return (
     <>

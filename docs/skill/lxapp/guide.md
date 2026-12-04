@@ -11,10 +11,10 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 | State Logic reads or keeps | `data`; change it with `page.update(d => …)`, or `page.set({ key })` for whole keys |
 | State only one piece of UI shows (a draft, an open menu) | `useLocal` in the View |
 | State several pages show (session, cart) | `defineStore`, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
-| Wait or repeat | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic; the View has no timers |
+| Wait or repeat | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic (each returns `{ cancel() }`); the View has no timers |
 | Call Logic from a handler | the action itself (`onClick={actions.refresh}`); add `useAction` to show `pending`/`error` |
-| Load when the component first renders, again when params change | `useRequest(name, actions.x, params)` |
-| Progress or streamed output | an `async *` action, with `useStream` |
+| Load when the component first renders, again when params change | `useRequest(actions.x, { params })` |
+| Progress or streamed output | an `async *` action, with `useAction` (or `useRequest` to start it from render) |
 | A long-lived two-way line | a channel action, with `useChannel` |
 | Go to another page | `<link to={{ page, params }}>` in the View; `lx.nav.go` in Logic when it decides |
 
@@ -111,7 +111,7 @@ export default definePage({
 | `opener`, `surface` | The page that opened this one, or this page's surface; absent otherwise. |
 | `after`, `every` | Page timers: [Subscriptions](#subscriptions). |
 | `navigationBar`, `orientation`, `refresh()` | [Navigation bar](#navigation-bar) and its [updates](#runtime-updates); `refresh()` runs [`onRefresh`](#lifecycle). |
-| `env`, `video(name)` | Size class for Logic ([Adaptive UI](./adaptive-ui.md#logic-and-webview-pages)); a GPU page's video ([GPU View](./gpu/authoring.md#images-vectors-and-video)). |
+| `env`, `video(id)` | Size class for Logic ([Adaptive UI](./adaptive-ui.md#logic-and-webview-pages)); a GPU page's video by its `<video id>` ([GPU View](./gpu/authoring.md#images-vectors-and-video)). |
 
 ### Lifecycle
 
@@ -189,7 +189,7 @@ export default definePage({
 
 Work started with `page.signal` needs no teardown; ignore its `AbortError`.
 
-Timers: `page.after(ms, fn)` and `page.every(ms, fn)` end with the page and return `stop()`. `every` waits
+Timers: `page.after(ms, fn)` and `page.every(ms, fn)` end with the page and return `{ cancel() }`. `every` waits
 `ms` after each run ends and pauses while the page is hidden (`{ whenHidden: 'run' }` keeps it going);
 plain `setTimeout` is for module work that outlives a page.
 
@@ -198,7 +198,7 @@ plain `setTimeout` is for module work that outlives a page.
 | Action shape | Use from View | Typical use |
 | --- | --- | --- |
 | function / async function | `actions.foo(...)` | buttons, navigation, one-shot work |
-| async generator | `useStream` | progress, streaming output |
+| async generator | `useAction` / `useRequest` | progress, streaming output |
 | channel handler | `useChannel` | long-lived two-way sessions |
 
 The runtime routes by shape. Details: [Bridge](./bridge.md).
@@ -388,7 +388,7 @@ A handle is not a promise: await `.opened`. Its methods can be called at once;
 `close()` before `opened` settles stops the open (`opened` rejects `E_ABORT`,
 `result` is `canceled`).
 
-A page with unsaved changes holds the user's Back and Home with `useLeaveGuard`
+A page with unsaved changes holds the user's Back and Home with `useConfirmLeave`
 ([WebView](./webview/guide.md#leaving-a-page-with-unsaved-changes)); moves the
 page makes itself (`lx.nav.go`, `back`, `reset`) are not guarded.
 

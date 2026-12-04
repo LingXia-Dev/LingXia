@@ -279,7 +279,7 @@ mod tests {
     fn a_paste_reaches_on_paste_and_inserts_unless_cancelled() {
         use serde_json::{Value, json};
         let source = crate::session::tests::source(
-            "function render(){const doc=useLocal('doc','ab'),line=useLocal('line',''),seen=useLocal('seen','');return h('view',{},h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste:e=>{seen.set(JSON.stringify([e.text,e.html??null,e.selection.start,e.selection.end,e.plain,e.omitted]));if(e.html){e.preventDefault();doc.replaceRange(e.selection.start,e.selection.end,'<'+e.text+'>')}}}),h('input',{bind:line,'aria-label':'Line',style:{height:30}}),h('text',{},seen.value))}",
+            "function render(){const doc=useLocal('ab'),line=useLocal(''),seen=useLocal('');return h('view',{},h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste:e=>{seen.set(JSON.stringify([e.text,e.html??null,e.selection.start,e.selection.end,e.plain,e.omitted]));if(e.html){e.preventDefault();doc.replaceRange(e.selection.start,e.selection.end,'<'+e.text+'>')}}}),h('input',{bind:line,'aria-label':'Line',style:{height:30}}),h('text',{},seen.value))}",
         );
         let mut page = ViewSession::new(&source).unwrap();
         let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();
@@ -360,7 +360,7 @@ mod tests {
     fn a_paste_whose_html_the_platform_left_out_names_it_omitted() {
         use serde_json::{Value, json};
         let source = crate::session::tests::source(
-            "function render(){const doc=useLocal('doc','ab'),seen=useLocal('seen','');return h('view',{},h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste:e=>seen.set(JSON.stringify([e.html??null,e.omitted]))}),h('text',{},seen.value))}",
+            "function render(){const doc=useLocal('ab'),seen=useLocal('');return h('view',{},h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste:e=>seen.set(JSON.stringify([e.html??null,e.omitted]))}),h('text',{},seen.value))}",
         );
         let mut page = ViewSession::new(&source).unwrap();
         let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();

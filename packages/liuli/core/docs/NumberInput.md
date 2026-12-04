@@ -20,7 +20,7 @@ import { NumberInput } from '@liulidesign/core/NumberInput';
 
 /** A count people nudge more often than they type. */
 export function Guests() {
-  const guests = useLocal<number | null>('guests', 2);
+  const guests = useLocal<number | null>(2);
   return (
     <NumberInput
       label="Guests"
@@ -44,7 +44,7 @@ import { NumberInput } from '@liulidesign/core/NumberInput';
 
 /** A unit after the number, and steps of a tenth. */
 export function Weight() {
-  const weight = useLocal<number | null>('weight', 71.5);
+  const weight = useLocal<number | null>(71.5);
   return (
     <NumberInput label="Weight" bind={weight} min={0} step={0.1} suffix="kg" decrementLabel="Lighter" incrementLabel="Heavier" data-testid="weight" />
   );
@@ -59,7 +59,7 @@ import { NumberInput } from '@liulidesign/core/NumberInput';
 
 /** A number people type: a price, with its currency, and no steppers. */
 export function Price() {
-  const price = useLocal<number | null>('price', null);
+  const price = useLocal<number | null>(null);
   return (
     <NumberInput
       label="Price"
@@ -85,7 +85,7 @@ import { useLocal } from '@lingxia/view';
 import { NumberInput } from '@liulidesign/core/NumberInput';
 
 export function Sizes() {
-  const value = useLocal<number | null>('sized', 4);
+  const value = useLocal<number | null>(4);
   return (
     <view className="gap-3">
       <NumberInput label="Small" size="sm" bind={value} decrementLabel="Less" incrementLabel="More" data-testid="small" />

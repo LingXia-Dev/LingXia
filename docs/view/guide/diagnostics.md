@@ -15,7 +15,7 @@ function ErrorBanner({ error, onRetry }: { error: ResourceError | null; onRetry:
 }
 
 export function render({ actions }: View) {
-  const orders = useRequest('orders', actions.orders);
+  const orders = useRequest(actions.orders);
   return (
     <page className="p-4 gap-3">
       <ErrorBanner error={orders.error} onRetry={() => orders.reload()} />
@@ -152,7 +152,7 @@ waited. A frame time is the gap between two frames shown back to back, so an idl
 import { measureFrames, useLocal } from '@lingxia/view';
 
 export function render() {
-  const result = useLocal('result', '');
+  const result = useLocal('');
   const measure = async () => {
     const stats = await measureFrames(5000);
     const p95 = stats.frameTimeMs?.p95;

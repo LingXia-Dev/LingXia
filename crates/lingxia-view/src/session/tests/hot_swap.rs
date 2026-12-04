@@ -4,7 +4,7 @@ use crate::ViewSession;
 fn module(label: &str) -> String {
     super::source(
         &(String::from(format!(
-            "function render(){{const n=useLocal('n',0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
+            "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'{label} '+n.value),h('scroll',{{'data-testid':'s',style:{{height:50}}}},h('view',{{style:{{height:300}}}})))}}"
         )) + "\nenableHotSwap();"),
     )
 }
@@ -61,9 +61,9 @@ fn component_locals_survive_a_swap_whatever_order_components_first_rendered_in()
     // Two tab components; the page shows Paint first, then Inputs, whose local is set.
     let module = |label: &str| {
         super::source(&(String::from(format!(
-            "function Paint(){{const p=useLocal('p','paint');return h('text',{{}},p.value)}}
-             function Inputs(){{const plan=useLocal('plan','initial');return h('button',{{'data-testid':'plan',onClick(){{plan.set('yearly')}}}},'{label} '+plan.value)}}
-             function render(){{const tab=useLocal('tab','paint');return h('view',{{}},h('button',{{'data-testid':'tab',onClick(){{tab.set('inputs')}}}},'tab'),tab.value==='paint'?h(Paint,{{}}):h(Inputs,{{}}))}}"
+            "function Paint(){{const p=useLocal('paint');return h('text',{{}},p.value)}}
+             function Inputs(){{const plan=useLocal('initial');return h('button',{{'data-testid':'plan',onClick(){{plan.set('yearly')}}}},'{label} '+plan.value)}}
+             function render(){{const tab=useLocal('paint');return h('view',{{}},h('button',{{'data-testid':'tab',onClick(){{tab.set('inputs')}}}},'tab'),tab.value==='paint'?h(Paint,{{}}):h(Inputs,{{}}))}}"
         )) + "\nenableHotSwap();"))
     };
     let mut page = ViewSession::new(&module("Plan")).unwrap();
@@ -341,7 +341,7 @@ fn a_showcase_select_keeps_a_chosen_plan_across_a_swap() {
 fn identified(name: &str, id: &str) -> String {
     super::source(
         &(String::from(format!(
-            "function {name}(){{const n=useLocal('n',0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
+            "function {name}(){{const n=useLocal(0);return h('button',{{'data-testid':'b',onClick(){{n.set(n.value+1)}}}},'Card '+n.value)}}\n\
          {name}.__lxid={id:?};\n\
          function render(){{return h('view',{{}},h({name},{{}}))}}"
         )) + "\nenableHotSwap();"),
@@ -472,7 +472,7 @@ fn each_page_of_an_app_keeps_its_own_actions_when_another_is_bridged_or_swapped(
 #[test]
 fn a_reload_keeps_to_image_answering_for_the_new_module() {
     let module = super::source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}\nenableHotSwap();",
+        "function render(){const c=useCanvas();globalThis.pad=c;return h('view',{},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}\nenableHotSwap();",
     );
     let mut page = ViewSession::new(&module).unwrap();
     super::painted(&mut page, 100, 100).unwrap();

@@ -69,8 +69,8 @@ export function render() {
   return <page>
     <JinshuView doc={a} nav={nav} />
     <JinshuView doc={a} />
-    <JinshuEditor doc={a} onOps={() => {}} hasLeaveGuard={false} />
-    <JinshuEditor doc={a} onOps={() => {}} hasLeaveGuard={false} />
+    <JinshuEditor doc={a} onOps={() => {}} hasConfirmLeave={false} />
+    <JinshuEditor doc={a} onOps={() => {}} hasConfirmLeave={false} />
     <JinshuDiff a={a} b={b} />
     <JinshuDiff a={a} b={b} />
   </page>;
@@ -109,7 +109,7 @@ test('Reading: the scroll reports through the nav; dwell, position and the outli
 const doc = createDocument({ blocks: [heading(2, 'First', 'h1'), paragraph('One.', 'p1'), heading(2, 'Second', 'h2'), paragraph('Two.', 'p2')] });
 export function render() {
   const nav = useJinshuNav('r');
-  const log = useLocal('log', '');
+  const log = useLocal('');
   return <page>
     <JinshuOutline doc={doc} nav={nav} />
     <scroll data-testid="scroll" onVisibleChange={nav.onVisibleChange}>

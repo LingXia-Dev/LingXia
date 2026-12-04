@@ -8,7 +8,7 @@ const icons = [
 
 export function render() {
   const { env } = useView();
-  const alternate = useLocal('vector-alternate', false);
+  const alternate = useLocal(false);
   const tint = alternate.value ? 'text-blue-600' : 'text-red-600';
   return <view className="bg-white p-4 gap-3 text-black" style={{ paddingTop: env.insets.top + 16 }}>
     <button data-testid="vector-toggle" onClick={() => alternate.set(!alternate.value)} className="w-60 h-12 bg-blue-600 text-white">{alternate.value ? 'Blue' : 'Red'}</button>

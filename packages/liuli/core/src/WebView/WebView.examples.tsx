@@ -7,7 +7,7 @@ const map = 'public/web/map.html';
 
 /** An inline card with a corner expand button that opens the same document in a 70% bottom sheet. */
 export function ExpandableSheet() {
-  const hash = useLocal('section', '#overview');
+  const hash = useLocal('#overview');
   return (
     <view className="gap-2">
       <WebView
@@ -31,8 +31,8 @@ export function ExpandableSheet() {
 
 /** Controlled full-screen expansion with a native confirmation footer below the web document. */
 export function FullScreenWithActions() {
-  const web = useWebView('liuli-web-picker');
-  const open = useLocal('picker-open', false);
+  const web = useWebView();
+  const open = useLocal(false);
   return (
     <WebView
       web={web}

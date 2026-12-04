@@ -10,7 +10,7 @@ const periods = [
 
 /** A raw select takes Field's label, help and status until Liuli has its own. */
 export function WrappedSelect() {
-  const period = useLocal('period', '');
+  const period = useLocal('');
   return (
     <Field
       label="Billing period"
@@ -96,7 +96,7 @@ export function StateDisabled() {
 
 /** A note behind an info button, for what only some people need to know. */
 export function Info() {
-  const number = useLocal('vat', '');
+  const number = useLocal('');
   return (
     <TextInput
       bind={number}

@@ -20,7 +20,7 @@ import { DateTimeInput } from '@liulidesign/core/DateTimeInput';
 
 /** When a reminder goes off: one value, two parts. */
 export function Reminder() {
-  const when = useLocal('when', '2026-11-20T09:00');
+  const when = useLocal('2026-11-20T09:00');
   return (
     <view className="gap-2">
       <DateTimeInput bind={when} label="Remind me" dateLabel="Reminder date" timeLabel="Reminder time" description="In your own time zone." data-testid="remind" />
@@ -38,7 +38,7 @@ import { DateTimeInput } from '@liulidesign/core/DateTimeInput';
 
 /** A moment that can be taken back: the clear button empties both parts. */
 export function Clearable() {
-  const when = useLocal('when', '2026-11-20T09:00');
+  const when = useLocal('2026-11-20T09:00');
   return <DateTimeInput bind={when} label="Remind me" dateLabel="Reminder date" timeLabel="Reminder time" hasClear data-testid="clearable" />;
 }
 ```
@@ -51,7 +51,7 @@ import { DateTimeInput } from '@liulidesign/core/DateTimeInput';
 
 /** Empty and required, after a send with no time. */
 export function Required() {
-  const starts = useLocal('starts', '');
+  const starts = useLocal('');
   return (
     <DateTimeInput
       bind={starts}
@@ -75,7 +75,7 @@ import { DateTimeInput } from '@liulidesign/core/DateTimeInput';
 
 /** In a narrow place, such as a side panel, the time goes under the date and both fill the width. */
 export function Narrow() {
-  const when = useLocal('due', '2026-12-01T17:30');
+  const when = useLocal('2026-12-01T17:30');
   return (
     <view className="w-56">
       <DateTimeInput bind={when} label="Due" dateLabel="Due date" timeLabel="Due time" data-testid="due" />

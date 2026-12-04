@@ -20,7 +20,7 @@ import { Switch } from '@liulidesign/core/Switch';
 
 /** A setting that applies the moment it flips. */
 export function Basic() {
-  const sync = useLocal('sync', true);
+  const sync = useLocal(true);
   return <Switch bind={sync} label="Sync over mobile data" description="Photos wait for Wi-Fi either way." data-testid="sync" />;
 }
 ```
@@ -34,10 +34,10 @@ import { Switch } from '@liulidesign/core/Switch';
 
 /** Among list rows: the row's padding and height. The stage's own padding is undone so the rows meet its edges. */
 export function InList() {
-  const alerts = useLocal('alerts', true);
-  const digest = useLocal('digest', false);
+  const alerts = useLocal(true);
+  const digest = useLocal(false);
   const sounds = ['Chime', 'Bell', 'None'];
-  const sound = useLocal('sound', 0);
+  const sound = useLocal(0);
   return (
     <view className="-m-5 divide-y divide-line">
       {/* An app opens a list of sounds here; the row steps through them so the press shows. */}
@@ -73,7 +73,7 @@ import { Switch } from '@liulidesign/core/Switch';
 
 /** In a row that names the setting already: the label is the switch's name, not drawn. */
 export function LabelHidden() {
-  const pinned = useLocal('pinned', false);
+  const pinned = useLocal(false);
   return (
     <view className="flex-row items-center gap-3">
       <text className="grow text-body text-text">Keep this chat at the top</text>
@@ -106,8 +106,8 @@ type Actions = { publish(): Promise<void> };
 /** `changeAction` saves the change elsewhere: the switch flips at once and is busy meanwhile; a failure flips it back and says so. */
 export function Saved() {
   const { actions } = useView() as View<Actions>;
-  const share = useLocal('share', false);
-  const fail = useLocal('fail', true);
+  const share = useLocal(false);
+  const fail = useLocal(true);
   return (
     <view className="gap-4">
       <Switch label="Fail the request" bind={fail} data-testid="saved-fail" />
@@ -138,8 +138,8 @@ import { Switch } from '@liulidesign/core/Switch';
  * the track; in an Item it is drawn under the row's words instead. Both fail here, so flipping shows it.
  */
 export function SavedLabelHidden() {
-  const pinned = useLocal('pinned', false);
-  const backup = useLocal('backup', false);
+  const pinned = useLocal(false);
+  const backup = useLocal(false);
   const offline = async () => { throw Error('offline'); };
   return (
     // The stage's padding is undone so both rows take an Item's insets and line up.

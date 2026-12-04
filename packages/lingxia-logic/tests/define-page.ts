@@ -1,5 +1,5 @@
 import { definePage, type, type ParamsOf, type ResultOf } from '../src/page.js';
-import type { PageDefinition, PageLike } from '../src/page.js';
+import type { PageDefinition, PageLike, PageTimer } from '../src/page.js';
 
 type Order = { id: string; total: number };
 
@@ -258,16 +258,19 @@ definePage({
   follow: { plan: 'pro' },
 });
 
-// Page timers: stop() back, every's options typed.
+// Page timers: a timer with cancel() back, every's options typed.
 definePage({
   setup(page) {
-    const stopAfter: () => void = page.after(500, () => {});
-    const stopEvery: () => void = page.every(1000, async () => {}, { whenHidden: 'run' });
+    const afterTimer: PageTimer = page.after(500, () => {});
+    const everyTimer: PageTimer = page.every(1000, async () => {}, { whenHidden: 'run' });
+    afterTimer.cancel();
+    // @ts-expect-error a timer is not a function
+    everyTimer();
     // @ts-expect-error whenHidden is 'pause' or 'run'
     page.every(1000, () => {}, { whenHidden: 'skip' });
     // @ts-expect-error the delay comes first
     page.after(() => {}, 500);
-    void stopAfter; void stopEvery;
+    void afterTimer; void everyTimer;
     return {};
   },
 });

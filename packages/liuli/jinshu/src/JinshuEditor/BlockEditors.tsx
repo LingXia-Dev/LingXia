@@ -141,8 +141,8 @@ function KeptChildrenNote({ count }: { readonly count: number }) {
 /** Direct-manipulation editor for bullet / ordered / task lists. */
 export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const activeItemId = useLocal<string | null>(`ed-li-${block.id}`, opening !== undefined ? (block.items[0]?.id ?? null) : null);
-  const itemDraft = useLocal<string>(`ed-li-txt-${block.id}`, opening ?? '');
+  const activeItemId = useLocal<string | null>(opening !== undefined ? (block.items[0]?.id ?? null) : null);
+  const itemDraft = useLocal<string>(opening ?? '');
   const start = block.start ?? 1;
 
   // Left with one empty item, the list was only started: it goes, as an empty quote or code block does.
@@ -352,9 +352,9 @@ function ContainerPreview({ blocks, muted }: { readonly blocks: readonly JinshuB
 /** Direct-manipulation editor for Callout blocks (title, every body paragraph, tone). */
 export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const editing = useLocal(`ed-co-${block.id}`, opening !== undefined);
-  const titleDraft = useLocal(`ed-co-t-${block.id}`, '');
-  const bodyDraft = useLocal(`ed-co-b-${block.id}`, opening ?? '');
+  const editing = useLocal(opening !== undefined);
+  const titleDraft = useLocal('');
+  const bodyDraft = useLocal(opening ?? '');
   const body = containerBodyText(block.blocks, cb.format);
 
   const openEdit = () => {
@@ -445,8 +445,8 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
 /** Direct-manipulation editor for Quote blocks (every paragraph). */
 export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; readonly cb: BlockEditorCallbacks }) {
   const opening = openingText(cb, block.id);
-  const editing = useLocal(`ed-q-${block.id}`, opening !== undefined);
-  const draft = useLocal(`ed-q-t-${block.id}`, opening ?? '');
+  const editing = useLocal(opening !== undefined);
+  const draft = useLocal(opening ?? '');
   const body = containerBodyText(block.blocks, cb.format);
 
   const save = () => {
@@ -501,7 +501,7 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
 
 /** Direct-manipulation editor for Details blocks (summary + every body paragraph). */
 export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock; readonly cb: BlockEditorCallbacks }) {
-  const open = useLocal(`ed-det-open-${block.id}`, block.defaultOpen === true);
+  const open = useLocal(block.defaultOpen === true);
   const summary = inlinesToShorthand(block.summary, cb.format);
   const body = containerBodyText(block.blocks, cb.format);
   const summaryDraft = useFieldDraft(`ed-det-s-${block.id}`, summary);
@@ -572,10 +572,10 @@ export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock
 
 /** Direct-manipulation editor for Code blocks (language, filename, multiline code). */
 export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; readonly cb: BlockEditorCallbacks }) {
-  const editing = useLocal(`ed-code-${block.id}`, openingText(cb, block.id) !== undefined);
-  const langDraft = useLocal(`ed-code-l-${block.id}`, block.language);
-  const fileDraft = useLocal(`ed-code-f-${block.id}`, block.filename ?? '');
-  const codeDraft = useLocal(`ed-code-c-${block.id}`, block.code);
+  const editing = useLocal(openingText(cb, block.id) !== undefined);
+  const langDraft = useLocal(block.language);
+  const fileDraft = useLocal(block.filename ?? '');
+  const codeDraft = useLocal(block.code);
 
   const save = () => {
     if (langDraft.value.trim() === block.language && codeDraft.value === block.code && fileDraft.value.trim() === (block.filename ?? '')) return;
@@ -692,11 +692,11 @@ const ALIGN_ICON = {
  */
 export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; readonly cb: BlockEditorCallbacks }) {
   const { env } = useView();
-  const activePos = useLocal<CellPos>(`ed-tbl-pos-${block.id}`, null);
-  const sel = useLocal<TableSel>(`ed-tbl-sel-${block.id}`, null);
-  const hovered = useLocal(`ed-tbl-hover-${block.id}`, false);
-  const dangerHover = useLocal(`ed-tbl-danger-${block.id}`, false);
-  const cellDraft = useLocal<string>(`ed-tbl-v-${block.id}`, '');
+  const activePos = useLocal<CellPos>(null);
+  const sel = useLocal<TableSel>(null);
+  const hovered = useLocal(false);
+  const dangerHover = useLocal(false);
+  const cellDraft = useLocal<string>('');
 
   const pos = activePos.value;
   const selection = sel.value;
@@ -1014,12 +1014,12 @@ export function ColumnsBlockEditor({
   readonly renderFallback: (child: JinshuBlock) => JSX.Element;
 }) {
   const { env } = useView();
-  const activeChildId = useLocal<string | null>(`ed-col-act-${block.id}`, null);
-  const childDraft = useLocal<string>(`ed-col-txt-${block.id}`, '');
+  const activeChildId = useLocal<string | null>(null);
+  const childDraft = useLocal<string>('');
   // The child last touched, which the bar's block actions apply to.
-  const focusedId = useLocal<string | null>(`ed-col-focus-${block.id}`, null);
-  const inspectingId = useLocal<string | null>(`ed-col-insp-${block.id}`, null);
-  const hovered = useLocal(`ed-col-hover-${block.id}`, false);
+  const focusedId = useLocal<string | null>(null);
+  const inspectingId = useLocal<string | null>(null);
+  const hovered = useLocal(false);
   const shouldStack = env.sizeClass === 'compact' || env.textScale >= 1.35;
   const touch = env.pointer === 'coarse';
 
@@ -1266,8 +1266,8 @@ export function ColumnsBlockEditor({
 
 /** A formula in a column: the reader's formula until pressed, then its LaTeX under a live preview. */
 export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBlock; readonly cb: BlockEditorCallbacks; readonly preview: JSX.Element }) {
-  const editing = useLocal(`ed-math-${block.id}`, false);
-  const draft = useLocal(`ed-math-t-${block.id}`, block.latex);
+  const editing = useLocal(false);
+  const draft = useLocal(block.latex);
   const save = () => {
     if (draft.value !== block.latex) cb.dispatchOps([{ op: 'update', id: block.id, attrs: { latex: draft.value } }]);
   };
@@ -1331,7 +1331,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
  * shows, and leaving the field does not write the old text back over it.
  */
 function useFieldDraft(name: string, current: string): { readonly value: string; readonly isEdited: boolean; set(next: string): void; settle(): void } {
-  const draft = useLocal(name, { seed: current, text: current });
+  const draft = useLocal({ seed: current, text: current });
   const { seed, text } = draft.value;
   const isEdited = text !== seed;
   return {

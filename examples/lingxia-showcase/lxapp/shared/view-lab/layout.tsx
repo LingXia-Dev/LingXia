@@ -8,7 +8,7 @@ import { labels, readouts } from './text';
 export const pinnedRoom = 16 + 24;
 
 export function ShowDemo() {
-  const shown = useLocal('shown', true);
+  const shown = useLocal(true);
   const t = useSay();
   return (
     <>
@@ -60,8 +60,8 @@ export function SizesDemo() {
 
 // The box is read in render: the page runs again when its size changes, with the new numbers.
 export function MeasureDemo() {
-  const box = useBox('lab-box-size');
-  const wide = useLocal('lab-box-wide', true);
+  const box = useBox();
+  const wide = useLocal(true);
   const t = useSay();
   const size = box.value ? `${Math.round(box.value.width)} × ${Math.round(box.value.height)}` : null;
   return (
@@ -95,7 +95,7 @@ export function PositionDemo() {
 // HTML's details and summary: the summary says whether it is open; the body exists only while it is.
 export function SectionDemo() {
   const t = useSay();
-  const open = useLocal('licenses-open', false);
+  const open = useLocal(false);
   return (
     <view data-testid="lab-disclosure-licenses">
       <button data-testid="lab-disclosure-licenses-summary" aria-expanded={open.value} onClick={() => open.set(!open.value)} className="py-2 bg-transparent">

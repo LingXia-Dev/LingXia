@@ -57,7 +57,7 @@ test('initialDetent full: an expandable sheet opens at its full detent, and reop
     import { useLocal } from '@lingxia/view';
     import { BottomSheet } from '@liulidesign/core/BottomSheet';
     export function render() {
-      const open = useLocal('open', true);
+      const open = useLocal(true);
       return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><BottomSheet isOpen={open.value} onOpenChange={open.set} label="Reply" detents="expandable" initialDetent="full" hasCloseButton data-testid="reply"><text>Body</text></BottomSheet></page>;
     }
   `);
@@ -73,7 +73,7 @@ test('an expandable sheet the page closes itself reopens halfway', async () => {
     import { useLocal } from '@lingxia/view';
     import { BottomSheet } from '@liulidesign/core/BottomSheet';
     export function render() {
-      const open = useLocal('open', true);
+      const open = useLocal(true);
       return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><BottomSheet isOpen={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></BottomSheet></page>;
     }
   `);

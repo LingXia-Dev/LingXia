@@ -1,0 +1,76 @@
+// Element handles (`useElement`, and the element half of `useCanvas`): never null, attached to one
+// element by `ref`. A call on a handle whose element left the page does nothing.
+import { render, page, outsideRender } from './state.js';
+import { local, cellOf, hookKey, siteName } from './hooks.js';
+import { reveal } from './reveal.js';
+import { noteRead } from './memo.js';
+import { marksDropped } from './dropped.js';
+
+const sources = new WeakMap(), kinds = new WeakMap();
+let attached = new Set();
+
+/** The element half every handle has: `box`, `focus()` and `reveal()`. */
+export function elementMembers(cell, describe) {
+  const reach = what => {
+    outsideRender(what);
+    if (attached.has(cell)) return true;
+    // A handler that continues after an await may outlive its element; dev builds say so once.
+    if (!cell.warned && marksDropped()) {
+      cell.warned = true;
+      globalThis.__lingxiaWarn?.(`UI_REF: ${what}() on ${describe()} did nothing: its element is not on the page`);
+    }
+    return false;
+  };
+  return {
+    box: { enumerable: true, get: () => cell.box ?? null },
+    focus: { enumerable: true, value() {
+      if (!reach('focus')) return;
+      cell.focusCount = (cell.focusCount ?? 0) + 1;
+      // The element sends the bumped request; re-rendering whoever attached it carries it.
+      page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
+    } },
+    reveal: { enumerable: true, value(options) {
+      if (reach('reveal')) reveal(cell.elementId, options);
+    } },
+  };
+}
+
+/** Registers `handle` as a `kind` handle over `cell`. */
+export function registerHandle(handle, cell, kind) { sources.set(handle, cell); kinds.set(handle, kind); }
+
+/** The cell behind a `useCanvas` handle, or undefined. */
+export const canvasSource = handle => kinds.get(handle) === 'canvas' ? sources.get(handle) : undefined;
+
+export function useElement() {
+  if (arguments.length) throw Error('UI_REF: useElement takes no arguments');
+  const key = hookKey('useElement');
+  const { cell } = cellOf(local(key, null, 'element'));
+  if (cell.handle) return cell.handle;
+  cell.elementName = siteName(key);
+  const handle = cell.handle = Object.freeze(Object.defineProperties({}, elementMembers(cell, () => `the useElement handle ${JSON.stringify(key)}`)));
+  registerHandle(handle, cell, 'element');
+  return handle;
+}
+
+/**
+ * Attaches the handle in `props.ref` to the element resolving now: the matching kind, one element
+ * per handle. Wires its id (the author's or the handle's own) and any pending focus request.
+ */
+export function attachRef(tag, props, wire) {
+  const kind = kinds.get(props.ref), cell = sources.get(props.ref);
+  if (tag === 'canvas' ? kind !== 'canvas' : kind !== 'element')
+    throw Error(tag === 'canvas' ? 'UI_CANVAS: ref takes the handle useCanvas() returns'
+      : kind === 'canvas' ? `UI_REF: a useCanvas handle attaches to a <canvas>; a <${tag}> takes useElement()`
+      : `UI_REF: ref on <${tag}> takes the handle useElement() returns`);
+  const { candidate } = render;
+  if (candidate.refs.has(cell)) throw Error(kind === 'canvas' ? 'UI_CANVAS: a useCanvas handle attaches to one <canvas>' : 'UI_REF: a useElement handle attaches to one element');
+  for (const refs of [candidate.refs, ...render.frames.map(frame => frame.refs)]) refs.set(cell, true);
+  noteRead(cell);
+  cell.elementId = props.id ?? cell.elementName;
+  if (props.id === undefined) wire('elementId', cell.elementName);
+  return cell;
+}
+
+/** The handles the committed page attached. */
+export function commitRefs(refs) { attached = new Set(refs.keys()); }
+export function resetRefs() { attached = new Set(); }

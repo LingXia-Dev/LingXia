@@ -83,7 +83,7 @@ test('a disabled first row is not highlighted; with no row that can be chosen no
     import { CommandPalette } from '@liulidesign/core/CommandPalette';
     const groups = [{ label: 'Go', items: [{ id: 'locked', label: 'Locked', isDisabled: true }, { id: 'inbox', label: 'Inbox' }, { id: 'trash', label: 'Trash', isDisabled: true }] }];
     export function render() {
-      const open = useLocal('open', true);
+      const open = useLocal(true);
       return <page>
         <button data-testid="toggle" onClick={() => open.set(!open.value)}><text>Toggle</text></button>
         <CommandPalette isOpen={open.value} onOpenChange={next => open.set(next)} label="Go to" groups={groups} onSelect={() => {}} data-testid="p" />

@@ -10,9 +10,9 @@ import { labels, readouts } from './text';
 // screen reader step it, and a vertical drag still scrolls the page.
 export function ScrubDemo() {
   const count = 12;
-  const box = useBox('lab-scrub');
-  const at = useLocal('lab-scrub-at', 3);
-  const last = useLocal('lab-scrub-last', 'none');
+  const box = useBox();
+  const at = useLocal(3);
+  const last = useLocal('none');
   const width = box.value?.width ?? 0;
   const size = box.value ? `${box.value.width}x${box.value.height}` : null;
   const t = useSay();
@@ -39,8 +39,8 @@ export function ScrubDemo() {
 }
 
 export function DragDemo() {
-  const at = useLocal('drag-at', 0);
-  const last = useLocal('drag-last', 'none');
+  const at = useLocal(0);
+  const last = useLocal('none');
   const t = useSay();
   return (
     <>
@@ -60,7 +60,7 @@ export function DragDemo() {
 // A panel holding a list: pulled up it opens before the list scrolls; pulled down from the list,
 // the list returns to its top before the panel closes, all in one gesture.
 export function DragChainDemo() {
-  const at = useLocal('chain-at', 1);
+  const at = useLocal(1);
   const t = useSay();
   return (
     <>
@@ -83,9 +83,9 @@ export function DragChainDemo() {
 // A sheet with detents: dragged between half and full height, dragged off it closes, and its scrim
 // fades with how much of it is on screen. Its list scrolls once the sheet is fully open.
 export function DetentsDemo() {
-  const open = useLocal('detents-open', false);
-  const detent = useLocal('detents-at', 1);
-  const closed = useLocal('detents-closed', 0);
+  const open = useLocal(false);
+  const detent = useLocal(1);
+  const closed = useLocal(0);
   const safeBottom = useView().env.safeArea?.bottom ?? 0;
   const t = useSay();
   return (
@@ -109,8 +109,8 @@ export function DetentsDemo() {
 }
 
 export function SwipeRowsDemo() {
-  const items = useLocal('swipe-items', ['Groceries', 'Dentist', 'Rent']);
-  const last = useLocal('swipe-last', 'none');
+  const items = useLocal(['Groceries', 'Dentist', 'Rent']);
+  const last = useLocal('none');
   const remove = (item: string) => { items.set(items.value.filter(other => other !== item)); last.set(`deleted ${item}`); };
   const t = useSay();
   return (
@@ -130,7 +130,7 @@ export function SwipeRowsDemo() {
 
 // A pager: a horizontal scroll that stops on every page (`snap-always`), its page bound both ways.
 export function PagerDemo() {
-  const page = useLocal('pager-page', 0);
+  const page = useLocal(0);
   const pages = ['Morning', 'Noon', 'Evening'];
   const t = useSay();
   return (
@@ -154,9 +154,9 @@ export function PagerDemo() {
 
 // A pressable row holding its own controls: each press goes to the innermost control under it.
 export function NestedControlsDemo() {
-  const opened = useLocal('opened', 0);
-  const wifi = useLocal('wifi', true);
-  const removed = useLocal('removed', 0);
+  const opened = useLocal(0);
+  const wifi = useLocal(true);
+  const removed = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -173,7 +173,7 @@ export function NestedControlsDemo() {
 }
 
 export function SwipeRow({ item, onOpen, onArchive, onDelete }: { item: string; onOpen: () => void; onArchive: () => void; onDelete: () => void }) {
-  const open = useLocal('open', 0);
+  const open = useLocal(0);
   const id = item.toLowerCase();
   const strip = 'h-full items-center-safe justify-center text-sm font-medium';
   return (
@@ -193,7 +193,7 @@ export function SwipeRow({ item, onOpen, onArchive, onDelete }: { item: string; 
 
 // A 24-point button: a finger that lands just outside it still presses it.
 export function SmallTargetDemo() {
-  const taps = useLocal('lab-small-taps', 0);
+  const taps = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -208,7 +208,7 @@ export function SmallTargetDemo() {
 
 // Pointer crossings on nested boxes, as a sequence: O is the outer box, I the button inside it.
 export function HoverDemo() {
-  const crossings = useLocal('lab-crossings', '');
+  const crossings = useLocal('');
   const cross = (mark: string) => () => crossings.set(crossings.value + mark);
   const t = useSay();
   return (

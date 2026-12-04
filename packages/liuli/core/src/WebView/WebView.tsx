@@ -87,9 +87,9 @@ export function WebView({
   className,
   'data-testid': testId, ...attributes
 }: WebViewProps) {
-  const fallback = useWebView(useId());
+  const fallback = useWebView();
   const session = web ?? fallback;
-  const localOpen = useLocal('open', false);
+  const localOpen = useLocal(false);
   const controlled = isOpen !== undefined;
   const shown = expand !== 'none' && (controlled ? isOpen : localOpen.value);
   const setOpen = (next: boolean) => {

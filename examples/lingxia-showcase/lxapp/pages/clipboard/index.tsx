@@ -5,7 +5,7 @@ import { Button, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const draft = useLocal('clipboard-draft', t('clipboard.draft'));
+  const draft = useLocal(t('clipboard.draft'));
   const writeText = useAction(actions.writeText);
   const readText = useAction(actions.readText);
   const writeTypedText = useAction(actions.writeTypedText);

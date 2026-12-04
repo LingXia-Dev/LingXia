@@ -60,7 +60,7 @@ fn a_pressed_switch_paints_its_track_not_a_box() {
     use crate::scene::paint::Paint;
     let module = super::source(
         // Off: an on track deepens to the pressed solid instead.
-        "function render(){const on=useLocal('on',false);return h('page',{},h('switch',{'data-testid':'s',bind:on,'aria-label':'Wi-Fi'}))}",
+        "function render(){const on=useLocal(false);return h('page',{},h('switch',{'data-testid':'s',bind:on,'aria-label':'Wi-Fi'}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let display = page.layout(400, 200, 1.0).unwrap();
@@ -118,7 +118,7 @@ fn a_pressed_switch_paints_its_track_not_a_box() {
 fn a_focused_switch_and_checkbox_ring_their_indicator_not_their_box() {
     use crate::scene::paint::Paint;
     let module = super::source(
-        "function render(){const on=useLocal('on',true);return h('page',{},h('switch',{'data-testid':'s',bind:on,'aria-label':'Wi-Fi'}),h('checkbox',{'data-testid':'c',bind:on},'Agree'))}",
+        "function render(){const on=useLocal(true);return h('page',{},h('switch',{'data-testid':'s',bind:on,'aria-label':'Wi-Fi'}),h('checkbox',{'data-testid':'c',bind:on},'Agree'))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let display = page.layout(400, 200, 1.0).unwrap();
@@ -176,7 +176,7 @@ fn a_focused_switch_and_checkbox_ring_their_indicator_not_their_box() {
 fn an_authored_focus_visible_style_replaces_a_switchs_built_in_ring() {
     use crate::scene::paint::Paint;
     let module = super::source(
-        "function render(){const on=useLocal('on',true);return h('page',{},h('switch',{'data-testid':'s',bind:on,'aria-label':'Wi-Fi',className:'fv:x'}))}",
+        "function render(){const on=useLocal(true);return h('page',{},h('switch',{'data-testid':'s',bind:on,'aria-label':'Wi-Fi',className:'fv:x'}))}",
     )
     .replace(
         "__lingxiaPublish(render);",
@@ -267,7 +267,7 @@ fn the_animator_duration_scale_defaults_to_one_and_zero_reduces_motion() {
 fn a_pressed_slider_draws_its_active_parts() {
     use crate::scene::paint::Paint;
     let module = super::source(
-        "function render(){const v=useLocal('v',50);return h('page',{},h('slider',{'data-testid':'s',bind:v,'aria-label':'Seek',className:'thin active:track:thick'}))}",
+        "function render(){const v=useLocal(50);return h('page',{},h('slider',{'data-testid':'s',bind:v,'aria-label':'Seek',className:'thin active:track:thick'}))}",
     )
     .replace(
         "__lingxiaPublish(render);",

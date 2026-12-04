@@ -31,7 +31,7 @@ export interface WorkspaceProps {
 }
 
 export function Workspace({ page, onSelect }: WorkspaceProps) {
-  const chosen = useLocal<string | null>('chosen', null);
+  const chosen = useLocal<string | null>(null);
   const { env } = useView();
   const requested = chosen.value ?? page;
   const current = titles.has(requested) ? requested : overview;

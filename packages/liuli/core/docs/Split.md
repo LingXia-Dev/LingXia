@@ -98,10 +98,10 @@ const chat = [
 /** A live stream and its chat: side by side on a wide screen, the chat under the stream on a phone. */
 export function LiveStreamSplit() {
   const { env } = useView();
-  const draft = useLocal('chat-draft', '');
-  const playing = useLocal('playing', true);
-  const muted = useLocal('muted', false);
-  const large = useLocal('large', false);
+  const draft = useLocal('');
+  const playing = useLocal(true);
+  const muted = useLocal(false);
+  const large = useLocal(false);
   return (
     <view className={cx('overflow-hidden rounded-container border border-line', env.sizeClass === 'regular' ? 'h-100' : 'h-150')}>
       <Split
@@ -168,8 +168,8 @@ const comments = [
 /** A document and its comments: beside it on a wide screen, in a sheet the reader opens on a phone. */
 export function DocumentSheetSplit() {
   const { env } = useView();
-  const commentsOpen = useLocal('comments-open', false);
-  const reply = useLocal('reply', '');
+  const commentsOpen = useLocal(false);
+  const reply = useLocal('');
   const isCompact = env.sizeClass !== 'regular';
   return (
     <view className="h-110 overflow-hidden rounded-container border border-line">

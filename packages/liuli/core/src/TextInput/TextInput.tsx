@@ -1,4 +1,4 @@
-import { cx, useFocus, useId, useLocal, type AutoComplete, type Child, type LocalText } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type LocalText } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -96,14 +96,14 @@ export function TextInput(props: TextInputProps) {
   // plain editor with Liuli's icon.
   const isSearch = type === 'search';
   const isPassword = type === 'password';
-  const revealed = useLocal('revealed', false);
+  const revealed = useLocal(false);
   const editorType = isSearch || (isPassword && revealed.value) ? undefined : type;
   const keyHint = enterKeyHint ?? (isSearch ? 'search' : undefined);
   // The icon lane and its marks grow with the text, as a Button's icon does.
   const mark = useTextGrowth(16, glyphGrowth);
   const leading = startContent ?? (startIcon !== undefined || isSearch ? <Glyph name={startIcon ?? 'search'} side={16} className={r.searchIcon.base} /> : undefined);
   // Clearing hides the clear button; focus moves to the editor rather than falling to the page.
-  const field = useFocus('field');
+  const field = useElement();
   const clear = () => {
     if (props.bind) props.bind.set('');
     else props.onChange('');
@@ -151,7 +151,7 @@ export function TextInput(props: TextInputProps) {
               readOnly={isReadOnly || undefined}
               aria-busy={isLoading || undefined}
               disabled={control.disabled}
-              focusHandle={field}
+              ref={field}
               onSubmit={onSubmit}
               onFocus={onFocus}
               onBlur={onBlur}
@@ -178,7 +178,7 @@ export function TextInput(props: TextInputProps) {
               readOnly={isReadOnly || undefined}
               aria-busy={isLoading || undefined}
               disabled={control.disabled}
-              focusHandle={field}
+              ref={field}
               onSubmit={onSubmit}
               onFocus={onFocus}
               onBlur={onBlur}

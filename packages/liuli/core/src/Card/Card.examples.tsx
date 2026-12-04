@@ -48,7 +48,7 @@ const plans = [
 
 /** Choosing one of several: the cards are a radio group, and the chosen one is checked. */
 export function Choice() {
-  const plan = useLocal<string | null>('plan', 'monthly');
+  const plan = useLocal<string | null>('monthly');
   return (
     <ClickableCardGroup label="Plan" bind={plan} className="flex-row" data-testid="plans">
       {plans.map(item => (
@@ -76,7 +76,7 @@ const topics = [
 
 /** Choosing any number: each card turns on and off on its own, with a check in its corner. */
 export function Several() {
-  const chosen = useLocal<readonly string[]>('topics', ['design']);
+  const chosen = useLocal<readonly string[]>(['design']);
   return (
     <view className="gap-3">
       <ClickableCardGroup label="Topics" selectionMode="multiple" bind={chosen} data-testid="topics">
@@ -158,7 +158,7 @@ export function playground() {
 
 /** A card that goes to a page and holds its own Like button: the button takes its own press, the card's goes to the page. */
 export function ToPage() {
-  const liked = useLocal('liked', false);
+  const liked = useLocal(false);
   return (
     <ClickableCard label="Spring launch, 12 tasks" to={{ page: 'item' }} data-testid="to-page">
       <view className="flex-row items-start gap-3">

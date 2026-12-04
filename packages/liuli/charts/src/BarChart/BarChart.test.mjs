@@ -134,7 +134,7 @@ test('new data that moves zero moves the zero line with the bars\' feet, on the 
 import { useLocal } from '@lingxia/view';
 const data = [[{ d: 'Mon', v: 9 }, { d: 'Tue', v: -3 }], [{ d: 'Mon', v: 2 }, { d: 'Tue', v: -6 }]];
 export function render() {
-  const step = useLocal('step', 0);
+  const step = useLocal(0);
   return <page><button data-testid="next" onClick={() => step.set(1)}><text>Next</text></button><BarChart label="Net" rows={data[step.value]} x="d" y="v" data-testid="net" /></page>;
 }
 `;
@@ -183,7 +183,7 @@ test('a theme change or an unrelated render draws the same outlines', async () =
     import { BarChart } from '@liulidesign/charts/BarChart';
     const rows = ${many(12)};
     export function render() {
-      const tick = useLocal('tick', 0);
+      const tick = useLocal(0);
       return <page><BarChart rows={rows} x="k" y="v" label="Chart" data-testid="chart" /><button data-testid="again" onClick={() => tick.set(tick.value + 1)}>{String(tick.value)}</button></page>;
     }
   `);
@@ -266,7 +266,7 @@ test('Orders: a drag across the bars chooses each it passes; a press that stays 
 test('past 36 categories the plot is one stop that a drag, a tap, the arrow keys and a screen reader move through', async () => {
   const source = page('onChange={day.set} value={day.value}', many(40))
     .replace("import { BarChart }", "import { useLocal } from '@lingxia/view';\n  import { BarChart }")
-    .replace('export function render() {', 'export function render() { const day = useLocal("day", null);');
+    .replace('export function render() {', 'export function render() { const day = useLocal(null);');
   const screen = await renderPage(source);
   const plot = () => screen.getByTestId('chart-plot');
   const readout = () => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
@@ -366,7 +366,7 @@ test('a bar chart that comes back with the same rows stands at its values from i
 import { useLocal } from '@lingxia/view';
 const rows = [{ day: 'Mon', orders: 3 }, { day: 'Tue', orders: 5 }];
 export function render() {
-  const on = useLocal('on', true);
+  const on = useLocal(true);
   return <page><button data-testid="toggle" onClick={() => on.set(!on.value)}><text>Toggle</text></button>{on.value && <BarChart label="Orders" rows={rows} x="day" y="orders" data-testid="orders" />}</page>;
 }
 `;
@@ -382,7 +382,7 @@ test('a figure moves with its bar\'s free end: the same start, end and timing, s
 import { useLocal } from '@lingxia/view';
 const data = [[{ d: 'Mon', v: 3 }, { d: 'Tue', v: 5 }], [{ d: 'Mon', v: 8 }, { d: 'Tue', v: 2 }]];
 export function render() {
-  const step = useLocal('step', 0);
+  const step = useLocal(0);
   return <page><button data-testid="next" onClick={() => step.set(1)}><text>Next</text></button><BarChart label="Orders" rows={data[step.value]} x="d" y="v" data-testid="orders" /></page>;
 }
 `;
@@ -486,7 +486,7 @@ test('new signed rows: the bars\' outline keeps its commands, so each bar moves 
 import { useLocal } from '@lingxia/view';
 const data = [[{ m: 'Jan', v: 12 }, { m: 'Feb', v: -5 }, { m: 'Mar', v: 8 }], [{ m: 'Jan', v: -8 }, { m: 'Feb', v: 9 }, { m: 'Mar', v: -14 }]];
 export function render() {
-  const step = useLocal('step', 0);
+  const step = useLocal(0);
   return <page><button data-testid="next" onClick={() => step.set(1)}><text>Next</text></button><BarChart label="Net" rows={data[step.value]} x="m" y="v" data-testid="net" /></page>;
 }
 `;
@@ -512,7 +512,7 @@ test('new rows: each reference line keeps its commands, its gaps opening and clo
 import { useLocal } from '@lingxia/view';
 const data = [[{ m: 'Jan', v: 125 }, { m: 'Feb', v: 60 }, { m: 'Mar', v: 90 }, { m: 'Apr', v: 152 }], [{ m: 'Jan', v: 60 }, { m: 'Feb', v: 125 }, { m: 'Mar', v: 90 }, { m: 'Apr', v: 152 }]];
 export function render() {
-  const step = useLocal('step', 0);
+  const step = useLocal(0);
   return <page><button data-testid="next" onClick={() => step.set(1)}><text>Next</text></button><BarChart label="Net" rows={data[step.value]} x="m" y="v" references={[{ value: 140, label: 'Goal' }]} data-testid="net" /></page>;
 }
 `;

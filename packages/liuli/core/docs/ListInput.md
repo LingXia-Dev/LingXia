@@ -24,11 +24,11 @@ const kinds = [{ value: 'mobile', label: 'Mobile' }, { value: 'home', label: 'Ho
 
 /** Phone numbers: each row is a kind and a number; one row always stays, and four is the most. */
 export function Phones() {
-  const phones = useLocal<readonly Phone[]>('phones', [
+  const phones = useLocal<readonly Phone[]>([
     { id: 'p1', kind: 'mobile', number: '912 345 678' },
     { id: 'p2', kind: 'work', number: '' },
   ]);
-  const next = useLocal('next', 3);
+  const next = useLocal(3);
   const change = (index: number, patch: Partial<Phone>) => phones.set(phones.value.map((phone, at) => (at === index ? { ...phone, ...patch } : phone)));
   return (
     <ListInput
@@ -63,8 +63,8 @@ import { ListInput } from '@liulidesign/core/ListInput';
 
 /** Nothing yet, and required: the error says what to add. */
 export function Links() {
-  const links = useLocal<readonly { id: string; url: string }[]>('links', []);
-  const next = useLocal('next', 1);
+  const links = useLocal<readonly { id: string; url: string }[]>([]);
+  const next = useLocal(1);
   return (
     <ListInput
       label="Links"

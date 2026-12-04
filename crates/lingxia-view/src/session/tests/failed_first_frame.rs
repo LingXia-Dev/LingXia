@@ -31,7 +31,7 @@ fn a_page_that_failed_before_its_first_frame_answers_automation_with_the_reason(
     }
     // The page loads again and answers as any other.
     host.load(source(
-        "function render(){const n=useLocal('n',0);if(n.value===1)throw Error('later');return h('button',{'data-testid':'go',onClick(){n.set(1)}},'Go')}",
+        "function render(){const n=useLocal(0);if(n.value===1)throw Error('later');return h('button',{'data-testid':'go',onClick(){n.set(1)}},'Go')}",
     ));
     platform.settle(&[&host]);
     assert!(host.failure().is_none());

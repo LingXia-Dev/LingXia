@@ -104,7 +104,7 @@ const savedPage = component => `
   let calls = 0;
   const action = () => { calls++; return new Promise<void>((resolve, reject) => { finish = ok => (ok ? resolve() : reject(Error('offline'))); }); };
   export function render() {
-    const on = useLocal('on', false);
+    const on = useLocal(false);
     return <page>
       <${component} label="Share usage data" description="Saved to your account." bind={on} changeAction={action} data-testid="saved" />
       <button data-testid="ok" onClick={() => finish(true)}>Ok</button>

@@ -137,7 +137,7 @@ test('<canvas> needs an aria-label, and ref takes a useCanvas handle on one canv
   assert.throws(() => render(() => h('page', {}, h('canvas', { canvas: {}, 'aria-label': 'Chart' }))), /UI_PROP: canvas is not a property of <canvas>/);
   discard(); reset();
   assert.throws(() => render(() => { const pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'A' }), h('canvas', { ref: pad, 'aria-label': 'B' })); }),
-    /UI_CANVAS: a canvas is attached to two <canvas> elements/);
+    /UI_CANVAS: a useCanvas handle attaches to one <canvas>/);
   discard();
 });
 
@@ -216,7 +216,7 @@ test('the canvases of one frame share a budget: a drawing past it waits for the 
   const many = Math.floor(limits.canvasWork / (big.length + 3)) + 1;
   const pads = [];
   const nodes = render(() => h('page', {}, ...Array.from({ length: many }, (_, i) => {
-    const pad = pads[i] = useCanvas(`c${i}`);
+    const pad = pads[i] = useCanvas();
     return h('canvas', { ref: pad, 'aria-label': `Canvas ${i}`, 'data-testid': `c${i}` });
   })));
   pads.forEach((_, i) => dispatch(byId(nodes, `c${i}`).props.onLayout, layout(10, 10)));
@@ -232,7 +232,7 @@ test('the canvases of one frame share a budget: a drawing past it waits for the 
 test('append sends only its own calls, from the default state, and a draw replaces everything appended', () => {
   reset();
   let pad;
-  const nodes = render(() => { pad = useCanvas('ink'); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Ink', 'data-testid': 'ink' })); });
+  const nodes = render(() => { pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Ink', 'data-testid': 'ink' })); });
   dispatch(byId(nodes, 'ink').props.onLayout, layout(10, 10));
   pad.draw(ctx => { ctx.strokeStyle = 'accent'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(1, 1); ctx.stroke(); });
   pad.append(ctx => { ctx.beginPath(); ctx.moveTo(1, 1); ctx.lineTo(2, 2); ctx.stroke(); });
@@ -251,7 +251,7 @@ test('limits bound one append, not what it extends; a draw past a limit keeps th
   const native = heard(t);
   reset();
   let pad, n = 0;
-  const view = () => { pad = useCanvas('full'); return h('page', {}, h('text', {}, `n ${n}`), h('canvas', { ref: pad, 'aria-label': 'Full', 'data-testid': 'full', paint: ctx => ctx.points([0, 0], 1) })); };
+  const view = () => { pad = useCanvas(); return h('page', {}, h('text', {}, `n ${n}`), h('canvas', { ref: pad, 'aria-label': 'Full', 'data-testid': 'full', paint: ctx => ctx.points([0, 0], 1) })); };
   const nodes = render(view);
   dispatch(byId(nodes, 'full').props.onLayout, layout(10, 10));
   takeCanvas();
@@ -268,8 +268,8 @@ test('limits bound one append, not what it extends; a draw past a limit keeps th
   pad.append(ctx => ctx.points(past, 1));
   assert.deepEqual(takeCanvas(), []);
   assert.deepEqual(native.failures, [
-    'UI_CANVAS: draw of canvas "full" was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
-    'UI_CANVAS: append of canvas "full" was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
+    'UI_CANVAS: draw of a canvas was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
+    'UI_CANVAS: append of a canvas was not shown, the previous picture stays: UI_CANVAS: a drawing adds at most 65536 marks',
   ]);
   // An author error still throws.
   assert.throws(() => pad.draw(ctx => ctx.arc(0, 0, -1, 0, 1)), { name: 'IndexSizeError' });
@@ -928,7 +928,7 @@ test('toImage asks native for the picture and settles by its answer; options are
   globalThis.__lingxiaCanvasToImage = (...args) => asked.push(args);
   t.after(() => { delete globalThis.__lingxiaCanvasToImage; });
   let pad;
-  const nodes = render(() => { pad = useCanvas('shot'); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Shot', 'data-testid': 'shot' })); });
+  const nodes = render(() => { pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Shot', 'data-testid': 'shot' })); });
   dispatch(byId(nodes, 'shot').props.onLayout, layout(10, 10));
   const id = byId(nodes, 'shot').props.canvasDrawing;
   const png = pad.toImage();
@@ -957,7 +957,7 @@ test('toImage waits for its canvas\'s queued drawings, and a hidden page refuses
   t.after(() => { delete globalThis.__lingxiaCanvasToImage; });
   let pad, other;
   const nodes = render(() => {
-    pad = useCanvas('pad'); other = useCanvas('other');
+    pad = useCanvas(); other = useCanvas();
     return h('page', {}, h('canvas', { ref: pad, 'aria-label': 'Pad', 'data-testid': 'pad' }), h('canvas', { ref: other, 'aria-label': 'Other', 'data-testid': 'other' }));
   });
   dispatch(byId(nodes, 'pad').props.onLayout, layout(10, 10));

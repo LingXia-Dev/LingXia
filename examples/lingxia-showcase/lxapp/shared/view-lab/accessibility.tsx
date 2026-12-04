@@ -6,7 +6,7 @@ import { labels, readouts } from './text';
 
 // Two folders, each holding two files; a folder's press opens and closes it.
 export function TreeDemo() {
-  const open = useLocal<readonly string[]>('lab-tree-open', []);
+  const open = useLocal<readonly string[]>([]);
   const t = useSay();
   const [documents, invoices, letters, pictures, holidays] = t(labels.treeItems).split('|');
   const toggle = (name: string) => () => open.set(open.value.includes(name) ? open.value.filter(other => other !== name) : [...open.value, name]);
@@ -46,8 +46,8 @@ export function NamedListDemo() {
 // Five weeks of one month: days of the neighbouring months take no focus, PageUp and PageDown
 // turn the month.
 export function DaysDemo() {
-  const month = useLocal('lab-days-month', 0);
-  const day = useLocal('lab-days-day', 14);
+  const month = useLocal(0);
+  const day = useLocal(14);
   const t = useSay();
   const names = t(labels.months).split('|');
   // Each month starts one weekday later than the one before, so the grid visibly changes.
@@ -81,7 +81,7 @@ export function DaysDemo() {
 }
 
 export function NamesDemo() {
-  const saves = useLocal('saves', 0);
+  const saves = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -104,9 +104,9 @@ export function NamesDemo() {
 
 // Tabs, a toolbar and a tree: one Tab stop each, arrows move between items, tabs activate on arrival.
 export function GroupsDemo() {
-  const range = useLocal('composite-range', 'week');
-  const bold = useLocal('composite-bold', false);
-  const open = useLocal('composite-open', true);
+  const range = useLocal('week');
+  const bold = useLocal(false);
+  const open = useLocal(true);
   const t = useSay();
   const names = t(labels.ranges).split('|');
   const values = ['day', 'week', 'month'];
@@ -142,8 +142,8 @@ export function GroupsDemo() {
 // A dialog that keeps focus inside it, a button that shows focus only from a key, and a hint
 // that opens while a key or a resting pointer is on its trigger.
 export function FocusDemo() {
-  const open = useLocal('dialog-open', false);
-  const choice = useLocal('dialog-choice', 'none');
+  const open = useLocal(false);
+  const choice = useLocal('none');
   const t = useSay();
   const close = (value: string) => { choice.set(value); open.set(false); };
   return (

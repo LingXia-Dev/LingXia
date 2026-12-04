@@ -336,7 +336,7 @@ test('a chart that comes back with the same rows shows whole from its first fram
 import { useLocal } from '@lingxia/view';
 const rows = [{ day: 'Mon', visits: 3 }, { day: 'Tue', visits: 5 }, { day: 'Wed', visits: 4 }];
 export function render() {
-  const on = useLocal('on', true);
+  const on = useLocal(true);
   return <page><button data-testid="toggle" onClick={() => on.set(!on.value)}><text>Toggle</text></button>{on.value && <LineChart label="Visits" rows={rows} x="day" y="visits" />}</page>;
 }
 `;
@@ -351,7 +351,7 @@ const changing = props => linked => `import { LineChart } from ${JSON.stringify(
 import { useLocal } from '@lingxia/view';
 const data = [[{ d: 'a', v: 3 }, { d: 'b', v: 7 }, { d: 'c', v: 5 }], [{ d: 'a', v: 4 }, { d: 'b', v: 2 }, { d: 'c', v: 9 }]];
 export function render() {
-  const step = useLocal('step', 0);
+  const step = useLocal(0);
   return <page><button data-testid="next" onClick={() => step.set(1)}><text>Next</text></button><LineChart label="Visits" rows={data[step.value]} x="d" y="v" ${props} /></page>;
 }
 `;

@@ -28,7 +28,7 @@ const lines = {
 export function useBodyEdges() {
   // On mount a body reports the edges its content starts at: `start` alone when it runs on, both when it fits.
   // So `end` is unreached unless reported, and nothing is drawn before the first report: a body that fits never flashes a line.
-  const edges = useLocal('bodyEdges', { reported: false, start: true, end: false });
+  const edges = useLocal({ reported: false, start: true, end: false });
   const { reported, start, end } = edges.value;
   const under = !reported ? undefined : !start && !end ? 'both' : !start ? 'start' : !end ? 'end' : undefined;
   return {

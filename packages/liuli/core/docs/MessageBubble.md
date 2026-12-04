@@ -41,7 +41,7 @@ import { MessageBubble } from '@liulidesign/core/MessageBubble';
 
 /** How a message of mine stands: on its way, sent, and not sent, with a way to try again. */
 export function States() {
-  const tries = useLocal('tries', 0);
+  const tries = useLocal(0);
   return (
     <view className="gap-3">
       <MessageBubble side="end" text="On my way." status="sending" meta="Sending" data-testid="sending" />

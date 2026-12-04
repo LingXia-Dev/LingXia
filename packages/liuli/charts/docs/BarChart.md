@@ -25,7 +25,7 @@ const week = [
 
 /** Tap a bar to choose it, or drag across the bars; tap the chosen bar again to let go. */
 export function Orders() {
-  const day = useLocal<string | null>('day', null);
+  const day = useLocal<string | null>(null);
   return (
     <BarChart
       rows={week}
@@ -55,7 +55,7 @@ const thousands = (value: number) => `${value < 0 ? '-' : ''}$${Math.abs(value)}
 
 /** Two series side by side; the legend shows and hides each. */
 export function Grouped() {
-  const hidden = useLocal<readonly string[]>('hidden', []);
+  const hidden = useLocal<readonly string[]>([]);
   return (
     <BarChart
       rows={channels}
@@ -114,7 +114,7 @@ const minutes = (value: number) => `${Math.floor(value / 60) ? `${Math.floor(val
 
 /** A ranked list: each name over its bar, with room for long names; tap a line to choose it. */
 export function Horizontal() {
-  const app = useLocal<string | null>('app', null);
+  const app = useLocal<string | null>(null);
   return (
     <BarChart rows={apps} x="app" y="minutes" orientation="horizontal" label="Screen time by app" title="Screen time" description="Today" formatValue={minutes} bind={app} data-testid="apps" />
   );
@@ -349,7 +349,7 @@ const days = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Jun`
 
 /** Thirty bars at phone width: the bars narrow, and only the first and last are labelled. */
 export function Month() {
-  const day = useLocal<string | null>('day', '14 Jun');
+  const day = useLocal<string | null>('14 Jun');
   return <BarChart rows={days} x="day" y="steps" label="Steps by day in June" title="Steps" description="June" bind={day} data-testid="steps" />;
 }
 ```

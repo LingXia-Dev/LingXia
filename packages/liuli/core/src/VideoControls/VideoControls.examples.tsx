@@ -7,7 +7,7 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 
 /** Over the picture: a large play first, then a quiet bar that hides on touch while it plays. */
 export function Overlay() {
-  const player = useVideo('liuli-controls-overlay');
+  const player = useVideo();
   return (
     <view className="relative aspect-video overflow-hidden rounded-xl">
       <video player={player} src={clip} poster={poster} aria-label="Big Buck Bunny" className="size-full" />
@@ -18,7 +18,7 @@ export function Overlay() {
 
 /** A row under the picture, for a small player or a page that keeps the picture clear. */
 export function Bar() {
-  const player = useVideo('liuli-controls-bar');
+  const player = useVideo();
   return (
     <view className="gap-1">
       <view className="aspect-video overflow-hidden rounded-xl">
@@ -31,7 +31,7 @@ export function Bar() {
 
 /** The home tile. */
 export function Specimen() {
-  const player = useVideo('liuli-controls-specimen');
+  const player = useVideo();
   return (
     <view className="relative aspect-video w-28 overflow-hidden rounded-lg">
       <VideoControls player={player} />

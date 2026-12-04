@@ -48,7 +48,7 @@ export type BannerProps = BannerDismiss & BannerCollapse & {
  * change that saved. It stays until resolved or dismissed; it is not a toast.
  */
 export function Banner({ title, message, tone = 'info', action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), isCollapsible = false, toggleLabel = liuliText('@liuli.details'), isDefaultOpen = true, className, 'data-testid': testId, ...attributes }: BannerProps) {
-  const open = useLocal('open', isDefaultOpen);
+  const open = useLocal(isDefaultOpen);
   const isOpen = !isCollapsible || open.value;
   const hasEnd = onDismiss !== undefined || isCollapsible;
   return (

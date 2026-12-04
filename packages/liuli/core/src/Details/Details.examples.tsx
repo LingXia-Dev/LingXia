@@ -35,7 +35,7 @@ export function Accordion() {
 
 /** Sections of a settings page: an icon and a second line say what is inside; one cannot be opened. */
 export function Sections() {
-  const open = useLocal<string | null>('open', 'notifications');
+  const open = useLocal<string | null>('notifications');
   return (
     <DetailsGroup isExclusive label="Settings" bind={open} data-testid="sections">
       <Details value="notifications" label="Notifications" description="Mentions and the weekly digest" startIcon="notifications" data-testid="section-notifications">
@@ -84,7 +84,7 @@ export function Specimen() {
 
 /** A row with a field inside: what is typed is kept while the row is closed, and a closed row's field is out of reach. */
 export function WithForm() {
-  const name = useLocal('name', '');
+  const name = useLocal('');
   return (
     <Details label="Add a nickname" description={name.value === '' ? 'None yet' : name.value} data-testid="form">
       <TextInput bind={name} label="Nickname" placeholder="Shown beside your name" data-testid="form-name" />

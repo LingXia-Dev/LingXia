@@ -8,7 +8,7 @@ the keyboard.
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   return (
     <page className="p-4 gap-3">
       <button popoverTarget="more" aria-label="More" className="self-end rounded-full p-2 bg-surface">⋯</button>

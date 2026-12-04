@@ -10,14 +10,14 @@ const deliveries = [
 
 /** Options with a second line each. */
 export function Delivery() {
-  const delivery = useLocal<string | null>('delivery', 'standard');
+  const delivery = useLocal<string | null>('standard');
   return <RadioGroup bind={delivery} label="Delivery" items={deliveries} data-testid="delivery" />;
 }
 
 
 /** Each option a card: the whole card chooses it. Its price sits at the end of the name's line. */
 export function Plans() {
-  const plan = useLocal<string | null>('plan', 'plus');
+  const plan = useLocal<string | null>('plus');
   const price = (text: string) => <text className="text-body">{text}</text>;
   const plans = [
     { value: 'free', label: 'Free', description: 'Up to 3 notebooks, on one device', endContent: price('€0') },
@@ -29,7 +29,7 @@ export function Plans() {
 
 /** Short options, no second line. */
 export function Plain() {
-  const theme = useLocal<string | null>('theme', 'system');
+  const theme = useLocal<string | null>('system');
   return (
     <RadioGroup
       bind={theme}
@@ -42,7 +42,7 @@ export function Plain() {
 }
 
 export function Sizes() {
-  const pick = useLocal<string | null>('pick', 'a');
+  const pick = useLocal<string | null>('a');
   const options = [{ value: 'a', label: 'Chosen' }, { value: 'b', label: 'Not chosen' }];
   return (
     <view className="gap-5">
@@ -55,7 +55,7 @@ export function Sizes() {
 
 /** Nothing chosen yet, required, after a failed send. */
 export function Required() {
-  const reason = useLocal<string | null>('reason', null);
+  const reason = useLocal<string | null>(null);
   return (
     <RadioGroup
       bind={reason}
@@ -93,7 +93,7 @@ export function Specimen() {
 
 /** Two short options side by side. */
 export function Inline() {
-  const billing = useLocal<string | null>('billing', 'yearly');
+  const billing = useLocal<string | null>('yearly');
   return (
     <RadioGroup
       bind={billing}

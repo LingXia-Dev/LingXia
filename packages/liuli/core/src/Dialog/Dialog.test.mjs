@@ -132,7 +132,7 @@ test('AlertDialog: an action that fails after the dialog has gone settles quietl
     import { AlertDialog } from '@liulidesign/core/AlertDialog';
     export function render() {
       const { actions } = useView();
-      const shown = useLocal('shown', true);
+      const shown = useLocal(true);
       return <page>
         <button data-testid="drop" onClick={() => shown.set(false)}><text>Drop</text></button>
         {shown.value && <AlertDialog isOpen onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={() => actions.publish()} data-testid="gone" />}

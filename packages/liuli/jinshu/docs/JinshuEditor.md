@@ -34,8 +34,8 @@ const draft = createDocument({
 
 /** The editor on a document the page holds: each edit comes back as ops the page applies. */
 export function Draft() {
-  const doc = useLocal('editor-example-doc', draft);
-  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasLeaveGuard={false} data-testid="draft" />;
+  const doc = useLocal(draft);
+  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasConfirmLeave={false} data-testid="draft" />;
 }
 ```
 
@@ -54,15 +54,15 @@ const notes = createDocument({
 
 /** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */
 export function AskAgent() {
-  const doc = useLocal('editor-ask-doc', notes);
-  const asked = useLocal<string>('editor-ask-ids', '');
+  const doc = useLocal(notes);
+  const asked = useLocal<string>('');
   return (
     <view className="gap-3">
       <JinshuEditor
         doc={doc.value}
         onOps={ops => doc.set(applyOps(doc.value, ops).doc)}
         onAskAgent={ids => asked.set(ids.join(', '))}
-        hasLeaveGuard={false}
+        hasConfirmLeave={false}
         data-testid="ask-agent"
       />
       {asked.value !== '' && <text className="text-footnote text-muted">{`Handed to the assistant: ${asked.value}`}</text>}
@@ -107,7 +107,7 @@ export function ReadOnly() {
 | `isToolbarSticky` | `boolean` | `true` | Pins the bottom formatting bar and any open top search or review bar while scrolling. |
 | `toolbarActions` | `Child` |  | Extra quiet action(s) beside the status controls at the end of the bottom bar. |
 | `onAskAgent` | `((blockIds: readonly string[]) => void)` |  | Hands blocks to the app's agent as context; offered in each block's menu when set. |
-| `hasLeaveGuard` | `boolean` | `true` | Enable `useLeaveGuard` when draft has unsaved changes. |
+| `hasConfirmLeave` | `boolean` | `true` | Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. |
 | `isDirty` | `boolean` |  | Unsaved changes, for the leave guard and the toolbar's Save; on a live `channel` the source's, else `saveStatus === 'dirty'`. |
 | `saveStatus` | `"dirty" \| "failed" \| "saved" \| "saving"` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry. |
 | `nav` | `JinshuNavHandle` |  | Shared with a `JinshuOutline` from `useJinshuNav()`. |

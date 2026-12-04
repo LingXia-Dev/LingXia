@@ -3,6 +3,7 @@ import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
 import { dataOf } from '../internal/data';
+import { useBoxes } from '../internal/boxes';
 
 export type SegmentedControlSize = 'sm' | 'md';
 
@@ -72,11 +73,10 @@ export function SegmentedControl(props: SegmentedControlProps) {
   };
   const share = 100 / Math.max(1, items.length);
   // Labels keep their width in both layouts, so they decide; segments place the thumb in a row.
-  const root = useBox('root');
-  const labelBoxes = items.map((_, at) => useBox(`label-${at}`));
-  const segmentBoxes = items.map((_, at) => useBox(`segment-${at}`));
-  const labels = labelBoxes.map(box => box.value?.width);
-  const extents = segmentBoxes.map(box => box.value?.width);
+  const root = useBox();
+  const labelBoxes = useBoxes(), segmentBoxes = useBoxes();
+  const labels = items.map((_, at) => labelBoxes.of(at).value?.width);
+  const extents = items.map((_, at) => segmentBoxes.of(at).value?.width);
   const room = root.value?.width;
   const isStacked = room !== undefined && labels.every(each => each !== undefined)
     && labels.reduce<number>((sum, each) => sum + (each ?? 0) + segmentPadding[size], 0) > room + 0.5;
@@ -111,10 +111,10 @@ export function SegmentedControl(props: SegmentedControlProps) {
             data-testid={testId && `${testId}-${option.value}`}
             onClick={() => choose(option.value)}
             // Its content box is the whole segment: the padding sits on the content inside.
-            box={segmentBoxes[at]}
+            onLayout={segmentBoxes.of(at).report}
             className={cx(r.segment.base, r.segment.size[size], r.segment[layout])}
           >
-            <view box={labelBoxes[at]} aria-hidden className={cx(r.content.base, r.content.pad[size], r.content[layout])}>
+            <view onLayout={labelBoxes.of(at).report} aria-hidden className={cx(r.content.base, r.content.pad[size], r.content[layout])}>
               {option.icon !== undefined && <Glyph name={option.icon} side={iconSide[size]} className={cx(r.icon.size[size], isChecked ? r.icon.chosen : r.icon.other)} />}
               {!option.isLabelHidden && <text className={cx(r.label.base, r.label[layout], r.label.size[size], isChecked ? r.label.chosen : r.label.other)}>{option.label}</text>}
             </view>

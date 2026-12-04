@@ -3,7 +3,7 @@ export default definePage({
   data: {},
   setup(page) {
     const actions = {
-      // Logic drives the page's useVideo('hero') player by name.
+      // Logic drives the page's player through the <video id> that shows it.
       async pauseHero() {
         await page.video('hero').pause();
       },

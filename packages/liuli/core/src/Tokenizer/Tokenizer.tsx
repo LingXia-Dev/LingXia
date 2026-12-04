@@ -47,8 +47,8 @@ export function Tokenizer(props: TokenizerProps) {
   } = props;
   const size = useControlSize(ownSize);
   const entries = props.bind ? props.bind.value : props.value;
-  const draft = useLocal('draft', '');
-  const refused = useLocal<string | null>('refused', null);
+  const draft = useLocal('');
+  const refused = useLocal<string | null>(null);
   const set = (next: readonly string[]) => (props.bind ? props.bind.set(next) : props.onChange(next));
 
   // Adds each finished piece; a refused or unfinished piece stays in the editor.

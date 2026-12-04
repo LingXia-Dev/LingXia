@@ -26,7 +26,7 @@ const topics = [
 
 /** Any number of the options can be on; the value is the list of those that are. */
 export function Notifications() {
-  const chosen = useLocal<readonly string[]>('topics', ['mentions']);
+  const chosen = useLocal<readonly string[]>(['mentions']);
   return (
     <view className="gap-3">
       <CheckboxList label="Notify me about" bind={chosen} items={topics} data-testid="topics" />
@@ -46,7 +46,7 @@ const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map(day => ({ value: day.toLowe
 
 /** A message about the group as a whole, when the choice so far cannot stand. */
 export function AtLeastOne() {
-  const chosen = useLocal<readonly string[]>('days', []);
+  const chosen = useLocal<readonly string[]>([]);
   return (
     <CheckboxList
       label="Office days"
@@ -74,7 +74,7 @@ const toppings = [
 ];
 
 export function WithUnavailable() {
-  const chosen = useLocal<readonly string[]>('toppings', ['olives']);
+  const chosen = useLocal<readonly string[]>(['olives']);
   return <CheckboxList label="Toppings" bind={chosen} items={toppings} data-testid="toppings" />;
 }
 ```
@@ -86,7 +86,7 @@ import { useLocal } from '@lingxia/view';
 import { CheckboxList } from '@liulidesign/core/CheckboxList';
 
 export function Sizes() {
-  const chosen = useLocal<readonly string[]>('sized', ['a']);
+  const chosen = useLocal<readonly string[]>(['a']);
   const two = [{ value: 'a', label: 'First' }, { value: 'b', label: 'Second' }];
   return (
     <view className="grid grid-cols-2 gap-4">
@@ -105,7 +105,7 @@ import { CheckboxList } from '@liulidesign/core/CheckboxList';
 
 /** A box for all of them: checked when all are, a dash when some are. */
 export function SelectAll() {
-  const chosen = useLocal<readonly string[]>('folders', ['travel', 'recipes']);
+  const chosen = useLocal<readonly string[]>(['travel', 'recipes']);
   return (
     <CheckboxList
       bind={chosen}
@@ -126,7 +126,7 @@ import { CheckboxList } from '@liulidesign/core/CheckboxList';
 
 /** A size at the end of each option's line, read after its name. */
 export function WithEndContent() {
-  const chosen = useLocal<readonly string[]>('exports', ['photos']);
+  const chosen = useLocal<readonly string[]>(['photos']);
   const size = (text: string) => <text className="text-footnote">{text}</text>;
   return (
     <CheckboxList

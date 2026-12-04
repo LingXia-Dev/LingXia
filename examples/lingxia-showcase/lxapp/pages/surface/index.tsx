@@ -4,9 +4,9 @@ import { Button, Field, InfoList, InfoRow, Page, Section } from '../../shared/ui
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const count = useLocal('counter', 0);
+  const count = useLocal(0);
   const env = useEnv();
-  const message = useLocal('message', '');
+  const message = useLocal('');
   const send = async () => {
     await actions.logSurfaceMessage({ message: message.value.trim() });
     message.set('');

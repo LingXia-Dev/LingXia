@@ -16,7 +16,7 @@ import './theme.css';
 const tone = { neutral: 'bg-surface-raised text-text', accent: 'bg-accent-solid text-on-accent-solid' } as const;
 
 export function render() {
-  const selected = useLocal<'neutral' | 'accent'>('selected', 'neutral');
+  const selected = useLocal<'neutral' | 'accent'>('neutral');
   return (
     <page className="bg-canvas p-4 gap-3">
       <view className={`rounded-card p-4 gap-1 shadow-md ${tone[selected.value]}`}>
@@ -51,7 +51,7 @@ assembled at runtime is not compiled and fails when it renders:
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const size = useLocal('size', 4);
+  const size = useLocal(4);
   return <page className={`p-${size.value}`} />;
 }
 ```

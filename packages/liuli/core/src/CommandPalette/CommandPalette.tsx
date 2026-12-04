@@ -84,10 +84,10 @@ function filtered(groups: readonly CommandGroup[], typed: string): readonly Comm
 /** Type to find a command or a place, and run it from the keyboard. */
 export function CommandPalette({ isOpen, onOpenChange, label, placeholder, groups, onSelect, onQueryChange, isLoading = false, emptyLabel = liuliText('@liuli.noMatches'), 'data-testid': testId, ...attributes }: CommandPaletteProps) {
   const listId = useId();
-  // Named by whether it is open, so a palette closed from outside opens again empty, at the first row.
-  const session = isOpen ? 'open' : 'closed';
-  const query = useLocal(`query-${session}`, '');
-  const active = useLocal(`active-${session}`, -1);
+  // Open and closed are two sites, and a skipped site drops its state: a palette closed from
+  // outside opens again empty, at the first row.
+  const query = isOpen ? useLocal('') : useLocal('');
+  const active = isOpen ? useLocal(-1) : useLocal(-1);
   const { env } = useView();
   const isCompact = env.sizeClass === 'compact';
   const shown = onQueryChange ? groups : filtered(groups, query.value.trim().toLowerCase());

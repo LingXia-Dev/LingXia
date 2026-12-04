@@ -26,7 +26,7 @@ export function Invoices() {
 
 /** Each row is one button that opens its record; the open one is selected. A cell can draw a badge. */
 export function Pressable() {
-  const open = useLocal<string | null>('open', 'INV-1043');
+  const open = useLocal<string | null>('INV-1043');
   return (
     <Table
       label="Invoices"
@@ -89,7 +89,7 @@ export function Sortable() {
 
 /** The order held by the page, here starting with the latest due date, so it can be kept or sent to a server. */
 export function SortControlled() {
-  const sort = useLocal<TableSort>('sort', { field: 'dueOn', direction: 'descending' });
+  const sort = useLocal<TableSort>({ field: 'dueOn', direction: 'descending' });
   return <Table label="Invoices" columns={sortableColumns} rows={bills} keyField="id" sort={sort.value} onSortChange={sort.set} data-testid="sort-controlled" />;
 }
 
@@ -105,13 +105,13 @@ export function Loading() {
 
 /** Loading stacked records, each checkbox already in its place. */
 export function LoadingStacked() {
-  const picked = useLocal<string[]>('picked', []);
+  const picked = useLocal<string[]>([]);
   return <Table label="Invoices" columns={sortableColumns} rows={[]} keyField="id" layout="stacked" isLoading checkedRows={picked.value} onCheckedRowsChange={picked.set} data-testid="loading-stacked" />;
 }
 
 /** A checkbox on each row and one for all; the rows checked are the page's, here counted above the table. */
 export function Selectable() {
-  const picked = useLocal<string[]>('picked', ['INV-1043']);
+  const picked = useLocal<string[]>(['INV-1043']);
   return (
     <view className="self-stretch gap-2">
       <text role="status" className="text-footnote text-muted">{picked.value.length === 0 ? 'None selected' : `${picked.value.length} selected`}</text>
@@ -122,7 +122,7 @@ export function Selectable() {
 
 /** Stacked, the checkbox for all sits beside the sort menu, and each record's at its start. */
 export function SelectableStacked() {
-  const picked = useLocal<string[]>('picked', []);
+  const picked = useLocal<string[]>([]);
   return <Table label="Invoices" columns={sortableColumns} rows={bills} keyField="id" layout="stacked" checkedRows={picked.value} onCheckedRowsChange={picked.set} data-testid="selectable-stacked" />;
 }
 

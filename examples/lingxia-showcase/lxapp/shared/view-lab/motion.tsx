@@ -6,7 +6,7 @@ import { labels, readouts } from './text';
 
 // The panel keeps its text and changes only its height; the row after it follows by layout motion.
 export function PanelDemo() {
-  const open = useLocal('lab-panel-open', false);
+  const open = useLocal(false);
   const t = useSay();
   return (
     <>
@@ -40,7 +40,7 @@ export function PressDemo() {
 // `interrupt` asks the page's Logic to reverse the fade 100 ms in: sooner than two taps can land.
 export function FadeDemo({ view }: Needs<{ dipped: boolean }, { interrupt(): void }>) {
   const { data, actions } = view;
-  const shown = useLocal('shown', true);
+  const shown = useLocal(true);
   const t = useSay();
   const visible = shown.value && !data.dipped;
   return (
@@ -53,7 +53,7 @@ export function FadeDemo({ view }: Needs<{ dipped: boolean }, { interrupt(): voi
 }
 
 export function PresenceDemo() {
-  const present = useLocal('present', true);
+  const present = useLocal(true);
   const t = useSay();
   return (
     <>
@@ -66,7 +66,7 @@ export function PresenceDemo() {
 }
 
 export function ReorderDemo() {
-  const order = useLocal('order', ['One', 'Two', 'Three', 'Four']);
+  const order = useLocal(['One', 'Two', 'Three', 'Four']);
   const t = useSay();
   const names = t(labels.orderRows).split('|');
   const name = (id: string) => names[['One', 'Two', 'Three', 'Four'].indexOf(id)];
@@ -110,7 +110,7 @@ const chartLine = (values: readonly number[]) =>
   values.map((value, i) => `${i ? 'L' : 'M'}${i * 20} ${40 - value}`).join(' ');
 
 export function MorphDemo() {
-  const week = useLocal('morph-week', 0);
+  const week = useLocal(0);
   const t = useSay();
   return (
     <>
@@ -126,7 +126,7 @@ export function MorphDemo() {
 
 // The whole line counts as 1, so one dash of 1 offset from 1 to 0 reveals it end to end.
 export function DrawInDemo() {
-  const drawn = useLocal('draw-in-drawn', false);
+  const drawn = useLocal(false);
   const t = useSay();
   const values = weeks[0];
   return (

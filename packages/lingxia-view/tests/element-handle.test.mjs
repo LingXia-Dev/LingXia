@@ -1,0 +1,67 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { decode } from './support/wire.mjs';
+import { h, prepare, commit, reset, dispatch, useLocal, useElement, useCanvas } from '../src/internal.js';
+import { takeReveals } from '../src/runtime/reveal.js';
+
+beforeEach(() => reset());
+
+const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
+const byId = (nodes, id) => nodes.find(node => node.testId === id);
+
+test('useElement focuses and reveals the element ref attaches it to, and reads its box without rendering', () => {
+  let field, card;
+  const view = () => {
+    field = useElement(); card = useElement();
+    const draft = useLocal('');
+    return h('page', {}, h('input', { ref: field, bind: draft, 'aria-label': 'Name', 'data-testid': 'name' }),
+      h('view', { ref: card, id: 'card', 'data-testid': 'card' }));
+  };
+  render(view);
+  const first = field;
+  let nodes = render(view);
+  assert.equal(field, first, 'one handle across renders');
+  assert.match(byId(nodes, 'name').props.elementId, /^lx-/, 'an element without an id takes the handle\'s');
+  assert.equal(byId(nodes, 'card').props.elementId, 'card', 'the author\'s id stays');
+  assert.equal(card.box, null);
+  dispatch(byId(nodes, 'card').props.onLayout, JSON.stringify({ width: 120, height: 40, minContentWidth: 10, maxContentWidth: 90 }));
+  assert.deepEqual(card.box, { width: 120, height: 40, minContentWidth: 10, maxContentWidth: 90 });
+  field.focus();
+  nodes = render(view);
+  assert.equal(byId(nodes, 'name').props.focusRequest, 1);
+  card.reveal({ block: 'start' });
+  field.reveal();
+  assert.equal(takeReveals(), JSON.stringify([{ id: 'card', block: 'start' }, byId(nodes, 'name').props.elementId]));
+  assert.throws(() => prepare(() => { useElement().focus(); return h('page', {}); }, { env: {} }), /UI_RENDER: focus during render/);
+});
+
+test('a handle whose element left does nothing and says so once in dev', () => {
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  try {
+    let handle, shown = true;
+    const view = () => { handle = useElement(); return h('page', {}, shown ? h('view', { ref: handle }) : null); };
+    render(view);
+    shown = false; render(view);
+    handle.focus(); handle.reveal();
+    assert.equal(takeReveals(), '[]');
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /UI_REF: focus\(\) on the useElement handle .* did nothing: its element is not on the page/);
+  } finally { delete globalThis.__lingxiaWarn; }
+});
+
+test('ref takes a handle of its element\'s kind, on one element', () => {
+  assert.throws(() => render(() => h('page', {}, h('view', { ref: useCanvas() }))), /UI_REF: a useCanvas handle attaches to a <canvas>; a <view> takes useElement\(\)/);
+  assert.throws(() => render(() => h('page', {}, h('canvas', { ref: useElement(), 'aria-label': 'A' }))), /UI_CANVAS: ref takes the handle useCanvas\(\) returns/);
+  assert.throws(() => render(() => h('page', {}, h('view', { ref: {} }))), /UI_REF: ref on <view> takes the handle useElement\(\) returns/);
+  assert.throws(() => render(() => { const one = useElement(); return h('page', {}, h('view', { ref: one }), h('text', { ref: one }, 'x')); }), /UI_REF: a useElement handle attaches to one element/);
+});
+
+test('a canvas handle reaches its element too', () => {
+  let pad;
+  const nodes = render(() => { pad = useCanvas(); return h('page', {}, h('canvas', { ref: pad, tabIndex: -1, 'aria-label': 'Pad', 'data-testid': 'pad' })); });
+  dispatch(byId(nodes, 'pad').props.onLayout, JSON.stringify({ width: 50, height: 20, minContentWidth: 0, maxContentWidth: 0 }));
+  assert.equal(pad.box.width, 50);
+  pad.reveal();
+  assert.equal(takeReveals(), JSON.stringify([byId(nodes, 'pad').props.elementId]));
+});

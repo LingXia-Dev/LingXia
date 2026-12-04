@@ -24,7 +24,7 @@ const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.s
 
 /** A span of days in a form: pressing the field opens a calendar, and the second day closes it. */
 export function Stay() {
-  const stay = useLocal<CalendarRange>('stay', { start: '2026-11-18', end: '2026-11-24' });
+  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return (
     <DateRangeInput
       label="Stay"
@@ -51,7 +51,7 @@ const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.s
 
 /** A span that can be taken back: the clear button empties it. */
 export function Clearable() {
-  const stay = useLocal<CalendarRange>('stay', { start: '2026-11-18', end: '2026-11-24' });
+  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
   return <DateRangeInput label="Stay" bind={stay} format={short} today={today} placeholder="Any dates" hasClear data-testid="clearable" />;
 }
 ```
@@ -68,7 +68,7 @@ const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.s
 
 /** Named spans over the calendar: one pressed fills the field and closes the calendar. */
 export function Presets() {
-  const period = useLocal<CalendarRange>('period', { start: '2026-11-09', end: '2026-11-15' });
+  const period = useLocal<CalendarRange>({ start: '2026-11-09', end: '2026-11-15' });
   return (
     <DateRangeInput
       label="Report period"
@@ -100,7 +100,7 @@ const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.s
 
 /** Nothing chosen yet, and required. */
 export function Empty() {
-  const leave = useLocal<CalendarRange>('leave', { start: null, end: null });
+  const leave = useLocal<CalendarRange>({ start: null, end: null });
   return (
     <DateRangeInput
       label="Time off"

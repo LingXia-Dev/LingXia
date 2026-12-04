@@ -26,7 +26,7 @@ fn page(overlay: &str) -> ViewSession {
         }
     };
     let module = super::source(&format!(
-        "function render(){{const shown=useLocal('shown',false);return h('page',{{'data-testid':'root',style:{{backgroundColor:'#ff0000'}}}},h('button',{{'data-testid':'bar',style:{{position:'absolute',left:0,top:0,width:40,height:15}}}},'B'),h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{position:'absolute',left:150,top:40,width:40,height:20}}}},'T'),{overlay})}}"
+        "function render(){{const shown=useLocal(false);return h('page',{{'data-testid':'root',style:{{backgroundColor:'#ff0000'}}}},h('button',{{'data-testid':'bar',style:{{position:'absolute',left:0,top:0,width:40,height:15}}}},'B'),h('button',{{'data-testid':'toggle',onClick(){{shown.set(!shown.value)}},style:{{position:'absolute',left:150,top:40,width:40,height:20}}}},'T'),{overlay})}}"
     ))
     .replace(
         "__lingxiaPublish(render);",
@@ -118,7 +118,7 @@ fn a_shown_dialog_holds_the_top_layer_until_its_exit_ends() {
 #[test]
 fn a_dialog_without_exit_paint_leaves_at_once_with_its_backdrop_and_schedules_nothing() {
     let module = super::source(
-        "function render(){const shown=useLocal('shown',true);return h('page',{},h('dialog',{open:shown.value,onClose(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',style:{width:100,height:30}}))}",
+        "function render(){const shown=useLocal(true);return h('page',{},h('dialog',{open:shown.value,onClose(){shown.set(false)},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',style:{width:100,height:30}}))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.set_environment(environment()).unwrap();

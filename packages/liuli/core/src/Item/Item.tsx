@@ -125,9 +125,9 @@ export function Item(props: ItemProps) {
   const density = props.density ?? listDensity ?? screenDensity;
   const layer = useContext(LayerContext);
   const baseId = useId();
-  const open = useLocal('open', 0);
+  const open = useLocal(0);
   // A label-hidden control's failure, drawn under the row's words; the control reads it itself.
-  const status = useLocal<string | null>('status', null);
+  const status = useLocal<string | null>(null);
   const report = (message: string | null) => {
     try {
       status.set(message);
@@ -144,16 +144,16 @@ export function Item(props: ItemProps) {
   if (pressable && (holdsControl(labelEnd) || holdsControl(endContent))) warnOnce(`Item "${typeof label === 'string' ? label : ''}": a control in labelEnd or endContent of a pressable row cannot be reached; use endAction for one button, or make the row not pressable`);
   const isSelected = props.isSelected ?? false;
   // labelEnd stays beside a name that fits whole, or that keeps at least half the line; a name left less is cut to a few letters, so labelEnd goes under it.
-  const labelLine = useBox('labelLine');
-  const labelEndBox = useBox('labelEnd');
-  const nameBox = useBox('name');
+  const labelLine = useBox();
+  const labelEndBox = useBox();
+  const nameBox = useBox();
   const room = labelLine.value !== null && labelEndBox.value !== null ? labelLine.value.width - labelEndBox.value.width - 8 : null;
   const stacked = room !== null && nameBox.value !== null && nameBox.value.maxContentWidth > room && room < labelLine.value!.width / 2;
   const name = <text dir={dataDirection(label)} box={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], isSelected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
   const tile = useTextGrowth(32, tileGrowth);
   // Leading content centres on a row of one or two lines, and on the first line of a taller one; the chevron stays centred.
-  const line = useBox('line');
-  const textBox = useBox('text');
+  const line = useBox();
+  const textBox = useBox();
   const tall = line.value !== null && textBox.value !== null && textBox.value.height > line.value.height * 2 + 1;
   const strut = cx(r.label.base, r.label.variant[variant]);
   // At large text a trailing detail squeezes the name and description: it goes under them; a control stays at the end.

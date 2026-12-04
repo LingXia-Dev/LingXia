@@ -4,7 +4,7 @@ import { Timer } from './Timer';
 
 /** A countdown the app runs: here each press takes fifteen seconds off. */
 export function Countdown() {
-  const left = useLocal('left', 125);
+  const left = useLocal(125);
   return (
     <view className="items-start gap-3">
       <Timer seconds={left.value} size="lg" label={`${Math.floor(left.value / 60)} minutes ${left.value % 60} seconds left`} data-testid="countdown" />

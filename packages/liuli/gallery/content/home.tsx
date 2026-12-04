@@ -33,7 +33,7 @@ function matches(query: string): GalleryEntry[] {
  * masthead.
  */
 export function Content({ onSelect, hasMasthead = true }: { onSelect?: (page: string) => void; hasMasthead?: boolean }) {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   const found = query.value.trim() ? matches(query.value) : null;
   const open = (page: string) => onSelect === undefined ? { to: { page } } : { onClick: () => onSelect(page) };
   return (

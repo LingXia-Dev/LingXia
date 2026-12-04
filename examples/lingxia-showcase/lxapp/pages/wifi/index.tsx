@@ -9,8 +9,8 @@ type WifiEvent = Wifi & { id: string; time: string };
 const percent = (value?: number) => (typeof value === 'number' ? `${value}%` : '--');
 
 export function render({ data, actions }: View) {
-  const ssid = useLocal('ssid', '');
-  const password = useLocal('password', '');
+  const ssid = useLocal('');
+  const password = useLocal('');
   const listening = !!data.wifiListenerEnabled;
   const networks = (data.wifiList ?? []) as Wifi[];
   const connected = data.connectedWifi as Wifi | null;

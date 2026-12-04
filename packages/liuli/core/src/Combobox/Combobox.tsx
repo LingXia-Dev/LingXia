@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useFocus, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useBox, useElement, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -158,7 +158,7 @@ interface PanelProps {
 function ComboboxPanel({
   label, items, current, size, searchLabel, searchPlaceholder, emptyLabel, moreLabel, onQueryChange, isLoading, listClass, testId, onChoose,
 }: PanelProps) {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   const typed = query.value.trim().toLowerCase();
   const matches = onQueryChange ? items : ranked(items, typed);
   const shown = matches.slice(0, maxShown);
@@ -222,12 +222,12 @@ function ComboboxTypeahead({
 }: TypeaheadProps) {
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
-  const box = useBox('field');
-  const field = useFocus('field');
-  const open = useLocal('open', false);
+  const box = useBox();
+  const field = useElement();
+  const open = useLocal(false);
   // What was typed since the list opened; `null` while the box still shows the choice, when the list shows every option.
-  const query = useLocal<string | null>('query', null);
-  const active = useLocal('active', -1);
+  const query = useLocal<string | null>(null);
+  const active = useLocal(-1);
   const chosen = items.find(option => option.value === current);
   const typed = (query.value ?? '').trim().toLowerCase();
   const matches = onQueryChange || query.value === null ? items : ranked(items, typed);
@@ -280,7 +280,7 @@ function ComboboxTypeahead({
           onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== '') onChange(''); close(); }}
           onKeyDown={keys}
           disabled={control.disabled}
-          focusHandle={field}
+          ref={field}
           data-testid={testId} {...data}
           className={cx(r.editor.base, r.value.size[size])}
         />
@@ -323,7 +323,7 @@ export function Combobox(props: ComboboxProps) {
   const { env } = useView();
   // A finger gets a sheet with room for the keyboard; a mouse and keyboard type in the field itself.
   const isSheet = env.pointer === 'coarse';
-  const open = useLocal('open', false);
+  const open = useLocal(false);
   const id = useId();
   const valueId = `${id}-value`;
   const current = props.bind ? props.bind.value : props.value;
@@ -335,7 +335,7 @@ export function Combobox(props: ComboboxProps) {
   };
   // The sheet's trigger is a button, so the clear button lies over it, in the lane its value keeps free.
   const dock = useClearDock(20);
-  const field = useFocus('field');
+  const field = useElement();
   const withClear = (trigger: Child) => !hasClear ? trigger : (
     <view className={r.clear.wrap}>
       {trigger}
@@ -391,7 +391,7 @@ export function Combobox(props: ComboboxProps) {
               aria-describedby={control['aria-describedby'] ? `${valueId} ${control['aria-describedby']}` : valueId}
               aria-expanded={open.value}
               disabled={control.disabled}
-              focusHandle={field}
+              ref={field}
               data-testid={testId} {...dataOf(props)}
               className={cx(r.trigger.base, r.trigger.size[size], r.trigger.pressable, status && r.trigger.status[status.type])}
             >

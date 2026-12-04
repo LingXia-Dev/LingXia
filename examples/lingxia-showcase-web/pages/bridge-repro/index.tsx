@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useStream, useView } from '@lingxia/react';
+import { useAction, useView } from '@lingxia/react';
 import type page from './index.ts';
 import type { BootstrapProbe } from './index.ts';
 import '../../tailwind.css';
@@ -52,7 +52,7 @@ export default function BridgeReproPage() {
   const echoSeq = useRef(0);
 
   const [audit, setAudit] = useState<AuditState>(INITIAL_AUDIT);
-  const ticks = useStream(actions.onTicks, {
+  const ticks = useAction(actions.onTicks, {
     onData: (tick) =>
       setAudit((acc) => {
         const gaps = [...acc.gaps];
@@ -219,7 +219,7 @@ export default function BridgeReproPage() {
           onClick={() => {
             setStreamError(null);
             setAudit(INITIAL_AUDIT);
-            ticks.start();
+            ticks.run();
           }}
           className="flex-1 bg-surface-700 text-white rounded-lg py-3 font-semibold active:opacity-70"
         >

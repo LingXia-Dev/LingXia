@@ -20,7 +20,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** The value in words at the end of the label row; the app writes it. */
 export function Volume() {
-  const volume = useLocal('volume', 40);
+  const volume = useLocal(40);
   return <Slider bind={volume} label="Volume" valueLabel={`${volume.value}%`} data-testid="volume" />;
 }
 ```
@@ -33,7 +33,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** Two thumbs for a range: each is named, they stop at each other, and the words show both ends. */
 export function Range() {
-  const price = useLocal<readonly [number, number]>('price', [20, 60]);
+  const price = useLocal<readonly [number, number]>([20, 60]);
   return (
     <Slider
       bind={price}
@@ -67,7 +67,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** Whole steps: the value snaps to each one. */
 export function Stepped() {
-  const size = useLocal('size', 3);
+  const size = useLocal(3);
   return (
     <Slider
       bind={size}
@@ -91,7 +91,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** Among list rows: the row's label style, the value at the end. The stage's own padding is undone so the rows meet its edges. */
 export function InList() {
-  const speed = useLocal('speed', 2);
+  const speed = useLocal(2);
   return (
     <view className="-m-5 divide-y divide-line">
       <Item label="Read aloud" description="Notes are read in the system voice" />
@@ -109,7 +109,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** A short scale with its points named: ticks under the track, labels at the ends and the middle. */
 export function Marks() {
-  const size = useLocal('size', 2);
+  const size = useLocal(2);
   const names = ['Small', 'Default', 'Large', 'Larger', 'Largest'];
   return (
     <Slider
@@ -133,8 +133,8 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** Saving waits for the finger to lift: the label follows the drag, the saved value follows its end. */
 export function SaveOnRelease() {
-  const level = useLocal('level', 60);
-  const saved = useLocal('saved', 60);
+  const level = useLocal(60);
+  const saved = useLocal(60);
   return (
     <view className="gap-2">
       <Slider bind={level} label="Brightness" valueLabel={`${level.value}%`} onChangeEnd={value => saved.set(value)} data-testid="brightness" />
@@ -152,7 +152,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** A position in a recording: the label is hidden, the times stay visible, the loaded part is quieter. */
 export function Position() {
-  const at = useLocal('at', 84);
+  const at = useLocal(84);
   const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   return (
     <view className="gap-1">

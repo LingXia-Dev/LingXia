@@ -62,7 +62,7 @@ fn a_line_entering_inside_an_overlay_eases_between_the_overlay_pair() {
     const SURFACE: SurfaceTicket = SurfaceTicket::new(1);
     let panel = "h('view',{className:'starting:edge',style:{width:50,height:20,borderWidth:2,borderColor:'line',transition:{properties:['border'],durationMs:200,delayMs:0,easing:'linear'}}})";
     let module = super::source(&format!(
-        "function render(){{const shown=useLocal('shown',false);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(true)}},style:{{width:40,height:20}}}},'T'),h('view',{{style:{{backgroundColor:'surface-overlay',padding:10}}}},shown.value && {panel}))}}"
+        "function render(){{const shown=useLocal(false);return h('page',{{}},h('button',{{'data-testid':'toggle',onClick(){{shown.set(true)}},style:{{width:40,height:20}}}},'T'),h('view',{{style:{{backgroundColor:'surface-overlay',padding:10}}}},shown.value && {panel}))}}"
     ))
     .replace(
         "__lingxiaPublish(render);",

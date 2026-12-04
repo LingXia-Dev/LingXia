@@ -8,6 +8,7 @@ import { Ticks } from '../internal/Ticks';
 import { laidOutOnce, remember } from '../internal/memo';
 import { barChartRecipe as r } from './BarChart.recipe';
 import { summarize as summarizeFacts } from '../summary';
+import { useBoxes } from '@liulidesign/core/internal/boxes';
 
 export type BarChartLabels = 'fit' | 'all' | 'ends' | 'none';
 export type BarChartValueLabels = 'auto' | 'always' | 'none';
@@ -293,11 +294,11 @@ export function BarChart<Row extends ChartRecord<Row>>({
   isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarChartProps<Row>) {
   // Without `value`, a `defaultValue` makes the choice the chart's own.
-  const own = useLocal<string | null>('chosen', defaultValue ?? null);
+  const own = useLocal<string | null>(defaultValue ?? null);
   const isOwn = value === undefined && defaultValue !== undefined;
   const selectedKey = bind ? bind.value : isOwn ? own.value : value;
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
-  const ownHidden = useLocal<readonly string[]>('hidden', defaultHiddenSeries ?? []);
+  const ownHidden = useLocal<readonly string[]>(defaultHiddenSeries ?? []);
   const isOwnHidden = givenHidden === undefined && defaultHiddenSeries !== undefined;
   const hiddenSeries = isOwnHidden ? ownHidden.value : givenHidden ?? [];
   const onHiddenSeriesChange = isOwnHidden ? (fields: readonly string[]) => { ownHidden.set(fields); onHiddenChange?.(fields); } : onHiddenChange;
@@ -312,9 +313,9 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const facts = shown.flatMap(series => seriesFacts(data, x, series, formatValue) ?? []);
   const isStacked = layout === 'stacked' && shown.length > 1;
   const values = isStacked ? data.flatMap(row => piled(row, shown)) : data.flatMap(row => shown.map(series => numberOf(row, series.field))).filter(Number.isFinite);
-  const plot = useBox('plot');
-  const widest = useBox('figure');
-  const figureBoxes = data.map((_, index) => useBox(`figure-${index}`));
+  const plot = useBox();
+  const widest = useBox();
+  const figureBoxes = useBoxes();
   // The smallest plot holds nothing but the marks.
   const isNone = valueLabels === 'none' || (valueLabels === 'auto' && size === 'xs');
   // Figures stand over the bars of one series only; a group has its readout instead.
@@ -391,7 +392,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
     const down = high + depth > 0 ? ((high - end) / (high + depth)) * 100 : 0;
     const figure = scale === 'each' && shown.length === 1 && Number.isFinite(value) && [
       <view key="mover" className={cx(r.mover.base, r.motion.base)} style={{ translate: [0, `${down}%`] }}>
-        <view aria-hidden className={r.valueSlot.base} style={{ height: lane }}><text box={figureBoxes[index]} className={r.value.base}>{formatValue(value)}</text></view>
+        <view aria-hidden className={r.valueSlot.base} style={{ height: lane }}><text onLayout={figureBoxes.of(index).report} className={r.value.base}>{formatValue(value)}</text></view>
       </view>,
       <view key="lane" className={r.lane.base} style={{ height: lane }} />,
     ];
@@ -446,7 +447,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const middles = data.map((_, index) => (index + 0.5) * slotWidth);
   const figureTexts = data.map((each, index) => {
     const value = numberOf(each, shown[0]?.field ?? '');
-    const size = figureBoxes[index].value;
+    const size = figureBoxes.of(index).value;
     if (figures.length === 0 || !Number.isFinite(value) || !size) return undefined;
     const y = down(grown ? value : 0);
     const top = (value < 0 ? y + corner : y - corner - lane) + (lane - size.height) / 2;

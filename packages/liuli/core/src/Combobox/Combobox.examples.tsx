@@ -11,7 +11,7 @@ const countries = [
 
 /** A long list found by typing: the field opens a search over its options. */
 export function Country() {
-  const country = useLocal('country', '');
+  const country = useLocal('');
   return (
     <Combobox
       label="Country"
@@ -37,7 +37,7 @@ const people = [
 
 /** A second line tells apart options with similar names; one that cannot be chosen stays in the list, dimmed. */
 export function Assignee() {
-  const person = useLocal('person', 'ben');
+  const person = useLocal('ben');
   return (
     <Combobox
       label="Assignee"
@@ -61,8 +61,8 @@ const airports = [
 
 /** The app does the matching itself: here a code finds its airport as well as a city does. */
 export function OwnMatching() {
-  const airport = useLocal('airport', '');
-  const typed = useLocal('typed', '');
+  const airport = useLocal('');
+  const typed = useLocal('');
   const text = typed.value.trim().toLowerCase();
   return (
     <Combobox
@@ -79,7 +79,7 @@ export function OwnMatching() {
 }
 
 export function Sizes() {
-  const value = useLocal('value', 'kenya');
+  const value = useLocal('kenya');
   return (
     <view className="gap-3">
       <Combobox label="Small" size="sm" bind={value} items={countries} searchLabel="Search countries" emptyLabel="No country matches" data-testid="small" />
@@ -124,8 +124,8 @@ export function StateDisabled() {
 
 /** In a form, beside the fields it belongs with. */
 export function Shipping() {
-  const country = useLocal('ship-country', 'portugal');
-  const saved = useLocal('saved', '');
+  const country = useLocal('portugal');
+  const saved = useLocal('');
   return (
     <view className="gap-4">
       <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" emptyLabel="No country matches" isRequired data-testid="ship-to" />
@@ -137,7 +137,7 @@ export function Shipping() {
 
 /** A choice that can be taken back: the clear button empties it. */
 export function Clearable() {
-  const country = useLocal('country', 'portugal');
+  const country = useLocal('portugal');
   return <Combobox label="Country" bind={country} items={countries} placeholder="Choose a country" hasClear data-testid="clearable" />;
 }
 
@@ -153,7 +153,7 @@ export function playground() {
 
 /** Each option with its icon, so a kind is found by its mark as well as its name. */
 export function WithIcons() {
-  const kind = useLocal('kind', 'document');
+  const kind = useLocal('document');
   return (
     <Combobox
       label="Attach"

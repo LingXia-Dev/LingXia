@@ -36,7 +36,7 @@ test('useAction tracks the latest call: pending, then the result or the error, n
 
 test('useAction keys by call order or by name, and refuses what is not an action', () => {
   const view = setup(); let a, b;
-  describe(() => { a = useAction(view.actions.save); b = useAction('again', view.actions.save); return h('text'); }, view);
+  describe(() => { a = useAction(view.actions.save); b = useAction(view.actions.save); return h('text'); }, view);
   assert.notEqual(a, b);
   assert.throws(() => describe(() => { useAction(async () => 1); return h('text'); }, view), /UI_ACTION/);
   assert.throws(() => describe(() => { useAction(); return h('text'); }, view), /UI_ACTION/);

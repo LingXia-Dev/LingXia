@@ -140,11 +140,11 @@ export function LineChart<Row extends ChartRecord<Row>>({
   references: given = [], domainMin, domainMax, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: LineChartProps<Row>) {
   // Without `value`, a `defaultValue` makes the choice the chart's own.
-  const own = useLocal<string | null>('chosen', defaultValue ?? null);
+  const own = useLocal<string | null>(defaultValue ?? null);
   const isOwn = value === undefined && defaultValue !== undefined;
   const selectedKey = bind ? bind.value : isOwn ? own.value : value;
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
-  const ownHidden = useLocal<readonly string[]>('hidden', defaultHiddenSeries ?? []);
+  const ownHidden = useLocal<readonly string[]>(defaultHiddenSeries ?? []);
   const isOwnHidden = givenHidden === undefined && defaultHiddenSeries !== undefined;
   const hiddenSeries = isOwnHidden ? ownHidden.value : givenHidden ?? [];
   const onHiddenSeriesChange = isOwnHidden ? (fields: readonly string[]) => { ownHidden.set(fields); onHiddenChange?.(fields); } : onHiddenChange;
@@ -249,7 +249,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
 
   // A drawing is cut at its viewBox, so the viewBox reaches half a marker past the data on each
   // side that has one: a dot on the first, last, highest or lowest value is whole.
-  const plot = useBox('plot');
+  const plot = useBox();
   const frame = reach(plot.value?.width ?? 300, plot.value?.height ?? heights[size], edge, isArea ? 0 : edge);
   const foot = isArea ? 0 : edge;
   const height = (value: number) => edge + (scaleY(value, range) / box) * ((plot.value?.height ?? 0) - edge - foot);

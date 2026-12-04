@@ -11,7 +11,7 @@ fn pixel(display: crate::DisplayList, x: usize, y: usize) -> Vec<u8> {
 #[test]
 fn a_drawing_outside_render_repaints_its_canvas_without_a_render_or_a_layout() {
     let mut page = ViewSession::new(&source(
-        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "globalThis.renders=0;function render(){globalThis.renders++;const c=useCanvas();globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
     let first = painted(&mut page, 100, 100).unwrap();
@@ -35,7 +35,7 @@ fn a_drawing_outside_render_repaints_its_canvas_without_a_render_or_a_layout() {
 #[test]
 fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
     let mut page = ViewSession::new(&source(
-        "function render(){const shown=useLocal('shown',true);globalThis.shown=shown;const Pad=({name})=>{const c=useCanvas(name);globalThis[name]=c;return h('canvas',{ref:c,'aria-label':name,style:{width:40,height:40}})};return h('view',{style:{backgroundColor:'#ffffff'}},shown.value?h(Pad,{name:'a'}):null,h(Pad,{name:'b'}))}",
+        "function render(){const shown=useLocal(true);globalThis.shown=shown;const Pad=({name})=>{const c=useCanvas();globalThis[name]=c;return h('canvas',{ref:c,'aria-label':name,style:{width:40,height:40}})};return h('view',{style:{backgroundColor:'#ffffff'}},shown.value?h(Pad,{name:'a'}):null,h(Pad,{name:'b'}))}",
     ))
     .unwrap();
     painted(&mut page, 100, 100).unwrap();
@@ -57,7 +57,7 @@ fn a_drawing_for_a_canvas_that_went_away_is_dropped_not_misrouted() {
 #[test]
 fn an_append_adds_to_the_shown_drawing_and_a_draw_replaces_it() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){const c=useCanvas();globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
     painted(&mut page, 100, 100).unwrap();
@@ -81,7 +81,7 @@ fn an_append_adds_to_the_shown_drawing_and_a_draw_replaces_it() {
 #[test]
 fn a_queue_that_is_not_the_runtime_s_shape_is_dropped_and_the_page_still_paints() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){const c=useCanvas();globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
     painted(&mut page, 100, 100).unwrap();
@@ -412,10 +412,10 @@ mod frames {
     fn page() -> ViewSession {
         let mut page = ViewSession::new(&source(
             "globalThis.calls=[];globalThis.failures=[];globalThis.padRuns=0;globalThis.__lingxiaCanvasFailed=m=>failures.push(m);\
-             function Pad(){padRuns++;const on=useLocal('on',true);const n=useLocal('n',0);globalThis.on=on;globalThis.n=n;n.value;\
+             function Pad(){padRuns++;const on=useLocal(true);const n=useLocal(0);globalThis.on=on;globalThis.n=n;n.value;\
              const tick=(ctx,f)=>{calls.push(f.time);if(globalThis.boom!=null&&f.time>=boom)throw Error('boom');ctx.fillStyle=f.time<50?'#ff0000':'#0000ff';ctx.fillRect(0,0,f.width,f.height)};\
              return h('canvas',{paint:ctx=>{ctx.fillStyle='#00ff00';ctx.fillRect(0,0,40,40)},onFrame:on.value?tick:undefined,frameRate:globalThis.rate,'aria-label':'Pad',style:{width:40,height:40,flexShrink:0}})}\
-             function render(){const label=useLocal('label',0);const shown=useLocal('shown',true);globalThis.label=label;globalThis.shown=shown;\
+             function render(){const label=useLocal(0);const shown=useLocal(true);globalThis.label=label;globalThis.shown=shown;\
              return h('scroll',{style:{height:100,backgroundColor:'#ffffff'}},h('text',{style:{height:10,flexShrink:0}},'label '+label.value),h('view',{style:{height:globalThis.gap??0,flexShrink:0}}),shown.value?h(Pad,{}):null)}",
         ))
         .unwrap();
@@ -643,7 +643,7 @@ fn png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 /// A white page with one 40×40 canvas `pad` draws through; frames are prepared at scale 1.
 fn pad_page() -> ViewSession {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
+        "function render(){const c=useCanvas();globalThis.pad=c;return h('view',{style:{backgroundColor:'#ffffff'}},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}))}",
     ))
     .unwrap();
     painted(&mut page, 100, 100).unwrap();
@@ -894,7 +894,7 @@ fn to_image_writes_the_picture_once_its_images_load_and_rejects_when_one_fails()
 #[test]
 fn a_picture_path_set_as_state_shows_in_the_next_render() {
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');const shown=useLocal('none');globalThis.pad=c;globalThis.shown=shown;\
+        "function render(){const c=useCanvas();const shown=useLocal('none');globalThis.pad=c;globalThis.shown=shown;\
          return h('view',{},h('canvas',{ref:c,'aria-label':'Pad',style:{width:40,height:40}}),h('view',{'data-testid':shown.value,style:{width:4,height:4}}))}",
     ))
     .unwrap();
@@ -1038,7 +1038,7 @@ fn canvas_effect_costs() {
     );
     // 2000 appends of one segment each: a flatten every 256.
     let mut page = ViewSession::new(&source(
-        "function render(){const c=useCanvas('c');globalThis.pad=c;return h('canvas',{ref:c,'aria-label':'Pad',style:{width:320,height:140}})}",
+        "function render(){const c=useCanvas();globalThis.pad=c;return h('canvas',{ref:c,'aria-label':'Pad',style:{width:320,height:140}})}",
     ))
     .unwrap();
     painted(&mut page, 320, 160).unwrap();
@@ -1125,7 +1125,7 @@ fn a_chain_waits_to_flatten_until_the_images_it_draws_have_loaded() {
 #[test]
 fn to_image_on_a_canvas_its_handler_mounts_waits_for_the_layout_that_shows_it() {
     let mut page = ViewSession::new(&source(
-        "function render(){const pad=useCanvas('p');const on=useLocal('on',false);globalThis.pad=pad;globalThis.on=on;\
+        "function render(){const pad=useCanvas();const on=useLocal(false);globalThis.pad=pad;globalThis.on=on;\
          return h('view',{},on.value&&h('canvas',{ref:pad,paint:ctx=>ctx.fillRect(0,0,4,4),'aria-label':'Pad',style:{width:20,height:20}}))}",
     ))
     .unwrap();

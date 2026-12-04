@@ -19,8 +19,8 @@ const groups: CommandGroup[] = [
 
 /** Opened from a button here; an app also opens it from its own shortcut. Type to narrow, arrows to move, Return to run. */
 export function Commands() {
-  const open = useLocal('open', false);
-  const ran = useLocal('ran', '');
+  const open = useLocal(false);
+  const ran = useLocal('');
   return (
     <view className="items-start gap-2">
       <Button label="Search commands" startIcon="search" onClick={() => open.set(true)} data-testid="palette-open" />

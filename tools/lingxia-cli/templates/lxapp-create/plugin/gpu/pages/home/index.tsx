@@ -2,7 +2,7 @@ import { useAction, useLocal } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const note = useLocal('note', '');
+  const note = useLocal('');
   const confirm = useAction(actions.confirm);
   const cancel = useAction(actions.cancel);
   const busy = confirm.pending || cancel.pending;

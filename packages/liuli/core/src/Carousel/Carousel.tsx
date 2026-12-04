@@ -56,13 +56,13 @@ const railGap = 12;
 export function Carousel({
   label, children, bind, index, onIndexChange, defaultIndex = 0, pageLabel = (page: number, count: number) => liuliText('@liuli.itemOf', { page: page + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
 }: CarouselProps) {
-  const local = useLocal('page', defaultIndex);
+  const local = useLocal(defaultIndex);
   const cell = bind ?? local;
   const page = onIndexChange !== undefined ? { value: index ?? 0, set: onIndexChange } : cell;
   const follow = onIndexChange !== undefined ? { snapIndex: index ?? 0, onSnapChange: onIndexChange } : { snapBind: cell };
   const dotsFollow = onIndexChange !== undefined ? { value: index ?? 0, onChange: onIndexChange } : { bind: cell };
   const pages = childrenToArray(children);
-  const box = useBox('rail');
+  const box = useBox();
   const isRail = itemWidth !== undefined;
   // On a rail the last stops share one end; the furthest a page can go is the one that brings the end into view.
   const room = box.value?.width;

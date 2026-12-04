@@ -10,13 +10,13 @@ const countries = [{ value: 'pt', label: 'Portugal' }, { value: 'es', label: 'Sp
 
 /** A delivery address: one column on a phone, two where there is room; the street and the notes take a whole line. Every field is needed but the one that says optional. */
 export function Address() {
-  const first = useLocal('first', 'Ana');
-  const last = useLocal('last', 'Lima');
-  const street = useLocal('street', '');
-  const city = useLocal('city', '');
-  const post = useLocal('post', '');
-  const country = useLocal('country', 'pt');
-  const notes = useLocal('notes', '');
+  const first = useLocal('Ana');
+  const last = useLocal('Lima');
+  const street = useLocal('');
+  const city = useLocal('');
+  const post = useLocal('');
+  const country = useLocal('pt');
+  const notes = useLocal('');
   return (
     <Said>
       {say => (
@@ -40,9 +40,9 @@ export function Address() {
 
 /** A profile where little is needed: the one required field carries the mark, and nothing says optional. */
 export function Profile() {
-  const name = useLocal('name', '');
-  const site = useLocal('site', '');
-  const about = useLocal('about', '');
+  const name = useLocal('');
+  const site = useLocal('');
+  const about = useLocal('');
   return (
     <Said>
       {say => (

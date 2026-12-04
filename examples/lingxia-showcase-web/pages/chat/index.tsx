@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import * as echarts from 'echarts';
-import { useEnv, useStream, useView, type DeepReadonly } from '@lingxia/react';
+import { useEnv, useAction, useView, type DeepReadonly } from '@lingxia/react';
 import type page from './index.ts';
 import type { ChartData, Message } from './index.ts';
 import {
@@ -388,7 +388,7 @@ export default function ChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const [streamState, setStreamState] = useState<StreamState>({ text: '' });
-  const chat = useStream(actions.onSend, {
+  const chat = useAction(actions.onSend, {
     onData: (chunk) =>
       setStreamState((acc) => {
         if (chunk.type === 'token')    return { ...acc, text: acc.text + chunk.token };
@@ -396,7 +396,7 @@ export default function ChatPage() {
         return acc;
       }),
   });
-  const streaming = chat.status === 'streaming';
+  const streaming = chat.pending;
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -408,7 +408,7 @@ export default function ChatPage() {
     if (!text || streaming) return;
     setInputText('');
     setStreamState({ text: '' });
-    chat.start({ text });
+    chat.run({ text });
   };
 
 

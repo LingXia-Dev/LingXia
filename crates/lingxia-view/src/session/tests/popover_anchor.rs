@@ -25,7 +25,7 @@ fn a_popover_opened_from_state_sits_under_the_element_it_names_and_goes_with_it(
     // A field box holding an editor, 30 pt down and 10 pt in; the list opens from state.
     let host = platform.host(
         &worker,
-        &source("function render(){const q=useLocal('q',''),open=useLocal('open',false),shown=useLocal('shown',true),picked=useLocal('picked','-');return h('page',{},h('view',{style:{height:30}}),shown.value&&h('view',{key:'field',id:'field','data-testid':'field',style:{marginLeft:10,width:70,height:24}},h('input',{bind:q,'aria-label':'Search','data-testid':'q'})),h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('popover',{id:'list',mode:'manual',anchor:'field',open:open.value,onToggle(next){open.set(next)},'data-testid':'list',style:{width:60,height:40}},h('button',{'data-testid':'option',onClick(){picked.set('one')}},'One'),h('button',{'data-testid':'gone',onClick(){shown.set(false)}},'Remove')),h('text',{'data-testid':'picked'},picked.value))}"),
+        &source("function render(){const q=useLocal(''),open=useLocal(false),shown=useLocal(true),picked=useLocal('-');return h('page',{},h('view',{style:{height:30}}),shown.value&&h('view',{key:'field',id:'field','data-testid':'field',style:{marginLeft:10,width:70,height:24}},h('input',{bind:q,'aria-label':'Search','data-testid':'q'})),h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('popover',{id:'list',mode:'manual',anchor:'field',open:open.value,onToggle(next){open.set(next)},'data-testid':'list',style:{width:60,height:40}},h('button',{'data-testid':'option',onClick(){picked.set('one')}},'One'),h('button',{'data-testid':'gone',onClick(){shown.set(false)}},'Remove')),h('text',{'data-testid':'picked'},picked.value))}"),
         false,
     );
     host.set_visible(true);
@@ -64,7 +64,7 @@ fn two_popovers_naming_one_element_both_sit_against_it() {
     // A list under the field and a hint over it, both open at once.
     let host = platform.host(
         &worker,
-        &source("function render(){const open=useLocal('open',false);return h('page',{},h('view',{style:{height:60}}),h('view',{id:'field','data-testid':'field',style:{marginLeft:10,width:70,height:24}}),h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('popover',{id:'list',mode:'manual',anchor:'field',open:open.value,'data-testid':'list',style:{width:60,height:30}}),h('popover',{id:'hint',mode:'manual',anchor:'field',open:open.value,'data-testid':'hint',style:{width:60,height:30,positionArea:'top'}}))}"),
+        &source("function render(){const open=useLocal(false);return h('page',{},h('view',{style:{height:60}}),h('view',{id:'field','data-testid':'field',style:{marginLeft:10,width:70,height:24}}),h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('popover',{id:'list',mode:'manual',anchor:'field',open:open.value,'data-testid':'list',style:{width:60,height:30}}),h('popover',{id:'hint',mode:'manual',anchor:'field',open:open.value,'data-testid':'hint',style:{width:60,height:30,positionArea:'top'}}))}"),
         false,
     );
     host.set_visible(true);
@@ -130,7 +130,7 @@ fn a_popover_keeps_its_margin_from_the_anchor_and_moves_by_its_translate() {
     // Under the field with a 12 pt top margin; over it, nudged up 10 pt; beside it, 8 pt all round.
     let host = platform.host(
         &worker,
-        &source("function render(){const open=useLocal('open',false);return h('page',{},h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('view',{style:{height:60}}),h('view',{id:'field','data-testid':'field',style:{marginLeft:10,width:30,height:24}}),h('popover',{id:'a',mode:'manual',anchor:'field',open:open.value,'data-testid':'a',style:{width:40,height:20,marginTop:12}}),h('popover',{id:'b',mode:'manual',anchor:'field',open:open.value,'data-testid':'b',style:{width:40,height:20,positionArea:'top',translate:[0,-10]}}),h('popover',{id:'c',mode:'manual',anchor:'field',open:open.value,'data-testid':'c',style:{width:40,height:20,positionArea:'inline-end',margin:8}}))}"),
+        &source("function render(){const open=useLocal(false);return h('page',{},h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('view',{style:{height:60}}),h('view',{id:'field','data-testid':'field',style:{marginLeft:10,width:30,height:24}}),h('popover',{id:'a',mode:'manual',anchor:'field',open:open.value,'data-testid':'a',style:{width:40,height:20,marginTop:12}}),h('popover',{id:'b',mode:'manual',anchor:'field',open:open.value,'data-testid':'b',style:{width:40,height:20,positionArea:'top',translate:[0,-10]}}),h('popover',{id:'c',mode:'manual',anchor:'field',open:open.value,'data-testid':'c',style:{width:40,height:20,positionArea:'inline-end',margin:8}}))}"),
         false,
     );
     host.set_visible(true);

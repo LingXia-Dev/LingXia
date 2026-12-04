@@ -236,7 +236,7 @@ export async function buildSharedChunk(root, output, {
     `export * from ${JSON.stringify(publicEntry)};`,
     `export * from ${JSON.stringify(host)};`,
     `export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
-    `export { h, __lxFn } from ${JSON.stringify(jsx)};`,
+    `export { h, __lxFn, __lxIn, __lxOut } from ${JSON.stringify(jsx)};`,
     pkgExports,
   ].join('\n');
 
@@ -372,7 +372,7 @@ export async function buildSharedChunk(root, output, {
   // One shim per mode beside the inputs record, so a dev session and a build never share one.
   await mkdir(shimDir, { recursive: true });
   const jsxShim = join(shimDir, dev ? '_view-jsx-dev.js' : '_view-jsx-build.js');
-  await writeAtomic(jsxShim, `export { h, Fragment, __lxFn } from ${JSON.stringify(specifier)};\n`);
+  await writeAtomic(jsxShim, `export { h, Fragment, __lxFn, __lxIn, __lxOut } from ${JSON.stringify(specifier)};\n`);
 
   const sharedByPath = new Map(sharedPackages.map(entry => [entry.abs.toLowerCase(), entry]));
 

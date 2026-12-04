@@ -29,7 +29,7 @@ export type ProgressAmount =
     }
   | {
       /**
-       * A transfer's latest progress, such as `useStream(...).data`: determinate while it has a `fraction`, unknown while
+       * A transfer's latest progress, such as a streaming `useAction(...).value`: determinate while it has a `fraction`, unknown while
        * it has none or is `null` before the first value. The accessible value is in bytes when the total is known.
        */
       progress: TransferProgress | null;
@@ -81,7 +81,7 @@ export function ProgressBar({
   'data-testid': testId, ...attributes
 }: ProgressBarProps) {
   const { now, max } = amount(value, ownMax, progress);
-  const track = useBox('track');
+  const track = useBox();
   const direction = useView().env.direction === 'rtl' ? 'rtl' : 'ltr';
   // Nothing until the track is measured, so no other pattern shows first.
   const width = now === undefined ? track.value?.width ?? 0 : 0;

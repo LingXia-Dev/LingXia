@@ -7,7 +7,7 @@ import { render, textOf } from '@lingxia/view/testing';
 
 const counter = `import { useLocal } from '@lingxia/view';
 export function Counter({ label }: { label: string }) {
-  const count = useLocal('count', 0);
+  const count = useLocal(0);
   return <view className="flex-row gap-2">
     <text data-testid="value">{label}: {count.value}</text>
     <button data-testid="inc" onClick={() => count.set(count.value + 1)}>Add</button>
@@ -68,10 +68,10 @@ test('a channels double serves the page\'s useChannel through its own bridge, bo
     await writeFile(join(root, 'page.tsx'), `import { useChannel, useLocal, useView } from '@lingxia/view';
 export function render() {
   const { actions } = useView();
-  const lines = useLocal<string[]>('lines', []);
-  const feed = useChannel('feed', actions.feed, { params: { room: 'a' }, onData: line => lines.set(latest => [...latest, String(line)]) });
+  const lines = useLocal<string[]>([]);
+  const feed = useChannel(actions.feed, { params: { room: 'a' }, onData: line => lines.set(latest => [...latest, String(line)]) });
   return <view>
-    <text data-testid="state">{feed.connected ? 'open' : 'closed'}: {lines.value.join(',')}</text>
+    <text data-testid="state">{feed.status === 'connected' ? 'open' : 'closed'}: {lines.value.join(',')}</text>
     <button data-testid="say" onClick={() => feed.send('hi')}>Say</button>
     <link data-testid="away" to={{ page: 'other' }}><text>Away</text></link>
   </view>;
@@ -119,9 +119,9 @@ test('a query that misses lists what is on screen; one that matches twice names 
 
 const controls = `import { useLocal } from '@lingxia/view';
 export function render() {
-  const log = useLocal('log', '');
-  const on = useLocal('on', false), stuck = useLocal('stuck', false), size = useLocal('size', 's'), seats = useLocal('seats', 1);
-  const page = useLocal('page', 0), at = useLocal('at', 0), open = useLocal('open', true);
+  const log = useLocal('');
+  const on = useLocal(false), stuck = useLocal(false), size = useLocal('s'), seats = useLocal(1);
+  const page = useLocal(0), at = useLocal(0), open = useLocal(true);
   const note = (entry: string) => log.set(log.value + entry + ';');
   return <page className="h-[50vh]">
     <text data-testid="log">{log.value}</text>
@@ -180,7 +180,7 @@ test('screen.visible reports a List row by its key and a scroll child by its id,
     await writeFile(join(root, 'page.tsx'), `import { List, useLocal } from '@lingxia/view';
 const rows = Object.freeze(['a', 'b', 'c']);
 export function render() {
-  const seen = useLocal('seen', '');
+  const seen = useLocal('');
   const say = (event: { items: readonly { id: string }[]; current?: string; timeStamp: number }) =>
     seen.set(event.items.map(item => item.id).join(',') + ' @' + (event.current ?? '-') + (event.timeStamp > 0 ? '' : ' no time'));
   return <view>

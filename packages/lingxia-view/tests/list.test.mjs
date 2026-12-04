@@ -4,12 +4,12 @@ import {h, listTag, List, prepare, prepareWindows, takeMovedAnchors, takeThrown,
 import {decode} from './support/wire.mjs';
 const records=buffer=>decode(buffer).map(node=>({tag:node.tag,id:node.testId,text:node.text,fields:new Map(Object.entries(node.props))}));
 function window(start,end) { return {root:{start,end,leading:start*100,trailing:(1000-end)*100}}; }
-function row(i) { const value=useLocal('count',0);return h('button',{'data-testid':`row-${i}`,onClick:()=>value.set(value.value+1)},`${i}:${value.value}`); }
+function row(i) { const value=useLocal(0);return h('button',{'data-testid':`row-${i}`,onClick:()=>value.set(value.value+1)},`${i}:${value.value}`); }
 
 test('keyed factory hooks require identity before execution and retain it across reorder',()=>{
  reset();let items=['a','b'],keyed=false;
  const page=()=>h(listTag,{count:items.length,itemKeys:keyed?items:undefined,row:i=>{
-  const n=useLocal('n',0);return h('button',{key:items[i],'data-testid':items[i],onClick:()=>n.set(n.value+1)},`${items[i]}:${n.value}`);
+  const n=useLocal(0);return h('button',{key:items[i],'data-testid':items[i],onClick:()=>n.set(n.value+1)},`${items[i]}:${n.value}`);
  }});
  assert.throws(()=>prepare(page,{}, {root:{start:0,end:items.length,leading:0,trailing:0}}),/UI_LIST: keyed row factory hooks require itemKeys/);
  keyed=true;
@@ -347,7 +347,7 @@ test('nested list refinement isolates discarded windows and retains ordinary cal
 test('complete item keys describe offscreen lifetime without constructing offscreen rows',()=>{
  reset();let keys=['alpha','beta','gamma','delta'],visited=[];
  const page=()=>h(listTag,{count:keys.length,itemKeys:keys,row:i=>{
-  visited.push(i);const value=useLocal('count',0);
+  visited.push(i);const value=useLocal(0);
   return h('button',{'data-testid':keys[i],onClick:()=>value.set(value.value+1)},`${keys[i]}:${value.value}`);
  }});
  let output=records(prepare(page,{},window(1,2)));commit();
@@ -392,7 +392,7 @@ test('item keys enforce a page-wide UTF-8 budget before lazy row construction',(
 test('offscreen keyed row state survives reorder but is released on semantic removal',()=>{
  reset();let keys=['alpha','beta','gamma'];
  const page=()=>h(listTag,{count:keys.length,itemKeys:keys,row:i=>{
-  const value=useLocal('count',0);
+  const value=useLocal(0);
   return h('button',{'data-testid':keys[i],onClick:()=>value.set(value.value+1)},`${keys[i]}:${value.value}`);
  }});
  let output=records(prepare(page,{},window(1,2)));commit();

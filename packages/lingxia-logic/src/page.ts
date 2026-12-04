@@ -197,7 +197,7 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * `enablePullDownRefresh`, or `'pageUnloaded'` once the page has unloaded.
    */
   refresh(): void;
-  /** The player named `name` on this page: a `useVideo` name or `<video id>`, or an `<lx-video>` id. */
+  /** The player named `name` on this page: a `<video id>`, or an `<lx-video>` id. */
   video(name: string): PagePlayer;
   /**
    * Lock the window to `portrait` or `landscape` while this page is current.
@@ -223,16 +223,22 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    */
   readonly visible: Live<boolean>;
   /**
-   * Run `fn` once after `ms`, shown or not; returns `stop()`. Stops when the page unloads, and does
-   * not start after. A throw or rejection is reported as an unhandled failure.
+   * Run `fn` once after `ms`, shown or not; `cancel()` on the result stops it. Stops when the page
+   * unloads, and does not start after. A throw or rejection is reported as an unhandled failure.
    */
-  after(ms: number, fn: () => void | Promise<void>): () => void;
+  after(ms: number, fn: () => void | Promise<void>): PageTimer;
   /**
-   * Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; returns
-   * `stop()`. Paused while the page is hidden, and a run missed meanwhile happens when it shows
+   * Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; `cancel()`
+   * on the result stops it. Paused while the page is hidden, and a run missed meanwhile happens when it shows
    * again. A throw or rejection is reported and the timer goes on. Stops when the page unloads.
    */
-  every(ms: number, fn: () => void | Promise<void>, options?: PageEveryOptions): () => void;
+  every(ms: number, fn: () => void | Promise<void>, options?: PageEveryOptions): PageTimer;
+}
+
+/** A `page.after` or `page.every` timer. */
+export interface PageTimer {
+  /** Stops it; a run in progress finishes. Calling it again does nothing. */
+  cancel(): void;
 }
 
 /** How `page.every` behaves while the page is hidden. */

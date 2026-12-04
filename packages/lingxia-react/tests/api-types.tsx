@@ -3,71 +3,142 @@ import type { PageChannel } from "@lingxia/logic/page";
 import type { PageActions } from "@lingxia/page-runtime";
 import {
   useAction,
+  useBackHandler,
   useChannel,
-  useLeaveGuard,
+  useConfirmLeave,
   useRequest,
-  useStream,
   useView,
   type ActionOutcome,
   type LeaveReason,
+  type ResourceError,
 } from "../dist/index.js";
+import * as LxReact from "../dist/index.js";
 
 type Chunk = { n: number };
 declare const none: () => LxStream<Chunk, "done">;
 declare const required: (params: { query: string }) => LxStream<Chunk, "done">;
 declare const load: (params: { id: string }) => Promise<{ title: string }>;
+declare const list: () => Promise<string[]>;
 declare const save: (params: { title: string }) => Promise<void>;
 declare const channel: (params: { room: string }) => Promise<LxChannel<{ text: string }, { text: string }>>;
 type LogicEnd<Send, Receive> = PageChannel<Send, Receive>;
 declare const tickerAction: (params: undefined, ch: LogicEnd<{ price: number }, { symbol: string }>) => Promise<void>;
 declare const roomAction: (params: { room: string }, ch: LogicEnd<{ text: string }, never>) => Promise<void>;
 
-export function Hooks() {
-  // A stream starts on `start`, with its payload there.
-  const a = useStream(none, { onData: (chunk) => void chunk.n });
-  const latest: { readonly n: number } | null = a.data;
-  const result: "done" | null = a.result;
-  const status: "idle" | "streaming" | "completed" | "canceled" | "failed" = a.status;
-  a.start();
-  const b = useStream(required);
-  b.start({ query: "x" });
-  // @ts-expect-error the payload has its method's type
-  b.start({ query: 1 });
-
-  // A request loads on mount and when its payload changes; null pauses it.
-  const item = useRequest(load, { id: "1" });
-  const title: string | undefined = item.value?.title;
-  const stale: boolean = item.stale;
-  useRequest(null);
+export function Requests() {
+  // A request loads after commit and when `params` change; `enabled: false` holds it off.
+  const item = useRequest(load, { params: { id: "1" } });
+  const loading: boolean = item.pending;
+  if (item.status === "done") {
+    const title: string = item.value.title;
+    void title;
+  }
+  if (item.status === "failed") {
+    const error: ResourceError = item.error;
+    const stale: boolean = item.stale;
+    void error; void stale;
+  }
+  // @ts-expect-error `value` may be null until a load is done
+  void item.value.title;
+  void item.reload();
+  useRequest(load, { params: { id: "1" }, enabled: false });
+  const all = useRequest(list);
+  if (all.status === "done") void all.value.length;
+  useRequest(list, { enabled: false });
   // @ts-expect-error the payload has its action's type
-  useRequest(load, { id: 1 });
+  useRequest(load, { params: { id: 1 } });
+  // @ts-expect-error a required payload must be passed
+  useRequest(load);
+  // @ts-expect-error an action without a payload takes none
+  useRequest(list, { params: 1 });
 
-  // An action's `run` never rejects: it resolves an outcome.
+  // A streaming request: `value` is the latest item, `result` the return once done.
+  const feed = useRequest(required, { params: { query: "x" } });
+  if (feed.status === "streaming") void (feed.value.n satisfies number);
+  if (feed.status === "done") void (feed.result satisfies "done");
+  const statuses: "idle" | "pending" | "streaming" | "done" | "failed" = feed.status;
+  void loading; void statuses;
+  return null;
+}
+
+export function Actions() {
+  // A unary action's `run` never rejects: it resolves an outcome.
   const saving = useAction(save);
   const outcome: Promise<ActionOutcome<void>> = saving.run({ title: "a" });
   void outcome.then((done) => (done.ok ? done.value satisfies null : done.error.code));
+  // @ts-expect-error the payload has its action's type
+  void saving.run({ title: 1 });
+  const loading = useAction(load);
+  if (loading.status === "done") void (loading.value.title satisfies string);
+  if (loading.status === "failed") void (loading.error satisfies ResourceError);
+  // @ts-expect-error a unary action has no `cancel`
+  loading.cancel();
 
+  // A streaming action starts on `run`, with its payload there.
+  const a = useAction(none);
+  void a.run();
+  a.cancel();
+  if (a.status === "streaming") void (a.value.n satisfies number);
+  if (a.status === "done") void (a.result satisfies "done");
+  const status: "idle" | "pending" | "streaming" | "done" | "failed" | "canceled" = a.status;
+  const b = useAction(required);
+  void b.run({ query: "x" }).then((done) => (done.ok ? (done.value satisfies "done") : done.error.code));
+  // @ts-expect-error the payload has its method's type
+  void b.run({ query: 1 });
+
+  // With `onData` the items go to the callback, not to `value`.
+  const c = useAction(none, { onData: (chunk) => void (chunk.n satisfies number) });
+  if (c.status === "done") void c.result;
+  // @ts-expect-error no `value` with `onData`
+  void c.value;
+  void status;
+  return null;
+}
+
+export function Channels() {
   const session = useChannel(channel, { params: { room: "a" }, onData: (message) => void message.text });
   session.send({ text: "hi" });
+  // @ts-expect-error no `value` with `onData`
+  void session.value;
+  if (session.status === "failed") void (session.error satisfies ResourceError);
+  const state: "closed" | "connecting" | "connected" | "failed" = session.status;
   // @ts-expect-error the channel needs its payload
   useChannel(channel);
+  const room = useChannel(channel, { params: { room: "a" } });
+  const last: string | undefined = room.value?.text;
+  const connecting: boolean = room.pending;
 
   // A page action that takes a channel opens as one, typed from its Logic signature.
   const ticker = useChannel(tickerAction, { onData: (tick) => void tick.price });
   ticker.send({ symbol: "AAPL" });
   // @ts-expect-error the View sends what Logic receives
   ticker.send({ price: 1 });
+  const quotes = useChannel(tickerAction);
+  void (quotes.value?.price satisfies number | undefined);
   useChannel(roomAction, { params: { room: "a" } });
   // @ts-expect-error the channel action needs its params
   useChannel(roomAction);
-
-  const guard = useLeaveGuard(true);
-  const pending: LeaveReason | null = guard.pending;
-  guard.answer(false);
-  useLeaveGuard({ enabled: false });
-  void latest; void result; void status; void title; void stale; void pending;
+  void state; void last; void connecting;
   return null;
 }
+
+export function Leaving() {
+  const guard = useConfirmLeave();
+  const pending: LeaveReason | null = guard.pending;
+  guard.answer(false);
+  useConfirmLeave({ enabled: false });
+  useBackHandler(() => undefined);
+  useBackHandler(() => undefined, { enabled: false });
+  // @ts-expect-error the handler comes first
+  useBackHandler(true, () => undefined);
+  void pending;
+  return null;
+}
+
+// @ts-expect-error folded into useAction
+void LxReact.useStream;
+// @ts-expect-error renamed useConfirmLeave
+void LxReact.useLeaveGuard;
 
 // Untyped actions take one optional payload.
 export function Untyped() {

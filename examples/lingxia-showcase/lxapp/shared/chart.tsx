@@ -10,8 +10,8 @@ const plotHeight = 128,
 
 /** Bar, line and pie charts with a selectable series and legend toggles for pies. */
 export function Chart({ data }: { data: ReadonlyData<ChartData> }) {
-  const selected = useLocal('selected-series', -1);
-  const hidden = useLocal<number[]>('hidden-series', []);
+  const selected = useLocal(-1);
+  const hidden = useLocal<number[]>([]);
   const pie = data.kind === 'pie';
   const visible = data.series.map((_, index) => index).filter(index => !pie || !hidden.value.includes(index));
   const values = visible.map(index => data.series[index].value);

@@ -106,7 +106,7 @@ test('a swipe or key on the grid does not page past min or max, as the buttons d
     import { useLocal } from '@lingxia/view';
     import { Calendar } from '@liulidesign/core/Calendar';
     export function render() {
-      const day = useLocal('day', '2026-11-20');
+      const day = useLocal('2026-11-20');
       return <page><Calendar label="Day" bind={day} min="2026-11-01" max="2026-12-31" today="2026-11-20" data-testid="day" /></page>;
     }
   `);

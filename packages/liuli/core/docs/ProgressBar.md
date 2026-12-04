@@ -8,7 +8,7 @@ How much of a task is done, or a spinner while the amount is unknown. Status: pr
 import { ProgressBar, Spinner } from '@liulidesign/core/ProgressBar';
 ```
 
-ProgressBar shows a task that runs for a while: an upload, an export, storage used. Without `value` it draws marching dashes to say the task is running. A transfer gives its streamed progress, `useStream(...).data`, as `progress` in place of `value`. Spinner, from the same import, is the small form for a wait inside a control or a list. Both are drawn from plain views and vectors, so they look the same on every OS.
+ProgressBar shows a task that runs for a while: an upload, an export, storage used. Without `value` it draws marching dashes to say the task is running. A transfer gives its streamed progress, a streaming `useAction(...).value`, as `progress` in place of `value`. Spinner, from the same import, is the small form for a wait inside a control or a list. Both are drawn from plain views and vectors, so they look the same on every OS.
 
 ## Examples
 
@@ -21,7 +21,7 @@ import { ProgressBar } from '@liulidesign/core/ProgressBar';
 
 /** The app words the amount; Liuli formats no numbers. */
 export function Determinate() {
-  const sent = useLocal('sent', 3);
+  const sent = useLocal(3);
   return (
     <view className="gap-3">
       <ProgressBar label="Uploading photos" value={sent.value} max={8} valueLabel={`${sent.value} of 8`} data-testid="upload" />
@@ -66,7 +66,7 @@ const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
 
 /** A transfer's progress as it streams: `progress={download.data}`, unknown until a size is known. */
 export function Transfer() {
-  const step = useLocal('step', 3);
+  const step = useLocal(3);
   const value = yields[step.value];
   const words = value?.total === undefined ? undefined : `${megabytes(value.loaded)} of ${megabytes(value.total)} MB`;
   return (
@@ -175,7 +175,7 @@ export function SpinnerTones() {
 | --- | --- | --- | --- |
 | `value` | `number` |  | The amount done, from 0 to `max`. Leave it out while the amount is unknown. |
 | `max` | `number` | `100` |  |
-| `progress` | `TransferProgress \| null` |  | A transfer's latest progress, such as `useStream(...).data`: determinate while it has a `fraction`, unknown while it has none or is `null` before the first value. The accessible value is in bytes when the total is known. |
+| `progress` | `TransferProgress \| null` |  | A transfer's latest progress, such as a streaming `useAction(...).value`: determinate while it has a `fraction`, unknown while it has none or is `null` before the first value. The accessible value is in bytes when the total is known. |
 | `label` (required) | `string` |  | The visible label and the accessible name: what is in progress ("Uploading photos"). |
 | `isLabelHidden` | `boolean` | `false` | Hides the label row; `label` stays the name. |
 | `valueLabel` | `string` |  | The amount as the app words it ("3 of 8 files"), shown after the label and read in place of a percentage. |

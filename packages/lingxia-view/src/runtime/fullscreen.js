@@ -3,7 +3,7 @@
 // a close request leaves.
 import { h } from './nodes.js';
 import { render } from './state.js';
-import { fullscreenPlayer, useVideo } from './video.js';
+import { fullscreenPlayer, usePlayer } from './video.js';
 
 /** Notes a named player that a `<video>` inside an open dialog shows, on the page or in a list row. */
 export function shownInDialog(name) { (render.candidate.fullscreenDrawn ??= new Set()).add(name); }
@@ -22,7 +22,7 @@ export function resolveBare(resolve) {
 }
 
 function BareFullscreen({ name }) {
-  const player = useVideo(name);
+  const player = usePlayer(name);
   return h('dialog', { open: true, closedBy: 'closerequest', onClose: () => player.exitFullscreen(), 'aria-label': 'Full screen video',
     'data-testid': 'lx-fullscreen-video',
     style: { width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0,

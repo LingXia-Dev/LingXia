@@ -321,7 +321,7 @@ pub struct NodeSnapshot {
     /// `-1` marks a non-interactive element as programmatically focusable outside Tab order.
     #[serde(skip)]
     pub tab_index: Option<i8>,
-    /// Monotonic focus request counter from `focus()` / `useFocus()`; in-process only.
+    /// Monotonic focus request counter from `focus()` on a text cell or an element handle; in-process only.
     #[serde(skip)]
     pub focus_request: Option<u64>,
     /// Renderer-resolved style snapshot for automation/DevTools inspection (`resolvedStyle`).

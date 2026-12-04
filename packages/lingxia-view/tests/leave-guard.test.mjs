@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createLeaveGuards } from '../src/runtime/leave-guard.js';
 import {
-  h, prepare, commit, discard, describe, reset, createView, useLeaveGuard,
+  h, prepare, commit, discard, describe, reset, createView, useConfirmLeave,
   requestLeave, configureActions, takeActionRequests, receiveActionResponse,
 } from '../src/internal.js';
 
@@ -65,7 +65,7 @@ test('render candidates register only on commit and navigation requires an expli
   reset(); configureActions({ __names: [], __modes: {} });
   const view = createView({}, {});
   let guard;
-  const render = () => { guard = useLeaveGuard('draft', { enabled: true }); return h('text', {}, guard.pending ?? 'saved'); };
+  const render = () => { guard = useConfirmLeave({ enabled: true }); return h('text', {}, guard.pending ?? 'saved'); };
   prepare(render, view); discard(); await flush();
   assert.deepEqual(takeActionRequests(), []);
   prepare(render, view); commit(); await flush();
@@ -89,7 +89,7 @@ test('leave controls cannot run during rendering', () => {
   reset(); configureActions({ __names: [], __modes: {} });
   const view = createView({}, {});
   assert.throws(() => prepare(() => {
-    useLeaveGuard('draft', { enabled: true }).answer(true);
+    useConfirmLeave({ enabled: true }).answer(true);
     return h('text');
   }, view), /mutation during render/);
   discard(); reset();
@@ -122,10 +122,10 @@ test('registration failure is visible to the page and reported', async () => {
 
 test('hooks, JSX and commits outside their phase fail by code', () => {
   reset();
-  assert.throws(() => useLeaveGuard('draft', { enabled: true }), /^Error: UI_SCOPE:/);
+  assert.throws(() => useConfirmLeave({ enabled: true }), /^Error: UI_SCOPE:/);
   assert.throws(() => h('text', {}, 'x'), /^Error: UI_SCOPE: JSX outside render/);
   assert.throws(() => commit(), /^Error: UI_COMMIT: no candidate/);
-  assert.throws(() => describe(() => { useLeaveGuard('draft', {}); return h('text', {}, 'x'); }, {}), /UI_LEAVE: expected boolean or \{ enabled: boolean \}/);
+  assert.throws(() => describe(() => { useConfirmLeave(true); return h('text', {}, 'x'); }, {}), /UI_LEAVE: expected \{ enabled\? \}/);
 });
 
 test('sync tells the host a back handler is mounted, and clears it with the last one', async () => {

@@ -30,7 +30,7 @@ function count(children: unknown): number {
 export function ButtonGroup({ label, children, isAttached = false, size, variant, isDisabled = false, className, 'data-testid': testId, ...attributes }: ButtonGroupProps) {
   // Joined edges wrapped onto two lines leave square corners at the break, so an attached row
   // too long for one line lays out apart. Apart, each join holds an 8 pt gap, not a 1 pt overlap.
-  const fits = useLocal('fits', true);
+  const fits = useLocal(true);
   const isJoined = isAttached && fits.value;
   const joins = count(children) - 1;
   const measure = (box: BoxSize) => {

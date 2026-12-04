@@ -62,11 +62,11 @@ function judge(spec: SceneSpec, stats: FrameStats): Verdict {
 
 export function render({ data, actions }: View) {
   const { env } = useView();
-  const scene = useLocal<PerfScene>('scene', 'list');
-  const counts = useLocal<Record<string, number>>('counts', {});
-  const result = useLocal('result', '');
-  const verdict = useLocal('verdict', '');
-  const running = useLocal('running', false);
+  const scene = useLocal<PerfScene>('list');
+  const counts = useLocal<Record<string, number>>({});
+  const result = useLocal('');
+  const verdict = useLocal('');
+  const running = useLocal(false);
   const spec = scenes[scene.value];
   const count = counts.value[scene.value] ?? spec.counts[1] ?? spec.counts[0];
   const run = async () => {
@@ -124,8 +124,8 @@ function stall() {
 function Workload({ scene, count, data }: { scene: PerfScene; count: number; data: View['data'] }) {
   const active = data.running === scene;
   switch (scene) {
-    case 'list': return <LongList count={count} step={-1} glide={active} />;
-    case 'data': return <LongList count={count} step={active ? data.tick * 2 : -1} glide={false} />;
+    case 'list': return <LongList key={String(count)} count={count} step={-1} glide={active} />;
+    case 'data': return <LongList key={String(count)} count={count} step={active ? data.tick * 2 : -1} glide={false} />;
     case 'state': return <Records rows={active ? data.rows : []} count={count} />;
     case 'animation': return <Springs count={count} phase={active && data.phase} />;
     case 'fill': return <Layers count={count} spinning={active} />;
@@ -146,8 +146,8 @@ const GLIDE_ROWS = 90;
  *  window shifts); a Data run moves Logic's anchor two rows per tick, a full render each. The
  *  list grows by pages at its end, so a large knob never asks one render for all its rows. */
 function LongList({ count, step, glide }: { count: number; step: number; glide: boolean }) {
-  // One cell per knob value: a new size starts again from one page.
-  const shown = useLocal(`shown-${count}`, Math.min(count, LIST_PAGE));
+  // Keyed by the knob value where it is drawn, so a new size starts again from one page.
+  const shown = useLocal(Math.min(count, LIST_PAGE));
   const rows = rowsOf(shown.value);
   const grow = () => { if (shown.value < count) shown.set(Math.min(count, shown.value + LIST_PAGE)); };
   return (

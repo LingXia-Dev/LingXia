@@ -3,27 +3,27 @@ import { List, useLocal, useView } from '@lingxia/view';
 // The interactive renderer lab: tabs, editors, controls, a keyed grid and a virtual list.
 export function render() {
   const { env } = useView();
-  const count = useLocal('count', 0);
+  const count = useLocal(0);
   const greet = (step: number) => count.set(count.value + step);
-  const dark = useLocal('dark', env.appearance === 'dark');
-  const tab = useLocal('tab', 'hello');
-  const latest = useLocal('latest', false);
-  const query = useLocal('query', '');
-  const appliedQuery = useLocal('applied-query', '');
-  const results = useLocal<number[] | null>('search-results', null);
-  const reminders = useLocal('reminders', false);
-  const storyExpanded = useLocal('story-expanded', false);
-  const pauseMinutes = useLocal('pause-minutes', 3);
-  const pauseEditable = useLocal('pause-editable', true);
-  const pace = useLocal('pace', 'weekly');
-  const choicesEnabled = useLocal('choices-enabled', true);
-  const keepNotes = useLocal('keep-notes', true);
-  const greeting = useLocal('greeting', '');
-  const sentGreeting = useLocal('sent-greeting', '');
-  const longNote = useLocal('long-note', false);
-  const faded = useLocal('faded', true);
+  const dark = useLocal(env.appearance === 'dark');
+  const tab = useLocal('hello');
+  const latest = useLocal(false);
+  const query = useLocal('');
+  const appliedQuery = useLocal('');
+  const results = useLocal<number[] | null>(null);
+  const reminders = useLocal(false);
+  const storyExpanded = useLocal(false);
+  const pauseMinutes = useLocal(3);
+  const pauseEditable = useLocal(true);
+  const pace = useLocal('weekly');
+  const choicesEnabled = useLocal(true);
+  const keepNotes = useLocal(true);
+  const greeting = useLocal('');
+  const sentGreeting = useLocal('');
+  const longNote = useLocal(false);
+  const faded = useLocal(true);
   const compact = env.viewport.height < 480;
-  const anchor = useLocal<{ index: number; align: 'start' | 'end'; seq: number } | null>('discover-anchor', null);
+  const anchor = useLocal<{ index: number; align: 'start' | 'end'; seq: number } | null>(null);
   const ink = dark.value ? '#F1F5FF' : '#18243A';
   const muted = dark.value ? '#A8B5CF' : '#63718A';
   const surface = dark.value ? '#202D45' : '#FFFFFF';
@@ -161,7 +161,7 @@ export function render() {
 }
 
 function MomentCard({ index, ink, muted, background, onHello }: { index: number; ink: string; muted: string; background: string; onHello: () => void }) {
-  const saved = useLocal('saved', false);
+  const saved = useLocal(false);
   return (
     <view style={{ padding: 18, gap: 10, backgroundColor: background, borderRadius: 14 }}>
       <view className="flex-row" style={{ gap: 12, alignItems: 'center' }}>

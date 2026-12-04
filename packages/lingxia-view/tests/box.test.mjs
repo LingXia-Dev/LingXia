@@ -15,7 +15,7 @@ const size = (width, height) => JSON.stringify({ width, height });
 test('useBox is null until the element is laid out, then holds its size and re-renders on a change', () => {
   reset();
   const view = () => {
-    const box = useBox('chart');
+    const box = useBox();
     return h('page', {}, h('view', { box, 'data-testid': 'chart' }),
       h('text', { 'data-testid': 'out' }, box.value ? `${box.value.width}x${box.value.height}` : 'none'));
   };
@@ -34,7 +34,7 @@ test('useBox is null until the element is laid out, then holds its size and re-r
 test('a box also holds its content\'s min- and max-content widths, and a change in them alone re-renders', () => {
   reset();
   const view = () => {
-    const box = useBox('title');
+    const box = useBox();
     const fits = box.value && box.value.maxContentWidth <= box.value.width;
     return h('page', {}, h('view', { box, 'data-testid': 'title' }),
       h('text', { 'data-testid': 'out' }, box.value ? `${box.value.minContentWidth}-${box.value.maxContentWidth} ${fits ? 'one line' : 'wraps'}` : 'none'));
@@ -56,7 +56,7 @@ test('onLayout is the primitive: each of its elements takes it, with or without 
   const seen = [];
   const on = tag => box => seen.push([tag, box.width, box.height]);
   const view = () => {
-    const box = useBox('both');
+    const box = useBox();
     return h('page', {},
       h('view', { onLayout: on('view'), box, 'data-testid': 'view' }),
       h('text', { onLayout: on('text'), 'data-testid': 'text' }, 'T'),
@@ -77,12 +77,12 @@ test('onLayout and box refuse other elements and values', () => {
   assert.throws(() => prepare(() => h('page', {}, h('image', { src: 'a.png', onLayout() {} })), { env: {} }), /UI_PROP/);
   assert.throws(() => prepare(() => h('page', {}, h('view', { onLayout: 1 })), { env: {} }), /UI_PROP: onLayout takes a function/);
   assert.throws(() => prepare(() => h('page', {}, h('view', { box: { value: null } })), { env: {} }), /UI_PROP: box takes the handle useBox/);
-  assert.throws(() => prepare(() => { useBox(''); return h('page', {}); }, { env: {} }), /UI_PROP: useBox takes a name/);
+  assert.throws(() => prepare(() => { useBox('plot'); return h('page', {}); }, { env: {} }), /UI_PROP: useBox takes no arguments/);
 });
 
 const page = `import { useBox } from '@lingxia/view';
 export function render() {
-  const box = useBox('plot');
+  const box = useBox();
   return <view><view box={box} data-testid="plot" className="h-40" /><text data-testid="out">{box.value ? box.value.width : 'none'}</text></view>;
 }
 `;
@@ -101,7 +101,7 @@ test('screen.layout delivers a box to a compiled page and re-renders it', async 
 
 const contentPage = `import { useBox } from '@lingxia/view';
 export function render() {
-  const box = useBox('row');
+  const box = useBox();
   return <view><view box={box} data-testid="row" /><text data-testid="out">{box.value ? box.value.minContentWidth + '-' + box.value.maxContentWidth : 'none'}</text></view>;
 }
 `;

@@ -4,8 +4,8 @@ let failNext = false;
 let timeoutNext = false;
 
 export function render() {
-  const count = useLocal('count', 0);
-  const draft = useLocal('draft', 'Retained draft');
+  const count = useLocal(0);
+  const draft = useLocal('Retained draft');
   if (timeoutNext) { while (true) {} }
   if (failNext) {
     failNext = false;

@@ -1,25 +1,25 @@
 # State and data
 
 ```tsx data={"userId":"u1"}
-import { useLocal, useRequest, useStream } from '@lingxia/view';
+import { useLocal, useRequest, useAction } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ data, actions }: View) {
-  const profile = useRequest('profile', actions.profile, { id: data.userId });
+  const profile = useRequest(actions.profile, { params: { id: data.userId } });
   const draft = useLocal('');
   const summary = useLocal('');
-  const stream = useStream('summary', actions.summarize, { onData: chunk => summary.set(text => text + chunk.token) });
+  const summarize = useAction(actions.summarize, { onData: chunk => summary.set(text => text + chunk.token) });
   const save = async () => {
     await actions.rename({ id: data.userId, name: draft.value });
     await profile.reload();
   };
   return (
     <page className="p-4 gap-3">
-      {profile.error && <text role="alert" className="text-sm text-danger">{profile.error.message}</text>}
+      {profile.status === 'failed' && <text role="alert" className="text-sm text-danger">{profile.error.message}</text>}
       <text className={profile.stale ? 'text-lg opacity-50' : 'text-lg'}>{profile.value?.name ?? (profile.pending ? 'Loading…' : '')}</text>
       <input bind={draft} aria-label="New name" className="px-3 py-2 rounded-lg border" />
       <button disabled={!draft.value} onClick={save} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Rename</button>
-      <button onClick={() => { summary.set(''); stream.start({ id: data.userId }); }} disabled={stream.status === 'streaming'} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Summarize</button>
+      <button onClick={() => { summary.set(''); summarize.run({ id: data.userId }); }} disabled={summarize.pending} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Summarize</button>
       <text className="text-sm whitespace-pre-wrap">{summary.value}</text>
     </page>
   );
@@ -35,12 +35,14 @@ The View holds no data of its own beyond `useLocal` cells. Everything else comes
 | --- | --- |
 | State Logic reads or keeps | `data` in `definePage`; Logic changes it with `page.update(d => …)`, or `page.set({ key })` for whole keys |
 | State only one piece of UI shows (a draft, an open menu) | [`useLocal`](#uselocalinitial) |
+| A value kept across renders that the page never shows (a pointer's last position) | `useRef(initial)`, React's `{ current }`; setting it renders nothing |
+| Focus, scroll to or measure an element from a handler | [`useElement`](#useelement) |
 | State several pages show (session, cart) | a `defineStore` in Logic, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
-| Wait or repeat | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic; the View has [no timers](#what-the-view-cannot-do) |
-| Call Logic from a handler | the [action](#actions) itself (`onClick={actions.refresh}`); add [`useAction`](#useactionaction) to show `pending`/`error` |
-| Load when the component first renders, again when params change | [`useRequest`](#userequestname-action-params) |
-| Progress or streamed output | an `async *` action, with [`useStream`](#usestreamname-action--ondata-) |
-| A long-lived two-way line | a channel action, with [`useChannel`](#usechannelname-action--params-ondata-) |
+| Wait or repeat | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic, each returning `{ cancel() }`; the View has [no timers](#what-the-view-cannot-do) |
+| Call Logic from a handler | the [action](#actions) itself (`onClick={actions.refresh}`); add [`useAction`](#useactionaction) to show its state |
+| Progress or streamed output | an `async *` action, run with [`useAction`](#useactionaction), or started by render with [`useRequest`](#userequestaction--params-enabled-) |
+| Load when the component first renders, again when params change | [`useRequest`](#userequestaction--params-enabled-) |
+| A long-lived two-way line | a channel action, with [`useChannel`](#usechannelaction--params-ondata-) |
 | Go to another page | `<link to={{ page, params }}>` ([links](text.md#links)); `lx.nav.go` in Logic when it decides |
 
 ## `view.data`
@@ -80,12 +82,55 @@ export default definePage({
 });
 ```
 
+## How hooks keep their state
+
+The build keys every hook call by its call site: the variable it is assigned to (`const draft =
+useLocal('')` is `draft`) when that name is unique in the function, else its position there. A custom
+hook's own calls are keyed under the site that calls it, so two calls of `useDraft()` keep two states.
+Call order is never read at run time, so a hook may sit under a condition: while the call is skipped
+its state is dropped, and it starts again from `initial` when it runs again. No hook takes a name.
+
+A hook in a loop, or in a `.map`/`.forEach` callback, would share one state across its passes and
+fails the build with `UI_HOOK`:
+
+```tsx error UI_HOOK
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const rows = ['a', 'b'].map(id => {
+    const open = useLocal(false);
+    return <text key={id}>{open.value ? 'Open' : 'Closed'}</text>;
+  });
+  return <page>{rows}</page>;
+}
+```
+
+Render each item as a keyed component that calls the hook:
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+function Row({ label }: { label: string }) {
+  const open = useLocal(false);
+  return (
+    <button onClick={() => open.set(value => !value)} className="flex-row justify-between px-4 py-3">
+      <text>{label}</text>
+      <text>{open.value ? 'Open' : 'Closed'}</text>
+    </button>
+  );
+}
+
+export function render() {
+  return <page>{['Inbox', 'Archive'].map(label => <Row key={label} label={label} />)}</page>;
+}
+```
+
+A function holding hooks that runs twice in one render (a helper called for two fields) fails with
+`UI_HOOK`: call it once, or make it a component.
+
 ## `useLocal(initial)`
 
 A cell of JSON state that belongs to the component instance ([Pages and components](pages-and-components.md)).
-
-- `useLocal(initial)` keys the cell by its call order in the component, as React's `useState`: call it
-  unconditionally. `useLocal(name, initial)` keys it by name, so it survives reordered calls and hot edits.
 
 - `.value` is deeply read-only. `.set(next)` replaces it and re-renders; it is refused during render
   (`UI_RENDER`) and on a cell whose component has unmounted (`UI_LOCAL`). `.set(latest => next)`
@@ -95,67 +140,145 @@ A cell of JSON state that belongs to the component instance ([Pages and componen
   [after a server error](inputs-and-forms.md#after-a-server-error).
 - Values are JSON: strings, numbers, booleans, `null`, arrays and plain objects. Object fields that
   are `undefined` are dropped. Functions, `Date`, `Map` and class instances are refused.
+- A cell survives hot edits while its call site keeps its key.
 - A `set` made while a render is being prepared applies when that render commits. A frame the screen
   only declined keeps the change for the next one; a frame that fails (the render throws, or its
   description is rejected with a `UI_*` error) discards it, and the page keeps its last good state.
-- Named cells in custom hooks take a namespace: ``useLocal(`${name}/draft`, '')``.
+
+## `useElement()`
+
+A handle to one element, attached with `ref={handle}`; it is never null. From handlers:
+
+- `focus()` focuses it on the next frame: a control, an editor, or a `tabIndex={-1}` element.
+- `reveal({ block? })` scrolls it into view inside its `<scroll>`s once the render the handler causes
+  is on screen (`block: 'start'` puts it at the top).
+- `box` is its content box as last laid out, or `null` before; reading it never renders. It is
+  reported on `view`, `text`, `button`, `scroll`, `vector`, `plot` and `canvas`.
+
+```tsx
+import { useElement, useLocal } from '@lingxia/view';
+
+export function render() {
+  const query = useLocal('');
+  const field = useElement();
+  const results = useElement();
+  const width = useLocal(0);
+  return (
+    <page className="p-4 gap-3">
+      <input ref={field} bind={query} aria-label="Search" className="px-3 py-2 rounded-lg border" />
+      <button onClick={() => field.focus()} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Search</button>
+      <button onClick={() => { results.reveal({ block: 'start' }); width.set(results.box?.width ?? 0); }} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Show results</button>
+      <view ref={results} className="gap-2">
+        <text>Results for {query.value}</text>
+        <text className="text-xs tabular-nums">{width.value}</text>
+      </view>
+    </page>
+  );
+}
+```
+
+In render the members throw `UI_RENDER`. A call after the element left the page does nothing (dev
+builds log it). A handle attaches to one element (`UI_REF` on a second) of its kind: a `useCanvas()`
+handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
+only that; the wrong one is a type error, and refused at run time with `UI_REF` (`UI_CANVAS` on a
+`<canvas>`). When the size should re-render the page, use `useBox()` with
+`box={box}` ([Layout](layout.md#reading-a-laid-out-size)).
+
+## Resources
+
+`useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
+on it narrows the rest: under `status === 'done'` the `value` is not `null` (on a stream, `result`); under `'failed'`,
+`error` is a `ResourceError` (`{ code, message }`, with `reason` and `data` when Logic gave them).
+`pending` is the shortcut for "in flight".
 
 ## `useAction(action)`
 
-One action called from handlers, with its state: `run(payload?)` calls it; `pending` is true while the
-latest call is in flight; `error` is its `{ code, message }` failure, or `null`. `run` never rejects,
-so it can be the handler itself: `<button onClick={save.run} disabled={save.pending}>`. It resolves
+One action called from handlers, with its state. `run(payload?)` calls it and never rejects, so it can
+be the handler itself: `<button onClick={save.run} disabled={save.pending}>`. It resolves
 `{ ok: true, value }` (`value` is `null` for an action that returns nothing) or `{ ok: false, error }`:
-`if ((await save.run(draft)).ok) draft.set('')`. Several actions that share one busy state compose their hooks:
-`const writes = [add, remove]; const busy = writes.some(w => w.pending);`. A second use of one action in a component takes a
-name: `useAction('retry', actions.save)`. An action is also a handler by itself (`onClick={actions.pick}`);
-then a failure goes to the page log.
+`if ((await save.run(draft)).ok) draft.set('')`. `status` is `idle`, `pending`, `done` (with `value`)
+or `failed` (with `error`). Several actions that share one busy state compose:
+`const busy = [add, remove].some(write => write.pending);`. An action is also a handler by itself
+(`onClick={actions.pick}`); then a failure goes to the page log.
 
-## `useRequest(name, action, params?)`
+On a streaming (`async *`) action, `run(...)` starts the stream, cancelling one already running, and
+resolves with its return value (`E_ABORT` when cancelled); `cancel()` stops it. `status` adds
+`streaming` and `canceled`; `value` is the latest item and `result` the return value once `done`.
+Unmounting cancels the stream, and late items from a replaced stream are ignored.
 
-Calls a unary action after the frame that declares it commits, and again whenever `params` (compared as
-JSON) changes.
+```tsx
+import { useAction } from '@lingxia/view';
+import type { View } from './$types';
+
+export function render({ actions }: View) {
+  const upload = useAction(actions.upload);
+  return (
+    <page className="p-4 gap-3">
+      <button onClick={() => upload.run({ name: 'photo.jpg' })} disabled={upload.pending} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Upload</button>
+      {upload.status === 'streaming' && <text className="tabular-nums">{upload.value.percent}%</text>}
+      {upload.status === 'done' && <text>Sent {upload.result.bytes} bytes</text>}
+      {upload.status === 'failed' && <text role="alert" className="text-danger">{upload.error.message}</text>}
+      {upload.pending && <button onClick={upload.cancel} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Cancel</button>}
+    </page>
+  );
+}
+```
+
+```ts
+import { definePage } from '@lingxia/logic';
+
+export default definePage({
+  actions: {
+    async *upload({ name }: { name: string }) {
+      for (const percent of [25, 50, 75, 100]) yield { percent };
+      return { name, bytes: 2048 };
+    },
+  },
+});
+```
+
+For frequent items (tokens, progress ticks), `useAction(action, { onData })` hands each item to
+`onData` instead: the resource then has no `value`, so the page renders only when `onData` sets a cell
+(the first example appends each token to `summary`).
+
+## `useRequest(action, { params?, enabled? })`
+
+Calls an action after the frame that declares it commits, and again whenever `params` (compared as
+JSON) changes; `enabled: false` holds it off.
 
 | Field | Meaning |
 | --- | --- |
+| `status` | `idle`, `pending`, `done` or `failed` |
 | `pending` | a call is in flight |
 | `value` | the last successful result, or `null`; kept while a new call runs |
 | `stale` | `value` belongs to an earlier call than the one in flight or failed |
-| `error` | `{ code, message }` of the last failure, or `null` |
+| `error` | the last failure under `failed`, else `null` |
 | `reload()` | call again with the same params; resolves when it settles |
 
 A result that arrives after its params changed, or after the component unmounted, is dropped.
 
-## `useStream(name, action, { onData? })`
+On a streaming action, `useRequest` starts the stream from render: `value` is the latest item,
+`status` adds `streaming`, and `result` is the return value once `done`.
 
-Owns one streaming action. `start(...params)` begins a stream, cancelling one already running;
-`cancel()` stops it. `data` is the latest yielded value (`null` before the first and after a restart),
-so showing progress needs no state of its own. `onData` receives each
-yielded value, for side effects such as appending chunks; `result` is the generator's return value.
-`status` is `idle`, `streaming`, `completed`, `canceled` or `failed` (with `error`). Unmounting cancels
-the stream, and late messages from a replaced stream are ignored.
-
-## `useChannel(name, action, { params, onData? })`
+## `useChannel(action, { params?, onData? })`
 
 A two-way channel to a Logic method `method(params, channel)`. It opens after commit and reopens when
-`params` changes. `send(payload)` sends to Logic; `onData` receives what Logic sends. `connecting`,
-`connected` and `error` report its state. `close()` closes it and keeps it closed across re-renders;
-`connect()` opens it again. Unmounting closes it.
+`params` changes. `status` is `closed`, `connecting`, `connected` or `failed`; `value` is the latest
+message, or `onData` receives each one (and there is then no `value`). `send(payload)` sends to Logic.
+`close()` closes it and keeps it closed across re-renders; `connect()` opens it again. Unmounting
+closes it.
 
 ```tsx
-import { useChannel, useLocal } from '@lingxia/view';
+import { useChannel } from '@lingxia/view';
 import type { View } from './$types';
 
-type Tick = { symbol: string; price: number };
-
 export function render({ actions }: View) {
-  const last = useLocal<Tick | null>('last', null);
-  const ticker = useChannel('ticker', actions.ticker, { params: { symbol: 'AAPL' }, onData: tick => last.set(tick) });
+  const ticker = useChannel(actions.ticker, { params: { symbol: 'AAPL' } });
   return (
     <page className="p-4 gap-2">
-      <text className="text-3xl font-bold tabular-nums">{last.value ? last.value.price.toFixed(2) : '---'}</text>
-      <text className="text-xs">{ticker.connected ? 'Live' : ticker.connecting ? 'Connecting…' : 'Offline'}</text>
-      <button onClick={() => ticker.send({ symbol: 'MSFT' })} disabled={!ticker.connected} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Watch MSFT</button>
+      <text className="text-3xl font-bold tabular-nums">{ticker.value ? ticker.value.price.toFixed(2) : '---'}</text>
+      <text className="text-xs">{ticker.status === 'connected' ? 'Live' : ticker.status === 'connecting' ? 'Connecting…' : 'Offline'}</text>
+      <button onClick={() => ticker.send({ symbol: 'MSFT' })} disabled={ticker.status !== 'connected'} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Watch MSFT</button>
     </page>
   );
 }
@@ -179,20 +302,21 @@ export default definePage({
 });
 ```
 
-## `useLeaveGuard(name, { enabled })`
+## `useConfirmLeave({ enabled? })`
 
-While `enabled`, a back gesture or a tap on home does not leave the page. Instead `pending` becomes
-`'back'` or `'home'`; show a confirmation and call `answer(true)` to leave or `answer(false)` to stay.
-`request(reason)` asks the same question from your own button. Nested guards answer newest first, and
+While `enabled` (the default), a back gesture or a tap on home does not leave the page. Instead
+`pending` becomes `'back'` or `'home'`; show a confirmation and call `answer(true)` to leave or
+`answer(false)` to stay. `request(reason)` asks the same question from your own button; `requests`
+counts the questions asked and `error` reports a failed leave. Nested guards answer newest first, and
 every guard must accept.
 
 ```tsx
-import { useLeaveGuard, useLocal } from '@lingxia/view';
+import { useConfirmLeave, useLocal } from '@lingxia/view';
 
 export function render() {
-  const saved = useLocal('saved', '');
-  const draft = useLocal('draft', '');
-  const guard = useLeaveGuard('draft', { enabled: draft.value !== saved.value });
+  const saved = useLocal('');
+  const draft = useLocal('');
+  const guard = useConfirmLeave({ enabled: draft.value !== saved.value });
   return (
     <page className="p-4 gap-3">
       <textarea bind={draft} aria-label="Draft" />
@@ -213,11 +337,32 @@ A page that leaves the stack is parked: its local state is released and it rende
 shown again. Until then automation still reads its last frame, and refuses to act on it
 ([data-testid](pages-and-components.md#data-testid)).
 
+## `useBackHandler(onBack, { enabled? })`
+
+While `enabled` (the default), Back calls `onBack` instead of leaving the page: close an in-page panel
+first. The newest handler wins, and Home is never caught.
+
+```tsx
+import { useBackHandler, useLocal } from '@lingxia/view';
+
+export function render() {
+  const filters = useLocal(false);
+  useBackHandler(() => filters.set(false), { enabled: filters.value });
+  return (
+    <page className="p-4 gap-3">
+      <button onClick={() => filters.set(true)} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Filters</button>
+      {filters.value && <view className="gap-2 rounded-xl bg-surface-sunken p-4"><text>Only in stock</text></view>}
+    </page>
+  );
+}
+```
+
 ## Errors and stale data
 
-Every resource reports failures as `{ code, message }` (`error`), never by throwing into render. Show
-`error.message` and offer `reload()`/`start()`/`connect()`. While a reload runs, `value` keeps the old
-result and `stale` is `true`, so dim it rather than blanking the screen.
+Every resource reports failures in `error` under `status: 'failed'`, never by throwing into render.
+Show `error.message` (or `errorText(error)` for words in the page's language) and offer
+`reload()`/`run()`/`connect()`. While a reload runs, `value` keeps the old result and `stale` is
+`true`, so dim it rather than blanking the screen.
 
 ## What the View cannot do
 

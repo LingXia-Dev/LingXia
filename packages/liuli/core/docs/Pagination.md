@@ -22,7 +22,7 @@ const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Pre
 
 /** Twelve pages: a finger gets the arrows and the position, a mouse the page numbers. */
 export function Results() {
-  const page = useLocal('page', 3);
+  const page = useLocal(3);
   return (
     <view className="gap-2">
       <Pagination label="Results pages" bind={page} pageCount={12} positionLabel={(at, of) => `Page ${at} of ${of}`} {...words} data-testid="results" />
@@ -42,7 +42,7 @@ const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Pre
 
 /** The page numbers, whatever the pointer: first, last, the current page and its neighbours. */
 export function Pages() {
-  const page = useLocal('page', 6);
+  const page = useLocal(6);
   return <Pagination label="Pages" variant="pages" bind={page} pageCount={12} {...words} data-testid="pages" />;
 }
 ```
@@ -57,7 +57,7 @@ const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Pre
 
 /** The arrows and the position, whatever the pointer. */
 export function Compact() {
-  const page = useLocal('page', 1);
+  const page = useLocal(1);
   return <Pagination label="Pages" variant="compact" bind={page} pageCount={4} {...words} data-testid="compact" />;
 }
 ```
@@ -72,7 +72,7 @@ const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Pre
 
 /** Page numbers in a row too narrow for them: the neighbours go first, then the numbers give way to the position. */
 export function Narrow() {
-  const page = useLocal('page', 6);
+  const page = useLocal(6);
   return (
     <view className="gap-3">
       <view className="w-70"><Pagination label="Pages" variant="pages" bind={page} pageCount={12} {...words} data-testid="narrow" /></view>
@@ -92,7 +92,7 @@ const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Pre
 
 /** A feed read by cursor: no count, so the position and the arrows; Next stops where nothing follows. */
 export function Cursor() {
-  const page = useLocal('page', 1);
+  const page = useLocal(1);
   return (
     <Pagination
       label="Activity pages"
@@ -116,8 +116,8 @@ const words = { pageLabel: (page: number) => `Page ${page}`, previousLabel: 'Pre
 
 /** The reader picks how many rows a page holds; a new size keeps the first row of this page in view. */
 export function PageSize() {
-  const page = useLocal('page', 3);
-  const size = useLocal('size', 20);
+  const page = useLocal(3);
+  const size = useLocal(20);
   const first = (page.value - 1) * size.value + 1;
   return (
     <view className="gap-2">

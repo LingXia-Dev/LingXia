@@ -62,7 +62,7 @@ export function render({ data, env }: View) {
   `regular:` follows the nearest `<SizeClassScope value>`, then `env.sizeClass`. `<Split>` sets it
   from each pane's width; `<ListDetail>` makes both panes `compact`, so `regular:` never applies inside
   them.
-- `useBackHandler(enabled, onBack)` takes Back (never Home) while `enabled`, the latest first. On
+- `useBackHandler(onBack, { enabled })` takes Back (never Home) while `enabled` (default true), the latest first. On
   the home app's first page only it holds Back; a leave guard alone there lets Back background the app.
 
 ```tsx

@@ -13,8 +13,8 @@ function Icon({ name, className }: { name: keyof typeof icons; className?: strin
 }
 
 export function render() {
-  const attempt = useLocal('attempt', 0);
-  const failed = useLocal('failed', false);
+  const attempt = useLocal(0);
+  const failed = useLocal(false);
   return (
     <page className="p-4 gap-4">
       <view className="grid *:col-start-1 *:row-start-1 w-full aspect-video rounded-xl overflow-hidden bg-line">
@@ -123,7 +123,7 @@ import { useLocal } from '@lingxia/view';
 const sales = [12, 18, 9, 24, 16];
 
 export function render() {
-  const picked = useLocal('picked', -1);
+  const picked = useLocal(-1);
   return (
     <page className="p-4 gap-2">
       <plot kind="bar" values={sales} colors={['chart-1']} aria-label="Weekly sales"

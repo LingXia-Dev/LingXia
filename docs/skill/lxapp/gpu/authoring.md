@@ -15,7 +15,7 @@ import type { View } from './$types';
 
 export function render({ data, actions }: View) {
   const draft = useLocal('');
-  const item = useRequest('item', actions.load, { id: data.id });
+  const item = useRequest(actions.load, { params: { id: data.id } });
   return <page className="p-4 gap-3">
     <text className="text-lg font-semibold truncate">{item.value?.title ?? 'Loading…'}</text>
     <input bind={draft} aria-label="Note" className="px-3 py-2 rounded-lg border" />
@@ -55,8 +55,10 @@ export function render({ data, actions }: View) {
 
 ## State and handlers
 
-- `useLocal(value)` state is keyed by call order and component identity; `useLocal(name, value)` by name (survives reorders and hot edits).
+- Hooks take no names: the build keys each call by its call site (its variable, else its position), through custom hooks too. A hook under a condition is fine (its state drops while skipped); one in a loop or `.map`/`.forEach` callback fails the build (`UI_HOOK`): make each item a keyed component. A hook-holding helper called twice in one render is `UI_HOOK`.
+- `useLocal(value)` state belongs to the component instance and its call site; it survives hot edits.
 - `const last = useRef(initial)` is a per-instance `{ current }` box: setting it never renders; JSON data in it survives hot edits.
+- `const el = useElement()` + `ref={el}` on one element: from handlers, `el.focus()`, `el.reveal({ block? })`, `el.box` (last content box or `null`; never renders). Never null; throws `UI_RENDER` in render; a call after the element left does nothing. A wrong kind (a `useCanvas()` handle on a `<view>`) is a type error and `UI_REF`.
 - No effects: a handler acts, also after an `await` — `if (!(await signIn.run(form)).ok) password.focus()` (or `.set`, `reveal`). Its closure keeps the old render's `data`, so let the action's result answer, not `data` read after the await.
 - A handler that throws or rejects fails the page in a `lingxia dev` build and under test; a shipped app logs it (`UI_HANDLER: onClick of <button data-testid=…> rejected: …`) and the page stays. A sync throw discards that turn's writes; an async handler's writes made before it failed stay. Prefer `useAction(...).run`, which answers `{ ok: false }`; bare `await actions.x()` rejects — handle it or it is reported.
 - `onClick(event)`, `<video>` and `onVisibleChange` events carry `event.timeStamp`, epoch ms when the host took the event: stamp observations with it, not `Date.now()`.
@@ -69,12 +71,12 @@ export function render({ data, actions }: View) {
 - `<button keepsFocus>` (a format bar's): its press leaves the focused editor editing, caret and keyboard kept.
 - `onVisibleChange={({ items, current }) => …}` on `<scroll>`/`<List>` lists the children on screen (`id`'d elements; List rows by key) with `ratio` and `top`; it fires on a set, `current` or quarter-ratio change while moving, and once exactly at rest. Don't derive it from `onPointer`.
 - `reveal(id)` (from `@lingxia/view`, in a handler) scrolls the element with that `id` into view inside its `<scroll>`s, after the render the handler causes; a `<List>` row uses the list's `anchor`.
-- `const box = useBox(name)` + `<view box={box}>` reads the element's laid-out content size: `box.value` is `{ width, height, minContentWidth, maxContentWidth }` in points (the last two: its content at its narrowest and on one line, to choose a layout that fits), `null` until the first layout and one render behind a change (`onLayout={size => …}` is the callback form; on `view`, `text`, `vector`, `plot`, `scroll`, `canvas`).
-- `useAction(actions.x)` gives `pending`, `error` and `run`, which never rejects and resolves `{ ok: true, value }` (`value` is `null` for an action that returns nothing) or `{ ok: false, error }`.
-- `useStream` keeps the latest yielded value in `data`; `onData` is for side effects.
-- `useRequest`, `useStream(name, action, { onData? })`,
-  `useChannel(name, action, { params, onData? })` take `view.actions` references.
-  Errors are `{ code, message }`; reloads keep old values (`stale`). `useLeaveGuard(name, { enabled })`.
+- `const box = useBox()` + `<view box={box}>` re-renders with the element's laid-out content size: `box.value` is `{ width, height, minContentWidth, maxContentWidth }` in points (the last two: its content at its narrowest and on one line, to choose a layout that fits), `null` until the first layout and one render behind a change (`onLayout={size => …}` is the callback form; on `view`, `text`, `vector`, `plot`, `scroll`, `canvas`).
+- Resources are unions on `status`: `status === 'done'` makes `value` non-null (a stream's `result`), `'failed'` makes `error` a `{ code, message }`; `pending` is the in-flight shortcut. They take `view.actions` references.
+- `useAction(actions.x)`: `run`, from handlers, never rejects and resolves `{ ok: true, value }` (`null` for no return) or `{ ok: false, error }`; status `idle|pending|done|failed`. On an `async *` action `run` restarts the stream, `cancel()` stops it, status adds `streaming|canceled`, `value` is the latest item, `result` the return; `{ onData }` takes each item instead and drops `value`, so frequent items (tokens) render nothing by themselves.
+- `useRequest(actions.x, { params?, enabled? })` loads after commit and again when `params` (as JSON) change; `enabled: false` holds it; reloads keep `value` and set `stale`; `reload()`. On an `async *` action: `value` latest item, `streaming`, `result`.
+- `useChannel(actions.x, { params?, onData? })`: status `closed|connecting|connected|failed`, `value` latest message without `onData`; `send`, `close`, `connect`.
+- `useConfirmLeave({ enabled? })` holds Back/Home: `pending` (`'back'|'home'|null`), `answer(leave)`, `request(reason)`. `useBackHandler(onBack, { enabled? })` takes Back only, newest first.
 - Lists: `<List items getKey renderItem />`; hooks inside rows need stable keys. `onReachEnd`/`onReachStart`
   on a `<List>` or `<scroll>` page more items in; `anchor="end"` starts at the last row (a chat).
 - `cx(...)` joins class names (the build still checks each class); `useId()` makes the ids `popoverTarget`,
@@ -128,7 +130,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `<view inert>` takes no taps, focus or keys and leaves the accessibility tree, subtree included (a panel behind a sheet); `pointer-events-none` only passes taps through to what is beneath (a decorative overlay), and `pointer-events-auto` on a descendant takes them again. `style={{ positionArea: 'bottom', positionTry: 'top, inline-end' }}` tries those areas in order before a popover flips.
 - In-page overlays are `<dialog>`/popovers; `lx.nav.open({ page }, { placement: 'float' })` is for a surface that
   stays across pages (a mini player), and it always sits above the page and its dialogs.
-- `<webview src aria-label>` embeds a web document in the page; pass one `useWebView(name)` handle as `web` to each `<webview>` showing it (inline and in a `<dialog>`) to keep one live document. `onMessage` receives what the web page posts with `window.lingxia.postMessage`. A browser of its own is `lx.nav.go({ url }, { placement: 'main' | 'aside' })`.
+- `<webview src aria-label>` embeds a web document in the page; pass one `useWebView()` handle as `web` to each `<webview>` showing it (inline and in a `<dialog>`) to keep one live document. `onMessage` receives what the web page posts with `window.lingxia.postMessage`. A browser of its own is `lx.nav.go({ url }, { placement: 'main' | 'aside' })`.
 - Keyboard: Tab and arrows follow reading order (no `tabIndex`); an open `<dialog>` keeps focus inside
   and returns it on close; the focus ring shows only after keyboard input. In a menu, arrows wrap,
   Home/End jump, a typed letter finds the next item; `expect(locator).toBeFocused()` checks focus.
@@ -160,7 +162,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 - `<canvas paint={(ctx, size) => …} aria-label="…">` records the picture on each render, resize and text-size change, never before the canvas has a size (`size` = `{ width, height }` points); an identical picture changes nothing.
 - `onFrame={(ctx, frame) => …}` redraws once per display frame without rendering the page; `frame` = `{ width, height, time, delta }` ms on the canvas's own clock (starts at 0, `delta` ≤ 100). Runs only while the page shows and the canvas is on screen; `frameRate={30}` caps it. Pass `undefined` to stop (the last frame stays), e.g. `onFrame={env.reducedMotion ? undefined : tick}`. With `paint` too, `paint` shows whenever no frame runs; a throw stops it until a render passes a new `onFrame`. Use it only for canvas motion; everything else animates with `animate-*`/transitions.
-- `const pad = useCanvas()` + `<canvas ref={pad}>`: from handlers, timers and streams, `pad.draw((ctx, size) => …)` replaces the picture and `pad.append(…)` adds only the new calls (ink, live series). Limits bound one append: a long chain is flattened into pixels, which keep their colours through a theme switch and their size through a resize. Both throw in render, and a render with `paint` repaints over what was appended. `await pad.toImage({ scale, type: 'png'|'jpeg', quality })` (handlers only) resolves to a temporary file path once the images it draws have loaded.
+- `const pad = useCanvas()` + `<canvas ref={pad}>` (a canvas takes no other handle; it also has `focus`, `reveal`, `box`): from handlers, timers and streams, `pad.draw((ctx, size) => …)` replaces the picture and `pad.append(…)` adds only the new calls (ink, live series). Limits bound one append: a long chain is flattened into pixels, which keep their colours through a theme switch and their size through a resize. Both throw in render, and a render with `paint` repaints over what was appended. `await pad.toImage({ scale, type: 'png'|'jpeg', quality })` (handlers only) resolves to a temporary file path once the images it draws have loaded.
 - `ctx` is a subset of the standard 2D context: what exists behaves as on the web, what is missing is absent from the types. Content-box points; each callback starts from the default state. Paths incl. `arcTo`/`ellipse`, transforms, `clip`, `clearRect`, dashes, gradients, `fillText`/`strokeText` with a CSS `font` (`em`/`%`/`rem`/keywords follow the `<canvas>` font size and the system text size; `px`/`pt` stay fixed), `drawImage(src, …)` with an image path or URL (draws once loaded). Colours are any CSS colour plus theme roles; roles, `app.*`, `light-dark()` and `color-mix()` of them follow light/dark without a redraw; `currentColor` is the default. A colour or font the canvas cannot take is ignored (the previous one stays) and logged once, which fails a test; calls throw where the web throws (`IndexSizeError`, `SyntaxError`, `TypeError`). `Path2D` (also from SVG path data), `isPointInPath`/`isPointInStroke`, `globalCompositeOperation` (all but `clear`/`plus-darker`), `reset()`, `letterSpacing`/`wordSpacing`/`fontKerning`/`fontStretch`/`fontVariantCaps` and synchronous `measureText` are standard; measure in `paint`, which reruns when a relative size resolves or a font loads (a handle's text reshapes natively). `textRendering` has no visual effect; `fontVariantCaps` needs the font's own caps. Shadows, `createPattern(src, repetition)` (draws once loaded), `createImageData`/`putImageData` (pixels at canvas points, ignoring transform, alpha and clip) and `filter` with `blur()`/`opacity()`/`drop-shadow()` are standard; other filter functions are ignored and logged. No `getImageData`.
 - `ctx.points(xy, r)` and `ctx.rects(xywh)` draw thousands of marks as one set; `ctx.lines(xy)` strokes one polyline in one command. A recording past a `canvas*` limit keeps the previous picture and logs `UI_CANVAS` once; it never throws into the callback. A frame's drawings past `canvasWork` wait for the next frame.
 - `<vector paths gradients>`: paths take SVG `transform`, caps, joins, dash offset and
@@ -174,8 +176,8 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
   chooses); `setQuality(label)` pins past it. No picture 15 s after play fails as `VIDEO_NETWORK`.
 - `<video>` `paused`, `muted`, `loop`, `playbackRate` and `volume` apply on mount and when they change, not on
   every render: re-rendering the same value does not undo a handle's `play()`; act through the handle.
-- Drive a GPU page's video from Logic with `page.video(name)` (the `page`
-  `setup` received), by its `useVideo` name or `<video id>`:
+- Drive a GPU page's video from Logic with `page.video(id)` (the `page`
+  `setup` received), naming the `<video id>` that shows the player:
   `play`, `pause`, `stop`, `seek(ms)`, `setQuality`, `setPlaybackRate`,
   `setMuted`, `setVolume`. Each returns a `Promise<void>` that rejects with a
   `VIDEO_*` code; fullscreen and `setStreamSource` reject `VIDEO_UNSUPPORTED`.

@@ -65,7 +65,7 @@ export function ActionSheet({
   const blankIcon = useTextGrowth(hasIcons ? 20 : undefined, 1.5);
   const descriptionId = `${useId()}-description`;
   // On a phone the sheet sits at its one detent, or leaves by a drag; the next open starts in place.
-  const detent = useLocal('detent', 0);
+  const detent = useLocal(0);
   const close = () => {
     detent.set(0);
     onOpenChange(false);

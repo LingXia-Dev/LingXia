@@ -4,7 +4,7 @@ import { Breadcrumb, type BreadcrumbProps } from './Breadcrumb';
 
 /** Where a file sits: each level above it is a way back. */
 export function Path() {
-  const opened = useLocal('opened', '');
+  const opened = useLocal('');
   const go = (name: string) => () => opened.set(name);
   return (
     <view className="gap-2">

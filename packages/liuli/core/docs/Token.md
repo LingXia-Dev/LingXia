@@ -20,7 +20,7 @@ import { Token, TokenList } from '@liulidesign/core/Token';
 
 /** People a note is shared with: each can be taken away. */
 export function Recipients() {
-  const people = useLocal<readonly string[]>('people', ['Ana Lima', 'Kai Chen', 'Mira Patel']);
+  const people = useLocal<readonly string[]>(['Ana Lima', 'Kai Chen', 'Mira Patel']);
   return (
     <view className="gap-2">
       <TokenList label="Shared with" data-testid="shared">
@@ -42,7 +42,7 @@ import { Token, TokenList } from '@liulidesign/core/Token';
 
 /** Filters that toggle: the ones applied are in the accent's soft step and say they are pressed. */
 export function Filters() {
-  const on = useLocal<readonly string[]>('on', ['Unread']);
+  const on = useLocal<readonly string[]>(['Unread']);
   const toggle = (name: string) => on.set(on.value.includes(name) ? on.value.filter(each => each !== name) : [...on.value, name]);
   return (
     <TokenList label="Filters">
@@ -62,7 +62,7 @@ import { Token, TokenList } from '@liulidesign/core/Token';
 
 /** Labels keep their hue wherever they appear; removing one takes it off the issue. */
 export function Labels() {
-  const labels = useLocal('labels', [
+  const labels = useLocal([
     { name: 'bug', hue: 5 as const },
     { name: 'design', hue: 6 as const },
     { name: 'needs triage', hue: 4 as const },

@@ -60,8 +60,8 @@ function blockTypeLabel(block: JinshuBlock): string {
  */
 export function JinshuDiff({ a, b, diff: precomputed, mode = 'smart', className, 'data-testid': testId }: JinshuDiffProps) {
   const scope = useId();
-  const expandedGroups = useLocal<Record<string, boolean>>('jinshu-diff-expanded', {});
-  const activeChange = useLocal('jinshu-diff-active', 0);
+  const expandedGroups = useLocal<Record<string, boolean>>({});
+  const activeChange = useLocal(0);
 
   const computed = precomputed ?? (a && b ? diffDocuments(a, b, { mode }) : null);
   if (!computed) {

@@ -46,8 +46,8 @@ export interface Props {
   "aria-describedby"?: string;
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;
-  /** Focus handle from `useFocus()`; calling `handle.focus()` focuses this element on the next frame. */
-  focusHandle?: FocusHandle;
+  /** A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. */
+  ref?: ElementHandle;
 }
 export type LeafProps = Omit<Props, "children"> & { children?: never };
 
@@ -120,13 +120,23 @@ export type LocalData<T> = unknown extends T ? T : T extends string | number | b
   : T extends (...args: any[]) => any ? never
   : T extends readonly unknown[] ? { [K in keyof T]: LocalData<T[K]> }
   : T extends object ? { [K in keyof T]: T[K] extends undefined ? undefined : LocalData<T[K]> } : never;
-/** Programmatic focus handle for any focusable control or `tabIndex={-1}` element. */
-export interface FocusHandle {
-  /** Focus the element this handle is attached to (`focusHandle`), on the next frame. */
+declare const handleKind: unique symbol;
+/**
+ * What every element handle reaches, from handlers: a call after the element left the page does
+ * nothing (dev builds log it).
+ */
+export interface ElementMembers {
+  /** The element's content box as last laid out, or `null` before; reading it never renders. Reported on the elements `onLayout` takes. */
+  readonly box: BoxSize | null;
+  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. */
   focus(): void;
+  /** Scrolls the element into view inside its `<scroll>`s once the render the handler causes is on screen. */
+  reveal(options?: { block?: 'nearest' | 'start' }): void;
 }
-/** Creates a stable focus handle for programmatic focus (`focusHandle={handle}`). */
-export declare function useFocus(name?: string): FocusHandle;
+/** An element handle from `useElement()`, attached with `ref`; it is never null. */
+export interface ElementHandle extends ElementMembers { readonly [handleKind]: "element" }
+/** A handle to the element `ref` attaches it to; each handle attaches to one element. */
+export declare function useElement(): ElementHandle;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
@@ -156,10 +166,8 @@ export interface LocalText<T extends string = string> extends Local<T> {
    */
   replaceRange(start: number, end: number, text: string): void;
 }
-/** Local state keyed by call order in the component, as React's `useState`. */
+/** Local state of this call site in the component; it survives reordered calls and hot edits. */
 export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): [T] extends [string] ? LocalText<T & string> : Local<T>;
-/** Local state keyed by `name`: it survives reordered calls and hot edits. */
-export declare function useLocal<T>(name: string, initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): [T] extends [string] ? LocalText<T & string> : Local<T>;
 
 /** A value a `Provider` hands its subtree: plain data, functions or handles such as `Local`. */
 export interface Context<T> {
@@ -219,68 +227,88 @@ type MessageArgs<K extends MessageKey> = keyof LxAppMessages extends never
       : [args: LxAppMessages[K]]
     : [args?: Readonly<Record<string, unknown>>];
 
-export interface RequestResource<T> {
-  /** A load is in flight; `value` keeps the previous result until it settles. */
-  readonly pending: boolean;
-  /** `value` belongs to an earlier load than the one in flight or failed. */
-  readonly stale: boolean;
-  readonly value: ReadonlyData<T> | null;
-  readonly error: ResourceError | null;
+/** What a unary action settles with: `null` for one that returns nothing, as JSON carries it. */
+export type Settled<R> = [R] extends [void] ? null : ReadonlyData<R>;
+type Unpending<S> = S & { readonly pending: false };
+/** Drops `value` from every member of a resource union: what a resource with `onData` gives. */
+export type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
+
+/** `useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight. */
+export type RequestResource<T> = (
+  | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: ResourceError }>
+) & {
+  /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
-}
-/** Loads a unary Logic action and tracks its state; keyed by call order in the component. Pass `null` or `false` to pause loading. */
-export declare function useRequest<P extends [] | [unknown?], R>(action: ((...params: P) => Promise<R>) | null | false, ...params: P): RequestResource<R>;
-/** `useRequest` keyed by `name`, which survives reordered calls and hot edits. Pass `null` or `false` to pause loading. */
-export declare function useRequest<P extends [] | [unknown?], R>(name: string, action: ((...params: P) => Promise<R>) | null | false, ...params: P): RequestResource<R>;
+};
+/** `useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
+export type StreamRequestResource<T, R> = (
+  | Unpending<{ readonly status: "idle"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
+  | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: ResourceError }>
+) & { reload(): Promise<void> };
+/** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
+export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] });
+/** Loads a Logic action after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`. */
+export declare function useRequest<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): StreamRequestResource<T, R>;
+export declare function useRequest<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): RequestResource<R>;
 
-export interface ActionResource<P extends unknown[], R> {
-  /** The latest `run` is in flight. */
-  readonly pending: boolean;
-  /** The latest `run`'s failure, or `null`; cleared when the next one starts. */
-  readonly error: ResourceError | null;
-  /** Call the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. Usable as a handler. */
-  run(...params: P): Promise<ActionOutcome<R>>;
-}
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
-export type ActionOutcome<R> = { readonly ok: true; readonly value: [R] extends [void] ? null : ReadonlyData<R> } | { readonly ok: false; readonly error: ResourceError };
-/** One action called from handlers, with its busy and failed state; keyed by call order in the component. */
-export declare function useAction<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>): ActionResource<P, R>;
-/** `useAction` keyed by `name`, for a second use of one action in a component. */
-export declare function useAction<P extends [] | [unknown?], R>(name: string, action: (...params: P) => Promise<R>): ActionResource<P, R>;
-
-export interface StreamResource<P extends unknown[], R, T = unknown> {
-  readonly status: "idle" | "streaming" | "completed" | "canceled" | "failed";
-  readonly error: ResourceError | null;
-  readonly result: ReadonlyData<R> | null;
-  /** The latest value the stream yielded; `null` before the first and after a restart. */
-  readonly data: ReadonlyData<T> | null;
-  start(...params: P): void;
+export type ActionOutcome<R> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: ResourceError };
+/** `useAction` on a unary action; narrow on `status`. `pending`: the latest `run` is in flight. */
+export type ActionResource<P extends unknown[], R> = (
+  | Unpending<{ readonly status: "idle"; readonly value: null; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: ResourceError }>
+) & {
+  /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. Usable as a handler. */
+  run(...params: P): Promise<ActionOutcome<R>>;
+};
+/** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */
+export type StreamActionResource<P extends unknown[], T, R> = (
+  | Unpending<{ readonly status: "idle"; readonly value: null; readonly result: null; readonly error: null }>
+  | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
+  | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly error: null }
+  | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "canceled"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }>
+) & {
+  /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
+  run(...params: P): Promise<ActionOutcome<R>>;
   cancel(): void;
-}
-/** Runs a streaming Logic action; keyed by call order in the component. */
-export declare function useStream<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>, options?: { onData?: (value: ReadonlyData<T>) => void }): StreamResource<P, R, T>;
-/** `useStream` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useStream<P extends [] | [unknown?], T, R>(name: string, action: (...params: P) => Stream<T, R>, options?: { onData?: (value: ReadonlyData<T>) => void }): StreamResource<P, R, T>;
+};
+/**
+ * One action run from handlers, with its state. On a stream, `onData` takes each item instead of
+ * `value`, so the page does not render per item.
+ */
+export declare function useAction<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>, options: { onData: (item: ReadonlyData<T>) => void }): WithoutValue<StreamActionResource<P, T, R>>;
+export declare function useAction<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>): StreamActionResource<P, T, R>;
+export declare function useAction<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>): ActionResource<P, R>;
 
-export interface ChannelResource<S = unknown> {
-  readonly connecting: boolean; readonly connected: boolean; readonly error: ResourceError | null;
-  connect(): Promise<void>; close(): void; send(payload: S): void;
-}
-/** Opens a bidirectional Logic channel; keyed by call order in the component. */
-export declare function useChannel<P, T, S>(
-  action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
-  ...args: undefined extends P
-    ? [options?: { params?: P; onData?: (message: ReadonlyData<T>) => void }]
-    : [options: { params: P; onData?: (message: ReadonlyData<T>) => void }]
-): ChannelResource<S>;
-/** `useChannel` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useChannel<P, T, S>(
-  name: string,
-  action: (params: P, channel: ChannelEndpoint<T, S>) => unknown,
-  ...args: undefined extends P
-    ? [options?: { params?: P; onData?: (message: ReadonlyData<T>) => void }]
-    : [options: { params: P; onData?: (message: ReadonlyData<T>) => void }]
-): ChannelResource<S>;
+/** A channel opened by `useChannel`; narrow on `status`. `value` is the latest message, absent with `onData`. */
+export type ChannelResource<T = unknown, S = unknown> = (
+  | Unpending<{ readonly status: "closed"; readonly value: ReadonlyData<T> | null; readonly error: null }>
+  | { readonly status: "connecting"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly error: null }
+  | Unpending<{ readonly status: "connected"; readonly value: ReadonlyData<T> | null; readonly error: null }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly error: ResourceError }>
+) & {
+  connect(): Promise<void>;
+  /** Closes the channel and keeps it closed across renders until `connect()`. */
+  close(): void;
+  send(payload: S): void;
+};
+type ChannelOptions<P> = undefined extends P ? [options?: { params?: P }] : [options: { params: P }];
+type ChannelDataOptions<P, T> = undefined extends P
+  ? [options: { params?: P; onData: (message: ReadonlyData<T>) => void }]
+  : [options: { params: P; onData: (message: ReadonlyData<T>) => void }];
+/** Opens a two-way Logic channel after commit, and again when `params` change; unmounting closes it. */
+export declare function useChannel<P, T, S>(action: (params: P, channel: ChannelEndpoint<T, S>) => unknown, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S>>;
+export declare function useChannel<P, T, S>(action: (params: P, channel: ChannelEndpoint<T, S>) => unknown, ...options: ChannelOptions<P>): ChannelResource<T, S>;
 
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
@@ -310,7 +338,7 @@ export interface WebView {
   requestFullscreen(): Promise<void>;
   exitFullscreen(): Promise<void>;
 }
-export declare function useWebView(name?: string): WebView;
+export declare function useWebView(): WebView;
 export interface VideoMetadata { readonly duration: number | null; readonly videoWidth: number; readonly videoHeight: number; readonly live: boolean }
 /** One quality of a `sources` video: `label` is what `setQuality` and `quality` name. */
 export interface VideoSource { readonly src: string; readonly label: string }
@@ -340,7 +368,7 @@ export interface Video {
   /** One player at a time; back or `exitFullscreen()` leaves. */
   requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>;
 }
-export declare function useVideo(name?: string): Video;
+export declare function useVideo(): Video;
 
 /** Where a `<link to>` goes: a target of `lx.nav.go`, or `{ back: n }`. Logic navigates. */
 export type LinkTarget =
@@ -451,7 +479,8 @@ export interface VisibleItem { readonly id: string; readonly index?: number; rea
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }
 /** The size of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
 export interface Box { readonly value: BoxSize | null }
-export declare function useBox(name?: string): Box;
+/** Re-renders when the box changes; read a box from a handler with `useElement().box` instead. */
+export declare function useBox(): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
@@ -466,10 +495,11 @@ export interface LeaveGuard {
   readonly pending: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
-/** Guards leaving the page; keyed by call order in the component. */
-export declare function useLeaveGuard(options: boolean | { enabled: boolean }): LeaveGuard;
-/** `useLeaveGuard` keyed by `name`, which survives reordered calls and hot edits. */
-export declare function useLeaveGuard(name: string, options: boolean | { enabled: boolean }): LeaveGuard;
+/**
+ * While `enabled` (by default), Back and Home ask before leaving: `pending` names which, and
+ * `answer(true)` leaves. Nested guards answer newest first.
+ */
+export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 
 /** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {
@@ -497,8 +527,8 @@ export type BleedEdge = boolean | "top" | "bottom" | "horizontal";
 /** Overrides `env.sizeClass` and `regular:` class matching for its subtree (used by `<ListDetail>` / `<Split>`). */
 export declare function SizeClassScope(props: { value: "compact" | "regular"; key?: string; children?: JSX.Element | null | false }): JSX.Element;
 
-/** LIFO back-navigation handler (intercepts Back only, never Home). */
-export declare function useBackHandler(enabled: boolean, onBack: () => void): void;
+/** While `enabled` (by default), Back calls `onBack` instead of leaving; the newest handler wins, and Home is never caught. */
+export declare function useBackHandler(onBack: () => void, options?: { enabled?: boolean }): void;
 
 /** Nearest-rank percentiles, in ms. */
 export interface Percentiles { readonly p50: number; readonly p95: number; readonly p99: number; readonly max: number }
@@ -764,7 +794,8 @@ export interface CanvasSize { readonly width: number; readonly height: number }
  */
 export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }
 /** A `<canvas>` handle for handlers: attach it with `ref`; it is never null. */
-export interface Canvas {
+export interface Canvas extends ElementMembers {
+  readonly [handleKind]: "canvas";
   /**
    * Records `paint` in place of the picture, from a handler; the page does not render. A
    * `<canvas>` with a `paint` prop is redrawn from it on its next render. Throws in render: there
@@ -786,7 +817,7 @@ export interface Canvas {
    */
   toImage(options?: CanvasImageOptions): Promise<string>;
 }
-export declare function useCanvas(name?: string): Canvas;
+export declare function useCanvas(): Canvas;
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };
 /** One choice of a `<radio>` or `<select>`. */
@@ -1800,7 +1831,7 @@ export type VectorProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The drawing's coordinate box, `[x, y, width, height]`, scaled to fit the element. */ viewBox?: readonly [number, number, number, number];
 };
 export type SpanStyle = StyleGroup.Run;
-export type SpanProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "aria-describedby" | "tabIndex" | "focusHandle"> & { style?: SpanStyle; children?: RunChild;
+export type SpanProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "aria-describedby" | "tabIndex" | "ref"> & { style?: SpanStyle; children?: RunChild;
 };
 export type LinkStyle = StyleGroup.Run & StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<link>` takes; reference/elements.md says where the others go. */
@@ -1880,7 +1911,7 @@ export type WebviewProps = Omit<Props, "style" | "children" | "role"> & { role?:
 export type CanvasStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
 /** The roles a `<canvas>` takes; reference/elements.md says where the others go. */
 export type CanvasRole = never;
-export type CanvasProps = Omit<Props, "style" | "children" | "role"> & { role?: CanvasRole; style?: CanvasStyle; children?: never;
+export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: CanvasRole; style?: CanvasStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Reports a single pointer over the element: down, move, up, enter, leave and cancel. */ onPointer?: (event: PointerEvent) => void;
   /** The axis `onPointer` keeps; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
@@ -1889,7 +1920,7 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ onFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
   /** The most frames a second `onFrame` runs at; default the display's rate. */ frameRate?: number;
-  /** A `useCanvas` handle, for `draw` and `append` from handlers. */ ref?: Canvas;
+  /** A `useCanvas` handle, for `draw`, `append`, `focus` and `reveal` from handlers. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 };
 

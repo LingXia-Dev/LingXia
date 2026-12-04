@@ -14,9 +14,9 @@ const orders = [
 
 /** Orders and the one chosen: side by side on a wide screen, the order over the list on a phone, where Back returns. */
 export function Orders() {
-  const selected = useLocal<string | null>('selected-order', null);
+  const selected = useLocal<string | null>(null);
   const current = orders.find(order => order.id === selected.value) ?? null;
-  const shipped = useLocal<readonly string[]>('shipped', []);
+  const shipped = useLocal<readonly string[]>([]);
   const isShipped = current !== null && shipped.value.includes(current.id);
   return (
     // A window's worth of page: in an app it fills the page itself.
@@ -69,9 +69,9 @@ const titles: Record<string, string> = { inbox: 'Inbox', drafts: 'Drafts', sent:
 
 /** A mail workspace held by the caller: the mailboxes beside the open one, its reading width capped for prose. */
 export function Workspace() {
-  const current = useLocal<string | null>('current', 'inbox');
+  const current = useLocal<string | null>('inbox');
   const title = current.value === null ? undefined : titles[current.value];
-  const archived = useLocal<readonly string[]>('archived', []);
+  const archived = useLocal<readonly string[]>([]);
   const isArchived = current.value !== null && archived.value.includes(current.value);
   return (
     // A window's worth of page: in an app it fills the page itself.

@@ -56,10 +56,10 @@ void LxReact.useLxPage;
 void LxReact.useLxHost;
 // @ts-expect-error folded into useEnv
 void LxReact.useLxViewEnvironment;
-// @ts-expect-error renamed useStream
+// @ts-expect-error folded into useAction
 void LxReact.useLxStream;
 // @ts-expect-error renamed useChannel
 void LxReact.useLxChannel;
-// @ts-expect-error renamed useLeaveGuard
+// @ts-expect-error renamed useConfirmLeave
 void LxReact.useLxLeaveGuard;
 void React;

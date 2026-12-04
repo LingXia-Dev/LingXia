@@ -25,8 +25,8 @@ test('a component re-runs only when its props, place, state or environment chang
 
 test('a recalled component keeps its state, and re-runs when a cell it declared or read changes', () => {
   let own, outer, runs = 0;
-  function Counter({ shared }) { runs++; own = useLocal('n', 0); return h('text', {}, `${own.value}/${shared.value}`); }
-  const render = () => { outer = useLocal('outer', 'a'); return h('view', {}, h(Counter, { shared: outer })); };
+  function Counter({ shared }) { runs++; own = useLocal(0); return h('text', {}, `${own.value}/${shared.value}`); }
+  const render = () => { outer = useLocal('a'); return h('view', {}, h(Counter, { shared: outer })); };
   describe(render, view());
   describe(render, view());
   assert.equal(runs, 1);
@@ -142,7 +142,7 @@ test('equal JSX children and plain props compare by value', () => {
 
 test('a recalled list keeps rows that hold state rendering against their cells', () => {
   const items = Object.freeze(['a', 'b']), cells = new Map();
-  const renderItem = item => { const cell = useLocal('on', false); cells.set(item, cell); return h('text', {}, `${item}:${cell.value}`); };
+  const renderItem = item => { const cell = useLocal(false); cells.set(item, cell); return h('text', {}, `${item}:${cell.value}`); };
   function Rows() { return h(List, { items, getKey: String, renderItem }); }
   const render = ({ data }) => h('view', {}, h(Rows), h('text', {}, String(data.n)));
   const id = decode(describe(render, view({ n: 0 }))).find(node => node.tag === 'list').props.listId;

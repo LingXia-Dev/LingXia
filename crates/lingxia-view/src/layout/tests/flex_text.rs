@@ -12,7 +12,7 @@ const GROWN: &str =
 /// `basis` is the name cell's extra style.
 fn page(outer: &str, basis: &str) -> crate::ViewSession {
     crate::ViewSession::new(&crate::session::tests::source(&format!(
-        "function render(){{const reversed=useLocal('reversed',false);const pokes=useLocal('pokes',0);
+        "function render(){{const reversed=useLocal(false);const pokes=useLocal(0);
         const rows=[['a','Alexandra Papadopoulou-Vandersteen','1,642.5'],['b','Ben Okafor','918.0']];
         return {outer}
             h('button',{{'data-testid':'sort',onClick(){{reversed.set(!reversed.value)}}}},'Sort'),

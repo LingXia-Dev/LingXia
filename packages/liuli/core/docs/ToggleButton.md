@@ -27,8 +27,8 @@ const notes = [
 
 /** Filters over a list: each one narrows it on its own. */
 export function Filters() {
-  const unread = useLocal('unread', false);
-  const starred = useLocal('starred', false);
+  const unread = useLocal(false);
+  const starred = useLocal(false);
   const shown = notes.filter(note => (!unread.value || note.unread) && (!starred.value || note.starred));
   return (
     <view className="gap-3">
@@ -50,7 +50,7 @@ import { ToggleButton } from '@liulidesign/core/ToggleButton';
 
 /** One view option, beside the thing it changes. */
 export function WordWrap() {
-  const wrap = useLocal('wrap', true);
+  const wrap = useLocal(true);
   return (
     <view className="gap-3">
       <ToggleButton label="Wrap lines" bind={wrap} className="self-start" data-testid="wrap" />
@@ -70,9 +70,9 @@ import { ToggleButton } from '@liulidesign/core/ToggleButton';
 
 /** An icon beside the label; an icon that changes with the state; icon-only toggles in a toolbar, named by their labels. */
 export function Icons() {
-  const starred = useLocal('starred', true);
-  const muted = useLocal('muted', false);
-  const hidden = useLocal('hidden', false);
+  const starred = useLocal(true);
+  const muted = useLocal(false);
+  const hidden = useLocal(false);
   return (
     <view className="flex-row flex-wrap items-center gap-2">
       <ToggleButton label="Starred" icon="star" bind={starred} data-testid="icons-starred" />

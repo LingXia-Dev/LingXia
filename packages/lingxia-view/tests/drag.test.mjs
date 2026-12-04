@@ -14,7 +14,7 @@ test('drag sends its axis, points and bound index; its events reach the callback
   const seen = [];
   let cell;
   const view = () => {
-    cell = useLocal('at', 1);
+    cell = useLocal(1);
     return h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, '50%', 240], snapBind: cell, 'aria-label': 'Panel', 'data-testid': 'p',
       onDragStart: () => seen.push('start'), onDragEnd: info => seen.push(info) }));
   };
@@ -36,7 +36,7 @@ test('a dialog closed by its page reopens at the detent it opened at', () => {
   reset();
   let cell, open = true;
   const view = () => {
-    cell = useLocal('detent', 1);
+    cell = useLocal(1);
     return h('page', {}, h('dialog', { open, drag: 'y', dragSnapPoints: [0, '50%', '100%'], snapBind: cell,
       'aria-label': 'Sheet', 'data-testid': 'sheet' }));
   };
@@ -60,7 +60,7 @@ test('drag props are checked where they are written', () => {
   assert.throws(() => render(panel({ drag: 'x', dragSnapPoints: ['50px'] })), /dragSnapPoints/);
   assert.throws(() => render(panel({ dragSnapPoints: [0] })), /belongs to an element with drag/);
   assert.throws(() => render(() => h('page', {}, h('view', { drag: 'x' }))), /UI_A11Y/);
-  assert.throws(() => render(() => { const at = useLocal('at', 3); return h('page', {}, h('view', { drag: 'x', dragSnapPoints: [0, 10], snapBind: at, 'aria-label': 'P' })); }),
+  assert.throws(() => render(() => { const at = useLocal(3); return h('page', {}, h('view', { drag: 'x', dragSnapPoints: [0, 10], snapBind: at, 'aria-label': 'P' })); }),
     /out of range/);
   assert.throws(() => render(panel({ drag: 'x', snapBind: { value: 0 } })), /mounted number useLocal cell/);
 });
@@ -97,7 +97,7 @@ test('a swipe row names the controls behind it; they carry their ids', () => {
 test('bind on a snapping scroll sends its snap index and takes the one it settles on', () => {
   reset();
   let cell;
-  const view = () => { cell = useLocal('page', 1); return h('page', {}, h('scroll', { 'data-testid': 's', snapBind: cell })); };
+  const view = () => { cell = useLocal(1); return h('page', {}, h('scroll', { 'data-testid': 's', snapBind: cell })); };
   const scroll = byId(render(view), 's');
   assert.equal(scroll.props.snapIndex, 1);
   assert.equal(dispatch(scroll.props.onSnapChange, '2'), true);

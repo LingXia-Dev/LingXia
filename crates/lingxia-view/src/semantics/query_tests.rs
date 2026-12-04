@@ -872,7 +872,7 @@ fn a_partly_checked_checkbox_reads_mixed_and_a_press_checks_it() {
 fn any_drag_element_reads_its_point_as_its_value_whatever_its_role() {
     // Two pages: an open modal sheet takes the rest of its page out of the accessibility tree.
     let panel = interaction(
-        "h('view',{},h('view',{'data-testid':'panel',drag:'x',dragSnapPoints:[0,40,80],snapBind:useLocal('at',1),'aria-label':'Panel',style:{width:120,height:40}}))",
+        "h('view',{},h('view',{'data-testid':'panel',drag:'x',dragSnapPoints:[0,40,80],snapBind:useLocal(1),'aria-label':'Panel',style:{width:120,height:40}}))",
     );
     let i = interaction(
         "h('view',{},h('dialog',{open:true,onClose(){},'aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',height:100}},h('text',{},'Hi')))",

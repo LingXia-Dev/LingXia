@@ -4,9 +4,9 @@ import { Button, Card, Notice, Segmented } from '../../shared/ui';
 import type { View } from './$types';
 
 export function render({ data, actions, env }: View) {
-  const name = useLocal('home-name', '');
+  const name = useLocal('');
   const send = useAction(actions.greet);
-  const photo = useLocal('home-photo', false);
+  const photo = useLocal(false);
   const trimmed = name.value.trim();
   const greet = () => {
     if (trimmed && !send.pending) send.run({ name: trimmed });

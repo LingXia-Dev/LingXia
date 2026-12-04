@@ -8,7 +8,7 @@ const allNotes = ['Q3 plan', 'Reading list', 'Interview notes'];
 
 function Notes() {
   const toast = useToast();
-  const archived = useLocal<string[]>('archived', []);
+  const archived = useLocal<string[]>([]);
   const shown = allNotes.filter(note => !archived.value.includes(note));
   const archive = (note: string) => {
     archived.set([...archived.value, note]);
@@ -65,7 +65,7 @@ export function Tones() {
 
 function Uploader() {
   const toast = useToast();
-  const done = useLocal('done', 0);
+  const done = useLocal(0);
   const upload = () => {
     const next = Math.min(done.value + 1, 3);
     done.set(next);

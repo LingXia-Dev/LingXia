@@ -445,10 +445,11 @@
       if (typeof fn !== "function") throw new TypeError(`page.${method} takes a function: page.${method}(1000, () => { … })`);
     }
 
+    const idleTimer = Object.freeze({ cancel() {} });
     const timers = Object.freeze({
       after(ms, fn) {
         timerDelay("after", ms, fn);
-        if (lifetime.signal.aborted) return () => {};
+        if (lifetime.signal.aborted) return idleTimer;
         const id = clock().setTimeout(() => {
           lifetime.signal.removeEventListener("abort", stop);
           runTimerFn("after", fn);
@@ -458,7 +459,7 @@
           lifetime.signal.removeEventListener("abort", stop);
         }
         lifetime.signal.addEventListener("abort", stop, { once: true });
-        return stop;
+        return Object.freeze({ cancel: stop });
       },
       every(ms, fn, options) {
         timerDelay("every", ms, fn);
@@ -466,7 +467,7 @@
         if (whenHidden !== "pause" && whenHidden !== "run") {
           throw new TypeError("page.every: whenHidden is 'pause' or 'run'");
         }
-        if (lifetime.signal.aborted) return () => {};
+        if (lifetime.signal.aborted) return idleTimer;
         let id = null;
         let stopped = false;
         let missed = false;
@@ -497,7 +498,7 @@
         resumers.add(resume);
         lifetime.signal.addEventListener("abort", stop, { once: true });
         schedule();
-        return stop;
+        return Object.freeze({ cancel: stop });
       },
     });
 

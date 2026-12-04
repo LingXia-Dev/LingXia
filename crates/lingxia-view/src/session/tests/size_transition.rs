@@ -14,7 +14,7 @@ fn frame_time(index: u64) -> Duration {
 /// 80 high; a green row follows it, with `extra` in its style.
 fn page(extra: &str) -> ViewSession {
     let module = super::source(&format!(
-        "function render(){{const open=useLocal('open',false);const motion=p=>({{properties:[p],durationMs:200,delayMs:0,easing:'linear'}});return h('page',{{style:{{backgroundColor:'#ffffff'}}}},h('button',{{'data-testid':'toggle',onClick(){{open.set(!open.value)}},style:{{position:'absolute',left:150,top:0,width:40,height:10}}}},'T'),h('view',{{'data-testid':'panel',style:{{width:100,height:open.value?80:20,overflow:'hidden',backgroundColor:'#ff0000',transition:motion('size')}}}},h('view',{{style:{{width:50,height:80,minHeight:80,backgroundColor:'#0000ff'}}}})),h('view',{{'data-testid':'after',style:{{width:100,height:10,backgroundColor:'#00ff00'{extra}}}}}))}}"
+        "function render(){{const open=useLocal(false);const motion=p=>({{properties:[p],durationMs:200,delayMs:0,easing:'linear'}});return h('page',{{style:{{backgroundColor:'#ffffff'}}}},h('button',{{'data-testid':'toggle',onClick(){{open.set(!open.value)}},style:{{position:'absolute',left:150,top:0,width:40,height:10}}}},'T'),h('view',{{'data-testid':'panel',style:{{width:100,height:open.value?80:20,overflow:'hidden',backgroundColor:'#ff0000',transition:motion('size')}}}},h('view',{{style:{{width:50,height:80,minHeight:80,backgroundColor:'#0000ff'}}}})),h('view',{{'data-testid':'after',style:{{width:100,height:10,backgroundColor:'#00ff00'{extra}}}}}))}}"
     ));
     let mut page = ViewSession::new(&module).unwrap();
     page.set_animation_surface(Some(SURFACE), Duration::ZERO)

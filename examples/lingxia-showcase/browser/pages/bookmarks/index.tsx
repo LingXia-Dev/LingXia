@@ -42,16 +42,16 @@ export function render(view: View) {
 }
 
 function Bookmarks({ data, actions }: View) {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   // Which dialog is open: '' for none, 'add', 'group', 'renameGroup', 'deleteGroup', or `edit:<id>`.
-  const dialog = useLocal('dialog', '');
+  const dialog = useLocal('');
   // Why the open dialog's save failed; cleared whenever a dialog opens or closes.
-  const problem = useLocal<string | null>('problem', null);
-  const formTitle = useLocal('formTitle', '');
-  const formUrl = useLocal('formUrl', '');
-  const formGroup = useLocal<string>('formGroup', UNGROUPED);
-  const formPinned = useLocal('formPinned', false);
-  const groupName = useLocal('groupName', '');
+  const problem = useLocal<string | null>(null);
+  const formTitle = useLocal('');
+  const formUrl = useLocal('');
+  const formGroup = useLocal<string>(UNGROUPED);
+  const formPinned = useLocal(false);
+  const groupName = useLocal('');
 
   const selectGroup = useAction(actions.selectGroup);
   const addBookmark = useAction(actions.addBookmark);

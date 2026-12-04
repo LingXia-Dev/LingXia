@@ -1,10 +1,12 @@
-import { test } from 'node:test';
+import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, readsHostContext, useVideo, hasLocalUpdates } from '../src/internal.js';
+import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, readsHostContext, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
 import { decode, rendered } from './support/wire.mjs';
 import { field, ignorableFields } from '../src/generated/wire.js';
 
-const throwsOn = (render, pattern) => assert.throws(() => describe(render, {}), pattern);
+// Uncompiled locals are keyed by call order, so each probe starts from an empty page.
+const throwsOn = (render, pattern) => { reset(); assert.throws(() => describe(render, {}), pattern); };
+beforeEach(() => reset());
 
 test('image lifecycle callbacks are committed handles and retry keys are bounded', () => {
   let loads = 0, errors = 0;
@@ -91,12 +93,12 @@ test('video sources carry labelled files, one of src or sources', () => {
 test('useVideo names the player, re-renders only for read fields and rejects commands without a player', async () => {
   let renders = 0;
   const render = () => {
-    const hero = useVideo('hero');
+    const hero = useVideo();
     renders++;
     return h('view', {}, h('video', { player: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
   };
   const [, video, label] = decode(describe(render, {}));
-  assert.equal(video.props.videoPlayer, 'name:hero');
+  assert.match(video.props.videoPlayer, /^name:lx-/);
   assert.equal(label.text, 'paused');
   const status = { readyState: 'ready', currentTime: 1, duration: 4, paused: false, ended: false, buffering: false, seeking: false,
     buffered: 2, videoWidth: 640, videoHeight: 360, playbackRate: 1, volume: 1, muted: true, quality: 'auto', qualities: [], error: null };
@@ -110,7 +112,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.equal(hasLocalUpdates(), false);
   assert.equal(renders, before);
   let hero;
-  describe(() => { hero = useVideo('hero'); return h('video', { player: hero }); }, {});
+  describe(() => { hero = useVideo(); return h('video', { player: hero }); }, {});
   assert.equal(hero.currentTime, 2);
   await assert.rejects(hero.play(), error => error.code === 'VIDEO_NO_PLAYER');
   assert.equal(hero.quality, 'auto');
@@ -118,7 +120,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   await assert.rejects(hero.setQuality('720p'), error => error.code === 'VIDEO_NO_PLAYER');
   assert.throws(() => hero.setQuality(''), /UI_VIDEO/);
   assert.throws(() => hero.setVolume(3), /UI_VIDEO/);
-  throwsOn(() => useVideo('bad name'), /UI_VIDEO/);
+  throwsOn(() => { useVideo('hero'); return h('text'); }, /UI_VIDEO: useVideo takes no arguments/);
   throwsOn(() => h('video', { player: {} }), /UI_VIDEO/);
 });
 
@@ -232,7 +234,7 @@ const buttons = buffer => decode(buffer).filter(node => node.tag === 'button').m
 
 test('keyed components retain local state across reorder and release it on removal', () => {
   function Counter({ name }) {
-    const count = useLocal('count', 0);
+    const count = useLocal(0);
     return h('button', { onClick: () => count.set(count.value + 1) }, `${name}:${count.value}`);
   }
   let names = ['a', 'b'];
@@ -248,7 +250,7 @@ test('keyed components retain local state across reorder and release it on remov
 });
 
 test('discarded candidates preserve committed callbacks and local state', () => {
-  const render = () => { const count = useLocal('count', 0); return h('button', { onClick: () => count.set(count.value + 1) }, count.value); };
+  const render = () => { const count = useLocal(0); return h('button', { onClick: () => count.set(count.value + 1) }, count.value); };
   const first = buttons(describe(render, {}))[0];
   dispatch(first.handle);
   assert.equal(buttons(prepare(render, {}))[0].text, '1');
@@ -261,7 +263,7 @@ test('discarded candidates preserve committed callbacks and local state', () => 
 
 test('a set on a prepared candidate cell applies when that candidate commits', () => {
   let cell;
-  const render = () => { cell = useLocal('fresh', 'initial'); return h('text', {}, cell.value); };
+  const render = () => { cell = useLocal('initial'); return h('text', {}, cell.value); };
   prepare(render, {});
   cell.set('before commit');
   commit();
@@ -271,7 +273,7 @@ test('a set on a prepared candidate cell applies when that candidate commits', (
 test('disabled controls and render-time mutations cannot dispatch', () => {
   const button = rendered(() => h('button', { disabled: true, onClick() { throw Error('called'); } }, 'Disabled'));
   assert.equal(button.props.onClick, undefined); assert.equal(button.props.enabled, 0);
-  throwsOn(() => { useLocal('x', 0).set(1); return h('text'); }, /UI_RENDER/);
+  throwsOn(() => { useLocal(0).set(1); return h('text'); }, /UI_RENDER/);
   throwsOn(() => h('button', { disabled: 'yes' }), /UI_PROP: disabled/);
 });
 
@@ -347,7 +349,7 @@ test('an unbound select leaves its choice to the core and reports each choice th
 });
 
 test('boolean control bindings persist and reject invalid values or children', () => {
-  const render = () => h('switch', { bind: useLocal('preference', false), 'aria-label': 'Sync' }, 'Preference');
+  const render = () => h('switch', { bind: useLocal(false), 'aria-label': 'Sync' }, 'Preference');
   const first = rendered(render);
   assert.equal(first.props.checked, 0); assert.equal(first.props.accessibilityLabel, 'Sync');
   assert.equal(dispatch(first.props.onCheckedChange), true);
@@ -355,16 +357,16 @@ test('boolean control bindings persist and reject invalid values or children', (
   for (const tag of ['checkbox', 'switch']) {
     for (const props of [{ value: 1 }, { value: 'true' }, { onChange: 2 }, { bind: { value: false, set() {} } }])
       throwsOn(() => h(tag, props), /UI_/);
-    for (const value of [undefined, null, 0, 'false']) throwsOn(() => h(tag, { bind: useLocal('invalid', value) }), /UI_/);
-    throwsOn(() => h(tag, { bind: useLocal('valid', false), value: false }), /UI_/);
+    for (const value of [undefined, null, 0, 'false']) throwsOn(() => h(tag, { bind: useLocal(value) }), /UI_/);
+    throwsOn(() => h(tag, { bind: useLocal(false), value: false }), /UI_/);
   }
   // A switch composes element children, as a checkbox does.
-  assert.equal(rendered(() => h('switch', { bind: useLocal('composed', false) }, h('text', {}, 'Task'))).children.length, 1);
+  assert.equal(rendered(() => h('switch', { bind: useLocal(false) }, h('text', {}, 'Task'))).children.length, 1);
 });
 
 test('radio shares a string binding, retains selection across reorder, and ignores selecting the selected option', () => {
   let options = [{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'never', label: 'Never', disabled: true }];
-  const render = () => h('radio', { bind: useLocal('pace', 'daily'), options, 'aria-label': 'Pace' });
+  const render = () => h('radio', { bind: useLocal('daily'), options, 'aria-label': 'Pace' });
   let radio = rendered(render);
   assert.equal(radio.tag, 'radio'); assert.equal(radio.props.accessibilityLabel, 'Pace');
   assert.deepEqual(radio.children.map(r => r.props.checked), [1, 0, 0]);
@@ -390,8 +392,8 @@ test('radio is controlled, validates options and binding, and disables the entir
   for (const props of [{ options: [] }, { options: [options[0], options[0]] }, { options: Array.from({ length: 65 }, (_, i) => ({ value: String(i), label: 'x' })) },
     { options, value: 1 }, { options, onChange: 1 }, { options: [{ value: 'a', label: 1 }] }, { options: [{ value: 'a', label: 'A', enabled: false }] },
     { options, bind: { value: 'a', set() {} } }]) throwsOn(() => h('radio', props), /UI_/);
-  throwsOn(() => h('radio', { options, bind: useLocal('bad', false) }), /UI_/);
-  throwsOn(() => h('radio', { options, bind: useLocal('good', 'a'), value: 'a' }), /UI_/);
+  throwsOn(() => h('radio', { options, bind: useLocal(false) }), /UI_/);
+  throwsOn(() => h('radio', { options, bind: useLocal('a'), value: 'a' }), /UI_/);
   throwsOn(() => h('radio-option', {}, 'forged'), /UI_TAG/);
   throwsOn(() => h('radio', { options }, h('text', {}, 'child')), /UI_CHILD/);
 });

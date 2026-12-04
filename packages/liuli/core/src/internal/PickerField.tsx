@@ -1,4 +1,4 @@
-import { cx, useFocus, type Local } from '@lingxia/view';
+import { cx, useElement, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize, type FieldStatusType } from '../Field/Field';
 import type { IconRef } from '../Icon/Icon';
@@ -59,7 +59,7 @@ export function PickerField(props: PickerFieldProps) {
   const value = props.bind ? props.bind.value : props.value;
   const clear = () => (props.bind ? props.bind.set('') : props.onChange(''));
   const size = useControlSize(ownSize);
-  const field = useFocus('field');
+  const field = useElement();
   const inputClass = cx(r.input.base, r.input.size[size]);
   return (
     <Field
@@ -91,7 +91,7 @@ export function PickerField(props: PickerFieldProps) {
           step,
           disabled: control.disabled,
           onSubmit,
-          focusHandle: field,
+          ref: field,
           className: inputClass,
         };
         return (

@@ -153,8 +153,8 @@ impl ViewSession {
         self.renderer.videos.scope()
     }
 
-    /// A Logic video command for the page's player `player`: a `useVideo` name, else a
-    /// `<video id>`.
+    /// A Logic video command for the page's player `player`: the `<video id>` that shows it, or
+    /// a player's own name.
     pub(crate) fn video_request(
         &mut self,
         player: &str,
@@ -183,7 +183,7 @@ impl ViewSession {
                 fail(crate::scene::video::VideoError::new(
                     "VIDEO_NO_PLAYER",
                     format!(
-                        "no <video> on this page plays \"{player}\"; name its player useVideo(\"{player}\") or give the <video> id=\"{player}\""
+                        "no <video> on this page plays \"{player}\"; give the <video> id=\"{player}\""
                     ),
                 ))
             })?;

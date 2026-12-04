@@ -1,7 +1,7 @@
 //! `onFocus` and `onBlur` on editors.
 use super::*;
 
-const PAGE: &str = "function render(){const a=useLocal('a',''),b=useLocal('b',''),log=useLocal('log','');const say=s=>()=>log.set(log.value+s+' ');return h('view',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('textarea',{'data-testid':'b',bind:b,'aria-label':'B',onFocus:say('b+'),onBlur:say('b-')}),h('button',{'data-testid':'pick',onClick:say('click'),style:{width:80,height:40}},'Pick'),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const a=useLocal(''),b=useLocal(''),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');return h('view',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('textarea',{'data-testid':'b',bind:b,'aria-label':'B',onFocus:say('b+'),onBlur:say('b-')}),h('button',{'data-testid':'pick',onClick:say('click'),style:{width:80,height:40}},'Pick'),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 fn node<'a>(frame: &'a crate::DisplayList, id: &str) -> &'a crate::scene::node::NodeSnapshot {
     frame.nodes.iter().find(|node| node.test_id == id).unwrap()
@@ -42,7 +42,7 @@ fn an_editor_hears_focus_and_blur_and_a_move_between_editors_blurs_the_first_bef
 #[test]
 fn an_editor_without_the_handlers_and_a_disabled_one_report_nothing() {
     let mut page = ViewSession::new(&super::source(
-        "function render(){const a=useLocal('a','');return h('view',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A'}),h('input',{'data-testid':'off',disabled:true,value:'',onFocus(){throw Error('never')},'aria-label':'Off'}))}",
+        "function render(){const a=useLocal('');return h('view',{},h('input',{'data-testid':'a',bind:a,'aria-label':'A'}),h('input',{'data-testid':'off',disabled:true,value:'',onFocus(){throw Error('never')},'aria-label':'Off'}))}",
     ))
     .unwrap();
     let frame = page.layout(300, 400, 1.0).unwrap();
@@ -57,7 +57,7 @@ fn an_editor_without_the_handlers_and_a_disabled_one_report_nothing() {
 fn a_read_only_editor_takes_focus_and_a_selection_but_no_edits_or_keyboard() {
     use crate::text::input::Edit;
     let mut page = ViewSession::new(&super::source(
-        "function render(){const a=useLocal('a','kept');return h('view',{},h('input',{'data-testid':'a',bind:a,readOnly:true,'aria-label':'A'}),h('text',{'data-testid':'value'},a.value))}",
+        "function render(){const a=useLocal('kept');return h('view',{},h('input',{'data-testid':'a',bind:a,readOnly:true,'aria-label':'A'}),h('text',{'data-testid':'value'},a.value))}",
     ))
     .unwrap();
     let frame = page.layout(300, 400, 1.0).unwrap();
@@ -102,7 +102,7 @@ fn a_read_only_editor_takes_focus_and_a_selection_but_no_edits_or_keyboard() {
     assert_ne!(edit.selection[0], edit.selection[1], "the selection moved");
 }
 
-const CONTROLS: &str = "function render(){const a=useLocal('a',''),log=useLocal('log','');const say=s=>e=>log.set(log.value+s+(e.focusVisible?'v':'p')+(typeof e.timeStamp==='number'?'':'?')+' ');return h('view',{},h('button',{'data-testid':'save',onClick(){},onFocus:say('save+'),onBlur:say('save-'),style:{width:80,height:40}},'Save'),h('text',{},h('link',{'data-testid':'help',onClick(){},onFocus:say('help+'),onBlur:say('help-')},'Help')),h('button',{'data-testid':'off',disabled:true,onFocus(){throw Error('never')},style:{width:80,height:40}},'Off'),h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('text',{'data-testid':'log'},log.value||'-'))}";
+const CONTROLS: &str = "function render(){const a=useLocal(''),log=useLocal('');const say=s=>e=>log.set(log.value+s+(e.focusVisible?'v':'p')+(typeof e.timeStamp==='number'?'':'?')+' ');return h('view',{},h('button',{'data-testid':'save',onClick(){},onFocus:say('save+'),onBlur:say('save-'),style:{width:80,height:40}},'Save'),h('text',{},h('link',{'data-testid':'help',onClick(){},onFocus:say('help+'),onBlur:say('help-')},'Help')),h('button',{'data-testid':'off',disabled:true,onFocus(){throw Error('never')},style:{width:80,height:40}},'Off'),h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn a_control_hears_focus_and_blur_with_whether_focus_shows() {

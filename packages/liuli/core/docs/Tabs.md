@@ -31,7 +31,7 @@ const summaries: Record<string, string> = {
 
 /** Sections of one page: the underline slides to the chosen tab. */
 export function Sections() {
-  const section = useLocal('section', 'overview');
+  const section = useLocal('overview');
   return (
     <Tabs label="Project" items={sections} bind={section} data-testid="project">
       <text className="text-body text-muted">{summaries[section.value]}</text>
@@ -54,7 +54,7 @@ const ranges = [
 
 /** Modes of one view: the thumb slides to the chosen segment. */
 export function Segmented() {
-  const range = useLocal('range', 'week');
+  const range = useLocal('week');
   const totals: Record<string, string> = { day: '42 minutes', week: '5 hours 10 minutes', month: '21 hours' };
   return (
     <Tabs label="Range" items={ranges} bind={range} variant="segmented" data-testid="range">
@@ -85,8 +85,8 @@ const layouts = [
 
 /** Tabs that lead with an icon, one with a count read as part of its name; and icon-only segmented tabs. */
 export function Icons() {
-  const box = useLocal('box', 'inbox');
-  const layout = useLocal('layout', 'list');
+  const box = useLocal('inbox');
+  const layout = useLocal('list');
   return (
     <view className="gap-6">
       <Tabs label="Mail" items={boxes} bind={box} data-testid="mail" />
@@ -111,7 +111,7 @@ const notes = {
 
 /** A list filtered by a segmented control above it. */
 export function Filter() {
-  const filter = useLocal('filter', 'all');
+  const filter = useLocal('all');
   return (
     <Tabs
       label="Show"
@@ -142,7 +142,7 @@ const settings = [
 
 /** More tabs than a phone has room for: each is as wide as its label and the row scrolls. */
 export function Fitted() {
-  const tab = useLocal('tab', 'general');
+  const tab = useLocal('general');
   return (
     <Tabs label="Settings" items={settings} bind={tab} tabWidth="content" data-testid="settings">
       <text className="text-body text-muted">{settings.find(item => item.value === tab.value)?.label}</text>

@@ -221,14 +221,14 @@ function writeRows(node, window, index, depth, write) {
     try {
       let row = node.list.cache.get(i), key = node.list.states.get(i)?.key;
       if (!row) {
-        const { candidate } = render, handles = handlesIssued(), declarations = candidate.declarations.size, resources = candidate.resources.size;
+        const { candidate } = render, handles = handlesIssued(), declarations = candidate.hookSites.size, resources = candidate.resources.size;
         const reads = render.cellReads, contextReads = render.contextReads;
         render.readsView = false;
         ({ row, key } = renderRow(node, i, cells, depth));
         finishTopLayerRow(row);
         // Reusable in a later render only if it holds no state, callback or resource and read no state, context or View.
         const pure = cells.size === 0 && !render.readsView && handlesIssued() === handles && render.cellReads === reads && render.contextReads === contextReads &&
-          candidate.declarations.size === declarations && candidate.resources.size === resources;
+          candidate.hookSites.size === declarations && candidate.resources.size === resources;
         if (pure) node.list.pure.add(i); else node.list.pure.delete(i);
       } else { row = copyTree(row); retainCells(node.list.states.get(i).locals); }
       if (visibleKeys.has(key)) throw Error('UI_KEY: duplicate list row');
@@ -254,8 +254,8 @@ export function renderRow(node, i, cells, depth) {
 function renderRowTimed(node, i, cells, depth) {
   const { props, identity } = node;
   const suppliedKey = props.itemKeys?.[i];
-  const previous = render.scope, outerContexts = render.contexts;
-  render.contexts = node.list.contexts;
+  const previous = render.scope, outerContexts = render.contexts, outerPath = render.hookPath;
+  render.contexts = node.list.contexts; render.hookPath = [];
   render.scope = suppliedKey === undefined ? `${identity}/row:${i}` : `${identity}/row/key:${JSON.stringify(suppliedKey)}`;
   try {
     const value = props.row(i);
@@ -281,5 +281,5 @@ function renderRowTimed(node, i, cells, depth) {
     const row = { tag: 'column', element: 'view', props: { key }, fields, states: {}, wire: [], handlers: [], identity: render.scope,
       rowIndex: i, text: '', children: content === null ? [] : [content, ...liftedFrom(content, 'row')] };
     return { row, key };
-  } finally { render.scope = previous; render.contexts = outerContexts; }
+  } finally { render.scope = previous; render.contexts = outerContexts; render.hookPath = outerPath; }
 }

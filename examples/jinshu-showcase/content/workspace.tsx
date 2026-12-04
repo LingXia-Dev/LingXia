@@ -66,12 +66,12 @@ const COURSE_MEDIA = { seek: 'played-only', maxRate: 1.5 } as const;
 export function Workspace(props: WorkspaceProps) {
   const { env } = useView();
   const isWide = env.sizeClass === 'regular';
-  const assistantOpen = useLocal('assistant-open', false);
-  const diffMode = useLocal<DiffMode>('diff-mode', 'smart');
-  const dismissed = useLocal('run-dismissed', '');
+  const assistantOpen = useLocal(false);
+  const diffMode = useLocal<DiffMode>('smart');
+  const dismissed = useLocal('');
   const latest = props.runs[props.runs.length - 1];
   const nav = useJinshuNav(`nav-${props.docKey}`);
-  const outlineOpen = useLocal('outline-open', false);
+  const outlineOpen = useLocal(false);
 
   const toolbar = (
     <TopBar
@@ -148,7 +148,7 @@ export function Workspace(props: WorkspaceProps) {
             isToolbarSticky
             customBlocks={CUSTOM_BLOCKS}
             openAt={props.openAt}
-            hasLeaveGuard
+            hasConfirmLeave
           />
         </view>
       </scroll>
@@ -280,7 +280,7 @@ function FileDialog({
   readonly onClose: () => void;
   readonly onCopy: (as: 'file' | 'markdown') => void;
 }) {
-  const shown = useLocal<'file' | 'markdown'>(`file-shown-${docKey}`, 'file');
+  const shown = useLocal<'file' | 'markdown'>('file');
   const asMarkdown = file?.format === 'json' && shown.value === 'markdown';
   const text = !file ? '' : asMarkdown && file.format === 'json' ? file.markdown : file.text;
   const more = !file ? 0 : asMarkdown ? (file.markdownMore ?? 0) : file.more;

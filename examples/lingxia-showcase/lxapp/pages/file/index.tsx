@@ -1,4 +1,4 @@
-import { t, useLocal, useStream, type Stream } from '@lingxia/view';
+import { t, useLocal, useAction, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
 import { said } from '../../shared/lib/said';
 import { Button, InfoList, InfoRow, Page, Section } from '../../shared/ui';
@@ -59,13 +59,13 @@ function UrlField({
 }
 
 export function render({ data, actions }: View) {
-  const progress = useLocal<Progress | null>('pdf-progress', null);
-  const paused = useLocal('pdf-paused', false);
-  const download = useStream('pdf', actions.downloadPdf, { onData: value => progress.set(value) });
-  const streaming = download.status === 'streaming';
+  const progress = useLocal<Progress | null>(null);
+  const paused = useLocal(false);
+  const download = useAction(actions.downloadPdf, { onData: value => progress.set(value) });
+  const streaming = download.pending;
   const fraction = progress.value?.fraction;
   const status =
-    download.status === 'completed' ? t('file.opened', { path: download.result?.path ?? '' })
+    download.status === 'done' ? t('file.opened', { path: download.result?.path ?? '' })
       : download.status === 'failed' ? download.error?.message ?? t('file.downloadFailed')
         : download.status === 'canceled' ? t('file.downloadCanceled')
           : paused.value ? t('file.paused')
@@ -113,7 +113,7 @@ export function render({ data, actions }: View) {
               onClick={() => {
                 progress.set(null);
                 paused.set(false);
-                download.start(data.pdfUrl);
+                download.run(data.pdfUrl);
               }}
             >
               {pdfLabel}

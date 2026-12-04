@@ -1,4 +1,4 @@
-import { cx, List, useLocal, useRequest, useStream, useChannel, useLeaveGuard, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local } from '../../src/index.js';
+import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -9,10 +9,10 @@ function Icon({ name, ...props }: Omit<VectorProps, 'paths'> & { name: string })
 function Shell({ className, ...props }: ViewProps) { return <view {...props} className={cx('p-2', className)}/>; }
 function Press({ className, ...props }: ButtonProps) { return <button {...props} className={cx('p-2', className)}/>; }
 export function render(view: View<{ save(value: string): Promise<void> }, { title: string; rows: { text: string }[]; pair: [string, number] }>) {
-  const draft = useLocal('draft', '');
-  const checked = useLocal('checked', false);
-  const volume = useLocal('volume', 1);
-  const nested = useLocal('nested', {items: [{title: 'one'}], pair: ['one', 1] as [string, number]});
+  const draft = useLocal('');
+  const checked = useLocal(false);
+  const volume = useLocal(1);
+  const nested = useLocal({items: [{title: 'one'}], pair: ['one', 1] as [string, number]});
   nested.set(nested.value);
   nested.set({...nested.value, items: [...nested.value.items, {title: 'two'}]});
   volume.set(level => level + 0.1);
@@ -150,47 +150,55 @@ declare const actions: {
   invalid(first: number, second: number): Promise<void>;
 };
 export function resources() {
-  const request = useRequest('record', actions.load, {id:1});
+  const request = useRequest(actions.load, { params: {id:1} });
   request.value?.title.toUpperCase();
+  if (request.status === 'done') request.value.title.toUpperCase();
+  if (request.status === 'failed') request.error.code.toUpperCase();
+  // @ts-expect-error value may be null before the load is done
+  request.value.title;
+  useRequest(actions.load, { params: {id:1}, enabled: false });
   // @ts-expect-error unary payload is inferred from the action
-  useRequest('bad-record', actions.load, {id:'one'});
+  useRequest(actions.load, { params: {id:'one'} });
   // @ts-expect-error a required payload cannot be omitted
-  useRequest('missing-record', actions.load);
-  const stream = useStream('tokens', actions.watch, {onData(value) {
+  useRequest(actions.load);
+  const stream = useAction(actions.watch, {onData(value) {
     value.token.toUpperCase();
     // @ts-expect-error chunk type is inferred from the action
     value.missing;
   }});
   stream.result?.toFixed();
-  stream.start({count:2});
+  if (stream.status === 'done') stream.result.toFixed();
+  // @ts-expect-error a stream whose items go to onData has no value
+  stream.value;
+  stream.run({count:2});
   // @ts-expect-error stream start payload follows the action
-  stream.start({count:'two'});
+  stream.run({count:'two'});
   // @ts-expect-error stream payload is required
-  stream.start();
+  stream.run();
   // @ts-expect-error unary actions cannot become streams
-  useStream('wrong-mode', actions.load, {onData() {}});
+  useAction(actions.load, {onData() {}});
   // @ts-expect-error page actions accept at most one JSON payload
-  useRequest('invalid-arity', actions.invalid, 1, 2);
+  useRequest(actions.invalid, { params: 1 });
 }
 
 export function localDomain() {
   interface Draft { title: string; note?: string; nested?: { count: number } }
-  const draft = useLocal<Draft>('draft', {title:'', note:undefined});
+  const draft = useLocal<Draft>({title:'', note:undefined});
   draft.set({title:'two', nested:undefined});
-  useLocal('omitted-fields', {note:undefined, nested:{note:undefined}});
+  useLocal({note:undefined, nested:{note:undefined}});
   interface Doc { blocks: { id: string; attrs?: Record<string, unknown> }[]; meta: Record<string, unknown> }
-  const doc = useLocal<Doc>('document', {blocks:[{id:'a', attrs:{level:2}}], meta:{}});
+  const doc = useLocal<Doc>({blocks:[{id:'a', attrs:{level:2}}], meta:{}});
   doc.set(latest => ({...latest, meta:{...latest.meta, title:'x'}}));
   // @ts-expect-error Date is not JSON-shaped local state
-  useLocal('date', new Date());
+  useLocal(new Date());
   // @ts-expect-error functions cannot be local state
-  useLocal('function', () => 1);
+  useLocal(() => 1);
   // @ts-expect-error nested functions cannot be local state
-  useLocal('nested-function', {callback: () => 1});
+  useLocal({callback: () => 1});
   // @ts-expect-error undefined is not an array element
-  useLocal('array', [undefined]);
+  useLocal([undefined]);
   // @ts-expect-error undefined is not a root value
-  useLocal('undefined', undefined);
+  useLocal(undefined);
 }
 interface Payload { items: { title: string }[] }
 declare const load: () => Promise<Payload>;
@@ -198,24 +206,32 @@ declare const watch: () => Stream<Payload, Payload>;
 declare const channel: Channel<Payload>;
 declare const updates: (params: { room: string }, channel: ChannelEndpoint<Payload, string>) => void;
 export async function readonlyResources() {
-  const request = useRequest('load', load);
+  const request = useRequest(load);
   // @ts-expect-error request snapshots are frozen
   request.value?.items.push({title:'new'});
-  const stream = useStream('watch', watch, {onData(value) {
+  const stream = useAction(watch, {onData(value) {
     // @ts-expect-error resource chunks are frozen
     value.items[0].title = 'new';
   }});
   // @ts-expect-error stream results are frozen
   stream.result?.items.pop();
-  useChannel('channel', updates, {params: {room: 'a'}, onData(message) {
+  useChannel(updates, {params: {room: 'a'}, onData(message) {
     // @ts-expect-error channel messages are frozen
     message.items.pop();
   }});
   // @ts-expect-error channel params follow the handler
-  useChannel('wrong-params', updates, {params: {room: 1}});
-  const quiet = useStream('quiet', watch);
+  useChannel(updates, {params: {room: 1}});
+  const quiet = useAction(watch);
   quiet.error?.code.toUpperCase();
-  const guard = useLeaveGuard('draft', {enabled: true});
+  if (quiet.status === 'streaming') quiet.value.items.length;
+  const field = useElement(), pad = useCanvas();
+  <view ref={field}/>;
+  <canvas ref={pad} aria-label="Pad"/>;
+  // @ts-expect-error a canvas handle attaches to a <canvas>
+  <view ref={pad}/>;
+  // @ts-expect-error a <canvas> takes a useCanvas handle
+  <canvas ref={field} aria-label="Pad"/>;
+  const guard = useConfirmLeave({enabled: true});
   guard.answer(true);
   const current: View = useView();
   current.env.pointer satisfies 'fine' | 'coarse';
@@ -225,7 +241,7 @@ export async function readonlyResources() {
   typedView.data.missing;
   typedView.actions.save('ok') satisfies Promise<boolean>;
   typedView.actions.watch() satisfies Stream<number, string>;
-  useChannel('typed-feed', typedView.actions.feed, {params: {room: 'a'}});
+  useChannel(typedView.actions.feed, {params: {room: 'a'}});
   // @ts-expect-error actions with more than one argument are not callable from the View
   typedView.actions.bad('a', 1);
   const textCell = useLocal('hello');
@@ -303,7 +319,7 @@ export function handlers({ actions }: View<LogicActions>) {
   // @ts-expect-error a handler gets no payload; wrap an action that takes one
   const missing = <button onClick={actions.open}/>;
   const wrapped = <button onClick={() => actions.open({ path: 'a.pdf' })}/>;
-  const stream = useStream('progress', actions.progress, { onData: step => { const fraction: number = step.fraction; } });
+  const stream = useAction(actions.progress, { onData: step => { const fraction: number = step.fraction; } });
   const path: string | undefined = stream.result?.path;
   return <view>{handed}{missing}{wrapped}<Icon name="M0 0L1 1" onPointer={() => {}} pointerAxis="x"/><Shell/><Press drag="x" dragSnapPoints={[0, 40]}/></view>;
 }

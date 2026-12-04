@@ -103,7 +103,7 @@ const plans = [
 
 /** Squares name bars and slices; strokes name lines and carry each line's dash. */
 export function Legends() {
-  const hidden = useLocal<readonly string[]>('hidden', ['pro']);
+  const hidden = useLocal<readonly string[]>(['pro']);
   const toggle = (key: string) => hidden.set(hidden.value.includes(key) ? hidden.value.filter(each => each !== key) : [...hidden.value, key]);
   return (
     <view className="gap-5">

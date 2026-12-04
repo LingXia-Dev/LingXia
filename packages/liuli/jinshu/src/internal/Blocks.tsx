@@ -243,7 +243,7 @@ export function CodeLineNumbers({ count, testId }: { count: number; testId?: str
 }
 
 function JinshuCodeBlockView({ block, ctx }: { block: CodeBlock; ctx: BlockRenderContext }) {
-  const copied = useLocal(`copied-${block.id}`, false);
+  const copied = useLocal(false);
   return (
     <CodeFrame
       block={block}
@@ -271,9 +271,9 @@ function JinshuCodeBlockView({ block, ctx }: { block: CodeBlock; ctx: BlockRende
 /** A table's frame, shared by the reader and the editor: wider than the frame, the grid scrolls sideways and fades at each edge it runs under. */
 export function TableFrame({ table, id, testId, children }: { table: TableBlock; id?: string; testId?: string; children: Child }) {
   const blockId = table.id;
-  const frame = useBox(`tbl-frame-${blockId}`);
-  const grid = useBox(`tbl-grid-${blockId}`);
-  const edges = useLocal(`tbl-edges-${blockId}`, { start: true, end: false });
+  const frame = useBox();
+  const grid = useBox();
+  const edges = useLocal({ start: true, end: false });
   const room = frame.value?.width;
   const need = grid.value?.width;
   const overflows = room !== undefined && need !== undefined && need > room + 0.5;
@@ -294,9 +294,9 @@ export function TableFrame({ table, id, testId, children }: { table: TableBlock;
 }
 
 function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRenderContext }) {
-  const failed = useLocal(`img-err-${block.id}`, false);
-  const retryCount = useLocal(`img-retry-${block.id}`, 0);
-  const lightboxOpen = useLocal(`img-lb-${block.id}`, false);
+  const failed = useLocal(false);
+  const retryCount = useLocal(0);
+  const lightboxOpen = useLocal(false);
   const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
   const captionText = block.caption ? plainText(block.caption) : undefined;
 
@@ -375,10 +375,10 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
   ctx.players?.set(blockId, player);
   const resume = ctx.resumeMedia?.[blockId];
   const fromResume = resume && resume.src === src ? resume : undefined;
-  const segStartMs = useLocal<number | null>(`pb-seg-${blockId}`, null);
-  const maxPlayedMs = useLocal(`pb-max-${blockId}`, fromResume?.playedMs ?? 0);
-  const lastMs = useLocal(`pb-last-${blockId}`, 0);
-  const resumed = useLocal(`pb-resumed-${blockId}`, false);
+  const segStartMs = useLocal<number | null>(null);
+  const maxPlayedMs = useLocal(fromResume?.playedMs ?? 0);
+  const lastMs = useLocal(0);
+  const resumed = useLocal(false);
   const durationMs = knownDurationMs ?? (player.duration !== null ? Math.round(player.duration * 1000) : 0);
   const policy = ctx.mediaPolicy;
 
@@ -474,7 +474,7 @@ function ChapterRow({
 }
 
 function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRenderContext }) {
-  const player = useVideo(`jinshu-video-${block.id}`);
+  const player = useVideo();
   const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
   const poster = block.poster ? safeResolveSrc(block.poster, ctx.resolveSrc) ?? undefined : undefined;
   const tracking = usePlaybackTracking(block.id, block.src, ctx, player, block.durationMs);
@@ -512,7 +512,7 @@ const PAUSE_PATH = [{ d: 'M8 6.5h2v11H8zM14 6.5h2v11h-2z', fill: 'currentColor' 
 
 /** A real audio player: the source plays through a `<video>` with no picture; controls are an audio card. */
 function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRenderContext }) {
-  const player = useVideo(`jinshu-audio-${block.id}`);
+  const player = useVideo();
   const resolved = safeResolveSrc(block.src, ctx.resolveSrc);
   const tracking = usePlaybackTracking(block.id, block.src, ctx, player, block.durationMs);
   const durSec = player.duration ?? (block.durationMs ? block.durationMs / 1000 : 0);
@@ -594,7 +594,7 @@ function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRen
 }
 
 function JinshuDetailsView({ block, ctx }: { block: DetailsBlock; ctx: BlockRenderContext }) {
-  const open = useLocal(`det-open-${block.id}`, block.defaultOpen === true);
+  const open = useLocal(block.defaultOpen === true);
   // A navigation target inside forces it open, even when it was mounted closed.
   const forceOpen = containsBlockId(block.blocks, ctx.targetBlockId);
   return (

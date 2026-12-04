@@ -1,12 +1,12 @@
-import { t, useLeaveGuard, useLocal } from '@lingxia/view';
+import { t, useConfirmLeave, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, ErrorState, Field, Page, Section } from '../../shared/ui';
 
 export function render() {
-  const saved = useLocal('saved', '');
-  const draft = useLocal('draft', '');
+  const saved = useLocal('');
+  const draft = useLocal('');
   const dirty = draft.value !== saved.value;
-  const guard = useLeaveGuard('draft', { enabled: dirty });
+  const guard = useConfirmLeave({ enabled: dirty });
   return (
     <Page intro={t('leave.intro')}>
       <Section title={t('leave.draft')}>

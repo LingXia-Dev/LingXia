@@ -103,8 +103,8 @@ const kindOrder = { text: 0, number: 1, choice: 2, boolean: 3 };
 
 
 export function Content() {
-  const chosen = useLocal('component', 'Button');
-  const edits = useLocal<Record<string, PlaygroundProps>>('edits', {});
+  const chosen = useLocal('Button');
+  const edits = useLocal<Record<string, PlaygroundProps>>({});
   const entry = playgroundEntries.find(each => each.name === chosen.value) ?? playgroundEntries[0];
   const props = edits.value[entry.name] ?? entry.defaults;
   const fields = entry.controls.filter(control => control.kind !== 'boolean').sort((a, b) => kindOrder[a.kind] - kindOrder[b.kind]);

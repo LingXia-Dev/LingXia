@@ -74,8 +74,8 @@ export function NumberInput(props: NumberInputProps) {
   const set = (value: number | null) => (props.bind ? props.bind.set(value) : props.onChange(value));
   // The text as typed, and the value it stood for. While they still match, the field shows the
   // text ("1." on the way to "1.5"); once the value changes from outside, it shows the value.
-  const typed = useLocal('typed', '');
-  const typedFor = useLocal<number | null>('typed-for', null);
+  const typed = useLocal('');
+  const typedFor = useLocal<number | null>(null);
   const shown = typedFor.value === current && typed.value !== '' ? typed.value : current === null ? '' : String(current);
   const id = useId();
   const [prefixId, suffixId] = [`${id}-prefix`, `${id}-suffix`];

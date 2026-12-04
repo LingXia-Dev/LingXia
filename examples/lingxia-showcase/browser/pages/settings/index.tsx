@@ -76,9 +76,9 @@ function SettingsCard({ title, description, status, children, testId }: { title:
 }
 
 function Settings({ data, actions }: View) {
-  const siteCache = useLocal('siteCache', true);
-  const siteData = useLocal('siteData', true);
-  const clearing = useLocal('clearing', false);
+  const siteCache = useLocal(true);
+  const siteData = useLocal(true);
+  const clearing = useLocal(false);
 
   const setSection = useAction(actions.setSection);
   const setAppearance = useAction(actions.setAppearance);
@@ -245,13 +245,13 @@ function ProxySection({ proxy, listFailure, now, actions }: {
   listFailure: string | null;
 }) {
   const isTwelveHour = useView().env.hourCycle === 'h12';
-  const host = useLocal<string | null>('proxyHost', null);
-  const port = useLocal<string | null>('proxyPort', null);
-  const username = useLocal<string | null>('proxyUsername', null);
-  const password = useLocal<string | null>('proxyPassword', null);
-  const serverProblem = useLocal<{ field: string; message: string } | null>('serverProblem', null);
-  const rules = useLocal<readonly Rule[] | null>('rules', null);
-  const listUrl = useLocal<string | null>('listUrl', null);
+  const host = useLocal<string | null>(null);
+  const port = useLocal<string | null>(null);
+  const username = useLocal<string | null>(null);
+  const password = useLocal<string | null>(null);
+  const serverProblem = useLocal<{ field: string; message: string } | null>(null);
+  const rules = useLocal<readonly Rule[] | null>(null);
+  const listUrl = useLocal<string | null>(null);
 
   const setMode = useAction(actions.setProxyMode);
   const saveServer = useAction(actions.saveProxyServer);

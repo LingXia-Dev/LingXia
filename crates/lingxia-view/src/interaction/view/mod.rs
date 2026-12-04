@@ -771,7 +771,7 @@ impl ViewInteraction {
                     }
                 }
             }
-            // Prune unmounted identities so a remounted `useFocus()` counter starting at 1 fires again.
+            // Prune unmounted identities so a remounted handle's focus counter starting at 1 fires again.
             if !self.focus_requests.is_empty() {
                 let alive: std::collections::HashSet<&str> = next
                     .nodes

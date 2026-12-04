@@ -49,7 +49,7 @@ fn a_picker_closes_when_its_editor_unmounts() {
                 &worker,
                 pointer,
                 &format!(
-                    "function render(){{const shown=useLocal('shown',true),day=useLocal('day','2026-10-21');return h('page',{{}},h('button',{{'data-testid':'away',onClick(){{shown.set(false)}}}},'Away'),shown.value?{editor}:h('text',{{'data-testid':'other'}},'Other page'))}}"
+                    "function render(){{const shown=useLocal(true),day=useLocal('2026-10-21');return h('page',{{}},h('button',{{'data-testid':'away',onClick(){{shown.set(false)}}}},'Away'),shown.value?{editor}:h('text',{{'data-testid':'other'}},'Other page'))}}"
                 ),
             );
             click(&platform, &host, "field");
@@ -74,7 +74,7 @@ fn a_picker_closes_when_its_editor_unmounts() {
 fn popover_page(kind: &str, controlled: bool) -> String {
     let open = if controlled { "open:open.value," } else { "" };
     format!(
-        "function render(){{const shown=useLocal('shown',true),open=useLocal('open',false),log=useLocal('log','');return h('page',{{}},shown.value?h('button',{{popoverTarget:'tip','data-testid':'trigger'}},'Info'):h('text',{{'data-testid':'other'}},'Other'),h('popover',{{id:'tip',mode:'{kind}',{open}onToggle(next){{open.set(next);log.set(log.value+(next?'o':'c'))}},'data-testid':'tip'}},h('button',{{'data-testid':'away',onClick(){{shown.set(false)}}}},'Away')),h('text',{{'data-testid':'log-'+log.value}},log.value))}}"
+        "function render(){{const shown=useLocal(true),open=useLocal(false),log=useLocal('');return h('page',{{}},shown.value?h('button',{{popoverTarget:'tip','data-testid':'trigger'}},'Info'):h('text',{{'data-testid':'other'}},'Other'),h('popover',{{id:'tip',mode:'{kind}',{open}onToggle(next){{open.set(next);log.set(log.value+(next?'o':'c'))}},'data-testid':'tip'}},h('button',{{'data-testid':'away',onClick(){{shown.set(false)}}}},'Away')),h('text',{{'data-testid':'log-'+log.value}},log.value))}}"
     )
 }
 
@@ -111,7 +111,7 @@ fn a_hint_closes_when_the_interest_trigger_showing_it_unmounts() {
         &platform,
         &worker,
         "fine",
-        "function render(){const shown=useLocal('shown',true);return h('page',{},shown.value?h('button',{interestFor:'tip','aria-label':'About','data-testid':'about',style:{width:100,height:40}}):h('text',{'data-testid':'other'},'Other'),h('popover',{id:'tip',mode:'hint','data-testid':'tip'},h('button',{'data-testid':'away',onClick(){shown.set(false)}},'Away')))}",
+        "function render(){const shown=useLocal(true);return h('page',{},shown.value?h('button',{interestFor:'tip','aria-label':'About','data-testid':'about',style:{width:100,height:40}}):h('text',{'data-testid':'other'},'Other'),h('popover',{id:'tip',mode:'hint','data-testid':'tip'},h('button',{'data-testid':'away',onClick(){shown.set(false)}},'Away')))}",
     );
     host.hover(Some([20.0, 20.0]));
     platform.advance(Duration::from_millis(500));
@@ -132,7 +132,7 @@ fn a_popover_opened_from_code_or_whose_invoker_only_renders_again_stays() {
         &platform,
         &worker,
         "fine",
-        "function render(){const shown=useLocal('shown',true),open=useLocal('open',false);return h('page',{},shown.value?h('button',{'data-testid':'opener',onClick(){open.set(true)}},'Open'):h('text',{'data-testid':'other'},'Other'),h('popover',{id:'tip',mode:'manual',open:open.value,'data-testid':'tip'},h('button',{'data-testid':'away',onClick(){shown.set(false)}},'Away')))}",
+        "function render(){const shown=useLocal(true),open=useLocal(false);return h('page',{},shown.value?h('button',{'data-testid':'opener',onClick(){open.set(true)}},'Open'):h('text',{'data-testid':'other'},'Other'),h('popover',{id:'tip',mode:'manual',open:open.value,'data-testid':'tip'},h('button',{'data-testid':'away',onClick(){shown.set(false)}},'Away')))}",
     );
     click(&platform, &host, "opener");
     click(&platform, &host, "away");
@@ -144,7 +144,7 @@ fn a_popover_opened_from_code_or_whose_invoker_only_renders_again_stays() {
         &platform,
         &worker,
         "fine",
-        "function render(){const n=useLocal('n',0),k=useLocal('k',0);return h('page',{},h('button',{key:'k'+k.value,popoverTarget:'tip','data-testid':'trigger'},'Info '+n.value),h('popover',{id:'tip',mode:'manual','data-testid':'tip'},h('button',{'data-testid':'again',onClick(){n.set(n.value+1)}},'Again'),h('button',{'data-testid':'rekey',onClick(){k.set(k.value+1)}},'Rekey')))}",
+        "function render(){const n=useLocal(0),k=useLocal(0);return h('page',{},h('button',{key:'k'+k.value,popoverTarget:'tip','data-testid':'trigger'},'Info '+n.value),h('popover',{id:'tip',mode:'manual','data-testid':'tip'},h('button',{'data-testid':'again',onClick(){n.set(n.value+1)}},'Again'),h('button',{'data-testid':'rekey',onClick(){k.set(k.value+1)}},'Rekey')))}",
     );
     click(&platform, &host, "trigger");
     click(&platform, &host, "again");
@@ -161,7 +161,7 @@ fn a_popover_closes_when_its_invoker_row_leaves_the_list() {
         &platform,
         &worker,
         "fine",
-        "function render(){const gone=useLocal('gone',false);const rows=Array.from({length:6},(_,i)=>({id:`row-${i}`})).filter(r=>!(gone.value&&r.id==='row-1'));return h('view',{},h(List,{'data-testid':'list',style:{height:240},items:rows,getKey:r=>r.id,renderItem:r=>h('button',{'data-testid':r.id,popoverTarget:'menu',style:{height:40}},r.id)}),h('popover',{id:'menu',mode:'auto','data-testid':'menu'},h('button',{'data-testid':'delete',onClick(){gone.set(true)}},'Delete')))}",
+        "function render(){const gone=useLocal(false);const rows=Array.from({length:6},(_,i)=>({id:`row-${i}`})).filter(r=>!(gone.value&&r.id==='row-1'));return h('view',{},h(List,{'data-testid':'list',style:{height:240},items:rows,getKey:r=>r.id,renderItem:r=>h('button',{'data-testid':r.id,popoverTarget:'menu',style:{height:40}},r.id)}),h('popover',{id:'menu',mode:'auto','data-testid':'menu'},h('button',{'data-testid':'delete',onClick(){gone.set(true)}},'Delete')))}",
     );
     click(&platform, &host, "row-1");
     assert_eq!(count(&host, "menu"), 1, "opened from the row");
@@ -185,7 +185,7 @@ fn a_press_outside_an_open_picker_closes_it_and_presses_nothing() {
             &worker,
             "fine",
             &format!(
-                "function render(){{const day=useLocal('day','2026-10-21'),hit=useLocal('hit',0);return h('page',{{}},{editor},h('button',{{'data-testid':'under-'+hit.value,onClick(){{hit.set(hit.value+1)}},style:{{position:'absolute',left:0,bottom:0,width:40,height:20}}}},'U'))}}"
+                "function render(){{const day=useLocal('2026-10-21'),hit=useLocal(0);return h('page',{{}},{editor},h('button',{{'data-testid':'under-'+hit.value,onClick(){{hit.set(hit.value+1)}},style:{{position:'absolute',left:0,bottom:0,width:40,height:20}}}},'U'))}}"
             ),
         );
         click(&platform, &host, "field");

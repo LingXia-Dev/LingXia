@@ -83,7 +83,7 @@ test('A value longer than a box name still renders and measures its tab', async 
   const screen = await renderPage(`import { useLocal } from '@lingxia/view';
 import { Tabs } from '@liulidesign/core';
 export function render() {
-  const value = useLocal('value', ${JSON.stringify(long)});
+  const value = useLocal(${JSON.stringify(long)});
   return <page><Tabs label="Pages" data-testid="pages" tabWidth="content" value={value.value} onChange={value.set}
     items={[{ value: ${JSON.stringify(long)}, label: 'Overview' }, { value: 'notes', label: 'Notes' }]} /></page>;
 }

@@ -16,10 +16,10 @@ export interface ClearDataDialogProps {
 
 /** The browser's "Clear browsing data" form: a time range and what to clear. */
 export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDialogProps) {
-  const range = useLocal<string>('clearRange', 'last24Hours');
-  const history = useLocal('clearHistory', true);
-  const cache = useLocal('clearCache', true);
-  const siteData = useLocal('clearSiteData', false);
+  const range = useLocal<string>('last24Hours');
+  const history = useLocal(true);
+  const cache = useLocal(true);
+  const siteData = useLocal(false);
   const nothing = !history.value && !cache.value && !siteData.value;
 
   return (

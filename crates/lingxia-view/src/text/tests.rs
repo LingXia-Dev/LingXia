@@ -3,7 +3,7 @@ use crate::scene::test_prelude::*;
 #[test]
 fn strikethrough_tracks_wrapped_runs_and_cached_text_without_changing_layout() {
     let mut page = crate::ViewSession::new(&crate::session::tests::source(
-        "function render(){const strike=useLocal('strike',false);return h('view',{style:{textDecorationLine:strike.value?'line-through':'none',color:'#123456'}},h('text',{style:{width:80,fontSize:20,textDecorationLine:'none',textAlign:'right'}},'one two three four'),h('button',{onClick:()=>strike.set(!strike.value)},'Toggle'))}",
+        "function render(){const strike=useLocal(false);return h('view',{style:{textDecorationLine:strike.value?'line-through':'none',color:'#123456'}},h('text',{style:{width:80,fontSize:20,textDecorationLine:'none',textAlign:'right'}},'one two three four'),h('button',{onClick:()=>strike.set(!strike.value)},'Toggle'))}",
     )).unwrap();
     let mut plain = None;
     for strike in [false, true, false] {
@@ -51,7 +51,7 @@ fn strikethrough_tracks_wrapped_runs_and_cached_text_without_changing_layout() {
 #[test]
 fn text_alignment_updates_cached_glyph_positions_and_preserves_overrides() {
     let source = crate::session::tests::source(
-        "function render(){const right=useLocal('right',true);return h('view',{style:{textAlign:right.value?'right':'left'}},h('text',{style:{width:160,padding:8,borderWidth:2,whiteSpace:'pre-line'}},'MMMM\\nM'),h('text',{style:{width:160,padding:8,borderWidth:2,textAlign:'center',whiteSpace:'pre-line'}},'MMMM\\nM'),h('button',{onClick:()=>right.set(!right.value)},'Toggle'))}",
+        "function render(){const right=useLocal(true);return h('view',{style:{textAlign:right.value?'right':'left'}},h('text',{style:{width:160,padding:8,borderWidth:2,whiteSpace:'pre-line'}},'MMMM\\nM'),h('text',{style:{width:160,padding:8,borderWidth:2,textAlign:'center',whiteSpace:'pre-line'}},'MMMM\\nM'),h('button',{onClick:()=>right.set(!right.value)},'Toggle'))}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let mut right_pixels = None;
@@ -155,7 +155,7 @@ fn word_break_wraps_inherited_text_and_keeps_cached_modes_distinct() {
         ("overflowWrap", "break-word"),
     ] {
         let source = crate::session::tests::source(
-        "function render(){const wrap=useLocal('wrap',false);return h('view',{style:{width:320,padding:20,wordBreak:wrap.value?'break-all':'normal'}},h('view',{style:{flexDirection:'row',gap:12}},h('text',{style:{fontSize:14}},'IPv6'),h('view',{'data-testid':'cell',style:{flexGrow:1,minWidth:0,alignItems:'end'}},h('text',{'data-testid':'address',style:{fontSize:14,padding:12}},'2001:db8:1234:5678:90ab:cdef:1234:5678'))),h('button',{'data-testid':'toggle',onClick:()=>wrap.set(!wrap.value)},'Toggle'))}".replace("wordBreak", property).replace("break-all", value).as_str(),
+        "function render(){const wrap=useLocal(false);return h('view',{style:{width:320,padding:20,wordBreak:wrap.value?'break-all':'normal'}},h('view',{style:{flexDirection:'row',gap:12}},h('text',{style:{fontSize:14}},'IPv6'),h('view',{'data-testid':'cell',style:{flexGrow:1,minWidth:0,alignItems:'end'}},h('text',{'data-testid':'address',style:{fontSize:14,padding:12}},'2001:db8:1234:5678:90ab:cdef:1234:5678'))),h('button',{'data-testid':'toggle',onClick:()=>wrap.set(!wrap.value)},'Toggle'))}".replace("wordBreak", property).replace("break-all", value).as_str(),
     );
         for scale in [1.0, 2.0] {
             let mut page = crate::ViewSession::new(&source).unwrap();

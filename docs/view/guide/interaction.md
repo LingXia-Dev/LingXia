@@ -6,8 +6,8 @@ import { useLocal, type VectorPath } from '@lingxia/view';
 const chevron: VectorPath[] = [{ d: 'M9 6l6 6-6 6', fill: 'none', stroke: 'currentColor', strokeWidth: 2 }];
 
 export function render() {
-  const liked = useLocal('liked', false);
-  const opened = useLocal('opened', 0);
+  const liked = useLocal(false);
+  const opened = useLocal(0);
   return (
     <page className="p-4 gap-3">
       <button onClick={() => opened.set(opened.value + 1)} className="p-3 rounded-xl bg-surface text-text active:bg-surface-sunken">
@@ -67,7 +67,7 @@ is announced as a link, and Enter opens it (Space does not, as on the web).
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const on = useLocal('on', true);
+  const on = useLocal(true);
   return (
     <page>
       <button onClick={() => {}} className="rounded-xl bg-surface px-4 py-3">
@@ -170,8 +170,8 @@ without one it is 300 ms with no bounce.
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const at = useLocal('at', 0);
-  const heading = useLocal('heading', -1);
+  const at = useLocal(0);
+  const heading = useLocal(-1);
   return (
     <page className="p-4 gap-3">
       <view drag="x" dragSnapPoints={[0, 120, 240]} snapBind={at} aria-label="Card"

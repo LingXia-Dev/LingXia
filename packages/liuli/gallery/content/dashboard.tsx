@@ -57,10 +57,10 @@ function change(now: number, was: number, unit = '%') {
 
 export function Content() {
   const { env } = useView();
-  const frame = useBox('frame');
-  const figure = useBox('figure');
-  const period = useLocal<Period>('period', 'week');
-  const day = useLocal<string | null>('day', null);
+  const frame = useBox();
+  const figure = useBox();
+  const period = useLocal<Period>('week');
+  const day = useLocal<string | null>(null);
   const rows = series[period.value];
   const revenue = rows.reduce((sum, row) => sum + row.revenue, 0);
   const orders = rows.reduce((sum, row) => sum + row.orders, 0);

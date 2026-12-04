@@ -35,7 +35,7 @@ fn flex_basis_is_independent_of_growth_in_both_axes() {
 #[test]
 fn percentage_basis_recomputes_after_parent_resize() {
     let source = crate::session::tests::source(
-        "function render(){const wide=useLocal('wide',false);return h('view',{},h('view',{style:{flexDirection:'row',width:wide.value?240:160}},h('view',{'data-testid':'half',style:{flexBasis:'50%',height:20,flexShrink:0}})),h('button',{'data-testid':'resize',onClick:()=>wide.set(!wide.value)},'Resize'))}",
+        "function render(){const wide=useLocal(false);return h('view',{},h('view',{style:{flexDirection:'row',width:wide.value?240:160}},h('view',{'data-testid':'half',style:{flexBasis:'50%',height:20,flexShrink:0}})),h('button',{'data-testid':'resize',onClick:()=>wide.set(!wide.value)},'Resize'))}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let display = page.layout(300, 300, 1.0).unwrap();
@@ -134,7 +134,7 @@ fn unlabeled_composed_controls_are_named_by_their_descendant_text() {
 fn composed_button_lays_out_content_and_groups_semantics_at_each_scale() {
     for scale in [1.0, 2.0] {
         let module = crate::session::tests::source(
-            "function render(){const n=useLocal('n',0);return h('view',{},h('button',{'data-testid':'action','aria-label':'Open inbox',style:{padding:16,width:240,backgroundColor:'#ffffff'},onClick:()=>n.set(n.value+1)},h('view',{style:{gap:4}},h('text',{'data-testid':'title',style:{fontSize:18}},'Inbox'),h('text',{'data-testid':'description',style:{fontSize:12}},'Unread '+n.value))))}",
+            "function render(){const n=useLocal(0);return h('view',{},h('button',{'data-testid':'action','aria-label':'Open inbox',style:{padding:16,width:240,backgroundColor:'#ffffff'},onClick:()=>n.set(n.value+1)},h('view',{style:{gap:4}},h('text',{'data-testid':'title',style:{fontSize:18}},'Inbox'),h('text',{'data-testid':'description',style:{fontSize:12}},'Unread '+n.value))))}",
         );
         let mut page = crate::ViewSession::new(&module).unwrap();
         let first = page.layout(300, 200, scale).unwrap();
@@ -187,7 +187,7 @@ fn composed_button_lays_out_content_and_groups_semantics_at_each_scale() {
 fn composed_checkbox_lays_out_content_and_groups_semantics_at_each_scale() {
     for scale in [1.0, 2.0] {
         let module = crate::session::tests::source(
-            "function render(){const n=useLocal('n',0);return h('view',{},h('checkbox',{value:n.value%2===1,'data-testid':'action','aria-label':'Open inbox',style:{padding:16,width:240,backgroundColor:'#ffffff'},onChange:()=>n.set(n.value+1)},h('view',{style:{gap:4}},h('text',{'data-testid':'title',style:{fontSize:18}},'Inbox'),h('text',{'data-testid':'description',style:{fontSize:12}},'Unread '+n.value))))}",
+            "function render(){const n=useLocal(0);return h('view',{},h('checkbox',{value:n.value%2===1,'data-testid':'action','aria-label':'Open inbox',style:{padding:16,width:240,backgroundColor:'#ffffff'},onChange:()=>n.set(n.value+1)},h('view',{style:{gap:4}},h('text',{'data-testid':'title',style:{fontSize:18}},'Inbox'),h('text',{'data-testid':'description',style:{fontSize:12}},'Unread '+n.value))))}",
         );
         let mut page = crate::ViewSession::new(&module).unwrap();
         let first = page.layout(300, 200, scale).unwrap();

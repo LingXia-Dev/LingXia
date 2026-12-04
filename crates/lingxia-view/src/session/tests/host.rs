@@ -625,7 +625,7 @@ fn a_fake_platform_hosts_frames_input_semantics_and_images() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);return h('view',{},h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1),style:{height:60}},`Count ${n.value}`),n.value<2?h('image',{src:'lx://pic.png',alt:'Picture',style:{width:20,height:20}}):h('text',{},'done'))}",
+            "function render(){const n=useLocal(0);return h('view',{},h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1),style:{height:60}},`Count ${n.value}`),n.value<2?h('image',{src:'lx://pic.png',alt:'Picture',style:{width:20,height:20}}):h('text',{},'done'))}",
         ),
         false,
     );
@@ -699,7 +699,7 @@ fn a_field_the_host_lacks_asks_for_an_update_without_a_retry() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);if(n.value)throw Error('UI_COMPAT: aria-controls needs wire field 265 (ariaControls), but this app\\'s native View knows fields up to 264');return h('button',{onClick:()=>n.set(1),style:{height:60}},'go')}",
+            "function render(){const n=useLocal(0);if(n.value)throw Error('UI_COMPAT: aria-controls needs wire field 265 (ariaControls), but this app\\'s native View knows fields up to 264');return h('button',{onClick:()=>n.set(1),style:{height:60}},'go')}",
         ),
         false,
     );
@@ -781,7 +781,7 @@ fn removed_images_cancel_their_transport_and_failures_stop_input() {
         let host = platform.host(
         &worker,
         &source(
-            "function render(){const show=useLocal('show',true);return h('view',{},h('button',{onClick:()=>show.set(false),style:{height:60}},'hide'),show.value?h('image',{src:'lx://a.png',style:{width:20,height:20}}):h('text',{},'gone'))}",
+            "function render(){const show=useLocal(true);return h('view',{},h('button',{onClick:()=>show.set(false),style:{height:60}},'hide'),show.value?h('image',{src:'lx://a.png',style:{width:20,height:20}}):h('text',{},'gone'))}",
         ),
         false,
     );
@@ -794,7 +794,7 @@ fn removed_images_cancel_their_transport_and_failures_stop_input() {
         assert_eq!(last(&host), ["hide", "gone"]);
         // A failed candidate keeps the presented frame and offers a redraw.
         host.load(source(
-        "function render(){const n=useLocal('n',0);if(globalThis.boom===1){globalThis.boom=2;throw Error('boom')}return h('button',{onClick:()=>{globalThis.boom=1;n.set(n.value+1)},style:{height:60}},`n ${n.value}`)}",
+        "function render(){const n=useLocal(0);if(globalThis.boom===1){globalThis.boom=2;throw Error('boom')}return h('button',{onClick:()=>{globalThis.boom=1;n.set(n.value+1)},style:{height:60}},`n ${n.value}`)}",
     ));
         platform.settle(&[&host]);
         tap(&host, 20.0, 20.0);
@@ -871,7 +871,7 @@ fn a_resize_storm_keeps_a_slow_page_and_lands_on_the_final_size() {
         &worker,
         &source(
             // Every render spins past a tick of the coarsest thread clock (Windows: ~15.6 ms).
-            "function render(){const t=Date.now();while(Date.now()-t<100){}const n=useLocal('n',0);return h('button',{onClick:()=>n.set(n.value+1),style:{height:60}},`n ${n.value}`)}",
+            "function render(){const t=Date.now();while(Date.now()-t<100){}const n=useLocal(0);return h('button',{onClick:()=>n.set(n.value+1),style:{height:60}},`n ${n.value}`)}",
         ),
         false,
     );
@@ -1024,7 +1024,7 @@ fn pages_share_one_worker_and_every_platform_call_lands_on_the_main_thread() {
     ));
     let counter = |name: &str| {
         source(&format!(
-            "function render(){{const n=useLocal('n',0);return h('button',{{onClick:()=>n.set(n.value+1),style:{{height:60}}}},`{name} ${{n.value}}`)}}"
+            "function render(){{const n=useLocal(0);return h('button',{{onClick:()=>n.set(n.value+1),style:{{height:60}}}},`{name} ${{n.value}}`)}}"
         ))
     };
     let first = platform.host(&worker, &counter("first"), false);
@@ -1163,7 +1163,7 @@ fn images_past_the_visible_budget_fail_to_their_author_instead_of_the_page() {
     // Five stacked 2048px images: 16 MiB each decoded, past the 64 MiB a frame binds.
     let page = platform.host(
         &worker,
-        &source("function render(){const s=[0,1,2,3,4].map(i=>useLocal('s'+i,'-'));return h('view',{},h('text',{},s.map(x=>x.value).join('')),...s.map((x,i)=>h('image',{src:'lx://big'+i+'.png',alt:'',onLoad:()=>x.set('L'),onError:()=>x.set('E'),style:{position:'absolute',top:0,left:0,width:2048,height:2048}})))}"),
+        &source("function render(){const s=[0,1,2,3,4].map(i=>useLocal('-'));return h('view',{},h('text',{},s.map(x=>x.value).join('')),...s.map((x,i)=>h('image',{src:'lx://big'+i+'.png',alt:'',onLoad:()=>x.set('L'),onError:()=>x.set('E'),style:{position:'absolute',top:0,left:0,width:2048,height:2048}})))}"),
         false,
     );
     page.set_visible(true);
@@ -1543,7 +1543,7 @@ fn a_click_that_changes_the_look_logs_one_input_line() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){const n=useLocal('n',0),l=useLocal('l','-');return h('view',{},h('button',{'data-testid':'look',onClick:()=>n.set(n.value+1),style:{width:100,height:40}},`${env.appearance} ${n.value} ${l.value}`),h('image',{src:'lx://look.png',alt:'',onLoad:()=>l.set('L'),style:{width:10,height:10}}))}",
+            "function render({env}){const n=useLocal(0),l=useLocal('-');return h('view',{},h('button',{'data-testid':'look',onClick:()=>n.set(n.value+1),style:{width:100,height:40}},`${env.appearance} ${n.value} ${l.value}`),h('image',{src:'lx://look.png',alt:'',onLoad:()=>l.set('L'),style:{width:10,height:10}}))}",
         ),
         false,
     );
@@ -1590,7 +1590,7 @@ fn a_held_field_focuses_on_release_and_never_when_cancelled_or_slid_off() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','');return h('page',null,h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Name',style:{height:48,backgroundColor:'#ffffff'}}),h('view',{style:{height:200}}))))}",
+            "function render(){const v=useLocal('');return h('page',null,h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Name',style:{height:48,backgroundColor:'#ffffff'}}),h('view',{style:{height:200}}))))}",
         ),
         false,
     );
@@ -1673,7 +1673,7 @@ fn a_click_whose_update_fails_settles() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);if(n.value>0)throw Error('broken update');return h('page',null,h('button',{'data-testid':'go',onClick:()=>n.set(1),style:{height:60}},'Go'))}",
+            "function render(){const n=useLocal(0);if(n.value>0)throw Error('broken update');return h('page',null,h('button',{'data-testid':'go',onClick:()=>n.set(1),style:{height:60}},'Go'))}",
         ),
         false,
     );
@@ -1710,7 +1710,7 @@ fn clicking_an_option_of_a_focused_combobox_keeps_the_field_editing() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','');const last=useLocal('last','none');return h('page',null,h('input',{'data-testid':'f',bind:v,role:'combobox','aria-label':'Fruit','aria-controls':'list',onBlur:()=>last.set('blur'),style:{height:48}}),h('view',{id:'list',role:'listbox','aria-label':'Fruits'},h('button',{'data-testid':'cherry',role:'option',onClick:()=>{v.set('Cherry');last.set('picked')}},'Cherry')),h('text',{'data-testid':'last'},last.value))}",
+            "function render(){const v=useLocal('');const last=useLocal('none');return h('page',null,h('input',{'data-testid':'f',bind:v,role:'combobox','aria-label':'Fruit','aria-controls':'list',onBlur:()=>last.set('blur'),style:{height:48}}),h('view',{id:'list',role:'listbox','aria-label':'Fruits'},h('button',{'data-testid':'cherry',role:'option',onClick:()=>{v.set('Cherry');last.set('picked')}},'Cherry')),h('text',{'data-testid':'last'},last.value))}",
         ),
         false,
     );
@@ -1754,7 +1754,7 @@ fn a_keeps_focus_button_leaves_the_field_editing() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','hello');const last=useLocal('last','none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onBlur:()=>last.set('blur'),style:{height:48}}),h('button',{'data-testid':'bold',keepsFocus:true,onClick:()=>last.set('bold')},'B'),h('button',{'data-testid':'done',onClick:()=>{}},'Done'),h('text',{'data-testid':'last'},last.value))}",
+            "function render(){const v=useLocal('hello');const last=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onBlur:()=>last.set('blur'),style:{height:48}}),h('button',{'data-testid':'bold',keepsFocus:true,onClick:()=>last.set('bold')},'B'),h('button',{'data-testid':'done',onClick:()=>{}},'Done'),h('text',{'data-testid':'last'},last.value))}",
         ),
         false,
     );
@@ -1812,7 +1812,7 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','hello world');const sel=useLocal('sel','none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepsFocus:true,onClick:()=>v.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepsFocus:true,onClick:()=>v.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>v.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
+            "function render(){const v=useLocal('hello world');const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepsFocus:true,onClick:()=>v.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepsFocus:true,onClick:()=>v.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>v.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
         ),
         false,
     );
@@ -1904,7 +1904,7 @@ fn a_popover_anchored_to_the_caret_follows_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','hello world');const cx=useLocal('cx',-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepsFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepsFocus:true,onClick:()=>v.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
+            "function render(){const v=useLocal('hello world');const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepsFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepsFocus:true,onClick:()=>v.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
         ),
         false,
     );
@@ -2092,7 +2092,7 @@ fn the_caret_blinks_on_a_host_timer_and_text_changes_restart_its_phase() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','');return h('input',{bind:v,autoFocus:true,style:{width:100,height:30}})}",
+            "function render(){const v=useLocal('');return h('input',{bind:v,autoFocus:true,style:{width:100,height:30}})}",
         ),
         false,
     );
@@ -2394,7 +2394,7 @@ fn a_spinner_presents_at_display_rate_only_while_visible_and_present() {
     let host = platform.host(
         &worker,
         &source(&format!(
-            "function render(){{const on=useLocal('on',true);return h('view',{{}},h('button',{{onClick:()=>on.set(false),style:{{height:60}}}},'stop'),on.value?h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}):null)}}"
+            "function render(){{const on=useLocal(true);return h('view',{{}},h('button',{{onClick:()=>on.set(false),style:{{height:60}}}},'stop'),on.value?h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}):null)}}"
         )),
         false,
     );
@@ -2442,7 +2442,7 @@ fn a_canvas_on_frame_presents_once_per_vsync_only_while_shown_on_screen() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const on=useLocal('on',true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{onFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{onFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -2588,7 +2588,7 @@ fn measure_frames_resolves_with_the_window_it_waited_out() {
     let host = platform.host(
         &worker,
         &source(&format!(
-            "function render(){{const n=useLocal('n','none');return h('view',{{}},h('button',{{onClick:()=>{{measureFrames(500).then(s=>n.set(s.windowMs+':'+(s.samples>=25)+':'+(s.frameTimeMs.p50<17)))}},style:{{height:60}}}},'measured '+n.value),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
+            "function render(){{const n=useLocal('none');return h('view',{{}},h('button',{{onClick:()=>{{measureFrames(500).then(s=>n.set(s.windowMs+':'+(s.samples>=25)+':'+(s.frameTimeMs.p50<17)))}},style:{{height:60}}}},'measured '+n.value),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
         )),
         false,
     );
@@ -2609,7 +2609,7 @@ fn an_input_is_charged_to_the_frame_that_shows_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);return h('button',{onClick:()=>n.set(n.value+1),style:{height:60}},'tap '+n.value)}",
+            "function render(){const n=useLocal(0);return h('button',{onClick:()=>n.set(n.value+1),style:{height:60}},'tap '+n.value)}",
         ),
         false,
     );
@@ -3590,7 +3590,7 @@ fn automation_requests_query_and_act_through_the_core_driver() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);return h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1)},`Count ${n.value}`)}",
+            "function render(){const n=useLocal(0);return h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1)},`Count ${n.value}`)}",
         ),
         false,
     );
@@ -3761,7 +3761,7 @@ fn fill_and_pick(dev: bool, swap: bool, logic: bool) {
     let worker = ViewWorker::spawn("test-fill-select").unwrap();
     let platform = Platform::new(&[&worker]);
     let mut page = String::from(
-        "function render(){const name=useLocal('name',''),plan=useLocal('plan','');return h('view',{},h('input',{'data-testid':'name',bind:name,'aria-label':'Name'}),h('select',{'data-testid':'plan',bind:plan,'aria-label':'Plan',options:[{value:'a',label:'A'},{value:'b',label:'B'}]}),h('text',{'data-testid':'out'},`name=${name.value} plan=${plan.value}`))}",
+        "function render(){const name=useLocal(''),plan=useLocal('');return h('view',{},h('input',{'data-testid':'name',bind:name,'aria-label':'Name'}),h('select',{'data-testid':'plan',bind:plan,'aria-label':'Plan',options:[{value:'a',label:'A'},{value:'b',label:'B'}]}),h('text',{'data-testid':'out'},`name=${name.value} plan=${plan.value}`))}",
     );
     if dev {
         page.push_str("\nconfigureSourceMap({sources:[null],mappings:''});\nenableHotSwap();\n");
@@ -3931,7 +3931,7 @@ fn a_parked_page_reads_blank_and_refuses_actions() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);return h('view',{'data-testid':'card','data-mode':'live'},h('text',{},'Total'),h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1)},`Count ${n.value}`))}",
+            "function render(){const n=useLocal(0);return h('view',{'data-testid':'card','data-mode':'live'},h('text',{},'Total'),h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1)},`Count ${n.value}`))}",
         ),
         false,
     );
@@ -4222,7 +4222,7 @@ fn an_editor_menu_offers_what_the_editor_allows_and_goes_when_its_text_changes()
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','');return h('input',{bind:v,autoFocus:true})}",
+            "function render(){const v=useLocal('');return h('input',{bind:v,autoFocus:true})}",
         ),
         false,
     );
@@ -4292,7 +4292,7 @@ fn edits_for_two_editors_reach_the_platform_one_at_a_time() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const a=useLocal('a','');const b=useLocal('b','');return h('view',{},h('input',{'data-testid':'amount',bind:a,autoFocus:true}),h('input',{'data-testid':'code',bind:b}))}",
+            "function render(){const a=useLocal('');const b=useLocal('');return h('view',{},h('input',{'data-testid':'amount',bind:a,autoFocus:true}),h('input',{'data-testid':'code',bind:b}))}",
         ),
         false,
     );
@@ -4374,7 +4374,7 @@ fn an_edit_the_platform_cannot_apply_fails_its_caller() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render(){const a=useLocal('a','');return h('input',{'data-testid':'amount',bind:a})}"),
+        &source("function render(){const a=useLocal('');return h('input',{'data-testid':'amount',bind:a})}"),
         false,
     );
     host.set_visible(true);
@@ -4408,7 +4408,7 @@ fn fill_sets_an_unfocused_field_in_the_core_without_the_input_method() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render(){const a=useLocal('a','old');return h('view',{},h('input',{'data-testid':'amount',bind:a}),h('text',{'data-testid':'log'},'['+a.value+']'))}"),
+        &source("function render(){const a=useLocal('old');return h('view',{},h('input',{'data-testid':'amount',bind:a}),h('text',{'data-testid':'log'},'['+a.value+']'))}"),
         false,
     );
     host.set_visible(true);
@@ -4645,7 +4645,7 @@ fn a_tap_during_a_running_animation_dispatches_and_rebuilds_within_a_frame() {
     let host = platform.host(
         &worker,
         &source(&format!(
-            "function render(){{const n=useLocal('n',0);return h('view',{{}},h('button',{{onClick:()=>n.set(n.value+1),style:{{height:60}}}},`Count ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
+            "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{onClick:()=>n.set(n.value+1),style:{{height:60}}}},`Count ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
         )),
         false,
     );
@@ -4741,7 +4741,7 @@ fn a_frame_asked_for_while_a_flight_lands_starts_after_it() {
 fn costly_spinner(platform: &Platform, worker: &Arc<ViewWorker>, ahead: bool) -> ViewHost<Fake> {
     // The button darkens while pressed, as the lab's buttons do: pressing relays the page out.
     let page = source(&format!(
-        "function render(){{const n=useLocal('n',0);return h('view',{{}},h('button',{{onClick:()=>n.set(n.value+1),className:'active:x',style:{{height:60}}}},`Count ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
+        "function render(){{const n=useLocal(0);return h('view',{{}},h('button',{{onClick:()=>n.set(n.value+1),className:'active:x',style:{{height:60}}}},`Count ${{n.value}}`),h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{SPIN}}}}}))}}"
     ))
     .replace(
         "__lingxiaPublish(render);",
@@ -4925,7 +4925,7 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
     let worker = ViewWorker::spawn("test-frame-contract").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = "function render(){
-      const name=useLocal('name','Ada'), on=useLocal('on',true), level=useLocal('level',3), plan=useLocal('plan','b');
+      const name=useLocal('Ada'), on=useLocal(true), level=useLocal(3), plan=useLocal('b');
       return h('scroll',{'data-testid':'page',style:{height:400}},
         h('text',{'data-testid':'title',role:'heading',headingLevel:1,style:{userSelect:'text'}},'Frame contract'),
         h('input',{'data-testid':'name',bind:name,'aria-label':'Name',autoFocus:true,type:'email',enterKeyHint:'next',maxLength:40,placeholder:'Name'}),
@@ -5477,7 +5477,7 @@ fn an_activation_whose_control_went_away_before_dispatch_is_reported_not_silent(
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0);return h('view',{},n.value===0?h('button',{'data-testid':'b',onClick:()=>n.set(1),style:{height:60}},'Remove me'):h('text',{},'gone'))}",
+            "function render(){const n=useLocal(0);return h('view',{},n.value===0?h('button',{'data-testid':'b',onClick:()=>n.set(1),style:{height:60}},'Remove me'):h('text',{},'gone'))}",
         ),
         false,
     );
@@ -5638,7 +5638,7 @@ fn an_editor_selection_offers_copy_cut_and_paste_to_assistive_tech() {
     let worker = ViewWorker::spawn("test-editor-clipboard").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = "function render(){
-      const name=useLocal('name','Hello world'), pin=useLocal('pin','1234');
+      const name=useLocal('Hello world'), pin=useLocal('1234');
       return h('view',{},
         h('input',{'data-testid':'name',bind:name,'aria-label':'Name'}),
         h('input',{'data-testid':'pin',bind:pin,type:'password','aria-label':'PIN'}))
@@ -5724,8 +5724,8 @@ fn an_editor_selection_offers_copy_cut_and_paste_to_assistive_tech() {
 fn a_sibling_after_an_appearing_conditional_keeps_its_local_and_semantic_id() {
     let worker = ViewWorker::spawn("test-conditional-slots").unwrap();
     let platform = Platform::new(&[&worker]);
-    let page = "function Counter(){const n=useLocal('n',0);return h('button',{'data-testid':'count',onClick(){n.set(n.value+1)}},'n '+n.value)}
-      function render(){const on=useLocal('on',false);
+    let page = "function Counter(){const n=useLocal(0);return h('button',{'data-testid':'count',onClick(){n.set(n.value+1)}},'n '+n.value)}
+      function render(){const on=useLocal(false);
         return h('view',{}, on.value && h('text',{'data-testid':'banner'},'Hi'), h(Counter,{}),
           h('button',{'data-testid':'toggle',onClick(){on.set(!on.value)}},'Toggle'))}";
     let host = platform.host(&worker, &source(page), false);
@@ -5767,7 +5767,7 @@ fn a_pressable_row_holds_its_own_controls() {
     let worker = ViewWorker::spawn("test-nested-controls").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = "function render(){
-      const rows=useLocal('rows',0), on=useLocal('on',false), deletes=useLocal('deletes',0);
+      const rows=useLocal(0), on=useLocal(false), deletes=useLocal(0);
       return h('view',{},
         h('button',{'data-testid':'row',onClick(){rows.set(rows.value+1)},style:{height:60,width:190}},
           h('view',{style:{flexDirection:'row'}},h('text',{'data-testid':'label'},'Wi'),
@@ -5988,7 +5988,7 @@ fn an_off_screen_list_row_is_found_revealed_and_clicked_by_test_id() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const query=useLocal('query',''),picked=useLocal('picked','');const rows=Array.from({length:40},(_,i)=>({id:`row-${i}`,label:`Row ${i}`})).filter(r=>r.label.includes(query.value));return h('view',{},h('input',{type:'search','data-testid':'filter',bind:query,'aria-label':'Filter'}),h(List,{'data-testid':'list',style:{height:120},items:rows,getKey:r=>r.id,renderItem:r=>h('button',{'data-testid':r.id,onClick:()=>picked.set(r.label),style:{height:40}},r.label)}),h('text',{'data-testid':'picked'},`picked=${picked.value}`))}",
+            "function render(){const query=useLocal(''),picked=useLocal('');const rows=Array.from({length:40},(_,i)=>({id:`row-${i}`,label:`Row ${i}`})).filter(r=>r.label.includes(query.value));return h('view',{},h('input',{type:'search','data-testid':'filter',bind:query,'aria-label':'Filter'}),h(List,{'data-testid':'list',style:{height:120},items:rows,getKey:r=>r.id,renderItem:r=>h('button',{'data-testid':r.id,onClick:()=>picked.set(r.label),style:{height:40}},r.label)}),h('text',{'data-testid':'picked'},`picked=${picked.value}`))}",
         ),
         false,
     );
@@ -6061,7 +6061,7 @@ fn act_replies_match_the_automation_vectors() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render(){const n=useLocal('n',0);return h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1)},`Count ${n.value}`)}"),
+        &source("function render(){const n=useLocal(0);return h('button',{'data-testid':'add',onClick:()=>n.set(n.value+1)},`Count ${n.value}`)}"),
         false,
     );
     host.set_visible(true);
@@ -6100,7 +6100,7 @@ fn an_act_settles_when_its_page_leaves_or_hides_before_the_next_frame() {
         let host = platform.host(
             &worker,
             &source(
-                "function render(){const n=useLocal('n',0);return h('button',{'data-testid':'go',onClick:()=>n.set(n.value+1)},`Go ${n.value}`)}",
+                "function render(){const n=useLocal(0);return h('button',{'data-testid':'go',onClick:()=>n.set(n.value+1)},`Go ${n.value}`)}",
             ),
             false,
         );
@@ -6183,7 +6183,7 @@ fn a_list_row_below_the_fold_is_revealed_through_the_page_scroll_and_clicked() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const query=useLocal('query',''),picked=useLocal('picked','');const rows=Array.from({length:40},(_,i)=>({id:`row-${i}`,label:`Row ${i}`})).filter(r=>r.label.includes(query.value));return h('scroll',{},h('input',{type:'search','data-testid':'filter',bind:query,'aria-label':'Filter'}),h('view',{style:{height:3000}}),h(List,{'data-testid':'list',style:{height:192},items:rows,getKey:r=>r.id,renderItem:r=>h('button',{'data-testid':r.id,onClick:()=>picked.set(r.label),style:{height:37}},r.label)}),h('text',{'data-testid':'picked'},`picked=${picked.value}`))}",
+            "function render(){const query=useLocal(''),picked=useLocal('');const rows=Array.from({length:40},(_,i)=>({id:`row-${i}`,label:`Row ${i}`})).filter(r=>r.label.includes(query.value));return h('scroll',{},h('input',{type:'search','data-testid':'filter',bind:query,'aria-label':'Filter'}),h('view',{style:{height:3000}}),h(List,{'data-testid':'list',style:{height:192},items:rows,getKey:r=>r.id,renderItem:r=>h('button',{'data-testid':r.id,onClick:()=>picked.set(r.label),style:{height:37}},r.label)}),h('text',{'data-testid':'picked'},`picked=${picked.value}`))}",
         ),
         false,
     );
@@ -6309,7 +6309,7 @@ fn show_picker_opens_a_date_editors_picker_as_a_press_does_and_only_once() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const day=useLocal('day','2026-10-29'),off=useLocal('off','2026-10-29'),fixed=useLocal('fixed','2026-10-29'),n=useLocal('n',0);return h('view',{},h('input',{'data-testid':'day',type:'date',bind:day,'aria-label':'Day'}),h('input',{type:'date',bind:off,disabled:true,'aria-label':'Off'}),h('input',{type:'date',bind:fixed,readOnly:true,'aria-label':'Fixed'}),h('button',{'data-testid':'open',onClick:()=>day.showPicker()},'Open'),h('button',{'data-testid':'open-off',onClick:()=>off.showPicker()},'Off'),h('button',{'data-testid':'open-fixed',onClick:()=>fixed.showPicker()},'Fixed'),h('button',{'data-testid':'bump',onClick:()=>n.set(n.value+1)},String(n.value)))}",
+            "function render(){const day=useLocal('2026-10-29'),off=useLocal('2026-10-29'),fixed=useLocal('2026-10-29'),n=useLocal(0);return h('view',{},h('input',{'data-testid':'day',type:'date',bind:day,'aria-label':'Day'}),h('input',{type:'date',bind:off,disabled:true,'aria-label':'Off'}),h('input',{type:'date',bind:fixed,readOnly:true,'aria-label':'Fixed'}),h('button',{'data-testid':'open',onClick:()=>day.showPicker()},'Open'),h('button',{'data-testid':'open-off',onClick:()=>off.showPicker()},'Off'),h('button',{'data-testid':'open-fixed',onClick:()=>fixed.showPicker()},'Fixed'),h('button',{'data-testid':'bump',onClick:()=>n.set(n.value+1)},String(n.value)))}",
         ),
         false,
     );
@@ -6486,7 +6486,7 @@ fn a_close_request_closes_the_topmost_dialog_or_popover_and_is_refused_without_o
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const open=useLocal('open',true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'closed'),h('popover',{id:'toast',mode:'manual',open:true,'data-testid':'toast'}),h('dialog',{open:open.value,onClose(){open.set(false)},'aria-label':'Confirm','data-testid':'d'}))}",
+            "function render(){const open=useLocal(true);return h('page',{},h('text',{'data-testid':'state'},open.value?'open':'closed'),h('popover',{id:'toast',mode:'manual',open:true,'data-testid':'toast'}),h('dialog',{open:open.value,onClose(){open.set(false)},'aria-label':'Confirm','data-testid':'d'}))}",
         ),
         false,
     );
@@ -6516,7 +6516,7 @@ fn close_request_case(reduced: bool, blur: bool) {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const c=useLocal('c',''),day=useLocal('day','2026-10-21');return h('view',{},h('select',{'data-testid':'country',bind:c,'aria-label':'Country',options:[{value:'de',label:'Germany'},{value:'fr',label:'France'}]}),h('input',{'data-testid':'day',type:'date',bind:day,'aria-label':'Day'}),h('button',{popoverTarget:'tip','data-testid':'trigger'},'Info'),h('popover',{id:'tip',mode:'auto',role:'tooltip','data-testid':'tip'},h('text',{},'Saved')))}",
+            "function render(){const c=useLocal(''),day=useLocal('2026-10-21');return h('view',{},h('select',{'data-testid':'country',bind:c,'aria-label':'Country',options:[{value:'de',label:'Germany'},{value:'fr',label:'France'}]}),h('input',{'data-testid':'day',type:'date',bind:day,'aria-label':'Day'}),h('button',{popoverTarget:'tip','data-testid':'trigger'},'Info'),h('popover',{id:'tip',mode:'auto',role:'tooltip','data-testid':'tip'},h('text',{},'Saved')))}",
         ),
         false,
     );
@@ -6670,7 +6670,7 @@ fn a_select_sheet_is_drivable_and_a_choice_made_elsewhere_closes_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const c=useLocal('c','');return h('view',{},h('select',{'data-testid':'country',bind:c,'aria-label':'Country',placeholder:'Choose a country',options:[{value:'de',label:'Germany'},{value:'fr',label:'France'}]}),h('text',{'data-testid':'out'},'c='+c.value))}",
+            "function render(){const c=useLocal('');return h('view',{},h('select',{'data-testid':'country',bind:c,'aria-label':'Country',placeholder:'Choose a country',options:[{value:'de',label:'Germany'},{value:'fr',label:'France'}]}),h('text',{'data-testid':'out'},'c='+c.value))}",
         ),
         false,
     );
@@ -6858,7 +6858,7 @@ fn a_held_slider_draws_its_active_parts_on_the_presented_frame() {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){const v=useLocal('v',50);return h('view',{},h('slider',{'data-testid':'s',bind:v,'aria-label':'Seek',className:'thin active:track:thick',style:{width:160}}))}",
+        "function render(){const v=useLocal(50);return h('view',{},h('slider',{'data-testid':'s',bind:v,'aria-label':'Seek',className:'thin active:track:thick',style:{width:160}}))}",
     )
     .replace(
         "__lingxiaPublish(render);",
@@ -6901,7 +6901,7 @@ fn a_dragged_slider_keeps_its_active_parts_until_release() {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){const v=useLocal('v',30);return h('view',{},h('slider',{'data-testid':'s',bind:v,max:180,'aria-label':'Seek',className:'px-0 thin active:track:thick thumb:size-0 active:thumb:size-4',style:{width:160}}))}",
+        "function render(){const v=useLocal(30);return h('view',{},h('slider',{'data-testid':'s',bind:v,max:180,'aria-label':'Seek',className:'px-0 thin active:track:thick thumb:size-0 active:thumb:size-4',style:{width:160}}))}",
     )
     .replace(
         "__lingxiaPublish(render);",
@@ -7083,7 +7083,7 @@ fn a_fine_pointer_crossing_a_box_calls_its_enter_and_leave_without_bubbling() {
     let worker = ViewWorker::spawn("test-pointer-crossing").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){const log=useLocal('log','');const add=s=>()=>log.set(log.value+s);return h('page',{},h('view',{onPointerEnter:add('O+'),onPointerLeave:add('O-'),style:{width:200,height:100}},h('button',{onPointerEnter:add('I+'),onPointerLeave:add('I-'),onClick(){},style:{width:80,height:40}},'In')),h('text',{'data-testid':'log'},log.value||'-'))}",
+        "function render(){const log=useLocal('');const add=s=>()=>log.set(log.value+s);return h('page',{},h('view',{onPointerEnter:add('O+'),onPointerLeave:add('O-'),style:{width:200,height:100}},h('button',{onPointerEnter:add('I+'),onPointerLeave:add('I-'),onClick(){},style:{width:80,height:40}},'In')),h('text',{'data-testid':'log'},log.value||'-'))}",
     );
     let host = platform.host(&worker, &page, false);
     host.set_visible(true);
@@ -7132,7 +7132,7 @@ fn a_tap_elsewhere_closes_a_hint_whatever_opened_it_and_still_reaches_what_it_hi
     let worker = ViewWorker::spawn("test-hint-dismiss").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){const n=useLocal('n',0);return h('page',{},h('button',{popoverTarget:'tip','data-testid':'open',style:{width:100,height:40}},'Open'),h('button',{'data-testid':'other',onClick(){n.set(n.value+1)},style:{width:100,height:40,marginTop:100}},String(n.value)),h('popover',{id:'tip',mode:'hint','data-testid':'tip',style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
+        "function render(){const n=useLocal(0);return h('page',{},h('button',{popoverTarget:'tip','data-testid':'open',style:{width:100,height:40}},'Open'),h('button',{'data-testid':'other',onClick(){n.set(n.value+1)},style:{width:100,height:40,marginTop:100}},String(n.value)),h('popover',{id:'tip',mode:'hint','data-testid':'tip',style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
     );
     let host = platform.host(&worker, &page, false);
     host.set_visible(true);
@@ -7184,7 +7184,7 @@ mod touch_target;
 /// A page whose slider logs `onPressChange` as T/F; `extra` is spliced into its render.
 fn press_page(platform: &Platform, worker: &Arc<ViewWorker>, extra: &str) -> ViewHost<Fake> {
     let page = source(&format!(
-        "function render(){{const v=useLocal('v',5);const log=useLocal('log','');const gone=useLocal('gone',false);const off=useLocal('off',false);const press=p=>{{log.set(log.value+(p?'T':'F'));{extra}}};return h('page',{{}},gone.value?h('view',{{style:{{height:40}}}}):h('slider',{{'data-testid':'s',bind:v,max:10,disabled:off.value,'aria-label':'Level',onPressChange:press,style:{{width:80,height:40}}}}),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
+        "function render(){{const v=useLocal(5);const log=useLocal('');const gone=useLocal(false);const off=useLocal(false);const press=p=>{{log.set(log.value+(p?'T':'F'));{extra}}};return h('page',{{}},gone.value?h('view',{{style:{{height:40}}}}):h('slider',{{'data-testid':'s',bind:v,max:10,disabled:off.value,'aria-label':'Level',onPressChange:press,style:{{width:80,height:40}}}}),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
     ));
     let host = platform.host(worker, &page, false);
     host.set_visible(true);
@@ -7273,9 +7273,9 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
     let platform = Platform::new(&[&worker]);
     let page = source(
         "function render(){\
-           const web=useWebView('embed');\
-           const log=useLocal('log','');\
-           const sheet=useLocal('sheet',false);\
+           const web=useWebView();\
+           const log=useLocal('');\
+           const sheet=useLocal(false);\
            return h('page',{},\
              h('webview',{\
                web,\
@@ -7518,7 +7518,7 @@ fn a_pinned_text_scale_grows_a_select_chevron_and_its_room() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const b=useLocal('b','q');return h('view',{style:{alignItems:'flex-start'}},h('select',{'data-testid':'s',bind:b,'aria-label':'Billing',style:{width:160,paddingLeft:12,paddingRight:12,paddingTop:8,paddingBottom:8,fontSize:14,borderWidth:1},options:[{value:'q',label:'Quarterly billing with the annual discount applied'},{value:'m',label:'Monthly'}]}))}",
+            "function render(){const b=useLocal('q');return h('view',{style:{alignItems:'flex-start'}},h('select',{'data-testid':'s',bind:b,'aria-label':'Billing',style:{width:160,paddingLeft:12,paddingRight:12,paddingTop:8,paddingBottom:8,fontSize:14,borderWidth:1},options:[{value:'q',label:'Quarterly billing with the annual discount applied'},{value:'m',label:'Monthly'}]}))}",
         ),
         false,
     );
@@ -7552,7 +7552,7 @@ fn a_last_field_clears_a_keyboard_that_arrives_before_or_with_the_focus() {
         let host = platform.host(
             &worker,
             &source(
-                "function render(){const v=useLocal('v','');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,paddingBottom:40,gap:16}},h('view',{style:{height:700}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}))))}",
+                "function render(){const v=useLocal('');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,paddingBottom:40,gap:16}},h('view',{style:{height:700}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}))))}",
             ),
             false,
         );
@@ -7639,7 +7639,7 @@ fn a_field_stays_clear_of_a_keyboard_that_grows_in_two_steps() {
         let host = platform.host(
             &worker,
             &source(
-                "function render(){const v=useLocal('v','');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,paddingBottom:40,gap:16}},h('view',{style:{height:700}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}))))}",
+                "function render(){const v=useLocal('');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,paddingBottom:40,gap:16}},h('view',{style:{height:700}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}))))}",
             ),
             false,
         );
@@ -7722,7 +7722,7 @@ fn a_revealed_field_settles_back_when_the_keyboard_shrinks() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,paddingBottom:40,gap:16}},h('view',{style:{height:700}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Number',inputMode:'decimal',style:{height:48}}))))}",
+            "function render(){const v=useLocal('');return h('page',{},h('scroll',{style:{flexGrow:1,flexBasis:0}},h('view',{style:{padding:16,paddingBottom:40,gap:16}},h('view',{style:{height:700}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Number',inputMode:'decimal',style:{height:48}}))))}",
         ),
         false,
     );
@@ -7818,7 +7818,7 @@ fn a_touch_on_a_filled_field_focuses_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('v','');const a=useLocal('a','');const field={height:48,backgroundColor:'#ffffff'};return h('page',null,h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Code',inputMode:'numeric',style:field}),h('input',{'data-testid':'a',bind:a,type:'number','aria-label':'Amount',style:field}),h('input',{'data-testid':'n','aria-label':'Name',style:field}),h('view',{style:{height:40}}))))}",
+            "function render(){const v=useLocal('');const a=useLocal('');const field={height:48,backgroundColor:'#ffffff'};return h('page',null,h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Code',inputMode:'numeric',style:field}),h('input',{'data-testid':'a',bind:a,type:'number','aria-label':'Amount',style:field}),h('input',{'data-testid':'n','aria-label':'Name',style:field}),h('view',{style:{height:40}}))))}",
         ),
         false,
     );
@@ -7916,7 +7916,7 @@ fn a_frame_built_before_a_tap_focus_lands_without_dropping_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){const v=useLocal('v','');return h('page',{'data-keyboard':String(env.keyboard.height)},h('view',{style:{padding:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Code',style:{height:48}})))}",
+            "function render({env}){const v=useLocal('');return h('page',{'data-keyboard':String(env.keyboard.height)},h('view',{style:{padding:16}},h('input',{'data-testid':'f',bind:v,'aria-label':'Code',style:{height:48}})))}",
         ),
         false,
     );
@@ -8025,7 +8025,7 @@ fn a_tapped_field_clears_a_keyboard_that_rises_after_the_focus() {
     let host = platform.host(
         &worker,
         &source(
-            "function render({env}){const v=useLocal('v','');return h('page',{'data-keyboard':String(env.keyboard.height)},h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('view',{style:{height:680}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}),h('view',{style:{height:40}}))))}",
+            "function render({env}){const v=useLocal('');return h('page',{'data-keyboard':String(env.keyboard.height)},h('scroll',{style:{flexGrow:1}},h('view',{style:{padding:16,gap:16}},h('view',{style:{height:680}}),h('input',{'data-testid':'f',bind:v,'aria-label':'Amount',inputMode:'decimal',style:{height:48}}),h('view',{style:{height:40}}))))}",
         ),
         false,
     );
@@ -8244,7 +8244,7 @@ fn tab_onto_a_field_starts_editing_it_as_a_click_does() {
     let worker = ViewWorker::spawn("test-tab-editor").unwrap();
     let platform = Platform::new(&[&worker]);
     let module = source(
-        "function render(){const a=useLocal('a','first'),b=useLocal('b','Ada'),c=useLocal('c','one\\ntwo');return h('view',{style:{gap:8}},h('input',{'data-testid':'a',bind:a}),h('input',{'data-testid':'b',bind:b}),h('textarea',{'data-testid':'c',bind:c,style:{height:80}}))}",
+        "function render(){const a=useLocal('first'),b=useLocal('Ada'),c=useLocal('one\\ntwo');return h('view',{style:{gap:8}},h('input',{'data-testid':'a',bind:a}),h('input',{'data-testid':'b',bind:b}),h('textarea',{'data-testid':'c',bind:c,style:{height:80}}))}",
     );
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);
@@ -8347,7 +8347,7 @@ fn tab_off_a_field_ends_its_editing_and_a_click_takes_focus_back() {
     let worker = ViewWorker::spawn("test-tab-one-owner").unwrap();
     let platform = Platform::new(&[&worker]);
     let module = source(
-        "function render(){const a=useLocal('a','secret'),log=useLocal('log','');const say=s=>()=>log.set(log.value+s+' ');return h('view',{style:{gap:8}},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('button',{'data-testid':'go',onClick(){}},'Go'),h('text',{'data-testid':'log'},log.value||'-'))}",
+        "function render(){const a=useLocal('secret'),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');return h('view',{style:{gap:8}},h('input',{'data-testid':'a',bind:a,'aria-label':'A',onFocus:say('a+'),onBlur:say('a-')}),h('button',{'data-testid':'go',onClick(){}},'Go'),h('text',{'data-testid':'log'},log.value||'-'))}",
     );
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);
@@ -8428,7 +8428,7 @@ fn one_tab_leaves_a_first_field_a_tap_focused() {
     let worker = ViewWorker::spawn("test-tab-after-tap").unwrap();
     let platform = Platform::new(&[&worker]);
     let module = source(
-        "function render(){const a=useLocal('a','');return h('view',{style:{gap:8}},h('input',{'data-testid':'a',bind:a,'aria-label':'Email'}),h('button',{'data-testid':'go',onClick(){}},'Go'))}",
+        "function render(){const a=useLocal('');return h('view',{style:{gap:8}},h('input',{'data-testid':'a',bind:a,'aria-label':'Email'}),h('button',{'data-testid':'go',onClick(){}},'Go'))}",
     );
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);
@@ -8539,7 +8539,7 @@ fn a_dragged_scroll_reports_its_visible_children_on_the_gate_then_exactly_at_res
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const n=useLocal('n',0),last=useLocal('last','');return h('view',{},h('scroll',{'data-testid':'s',style:{height:150},onVisibleChange:e=>{n.set(n.value+1);last.set(JSON.stringify({items:e.items.map(i=>[i.id,i.ratio,i.top]),current:e.current,stamped:e.timeStamp>0}))}},...Array.from({length:20},(_,i)=>h('view',{key:'k'+i,id:'i'+i,style:{height:100}}))),h('text',{'data-testid':'n'},String(n.value)),h('text',{'data-testid':'last'},last.value))}",
+            "function render(){const n=useLocal(0),last=useLocal('');return h('view',{},h('scroll',{'data-testid':'s',style:{height:150},onVisibleChange:e=>{n.set(n.value+1);last.set(JSON.stringify({items:e.items.map(i=>[i.id,i.ratio,i.top]),current:e.current,stamped:e.timeStamp>0}))}},...Array.from({length:20},(_,i)=>h('view',{key:'k'+i,id:'i'+i,style:{height:100}}))),h('text',{'data-testid':'n'},String(n.value)),h('text',{'data-testid':'last'},last.value))}",
         ),
         false,
     );
@@ -8616,7 +8616,7 @@ fn a_list_reports_its_rows_by_key() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const last=useLocal('last','');return h('view',{},h(List,{style:{height:120},items:Array.from({length:10},(_,i)=>i),getKey:i=>'row-'+i,renderItem:i=>h('text',{style:{height:50}},String(i)),onVisibleChange:e=>last.set(e.items.map(i=>i.id+':'+i.index+':'+i.ratio).join(' ')+' @'+e.current)}),h('text',{'data-testid':'last'},last.value))}",
+            "function render(){const last=useLocal('');return h('view',{},h(List,{style:{height:120},items:Array.from({length:10},(_,i)=>i),getKey:i=>'row-'+i,renderItem:i=>h('text',{style:{height:50}},String(i)),onVisibleChange:e=>last.set(e.items.map(i=>i.id+':'+i.index+':'+i.ratio).join(' ')+' @'+e.current)}),h('text',{'data-testid':'last'},last.value))}",
         ),
         false,
     );
@@ -8670,7 +8670,7 @@ fn use_now_follows_a_pinned_clock_and_ticks_only_when_read() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const stamp=useLocal('stamp',0);return h('view',{},h('text',{'data-testid':'clock'},new Date(useNow('minute')).toISOString().slice(11,16)),h('button',{'data-testid':'tap',style:{height:40},onClick:e=>stamp.set(e.timeStamp)},'Tap'),h('text',{'data-testid':'stamp'},String(stamp.value)))}",
+            "function render(){const stamp=useLocal(0);return h('view',{},h('text',{'data-testid':'clock'},new Date(useNow('minute')).toISOString().slice(11,16)),h('button',{'data-testid':'tap',style:{height:40},onClick:e=>stamp.set(e.timeStamp)},'Tap'),h('text',{'data-testid':'stamp'},String(stamp.value)))}",
         ),
         false,
     );
@@ -8733,8 +8733,8 @@ fn a_burst_of_channel_messages_costs_at_most_two_renders() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &(source(&(String::from("function render(view){console.log('render');const last=useLocal('last',0);const ticks=useLocal('ticks',[]);\
-             useChannel('feed',view.actions.ticker,{params:{},onData:v=>{last.set(v);ticks.set([...ticks.value.slice(-29),v]);}});\
+        &(source(&(String::from("function render(view){console.log('render');const last=useLocal(0);const ticks=useLocal([]);\
+             useChannel(view.actions.ticker,{params:{},onData:v=>{last.set(v);ticks.set([...ticks.value.slice(-29),v]);}});\
              return h('text',{},`tick ${last.value} of ${ticks.value.length}`)}",) + "\nglobalThis.__lingxiaActionCatalog={__names:['ticker'],__modes:{ticker:'call'}};"))),
         true,
     );
@@ -8934,7 +8934,7 @@ fn a_transition_after_a_finished_one_starts_at_its_start_through_the_host() {
         let host = platform.host(
             &worker,
             &source(
-                "function render(){const on=useLocal('on',false);return h('page',{style:{backgroundColor:'#ffffff'}},h('button',{onClick:()=>on.set(!on.value),style:{position:'absolute',left:0,top:0,width:100,height:100,padding:0,borderRadius:0,backgroundColor:on.value?'#ffffff':'#000000',transition:{properties:['bg'],durationMs:200,delayMs:0,easing:'linear'}}},''))}",
+                "function render(){const on=useLocal(false);return h('page',{style:{backgroundColor:'#ffffff'}},h('button',{onClick:()=>on.set(!on.value),style:{position:'absolute',left:0,top:0,width:100,height:100,padding:0,borderRadius:0,backgroundColor:on.value?'#ffffff':'#000000',transition:{properties:['bg'],durationMs:200,delayMs:0,easing:'linear'}}},''))}",
             ),
             false,
         );
@@ -8995,7 +8995,7 @@ fn a_waiting_picture_polls_once_at_a_time_and_rejects_when_its_page_hides() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const pad=useCanvas('p');const s=useLocal('s','none');return h('view',{},\
+            "function render(){const pad=useCanvas();const s=useLocal('none');return h('view',{},\
              h('canvas',{ref:pad,paint:ctx=>ctx.drawImage('public/slow.png',0,0),'aria-label':'Pad',style:{width:20,height:20}}),\
              h('button',{onClick:()=>pad.toImage().then(p=>s.set(p),e=>s.set('rejected')),style:{width:60,height:40}},`Shot ${s.value}`))}",
         ),

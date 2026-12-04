@@ -40,7 +40,7 @@ const folders: TreeNode[] = [
 
 /** Folders with their notes: a branch opens in place, and the row that was pressed is the current one. */
 export function Folders() {
-  const current = useLocal<string | null>('current', 'coast');
+  const current = useLocal<string | null>('coast');
   return (
     <view className="gap-2">
       <TreeList label="Folders" items={folders} bind={current} defaultOpenBranches={['notes', 'travel']} data-testid="folders" />
@@ -67,8 +67,8 @@ const outline: TreeNode[] = [
 
 /** An outline without icons, opened from outside. */
 export function Outline() {
-  const current = useLocal<string | null>('section', 'layout');
-  const open = useLocal<readonly string[]>('open', ['setup', 'first']);
+  const current = useLocal<string | null>('layout');
+  const open = useLocal<readonly string[]>(['setup', 'first']);
   return <TreeList label="Contents" items={outline} bind={current} openBranches={open.value} onOpenBranchesChange={next => open.set(next)} data-testid="outline" />;
 }
 ```
@@ -90,7 +90,7 @@ const outline: TreeNode[] = [
 
 /** The outline with guides: a hairline runs down from each open branch beside its children. */
 export function Guides() {
-  const current = useLocal<string | null>('section', 'state');
+  const current = useLocal<string | null>('state');
   return (
     <TreeList
       label="Contents"
@@ -115,7 +115,7 @@ import { TreeList, type TreeNode } from '@liulidesign/core/TreeList';
 
 /** Rows with a second line, and the row's own content at the end: a status, a button with its own action. */
 export function Described() {
-  const current = useLocal<string | null>('current', 'cart');
+  const current = useLocal<string | null>('cart');
   return (
     <Said>
       {say => {

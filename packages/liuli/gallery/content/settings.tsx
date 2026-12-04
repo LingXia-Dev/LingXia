@@ -65,14 +65,14 @@ function ChoiceRow({ label, help, value, options, onChange, testId }: { label: s
 }
 
 export function Content() {
-  const appearance = useLocal('appearance', 'System');
-  const digest = useLocal('digest', 'Weekly');
-  const textSize = useLocal('textSize', 3);
-  const plan = useLocal<string | null>('plan', 'Pro');
-  const cellular = useLocal('cellular', false);
-  const devices = useLocal('devices', initialDevices.map(device => device.id));
-  const confirming = useLocal('confirming', false);
-  const scheduled = useLocal('scheduled', false);
+  const appearance = useLocal('System');
+  const digest = useLocal('Weekly');
+  const textSize = useLocal(3);
+  const plan = useLocal<string | null>('Pro');
+  const cellular = useLocal(false);
+  const devices = useLocal(initialDevices.map(device => device.id));
+  const confirming = useLocal(false);
+  const scheduled = useLocal(false);
   const isWide = useView().env.sizeClass === 'regular';
 
   return (

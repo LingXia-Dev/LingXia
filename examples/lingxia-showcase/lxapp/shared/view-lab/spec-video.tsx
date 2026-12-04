@@ -6,11 +6,11 @@ import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../public-video';
 
 /** `packaged`: the page's Logic was opened with `media=packaged`. */
 export function SpecVideo({ packaged: spec }: { packaged: boolean }) {
-  const clip = useVideo('lab-clip');
-  const stream = useVideo('lab-stream');
+  const clip = useVideo();
+  const stream = useVideo();
   // Specs pass `media=packaged` for the bundled clip; a network failure falls back to it too.
   // Kept once set: the bundled clip clears the player's error, which must not bring the network clip back.
-  const fellBack = useLocal('lab-video-fell-back', false);
+  const fellBack = useLocal(false);
   const packaged = spec || fellBack.value;
   const source = packaged
     ? { src: 'public/video/fractal.mp4', poster: 'public/video/fractal-poster.jpg', 'aria-label': 'Fractal zoom' }

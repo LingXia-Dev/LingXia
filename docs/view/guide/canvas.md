@@ -78,7 +78,8 @@ not record again when an unrelated part of the page renders.
 
 ## Drawing from handlers: `useCanvas`
 
-`useCanvas()` returns a handle; attach it with `ref`. From a handler or a stream callback:
+`useCanvas()` returns a handle; attach it with `ref` (a `<canvas>` takes no other handle). Like a
+`useElement()` handle it has `focus()`, `reveal()` and `box`. From a handler or a stream callback:
 
 - `draw(paint)` replaces the picture;
 - `append(paint)` adds to it, sending only the new calls.

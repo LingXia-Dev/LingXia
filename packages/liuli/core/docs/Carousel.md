@@ -54,7 +54,7 @@ const steps = [
 
 /** Pages of content, with the page held by the caller (`index`, `onIndexChange`) so a button can move it. */
 export function Welcome() {
-  const page = useLocal('step', 0);
+  const page = useLocal(0);
   const isLast = Math.round(page.value) === steps.length - 1;
   return (
     <view className="gap-3">

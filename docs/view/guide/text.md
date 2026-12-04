@@ -4,7 +4,7 @@
 import { useLocal } from '@lingxia/view';
 
 export function render() {
-  const opened = useLocal('opened', 0);
+  const opened = useLocal(0);
   return (
     <page className="p-4 gap-3 text-text">
       <text className="text-2xl font-semibold tracking-tight">Order summary</text>

@@ -20,7 +20,7 @@ import { DateInput } from '@liulidesign/core/DateInput';
 
 /** A due date, bound to a View-local cell. */
 export function DueDate() {
-  const due = useLocal('due', '');
+  const due = useLocal('');
   return (
     <view className="gap-2">
       <DateInput bind={due} label="Due date" placeholder="Choose a date" data-testid="due" />
@@ -38,7 +38,7 @@ import { DateInput } from '@liulidesign/core/DateInput';
 
 /** A day that can be taken back: the clear button empties the field. */
 export function Clearable() {
-  const due = useLocal('due', '2026-12-18');
+  const due = useLocal('2026-12-18');
   return <DateInput bind={due} label="Due date" placeholder="No due date" hasClear data-testid="clearable" />;
 }
 ```
@@ -51,8 +51,8 @@ import { DateInput } from '@liulidesign/core/DateInput';
 
 /** A trip: the return cannot come before the departure. */
 export function Trip() {
-  const leave = useLocal('leave', '2026-12-18');
-  const back = useLocal('back', '2026-12-27');
+  const leave = useLocal('2026-12-18');
+  const back = useLocal('2026-12-27');
   const isBefore = back.value !== '' && back.value < leave.value;
   return (
     <view className="gap-4">
@@ -78,8 +78,8 @@ import { DateInput } from '@liulidesign/core/DateInput';
 
 /** A day and a time sharing a narrow row: each field keeps room for its whole value. */
 export function Meeting() {
-  const day = useLocal('day', '2026-12-18');
-  const at = useLocal('at', '14:30');
+  const day = useLocal('2026-12-18');
+  const at = useLocal('14:30');
   return (
     <view className="flex-row gap-3">
       <DateInput bind={day} label="Day" className="grow basis-0" data-testid="meeting-day" />

@@ -86,7 +86,7 @@ export function setNavReader(nav: JinshuNavHandle, reader: (event: VisibleChange
  * so a view it drives is not drawn again while its state holds.
  */
 export function useJinshuNav(name = 'jinshu-nav'): JinshuNavHandle {
-  const local = useLocal<JinshuNavState>(name, {
+  const local = useLocal<JinshuNavState>({
     targetBlockId: null,
     seq: 0,
     activeHeadingId: null,

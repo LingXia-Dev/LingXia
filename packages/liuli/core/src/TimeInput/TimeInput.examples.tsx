@@ -4,7 +4,7 @@ import { TimeInput } from './TimeInput';
 
 /** A daily reminder, bound to a View-local cell. */
 export function Reminder() {
-  const at = useLocal('at', '09:00');
+  const at = useLocal('09:00');
   return (
     <view className="gap-2">
       <TimeInput bind={at} label="Remind me at" description="Every weekday." data-testid="remind" />
@@ -15,7 +15,7 @@ export function Reminder() {
 
 /** Quiet hours: every 15 minutes, within the evening. */
 export function QuietHours() {
-  const from = useLocal('from', '22:00');
+  const from = useLocal('22:00');
   return <TimeInput bind={from} label="Quiet from" step={900} min="18:00" max="23:45" data-testid="quiet" />;
 }
 
@@ -47,7 +47,7 @@ export function StateDisabled() {
 
 /** A time that can be taken back: the clear button empties the field. */
 export function Clearable() {
-  const at = useLocal('at', '09:30');
+  const at = useLocal('09:30');
   return <TimeInput bind={at} label="Remind me at" placeholder="No reminder" hasClear data-testid="clearable" />;
 }
 

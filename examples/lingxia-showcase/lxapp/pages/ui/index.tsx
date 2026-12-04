@@ -49,14 +49,14 @@ function Choice({ testId, label, value, onClick }: { testId: string; label: stri
 
 function Dialogs({ data, actions }: Pane) {
   const type = String(data.currentType);
-  const toastTitle = useLocal('toastTitle', t('ui.helloToast'));
-  const toastDuration = useLocal('toastDuration', '2000');
-  const toastModal = useLocal('toastModal', false);
-  const modalTitle = useLocal('modalTitle', 'Alert');
-  const modalContent = useLocal('modalContent', t('ui.modalContent'));
-  const modalCancel = useLocal('modalCancel', true);
-  const cancelText = useLocal('cancelText', t('common.cancel'));
-  const confirmText = useLocal('confirmText', t('common.ok'));
+  const toastTitle = useLocal(t('ui.helloToast'));
+  const toastDuration = useLocal('2000');
+  const toastModal = useLocal(false);
+  const modalTitle = useLocal('Alert');
+  const modalContent = useLocal(t('ui.modalContent'));
+  const modalCancel = useLocal(true);
+  const cancelText = useLocal(t('common.cancel'));
+  const confirmText = useLocal(t('common.ok'));
   const showToast = () =>
     actions.showToastWithParams({
       message: toastTitle.value,
@@ -180,7 +180,7 @@ function Appearance({ data, actions }: Pane) {
 }
 
 function Navbar({ data, actions }: Pane) {
-  const title = useLocal('navTitle', '');
+  const title = useLocal('');
   return (
     <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag ?? '') }}>
       <ChromeError data={data} />
@@ -216,8 +216,8 @@ function Navbar({ data, actions }: Pane) {
 }
 
 function Tabbar({ data, actions }: Pane) {
-  const itemText = useLocal('itemText', t('ui.newTab'));
-  const badge = useLocal('badge', '99');
+  const itemText = useLocal(t('ui.newTab'));
+  const badge = useLocal('99');
   const pair = (left: Child, right: Child) => (
     <view className="grid gap-3 grid-cols-2">
       {left}
@@ -308,8 +308,8 @@ function Counter({ id, label, value, hint, onClick }: { id: string; label: strin
 }
 
 function Navigation({ data, actions }: Pane) {
-  const count = useLocal('viewCounter', 0);
-  const popup = useLocal('popup', false);
+  const count = useLocal(0);
+  const popup = useLocal(false);
   const events = (data.events || []) as string[];
   return (
     <page data-testid="ui-page" title={data.navTitle ?? undefined} data-instance-tag={String(data.instanceTag ?? '')} className="bg-canvas text-text">
@@ -467,17 +467,17 @@ function Options({
 
 /** Opens a page, a web page or another lxapp outside the main stack with `lx.nav.go`'s `placement`. */
 function Placement({ data, actions }: Pane) {
-  const content = useLocal('surfaceContent', 'web');
-  const chosen = useLocal('surfacePlacement', 'aside');
+  const content = useLocal('web');
+  const chosen = useLocal('aside');
   const places = placementOptions(content.value as Content);
   // A content that cannot go where the last one went takes its first placement.
   const kind = places.some(place => place.value === chosen.value) ? chosen.value : places[0].value;
-  const edge = useLocal('surfaceEdge', 'right');
-  const position = useLocal('surfacePosition', 'center');
-  const chrome = useLocal('surfaceChrome', 'full');
-  const width = useLocal('surfaceWidth', '');
-  const height = useLocal('surfaceHeight', '');
-  const attempted = useLocal('surfaceSizeAttempted', false);
+  const edge = useLocal('right');
+  const position = useLocal('center');
+  const chrome = useLocal('full');
+  const width = useLocal('');
+  const height = useLocal('');
+  const attempted = useLocal(false);
   const state = data.surfaceDemo as { active?: boolean; visible?: boolean; message?: string } | undefined;
   const active = state?.active === true;
   let sizeError = '';

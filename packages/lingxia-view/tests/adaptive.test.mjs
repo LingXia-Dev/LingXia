@@ -84,13 +84,13 @@ test('env.insets exposes logical inlineStart and inlineEnd for LTR and RTL', () 
 test('useBackHandler validates arguments cleanly', () => {
   reset();
   const ok = () => {
-    useBackHandler(true, () => {});
+    useBackHandler(() => {});
     return h('page', {});
   };
   assert.doesNotThrow(() => render(ok, { sizeClass: 'compact' }));
 
   const badEnabled = () => {
-    useBackHandler('yes', () => {});
+    useBackHandler({ enabled: { enabled: { enabled: { enabled: 'yes' } } } }, { enabled: { enabled: { enabled: { enabled: () => {} } } } });
     return h('page', {});
   };
   assert.throws(() => render(badEnabled, { sizeClass: 'compact' }), /UI_BACK/);

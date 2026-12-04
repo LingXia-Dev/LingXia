@@ -4,8 +4,8 @@ const alignments = ['right', 'left', 'center', 'start', 'end', 'justify'] as con
 const classes = { right: 'text-right', left: 'text-left', center: 'text-center', start: 'text-start', end: 'text-end', justify: 'text-justify' };
 export function render() {
   const { env } = useView();
-  const mode = useLocal('alignment-mode', 0);
-  const value = useLocal('alignment-input', 'MMMM');
+  const mode = useLocal(0);
+  const value = useLocal('MMMM');
   const alignment = alignments[mode.value];
   return <view className="bg-white p-4 gap-3 text-black" style={{ paddingTop: env.insets.top + 16 }}>
     <button data-testid="alignment-toggle" onClick={() => mode.set((mode.value + 1) % alignments.length)} className="w-60 h-12 bg-blue-600 text-white">{alignment}</button>

@@ -20,7 +20,7 @@ import { Link } from '@liulidesign/core/Link';
 
 /** In a sentence, under a form. */
 export function InSentence() {
-  const opened = useLocal('opened', '');
+  const opened = useLocal('');
   return (
     <view className="gap-2">
       <text className="text-footnote text-muted">

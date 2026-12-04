@@ -141,7 +141,7 @@ const photos = [
 
 /** Pictures attached to a message: each can be taken back, and one is still uploading. */
 export function Attachments() {
-  const attached = useLocal<readonly number[]>('attached', [0, 1, 2]);
+  const attached = useLocal<readonly number[]>([0, 1, 2]);
   return (
     <view className="flex-row gap-3 pt-2 pe-2">
       {attached.value.map(index => {

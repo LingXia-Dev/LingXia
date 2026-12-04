@@ -101,7 +101,7 @@ function sourceOf(scheme: Scheme): string {
 
 function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; schemes: Data['schemes']; actions: View['actions'] }) {
   const inUse = snapshot.effective.appearance;
-  const slotCell = useLocal<Slot | null>('schemeSlot', null);
+  const slotCell = useLocal<Slot | null>(null);
   const slot = slotCell.value ?? inUse;
   const saved = snapshot.value.theme[slot];
   // A slot lists schemes of its own tone, plus whatever it holds now.
@@ -110,7 +110,7 @@ function Appearance({ snapshot, schemes, actions }: { snapshot: Snapshot; scheme
   // Two cards a row only while each stays about 16 characters of body text wide.
   const columns = `repeat(auto-fill,minmax(${Math.round(144 * env.textScale)}px,1fr))`;
   // The card pressed last stays chosen while its write is in flight.
-  const chosen = useLocal<string | null>('chosenScheme', null);
+  const chosen = useLocal<string | null>(null);
   const setScheme = useAction(actions.setScheme);
   const importScheme = useAction(actions.importScheme);
   const toast = useToast();
@@ -213,8 +213,8 @@ function Type({ snapshot, fonts, actions }: { snapshot: Snapshot; fonts: Data['f
   const font = snapshot.value.font;
   const effective = snapshot.effective.font;
   // What the person is typing or dragging, until its write lands; then the saved value shows again.
-  const size = useLocal<{ value: number | null } | null>('sizeDraft', null);
-  const lineHeight = useLocal<number | null>('lineHeightDraft', null);
+  const size = useLocal<{ value: number | null } | null>(null);
+  const lineHeight = useLocal<number | null>(null);
   const setFont = useAction(actions.setFont);
 
   const shownSize = size.value ? size.value.value : font.size;
@@ -336,7 +336,7 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
 }
 
 function Reset({ actions }: { actions: View['actions'] }) {
-  const confirming = useLocal('confirmReset', false);
+  const confirming = useLocal(false);
   const resetAll = useAction(actions.resetAll);
   const reset = async () => {
     confirming.set(false);

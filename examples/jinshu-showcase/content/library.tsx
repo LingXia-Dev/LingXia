@@ -153,7 +153,7 @@ export function Library({
   readonly onImport: () => void;
 }) {
   const { env } = useView();
-  const chosen = useLocal<string | null>('library-chosen', null);
+  const chosen = useLocal<string | null>(null);
 
   if (env.sizeClass !== 'regular') {
     return (

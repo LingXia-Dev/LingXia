@@ -30,7 +30,7 @@ test('hasClear: shows a clear button when a value is chosen, reserves endInset, 
     import { useLocal } from '@lingxia/view';
     import { Select } from '@liulidesign/core/Select';
     export function render() {
-      const value = useLocal('v', 'us');
+      const value = useLocal('us');
       return <page>
         <Select label="Country" bind={value} hasClear data-testid="c" items={[{ value: 'us', label: 'United States' }, { value: 'fr', label: 'France' }]} />
       </page>;

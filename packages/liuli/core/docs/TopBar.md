@@ -79,7 +79,7 @@ const mail = [
 
 /** A search field at the middle of the bar. */
 export function WithSearch() {
-  const query = useLocal('query', '');
+  const query = useLocal('');
   return (
     <view className="overflow-hidden rounded-container border border-line bg-canvas">
       <TopBar

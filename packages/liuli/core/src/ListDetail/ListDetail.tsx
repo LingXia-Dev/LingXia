@@ -164,7 +164,7 @@ export function ListDetail(props: ListDetailProps) {
   const isControlled = typeof props.onChange === 'function';
   const raw = props.bind ? props.bind.value : props.value;
   const selected = raw === undefined || raw === '' ? null : raw;
-  const wentBack = useLocal('went-back', false);
+  const wentBack = useLocal(false);
   // Back leaves the detail only when something can clear the choice; a `value` given without `onChange` would trap it.
   const canGoBack = props.bind !== undefined || isControlled;
   const clearSelection = () => {
@@ -173,7 +173,7 @@ export function ListDetail(props: ListDetailProps) {
     else if (isControlled) props.onChange(null);
   };
   const isCompact = env.sizeClass !== 'regular';
-  useBackHandler(isCompact && selected !== null && canGoBack, clearSelection);
+  useBackHandler(clearSelection, { enabled: isCompact && selected !== null && canGoBack });
 
   const { hinge, width: pageWidth } = contentHinge(env);
   const verticalHinge = !isCompact && hinge?.orientation === 'vertical' ? hinge : null;
