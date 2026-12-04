@@ -60,6 +60,11 @@ impl Dispatcher {
         Ok(dispatcher)
     }
 
+    /// The calling thread is this dispatcher's.
+    pub fn is_current(self) -> bool {
+        CURRENT.get() == Some(self)
+    }
+
     /// Runs `task` on the dispatcher's thread, exactly once; dropped if that thread is gone.
     pub fn post(self, task: Task) {
         let raw = Box::into_raw(Box::new(task));

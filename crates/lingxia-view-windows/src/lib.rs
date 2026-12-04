@@ -372,13 +372,34 @@ fn leaving() -> MutexGuard<'static, Vec<(isize, Dispatcher)>> {
     LEAVING.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// Hide the pages left on screen for a page that settled, each on its own thread.
-fn release_left() {
+/// Hide the pages left on screen for a page that settled, each on its own thread, then run
+/// `reveal`: at once when they are all on this one. A page on a busy thread leaves late, so the
+/// settled page waits for it rather than show beside it; past [`REVEAL_WAIT`] it shows anyway.
+fn release_left(reveal: impl FnOnce() + 'static, reveal_elsewhere: Box<dyn FnOnce() + Send>) {
     let left = std::mem::take(&mut *leaving());
+    let mut last_foreign = None;
     for (page, dispatcher) in left {
-        dispatcher.post(Box::new(move || hide_left(page)));
+        if dispatcher.is_current() {
+            hide_left(page);
+        } else {
+            if let Some((page, dispatcher)) = last_foreign.replace((page, dispatcher)) {
+                Dispatcher::post(dispatcher, Box::new(move || hide_left(page)));
+            }
+        }
+    }
+    match last_foreign {
+        None => reveal(),
+        Some((page, dispatcher)) => {
+            dispatcher.post(Box::new(move || {
+                hide_left(page);
+                reveal_elsewhere();
+            }));
+        }
     }
 }
+
+/// How long a settled page waits for the page it replaces to leave from another thread.
+const REVEAL_WAIT: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// On `hwnd`'s thread: off screen unless shown again meanwhile.
 fn hide_left(hwnd: isize) {
@@ -622,7 +643,7 @@ impl Page {
         if recovery::covers(self.hwnd) {
             self.show_window(true);
             if settling().is_empty() {
-                release_left();
+                release_left(|| {}, Box::new(|| {}));
             }
             return;
         }
@@ -737,9 +758,41 @@ impl Page {
         if !self.settling.replace(false) {
             return;
         }
-        self.apply_region();
-        if done {
-            release_left();
+        if !done {
+            return self.apply_region();
+        }
+        // Revealed once, on this thread: as soon as the pages it replaces have left, or past
+        // the wait.
+        let pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let hwnd = self.hwnd;
+        let dispatcher = self.host.adapter().dispatcher;
+        let reveal = {
+            let pending = pending.clone();
+            move || {
+                if pending.swap(false, Ordering::AcqRel)
+                    && let Some(page) = view::page_for(hwnd)
+                {
+                    page.apply_region();
+                }
+            }
+        };
+        let elsewhere = reveal.clone();
+        release_left(
+            reveal,
+            Box::new(move || dispatcher.post(Box::new(elsewhere))),
+        );
+        if pending.load(Ordering::Acquire) {
+            self.host.adapter().dispatcher.post_after(
+                REVEAL_WAIT,
+                Box::new(move || {
+                    if pending.swap(false, Ordering::AcqRel)
+                        && let Some(page) = view::page_for(hwnd)
+                    {
+                        log::debug!(target: "lingxia_view", "the replaced page left late");
+                        page.apply_region();
+                    }
+                }),
+            );
         }
     }
 
