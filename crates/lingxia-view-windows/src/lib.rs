@@ -368,6 +368,24 @@ pub fn settling_canvas() -> Option<u32> {
         .map(|(_, canvas)| *canvas)
 }
 
+/// Page windows showing a frame of their own: presented, and no longer settling.
+static SHOWN: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+fn shown() -> MutexGuard<'static, Vec<isize>> {
+    SHOWN.lock().unwrap_or_else(|p| p.into_inner())
+}
+
+/// Whether the GPU page in window `hwnd` shows a frame of its own; `None` when `hwnd` is no
+/// GPU page. Any thread.
+pub fn page_shown(hwnd: isize) -> Option<bool> {
+    let live = PAGES
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .iter()
+        .any(|(page, _)| *page == hwnd);
+    live.then(|| shown().contains(&hwnd))
+}
+
 fn leaving() -> MutexGuard<'static, Vec<(isize, Dispatcher)>> {
     LEAVING.lock().unwrap_or_else(|p| p.into_inner())
 }
@@ -433,6 +451,8 @@ pub struct Page {
     presented_once: Cell<bool>,
     /// A first visit settles once the core reveals it too, which waits out a busy skeleton.
     revealing: Cell<bool>,
+    /// The window shows one pixel: settling, or settled and waiting for its reveal.
+    clipped: Cell<bool>,
     /// The parent a host moved this page to while it stayed on screen for its replacement.
     /// Last observed visibility of the root host window, so showing a deferred host refreshes
     /// frames that were presented while the root was hidden.
@@ -505,6 +525,7 @@ impl Page {
             settle_presents: Cell::new(0),
             presented_once: Cell::new(false),
             revealing: Cell::new(false),
+            clipped: Cell::new(false),
             root_visible: Cell::new(false),
             parked: Cell::new(None),
             destroyed: Cell::new(false),
@@ -588,6 +609,10 @@ impl Page {
         };
         // SAFETY: this thread's window, which owns a region it is given.
         let _ = unsafe { SetWindowRgn(self.window(), region, true) };
+        self.clipped.set(self.settling.get());
+        if !self.settling.get() && self.presented_once.get() {
+            self.mark_shown(true);
+        }
     }
 
     pub fn set_visible(&self, visible: bool) {
@@ -655,6 +680,7 @@ impl Page {
         self.settle_epoch.set(self.settle_epoch.get() + 1);
         self.settle_presents.set(0);
         self.settling.set(true);
+        self.mark_shown(false);
         self.apply_region();
         self.show_window(true);
         // The one-pixel clip stays until the core reveals, on the core's deadlines, so what
@@ -670,6 +696,9 @@ impl Page {
     pub(crate) fn presented(&self, width: u32, height: u32, scale: f32) {
         self.presented_once.set(true);
         if !self.settling.get() || !self.visible.get() {
+            if !self.clipped.get() {
+                self.mark_shown(true);
+            }
             return;
         }
         let current = self
@@ -793,6 +822,16 @@ impl Page {
                     }
                 }),
             );
+        }
+    }
+
+    fn mark_shown(&self, shown_now: bool) {
+        let mut pages = shown();
+        let known = pages.contains(&self.hwnd);
+        if shown_now && !known {
+            pages.push(self.hwnd);
+        } else if !shown_now && known {
+            pages.retain(|page| *page != self.hwnd);
         }
     }
 
@@ -1260,6 +1299,7 @@ impl Page {
         }
         log::warn!(target: "lingxia_view", "GPU page window destroyed by its host");
         self.settled();
+        self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
         self.retire_presenter();
@@ -1281,6 +1321,7 @@ impl Drop for Page {
             .unwrap_or_else(|p| p.into_inner())
             .retain(|(page, _)| *page != self.hwnd);
         self.settled();
+        self.mark_shown(false);
         leaving().retain(|(page, _)| *page != self.hwnd);
         view::unregister(self.hwnd);
         vsync::cancel(self.host.adapter().token);

@@ -1,6 +1,9 @@
-//! A reLaunch swaps the whole host window: the old one leaves before the new one has its
-//! first frame or, on a simulated device, its frame. The screen as last shown stays over the
-//! swap until then.
+//! A navigation changes the host's chrome at once, while the page it shows draws its first frame
+//! later and the page it replaces leaves from its own thread; a reLaunch ends the shown page
+//! before its replacement exists, and on a simulated device swaps the whole host window. The
+//! screen as last shown, chrome included, stays over the swap until the new page shows a frame
+//! of its own, the old one is off screen and the host has painted, so the swap reaches the
+//! screen as one frame.
 
 use std::time::{Duration, Instant};
 
@@ -16,24 +19,49 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::{
-    NAV_SLIDE_HOLD, active_host_window, hwnd_handle, is_window_visible, window_is_device_framed,
+    NAV_SLIDE_HOLD, active_host_window, active_webtag_key_for_window, hwnd_handle,
+    is_window_visible, page_content_shown, page_shows_frame, window_is_device_framed,
 };
 
-/// Long enough for the swap to begin before the cover can lift.
-const MIN_HOLD: Duration = Duration::from_millis(60);
+/// A reLaunch begins its swap asynchronously: long enough for it to begin before the cover lifts.
+const RELAUNCH_MIN_HOLD: Duration = Duration::from_millis(60);
 /// A page that never presents must not freeze the screen.
 const MAX_HOLD: Duration = Duration::from_millis(2000);
 
-/// Covers the active host, with its device frame, with a capture of it, then lifts the cover once the
-/// host that replaced it is shown, framed when the old one was, and its GPU page has a frame.
+/// One cover at a time: a reLaunch covers before its navigation presents.
+static COVERING: AtomicBool = AtomicBool::new(false);
+/// The navigation under the cover has presented: even a page that stays active (presented
+/// again) has swapped.
+static PRESENTED: AtomicBool = AtomicBool::new(false);
+
+/// The navigation under the cover has presented, or failed to.
+pub(crate) fn swap_presented() {
+    PRESENTED.store(true, Ordering::Release);
+}
+
 pub(crate) fn cover_relaunch() {
+    cover_swap(RELAUNCH_MIN_HOLD);
+}
+
+/// Covers the active host, with its device frame, with a capture of it, then lifts the cover once
+/// another page is active, its host is shown (framed when the old one was) and painted, its GPU
+/// page shows a frame of its own, and the page it replaced is off screen. Returns once the cover
+/// is on screen; the caller swaps beneath it.
+pub(crate) fn cover_swap(min_hold: Duration) {
     let Some(host) = active_host_window() else {
         return;
     };
     if !is_window_visible(host) || unsafe { WindowsAndMessaging::IsIconic(host) }.as_bool() {
         return;
     }
+    if COVERING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    PRESENTED.store(false, Ordering::Release);
+    let old_page = active_webtag_key_for_window(host);
     // A simulated device's bezel leaves with the old host too.
     let by_frame = frame_area(host).is_some();
     let Some((origin, width, height)) = frame_area(host).or_else(|| client_area(host)) else {
@@ -54,11 +82,12 @@ pub(crate) fn cover_relaunch() {
     // Its own pumping thread: a window dies with the thread that made it, and the old page's
     // thread may end before the new page is ready.
     let spawned = std::thread::Builder::new()
-        .name("lingxia-relaunch-cover".into())
+        .name("lingxia-swap-cover".into())
         .spawn(move || {
             let overlay = mount(origin, width, height, &clear);
             let _ = shown_tx.send(overlay.is_some());
             let Some(overlay) = overlay else {
+                COVERING.store(false, Ordering::Release);
                 return;
             };
             let started = Instant::now();
@@ -75,16 +104,23 @@ pub(crate) fn cover_relaunch() {
                 std::thread::sleep(Duration::from_millis(8));
                 // A window moved under the cover: the capture no longer matches the screen.
                 if moved(origin, by_frame)
-                    || (started.elapsed() >= MIN_HOLD && replaced(old, framed))
+                    || (started.elapsed() >= min_hold && replaced(old, old_page.as_deref(), framed))
                 {
                     break;
                 }
             }
+            log::debug!(
+                "swap cover lifted after {} ms",
+                started.elapsed().as_millis()
+            );
             unsafe {
                 let _ = WindowsAndMessaging::DestroyWindow(overlay);
             }
+            COVERING.store(false, Ordering::Release);
         });
-    if spawned.is_ok() {
+    if spawned.is_err() {
+        COVERING.store(false, Ordering::Release);
+    } else {
         // The swap must not begin before the cover is on screen.
         let _ = shown_rx.recv_timeout(Duration::from_millis(500));
     }
@@ -192,14 +228,22 @@ fn cloaked(window: HWND) -> bool {
         && cloaked != 0
 }
 
-fn replaced(old: isize, framed: bool) -> bool {
+/// A desktop shell keeps its host across a relaunch: there only the page changes.
+fn replaced(old: isize, old_page: Option<&str>, framed: bool) -> bool {
     let Some(host) = active_host_window() else {
         return false;
     };
-    hwnd_handle(host) != old
+    let Some(page) = active_webtag_key_for_window(host) else {
+        return false;
+    };
+    let swapped = hwnd_handle(host) != old || old_page != Some(page.as_str());
+    (swapped || PRESENTED.load(Ordering::Acquire))
         && is_window_visible(host)
         && (!framed || frame_shown(host))
         && !NAV_SLIDE_HOLD.get().is_some_and(|hold| hold())
+        && page_shows_frame(&page)
+        && (!swapped || old_page.is_none_or(|old| !page_content_shown(old)))
+        && !unsafe { windows::Win32::Graphics::Gdi::GetUpdateRect(host, None, false) }.as_bool()
 }
 
 /// A topmost, click-through layered window showing what the screen shows at `origin`.

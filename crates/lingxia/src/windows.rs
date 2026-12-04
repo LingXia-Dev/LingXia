@@ -33,6 +33,11 @@ pub fn gpu_page_settling() -> bool {
     lingxia_view_windows::pages_settling()
 }
 
+/// Whether the GPU page in window `hwnd` shows a frame of its own; `None` for any other window.
+pub fn gpu_page_shown(hwnd: isize) -> Option<bool> {
+    lingxia_view_windows::page_shown(hwnd)
+}
+
 /// The palette canvas (`COLORREF`) of the GPU page that has come on screen without a frame.
 pub fn gpu_page_settling_canvas() -> Option<u32> {
     lingxia_view_windows::settling_canvas()

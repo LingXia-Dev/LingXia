@@ -5,7 +5,7 @@ mod full_chrome_caption;
 #[cfg(feature = "components")]
 mod relaunch_cover;
 #[cfg(feature = "components")]
-pub(crate) use relaunch_cover::cover_relaunch;
+pub(crate) use relaunch_cover::{cover_relaunch, cover_swap, swap_presented};
 #[cfg(feature = "shell-chrome")]
 mod sidebar_peek;
 #[cfg(feature = "shell-chrome")]
@@ -151,12 +151,45 @@ static NAV_SLIDE_HOLD: OnceLock<fn() -> bool> = OnceLock::new();
 #[cfg(feature = "components")]
 static NAV_SLIDE_CANVAS: OnceLock<fn() -> Option<u32>> = OnceLock::new();
 
+/// Whether the GPU page in a content window shows a frame of its own; `None` for a WebView.
+#[cfg(feature = "components")]
+static PAGE_SHOWN: OnceLock<fn(isize) -> Option<bool>> = OnceLock::new();
+
 /// Hold navigation slides while `hold` says the destination has nothing on screen yet; a slide
 /// that goes before it has drawn uncovers the destination's `canvas`.
 #[cfg(feature = "components")]
-pub fn set_nav_slide_hold(hold: fn() -> bool, canvas: fn() -> Option<u32>) {
+pub fn set_nav_slide_hold(
+    hold: fn() -> bool,
+    canvas: fn() -> Option<u32>,
+    shown: fn(isize) -> Option<bool>,
+) {
     let _ = NAV_SLIDE_HOLD.set(hold);
     let _ = NAV_SLIDE_CANVAS.set(canvas);
+    let _ = PAGE_SHOWN.set(shown);
+}
+
+/// The content window of page `key` is on screen.
+#[cfg(feature = "components")]
+pub(crate) fn page_content_shown(key: &str) -> bool {
+    webtag_for_key(key)
+        .and_then(|tag| find_webview_handler(&tag))
+        .and_then(|handler| handler.content_window())
+        .is_some_and(|window| is_window_visible(hwnd_from_handle(window)))
+}
+
+/// The page `key` shows a frame of its own; a WebView page, or none, counts as shown.
+#[cfg(feature = "components")]
+pub(crate) fn page_shows_frame(key: &str) -> bool {
+    let Some(window) = webtag_for_key(key)
+        .and_then(|tag| find_webview_handler(&tag))
+        .and_then(|handler| handler.content_window())
+    else {
+        return true;
+    };
+    PAGE_SHOWN
+        .get()
+        .and_then(|shown| shown(window))
+        .unwrap_or(true)
 }
 const WM_LINGXIA_RUN_CALLBACK: u32 = WindowsAndMessaging::WM_APP + 0x158;
 /// Navigation slide duration, matching the iOS/Android 300ms page transition.
@@ -10422,6 +10455,11 @@ fn navigate_with_snapshot_slide(
             WindowsNavAnimation::Forward | WindowsNavAnimation::Backward
         ) && is_window_visible(host)
             && !is_minimized(host);
+        // The swap happens under a capture of the window, so the new title and the new page
+        // reach the screen together; a slide then starts from there.
+        if is_window_visible(host) && !is_minimized(host) {
+            cover_swap(std::time::Duration::ZERO);
+        }
         if slide
             && let Some(prev_key) = active_webtag_key_for_window(host)
             && !webtag_is_registered_panel(&prev_key)
@@ -10435,6 +10473,7 @@ fn navigate_with_snapshot_slide(
             // The snapshot overlay now covers the content region, so the swap
             // underneath is invisible; the slide reveals its result.
             let result = present();
+            swap_presented();
             if result.is_ok() {
                 start_nav_snapshot_slide(host);
             } else {
@@ -10442,11 +10481,15 @@ fn navigate_with_snapshot_slide(
             }
             return result;
         }
+        let result = present();
+        swap_presented();
+        return result;
     }
     #[cfg(not(feature = "components"))]
-    let _ = host;
-    let _ = animation;
-    present()
+    {
+        let _ = (host, animation);
+        present()
+    }
 }
 
 /// A navigation snapshot overlay mid-slide. The layered window stays FIXED
