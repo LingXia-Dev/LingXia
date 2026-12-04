@@ -128,13 +128,25 @@ impl Palette {
         scoped
     }
 
-    /// A wire colour: `#rrggbb[aa]`, a role or app colour, either with `/NN` alpha percent, or
-    /// `light-dark(light, dark)` of those.
+    /// A wire colour: `#rrggbb[aa]`, a role or app colour, either with `/NN` alpha percent,
+    /// `light-dark(light, dark)` of those, or a `color-mix()` of them blended at paint.
     pub fn resolve(&self, value: &str) -> Result<[u8; 4], String> {
         let ([r, g, b, a], percent) = match parse(value)? {
             WireColor::Literal(rgba) => return Ok(rgba),
             WireColor::Look(light, dark) => {
                 return self.resolve(if self.2 { dark } else { light });
+            }
+            WireColor::Mix(mix) => {
+                let (a, b) = (self.resolve(mix.a)?, self.resolve(mix.b)?);
+                let mixed = lingxia_theme::mix_rgba(
+                    mix.space,
+                    mix.hue,
+                    lingxia_theme::Rgba(a),
+                    mix.a_percent,
+                    lingxia_theme::Rgba(b),
+                    mix.b_percent,
+                );
+                return Ok(mixed.0);
             }
             WireColor::Role(role, percent) => (self.role(role), percent),
             WireColor::App(name, percent) => (self.app_or_neutral(name)?, percent),
@@ -171,17 +183,98 @@ pub(crate) enum WireColor<'a> {
     App(&'a str, u8),
     /// A class value that differs by appearance, lowered at paint so the switch needs no rerun.
     Look(&'a str, &'a str),
+    /// `color-mix(in <space>[ <hue> hue], a p%, b q%)` of colours that follow the theme.
+    Mix(WireMix<'a>),
+}
+
+pub(crate) struct WireMix<'a> {
+    pub space: lingxia_theme::ColorSpace,
+    pub hue: lingxia_theme::HueMethod,
+    pub a: &'a str,
+    pub a_percent: f64,
+    pub b: &'a str,
+    pub b_percent: f64,
+}
+
+/// `value` split at its top-level commas.
+fn split_top(value: &str) -> Vec<&str> {
+    let (mut parts, mut depth, mut start) = (Vec::new(), 0usize, 0);
+    for (i, byte) in value.bytes().enumerate() {
+        match byte {
+            b'(' => depth += 1,
+            b')' => depth = depth.saturating_sub(1),
+            b',' if depth == 0 => {
+                parts.push(value[start..i].trim());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(value[start..].trim());
+    parts
+}
+
+// `<wire colour> <p>%`; an operand is any wire colour but another mix.
+fn mix_operand(part: &str) -> Result<(&str, f64), String> {
+    let bad = || "UI_COLOR: a color-mix() operand is a colour and a percentage 0-100".to_string();
+    let (color, percent) = part.rsplit_once(' ').ok_or_else(bad)?;
+    let percent = percent
+        .strip_suffix('%')
+        .and_then(|p| p.parse::<f64>().ok())
+        .filter(|p| (0.0..=100.0).contains(p))
+        .ok_or_else(bad)?;
+    let color = color.trim();
+    if matches!(parse(color)?, WireColor::Mix(_)) {
+        return Err("UI_COLOR: a color-mix() does not nest".into());
+    }
+    Ok((color, percent))
+}
+
+fn parse_mix(inner: &str) -> Result<WireMix<'_>, String> {
+    let bad = || "UI_COLOR: expected color-mix(in <space>, a p%, b q%)".to_string();
+    let [head, a, b] = split_top(inner)[..] else {
+        return Err(bad());
+    };
+    let mut words = head.strip_prefix("in ").ok_or_else(bad)?.split_whitespace();
+    let space = words
+        .next()
+        .and_then(lingxia_theme::ColorSpace::from_name)
+        .ok_or_else(bad)?;
+    let hue = match (words.next(), words.next(), words.next()) {
+        (None, ..) => lingxia_theme::HueMethod::Shorter,
+        (Some(method), Some("hue"), None) if space.polar() => {
+            lingxia_theme::HueMethod::from_name(method).ok_or_else(bad)?
+        }
+        _ => return Err(bad()),
+    };
+    let ((a, a_percent), (b, b_percent)) = (mix_operand(a)?, mix_operand(b)?);
+    if a_percent + b_percent <= 0.0 {
+        return Err(bad());
+    }
+    Ok(WireMix {
+        space,
+        hue,
+        a,
+        a_percent,
+        b,
+        b_percent,
+    })
 }
 
 pub(crate) fn parse(value: &str) -> Result<WireColor<'_>, String> {
+    if let Some(inner) = value
+        .strip_prefix("color-mix(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    {
+        return parse_mix(inner).map(WireColor::Mix);
+    }
     if let Some(pair) = value
         .strip_prefix("light-dark(")
         .and_then(|rest| rest.strip_suffix(')'))
     {
-        let (light, dark) = pair
-            .split_once(',')
-            .ok_or("UI_COLOR: light-dark() takes two colours")?;
-        let (light, dark) = (light.trim(), dark.trim());
+        let [light, dark] = split_top(pair)[..] else {
+            return Err("UI_COLOR: light-dark() takes two colours".into());
+        };
         for side in [light, dark] {
             if matches!(parse(side)?, WireColor::Look(..)) {
                 return Err("UI_COLOR: light-dark() does not nest".into());
@@ -343,6 +436,50 @@ mod tests {
             serde_json::json!({"revision": 1, "colors": red}),
         ] {
             assert!(Palette::decode(&bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_live_mix_blends_its_resolved_operands_per_look() {
+        let (light, dark) = (Palette::builtin(false), Palette::builtin(true));
+        let value = "color-mix(in srgb, light-dark(#ff0000,#0000ff) 50%, surface 50%)";
+        let blend = |palette: &Palette, side: [u8; 4]| {
+            let surface = palette.role(Role::Surface);
+            lingxia_theme::mix_rgba(
+                lingxia_theme::ColorSpace::Srgb,
+                lingxia_theme::HueMethod::Shorter,
+                lingxia_theme::Rgba(side),
+                50.0,
+                lingxia_theme::Rgba(surface),
+                50.0,
+            )
+            .0
+        };
+        assert_eq!(
+            light.resolve(value).unwrap(),
+            blend(&light, [255, 0, 0, 255])
+        );
+        assert_eq!(dark.resolve(value).unwrap(), blend(&dark, [0, 0, 255, 255]));
+        assert_eq!(
+            light
+                .resolve("color-mix(in srgb, #ff0000 30%, #0000ff 30%)")
+                .unwrap(),
+            [128, 0, 128, 153]
+        );
+        let inside = "light-dark(color-mix(in oklch longer hue, accent 40%, #ffffff 60%),#000000)";
+        assert!(light.resolve(inside).is_ok());
+        assert_eq!(dark.resolve(inside).unwrap(), [0, 0, 0, 255]);
+        for bad in [
+            "color-mix(in srgb, accent 50%)",
+            "color-mix(in srgb, accent, surface)",
+            "color-mix(in srgb longer hue, accent 50%, surface 50%)",
+            "color-mix(in nowhere, accent 50%, surface 50%)",
+            "color-mix(in srgb, accent 150%, surface 50%)",
+            "color-mix(in srgb, accent 0%, surface 0%)",
+            "color-mix(in srgb, color-mix(in srgb, accent 50%, text 50%) 50%, surface 50%)",
+            "color-mix(in srgb, brand 50%, surface 50%)",
+        ] {
+            assert!(light.resolve(bad).is_err(), "{bad}");
         }
     }
 }

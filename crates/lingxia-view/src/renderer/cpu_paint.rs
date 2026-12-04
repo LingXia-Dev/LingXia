@@ -10,6 +10,44 @@ use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::{Affine, Rect as PaintRect, Shape};
 use vello_cpu::{Pixmap, RenderContext, Resources};
 
+/// A canvas drawing alone, `size` points at `scale` pixels a point, on a clear background:
+/// what `toImage` writes and what flattening keeps.
+pub(crate) fn rasterize_canvas(
+    drawing: &crate::scene::canvas::Drawing,
+    inks: &crate::scene::canvas::Inks,
+    images: &std::collections::HashMap<String, crate::scene::image::Bitmap>,
+    size: [f64; 2],
+    scale: f64,
+) -> Result<Pixmap, String> {
+    let pixels = |points: f64| (points * scale).ceil();
+    let (w, h) = (pixels(size[0]), pixels(size[1]));
+    if !(w >= 1.0 && h >= 1.0 && w <= 8192.0 && h <= 8192.0) {
+        return Err(format!(
+            "UI_CANVAS: a picture is 1 to 8192 pixels a side, not {w}×{h}"
+        ));
+    }
+    let (w, h) = (w as u16, h as u16);
+    let mut context = RenderContext::new(w, h);
+    let area = PaintRect::new(0.0, 0.0, f64::from(w), f64::from(h));
+    context.push_clip_layer(&area.to_path(0.1));
+    let image =
+        |src: &str, sampler| crate::renderer::paint_common::bitmap_paint(images.get(src)?, sampler);
+    crate::renderer::paint_common::paint_canvas!(
+        &mut context,
+        drawing,
+        inks,
+        Affine::scale(scale),
+        area,
+        image,
+        crate::renderer::paint_common::bitmap_paint
+    );
+    context.pop_layer();
+    context.flush();
+    let mut output = Pixmap::new(w, h);
+    context.render(&mut output, &mut Resources::new());
+    Ok(output)
+}
+
 impl DisplayList {
     /// CPU reference execution of the multipass path; ordinary pages retain
     /// the single-context fast path until backdrop authoring is integrated.
@@ -119,6 +157,42 @@ impl DisplayList {
                     }
                     context.fill_path(&path);
                     context.reset_paint_transform();
+                    context.pop_layer();
+                }
+                Paint::Canvas {
+                    drawing,
+                    inks,
+                    origin,
+                    bounds,
+                    ..
+                } => {
+                    context.push_clip_layer(
+                        &ClipSnapshot {
+                            bounds,
+                            radius: 0.0,
+                            radii: None,
+                            transform: None,
+                        }
+                        .path(),
+                    );
+                    let base =
+                        transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
+                    let image = |src: &str, sampler| {
+                        crate::renderer::paint_common::bitmap_paint(self.images.get(src)?, sampler)
+                    };
+                    let [x, y, w, h] = bounds.map(f64::from);
+                    let area = vello_cpu::kurbo::Rect::new(x, y, x + w, y + h);
+                    let device = transform.transform_rect_bbox(area);
+                    crate::renderer::paint_common::paint_canvas!(
+                        context,
+                        &drawing.0,
+                        inks,
+                        base,
+                        device,
+                        image,
+                        crate::renderer::paint_common::bitmap_paint
+                    );
+                    context.set_transform(transform);
                     context.pop_layer();
                 }
                 Paint::RasterShadow { raster } => {

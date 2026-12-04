@@ -16,6 +16,11 @@ import {
   typedTrait,
 } from './schema.mjs';
 import { docs } from './docs.mjs';
+import { namedColors, systemColors } from '../../packages/lingxia-view/src/style/css-color.js';
+
+// System colours as CSS writes them (`CanvasText`); the parser takes any case.
+const SYSTEM_WORDS = ['Selected', 'Highlight', 'Visited', 'Accent', 'Button', 'Canvas', 'Active', 'Border', 'Color', 'Field', 'Gray', 'Item', 'Link', 'Mark', 'Text', 'Face'];
+const casedSystemColor = name => name.replace(new RegExp(SYSTEM_WORDS.join('|'), 'gi'), word => SYSTEM_WORDS.find(known => known.toLowerCase() === word.toLowerCase()));
 export {
   contractsRoot,
   repositoryRoot,
@@ -786,6 +791,18 @@ export type AppColor = \`app.\${string}\`;
 export type ColorValue = ColorRole | ColorAlpha | AppColor | "transparent";
 /** A \`<plot>\` series colour: a role, usually \`'chart-1'\` to \`'chart-8'\`, or an app colour, either at an alpha percent. */
 export type ColorSeries = ColorRole | ColorAlpha | AppColor;
+/** A CSS named colour; any case is taken. */
+export type NamedColor = ${Object.keys(namedColors).map(name => JSON.stringify(name)).join(' | ')};
+/** A CSS system colour; each is a theme role (\`Canvas\` is \`canvas\`), so it follows light and dark. */
+export type SystemColor = ${Object.keys(systemColors).map(name => JSON.stringify(casedSystemColor(name))).join(' | ')};
+/**
+ * Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, \`currentColor\`, a colour
+ * function, \`light-dark()\` or \`color-mix()\`, and a page colour. A role, an app colour or a
+ * \`light-dark()\` or \`color-mix()\` of them follows light and dark without a redraw; wide gamut
+ * maps to sRGB. Relative colour syntax is not supported.
+ */
+export type Color = ColorValue | NamedColor | SystemColor | "currentColor" | \`#\${string}\`
+  | \`\${"rgb" | "rgba" | "hsl" | "hsla" | "hwb" | "lab" | "lch" | "oklab" | "oklch" | "color" | "color-mix" | "light-dark"}(\${string})\`;
 
 /** CSS-named style; each element accepts the subset its \`*Style\` type lists. */
 export interface Style {

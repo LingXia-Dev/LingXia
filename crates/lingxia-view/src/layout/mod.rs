@@ -61,6 +61,8 @@ pub struct Renderer {
     pub(crate) popover_caps: HashMap<String, f32>,
     /// The focused editor's caret and selection, relative to its box, for popovers anchored to them.
     pub(crate) editor_parts: HashMap<String, [[f32; 4]; 2]>,
+    /// The drawings this page's canvases show, by canvas id.
+    pub(crate) canvases: crate::scene::canvas::Store,
 }
 
 #[cfg(test)]
@@ -110,6 +112,7 @@ impl Default for Renderer {
             flipped: HashMap::new(),
             popover_caps: HashMap::new(),
             editor_parts: HashMap::new(),
+            canvases: Default::default(),
         }
     }
 }

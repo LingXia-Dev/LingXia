@@ -1671,12 +1671,44 @@
     "defaultMessage": "Dashed and dotted lines, and a box with a border on two sides only.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.drawing.calls.title": {
+    "defaultMessage": "Every drawing call",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.calls.try": {
+    "defaultMessage": "Each square draws one call of the canvas context. Repaint redraws only the small canvas and Append adds to it, and the page does not render again; switch between light and dark and the theme colours change without a redraw.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.card.title": {
+    "defaultMessage": "Text, gradients and an image",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.card.try": {
+    "defaultMessage": "One canvas drawing: a linear, a radial and a conic gradient, an image that shows once loaded, and text placed by its alignment and baseline. Resize the window and it is drawn again at the new size.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.drawing.gradients.title": {
     "defaultMessage": "Gradient fills",
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.gradients.try": {
     "defaultMessage": "Radial and conic fills, a fill that fades out through a mask, and a soft glow.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.kaleidoscope.title": {
+    "defaultMessage": "Kaleidoscope",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.kaleidoscope.try": {
+    "defaultMessage": "Play sets the pattern moving: coloured pieces drift, turn and grow in half a sector, and onFrame mirrors them into every sector once a screen frame, while the page does not render. Strokes are a second canvas on top, so a frame never redraws them. Draw with a finger; More sectors adds mirrors.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.live.title": {
+    "defaultMessage": "A live trace",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.live.try": {
+    "defaultMessage": "Play streams a sample every 100 ms from Logic; each one adds a segment to what is shown. At the right edge the trace starts over.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.plot.title": {
@@ -1693,6 +1725,30 @@
   },
   "lab.demo.drawing.rings.try": {
     "defaultMessage": "A ring with a gap, a ring whose gap is filled, one drawn inside the box, and a ring in the page's colour that parts two circles. With a keyboard, Tab to the button and the switch: their rings show only then.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.scatter.title": {
+    "defaultMessage": "Ten thousand dots",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.scatter.try": {
+    "defaultMessage": "Two clusters of 5,000 dots each, drawn as one set of marks. Shuffle draws a new sample; switching light and dark repaints them without drawing again.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.scratch.title": {
+    "defaultMessage": "Scratch card",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.scratch.try": {
+    "defaultMessage": "Scratch the foil with a finger: each move clears a run of circles from the canvas, and the prize underneath shows through. Past 60% the rest of the foil comes off; Reset puts it back.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.drawing.sketch.title": {
+    "defaultMessage": "Draw with a finger",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.drawing.sketch.try": {
+    "defaultMessage": "Drag on the pad to draw, tap for a dot: each move adds a segment without drawing the page again. Clear starts over.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.transforms.title": {
@@ -2367,6 +2423,14 @@
     "defaultMessage": "All toppings",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.append": {
+    "defaultMessage": "Append",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.savePicture": {
+    "defaultMessage": "Save picture",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.apply": {
     "defaultMessage": "Apply",
     "description": "A label inside a View lab demo."
@@ -2397,6 +2461,10 @@
   },
   "lab.label.cancel": {
     "defaultMessage": "Cancel",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.canvasLimits": {
+    "defaultMessage": "What a canvas cannot do: read its own pixels back (getImageData, toDataURL). Its picture is recorded and drawn natively, so an effect that carries one frame into the next, such as a fading trail, keeps its history in your own state and draws it again on each frame.",
     "description": "A label inside a View lab demo."
   },
   "lab.label.cardLine": {
@@ -2915,6 +2983,14 @@
     "defaultMessage": "Remove",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.check": {
+    "defaultMessage": "Check",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.repaint": {
+    "defaultMessage": "Repaint",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.reset": {
     "defaultMessage": "Reset",
     "description": "A label inside a View lab demo."
@@ -2955,6 +3031,14 @@
     "defaultMessage": "Save",
     "description": "A label inside a View lab demo."
   },
+  "lab.label.scratchPrize": {
+    "defaultMessage": "A free coffee",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.sectors": {
+    "defaultMessage": "More sectors",
+    "description": "A label inside a View lab demo."
+  },
   "lab.label.severalLines": {
     "defaultMessage": "Several lines",
     "description": "A label inside a View lab demo."
@@ -2969,6 +3053,10 @@
   },
   "lab.label.showNote": {
     "defaultMessage": "Show note",
+    "description": "A label inside a View lab demo."
+  },
+  "lab.label.shuffle": {
+    "defaultMessage": "Shuffle",
     "description": "A label inside a View lab demo."
   },
   "lab.label.sideEnd": {
@@ -3175,6 +3263,14 @@
     "defaultMessage": "{size, select, none {Not measured yet} other {The box is {size}}}",
     "description": "The box demo's state, in words."
   },
+  "lab.readout.callsChecked": {
+    "defaultMessage": "{count} calls checked",
+    "description": "How many context calls the drawing demo checked."
+  },
+  "lab.readout.callsRuns": {
+    "defaultMessage": "Page rendered {renders} times · picture drawn {draws} times",
+    "description": "How often the drawing demo's page rendered and its picture was recorded."
+  },
   "lab.readout.chain": {
     "defaultMessage": "Panel at stop {at}",
     "description": "The chain demo's state, in words."
@@ -3223,6 +3319,10 @@
     "defaultMessage": "Top {top} · bottom {bottom} · keyboard {keyboard}",
     "description": "The insets demo's state, in words."
   },
+  "lab.readout.kaleidoscope": {
+    "defaultMessage": "{sectors} sectors · {strokes, plural, =0 {nothing drawn} one {# stroke} other {# strokes}}",
+    "description": "The kaleidoscope's sectors and strokes."
+  },
   "lab.readout.keyboards": {
     "defaultMessage": "Number {number} · numeric {numeric} · decimal {decimal}",
     "description": "The keyboards demo's state, in words."
@@ -3234,6 +3334,10 @@
   "lab.readout.liked": {
     "defaultMessage": "{liked, select, yes {Liked} other {Not liked}}",
     "description": "Whether the View lab card is liked."
+  },
+  "lab.readout.live": {
+    "defaultMessage": "{running, select, yes {Latest sample {value}%} other {Stopped}}",
+    "description": "The live trace's state, in words."
   },
   "lab.readout.menu": {
     "defaultMessage": "{asked, select, none {Menu not asked for} other {Menu asked by {asked}}} · last: {last, select, none {none} other {{last}}}",
@@ -3287,9 +3391,17 @@
     "defaultMessage": "{n, plural, =0 {Not saved yet} other {Saved # times}}",
     "description": "The saved demo's state, in words."
   },
+  "lab.readout.scatter": {
+    "defaultMessage": "Sample {sample}",
+    "description": "The dots demo's state, in words."
+  },
   "lab.readout.scheme": {
     "defaultMessage": "The web page reads {scheme, select, dark {dark} light {light} other {{scheme}}} (changed {changes} times)",
     "description": "The scheme demo's state, in words."
+  },
+  "lab.readout.scratch": {
+    "defaultMessage": "{shown, plural, =0 {Scratch the card} other {#% scratched}}",
+    "description": "How much of the scratch card shows."
   },
   "lab.readout.scrolled": {
     "defaultMessage": "Scrolled {top} px{end, select, yes {, at the last row} other {}}",
@@ -3310,6 +3422,10 @@
   "lab.readout.showing": {
     "defaultMessage": "Showing the {range, select, day {day} week {week} month {month} other {{range}}}",
     "description": "Which range a tab panel shows; range = day, week or month."
+  },
+  "lab.readout.sketch": {
+    "defaultMessage": "{strokes, plural, =0 {Nothing drawn} one {# stroke} other {# strokes}}",
+    "description": "The drawing pad's state, in words."
   },
   "lab.readout.stay": {
     "defaultMessage": "Menu {open, select, yes {open} other {closed}} · zoom {zoom}%",

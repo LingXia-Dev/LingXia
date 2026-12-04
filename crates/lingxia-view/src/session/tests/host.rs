@@ -2436,6 +2436,101 @@ fn a_spinner_presents_at_display_rate_only_while_visible_and_present() {
 }
 
 #[test]
+fn a_canvas_on_frame_presents_once_per_vsync_only_while_shown_on_screen() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const on=useLocal('on',true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{onFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
+        ),
+        false,
+    );
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 10);
+    assert_eq!(presents(&host), 0, "hidden from the start");
+    host.set_visible(true);
+    // An endless animation never settles on a frozen clock: frames run on the display's.
+    run_frames(&platform, &host, 1);
+    let shown = presents(&host);
+    run_frames(&platform, &host, 60);
+    let painted = presents(&host) - shown;
+    assert!(
+        (58..=61).contains(&painted),
+        "{painted} presents in one second"
+    );
+    assert!(platform.timers.lock().unwrap().is_empty());
+
+    host.set_visible(false);
+    platform.settle(&[&host]);
+    let hidden = presents(&host);
+    run_frames(&platform, &host, 60);
+    assert_eq!(presents(&host), hidden, "a hidden page presents nothing");
+    host.set_visible(true);
+    run_frames(&platform, &host, 10);
+    assert!(presents(&host) - hidden >= 10);
+
+    tap(&host, 20.0, 20.0);
+    run_frames(&platform, &host, 2);
+    // Stopped, the page settles even on a frozen clock.
+    platform.settle(&[&host]);
+    let stopped = presents(&host);
+    run_frames(&platform, &host, 60);
+    assert_eq!(
+        presents(&host),
+        stopped,
+        "a stopped canvas schedules nothing"
+    );
+    assert!(platform.timers.lock().unwrap().is_empty());
+}
+
+#[test]
+fn advance_frames_steps_a_still_page_s_canvas_and_answers_once_the_last_step_presented() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){return h('view',{},h('canvas',{onFrame:(ctx,f)=>ctx.fillRect(0,0,f.time/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
+        ),
+        false,
+    );
+    let refused = host
+        .automation_request(&serde_json::json!({"op": "advanceFrames", "count": 1, "deltaMs": 16}));
+    assert!(
+        refused.unwrap_err().starts_with("E_INVALID_STATE"),
+        "only a still page steps"
+    );
+    host.automation_request(&serde_json::json!({"op": "environment", "still": true}))
+        .unwrap();
+    host.set_visible(true);
+    // A still page settles even with a canvas animating: its first frame, then nothing.
+    platform.settle(&[&host]);
+    let rest = presents(&host);
+    platform.settle(&[&host]);
+    assert_eq!(presents(&host), rest);
+    let call = host
+        .automation_request(&serde_json::json!({"op": "advanceFrames", "count": 3, "deltaMs": 20}))
+        .unwrap()["call"]
+        .clone();
+    let mut answer = None;
+    for _ in 0..20 {
+        platform.settle(&[&host]);
+        let reply = host
+            .automation_request(&serde_json::json!({"op": "result", "call": call}))
+            .unwrap();
+        if reply["done"] == true {
+            answer = Some(reply);
+            break;
+        }
+    }
+    assert!(answer.is_some(), "advanceFrames answers");
+    assert_eq!(presents(&host) - rest, 3, "one presented frame per step");
+    platform.settle(&[&host]);
+    assert_eq!(presents(&host) - rest, 3, "nothing after the steps");
+}
+
+#[test]
 fn frame_pacing_reports_display_rate_frames_and_the_hud_never_becomes_page_content() {
     let worker = ViewWorker::spawn("test-view").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -8891,4 +8986,49 @@ fn a_transition_after_a_finished_one_starts_at_its_start_through_the_host() {
             );
         }
     }
+}
+
+#[test]
+fn a_waiting_picture_polls_once_at_a_time_and_rejects_when_its_page_hides() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const pad=useCanvas('p');const s=useLocal('s','none');return h('view',{},\
+             h('canvas',{ref:pad,paint:ctx=>ctx.drawImage('public/slow.png',0,0),'aria-label':'Pad',style:{width:20,height:20}}),\
+             h('button',{onClick:()=>pad.toImage().then(p=>s.set(p),e=>s.set('rejected')),style:{width:60,height:40}},`Shot ${s.value}`))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    // The image is never answered, so the picture waits.
+    for _ in 0..3 {
+        tap(&host, 20.0, 40.0);
+        platform.settle(&[&host]);
+    }
+    let polls = |platform: &Platform| {
+        platform
+            .timers
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(delay, _)| *delay == Duration::from_millis(250))
+            .count()
+    };
+    assert_eq!(polls(&platform), 1, "one poll armed across frames");
+    platform.advance(Duration::from_millis(250));
+    platform.settle(&[&host]);
+    assert_eq!(polls(&platform), 1, "the poll re-arms while one waits");
+    assert_eq!(last(&host), ["Shot none"]);
+    host.set_visible(false);
+    platform.settle(&[&host]);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    assert_eq!(
+        last(&host),
+        ["Shot rejected"],
+        "a hidden page's picture settles"
+    );
 }

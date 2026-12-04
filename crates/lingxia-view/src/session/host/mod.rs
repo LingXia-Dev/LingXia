@@ -109,6 +109,15 @@ pub struct FrameSnapshot {
     pub reported: serde_json::Value,
     /// The warning for a render in this frame that finished past its budget.
     overrun: Option<String>,
+    /// `onFrame` runs of this frame that overran their budget.
+    canvas_overruns: u32,
+    /// The frame took a step of a still page's canvas frames.
+    canvas_stepped: bool,
+    /// A `toImage` waits: a frame after this delay looks again.
+    picture_poll: Option<std::time::Duration>,
+    /// A page without Logic changed in this frame (local state, or a drawing): `Some(dirty)`
+    /// asks the next frame, as a Logic page's bridge update does.
+    followup: Option<bool>,
     json: std::sync::OnceLock<String>,
 }
 
@@ -483,6 +492,8 @@ struct Main<F> {
     /// An answered call settles once a frame started after its answer was seen presents.
     settle_after: std::collections::HashMap<u64, u64>,
     next_automation_call: u64,
+    /// A test's `advanceFrames`: its call, the steps left and each step's length in ms.
+    frame_steps: Option<(u64, u32, f64)>,
     /// The automation act being delivered; the first activation it starts reports to it.
     act_call: Option<(u64, String)>,
     /// The act in progress is a `fill`: its edit sets an unfocused editor's text in the core.
@@ -548,6 +559,8 @@ struct Main<F> {
     disposed: bool,
     /// Bumped to revoke a pending animation or bootstrap deadline.
     animation_timer: u64,
+    /// A `toImage` poll is posted; one at a time.
+    picture_poll: bool,
     /// The last presented frame asked for the next display frame.
     animating: bool,
     /// Animating with motion that ends; endless keyframe animations leave it false.
@@ -734,6 +747,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     automation_calls: Default::default(),
                     settle_after: Default::default(),
                     next_automation_call: 0,
+                    frame_steps: None,
                     act_call: None,
                     act_fill: false,
                     virtual_rows: Default::default(),
@@ -776,6 +790,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     number_busy: false,
                     disposed: false,
                     animation_timer: 0,
+                    picture_poll: false,
                     animating: false,
                     moving: false,
                     animation_queued_at: Duration::ZERO,
@@ -1768,6 +1783,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
             Some("environment") => self.set_test_environment(request),
             Some("advanceMotion") => self.advance_motion(request),
+            Some("advanceFrames") => self.advance_frames(request),
             Some("pinState") => {
                 let hover = request["hover"]
                     .as_bool()
@@ -1808,6 +1824,37 @@ impl<A: PlatformAdapter> ViewHost<A> {
         };
         self.inner.schedule();
         Ok(serde_json::json!({ "frozenMs": frozen_ms }))
+    }
+
+    /// `{op: "advanceFrames", count, deltaMs}`: on a still page, run `count` canvas frames
+    /// `deltaMs` apart, one presented frame each; poll `result` until the last has presented.
+    fn advance_frames(&self, request: &serde_json::Value) -> Result<serde_json::Value, String> {
+        let count = request["count"]
+            .as_u64()
+            .filter(|count| (1..=600).contains(count))
+            .ok_or("E_INVALID_ARG: advanceFrames takes a count of 1 to 600")?;
+        let delta = request["deltaMs"]
+            .as_f64()
+            .filter(|ms| ms.is_finite() && *ms >= 0.0 && *ms <= 1000.0)
+            .ok_or("E_INVALID_ARG: advanceFrames takes deltaMs of 0 to 1000")?;
+        if !self.inner.main().host_environment.still() {
+            return Err("E_INVALID_STATE: advanceFrames steps a still page; pin view.environment({ still: true }) first".into());
+        }
+        let call = self.automation_call()?;
+        let replaced = self
+            .inner
+            .main()
+            .frame_steps
+            .replace((call, count as u32, delta));
+        if let Some((old, ..)) = replaced
+            && let Some(slot) = self.inner.main().automation_calls.get_mut(&old)
+        {
+            *slot = Some(Err(
+                "E_ACT_DROPPED: a later advanceFrames replaced it".into()
+            ));
+        }
+        self.inner.step_frames();
+        Ok(serde_json::json!({ "call": call }))
     }
 
     /// `{op: "pinState", css, index, hover}`: hold the match hovered as a resting pointer
@@ -2598,6 +2645,7 @@ impl<A: PlatformAdapter> Inner<A> {
             // Nothing presents while hidden: held writes are acknowledged now.
             self.release_acks(u64::MAX);
             self.park_animations();
+            self.hide_pictures();
             self.clear_text_selection();
             self.adapter.release_transient();
         }

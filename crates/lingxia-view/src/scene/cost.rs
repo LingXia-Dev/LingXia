@@ -47,6 +47,7 @@ impl crate::DisplayList {
                     }
                 }
                 Paint::Vector { path, .. } => cost.vector_elements += path.elements().len(),
+                Paint::Canvas { drawing, .. } => cost.vector_elements += drawing.0.elements,
                 Paint::Area { points, .. } | Paint::Stroke { points, .. } => {
                     cost.vector_elements += points.len()
                 }

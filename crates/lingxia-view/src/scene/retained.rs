@@ -176,6 +176,105 @@ impl RetainedLayout {
         Arc::new(next)
     }
 
+    /// The drawing canvas `id` shows, its inks and its content box in points.
+    pub(crate) fn canvas(
+        &self,
+        id: u64,
+    ) -> Option<(
+        &Arc<crate::scene::canvas::Drawing>,
+        &Arc<crate::scene::canvas::Inks>,
+        [f32; 4],
+    )> {
+        self.commands.iter().find_map(|paint| match paint {
+            Paint::Canvas {
+                id: shown,
+                drawing,
+                inks,
+                bounds,
+                ..
+            } if *shown == id => Some((&drawing.0, inks, *bounds)),
+            _ => None,
+        })
+    }
+
+    /// `drawing`'s inks as canvas `id`'s node resolves them, and its content box.
+    pub(crate) fn canvas_inks(
+        &self,
+        id: u64,
+        drawing: &crate::scene::canvas::Drawing,
+        palette: &crate::theme::Palette,
+    ) -> Option<Result<CanvasInks, String>> {
+        let (node, bounds) = self.ranges.iter().enumerate().find_map(|(node, range)| {
+            range
+                .clone()
+                .find_map(|command| match &self.commands[command] {
+                    Paint::Canvas {
+                        id: shown, bounds, ..
+                    } if *shown == id => Some((node, *bounds)),
+                    _ => None,
+                })
+        })?;
+        Some(
+            self.node_inks(node, drawing, palette)
+                .map(|inks| (inks, bounds)),
+        )
+    }
+
+    /// As the scene resolved it: the node's surface scopes its `line` roles.
+    fn node_inks(
+        &self,
+        node: usize,
+        drawing: &crate::scene::canvas::Drawing,
+        palette: &crate::theme::Palette,
+    ) -> Result<Arc<crate::scene::canvas::Inks>, String> {
+        let surface = self.surfaces[node];
+        let scoped = if lingxia_theme::Role::Line.under(surface) != lingxia_theme::Role::Line {
+            palette.under(surface)
+        } else {
+            palette.clone()
+        };
+        let current = self.paint_styles[node].foreground;
+        crate::scene::canvas::inks(drawing, current, |value: &str| scoped.resolve(value))
+    }
+
+    /// This layout with the canvases in `changed` showing their drawings from `store`. A drawing
+    /// never moves a box, so nothing is laid out again.
+    pub(crate) fn with_canvases(
+        self: &Arc<Self>,
+        changed: &std::collections::HashSet<u64>,
+        store: &crate::scene::canvas::Store,
+        palette: &crate::theme::Palette,
+    ) -> Result<Arc<Self>, String> {
+        let hits: Vec<(usize, usize)> = self
+            .ranges
+            .iter()
+            .enumerate()
+            .flat_map(|(node, range)| range.clone().map(move |command| (node, command)))
+            .filter(|(_, command)| {
+                matches!(&self.commands[*command], Paint::Canvas { id, .. } if changed.contains(id))
+            })
+            .collect();
+        if hits.is_empty() {
+            return Ok(Arc::clone(self));
+        }
+        let mut next = self.as_ref().clone();
+        for (node, command) in hits {
+            let Paint::Canvas { id, .. } = &next.commands[command] else {
+                continue;
+            };
+            let fresh = store
+                .get(*id)
+                .cloned()
+                .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
+            let fresh_inks = next.node_inks(node, &fresh, palette)?;
+            if let Paint::Canvas { drawing, inks, .. } = &mut next.commands[command] {
+                *inks = fresh_inks;
+                *drawing = crate::scene::canvas::Shared(fresh);
+            }
+        }
+        Ok(Arc::new(next))
+    }
+
     pub(crate) fn rebind(
         self: &Arc<Self>,
         before: &[Record],
@@ -1172,6 +1271,31 @@ impl RetainedLayout {
                             });
                         }
                     }
+                    Paint::Canvas {
+                        id,
+                        drawing,
+                        inks,
+                        origin,
+                        bounds,
+                    } => {
+                        let mut bounds = *bounds;
+                        bounds[0] -= translation[0];
+                        bounds[1] -= translation[1];
+                        let visible = intersect(bounds, clip);
+                        if visible[2] > 0.0
+                            && visible[3] > 0.0
+                            && node.clips.iter().all(|shape| shape.intersects(visible))
+                        {
+                            // A scroll moves the origin; the decoded paths stand.
+                            painted.push(Paint::Canvas {
+                                id: *id,
+                                drawing: drawing.clone(),
+                                inks: Arc::clone(inks),
+                                origin: [origin[0] - translation[0], origin[1] - translation[1]],
+                                bounds,
+                            });
+                        }
+                    }
                     Paint::RasterShadow { raster } => {
                         let mut raster = raster.clone();
                         raster.bounds[0] -= translation[0];
@@ -1589,6 +1713,7 @@ impl RetainedLayout {
                     node.tag,
                     "image"
                         | "vector"
+                        | "canvas"
                         | "input"
                         | "textarea"
                         | "search"
@@ -1915,3 +2040,6 @@ impl RetainedLayout {
         f64::from((now / open).clamp(0.0, 1.0))
     }
 }
+
+/// A canvas's inks and its content box in points.
+pub(crate) type CanvasInks = (Arc<crate::scene::canvas::Inks>, [f32; 4]);

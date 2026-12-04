@@ -136,6 +136,10 @@ impl ViewSession {
         }
         let text_scale = crate::text::scale::TextScale::decode(value.get("textScale"))?;
         if self.renderer.text_scale != text_scale {
+            self.canvas_measure
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .scale = text_scale.clone();
             self.renderer.text_scale = text_scale;
             self.retained = None;
             crate::layout::list_layout::invalidate_measurements(&mut self.lists);
@@ -147,6 +151,10 @@ impl ViewSession {
         if self.renderer.locale != locale {
             self.renderer.locale = locale;
             self.renderer.clear_text_cache();
+            self.canvas_measure
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .refonted(&self.renderer);
             self.retained = None;
             crate::layout::list_layout::invalidate_measurements(&mut self.lists);
         }

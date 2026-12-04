@@ -103,6 +103,11 @@ pub trait ImageProvider {
     fn video_resolver(&self) -> Option<crate::scene::video::VideoResolver> {
         None
     }
+    /// Writes `canvas.toImage`'s encoded bytes as a temporary file of the page's app, answering
+    /// its path; `None`: pictures are refused.
+    fn picture_writer(&self) -> Option<PictureWriter> {
+        None
+    }
 }
 
 /// Publishes accessibility events; the OS pulls nodes through
@@ -215,6 +220,10 @@ pub trait HostEvents {
 pub trait Clock {
     fn now(&self) -> Duration;
 }
+
+/// Writes a canvas picture's encoded bytes (`png` or `jpg`) as a temporary file; answers its path.
+pub type PictureWriter =
+    std::sync::Arc<dyn Fn(&[u8], &str) -> Result<String, String> + Send + Sync>;
 
 /// Everything a platform implements.
 pub trait PlatformAdapter:

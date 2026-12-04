@@ -296,7 +296,7 @@ fn lays_out_in_row(parent: &Record) -> bool {
 fn replaced_size<T: taffy::style_helpers::FromLength>(record: &Record, axis: usize) -> Option<T> {
     if !matches!(
         record.tag,
-        tag::IMAGE | tag::VECTOR | tag::VIDEO | tag::WEBVIEW
+        tag::IMAGE | tag::VECTOR | tag::VIDEO | tag::WEBVIEW | tag::CANVAS
     ) {
         return None;
     }
@@ -945,7 +945,7 @@ pub(crate) fn node_style(
                     {
                         // Unsized, a video is a full-width 16:9 box; given a height, the ratio sets its width.
                         percent(1.0)
-                    } else if record.tag == tag::WEBVIEW {
+                    } else if matches!(record.tag, tag::WEBVIEW | tag::CANVAS) {
                         percent(1.0)
                     } else {
                         auto()
@@ -971,7 +971,8 @@ pub(crate) fn node_style(
                     length(24.0)
                 } else if record.tag == tag::IMAGE {
                     length(64.0)
-                } else if record.tag == tag::WEBVIEW && record.number(field::ASPECT_RATIO).is_none()
+                } else if matches!(record.tag, tag::WEBVIEW | tag::CANVAS)
+                    && record.number(field::ASPECT_RATIO).is_none()
                 {
                     length(150.0)
                 } else {

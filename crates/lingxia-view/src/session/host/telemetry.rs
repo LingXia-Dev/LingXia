@@ -199,8 +199,9 @@ impl Telemetry {
         })
     }
 
-    pub(super) fn budget_overrun(&mut self) {
+    pub(super) fn budget_overrun(&mut self, now: std::time::Duration) {
         self.overruns += 1;
+        self.stats.overrun(now);
     }
 
     pub(super) fn woke(&mut self) {

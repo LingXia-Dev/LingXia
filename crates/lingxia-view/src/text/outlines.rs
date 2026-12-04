@@ -156,6 +156,78 @@ pub(crate) fn run_path(
     (!run.elements().is_empty()).then_some(run)
 }
 
+/// Writes a glyph's outline into a path.
+struct Pen(BezPath);
+
+impl skrifa::outline::OutlinePen for Pen {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.0.move_to((f64::from(x), f64::from(y)));
+    }
+
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.0.line_to((f64::from(x), f64::from(y)));
+    }
+
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        self.0.quad_to(
+            (f64::from(cx0), f64::from(cy0)),
+            (f64::from(x), f64::from(y)),
+        );
+    }
+
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        self.0.curve_to(
+            (f64::from(cx0), f64::from(cy0)),
+            (f64::from(cx1), f64::from(cy1)),
+            (f64::from(x), f64::from(y)),
+        );
+    }
+
+    fn close(&mut self) {
+        self.0.close_path();
+    }
+}
+
+/// The run's glyph outlines as one path in run coordinates, from any face: the font's own
+/// outlines, else the platform's. Colour and bitmap glyphs give only what outline they have.
+pub(crate) fn glyph_path(
+    font: &parley::FontData,
+    size: f32,
+    coords: &[i16],
+    skew: f64,
+    glyphs: &[Glyph],
+) -> Option<BezPath> {
+    use skrifa::{
+        FontRef, GlyphId, MetadataProvider,
+        instance::{NormalizedCoord, Size},
+        outline::DrawSettings,
+    };
+    if external(font) {
+        return run_path(font, size, coords, skew, glyphs);
+    }
+    let face = FontRef::from_index(font.data.as_ref(), font.index).ok()?;
+    let coords: Vec<NormalizedCoord> = coords
+        .iter()
+        .map(|value| NormalizedCoord::from_bits(*value))
+        .collect();
+    let outlines = face.outline_glyphs();
+    let mut run = BezPath::new();
+    for glyph in glyphs {
+        let Some(outline) = outlines.get(GlyphId::new(glyph.id)) else {
+            continue;
+        };
+        let mut pen = Pen(BezPath::new());
+        let settings = DrawSettings::unhinted(Size::new(size), coords.as_slice());
+        if outline.draw(settings, &mut pen).is_err() {
+            continue;
+        }
+        // Drawn in pixels already: one pixel per unit.
+        let placed = placement(glyph, size, f64::from(size), skew) * pen.0;
+        run.extend(placed.elements().iter().copied());
+    }
+    (!run.elements().is_empty()).then_some(run)
+}
+
 /// Ink bounds of the run, `[x0, y0, x1, y1]`, from the outlines.
 pub(crate) fn run_ink(
     font: &parley::FontData,

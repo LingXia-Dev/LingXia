@@ -122,6 +122,17 @@ function selectionRange(value, start, end, call) {
     throw Error(`UI_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
 }
 
+/** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
+export function useRef(initial) {
+  if (!render.active || render.scope === null) throw Error('UI_SCOPE: useRef outside render');
+  const counts = render.candidate.refOrder ??= new Map();
+  const order = counts.get(render.scope) ?? 0;
+  counts.set(render.scope, order + 1);
+  const { cell } = bindings.get(local(`#ref:${order}`, null));
+  // A hot swap brings the value over as data.
+  return cell.ref ??= Object.seal({ current: cell.imported ? JSON.parse(JSON.stringify(cell.value)) : initial });
+}
+
 /** `useLocal(initial)` keys the cell by call order; `useLocal(name, initial)` by name, which keeps it across reorders and edits. */
 export function useLocal(...args) {
   if (args.length === 2) return local(args[0], args[1]);

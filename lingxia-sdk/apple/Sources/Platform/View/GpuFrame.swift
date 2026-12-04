@@ -1210,6 +1210,7 @@ public struct GpuFrameFramePacing: Decodable, Sendable {
     public let firstPresentReason: String?
     public let reveals: UInt64
     public let revealMs: GpuFramePercentiles?
+    public let overruns: UInt64
 
     enum CodingKeys: String, CodingKey {
         case windowMs = "windowMs"
@@ -1229,6 +1230,7 @@ public struct GpuFrameFramePacing: Decodable, Sendable {
         case firstPresentReason = "firstPresentReason"
         case reveals = "reveals"
         case revealMs = "revealMs"
+        case overruns = "overruns"
     }
 }
 

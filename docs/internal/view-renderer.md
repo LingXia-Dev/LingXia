@@ -35,7 +35,7 @@ configs name no renderer.
 | `session` | Page sessions, the view host, lifecycle tickets, candidate prepare/commit, images, metrics |
 | `layout` | Taffy styles, page root, virtual lists |
 | `text` | Computed text style, Parley shaping, editing geometry, text scaling |
-| `scene` | Node snapshots, display list, paint order, plots, vectors, shadows |
+| `scene` | Node snapshots, display list, paint order, plots, vectors, canvas drawings, shadows |
 | `interaction` | Hit testing, scroll, reach, sliders, keyboard, pointer state |
 | `semantics` | Composed control groups, accessibility projection, stable ids, role-contract check |
 | `renderer` | CPU raster and wgpu/Vello presentation |
@@ -175,6 +175,80 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,
   16,384 elements per vector, 32,768 per frame, coordinates checked before and
   after the viewBox transform; `non-scaling-stroke` expands strokes after it.
+- A `<canvas>` record carries only its canvas id. Drawings (a Float64Array op
+  stream plus colour and text tables, op codes shared with the runtime's recorder;
+  a fixed colour rides inline as packed RGBA, only theme colours, `light-dark()` and
+  live `color-mix()` use the table)
+  queue beside the frame; `session::canvas` takes them at each prepare, against the
+  records being committed or, on a frame that does not render, the shown ones. A
+  `pad.draw`/`append` from a handler and an `onFrame` run therefore patch
+  `Paint::Canvas` in the retained layout (`with_canvases`) with no View render and no
+  layout. `paint` runs in the runtime on render and on the element's own layout event, so a
+  resize repaints without a render. An id not in those records
+  is dropped and logged; ids are never reused in an isolate.
+- `Renderer.canvases` keeps each id's `Drawing`: a chain of decoded chunks behind
+  `Arc`s with one colour table, so `append` decodes only its own stream. Limits
+  (ops, values, marks, colours, text, pixels, flattened segments) bound the chain
+  since its last flatten. An append past a limit, or a chain of 256 chunks, first
+  flattens what the canvas shows: `rasterize_canvas` (CPU) at the content box ×
+  device scale with the inks the node resolves now, kept as one `Item::Raster`
+  chunk the append then decodes on. The raster keeps its colours through an
+  appearance change and its pixel size, anchored at the origin, through a resize.
+  A flatten needs this frame's layout and every image the chain draws bound or
+  failed: in a render frame, or while one loads, the drawing waits in
+  `canvas_deferred` (with every later one for that canvas) and lands once the frame's
+  layout is retained. A refused drawing keeps the previous picture and is logged once
+  per message, silently once 256 distinct messages are kept.
+- Each chunk keeps the stream it decoded from; when a font registers, drawings with
+  text decode again from their streams (after any raster), so handle canvases
+  reshape without the runtime.
+  Build resolves `Inks` (colours and gradients, stops in sRGB) per appearance; text
+  is shaped and outlined at decode with the renderer's fonts, an `em`/`rem`/`%` font
+  size resolved there against the element's font size through the text scale (the
+  runtime resends such a drawing on every paint, since only native knows the size); images join the display list's
+  sources and paint once bound. Paths are in content-box points; transforms are
+  bounded (scale ≤ 1e4, shift ≤ 1e7) and segments are estimated before flattening.
+- A `Path2D` is sent once per version as `PATH` (user space, `addPath` parts as
+  `SET_TRANSFORM` inside) into a per-stream path table; `FILL_PATH`/`STROKE_PATH`/
+  `CLIP_PATH` name it by index under the current transform. `RESET` drops the
+  stream's items, or appends an unbounded clear when appending. `TEXT_STYLE` carries
+  spacing (px/em/rem), kerning, stretch and caps into the shaper.
+- `measureText` is a synchronous native call (`__lingxiaCanvasMeasure`) into a
+  `Measurer` that owns a clone of the page's fonts and shapes through the same
+  `shape_canvas` as `fillText`, cached per resolved font and string. Its `em` base
+  is the canvas's last decoded one; when a drawing decodes with another base, or a
+  font registers, native calls `__lingxiaCanvasRepaint` so `paint` measures again.
+- Both rasterizers walk a drawing through `paint_common::paint_canvas!`. Canvas
+  clips are clip paths, not layers, and `clearRect` is a destination-out fill, so a
+  clear reaches everything drawn before; a drawing that clears or composes paints in
+  a layer of its own on the GPU. A composite marks its items (`Item::Composite`);
+  each run of them is one blend layer bounded to the run's box, split where an item
+  overlaps an earlier one (except `destination-out`, exact when grouped); modes that
+  reach the whole canvas (`source-in`, `copy`, …) take one canvas-sized layer per item.
+- Shadow and `filter` mark their items too (`Item::Effects`); a run shares one stack
+  of filter layers (vello's one-primitive filters: shadow and `drop-shadow` as
+  `DropShadow`, `blur` as Gaussian, `opacity` as layer opacity) when its items, grown
+  by the effect's reach, do not overlap. Layers are pushed under the base transform
+  only, so offsets and deviations are canvas points. A filter layer shifts its content
+  off negative coordinates and clip paths already open would shift with it (shadow cut
+  on the left and top), so a run with effects turns them into clip layers. vello has no colour matrix, so
+  `brightness`, `grayscale` and the like are refused in the runtime.
+- A pattern is an image paint with repeat or pad extend per axis, clipped to the
+  image band on a non-repeating axis. `putImageData` (`Item::Pixels`) draws in a
+  `Copy` layer under the base transform with the open clips popped and re-pushed.
+  Canvas bitmaps join `DisplayList::bitmaps` so the GPU uploads them.
+- `toImage`: the runtime holds a request while its canvas has drawings queued, then
+  calls `__lingxiaCanvasToImage`. Once a frame's layout is retained, it answers waiting
+  requests whose canvas is retained with all its image sources bound (rejecting on a
+  failed one; a canvas in the records but not yet retained waits)
+  by rasterising the shown drawing on the CPU, encoding PNG or JPEG over black, and
+  handing the bytes to the adapter's `picture_writer` (the host writes under the
+  lxapp's temp dir and quota); `__lingxiaCanvasPicture` settles the promise before
+  the next frame's render, since state set during a frame is swallowed by its commit.
+  A request still waiting after 10 s rejects; while any waits, the host keeps one
+  poll armed. Hiding the page rejects them and refuses new ones until a frame runs.
+  Requests and answers swap with the isolate on a dev reload. A page without Logic
+  asks the next frame itself when a frame leaves local state or a drawing pending.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
   Geometry is bounded by a shared plot budget on both sides of the wire.

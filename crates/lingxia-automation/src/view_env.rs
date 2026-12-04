@@ -318,6 +318,14 @@ pub(crate) async fn pin_hover_in_run(
     pin_hover(&scope.run_id, attempt, instance, page, css, index, hover).await
 }
 
+/// Admits a call that only a host automation run (`lxdev test`) may make.
+pub(crate) fn in_run(ctx: &rong::JSContext, what: &str) -> Result<(), String> {
+    let scope = ctx.get_state::<ViewEnvRunScope>().cloned().ok_or_else(|| {
+        format!("E_UNSUPPORTED: {what} only inside a host automation run (lxdev test)")
+    })?;
+    (scope.admit)().map(|_| ())
+}
+
 /// Freeze and advance the page's motion clock for the run `ctx` belongs to, or restore real time (`None`).
 pub(crate) async fn advance_motion_in_run(
     ctx: &rong::JSContext,

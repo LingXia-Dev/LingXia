@@ -245,6 +245,16 @@ impl Timeline {
         self.visible
     }
 
+    pub(crate) fn covered(&self) -> bool {
+        self.covered
+    }
+
+    /// The page's timeline time of a frame sampled at `sample`: what its animations sample.
+    pub(crate) fn sample_time(&self, now: Duration, sample: Duration) -> Result<Duration, String> {
+        self.time_at(now)?;
+        self.time_at(sample.max(now))
+    }
+
     pub fn set_covered(&mut self, covered: bool) {
         self.covered = covered;
     }

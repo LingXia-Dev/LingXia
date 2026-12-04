@@ -46,6 +46,12 @@ impl ViewSession {
         self.renderer.clear_text_cache();
         self.retained = None;
         crate::layout::list_layout::invalidate_measurements(&mut self.lists);
-        Ok(())
+        self.canvas_measure
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .refonted(&self.renderer);
+        self.canvas_reshape();
+        // What `paint` measured may change with the face: it runs again, as for a size change.
+        self.canvas_repaint("null")
     }
 }

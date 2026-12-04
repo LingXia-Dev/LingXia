@@ -1182,6 +1182,8 @@ public final class GpuFrame {
         public long reveals() { return json.optLong("reveals"); }
         /** `revealMs`: Percentiles? */
         public Percentiles revealMs() { JSONObject o = json.optJSONObject("revealMs"); return o == null ? null : new Percentiles(o); }
+        /** `overruns`: usize */
+        public long overruns() { return json.optLong("overruns"); }
     }
 
     public static final class Percentiles {

@@ -1693,6 +1693,19 @@ export class LiveFixture implements Fixture {
         }
         await driver.advanceMotion(ms === null ? { clear: true, ...target } : { ms, ...target });
       }),
+      advanceFrames: (count: number, deltaMs: number) => this.act("page.advanceFrames", `${count} × ${deltaMs}ms`, async () => {
+        if (!Number.isInteger(count) || count < 1 || count > 600) {
+          throw new TypeError("view.advanceFrames() takes a whole count of 1 to 600");
+        }
+        if (typeof deltaMs !== "number" || !Number.isFinite(deltaMs) || deltaMs < 0 || deltaMs > 1000) {
+          throw new TypeError("view.advanceFrames() takes deltaMs of 0 to 1000");
+        }
+        const driver = page();
+        if (!driver.advanceFrames) {
+          throw new Error("This page driver does not support advanceFrames");
+        }
+        await driver.advanceFrames({ count, deltaMs, ...target });
+      }),
       scroll: (options) => {
         if (options && "page" in options) {
           throw new TypeError("view.scroll() takes no page option: bind another page with t.app.page({ name }) and use its view");

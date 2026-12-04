@@ -69,6 +69,14 @@ impl ViewSession {
         std::mem::swap(&mut self.abort, &mut other.abort);
         std::mem::swap(&mut self.modules, &mut other.modules);
         std::mem::swap(&mut self.dev_warnings, &mut other.dev_warnings);
+        // Canvas ids belong to their isolate: each keeps its own drawings and signal.
+        std::mem::swap(&mut self.canvas_due, &mut other.canvas_due);
+        std::mem::swap(&mut self.canvas_animating, &mut other.canvas_animating);
+        std::mem::swap(&mut self.renderer.canvases, &mut other.renderer.canvases);
+        // Requests and answers carry the isolate's tokens; the old isolate's die with it.
+        std::mem::swap(&mut self.canvas_pictures, &mut other.canvas_pictures);
+        std::mem::swap(&mut self.canvas_answers, &mut other.canvas_answers);
+        std::mem::swap(&mut self.canvas_deferred, &mut other.canvas_deferred);
         std::mem::swap(&mut self.catalogue_chunk, &mut other.catalogue_chunk);
         std::mem::swap(&mut self.catalogue_source, &mut other.catalogue_source);
         std::mem::swap(

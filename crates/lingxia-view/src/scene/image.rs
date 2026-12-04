@@ -76,6 +76,19 @@ impl Bitmap {
             best: true,
         }
     }
+    /// Unpremultiplied RGBA, `width` × `height`, as `ImageData` carries it.
+    pub(crate) fn from_rgba(width: u16, height: u16, rgba: &[u8]) -> Self {
+        Self::from_pixels(Pixmap::from_parts(
+            rgba.to_vec(),
+            width,
+            height,
+            vello_cpu::PixelMetadata {
+                may_have_transparency: true,
+                alpha_type: vello_cpu::peniko::ImageAlphaType::Alpha,
+            },
+        ))
+    }
+
     /// The host supplies authorized bytes; call off the UI thread.
     pub fn decode(bytes: &[u8]) -> Result<Self, String> {
         Self::decode_to(bytes, Bucket::FULL)
@@ -207,6 +220,11 @@ impl Bitmap {
 
     pub fn pixels(&self) -> &Arc<Pixmap> {
         &self.pixels
+    }
+
+    /// The source's own size, which a decode may have scaled down from.
+    pub(crate) fn source_size(&self) -> [f64; 2] {
+        self.source.map(f64::from)
     }
     /// Whether these pixels draw any box in `bucket` without upsampling.
     pub fn serves(&self, bucket: Bucket) -> bool {

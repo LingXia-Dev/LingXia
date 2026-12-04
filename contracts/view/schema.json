@@ -1,7 +1,7 @@
 {
   "uiAbi": 2,
-  "limits": {"nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 10000, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3000, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 100000, "textBytes": 65536, "identifierBytes": 256, "listRows": 100000, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4},
-  "tags": ["column", "reserved-1", "text", "button", "reserved-4", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "link-box", "reserved-17", "plot", "vector", "page", "span", "link", "select", "video", "webview"],
+  "limits": {"nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 10000, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3000, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 100000, "textBytes": 65536, "identifierBytes": 256, "listRows": 100000, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "canvasOps": 65536, "canvasValues": 262144, "canvasMarks": 65536, "canvasStyleBytes": 4096, "canvasWork": 524288, "canvasSegments": 4194304, "canvasTextBytes": 65536, "canvasPixelBytes": 16777216, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4},
+  "tags": ["column", "reserved-1", "text", "button", "reserved-4", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "link-box", "reserved-17", "plot", "vector", "page", "span", "link", "select", "video", "webview", "canvas"],
   "admission": {
     "column": {"children": "any", "content": true},
     "reserved-1": {"children": "none"},
@@ -28,7 +28,8 @@
     "link": {"children": "text", "parent": "text"},
     "select": {"children": "text"},
     "video": {"children": "none", "content": true},
-    "webview": {"children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"]}
+    "webview": {"children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"]},
+    "canvas": {"children": "none", "content": true, "requires": ["accessibilityLabel"]}
   },
   "options": {"snap-stop": ["normal", "always"],
     "aria-current": ["page", "step", "true"],
@@ -117,7 +118,7 @@
     {"id": 38, "key": "fontFamily", "wire": "fontFamily", "kind": "string"},
     {"id": 39, "key": "checked", "wire": "checked", "kind": "check-flag", "tags": ["checkbox", "switch", "radio-option"]},
     {"id": 40, "key": "onCheckedChange", "wire": "onChange", "kind": "check-handle", "tags": ["checkbox", "switch", "radio-option"]},
-    {"id": 41, "key": "accessibilityLabel", "wire": "accessibilityLabel", "kind": "radio-label", "tags": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box"]},
+    {"id": 41, "key": "accessibilityLabel", "wire": "accessibilityLabel", "kind": "radio-label", "tags": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box", "canvas"]},
     {"id": 42, "key": "sliderValue", "wire": "value", "kind": "slider-number", "tags": ["slider"]},
     {"id": 43, "key": "sliderMin", "wire": "min", "kind": "slider-number", "tags": ["slider"]},
     {"id": 44, "key": "sliderMax", "wire": "max", "kind": "slider-number", "tags": ["slider"]},
@@ -271,7 +272,7 @@
     {"id": 192, "key": "drag", "wire": "drag", "kind": "drag", "tags": ["column", "button"]},
     {"id": 193, "key": "onDragEvent", "wire": "onDragEvent", "kind": "handle", "tags": ["column", "button"]},
     {"id": 194, "key": "dragScrim", "wire": "dragScrim", "kind": "flag", "tags": ["button"]},
-    {"id": 195, "key": "elementId", "wire": "elementId", "kind": "element-id", "tags": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"]},
+    {"id": 195, "key": "elementId", "wire": "elementId", "kind": "element-id", "tags": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box", "canvas"]},
     {"id": 196, "key": "ariaActions", "wire": "ariaActions", "kind": "element-ids", "tags": ["column", "button"]},
     {"id": 197, "key": "snapStop", "wire": "snapStop", "kind": "snap-stop", "tags": ["scroll", "list"]},
     {"id": 198, "key": "snapIndex", "wire": "snapIndex", "kind": "snap-index", "tags": ["scroll"]},
@@ -292,7 +293,7 @@
     {"id": 213, "key": "ariaValueText", "wire": "ariaValueText", "kind": "string"},
     {"id": 214, "key": "stateInvalid", "wire": "stateInvalid", "ignorable": true, "kind": "semantic-state"},
     {"id": 215, "key": "stateRequired", "wire": "stateRequired", "ignorable": true, "kind": "semantic-state"},
-    {"id": 216, "key": "ariaDescribedBy", "wire": "ariaDescribedBy", "ignorable": true, "kind": "element-ids", "tags": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box"]},
+    {"id": 216, "key": "ariaDescribedBy", "wire": "ariaDescribedBy", "ignorable": true, "kind": "element-ids", "tags": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box", "canvas"]},
     {"id": 217, "key": "stateChecked", "wire": "stateChecked", "kind": "semantic-state"},
     {"id": 218, "key": "trackStyle", "wire": "trackStyle", "kind": "part-style"},
     {"id": 219, "key": "rangeStyle", "wire": "rangeStyle", "kind": "part-style"},
@@ -312,9 +313,9 @@
     {"id": 233, "key": "displayValue", "wire": "displayValue", "kind": "input-text", "tags": ["input"]},
     {"id": 234, "key": "sizeText", "wire": "sizeText", "kind": "input-text", "tags": ["input"]},
     {"id": 235, "key": "alignSafe", "wire": "alignSafe", "kind": "align-safe"},
-    {"id": 236, "key": "onLayout", "wire": "onLayout", "kind": "handle", "tags": ["column", "text", "button", "vector", "plot", "scroll"]},
-    {"id": 237, "key": "onPointer", "wire": "onPointer", "kind": "handle", "tags": ["column", "button", "vector"]},
-    {"id": 238, "key": "pointerAxis", "wire": "pointerAxis", "kind": "pointer-axis", "tags": ["column", "button", "vector"]},
+    {"id": 236, "key": "onLayout", "wire": "onLayout", "kind": "handle", "tags": ["column", "text", "button", "vector", "plot", "scroll", "canvas"]},
+    {"id": 237, "key": "onPointer", "wire": "onPointer", "kind": "handle", "tags": ["column", "button", "vector", "canvas"]},
+    {"id": 238, "key": "pointerAxis", "wire": "pointerAxis", "kind": "pointer-axis", "tags": ["column", "button", "vector", "canvas"]},
     {"id": 239, "key": "onFocus", "wire": "onFocus", "kind": "handle", "tags": ["button", "input", "textarea", "search", "link", "link-box"]},
     {"id": 240, "key": "onBlur", "wire": "onBlur", "kind": "handle", "tags": ["button", "input", "textarea", "search", "link", "link-box"]},
     {"id": 241, "key": "readOnly", "wire": "readOnly", "kind": "input-flag", "tags": ["input", "textarea", "search"]},
@@ -342,7 +343,7 @@
     {"id": 263, "key": "maxHeightKeyword", "wire": "maxHeightKeyword", "kind": "sizing-keyword"},
     {"id": 264, "key": "defaultValue", "wire": "defaultValue", "kind": "default-value", "tags": ["checkbox", "switch", "slider", "select"]},
     {"id": 265, "key": "modal", "wire": "modal", "kind": "flag", "tags": ["column"]},
-    {"id": 266, "key": "bleed", "wire": "bleed", "kind": "bleed", "tags": ["column", "scroll", "list", "image", "video", "webview", "vector"], "parent": "page"},
+    {"id": 266, "key": "bleed", "wire": "bleed", "kind": "bleed", "tags": ["column", "scroll", "list", "image", "video", "webview", "vector", "canvas"], "parent": "page"},
     {"id": 267, "key": "pageTitle", "wire": "title", "kind": "string", "tags": ["page"]},
     {"id": 268, "key": "pickerRequest", "wire": "pickerRequest", "kind": "picker-request", "tags": ["input"]},
     {"id": 269, "key": "ariaLevel", "wire": "ariaLevel", "kind": "aria-level"},
@@ -359,7 +360,8 @@
     {"id": 280, "key": "endInset", "wire": "endInset", "kind": "number", "tags": ["select"]},
     {"id": 281, "key": "pointerEvents", "wire": "pointerEvents", "kind": "pointer-events"},
     {"id": 282, "key": "inert", "wire": "inert", "kind": "flag", "tags": ["column"]},
-    {"id": 283, "key": "anchorTry", "wire": "anchorTry", "kind": "string"}
+    {"id": 283, "key": "anchorTry", "wire": "anchorTry", "kind": "string"},
+    {"id": 284, "key": "canvasDrawing", "wire": "canvas", "kind": "canvas-drawing", "tags": ["canvas"]}
   ],
   "states": [
     {"id": 0, "key": "focus", "tags": ["input", "textarea", "search", "select"]},
@@ -562,7 +564,7 @@
       "CompositeStats": {"draws": "u32", "drawPixels": "u64", "contentSceneUs": "u64", "compositeSceneUs": "u64", "encodeUs": "u64", "submitUs": "u64", "submits": "u32", "clears": "u32", "copies": "u32", "copyPixels": "u64", "backdropHits": "u32", "backdropMisses": "u32", "capturePixels": "u64", "filterPixels": "u64", "flattened": "u32"},
       "BackdropCacheStats": {"filtered": "u64", "cached": "usize", "cachedBytes": "u64"},
       "EvalTimes": {"last": "f64", "max": "f64"},
-      "FramePacing": {"windowMs": "u64", "frames": "usize", "samples": "usize", "refreshMs": "f64?", "frameTimeMs": "Percentiles?", "fps": "f64?", "dropped": "u64", "jank": "usize", "late": "usize", "cpuMs": "Percentiles?", "queueMs": "Percentiles?", "gpuMs": "Percentiles?", "inputToPresent": "InputLatency", "firstPresentMs": "f64?", "firstPresentReason": "string?", "reveals": "u64", "revealMs": "Percentiles?"},
+      "FramePacing": {"windowMs": "u64", "frames": "usize", "samples": "usize", "refreshMs": "f64?", "frameTimeMs": "Percentiles?", "fps": "f64?", "dropped": "u64", "jank": "usize", "late": "usize", "cpuMs": "Percentiles?", "queueMs": "Percentiles?", "gpuMs": "Percentiles?", "inputToPresent": "InputLatency", "firstPresentMs": "f64?", "firstPresentReason": "string?", "reveals": "u64", "revealMs": "Percentiles?", "overruns": "usize"},
       "Percentiles": {"p50": "f64", "p95": "f64", "p99": "f64", "max": "f64"},
       "InputLatency": {"count": "usize", "lastMs": "f64?", "statsMs": "Percentiles?"},
       "AutomationArea": {"left": "f32", "top": "f32", "width": "f32", "height": "f32"},
@@ -833,6 +835,10 @@
     "paths": "The shapes to draw: SVG path data with a fill and a stroke each.",
     "gradients": "Up to 8 named gradients the paths use as `fill: 'url(#id)'`.",
     "viewBox": "The drawing's coordinate box, `[x, y, width, height]`, scaled to fit the element.",
+    "paint": "Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing.",
+    "onFrame": "Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame.",
+    "frameRate": "The most frames a second `onFrame` runs at; default the display's rate.",
+    "ref": "A `useCanvas` handle, for `draw` and `append` from handlers.",
     "to": "The page a press navigates to, with its params.",
     "sources": "The same video at several qualities; not with `src`.",
     "player": "A `useVideo` player: control it from code, or show the same player in another `<video>`.",
@@ -882,7 +888,8 @@
     "link": {"wire": "link", "children": "runs", "style": ["run"], "block": {"wire": "link-box", "children": "content", "style": ["box", "padding", "flex", "align", "direction", "gap", "text", "grid"]}, "props": {"onContextMenu": {"type": "(event: ContextMenuEvent) => void"}, "onClick": {"type": "(event: PressEvent) => void"}, "onFocus": {"type": "(event: FocusEvent) => void"}, "onBlur": {"type": "(event: FocusEvent) => void"}, "to": {"type": "LinkTarget"}, "aria-label": {"type": "string"}, "disabled": {"type": "boolean"}, "popoverTarget": {"type": "string"}, "interestFor": {"type": "string"}, "aria-current": {"type": "\"page\" | \"step\" | boolean"}}},
     "select": {"wire": "select", "children": "none", "style": ["box", "padding", "text", "textBlock", "editor"], "binding": {"type": "string", "event": "onChange"}, "props": {"options": {"type": "readonly ChoiceOption[]", "required": true}, "placeholder": {"type": "string"}, "endInset": {"type": "number", "doc": "Extra inline-end room kept before the chevron, for a trailing control such as a clear button."}, "aria-label": {"type": "string"}, "disabled": {"type": "boolean"}}},
     "video": {"wire": "video", "children": "none", "style": ["box", "media", "imagePlacement"], "props": {"bleed": {"type": "BleedEdge"}, "src": {"type": "string", "doc": "The video to play; not with `sources`."}, "sources": {"type": "readonly VideoSource[]"}, "player": {"type": "Video"}, "poster": {"type": "string"}, "autoPlay": {"type": "boolean"}, "paused": {"type": "boolean"}, "muted": {"type": "boolean"}, "loop": {"type": "boolean"}, "playbackRate": {"type": "number"}, "volume": {"type": "number"}, "aria-label": {"type": "string"}, "onLoadedMetadata": {"type": "(event: VideoMetadata & TimeStamped) => void"}, "onPlay": {"type": "(event: TimeStamped) => void"}, "onPlaying": {"type": "(event: TimeStamped) => void"}, "onPause": {"type": "(event: VideoPause & TimeStamped) => void"}, "onWaiting": {"type": "(event: TimeStamped) => void"}, "onSeeked": {"type": "(event: { readonly currentTime: number } & TimeStamped) => void"}, "onTimeUpdate": {"type": "(event: { readonly currentTime: number } & TimeStamped) => void"}, "onEnded": {"type": "(event: TimeStamped) => void"}, "onError": {"type": "(error: VideoError & TimeStamped) => void", "doc": "Called when the video fails to load or play."}, "onRateChange": {"type": "(event: { readonly playbackRate: number } & TimeStamped) => void"}, "onVolumeChange": {"type": "(event: { readonly volume: number; readonly muted: boolean } & TimeStamped) => void"}, "onQualityChange": {"type": "(event: VideoQualityChange & TimeStamped) => void"}, "onFullscreenChange": {"type": "(event: { readonly fullscreen: boolean }) => void"}}},
-    "webview": {"wire": "webview", "children": "none", "style": ["box"], "props": {"bleed": {"type": "BleedEdge"}, "src": {"type": "string", "doc": "The page to load."}, "web": {"type": "WebView"}, "aria-label": {"type": "string", "required": true}, "handlesDrags": {"type": "boolean"}, "onFullscreenChange": {"type": "(event: { readonly fullscreen: boolean }) => void"}, "onLoad": {"type": "(event: WebViewLoad) => void", "doc": "Called when a page has loaded, with its address and title."}, "onMessage": {"type": "(message: WebViewMessage) => void"}, "onBlocked": {"type": "(event: WebViewBlocked) => void"}, "onError": {"type": "(error: WebViewError) => void", "doc": "Called when a page fails to load."}}}
+    "webview": {"wire": "webview", "children": "none", "style": ["box"], "props": {"bleed": {"type": "BleedEdge"}, "src": {"type": "string", "doc": "The page to load."}, "web": {"type": "WebView"}, "aria-label": {"type": "string", "required": true}, "handlesDrags": {"type": "boolean"}, "onFullscreenChange": {"type": "(event: { readonly fullscreen: boolean }) => void"}, "onLoad": {"type": "(event: WebViewLoad) => void", "doc": "Called when a page has loaded, with its address and title."}, "onMessage": {"type": "(message: WebViewMessage) => void"}, "onBlocked": {"type": "(event: WebViewBlocked) => void"}, "onError": {"type": "(error: WebViewError) => void", "doc": "Called when a page fails to load."}}},
+    "canvas": {"wire": "canvas", "children": "none", "style": ["box", "padding", "accent"], "props": {"bleed": {"type": "BleedEdge"}, "onPointer": {"type": "(event: PointerEvent) => void"}, "pointerAxis": {"type": "\"x\" | \"y\" | \"both\""}, "onLayout": {"type": "(box: BoxSize) => void"}, "box": {"type": "Box"}, "paint": {"type": "(ctx: CanvasContext, size: CanvasSize) => void"}, "onFrame": {"type": "(ctx: CanvasContext, frame: CanvasFrame) => void"}, "frameRate": {"type": "number"}, "ref": {"type": "Canvas"}, "aria-label": {"type": "string", "required": true}}}
   },
   "rules": {
     "doc": "Authoring admission the wire does not carry. The runtime, the compiler's static audit, authoring.d.ts and the reference all read it. role: where each role goes; elementRole: the roles an element takes and the one it implies; prop: what a prop needs once set; run: the props every element takes that a run inside <text> (a <span>, a <link> there) takes too. trait: a key prop the other props need (with the key absent they fail; each form of the key takes them, less its without); it generates a union in authoring.d.ts and the prop rules. exclusive: props of which at most one is set, each with the companions it needs (with); orElse is required when none is set (missing words that); a union in authoring.d.ts and the prop rules. A rule passes when every condition holds: tags (the element, a <link> outside <text> counting as link-box), role (the authored role, or the element's implied one), with (props present and not empty), not (a prop holding one of these values fails it), any (at least one of these condition sets holds). on limits a prop rule to those elements; value limits it to that value of its prop. error is the message without its code; a role rule's default names where it goes.",
@@ -924,13 +931,14 @@
       "select": {"roles": [], "error": "a <select> keeps its own role"},
       "video": {"roles": [], "error": "a <video> keeps its own role"},
       "webview": {"roles": [], "error": "a <webview> keeps its own role"},
+      "canvas": {"roles": [], "error": "a <canvas> keeps its own role"},
       "link": {"roles": [], "error": "a <link> keeps its own role"},
       "link-box": {"roles": ["menuitem"], "error": "a block <link> takes only role=\"menuitem\", as a navigation row of a menu"},
       "dialog": {"roles": ["alertdialog"], "implied": "dialog", "error": "a <dialog> keeps its own role; only role=\"alertdialog\" marks one that interrupts"}
     },
     "trait": {
       "drag": {"key": "drag", "on": ["view", "button", "dialog"], "props": ["dragSnapPoints", "snapBind", "snapIndex", "onSnapChange", "onDragStart", "onDragEnd", "aria-actions"], "error": "{prop} belongs to an element with drag; add drag=\"x\" or drag=\"y\""},
-      "pointer": {"key": "onPointer", "on": ["view", "button", "vector", "popover"], "props": ["pointerAxis"], "error": "pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis"}
+      "pointer": {"key": "onPointer", "on": ["view", "button", "vector", "canvas", "popover"], "props": ["pointerAxis"], "error": "pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis"}
     },
     "exclusive": {
       "snap": {"on": ["view", "button", "dialog", "scroll"], "props": ["snapBind", "snapIndex"], "with": {"snapIndex": ["onSnapChange"]},
@@ -971,6 +979,7 @@
     "UI_BUDGET": {"stages":["runtime","native"],"severity":"warning","when":"A frame used at least three quarters of a page limit, or a dialog or popover past topLayer stayed closed.","fix":"Reduce rendered nodes/overlays or virtualise long lists with <List>."},
     "UI_BUFFER": {"stages":["native"],"severity":"error","when":"A malformed wire buffer reached the native decoder.","fix":"Rebuild the page with a matching @lingxia/view compiler and host SDK."},
     "UI_BUTTON": {"stages":["build","runtime","native"],"severity":"error","when":"A button label is invalid, a scroll, list or webview sits inside a composed control, or a control wraps only another control.","fix":"Move scroll/list/webview outside pressable controls and put the action directly on the inner control."},
+    "UI_CANVAS": {"stages":["runtime","native"],"severity":"error","when":"A <canvas> drawing is invalid or too large: a colour or font it ignored, a bad image source, radius or dash list, a ref that is not a useCanvas handle or one handle on two canvases, a draw or append in render, an onFrame that threw (it stops until a render passes a new one), a frame skipped at a limit, saves nested past 64, or past the canvasOps, canvasValues, canvasMarks, canvasStyleBytes, canvasTextBytes, canvasSegments or canvasWork limits (append counts everything since the last draw).","fix":"Draw the picture in paint and motion in onFrame, with an aria-label; draw with CSS or theme colours and a CSS font; draw and append only from handlers and redraw with draw when appends pile up; thin the data or split it across canvases to stay within the limits."},
     "UI_CHANNEL": {"stages":["runtime"],"severity":"error","when":"A useChannel call, channel handler, payload or frame is invalid.","fix":"Pass a valid channel action name, acyclic JSON params and a valid onData handler."},
     "UI_CHECK": {"stages":["runtime","native"],"severity":"error","when":"A checkbox or switch value, defaultValue, label or binding is invalid.","fix":"Bind a boolean useLocal cell or pass a boolean value with onChange."},
     "UI_CHILD": {"stages":["runtime","native"],"severity":"error","when":"An element has children it does not accept, or lacks its required parent.","fix":"Match the element child kind in elements.md (leaf elements take no children; runs belong inside <text>)."},

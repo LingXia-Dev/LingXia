@@ -493,7 +493,7 @@ fn boxes_at<'a>(
             // A `pointer-events: none` box passes the gesture through to what is beneath it.
             !node.pointer_events_none
                 && (hit_target(node)
-                    || !(matches!(node.tag, "text" | "span" | "image" | "vector")
+                    || !(matches!(node.tag, "text" | "span" | "image" | "vector" | "canvas")
                         || layers.contains(&&*node.identity)))
                 && contains(node, point, false)
         })

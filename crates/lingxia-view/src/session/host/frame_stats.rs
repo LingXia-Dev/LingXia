@@ -16,6 +16,8 @@ const INPUT_STALE: Duration = Duration::from_millis(500);
 /// Frame times the HUD's sparkline draws.
 pub(crate) const SPARK: usize = 60;
 pub(super) const DEFAULT_WINDOW: Duration = Duration::from_secs(5);
+/// The longest window `measureFrames` takes.
+const MAX_WINDOW: Duration = Duration::from_secs(60);
 
 /// One presented frame, in [`crate::platform::Clock::now`] time.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -103,6 +105,8 @@ pub(super) struct FrameStats {
     finger: VecDeque<(Duration, [f32; 2])>,
     shown: VecDeque<(Duration, [f32; 2])>,
     point: Option<[f32; 2]>,
+    /// When View JavaScript overran its budget.
+    overruns: VecDeque<Duration>,
 }
 
 fn trail_push(trail: &mut VecDeque<(Duration, [f32; 2])>, at: Duration, point: [f32; 2]) {
@@ -218,6 +222,18 @@ impl FrameStats {
     }
 
     /// Frame time, cost and latency percentiles over the frames shown in the last `window`.
+    pub(super) fn overrun(&mut self, at: Duration) {
+        while self.overruns.len() >= 1024
+            || self
+                .overruns
+                .front()
+                .is_some_and(|front| at.saturating_sub(*front) > MAX_WINDOW)
+        {
+            self.overruns.pop_front();
+        }
+        self.overruns.push_back(at);
+    }
+
     pub(super) fn summary(&self, now: Duration, window: Duration) -> Value {
         let records: Vec<&FrameRecord> = self.window(now, window).collect();
         let deltas: Vec<f64> = records.iter().filter_map(|r| r.delta).map(ms).collect();
@@ -244,6 +260,7 @@ impl FrameStats {
             "firstPresentMs": self.first_present.map(|(ms, _)| round2(ms)),
             "firstPresentReason": self.first_present.map(|(_, reason)| reason),
             "reveals": self.reveals,
+            "overruns": self.overruns.iter().filter(|at| **at >= now.saturating_sub(window)).count(),
             "revealMs": percentiles(
                 &self
                     .reveal_waits

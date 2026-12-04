@@ -21,6 +21,7 @@ import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
 import { playerName, videoStatus, fullscreenHandler } from './video.js';
 import { boxBinding } from './box.js';
+import { canvasCell, resolveCanvas, canvasLayout } from './canvas.js';
 import { shownInDialog } from './fullscreen.js';
 import { fieldText } from './calendar.js';
 import { resolveWebView } from './webview.js';
@@ -81,13 +82,13 @@ export const handlesIssued = () => nextHandle;
 /** Marks callbacks as issued without issuing one: a recalled subtree carries its own. */
 export const skipHandle = () => { nextHandle++; };
 const pointerCrossing = ['onPointerEnter', 'onPointerLeave'];
-const boxTags = new Set(['view', 'popover', 'text', 'button', 'vector', 'plot', 'scroll']);
+const boxTags = new Set(['view', 'popover', 'text', 'button', 'vector', 'plot', 'scroll', 'canvas']);
 const editorKeys = new Set([
   'ArrowUp', 'ArrowDown', 'Enter', 'Escape', 'Home', 'End', 'PageUp', 'PageDown',
   'Backspace', 'Tab', 'Shift+Tab',
   'Mod+B', 'Mod+I', 'Mod+K', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+0', 'Mod+/',
 ]);
-const pointerTags = new Set(['view', 'popover', 'button', 'vector']), pointerAxes = new Set(['x', 'y', 'both']);
+const pointerTags = new Set(['view', 'popover', 'button', 'vector', 'canvas']), pointerAxes = new Set(['x', 'y', 'both']);
 const callbackOf = (callback, kind = 'void', isolated = false, press = undefined, site = undefined) => ({ callback, kind, isolated, press, site });
 
 const dataProp = /^data-[a-z][a-z0-9-]*$/;
@@ -625,7 +626,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   // Where a pointer is over the element; it observes, so a button inside still gets its click.
   if (props.onPointer !== undefined || props.pointerAxis !== undefined) {
-    if (!pointerTags.has(tag)) throw Error('UI_PROP: onPointer belongs to a <view>, <popover>, <button> or <vector>');
+    if (!pointerTags.has(tag)) throw Error('UI_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>');
     const { onPointer, pointerAxis = 'both' } = props;
     if (onPointer === undefined) throw Error('UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis');
     if (typeof onPointer !== 'function') throw Error('UI_PROP: onPointer takes a function');
@@ -647,15 +648,18 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     on('onContextMenu', payload => onContextMenu(Object.freeze(JSON.parse(payload))), 'text');
   }
   // The element's content box once laid out, and after each change.
-  if (props.onLayout !== undefined || props.box !== undefined) {
-    if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot> or <scroll>');
+  // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
+  if (props.onLayout !== undefined || props.box !== undefined || tag === 'canvas') {
+    if (!boxTags.has(tag)) throw Error('UI_PROP: onLayout and box belong to a <view>, <popover>, <text>, <button>, <vector>, <plot>, <scroll> or <canvas>');
     const { onLayout } = props;
     if (onLayout !== undefined && typeof onLayout !== 'function') throw Error('UI_PROP: onLayout takes a function');
     const binding = props.box === undefined ? undefined : boxBinding(props.box);
     if (props.box !== undefined && !binding) throw Error('UI_PROP: box takes the handle useBox(name) returns');
+    const sized = tag === 'canvas' ? canvasCell(props, identity) : undefined;
     on('onLayout', payload => {
       const { width, height, minContentWidth, maxContentWidth } = JSON.parse(payload);
       const size = { width, height, minContentWidth, maxContentWidth }, held = binding?.value;
+      if (sized) canvasLayout(sized, width, height);
       if (binding && !(held && Object.keys(size).every(key => held[key] === size[key]))) binding.set(size);
       onLayout?.(size);
     }, 'text');
@@ -942,6 +946,12 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       wire('accessibilityLabel', props.accessibilityLabel);
       resolveWebView(props, identity, parent, wire, on);
       break;
+    case 'canvas': {
+      check.label(props.accessibilityLabel, 'UI_CANVAS', true);
+      wire('accessibilityLabel', props.accessibilityLabel);
+      wire('canvasDrawing', resolveCanvas(props, identity));
+      break;
+    }
     case 'vector': {
       const fit = result.fields.imageFit; delete result.fields.imageFit;
       wire('vectorSource', check.vector(props, fit));

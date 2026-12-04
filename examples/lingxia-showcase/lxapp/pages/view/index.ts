@@ -1,4 +1,5 @@
 import { definePage } from '@lingxia/logic';
+import { liveSeries } from '../../shared/lib/live-series';
 import { heldSnap, holdPage, holdPanel, type HeldChoice } from '../../shared/lib/held-snap';
 
 export default definePage({
@@ -7,6 +8,7 @@ export default definePage({
     const actions = {
       holdPage: (choice: HeldChoice) => holdPage(thisPage, choice),
       holdPanel: (choice: HeldChoice) => holdPanel(thisPage, choice),
+      liveSeries,
       interrupt() {
         thisPage.update(d => { d.dipped = true; });
         setTimeout(() => thisPage.update(d => { d.dipped = false; }), 100);

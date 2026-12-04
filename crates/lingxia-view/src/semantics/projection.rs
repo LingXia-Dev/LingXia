@@ -214,7 +214,7 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.checked.is_some()
             || node.range.is_some()
             || node.input.is_some()
-            || matches!(node.tag, "image" | "video" | "webview")
+            || matches!(node.tag, "image" | "video" | "webview" | "canvas")
             || node.drag.is_some()
             || node.panel
             || node.tab_index == Some(-1)
@@ -523,7 +523,7 @@ impl Projection<'_> {
             Role::Video
         } else if node.tag == "webview" {
             Role::WebView
-        } else if matches!(node.tag, "image" | "plot") {
+        } else if matches!(node.tag, "image" | "plot" | "canvas") {
             Role::Image
         } else if node.panel {
             Role::Group

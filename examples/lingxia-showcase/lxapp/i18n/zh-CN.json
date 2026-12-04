@@ -1253,11 +1253,35 @@
   "lab.demo.drawing.borders.try": {
     "defaultMessage": "虚线与点线，以及只有两条边有边框的方块。"
   },
+  "lab.demo.drawing.calls.title": {
+    "defaultMessage": "每个绘图调用"
+  },
+  "lab.demo.drawing.calls.try": {
+    "defaultMessage": "每个方格画一个画布上下文调用。“重画”只重画小画布，“追加”在它上面添加内容，页面都不会重新渲染；切换浅色与深色，主题颜色随之改变，无需重新绘制。"
+  },
+  "lab.demo.drawing.card.title": {
+    "defaultMessage": "文字、渐变与图片"
+  },
+  "lab.demo.drawing.card.try": {
+    "defaultMessage": "一次画布绘制：线性、径向和锥形渐变，加载后显示的图片，以及按对齐和基线摆放的文字。调整窗口大小时会按新尺寸重画。"
+  },
   "lab.demo.drawing.gradients.title": {
     "defaultMessage": "渐变填充"
   },
   "lab.demo.drawing.gradients.try": {
     "defaultMessage": "径向与锥形渐变、经遮罩淡出的填充，以及柔和的光晕。"
+  },
+  "lab.demo.drawing.kaleidoscope.title": {
+    "defaultMessage": "万花筒"
+  },
+  "lab.demo.drawing.kaleidoscope.try": {
+    "defaultMessage": "点“播放”图案开始变化：彩色碎片在半个扇区里漂移、旋转、缩放，onFrame 每个屏幕帧把它们镜像到所有扇区，页面不重新渲染。笔迹在上面另一块画布上，每帧不用重画。用手指作画，“更多扇区”增加镜像。"
+  },
+  "lab.demo.drawing.live.title": {
+    "defaultMessage": "实时曲线"
+  },
+  "lab.demo.drawing.live.try": {
+    "defaultMessage": "点“播放”后 Logic 每 100 毫秒发送一个采样，每个采样在已显示的内容上追加一段。到达右边缘后曲线重新开始。"
   },
   "lab.demo.drawing.plot.title": {
     "defaultMessage": "图表"
@@ -1270,6 +1294,24 @@
   },
   "lab.demo.drawing.rings.try": {
     "defaultMessage": "带间隙的环、间隙被填色的环、画在方块内侧的环，以及用页面颜色分开两个圆的环。使用键盘时，Tab 到按钮和开关，它们的环才出现。"
+  },
+  "lab.demo.drawing.scatter.title": {
+    "defaultMessage": "一万个点"
+  },
+  "lab.demo.drawing.scatter.try": {
+    "defaultMessage": "两团各 5000 个点，作为一组标记绘制。点“换一批”重新取样；切换浅色与深色时颜色随之改变，无需重新绘制。"
+  },
+  "lab.demo.drawing.scratch.title": {
+    "defaultMessage": "刮刮卡"
+  },
+  "lab.demo.drawing.scratch.try": {
+    "defaultMessage": "用手指刮开涂层：每次移动都会在画布上清除一串圆点，露出下面的奖品。刮开超过 60% 时整张涂层揭掉；“重置”恢复涂层。"
+  },
+  "lab.demo.drawing.sketch.title": {
+    "defaultMessage": "用手指画"
+  },
+  "lab.demo.drawing.sketch.try": {
+    "defaultMessage": "在画板上拖动即可画线，轻点留下一个点：每次移动只追加一段，页面不重新渲染。“清除”重新开始。"
   },
   "lab.demo.drawing.transforms.title": {
     "defaultMessage": "变换"
@@ -1775,6 +1817,12 @@
   "lab.label.allToppings": {
     "defaultMessage": "全部配料"
   },
+  "lab.label.append": {
+    "defaultMessage": "追加"
+  },
+  "lab.label.savePicture": {
+    "defaultMessage": "存为图片"
+  },
   "lab.label.apply": {
     "defaultMessage": "应用"
   },
@@ -1798,6 +1846,9 @@
   },
   "lab.label.cancel": {
     "defaultMessage": "取消"
+  },
+  "lab.label.canvasLimits": {
+    "defaultMessage": "画布做不到的：读回自己的像素（getImageData、toDataURL）。画面是录制后由原生绘制的，所以把上一帧带进下一帧的效果（比如渐隐的拖尾）要把历史保存在自己的状态里，每一帧重新画出来。"
   },
   "lab.label.cardLine": {
     "defaultMessage": "24 张照片 · 今天更新"
@@ -2186,6 +2237,12 @@
   "lab.label.remove": {
     "defaultMessage": "移除"
   },
+  "lab.label.check": {
+    "defaultMessage": "检查"
+  },
+  "lab.label.repaint": {
+    "defaultMessage": "重画"
+  },
   "lab.label.reset": {
     "defaultMessage": "重置"
   },
@@ -2216,6 +2273,12 @@
   "lab.label.save": {
     "defaultMessage": "保存"
   },
+  "lab.label.scratchPrize": {
+    "defaultMessage": "免费咖啡一杯"
+  },
+  "lab.label.sectors": {
+    "defaultMessage": "更多扇区"
+  },
   "lab.label.severalLines": {
     "defaultMessage": "可输入多行"
   },
@@ -2227,6 +2290,9 @@
   },
   "lab.label.showNote": {
     "defaultMessage": "显示说明"
+  },
+  "lab.label.shuffle": {
+    "defaultMessage": "换一批"
   },
   "lab.label.sideEnd": {
     "defaultMessage": "靠末尾侧"
@@ -2381,6 +2447,12 @@
   "lab.readout.box": {
     "defaultMessage": "{size, select, none {尚未测量} other {方块为 {size}}}"
   },
+  "lab.readout.callsChecked": {
+    "defaultMessage": "已检查 {count} 项"
+  },
+  "lab.readout.callsRuns": {
+    "defaultMessage": "页面渲染 {renders} 次 · 画面录制 {draws} 次"
+  },
   "lab.readout.chain": {
     "defaultMessage": "面板在停靠点 {at}"
   },
@@ -2417,6 +2489,9 @@
   "lab.readout.insets": {
     "defaultMessage": "顶部 {top} · 底部 {bottom} · 键盘 {keyboard}"
   },
+  "lab.readout.kaleidoscope": {
+    "defaultMessage": "{sectors} 个扇区 · {strokes, plural, =0 {尚未绘画} other {# 笔}}"
+  },
   "lab.readout.keyboards": {
     "defaultMessage": "数字 {number} · 整数 {numeric} · 小数 {decimal}"
   },
@@ -2425,6 +2500,9 @@
   },
   "lab.readout.liked": {
     "defaultMessage": "{liked, select, yes {已喜欢} other {未喜欢}}"
+  },
+  "lab.readout.live": {
+    "defaultMessage": "{running, select, yes {最新采样 {value}%} other {已停止}}"
   },
   "lab.readout.menu": {
     "defaultMessage": "{asked, select, none {尚未唤出菜单} other {菜单由 {asked} 唤出}} · 上次：{last, select, none {无} other {{last}}}"
@@ -2465,8 +2543,14 @@
   "lab.readout.saved": {
     "defaultMessage": "{n, plural, =0 {尚未保存} other {已保存 # 次}}"
   },
+  "lab.readout.scatter": {
+    "defaultMessage": "第 {sample} 批"
+  },
   "lab.readout.scheme": {
     "defaultMessage": "网页读到 {scheme, select, dark {深色} light {浅色} other {{scheme}}}（变化 {changes} 次）"
+  },
+  "lab.readout.scratch": {
+    "defaultMessage": "{shown, plural, =0 {刮开看看} other {已刮开 #%}}"
   },
   "lab.readout.scrolled": {
     "defaultMessage": "已滚动 {top} 像素{end, select, yes {，到最后一行} other {}}"
@@ -2482,6 +2566,9 @@
   },
   "lab.readout.showing": {
     "defaultMessage": "显示：{range, select, day {日} week {周} month {月} other {{range}}}"
+  },
+  "lab.readout.sketch": {
+    "defaultMessage": "{strokes, plural, =0 {尚未绘画} other {# 笔}}"
   },
   "lab.readout.stay": {
     "defaultMessage": "菜单{open, select, yes {已打开} other {已关闭}} · 缩放 {zoom}%"

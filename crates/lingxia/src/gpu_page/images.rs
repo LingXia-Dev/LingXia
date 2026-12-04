@@ -43,3 +43,10 @@ pub(crate) fn video_url(token: Token, source: &str) -> Result<String, String> {
     page.gpu_video_url(source)
         .map_err(|error| error.to_string())
 }
+
+/// Writes a canvas picture as a temporary file of the page's lxapp; answers its `lx://` uri.
+pub(crate) fn write_picture(token: Token, bytes: &[u8], extension: &str) -> Result<String, String> {
+    let page = page_of(token).ok_or("UI_CANVAS: page closed")?;
+    page.write_gpu_picture(bytes, extension)
+        .map_err(|error| error.to_string())
+}

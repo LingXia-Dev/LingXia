@@ -519,6 +519,7 @@
             "p99": 0
           },
           "reveals": 1,
+          "overruns": 0,
           "samples": 0,
           "windowMs": 0
         },
@@ -634,6 +635,7 @@
             "p99": 0
           },
           "reveals": 1,
+          "overruns": 0,
           "samples": 0,
           "windowMs": 0
         },

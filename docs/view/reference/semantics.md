@@ -51,7 +51,7 @@ A `<input>` takes only `combobox`, `spinbutton` (`UI_PROP`).
 A block `<link>` takes only `menuitem` (`UI_PROP`).
 A `<dialog>` takes only `alertdialog` (`UI_PROP`).
 
-`<page>`, `<image>`, `<vector>`, `<plot>`, `<textarea>`, `<checkbox>`, `<switch>`, `<radio>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<link>` keep their own role and take no `role` (`UI_PROP`).
+`<page>`, `<image>`, `<vector>`, `<plot>`, `<textarea>`, `<checkbox>`, `<switch>`, `<radio>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<canvas>`, `<link>` keep their own role and take no `role` (`UI_PROP`).
 
 ## Props with conditions
 
@@ -66,7 +66,7 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `onDragStart` | on `<view>`, `<button>`, `<dialog>`: `onDragStart belongs to an element with drag; add drag="x" or drag="y"` |
 | `onDragEnd` | on `<view>`, `<button>`, `<dialog>`: `onDragEnd belongs to an element with drag; add drag="x" or drag="y"` |
 | `aria-actions` | on `<view>`, `<button>`, `<dialog>`: `aria-actions belongs to an element with drag; add drag="x" or drag="y"` |
-| `pointerAxis` | on `<view>`, `<button>`, `<vector>`, `<popover>`: `pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis` |
+| `pointerAxis` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis` |
 | `src` | on `<video>`: `src and sources both name the video; give src for one file, or sources for a choice of quality` |
 | `sources` | on `<video>`: `sources and src both name the video; give src for one file, or sources for a choice of quality` |
 | `aria-valuenow` | `role="combobox" takes aria-valuetext only, a string` · `aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar", "spinbutton" or "combobox", or an onPointer element` |

@@ -184,6 +184,11 @@ pub trait Shell: Send + Sync + 'static {
         let _ = token;
         Ok(source.to_owned())
     }
+    /// Writes `canvas.toImage`'s bytes as a temporary file of the page's app; answers its path.
+    fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
+        let _ = (token, bytes, extension);
+        Err("UI_CANVAS: this host keeps no pictures".into())
+    }
     /// Reconcile embedded `<webview>` mounts on the main thread.
     fn sync_webviews(&self, token: i64, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
         let _ = (token, mounts);

@@ -472,6 +472,9 @@ impl Shell for Bridge {
     fn video_url(&self, token: i64, source: &str) -> Result<String, String> {
         gpu_page::video_url(token, source)
     }
+    fn write_picture(&self, token: i64, bytes: &[u8], extension: &str) -> Result<String, String> {
+        gpu_page::write_picture(token, bytes, extension)
+    }
     fn sync_webviews(&self, token: i64, mounts: &[WebViewMount]) {
         gpu_page::webviews::sync_webviews(token, mounts, embedded::deliver, embedded::place);
     }

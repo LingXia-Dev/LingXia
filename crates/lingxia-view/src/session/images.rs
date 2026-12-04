@@ -26,10 +26,26 @@ impl ViewSession {
                     });
                 [placeholder, image].into_iter().flatten()
             })
+            .chain(self.canvas_image_requests())
             .filter(|resource| {
                 self.image_sources.contains(&resource.source) && seen.insert(resource.clone())
             })
             .collect()
+    }
+
+    /// The sources the shown canvases' drawings name in `drawImage`.
+    fn canvas_image_requests(&self) -> impl Iterator<Item = ImageSource> + '_ {
+        self.input_records
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .filter_map(crate::scene::canvas::id_of)
+            .filter_map(|id| self.renderer.canvases.get(id))
+            .flat_map(|drawing| drawing.image_sources())
+            .map(|source| ImageSource {
+                source: source.clone(),
+                retry_key: String::new(),
+            })
     }
 
     pub(super) fn retain_image_lifecycle(&mut self) {

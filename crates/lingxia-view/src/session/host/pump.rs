@@ -464,10 +464,18 @@ impl<A: PlatformAdapter> Inner<A> {
                         if let Some((connection, update)) = update {
                             inner.publish(connection, update);
                         }
+                        if current {
+                            let overruns =
+                                u32::from(snapshot.overrun.is_some()) + snapshot.canvas_overruns;
+                            let at = inner.adapter.now();
+                            let mut main = inner.main();
+                            for _ in 0..overruns {
+                                main.telemetry.budget_overrun(at);
+                            }
+                        }
                         if let Some(overrun) = &snapshot.overrun
                             && current
                         {
-                            inner.main().telemetry.budget_overrun();
                             inner.adapter.warn(overrun);
                         }
                         inner.main().retarget = false;
@@ -678,8 +686,14 @@ impl<A: PlatformAdapter> Inner<A> {
         {
             session.renderer.videos.set_resolver(resolver);
         }
+        if !session.has_picture_writer()
+            && let Some(writer) = self.adapter.picture_writer()
+        {
+            session.set_picture_writer(writer);
+        }
         session.set_typed_environment(&value)?;
         session.set_animation_target(Some(request.surface), request.visible, now)?;
+        session.set_canvas_still(self.main().host_environment.still());
         let (sample, ahead, single_target, dropped_activations, activations) = (
             request.sample,
             request.ahead,
@@ -829,6 +843,16 @@ impl<A: PlatformAdapter> Inner<A> {
             feedback,
             reported: metrics,
             overrun: session.take_overrun(),
+            canvas_overruns: session.take_canvas_overruns(),
+            canvas_stepped: session.take_canvas_stepped(),
+            picture_poll: session.canvas_picture_poll(),
+            followup: if self.logic {
+                None
+            } else if session.has_local_updates()? {
+                Some(true)
+            } else {
+                session.canvas_due().then_some(false)
+            },
             json: Default::default(),
         });
         Ok((Some((frame, snapshot)), update))
@@ -1259,8 +1283,38 @@ impl<A: PlatformAdapter> Inner<A> {
             for (_, id, block_start) in due {
                 revealed.extend(main.interaction.reveal_element_aligned(&id, block_start));
             }
+            if snapshot.canvas_stepped
+                && let Some((_, left, _)) = &mut main.frame_steps
+            {
+                *left = left.saturating_sub(1);
+            }
             (presented, recovered, drawn_before)
         };
+        if snapshot.canvas_stepped {
+            self.step_frames();
+        }
+        if let Some(dirty) = snapshot.followup {
+            self.main().dirty |= dirty;
+            self.schedule();
+        }
+        if let Some(delay) = snapshot.picture_poll
+            && !std::mem::replace(&mut self.main().picture_poll, true)
+        {
+            let host = self.clone();
+            self.adapter.post_after(
+                delay,
+                Box::new(move || {
+                    let disposed = {
+                        let mut main = host.main();
+                        main.picture_poll = false;
+                        main.disposed
+                    };
+                    if !disposed {
+                        host.schedule();
+                    }
+                }),
+            );
+        }
         self.deliver(revealed);
         if recovered {
             self.adapter.recovery(None);
@@ -1439,7 +1493,50 @@ impl<A: PlatformAdapter> Inner<A> {
         );
     }
 
+    /// Queue the next step of a test's `advanceFrames`, or answer it once none is left.
+    pub(super) fn step_frames(self: &Arc<Self>) {
+        let step = {
+            let mut main = self.main();
+            match main.frame_steps {
+                Some((call, 0, _)) => {
+                    main.frame_steps = None;
+                    if let Some(slot) = main.automation_calls.get_mut(&call) {
+                        *slot = Some(Ok(serde_json::Value::Null));
+                    }
+                    None
+                }
+                Some((_, _, delta)) => Some(delta),
+                None => None,
+            }
+        };
+        let Some(delta) = step else {
+            return;
+        };
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            move |_, session| {
+                session.step_canvas_frames(delta);
+                Ok(())
+            },
+            |inner, _| inner.schedule(),
+        );
+    }
+
     /// Pause the timeline while nothing can present.
+    /// A hidden page presents no frame, so its waiting `toImage` calls reject now.
+    pub(super) fn hide_pictures(self: &Arc<Self>) {
+        self.work(
+            Guard::Page(self.lifecycle.page()),
+            |_, session| session.canvas_hidden(),
+            |inner, result| match result {
+                // What the rejection set shows when the page does.
+                Some(Ok(true)) => inner.main().dirty = true,
+                Some(Err(error)) => inner.adapter.warn(&format!("UI_CANVAS: {error}")),
+                _ => {}
+            },
+        );
+    }
+
     pub(super) fn park_animations(self: &Arc<Self>) {
         {
             let mut main = self.main();

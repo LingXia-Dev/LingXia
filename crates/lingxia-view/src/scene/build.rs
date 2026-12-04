@@ -299,8 +299,9 @@ impl Renderer {
                 .iter()
                 .any(|w| *w > 0.0)
                 .then_some(geometry.clone());
-            let content_clip = (border.is_some() || corners.is_some() || record.tag == tag::PLOT)
-                .then(|| ClipSnapshot {
+            let clips_content = matches!(record.tag, tag::PLOT | tag::CANVAS);
+            let content_clip =
+                (border.is_some() || corners.is_some() || clips_content).then(|| ClipSnapshot {
                     bounds: geometry.inner.bounds.map(|v| v as f32),
                     radius: 0.0,
                     radii: Some(geometry.inner.radii.map(|pair| pair.map(|v| v as f32))),
@@ -721,6 +722,29 @@ impl Renderer {
                     });
                 }
                 paint_style.vector = Some(slot);
+            }
+            // Always one canvas paint, drawn or not, so a new drawing replaces it in place.
+            if let Some(id) = crate::scene::canvas::id_of(record) {
+                let drawing = self
+                    .canvases
+                    .get(id)
+                    .cloned()
+                    .unwrap_or_else(|| Arc::new(crate::scene::canvas::Drawing::empty()));
+                let content = [
+                    control_bounds[0] + layout.padding.left,
+                    control_bounds[1] + layout.padding.top,
+                    (control_bounds[2] - layout.padding.left - layout.padding.right).max(0.0),
+                    (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0),
+                ];
+                // Roles resolve here, so an appearance change repaints without a redraw.
+                let inks = crate::scene::canvas::inks(&drawing, color(colors[index])?, color)?;
+                commands.push(Paint::Canvas {
+                    id,
+                    drawing: crate::scene::canvas::Shared(drawing),
+                    inks,
+                    origin: [content[0], content[1]],
+                    bounds: content,
+                });
             }
             let mut plot_snapshot = None;
             if record.tag == tag::PLOT {
@@ -1898,7 +1922,12 @@ impl Renderer {
                 control_bounds: (border.is_some()
                     && matches!(
                         record.tag,
-                        tag::IMAGE | tag::SLIDER | tag::PLOT | tag::VIDEO | tag::WEBVIEW
+                        tag::IMAGE
+                            | tag::SLIDER
+                            | tag::PLOT
+                            | tag::VIDEO
+                            | tag::WEBVIEW
+                            | tag::CANVAS
                     ))
                 .then_some(control_bounds),
                 scroll_parent,

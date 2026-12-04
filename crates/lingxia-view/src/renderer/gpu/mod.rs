@@ -2042,4 +2042,52 @@ mod tests {
             );
         }
     }
+
+    /// A blurred canvas shadow on the GPU against the CPU reference: moved down the page, at
+    /// scale 2, in a translated and clipped square as the showcase draws it.
+    #[cfg(not(target_os = "android"))]
+    #[test]
+    #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
+    fn a_blurred_canvas_shadow_matches_the_cpu_reference() {
+        let square = "ctx.translate(80,20);ctx.beginPath();ctx.rect(0,0,76,76);ctx.clip();ctx.fillStyle='#ffffff';ctx.fillRect(0,0,76,76);";
+        for paint in [
+            "ctx.shadowColor='#000000';ctx.shadowBlur=12;ctx.fillStyle='#ff0000';ctx.fillRect(18,18,40,40)",
+            "ctx.shadowColor='#000000';ctx.shadowBlur=12;ctx.shadowOffsetX=10;ctx.fillStyle='#ff0000';ctx.fillRect(18,18,40,40)",
+            "ctx.filter='drop-shadow(0 0 12px #000000)';ctx.fillStyle='#ff0000';ctx.fillRect(18,18,40,40)",
+            "ctx.filter='blur(4px)';ctx.fillStyle='#ff0000';ctx.fillRect(18,18,40,40)",
+        ] {
+            let module = crate::session::tests::source(&format!(
+                "function render(){{return h('page',{{style:{{backgroundColor:'#ffffff',paddingTop:37,paddingLeft:13}}}},h('canvas',{{paint:ctx=>{{{square}{paint}}},'aria-label':'Pad',style:{{width:200,height:120}}}}))}}"
+            ));
+            let mut page = crate::ViewSession::new(&module).unwrap();
+            page.layout(480, 360, 2.0).unwrap();
+            page.report_frame_events().unwrap();
+            let display = page.prepare_native(480, 360, 2.0, false, None, Ok).unwrap();
+            let cpu = display.clone().rasterize().unwrap();
+            let cpu = cpu.pixels.data_as_u8_slice().to_vec();
+            let mut presenter =
+                Presenter::headless(Context::default()).expect("GPU adapter required");
+            let (width, _, gpu) = presenter.draw_offscreen(1, &display).unwrap();
+            let width = width as usize;
+            // Green of the point (x, y) in the square, in device pixels.
+            let at = |pixels: &[u8], x: usize, y: usize| {
+                pixels[(((37 + 20 + y) * 2) * width + (13 + 80 + x) * 2) * 4 + 1]
+            };
+            // Both edges of an unmoved blurred shadow fade alike, whatever clip is open.
+            if !paint.contains("Offset") {
+                let (left, right) = (at(&cpu, 15, 38), at(&cpu, 61, 38));
+                assert!(
+                    left.abs_diff(right) <= 16,
+                    "{paint}: cpu edges {left} and {right}"
+                );
+            }
+            for (x, y) in [(10, 38), (38, 10), (66, 38), (38, 66), (12, 12), (64, 64)] {
+                let (c, g) = (at(&cpu, x, y), at(&gpu, x, y));
+                assert!(
+                    c.abs_diff(g) <= 16,
+                    "{paint}: green at ({x}, {y}): cpu {c}, gpu {g}"
+                );
+            }
+        }
+    }
 }

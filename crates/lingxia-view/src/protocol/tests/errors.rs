@@ -408,3 +408,40 @@ fn a_refused_list_field_still_fails_the_wire() {
     let buffer = json!([0, -1, "", "", "", 1, field::LIST_ID, 7]);
     assert!(crate::protocol::decode_wire(buffer.as_array().unwrap(), None).is_err());
 }
+
+#[test]
+fn a_canvas_names_its_drawing_by_id_and_a_bad_id_is_placed_and_left_off() {
+    use crate::protocol::{field, tag};
+    let canvas = |id: Value| {
+        json!([
+            0,
+            -1,
+            "",
+            "",
+            "",
+            0,
+            tag::CANVAS,
+            0,
+            "",
+            "pad",
+            "",
+            2,
+            field::ACCESSIBILITY_LABEL,
+            "Pad",
+            field::CANVAS_DRAWING,
+            id
+        ])
+    };
+    let bad = canvas(json!({"ops": [23, 0, 0, 4, 4], "styles": []}));
+    let strict = wire(bad.clone()).err().expect("strict decode refuses");
+    assert!(
+        strict.starts_with("UI_CANVAS") && strict.contains("data-testid=\"pad\""),
+        "{strict}"
+    );
+    let (records, _) = crate::protocol::decode_wire(bad.as_array().unwrap(), None).unwrap();
+    assert!(records[1].get(field::CANVAS_DRAWING).is_none());
+    assert!(wire(canvas(json!(0))).is_err());
+    let (records, _) =
+        crate::protocol::decode_wire(canvas(json!(7)).as_array().unwrap(), None).unwrap();
+    assert_eq!(crate::scene::canvas::id_of(&records[1]), Some(7));
+}

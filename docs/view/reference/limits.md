@@ -28,6 +28,14 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `vectorPathWork` | 65536 | Path elements one `<vector>` draws, strokes outlined. |
 | `vectorWork` | 131072 | Path elements all vectors of one frame draw. |
 | `plotWork` | 16384 | Geometry all plots of one frame draw. |
+| `canvasOps` | 65536 | Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `onFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `UI_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels. |
+| `canvasValues` | 262144 | Numbers one `<canvas>` drawing records, its commands and their arguments together. |
+| `canvasMarks` | 65536 | Dots and rectangles the `points` and `rects` calls of one drawing add. |
+| `canvasStyleBytes` | 4096 (4 KiB) | Distinct colours one drawing names, as UTF-8. |
+| `canvasWork` | 524288 | Numbers all canvases of one frame draw; a drawing past it waits for the next frame. |
+| `canvasSegments` | 4194304 | Line segments one `<canvas>` drawing flattens into, estimated at 4 pixels per point before the renderer does it. |
+| `canvasTextBytes` | 65536 (64 KiB) | Text one `<canvas>` drawing writes with `fillText` and `strokeText`, font families included, as UTF-8. |
+| `canvasPixelBytes` | 16777216 (16 MiB) | Pixel bytes one `<canvas>` drawing puts with `putImageData` (4 a pixel), and the most one `ImageData` holds. |
 | `dataAttributeBytes` | 65536 (64 KiB) | `data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them. |
 | `blurLayers` | 8 | Elements a frame draws with `blur-*`; past it further ones draw sharp. |
 | `topLayer` | 16 | Dialogs and popovers open at once; a further one stays closed (`UI_BUDGET`) and fires no `onClose` or `onToggle`. |

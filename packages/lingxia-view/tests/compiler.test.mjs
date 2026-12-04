@@ -748,6 +748,7 @@ test('controls a screen reader announces need a name, and the message names the 
   for (const [source, pattern] of [
     ['<input placeholder="Date"/>', /UI_A11Y: <input> needs an accessible name; add aria-label="…" \(a placeholder is a hint, not a name\)/],
     ['<slider value={1}/>', /UI_A11Y: <slider> needs an accessible name/],
+    ['<canvas canvas={c}/>', /UI_A11Y: <canvas> needs an accessible name/],
     ['<button onClick={f}><image src="x.png" alt=""/></button>', /UI_A11Y: <button> has no text to name it/],
     ['<checkbox value={v}/>', /UI_A11Y: <checkbox> has no text to name it/],
     ['<image src="x.png"/>', /UI_A11Y: <image> needs alt/],

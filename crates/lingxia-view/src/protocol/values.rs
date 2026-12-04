@@ -133,9 +133,8 @@ pub fn color(value: &str) -> Result<[u8; 4], String> {
         crate::theme::WireColor::Literal(rgba) => Ok(rgba),
         crate::theme::WireColor::Role(..)
         | crate::theme::WireColor::App(..)
-        | crate::theme::WireColor::Look(..) => {
-            Err("UI_COLOR: expected #rrggbb or #rrggbbaa".into())
-        }
+        | crate::theme::WireColor::Look(..)
+        | crate::theme::WireColor::Mix(..) => Err("UI_COLOR: expected #rrggbb or #rrggbbaa".into()),
     }
 }
 
@@ -330,6 +329,12 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "UI_PROP: invalid data-* attributes",
         ),
         field::VECTOR_SOURCE => ensure(value.is_object(), "UI_VECTOR: source requires vector node"),
+        field::CANVAS_DRAWING => ensure(
+            value
+                .as_u64()
+                .is_some_and(|id| (1..=MAX_HANDLE).contains(&id)),
+            "UI_CANVAS: expected the id of a useCanvas handle",
+        ),
         field::SUBMIT_ON_ENTER => ensure(flag(value), "UI_INPUT: invalid submitOnEnter"),
         field::HEIGHT_AUTO => ensure(
             value.as_u64() == Some(1),

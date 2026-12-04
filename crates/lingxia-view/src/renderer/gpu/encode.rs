@@ -283,6 +283,46 @@ impl DisplayList {
                     context.reset_paint_transform();
                     context.pop_clip();
                 }
+                Paint::Canvas {
+                    drawing,
+                    inks,
+                    origin,
+                    bounds,
+                    ..
+                } => {
+                    let [x, y, w, h] = bounds.map(f64::from);
+                    let area = PaintRect::new(x, y, x + w, y + h);
+                    // A clear erases only the canvas: its drawing then needs a layer of its own.
+                    let clears = drawing.0.isolates();
+                    if clears {
+                        context.push_clip_layer(&area.to_path(0.1));
+                    } else {
+                        context.push_clip_rect(&area);
+                    }
+                    let base =
+                        transform * Affine::translate((f64::from(origin[0]), f64::from(origin[1])));
+                    let bitmap = |bitmap: &crate::scene::image::Bitmap, sampler| {
+                        let pixels = bitmap.pixels();
+                        let id = image_ids.get(&(Arc::as_ptr(pixels) as usize))?;
+                        let paint = vello_gpu::Image {
+                            image: id.clone(),
+                            sampler,
+                        };
+                        let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
+                        Some((paint, decoded, bitmap.source_size()))
+                    };
+                    let image = |src: &str, sampler| bitmap(self.images.get(src)?, sampler);
+                    let device = transform.transform_rect_bbox(area);
+                    crate::renderer::paint_common::paint_canvas!(
+                        context, &drawing.0, inks, base, device, image, bitmap
+                    );
+                    context.set_transform(transform);
+                    if clears {
+                        context.pop_layer();
+                    } else {
+                        context.pop_clip();
+                    }
+                }
                 Paint::RasterShadow { raster } => {
                     let (rect, transform, clip) = image_geometry(
                         &raster.bitmap,
