@@ -1021,3 +1021,19 @@ fn a_vector_source_past_its_bytes_is_refused() {
         "{error}"
     );
 }
+
+#[test]
+fn a_transition_decodes_once_per_fields_and_again_after_an_edit() {
+    let wire = |ms: f64| json!({"properties":["opacity"],"durationMs":ms,"delayMs":0,"easing":[0.4,0,0.2,1]});
+    let mut fields = crate::protocol::Fields::from(vec![(field::TRANSITION, wire(200.0))]);
+    let first = fields.transition().unwrap().unwrap();
+    let shared = fields.clone();
+    fields.set(field::TRANSITION, wire(300.0));
+    let edited = fields.transition().unwrap().unwrap();
+    assert_ne!(first, edited);
+    assert_eq!(shared.transition().unwrap(), Some(first));
+    fields.remove(field::TRANSITION);
+    assert_eq!(fields.transition().unwrap(), None);
+    fields.set(field::TRANSITION, json!({"properties":[]}));
+    assert!(fields.transition().unwrap_err().contains("UI_TRANSITION"));
+}

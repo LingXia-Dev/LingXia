@@ -579,29 +579,48 @@ impl ViewSession {
                 animation.validate(records)?;
             }
             let started = std::time::Instant::now();
-            let mut display = retained.compose(&offsets)?;
+            let plain = match self.plain.take() {
+                Some((at, display))
+                    if Arc::ptr_eq(&display.retained, retained) && at == offsets =>
+                {
+                    display
+                }
+                _ => retained.compose(&offsets)?,
+            };
             metrics.compose_us += crate::session::metrics::micros(started);
-            window_only = crate::layout::list_layout::scroll_windows(&display, &self.lists)?;
+            window_only = crate::layout::list_layout::scroll_windows(&plain, &self.lists)?;
             // A scroll that flipped a popover restyles its `side-*:` paint, without the View.
-            let flipped = (display.flipped != self.renderer.flipped
+            let flipped = (plain.flipped != self.renderer.flipped
                 && self
                     .input_records
                     .as_deref()
                     .is_some_and(crate::interaction::input_state::has_side_styles))
-                || display.popover_caps != self.renderer.popover_caps;
+                || plain.popover_caps != self.renderer.popover_caps;
             if flipped && window_only.is_none() {
                 native_input = true;
             }
             if window_only.is_none() && !flipped {
                 let started = std::time::Instant::now();
-                display = animation
+                let animated = match animation
                     .compose(
                         self.input_records.as_deref().unwrap_or_default(),
-                        display,
+                        std::borrow::Cow::Borrowed(&plain),
                         &offsets,
                         &self.renderer.palette,
                     )?
-                    .0;
+                    .0
+                {
+                    std::borrow::Cow::Owned(display) => Some(display),
+                    std::borrow::Cow::Borrowed(_) => None,
+                };
+                // Kept only while something moves; a still frame takes it as its own.
+                let mut display = match animated {
+                    Some(display) => {
+                        self.plain = Some((offsets.clone(), plain));
+                        display
+                    }
+                    None => plain,
+                };
                 metrics.compose_us += crate::session::metrics::micros(started);
                 let applied = applied_offsets(&display);
                 let wanted = display.image_sources().map(str::to_owned).collect();
@@ -941,9 +960,13 @@ impl ViewSession {
                     let applied = applied_offsets(&display);
                     let retained = Arc::clone(&display.retained);
                     let started = std::time::Instant::now();
-                    let (composed, redecorate) =
-                        animation.compose(&records, display, &applied, &self.renderer.palette)?;
-                    display = composed;
+                    let (composed, redecorate) = animation.compose(
+                        &records,
+                        std::borrow::Cow::Owned(display),
+                        &applied,
+                        &self.renderer.palette,
+                    )?;
+                    display = composed.into_owned();
                     metrics.compose_us += crate::session::metrics::micros(started);
                     if redecorate {
                         inputs.decorate(&mut display, &mut self.renderer)?;

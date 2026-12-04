@@ -4,6 +4,7 @@ use crate::{
     animation::{Prepared, Timeline, records::Inventory},
 };
 use std::{
+    borrow::Cow,
     collections::{BTreeSet, HashMap},
     sync::Arc,
     time::Duration,
@@ -43,13 +44,14 @@ impl FrameAnimations<'_> {
         }
     }
 
-    pub(super) fn compose(
+    /// `display` with this frame's animation applied; borrowed back when nothing moves.
+    pub(super) fn compose<'d>(
         &mut self,
         records: &[crate::protocol::Record],
-        display: DisplayList,
+        display: Cow<'d, DisplayList>,
         offsets: &HashMap<String, f32>,
         palette: &crate::theme::Palette,
-    ) -> Result<(DisplayList, bool), String> {
+    ) -> Result<(Cow<'d, DisplayList>, bool), String> {
         match self {
             Self::Disabled => Ok((display, false)),
             #[cfg(feature = "hot-swap")]
@@ -141,9 +143,9 @@ fn transition_inputs(
     let mut inputs = Vec::new();
     for (index, record) in records.iter().enumerate() {
         let parts = eases_parts(record);
-        let definition = match record.get(field::TRANSITION) {
-            Some(source) if parts => transition::TransitionDef::decode(source)?.with_parts(),
-            Some(source) => transition::TransitionDef::decode(source)?,
+        let definition = match record.fields.transition()? {
+            Some(definition) if parts => definition.with_parts(),
+            Some(definition) => definition,
             None if parts => transition::TransitionDef::parts(),
             None => continue,
         };
@@ -219,21 +221,26 @@ fn visible_nodes(
         .collect()
 }
 
-fn compose(
-    display: DisplayList,
+/// `display` composed with `frame`'s overrides; at rest, `display` itself.
+fn compose<'d>(
+    display: Cow<'d, DisplayList>,
     offsets: &HashMap<String, f32>,
     frame: &Prepared,
-) -> Result<DisplayList, String> {
+) -> Result<Cow<'d, DisplayList>, String> {
     let ghosts = frame.ghosts();
     if frame.visuals().is_empty() && ghosts.is_empty() {
         Ok(display)
     } else if ghosts.is_empty() {
-        display.retained.compose_animated(offsets, frame.visuals())
+        display
+            .retained
+            .compose_animated(offsets, frame.visuals())
+            .map(Cow::Owned)
     } else {
         display
             .retained
             .with_ghosts(&ghosts)
             .compose_animated(offsets, frame.visuals())
+            .map(Cow::Owned)
     }
 }
 

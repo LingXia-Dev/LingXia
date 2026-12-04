@@ -9,6 +9,12 @@ use std::{collections::HashMap, ops::Range, sync::Arc};
 use vello_cpu::Glyph;
 use vello_cpu::kurbo::Affine;
 
+#[cfg(test)]
+thread_local! {
+    /// Scene compositions on this thread, so tests can count them per frame.
+    pub(crate) static COMPOSES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Clone)]
 /// A selectable static text's shaped paragraph, kept for hit-to-offset queries.
 pub(crate) struct SelectableText {
@@ -614,6 +620,8 @@ impl RetainedLayout {
             crate::animation::Visual,
         >,
     ) -> Result<DisplayList, String> {
+        #[cfg(test)]
+        COMPOSES.with(|count| count.set(count.get() + 1));
         if offsets.values().any(|offset| !offset.is_finite()) {
             return Err("UI_SCROLL: non-finite offset".into());
         }

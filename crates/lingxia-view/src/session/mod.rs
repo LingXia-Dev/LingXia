@@ -99,6 +99,9 @@ pub struct ViewSession {
     /// Connected to Logic: its page actions are configured.
     connected: bool,
     retained: Option<Arc<crate::scene::retained::RetainedLayout>>,
+    /// `retained` composed at rest at these offsets: an animation frame that neither renders
+    /// nor scrolls reads it instead of composing the scene twice.
+    plain: Option<(HashMap<String, f32>, DisplayList)>,
     /// Bumped whenever a frame commits a different retained layout.
     layout_revision: u64,
     /// The content size last reported to each `onLayout` element, by identity.
@@ -527,6 +530,7 @@ impl ViewSession {
             overrun: Default::default(),
             connected: false,
             retained: None,
+            plain: None,
             layout_revision: 0,
             boxes: HashMap::new(),
             boxes_due: Vec::new(),

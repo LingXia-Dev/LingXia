@@ -715,3 +715,28 @@ fn a_fade_in_draws_nothing_at_zero_and_composites_only_while_partial() {
     let end = automatic(&mut page, 110, false, 0.0).cost();
     assert_eq!((end.layers, end.glyphs), (0, 3), "{end:?}");
 }
+
+#[test]
+fn a_spinner_frame_that_neither_renders_nor_scrolls_composes_the_scene_once() {
+    let spin = serde_json::json!({"name":"spin","durationMs":800,"delayMs":0,"iterations":null,"whenReduced":"base","easing":"linear",
+      "transforms":[{"kind":"rotate","angle":[{"offset":0,"value":0},{"offset":1,"value":360}]}]});
+    let source = tests::source(&format!(
+        "function render(){{return h('view',{{}},h('view',{{style:{{width:20,height:20,backgroundColor:'#ff0000',animation:{spin}}}}}),h('text',{{}},'still'));}}"
+    ));
+    let mut page = ViewSession::new(&source).unwrap();
+    page.set_animation_surface(Some(SurfaceTicket::new(1)), ms(0))
+        .unwrap();
+    let composes = || crate::scene::retained::COMPOSES.with(std::cell::Cell::get);
+    let mut angles = Vec::new();
+    for (time, rebuild) in [(0, true), (16, false), (32, false), (48, false)] {
+        let before = composes();
+        let display = automatic(&mut page, time, rebuild, 0.0);
+        page.animation_presented(SurfaceTicket::new(1), page.generation(), ms(time))
+            .unwrap();
+        angles.push(display.nodes[1].visible_bounds);
+        if time >= 32 {
+            assert_eq!(composes() - before, 1, "frame at {time} ms");
+        }
+    }
+    assert_ne!(angles[2], angles[3], "the spinner still turns");
+}

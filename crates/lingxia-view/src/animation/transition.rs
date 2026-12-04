@@ -66,7 +66,7 @@ struct Wire {
 impl TransitionDef {
     pub fn decode(source: &serde_json::Value) -> Result<Self, String> {
         let invalid = || "UI_TRANSITION: invalid transition".to_string();
-        let wire: Wire = serde_json::from_value(source.clone()).map_err(|_| invalid())?;
+        let wire = Wire::deserialize(source).map_err(|_| invalid())?;
         let mut properties = [false; 11];
         for name in &wire.properties {
             let index = match name.as_str() {

@@ -59,3 +59,46 @@ fn distinct_texts_relayout_cost() {
         "600 texts, one changed, next render (median of 21): total {total} us, layout {layout} us, text {text} us"
     );
 }
+
+// One spinning element on a 2000-node page: the cost of one animated frame.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib spinner_frame -- --ignored --nocapture"]
+fn spinner_frame_cost_on_a_large_page() {
+    use crate::session::lifecycle::SurfaceTicket;
+    let spin = serde_json::json!({"name":"spin","durationMs":800,"delayMs":0,"iterations":null,"whenReduced":"base","easing":"linear",
+      "transforms":[{"kind":"rotate","angle":[{"offset":0,"value":0},{"offset":1,"value":360}]}]});
+    let module = source(&format!(
+        "function render(){{return h('page',{{}},h('view',{{style:{{width:24,height:24,backgroundColor:'#000000',animation:{spin}}}}}),h('scroll',{{}},...Array.from({{length:666}},(_,i)=>h('view',{{key:String(i),style:{{flexDirection:'row',height:40}}}},h('text',{{}},'Row '+i),h('view',{{style:{{width:8,height:8,backgroundColor:'#ff0000'}}}})))))}}"
+    ));
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    let surface = SurfaceTicket::new(1);
+    page.set_animation_surface(Some(surface), std::time::Duration::ZERO)
+        .unwrap();
+    let offsets = std::collections::HashMap::new();
+    let mut frame = |at: std::time::Duration| {
+        let started = std::time::Instant::now();
+        let nodes = page
+            .prepare_view_animated(400, 800, 1.0, at.is_zero(), Some(&offsets), at, |display| {
+                Ok(display.nodes.len())
+            })
+            .unwrap();
+        page.animation_presented(surface, page.generation(), at)
+            .unwrap();
+        (
+            started.elapsed().as_micros(),
+            page.frame_metrics().compose_us,
+            nodes,
+        )
+    };
+    for i in 0..5 {
+        frame(std::time::Duration::from_millis(16 * i));
+    }
+    let mut samples: Vec<_> = (5..45)
+        .map(|i| frame(std::time::Duration::from_millis(16 * i)))
+        .collect();
+    samples.sort();
+    let (total, compose, nodes) = samples[samples.len() / 2];
+    println!(
+        "{nodes}-node page, one spinner, animated frame (median of 40): total {total} us, compose {compose} us"
+    );
+}

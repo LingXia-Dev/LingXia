@@ -39,6 +39,20 @@ pub struct Fields {
     steps: Option<Arc<[(usize, scales::Step)]>>,
     states: Option<Arc<[values::StateStyle]>>,
     state_mask: u32,
+    transition: Decoded,
+}
+
+type Transition = Result<Option<crate::animation::transition::TransitionDef>, String>;
+
+/// The `transition` field decoded once, shared by every frame that reuses these fields; any
+/// edit to the fields starts a new one. Never part of equality.
+#[derive(Clone, Default)]
+struct Decoded(Arc<std::sync::OnceLock<Transition>>);
+
+impl PartialEq for Decoded {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 impl Fields {
@@ -60,6 +74,7 @@ impl Fields {
             steps: (!steps.is_empty()).then(|| steps.into()),
             states: (!states.is_empty()).then(|| states.into()),
             state_mask: mask,
+            transition: Decoded::default(),
         }
     }
 
@@ -95,9 +110,26 @@ impl Fields {
             .is_ok()
     }
 
+    /// The decoded `transition` field, if any.
+    pub(crate) fn transition(&self) -> Transition {
+        self.transition
+            .0
+            .get_or_init(|| {
+                self.get(field::TRANSITION)
+                    .map(crate::animation::transition::TransitionDef::decode)
+                    .transpose()
+            })
+            .clone()
+    }
+
+    fn entries_mut(&mut self) -> &mut Vec<(usize, Value)> {
+        self.transition = Decoded::default();
+        Arc::make_mut(&mut self.entries)
+    }
+
     /// Insert or replace `id` while keeping `entries` sorted.
     pub fn set(&mut self, id: usize, value: Value) {
-        let entries = Arc::make_mut(&mut self.entries);
+        let entries = self.entries_mut();
         match entries.binary_search_by_key(&id, |(field_id, _)| *field_id) {
             Ok(idx) => entries[idx].1 = value,
             Err(idx) => entries.insert(idx, (id, value)),
@@ -109,7 +141,7 @@ impl Fields {
         if delta.is_empty() {
             return;
         }
-        let entries = Arc::make_mut(&mut self.entries);
+        let entries = self.entries_mut();
         for (id, value) in delta {
             match entries.binary_search_by_key(id, |(field_id, _)| *field_id) {
                 Ok(idx) => entries[idx].1 = value.clone(),
@@ -123,14 +155,14 @@ impl Fields {
             .entries
             .binary_search_by_key(&id, |(field_id, _)| *field_id)
             .ok()?;
-        Some(Arc::make_mut(&mut self.entries).remove(idx).1)
+        Some(self.entries_mut().remove(idx).1)
     }
 
     pub fn retain(&mut self, mut keep: impl FnMut(usize) -> bool) {
         if self.entries.iter().all(|(id, _)| keep(*id)) {
             return;
         }
-        Arc::make_mut(&mut self.entries).retain(|(id, _)| keep(*id));
+        self.entries_mut().retain(|(id, _)| keep(*id));
     }
 
     pub fn has_state(&self, state_id: usize) -> bool {
@@ -200,6 +232,7 @@ impl From<Vec<(usize, Value)>> for Fields {
             steps: None,
             states: None,
             state_mask: 0,
+            transition: Decoded::default(),
         }
     }
 }
