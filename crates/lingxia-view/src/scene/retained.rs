@@ -1788,7 +1788,12 @@ impl RetainedLayout {
                 continue;
             }
             if node.plot.is_some() {
-                node.plot_local = Some((node.control_bounds.unwrap_or(node.bounds), matrix));
+                node.local_frame = Some((node.control_bounds.unwrap_or(node.bounds), matrix));
+            } else if node.on_pointer_event.is_some()
+                || node.on_pinch_event.is_some()
+                || node.on_wheel_event.is_some()
+            {
+                node.local_frame = Some((node.bounds, matrix));
             }
             let border = transformed_clip(
                 ClipSnapshot {

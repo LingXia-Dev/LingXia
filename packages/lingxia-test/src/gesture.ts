@@ -18,11 +18,13 @@ import type {
   GestureTarget,
   GestureTrace,
   Locator,
+  PinchOptions,
   PullToRefreshOptions,
   PullToRefreshResult,
   SwipeOptions,
   TestFinger,
   TouchOptions,
+  WheelOptions,
 } from "./types.js";
 
 type Point = [number, number];
@@ -42,6 +44,8 @@ export interface GestureScope {
 const POINT_TIMEOUT_MS = 5_000;
 const SAMPLE_SEGMENTS = 6;
 const SETTLE_MS = 1_000;
+/** The page ends a wheel or notch gesture 150 ms after its last event; resolve after it heard `end`. */
+const WHEEL_END_MS = 200;
 /** The smallest visible side, in page points, a gesture aims at without scrolling first. */
 const MIN_TARGET = 8;
 
@@ -71,8 +75,15 @@ function settled(previous: Sample, next: Sample): boolean {
   return same && next.before > previous.after;
 }
 
+interface Box { left: number; top: number; width: number; height: number }
+
 /** The centre of the part of `locator` a finger reaches, or with `corner` the top-left of its box. */
 async function centerOf(scope: GestureScope, locator: Locator, name: string, corner = false): Promise<Point> {
+  return (await settledBox(scope, locator, name, corner)).point;
+}
+
+/** `centerOf`'s point, with the box it was read from and the part a finger reaches. */
+async function settledBox(scope: GestureScope, locator: Locator, name: string, corner = false): Promise<{ point: Point; rect: Box; area: Box }> {
   if (!(locator instanceof PageLocator)) throw new TypeError(`${name} must be [x, y] or a locator from this view`);
   const until = Date.now() + POINT_TIMEOUT_MS;
   let reason = "not attached";
@@ -98,7 +109,7 @@ async function centerOf(scope: GestureScope, locator: Locator, name: string, cor
         const sample: Sample = { point, before: gpu ? before : null, after: gpu ? await scope.frames() : null };
         // Aim only at a box that has stopped moving: a finger put where a sliding sheet was
         // lands on whatever is there once the press arrives.
-        if (previous && settled(previous, sample)) return point;
+        if (previous && settled(previous, sample)) return { point, rect: match.rect, area };
         previous = sample;
         reason = "element is still moving";
         if (Date.now() >= until) throw new Error(`${name}: ${locator.describe()} ${reason}`);
@@ -120,6 +131,11 @@ async function centerOf(scope: GestureScope, locator: Locator, name: string, cor
 
 async function pointOf(scope: GestureScope, target: GestureTarget, name: string): Promise<Point> {
   return Array.isArray(target) ? checkPoint(target, name) : centerOf(scope, target as Locator, name);
+}
+
+/** A pinch's fingers start this far apart: 40% of the element's smaller side, at least 80 points. */
+function pinchSpan(area: Box): number {
+  return Math.max(80, 0.4 * Math.min(area.width, area.height));
 }
 
 function positive(value: number | undefined, fallback: number, name: string): number {
@@ -204,6 +220,58 @@ export class Gestures {
         ...(options.input ? { input: options.input } : {}),
       }));
     });
+  }
+
+  pinch(locator: Locator, options: PinchOptions): Promise<GestureTrace> {
+    return this.scope.act("gesture.pinch", `${locator instanceof PageLocator ? locator.describe() : ""} x${options?.scale}`, async () => {
+      const scale = options?.scale;
+      if (typeof scale !== "number" || !Number.isFinite(scale) || scale <= 0) throw new TypeError("pinch scale must be a positive number");
+      const { rect, area } = await settledBox(this.scope, locator, "pinch");
+      const centre: Point = options.at !== undefined
+        ? (([x, y]) => [rect.left + x, rect.top + y] as Point)(checkPoint(options.at, "pinch at"))
+        : [area.left + area.width / 2, area.top + area.height / 2];
+      const fromSpan = pinchSpan(area);
+      const input = options.input ?? this.pinchInput();
+      const result = await this.perform("pinch", {
+        shape: {
+          kind: "pinch", centre, fromSpan, toSpan: fromSpan * scale,
+          pan: options.pan !== undefined ? checkPoint(options.pan, "pinch pan") : [0, 0],
+          durationMs: positive(options.durationMs, 300, "durationMs"),
+        },
+        input,
+      });
+      // Fingers end the pinch as they lift; a wheel or magnify ends on the page's timer.
+      if (input !== "touch") await sleep(WHEEL_END_MS);
+      return trace(result);
+    });
+  }
+
+  wheel(locator: Locator, options: WheelOptions = {}): Promise<GestureTrace> {
+    return this.scope.act("gesture.wheel", locator instanceof PageLocator ? locator.describe() : "", async () => {
+      const delta: Point = [options.dx ?? 0, options.dy ?? 0];
+      if (!delta.every((v) => typeof v === "number" && Number.isFinite(v))) throw new TypeError("wheel dx and dy must be finite numbers");
+      if (delta[0] === 0 && delta[1] === 0) throw new TypeError("wheel needs a non-zero dx or dy");
+      const { rect, point } = await settledBox(this.scope, locator, "wheel");
+      const at: Point = options.at !== undefined
+        ? (([x, y]) => [rect.left + x, rect.top + y] as Point)(checkPoint(options.at, "wheel at"))
+        : point;
+      // A wheel is a mouse's unless the spec asks for a trackpad's phased scroll.
+      const input = options.input ?? "mouse";
+      if (input !== "mouse" && input !== "trackpad") throw new TypeError("wheel input must be mouse or trackpad");
+      const result = await this.perform("wheel", {
+        shape: { kind: "wheel", at, delta, ctrl: options.ctrl ?? false, phased: input === "trackpad" },
+        input,
+      });
+      await sleep(WHEEL_END_MS);
+      return trace(result);
+    });
+  }
+
+  /** Fingers on a phone; a desktop's trackpad, else its mouse. */
+  private pinchInput(): GestureInput {
+    const inputs = this.scope.driver().inputs();
+    if (inputs.includes("touch")) return "touch";
+    return inputs.includes("trackpad") ? "trackpad" : "mouse";
   }
 
   touch(at: GestureTarget, options: TouchOptions = {}): Promise<TestFinger> {

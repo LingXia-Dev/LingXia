@@ -76,7 +76,17 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** A platform-detected failure; the host classifies it and shows recovery. */
     static native void nativeFail(long host, String error);
     static native void nativeUpdateEnvironment(long host, String update);
-    static native boolean nativePointer(long host, int phase, float x, float y, float slop, float vx, float vy, float minFling);
+    /** {@code kind}: 0 touch, 1 pen, 2 mouse; {@code pressure} negative when none; {@code modifiers}: 1 shift, 2 alt, 4 meta, 8 ctrl. */
+    /** {@code ageUs}: how long ago the sample was taken, or -1 when unknown. */
+    static native boolean nativePointer(long host, int phase, int id, int kind, float x, float y, float pressure, int modifiers,
+        float slop, float vx, float vy, float minFling, long ageUs);
+    /**
+     * Mouse notches, or with {@code precise} a touchpad scroll in pixels; positive {@code dy} scrolls
+     * toward the top, positive {@code dx} toward the left. {@code phase}: 0 notch, 1 began, 2 changed, 3 ended.
+     */
+    static native boolean nativeWheel(long host, float x, float y, float dx, float dy, boolean precise, int phase, int modifiers);
+    /** A touchpad pinch at a point; {@code scale} is the factor since the previous event, phases as for the wheel. */
+    static native boolean nativeMagnify(long host, float x, float y, float scale, int phase);
     static native void nativeLongPress(long host);
     static native boolean nativeKey(long host, int key, boolean shift, boolean repeat);
     static native void nativeCancel(long host);
@@ -576,6 +586,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     }
     private void cancel() {
         webviews.cancelTouch();
+        // The core ended every pointer; later moves of those fingers are not the page's.
+        surface.tracked.clear();
         if (!destroyed) nativeCancel(host);
     }
     /** Sample the environment and present; the core rebuilds the View only when it changed. */
@@ -1204,6 +1216,21 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         return unicode > 0 && !Character.isISOControl(unicode) ? CHAR_BASE + unicode : -1;
     }
 
+    /** Microseconds since a monotonic-clock time in nanoseconds; MotionEvent times share it. */
+    private static long ageUs(long nanos) { return Math.max(0, (System.nanoTime() - nanos) / 1000); }
+
+    /** A tool type as the core's pointer kind: 0 touch, 1 pen, 2 mouse. */
+    static int pointerKind(int tool) {
+        return tool == MotionEvent.TOOL_TYPE_STYLUS || tool == MotionEvent.TOOL_TYPE_ERASER ? 1
+            : tool == MotionEvent.TOOL_TYPE_MOUSE ? 2 : 0;
+    }
+
+    /** Meta state as the core's modifier bits: 1 shift, 2 alt, 4 meta, 8 ctrl. */
+    static int modifiers(int meta) {
+        return ((meta & KeyEvent.META_SHIFT_ON) != 0 ? 1 : 0) | ((meta & KeyEvent.META_ALT_ON) != 0 ? 2 : 0)
+            | ((meta & KeyEvent.META_META_ON) != 0 ? 4 : 0) | ((meta & KeyEvent.META_CTRL_ON) != 0 ? 8 : 0);
+    }
+
     private static JSONObject json(String encoded) {
         try { return "null".equals(encoded) ? null : new JSONObject(encoded); }
         catch (org.json.JSONException error) { throw new IllegalStateException("Invalid native reply", error); }
@@ -1214,6 +1241,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         private final GpuHighlight.Highlight focusOverlay = new GpuHighlight.Highlight();
         private final int slop;
         private android.view.VelocityTracker velocity;
+        /** Pointer ids whose down reached the core and that have not ended. */
+        private final java.util.HashSet<Integer> tracked = new java.util.HashSet<>();
         private final android.widget.OverScroller scroller = new android.widget.OverScroller(getContext());
         private String flingRegion;
         private int flingPosition;
@@ -1355,6 +1384,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public boolean onTouchEvent(MotionEvent event) {
             String refused = destroyed ? "destroyed" : !active ? "inactive" : nativeInputBlocked(host) ? "session failed" : null;
             if (refused != null) { inputRefused(refused, event); return false; }
+            if (touchpad(event)) return true;
             if (staticSelection.touch(event)) {
                 cancel();
                 getParent().requestDisallowInterceptTouchEvent(staticSelection.dragging());
@@ -1395,32 +1425,135 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) refreshingGesture = false;
                 return true;
             }
-            int phase;
-            switch (action) {
-                case MotionEvent.ACTION_DOWN: phase = 0; break;
-                case MotionEvent.ACTION_MOVE: phase = 1; break;
-                case MotionEvent.ACTION_UP: phase = 2; break;
-                case MotionEvent.ACTION_CANCEL: case MotionEvent.ACTION_POINTER_DOWN: phase = 3; break;
-                default: return true;
+            if (action == MotionEvent.ACTION_DOWN) {
+                if (velocity != null) velocity.recycle();
+                velocity = android.view.VelocityTracker.obtain();
+                tracked.clear();
             }
-            if (phase == 0) { if (velocity != null) velocity.recycle(); velocity = android.view.VelocityTracker.obtain(); }
             if (velocity != null) velocity.addMovement(event);
-            float vx = 0, vy = 0;
-            ViewConfiguration configuration = ViewConfiguration.get(getContext());
-            if (phase == 2 && velocity != null) {
-                velocity.computeCurrentVelocity(1000, configuration.getScaledMaximumFlingVelocity());
-                vx = velocity.getXVelocity(); vy = velocity.getYVelocity();
-            }
             nativeInputAge(host, inputAgeUs(event));
-            boolean handled = nativePointer(host, phase, event.getX(), event.getY(), slop, vx, vy,
-                configuration.getScaledMinimumFlingVelocity());
-            if (phase >= 2 && velocity != null) { velocity.recycle(); velocity = null; }
-            if (phase == 0 && !handled) {
-                Log.i("LingXia.UI", "UI_INPUT: touch at " + Math.round(event.getX()) + "," + Math.round(event.getY())
-                    + " hit nothing that takes it worker=" + worker);
-                return pullToRefresh != null;
+            ViewConfiguration configuration = ViewConfiguration.get(getContext());
+            float minFling = configuration.getScaledMinimumFlingVelocity();
+            boolean handled = true;
+            switch (action) {
+                case MotionEvent.ACTION_DOWN:
+                case MotionEvent.ACTION_POINTER_DOWN: {
+                    int index = event.getActionIndex();
+                    tracked.add(event.getPointerId(index));
+                    handled = sendPointer(event, index, 0, 0, 0, minFling);
+                    if (action == MotionEvent.ACTION_DOWN && !handled) {
+                        Log.i("LingXia.UI", "UI_INPUT: touch at " + Math.round(event.getX()) + "," + Math.round(event.getY())
+                            + " hit nothing that takes it worker=" + worker);
+                    }
+                    break;
+                }
+                case MotionEvent.ACTION_MOVE:
+                    // Every batched sample of every tracked pointer, oldest first; the core coalesces them.
+                    for (int h = 0; h < event.getHistorySize(); h++)
+                        for (int i = 0; i < event.getPointerCount(); i++)
+                            if (tracked.contains(event.getPointerId(i))) sendSample(event, i, h, minFling);
+                    for (int i = 0; i < event.getPointerCount(); i++)
+                        if (tracked.contains(event.getPointerId(i))) sendPointer(event, i, 1, 0, 0, minFling);
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_POINTER_UP: {
+                    int index = event.getActionIndex(), id = event.getPointerId(index);
+                    if (!tracked.remove(id)) break;
+                    float vx = 0, vy = 0;
+                    if (velocity != null) {
+                        velocity.computeCurrentVelocity(1000, configuration.getScaledMaximumFlingVelocity());
+                        vx = velocity.getXVelocity(id); vy = velocity.getYVelocity(id);
+                    }
+                    sendPointer(event, index, 2, vx, vy, minFling);
+                    break;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    for (int i = 0; i < event.getPointerCount(); i++)
+                        if (tracked.remove(event.getPointerId(i))) sendPointer(event, i, 3, 0, 0, minFling);
+                    // A pointer this event no longer lists still ends.
+                    for (int id : tracked) nativePointer(host, 3, id, 0, 0, 0, -1, 0, slop, 0, 0, minFling, -1);
+                    tracked.clear();
+                    break;
+                default: break;
             }
+            if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && velocity != null) {
+                velocity.recycle(); velocity = null;
+            }
+            if (action == MotionEvent.ACTION_DOWN && !handled) return pullToRefresh != null;
             return true;
+        }
+        private boolean sendPointer(MotionEvent event, int index, int phase, float vx, float vy, float minFling) {
+            int kind = pointerKind(event.getToolType(index));
+            float pressure = kind == 1 ? Math.max(0f, Math.min(1f, event.getPressure(index))) : -1f;
+            long at = android.os.Build.VERSION.SDK_INT >= 34 ? event.getEventTimeNanos() : event.getEventTime() * 1_000_000L;
+            return nativePointer(host, phase, event.getPointerId(index), kind, event.getX(index), event.getY(index),
+                pressure, modifiers(event.getMetaState()), slop, vx, vy, minFling, ageUs(at));
+        }
+        /** Batched sample {@code h} of pointer {@code index}, as a move with its own time and pressure. */
+        private void sendSample(MotionEvent event, int index, int h, float minFling) {
+            int kind = pointerKind(event.getToolType(index));
+            float pressure = kind == 1 ? Math.max(0f, Math.min(1f, event.getHistoricalPressure(index, h))) : -1f;
+            long at = android.os.Build.VERSION.SDK_INT >= 34
+                ? event.getHistoricalEventTimeNanos(h) : event.getHistoricalEventTime(h) * 1_000_000L;
+            nativePointer(host, 1, event.getPointerId(index), kind, event.getHistoricalX(index, h), event.getHistoricalY(index, h),
+                pressure, modifiers(event.getMetaState()), slop, 0, 0, minFling, ageUs(at));
+        }
+        // The touchpad gesture in progress: 0 none, 1 two-finger scroll, 2 pinch.
+        private int touchpadGesture;
+        private boolean touchpadPinchOpen;
+        private float touchpadX, touchpadY;
+        /**
+         * UNVERIFIED on a device. API 34 delivers a touchpad's two-finger scroll and pinch as classified
+         * fake-finger streams; they go to the wheel and the pinch instead of reading as finger drags.
+         */
+        private boolean touchpad(MotionEvent event) {
+            if (android.os.Build.VERSION.SDK_INT < 34) return false;
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                int classification = event.getClassification();
+                touchpadGesture = classification == MotionEvent.CLASSIFICATION_TWO_FINGER_SWIPE ? 1
+                    : classification == MotionEvent.CLASSIFICATION_PINCH ? 2 : 0;
+            }
+            if (touchpadGesture == 0) return false;
+            int modifiers = modifiers(event.getMetaState());
+            nativeInputAge(host, inputAgeUs(event));
+            boolean ends = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+            if (touchpadGesture == 1) {
+                float x = event.getX(0), y = event.getY(0);
+                // The fake finger moves with the fingers, as the core's precise sign wants the content to.
+                if (action == MotionEvent.ACTION_DOWN) nativeWheel(host, x, y, 0, 0, true, 1, modifiers);
+                else if (action == MotionEvent.ACTION_MOVE) nativeWheel(host, x, y, x - touchpadX, y - touchpadY, true, 2, modifiers);
+                else if (ends) nativeWheel(host, x, y, 0, 0, true, 3, modifiers);
+                touchpadX = x; touchpadY = y;
+            } else {
+                float x = 0, y = 0;
+                for (int i = 0; i < event.getPointerCount(); i++) { x += event.getX(i); y += event.getY(i); }
+                x /= event.getPointerCount(); y /= event.getPointerCount();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    touchpadPinchOpen = true;
+                    nativeMagnify(host, x, y, 1, 1);
+                } else if (action == MotionEvent.ACTION_MOVE && touchpadPinchOpen) {
+                    float factor = event.getAxisValue(MotionEvent.AXIS_GESTURE_PINCH_SCALE_FACTOR);
+                    nativeMagnify(host, x, y, factor > 0 ? factor : 1, 2);
+                } else if ((action == MotionEvent.ACTION_POINTER_UP || ends) && touchpadPinchOpen) {
+                    touchpadPinchOpen = false;
+                    nativeMagnify(host, x, y, 1, 3);
+                }
+            }
+            if (ends) touchpadGesture = 0;
+            return true;
+        }
+        @Override public boolean onGenericMotionEvent(MotionEvent event) {
+            if (event.getActionMasked() != MotionEvent.ACTION_SCROLL
+                || !event.isFromSource(android.view.InputDevice.SOURCE_CLASS_POINTER)
+                || destroyed || !active || nativeInputBlocked(host)) return super.onGenericMotionEvent(event);
+            // The core takes positive as scrolling toward the top and the left; AXIS_HSCROLL is positive scrolling right.
+            float dy = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            float dx = -event.getAxisValue(MotionEvent.AXIS_HSCROLL);
+            if (dx == 0 && dy == 0) return super.onGenericMotionEvent(event);
+            nativeInputAge(host, inputAgeUs(event));
+            return nativeWheel(host, event.getX(), event.getY(), dx, dy, false, 0, modifiers(event.getMetaState()))
+                || super.onGenericMotionEvent(event);
         }
         /** Pointers dropped before the core would otherwise vanish without a trace. */
         private void inputRefused(String reason, MotionEvent event) {

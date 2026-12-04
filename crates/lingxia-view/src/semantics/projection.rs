@@ -3,7 +3,7 @@
 use super::ids::SemanticIds;
 use crate::interaction::frame::{
     PresentedFrame, clickable, editable, plot_can_clear, plot_enabled, slider_enabled, steppable,
-    visible,
+    visible, zoomable,
 };
 use crate::scene::node::{NodeSnapshot, ScrollAxis};
 use serde::Serialize;
@@ -106,6 +106,9 @@ pub enum Action {
     },
     /// Close the dialog, as Escape or back would.
     Dismiss,
+    /// An `onPinch` element's zoom actions; platforms label them from the SDK catalogue.
+    ZoomIn,
+    ZoomOut,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -219,6 +222,7 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
             || node.panel
             || node.tab_index == Some(-1)
             || steppable(node)
+            || zoomable(node)
             || (node.tag == "plot"
                 && node
                     .accessibility_label
@@ -516,6 +520,9 @@ impl Projection<'_> {
             }
         } else if button {
             Role::Button
+        } else if zoomable(node) {
+            // A named group with the zoom actions: never adjustable, whose swipes would step it.
+            Role::Group
         } else if node.drag.is_some() || steppable(node) {
             // Moved between its snap points, or stepped through its values, it adjusts like a slider.
             Role::Slider
@@ -738,6 +745,17 @@ impl Projection<'_> {
             actions.push(Action::SetSelection);
             if node.selection_range.is_some_and(|[a, b]| a != b) {
                 actions.push(Action::Copy);
+            }
+        }
+        // A pinch has no single-pointer form: a reader zooms through two actions instead.
+        if zoomable(node) && !self.inert {
+            focusable = true;
+            actions.push(Action::ZoomIn);
+            actions.push(Action::ZoomOut);
+            // It pans by a reader's scroll when it hears `onWheel`, as Page keys pan it.
+            if node.on_wheel_event.is_some() && !actions.contains(&Action::ScrollForward) {
+                actions.push(Action::ScrollForward);
+                actions.push(Action::ScrollBackward);
             }
         }
         for (position, target) in self.action_targets(node).into_iter().enumerate() {

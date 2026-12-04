@@ -1,7 +1,10 @@
 //! One native XComponent node per page, mounted in an ArkTS `ContentSlot`. ArkUI calls
 //! back on the main thread: surface lifetime, touch, keys, focus and display frames.
 use crate::{accessibility, pages, surface::NativeWindow, sys};
-use lingxia_view::interaction::view::{Key, Pointer, PointerPhase};
+use lingxia_view::interaction::view::{
+    Key, Magnify, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
+};
+use lingxia_view::platform::Clock;
 use std::ffi::{CString, c_void};
 use std::sync::OnceLock;
 
@@ -25,6 +28,13 @@ fn api() -> Result<&'static sys::ArkUI_NativeNodeAPI_1, String> {
     // SAFETY: a non-null result is the `ArkUI_NativeNodeAPI_1` table.
     unsafe { (api as *const sys::ArkUI_NativeNodeAPI_1).as_ref() }
         .ok_or_else(|| "UI_SURFACE: no ArkUI native node API".into())
+}
+
+/// A touch pointer from its down to its up: ArkUI's id, its kind, its recent samples.
+pub(crate) struct Tracked {
+    id: i32,
+    kind: PointerKind,
+    velocity: Velocity,
 }
 
 /// Recent touch samples for the release velocity, device pixels and nanoseconds.
@@ -354,6 +364,7 @@ unsafe extern "C" fn on_event(event: *mut sys::ArkUI_NodeEvent) {
         }
         sys::NODE_ON_KEY_EVENT if !input.is_null() => key(host, token, input),
         sys::NODE_ON_MOUSE if !input.is_null() => mouse(host, input),
+        sys::NODE_ON_AXIS if !input.is_null() => axis(host, input),
         sys::NODE_ON_HOVER if !hovering(event) => host.hover(None),
         _ => {}
     });
@@ -523,66 +534,296 @@ pub(crate) fn monotonic_ns() -> i64 {
     now.tv_sec * 1_000_000_000 + now.tv_nsec
 }
 
+/// ArkUI modifier keys as the core's: ArkUI reports no meta key.
+fn modifiers(input: *const sys::ArkUI_UIInputEvent) -> Modifiers {
+    let mut keys = 0u64;
+    // SAFETY: the live input event of this callback and a live out-pointer.
+    unsafe { sys::OH_ArkUI_UIInputEvent_GetModifierKeyStates(input, &mut keys) };
+    Modifiers {
+        shift: keys & sys::ARKUI_MODIFIER_KEY_SHIFT != 0,
+        alt: keys & sys::ARKUI_MODIFIER_KEY_ALT != 0,
+        meta: false,
+        ctrl: keys & sys::ARKUI_MODIFIER_KEY_CTRL != 0,
+    }
+}
+
+/// Every pointer of a touch event goes to the core with its id; the core decides what a
+/// second finger means.
 fn touch(host: &pages::Host, input: *mut sys::ArkUI_UIInputEvent) {
     let adapter = host.adapter();
-    // SAFETY: the live input event of this callback.
-    let (action, x, y, time) = unsafe {
+    let scale = adapter.placement().0;
+    // SAFETY: the live input event of this callback; indices below the reported counts.
+    let (action, time, tool, points, changed) = unsafe {
+        let points: Vec<(i32, f32, f32, f32)> =
+            (0..sys::OH_ArkUI_PointerEvent_GetPointerCount(input))
+                .map(|i| {
+                    (
+                        sys::OH_ArkUI_PointerEvent_GetPointerId(input, i),
+                        // Node events report virtual pixels; the host works in device pixels.
+                        sys::OH_ArkUI_PointerEvent_GetXByIndex(input, i) * scale,
+                        sys::OH_ArkUI_PointerEvent_GetYByIndex(input, i) * scale,
+                        sys::OH_ArkUI_PointerEvent_GetPressure(input, i),
+                    )
+                })
+                .collect();
+        let mut raw = 0u32;
+        let changed = (sys::OH_ArkUI_PointerEvent_GetChangedPointerId(input, &mut raw) == 0)
+            .then_some(raw as i32)
+            .filter(|id| points.iter().any(|p| p.0 == *id));
         (
             sys::OH_ArkUI_UIInputEvent_GetAction(input),
-            sys::OH_ArkUI_PointerEvent_GetX(input),
-            sys::OH_ArkUI_PointerEvent_GetY(input),
             sys::OH_ArkUI_UIInputEvent_GetEventTime(input),
+            sys::OH_ArkUI_UIInputEvent_GetToolType(input),
+            points,
+            changed,
         )
     };
-    // Node events report virtual pixels; the host works in device pixels.
-    let scale = adapter.placement().0;
-    let (x, y) = (x * scale, y * scale);
-    let phase = match action {
-        sys::UI_TOUCH_EVENT_ACTION_DOWN => PointerPhase::Down,
-        sys::UI_TOUCH_EVENT_ACTION_MOVE => PointerPhase::Move,
-        sys::UI_TOUCH_EVENT_ACTION_UP => PointerPhase::Up,
-        _ => PointerPhase::Cancel,
+    let kind = match tool {
+        sys::UI_INPUT_EVENT_TOOL_TYPE_PEN => PointerKind::Pen,
+        sys::UI_INPUT_EVENT_TOOL_TYPE_MOUSE | sys::UI_INPUT_EVENT_TOOL_TYPE_TOUCHPAD => {
+            PointerKind::Mouse
+        }
+        _ => PointerKind::Touch,
     };
-    if matches!(phase, PointerPhase::Down) {
+    let modifiers = modifiers(input);
+    if action == sys::UI_TOUCH_EVENT_ACTION_DOWN && adapter.pointers().is_empty() {
         adapter.begin_gesture();
         // A finger on a device that also has a mouse leaves no hover behind.
-        // SAFETY: as above.
-        if unsafe { sys::OH_ArkUI_UIInputEvent_GetToolType(input) }
-            == sys::UI_INPUT_EVENT_TOOL_TYPE_FINGER
-        {
+        if tool == sys::UI_INPUT_EVENT_TOOL_TYPE_FINGER {
             host.hover(None);
         }
     }
-    let velocity = {
-        let mut tracker = adapter.velocity();
-        // SAFETY: history indices below the reported size.
-        unsafe {
-            for i in 0..sys::OH_ArkUI_PointerEvent_GetHistorySize(input) {
-                tracker.add(
-                    sys::OH_ArkUI_PointerEvent_GetHistoryEventTime(input, i),
-                    sys::OH_ArkUI_PointerEvent_GetHistoryX(input, 0, i) * scale,
-                    sys::OH_ArkUI_PointerEvent_GetHistoryY(input, 0, i) * scale,
-                );
+    let mut events = Vec::new();
+    {
+        let mut table = adapter.pointers();
+        // Without the changed-pointer call: a down is the id not yet tracked.
+        let changed = changed.or_else(|| match action {
+            sys::UI_TOUCH_EVENT_ACTION_DOWN => points
+                .iter()
+                .find(|p| table.iter().all(|t| t.id != p.0))
+                .map(|p| p.0),
+            _ => points.first().map(|p| p.0),
+        });
+        // Event times are monotonic nanoseconds, the clock the adapter's own `now` runs on.
+        let (now, monotonic) = (adapter.now(), monotonic_ns());
+        let pointer = |phase: PointerPhase,
+                       (id, x, y, pressure): (i32, f32, f32, f32),
+                       kind: PointerKind,
+                       velocity: [f32; 2],
+                       at: i64| Pointer {
+            phase,
+            id: id as u32 as u64,
+            kind,
+            x,
+            y,
+            pressure: (kind == PointerKind::Pen).then(|| pressure.clamp(0.0, 1.0)),
+            modifiers,
+            slop: SLOP_VP * scale,
+            velocity,
+            min_fling: MIN_FLING_VP * scale,
+            time: (at > 0).then(|| {
+                now.saturating_sub(std::time::Duration::from_nanos(
+                    u64::try_from(monotonic - at).unwrap_or(0),
+                ))
+            }),
+        };
+        // Batched samples feed the velocity and, on a move, reach the core as moves of their own.
+        let mut history = Vec::new();
+        for tracked in table.iter_mut() {
+            for (at, x, y, pressure) in samples(input, tracked.id, scale) {
+                tracked.velocity.add(at, x, y);
+                if action == sys::UI_TOUCH_EVENT_ACTION_MOVE {
+                    let sample = (tracked.id, x, y, pressure);
+                    let event = pointer(PointerPhase::Move, sample, tracked.kind, [0.0; 2], at);
+                    history.push((at, event));
+                }
             }
         }
-        tracker.add(time, x, y);
-        if matches!(phase, PointerPhase::Up) {
-            tracker.estimate()
-        } else {
-            [0.0; 2]
+        history.sort_by_key(|(at, _)| *at);
+        events.extend(history.into_iter().map(|(_, event)| event));
+        match action {
+            sys::UI_TOUCH_EVENT_ACTION_DOWN => {
+                if let Some(point) = changed
+                    .and_then(|id| points.iter().find(|p| p.0 == id))
+                    .filter(|p| table.iter().all(|t| t.id != p.0))
+                {
+                    let mut velocity = Velocity::default();
+                    velocity.add(time, point.1, point.2);
+                    table.push(Tracked {
+                        id: point.0,
+                        kind,
+                        velocity,
+                    });
+                    events.push(pointer(PointerPhase::Down, *point, kind, [0.0; 2], time));
+                }
+            }
+            sys::UI_TOUCH_EVENT_ACTION_MOVE => {
+                for tracked in table.iter_mut() {
+                    if let Some(point) = points.iter().find(|p| p.0 == tracked.id) {
+                        tracked.velocity.add(time, point.1, point.2);
+                        events.push(pointer(
+                            PointerPhase::Move,
+                            *point,
+                            tracked.kind,
+                            [0.0; 2],
+                            time,
+                        ));
+                    }
+                }
+            }
+            sys::UI_TOUCH_EVENT_ACTION_UP => {
+                if let Some(index) = changed.and_then(|id| table.iter().position(|t| t.id == id))
+                    && let Some(point) = points.iter().find(|p| p.0 == table[index].id)
+                {
+                    let mut tracked = table.remove(index);
+                    tracked.velocity.add(time, point.1, point.2);
+                    let velocity = tracked.velocity.estimate();
+                    events.push(pointer(
+                        PointerPhase::Up,
+                        *point,
+                        tracked.kind,
+                        velocity,
+                        time,
+                    ));
+                }
+            }
+            _ => {
+                for tracked in table.drain(..) {
+                    let point = points
+                        .iter()
+                        .find(|p| p.0 == tracked.id)
+                        .copied()
+                        .unwrap_or((tracked.id, 0.0, 0.0, 0.0));
+                    events.push(pointer(
+                        PointerPhase::Cancel,
+                        point,
+                        tracked.kind,
+                        [0.0; 2],
+                        time,
+                    ));
+                }
+            }
         }
-    };
+    }
     host.input_age(u64::try_from((monotonic_ns() - time) / 1000).unwrap_or(0));
-    let consumed = host.pointer(Pointer {
-        phase,
-        x,
-        y,
-        slop: SLOP_VP * scale,
-        velocity,
-        min_fling: MIN_FLING_VP * scale,
-    });
+    let mut consumed = false;
+    for event in events {
+        consumed |= host.pointer(event);
+    }
     if consumed && adapter.claimed() {
         // SAFETY: the live input event of this callback.
         unsafe { sys::OH_ArkUI_PointerEvent_SetStopPropagation(input, true) };
+    }
+}
+
+/// Pointer `id`'s batched samples, oldest first, as `(time, x, y, pressure)`; a history entry
+/// lists its pointers in its own order, so they are found by id.
+fn samples(
+    input: *const sys::ArkUI_UIInputEvent,
+    id: i32,
+    scale: f32,
+) -> Vec<(i64, f32, f32, f32)> {
+    let mut out = Vec::new();
+    // SAFETY: the live input event of this callback; indices below the reported counts.
+    unsafe {
+        for h in 0..sys::OH_ArkUI_PointerEvent_GetHistorySize(input) {
+            for i in 0..sys::OH_ArkUI_PointerEvent_GetHistoryPointerCount(input, h) {
+                if sys::OH_ArkUI_PointerEvent_GetHistoryPointerId(input, i, h) == id {
+                    out.push((
+                        sys::OH_ArkUI_PointerEvent_GetHistoryEventTime(input, h),
+                        sys::OH_ArkUI_PointerEvent_GetHistoryX(input, i, h) * scale,
+                        sys::OH_ArkUI_PointerEvent_GetHistoryY(input, i, h) * scale,
+                        sys::OH_ArkUI_PointerEvent_GetHistoryPressure(input, i, h),
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+/// One wheel notch in degrees, as ArkUI reports a mouse wheel.
+const NOTCH_DEGREES: f64 = 15.0;
+
+/// A mouse wheel or touchpad scroll goes to `wheel`, a touchpad pinch to `magnify`; what the
+/// page leaves passes on to the node's ancestors.
+fn axis(host: &pages::Host, input: *mut sys::ArkUI_UIInputEvent) {
+    let adapter = host.adapter();
+    let scale = adapter.placement().0;
+    // SAFETY: the live axis event of this callback.
+    let (action, tool, x, y, vertical, horizontal, pinch) = unsafe {
+        (
+            sys::OH_ArkUI_AxisEvent_GetAxisAction(input),
+            sys::OH_ArkUI_UIInputEvent_GetToolType(input),
+            sys::OH_ArkUI_PointerEvent_GetX(input) * scale,
+            sys::OH_ArkUI_PointerEvent_GetY(input) * scale,
+            sys::OH_ArkUI_AxisEvent_GetVerticalAxisValue(input),
+            sys::OH_ArkUI_AxisEvent_GetHorizontalAxisValue(input),
+            sys::OH_ArkUI_AxisEvent_GetPinchAxisScaleValue(input),
+        )
+    };
+    let phase = match action {
+        sys::UI_AXIS_EVENT_ACTION_BEGIN => WheelPhase::Began,
+        sys::UI_AXIS_EVENT_ACTION_UPDATE => WheelPhase::Changed,
+        sys::UI_AXIS_EVENT_ACTION_END | sys::UI_AXIS_EVENT_ACTION_CANCEL => WheelPhase::Ended,
+        _ => WheelPhase::Discrete,
+    };
+    let handled = {
+        let mut last = adapter.pinch();
+        // The pinch axis is cumulative from 1 at its begin; the core takes the factor per event.
+        if pinch > 0.0 || (*last > 0.0 && phase == WheelPhase::Ended) {
+            let (factor, phase) = match phase {
+                WheelPhase::Began => (pinch, WheelPhase::Began),
+                WheelPhase::Ended => (1.0, WheelPhase::Ended),
+                _ => (
+                    if *last > 0.0 { pinch / *last } else { 1.0 },
+                    WheelPhase::Changed,
+                ),
+            };
+            *last = if phase == WheelPhase::Ended {
+                0.0
+            } else {
+                pinch
+            };
+            drop(last);
+            host.magnify(Magnify {
+                x,
+                y,
+                scale: factor as f32,
+                phase,
+            })
+        } else {
+            drop(last);
+            let modifiers = modifiers(input);
+            // A wheel reports degrees, positive rolled away from the user; a touchpad reports
+            // pixels, positive toward the start once natural scrolling is applied, as the core takes.
+            let (dx, dy, precise, phase) = if tool == sys::UI_INPUT_EVENT_TOOL_TYPE_MOUSE {
+                (
+                    -horizontal / NOTCH_DEGREES,
+                    vertical / NOTCH_DEGREES,
+                    false,
+                    WheelPhase::Discrete,
+                )
+            } else {
+                (horizontal, vertical, true, phase)
+            };
+            if !precise && dx == 0.0 && dy == 0.0 {
+                return;
+            }
+            host.wheel(Wheel {
+                x,
+                y,
+                dx: dx as f32,
+                dy: dy as f32,
+                precise,
+                phase,
+                modifiers,
+                touchpad_pinch: false,
+            })
+        }
+    };
+    if !handled {
+        // SAFETY: the live axis event of this callback.
+        unsafe { sys::OH_ArkUI_AxisEvent_SetPropagation(input, true) };
     }
 }

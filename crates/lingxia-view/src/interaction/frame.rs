@@ -188,6 +188,50 @@ impl PresentedFrame {
         best.map(|(_, index)| index).or(exact)
     }
 
+    /// The input elements the topmost target at `point` is, or sits in, innermost first: those
+    /// `has` accepts. Targets are what `onPointer` reports find, so the two agree.
+    fn input_chain(&self, point: [f32; 2], has: impl Fn(&NodeSnapshot) -> bool) -> Vec<usize> {
+        let Some((_, target)) = self.reachable(point).find(|(_, node)| {
+            (has(node) || node.on_pointer_event.is_some() || hit_target(node))
+                && !node.inert
+                && contains(node, point, false)
+        }) else {
+            return Vec::new();
+        };
+        let mut chain: Vec<usize> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .filter(|(_, node)| {
+                !node.inert
+                    && has(node)
+                    && (node.identity == target.identity || descends(target, node))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        chain.sort_by_key(|&index| std::cmp::Reverse(self.nodes[index].identity.len()));
+        chain
+    }
+
+    /// The innermost `onPinch` element holding the places two fingers went down (logical points).
+    pub fn pinch_hit(&self, a: [f32; 2], b: [f32; 2]) -> Option<usize> {
+        let other = self.input_chain(b, zoomable);
+        self.input_chain(a, zoomable)
+            .into_iter()
+            .find(|index| other.contains(index))
+    }
+
+    /// The innermost `onWheel` element under `point` that keeps `horizontal` or vertical wheel
+    /// movement.
+    pub fn wheel_hit(&self, point: [f32; 2], horizontal: bool) -> Option<usize> {
+        self.input_chain(point, |node| {
+            node.on_wheel_event
+                .is_some_and(|(_, keeps)| keeps[usize::from(!horizontal)])
+        })
+        .into_iter()
+        .next()
+    }
+
     /// The topmost node with a `hover:` delta under a logical point.
     pub fn hover_hit(&self, point: [f32; 2]) -> Option<usize> {
         self.reachable(point)
@@ -331,7 +375,7 @@ pub fn plot_can_clear(node: &NodeSnapshot) -> bool {
 
 /// What a node can do, decided once here so every input path agrees.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Acts(u8);
+pub struct Acts(u16);
 
 impl Acts {
     /// A control kind HTML focuses whatever its handlers: enabled unless authored disabled.
@@ -348,6 +392,8 @@ impl Acts {
     pub const CROSSING: Self = Self(1 << 6);
     /// An `onPointer` element with a value steps it from keys and assistive input.
     pub const STEP: Self = Self(1 << 7);
+    /// An `onPinch` element: zoom keys and the assistive zoom actions reach it.
+    pub const ZOOM: Self = Self(1 << 8);
 
     const FOCUS: Self = Self(
         Self::CONTROL.0
@@ -356,7 +402,8 @@ impl Acts {
             | Self::ADJUST.0
             | Self::DRAG.0
             | Self::INTEREST.0
-            | Self::STEP.0,
+            | Self::STEP.0
+            | Self::ZOOM.0,
     );
     const HIT: Self = Self(Self::ACTIVATE.0 | Self::EDIT.0 | Self::ADJUST.0 | Self::DRAG.0);
 
@@ -418,6 +465,7 @@ pub fn acts(node: &NodeSnapshot) -> Acts {
     );
     add(node.on_pointer.iter().any(Option::is_some), Acts::CROSSING);
     add(steppable(node), Acts::STEP);
+    add(zoomable(node), Acts::ZOOM);
     acts
 }
 
@@ -442,6 +490,11 @@ pub fn steppable(node: &NodeSnapshot) -> bool {
             .progress
             .as_ref()
             .is_some_and(|value| value.now.is_some())
+}
+
+/// An `onPinch` element: a keyboard stop whose `+` and `-` keys and assistive actions zoom it.
+pub fn zoomable(node: &NodeSnapshot) -> bool {
+    !node.disabled && node.on_pinch_event.is_some()
 }
 
 /// Targets of pointer presses and hover.

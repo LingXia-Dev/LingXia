@@ -164,6 +164,9 @@ gpu:
   a11y_level: "第 {level} 级"
   # A partly checked GPU page control (aria-checked="mixed"), where the platform has no such state.
   a11y_mixed: "部分选中"
+  # 页面中可缩放元素（onPinch）的读屏操作。
+  a11y_zoom_in: "放大"
+  a11y_zoom_out: "缩小"
   key_go: "前往"
   key_next: "下一项"
   key_search: "搜索"

@@ -34,7 +34,7 @@ test('onPointer and pointerAxis refuse other elements and values', () => {
   const page = node => () => prepare(() => h('page', {}, node()), { env: {} });
   assert.throws(page(() => h('text', { onPointer() {} }, 'T')), /UI_PROP: onPointer is not a property of <text>/);
   assert.throws(page(() => h('view', { onPointer: true })), /UI_PROP: onPointer takes a function/);
-  assert.throws(page(() => h('view', { pointerAxis: 'x' })), /UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis/);
+  assert.throws(page(() => h('view', { pointerAxis: 'x' })), /UI_PROP: pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis/);
   assert.throws(page(() => h('view', { onPointer() {}, pointerAxis: 'z' })), /UI_PROP: pointerAxis must be "x", "y" or "both"/);
 });
 
@@ -67,5 +67,69 @@ test('screen.pointer delivers an event to a compiled page and re-renders it', as
     const screen = await renderPage(join(root, 'page.tsx'));
     screen.pointer(screen.getByTestId('plot'), { phase: 'move', x: 80, y: 10, width: 320, height: 160 });
     assert.equal(textOf(screen.getByTestId('out')), 'move 25%');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('multiPointer, onPinch and onWheel travel as their own fields; each handler hears a frozen event', () => {
+  reset();
+  const pinches = [], wheels = [];
+  const nodes = render(() => h('page', {},
+    h('canvas', { multiPointer: true, onPointer() {}, 'aria-label': 'Game', 'data-testid': 'pads' }),
+    h('view', { onPinch: event => pinches.push(event), 'aria-label': 'Chart', 'data-testid': 'chart' }),
+    h('view', { onWheel: event => wheels.push(event), pointerAxis: 'y', 'data-testid': 'board' })));
+  assert.equal(byId(nodes, 'pads').props.multiPointer, 1);
+  assert.equal(byId(nodes, 'board').props.pointerAxis, 'y', 'pointerAxis keeps an axis for onWheel too');
+  const pinch = { phase: 'move', x: 10, y: 20, width: 300, height: 200, scale: 1.25, dx: 2, dy: -1, pointer: 'trackpad' };
+  assert.equal(dispatch(byId(nodes, 'chart').props.onPinch, JSON.stringify(pinch)), true);
+  const wheel = { phase: 'start', x: 1, y: 2, width: 300, height: 200, dx: 0, dy: 48, momentum: false };
+  assert.equal(dispatch(byId(nodes, 'board').props.onWheel, JSON.stringify(wheel)), true);
+  assert.deepEqual(pinches, [pinch]);
+  assert.deepEqual(wheels, [wheel]);
+  assert.ok(Object.isFrozen(pinches[0]) && Object.isFrozen(wheels[0]));
+});
+
+test('the pointer, pinch and wheel props refuse what section 9 refuses', () => {
+  reset();
+  const page = node => () => prepare(() => h('page', {}, node()), { env: {} });
+  assert.throws(page(() => h('view', { multiPointer: true })), /UI_PROP: multiPointer needs onPointer on the same element/);
+  assert.throws(page(() => h('view', { onPointer() {}, multiPointer: 1 })), /UI_PROP: multiPointer is a boolean/);
+  assert.throws(page(() => h('view', { onPointer() {}, multiPointer: true, onPinch() {}, 'aria-label': 'Map' })),
+    /UI_PROP: two fingers are either two pointers \(multiPointer\) or one pinch \(onPinch\); keep one/);
+  assert.throws(page(() => h('view', { onPinch() {} })), /UI_PROP: onPinch needs aria-label/);
+  assert.throws(page(() => h('view', { onWheel: 'down' })), /UI_PROP: onWheel takes a function/);
+  assert.throws(page(() => h('button', { onPinch() {}, 'aria-label': 'Zoom' }, 'B')), /UI_PROP: onPinch is not a property of <button>; wrap it in a <view>/);
+  assert.throws(page(() => h('scroll', { onWheel() {} })), /UI_PROP: onWheel is not a property of <scroll>; wrap it in a <view>/);
+  assert.throws(page(() => h('button', { onClick() {}, 'aria-label': 'Open' }, h('view', { onPinch() {}, 'aria-label': 'Photo' }))),
+    /UI_BUTTON: onPinch cannot sit inside a pressable control/);
+});
+
+const zoomPage = `import { useLocal } from '@lingxia/view';
+export function render() {
+  const zoom = useLocal(1), moved = useLocal(0), ids = useLocal('');
+  return <view>
+    <view data-testid="stage" aria-label="Photo" className="h-40" onPinch={e => { if (e.phase === 'move') zoom.set(zoom.value * e.scale); }}
+      onWheel={e => moved.set(moved.value + e.dy)} />
+    <canvas data-testid="pads" aria-label="Pads" multiPointer onPointer={e => ids.set(ids.value + e.phase[0] + e.pointerId + (e.samples ? ':' + e.samples.length : '') + (e.timeStamp > 0 ? '' : '?'))} />
+    <text data-testid="out">{zoom.value.toFixed(2)} {moved.value} {ids.value}</text>
+  </view>;
+}
+`;
+
+test('screen.pinch, screen.wheel and screen.pointer with an id reach a compiled page', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-pinch-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), zoomPage);
+    const screen = await renderPage(join(root, 'page.tsx'));
+    const stage = () => screen.getByTestId('stage'), pads = () => screen.getByTestId('pads');
+    screen.pinch(stage(), { phase: 'start', x: 160, y: 80, width: 320, height: 160 });
+    screen.pinch(stage(), { x: 160, y: 80, width: 320, height: 160, scale: 2 });
+    screen.pinch(stage(), { x: 160, y: 80, width: 320, height: 160, scale: 1.5 });
+    screen.wheel(stage(), { x: 10, y: 10, width: 320, height: 160, dy: 48 });
+    screen.pointer(pads(), { phase: 'down', x: 1, y: 1, width: 100, height: 100 });
+    screen.pointer(pads(), { phase: 'down', pointerId: 1, x: 50, y: 1, width: 100, height: 100 });
+    const samples = [{ x: 2, y: 1, timeStamp: screen.now - 8 }, { x: 3, y: 1, timeStamp: screen.now }];
+    screen.pointer(pads(), { phase: 'move', x: 3, y: 1, width: 100, height: 100, samples });
+    assert.equal(textOf(screen.getByTestId('out')), '3.00 48 d0d1m0:2');
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -4,7 +4,7 @@
 use super::app::Platform;
 use crate::traits::gesture::{
     AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, GestureDelivery, GestureEnd,
-    GestureInput, GesturePoint, GestureTarget, HostCapability, PullRefreshIndicator,
+    GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability, PullRefreshIndicator,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -13,21 +13,37 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// Delivers touches to the page a webtag names; installed by the page host.
 pub trait GestureDriver: Send + Sync + 'static {
-    /// Blocking: runs the timed `points` (page CSS pixels) and returns the events sent and
-    /// the held finger, if `end` is `Hold`. `finger` continues an earlier held gesture.
+    /// Blocking: runs the timed `paths` (page CSS pixels), one finger each and all together,
+    /// and returns the events sent and the held finger, if `end` is `Hold`. `finger` continues
+    /// an earlier held finger along the one path; only one path can be held.
     fn perform(
         &self,
         app_id: &str,
         webtag: &str,
-        points: &[GesturePoint],
+        paths: &[Vec<GesturePoint>],
         end: GestureEnd,
         finger: Option<u64>,
     ) -> Result<(u32, Option<u64>), String>;
+    /// Blocking: wheel `steps` in page CSS pixels at `at`, one per frame; `phased` as a
+    /// touchpad's scroll, otherwise mouse notches. Returns the events sent.
+    fn wheel(
+        &self,
+        app_id: &str,
+        webtag: &str,
+        at: [f64; 2],
+        steps: &[[f64; 2]],
+        ctrl: bool,
+        phased: bool,
+    ) -> Result<u32, String>;
     /// The page's visible area `[left, top, width, height]` in page CSS pixels.
     fn viewport(&self, app_id: &str, webtag: &str) -> Result<[f64; 4], String>;
 }
 
 static DRIVER: OnceLock<Arc<dyn GestureDriver>> = OnceLock::new();
+
+/// A pinch or wheel resolves after the page heard its end; the core ends a wheel gesture
+/// 150 ms after its last event.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Install the gesture driver; the first call wins.
 pub fn set_gesture_driver(driver: Arc<dyn GestureDriver>) {
@@ -151,6 +167,48 @@ fn driver() -> Result<Arc<dyn GestureDriver>, Error> {
         .ok_or_else(|| Error::not_supported("gestures need a page host"))
 }
 
+/// Wheel steps straight into the page: notches, or a touchpad's phased scroll.
+async fn wheel(
+    request: AppGestureRequest,
+    at: [f64; 2],
+    ctrl: bool,
+    phased: bool,
+) -> Result<AppGestureResult, Error> {
+    if request.finger.is_some() {
+        return Err(Error::invalid_arg("a wheel has no finger to continue"));
+    }
+    let input = if phased {
+        GestureInput::Trackpad
+    } else {
+        GestureInput::Mouse
+    };
+    if let Some(asked) = request.input
+        && asked != input
+    {
+        return Err(Error::not_supported(format!(
+            "{asked:?} wheels are not available on HarmonyOS; a mouse sends notches and a trackpad a phased scroll"
+        )));
+    }
+    let steps = request.shape.wheel_steps().map_err(Error::invalid_arg)?;
+    let driver = driver()?;
+    let (app_id, webtag) = page(request.target)?;
+    let duration_ms = 16.0 * steps.len() as f64;
+    let events = tokio::task::spawn_blocking(move || {
+        driver.wheel(&app_id, &webtag, at, &steps, ctrl, phased)
+    })
+    .await
+    .map_err(|e| Error::internal(format!("gesture worker: {e}")))?
+    .map_err(Error::internal)?;
+    tokio::time::sleep(SETTLE).await;
+    Ok(AppGestureResult {
+        input,
+        delivered: GestureDelivery::View,
+        events,
+        duration_ms,
+        finger: None,
+    })
+}
+
 fn page(target: GestureTarget) -> Result<(String, String), Error> {
     match target {
         GestureTarget::Page { app_id, webtag, .. } => Ok((app_id, webtag)),
@@ -185,6 +243,12 @@ impl AppGesture for Platform {
         &self,
         request: AppGestureRequest,
     ) -> Result<AppGestureResult, Error> {
+        if let GestureShape::Wheel {
+            at, ctrl, phased, ..
+        } = request.shape
+        {
+            return wheel(request, at, ctrl, phased).await;
+        }
         if let Some(input) = request.input
             && input != GestureInput::Touch
         {
@@ -198,15 +262,37 @@ impl AppGesture for Platform {
         }
         let driver = driver()?;
         let (app_id, webtag) = page(request.target)?;
-        let points = request.shape.points().map_err(Error::invalid_arg)?;
-        let duration_ms = points.last().map_or(0.0, |p| p.at_ms);
+        let paths: Vec<Vec<GesturePoint>> = match &request.shape {
+            GestureShape::Pinch { .. } => {
+                if request.finger.is_some() || request.end == GestureEnd::Hold {
+                    return Err(Error::invalid_arg(
+                        "a pinch puts down and lifts its own two fingers; hold single fingers for the raw form",
+                    ));
+                }
+                request
+                    .shape
+                    .pinch_paths()
+                    .map_err(Error::invalid_arg)?
+                    .into()
+            }
+            shape => vec![shape.points().map_err(Error::invalid_arg)?],
+        };
+        let duration_ms = paths
+            .iter()
+            .filter_map(|path| path.last())
+            .map(|p| p.at_ms)
+            .fold(0.0, f64::max);
         let (end, finger) = (request.end, request.finger);
+        let pinch = paths.len() > 1;
         let (events, finger) = tokio::task::spawn_blocking(move || {
-            driver.perform(&app_id, &webtag, &points, end, finger)
+            driver.perform(&app_id, &webtag, &paths, end, finger)
         })
         .await
         .map_err(|e| Error::internal(format!("gesture worker: {e}")))?
         .map_err(Error::internal)?;
+        if pinch {
+            tokio::time::sleep(SETTLE).await;
+        }
         Ok(AppGestureResult {
             input: GestureInput::Touch,
             delivered: GestureDelivery::View,

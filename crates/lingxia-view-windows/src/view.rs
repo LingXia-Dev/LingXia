@@ -1,11 +1,15 @@
 //! The page's content window: Win32 input becomes host calls, CPU frames paint through GDI.
 //! The window procedure finds its page through this thread's registry.
 use crate::Page;
-use lingxia_view::interaction::view::{Key, Pointer, PointerPhase, Wheel, WheelPhase};
+use lingxia_view::interaction::view::{
+    Key, Modifiers, Pointer, PointerKind, PointerPhase, Wheel, WheelPhase,
+};
+use lingxia_view::platform::Clock;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS,
@@ -19,10 +23,13 @@ use windows::Win32::UI::Input::Ime::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, ReleaseCapture, SetCapture, SetFocus, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-    VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_MENU, VK_NEXT,
-    VK_PRIOR, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    VIRTUAL_KEY, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_LWIN, VK_MENU,
+    VK_NEXT, VK_PRIOR, VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
-use windows::Win32::UI::Input::Pointer::GetPointerType;
+use windows::Win32::UI::Input::Pointer::{
+    GetPointerInfoHistory, GetPointerPenInfo, GetPointerPenInfoHistory, GetPointerType,
+    POINTER_INFO, POINTER_PEN_INFO,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DLGC_WANTALLKEYS, DefWindowProcW, GetClassNameW, GetClientRect,
     GetMessageTime, GetSystemMetrics, IDC_ARROW, IsWindowVisible, LoadCursorW, PT_PEN, PT_TOUCH,
@@ -53,19 +60,31 @@ pub(crate) struct InputState {
     tracking: bool,
     /// A `WM_KEYDOWN` the page took: its `WM_CHAR` is not a second key.
     swallow_char: bool,
-    /// The finger (pointer id) the page follows; one at a time.
-    finger: Option<u32>,
-    velocity: crate::touch::Velocity,
+    /// Every finger and pen down on the page, by pointer id; the core arbitrates between them.
+    fingers: HashMap<u64, Finger>,
     pub(crate) web: crate::web_input::WebInput,
     pub(crate) pull: crate::pull::PullState,
 }
 
-/// The finger id synthetic touch uses; real pointer ids are small.
-const SYNTHETIC_FINGER: u32 = u32::MAX;
+struct Finger {
+    velocity: crate::touch::Velocity,
+    kind: PointerKind,
+    at: (f32, f32),
+}
+
+/// Real pointer ids are 16-bit; automation's fingers and the mouse sit above them.
+const SYNTHETIC_FINGERS: u64 = 1 << 32;
+const MOUSE_POINTER: u64 = 1 << 33;
+
+/// `wParam` key-state bits of the wheel messages.
+const MK_SHIFT: usize = 0x0004;
+const MK_CONTROL: usize = 0x0008;
+/// `POINTER_PEN_INFO.penMask`: the pressure field is valid.
+const PEN_MASK_PRESSURE: u32 = 0x0001;
 
 /// The registered message automation posts to inject touch (the platform crate registers
-/// the same name): `wparam` is the phase (0 down, 1 move, 2 up, 3 cancel), `lparam` the
-/// client point packed as for mouse messages.
+/// the same name): `wparam` packs the phase (0 down, 1 move, 2 up, 3 cancel) in its low byte
+/// and the finger id above it, `lparam` the client point packed as for mouse messages.
 fn touch_message() -> u32 {
     static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     // SAFETY: a constant name.
@@ -76,8 +95,9 @@ fn touch_message() -> u32 {
 /// `SYNTHETIC_MOUSE_WPARAM_MARKER`).
 pub(crate) const SYNTHETIC_MOUSE: usize = 0x4c58_0000;
 
-/// Automation's precision-touchpad scroll: a phase over the fingers' travel in window pixels,
-/// which the content follows.
+/// Automation's precision-touchpad scroll: `wparam` packs the fingers' travel as two `i16`
+/// window pixels (bits 0 and 16), which the content follows, the phase at bit 32 and the
+/// core's modifier bits at bit 40.
 fn scroll_message() -> u32 {
     static MESSAGE: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     // SAFETY: a constant name.
@@ -213,6 +233,64 @@ fn input_age() -> u64 {
     u64::from(now.wrapping_sub(sent).min(10_000)) * 1000
 }
 
+/// The message being handled's tick (`GetTickCount` milliseconds).
+fn message_tick() -> u32 {
+    // SAFETY: reads this thread's queue.
+    unsafe { GetMessageTime() as u32 }
+}
+
+/// A `GetTickCount` time on the adapter's clock, the base `Pointer::time` uses.
+fn tick_time(page: &Page, tick: u32) -> Option<Duration> {
+    // SAFETY: no arguments.
+    let now = unsafe { windows::Win32::System::SystemInformation::GetTickCount() };
+    let age = Duration::from_millis(u64::from(now.wrapping_sub(tick).min(10_000)));
+    page.host().adapter().now().checked_sub(age)
+}
+
+/// Most samples of one pointer update read back; the rest were coalesced long ago.
+const HISTORY: usize = 16;
+
+/// The samples a `WM_POINTERUPDATE` coalesced, oldest first and ending with its own: the screen
+/// point, the tick and a pen's pressure. Empty when the system keeps none.
+fn history(id: u32, pen: bool) -> Vec<(POINT, u32, Option<f32>)> {
+    // Entry 0 is this message's sample; its `historyCount` says how many were coalesced into
+    // it, so older entries already delivered are not sent twice.
+    let mut count = HISTORY as u32;
+    let mut samples: Vec<(POINT, u32, Option<f32>)> = if pen {
+        let mut infos = vec![POINTER_PEN_INFO::default(); HISTORY];
+        // SAFETY: a buffer of `count` entries; the call lowers `count` to those it filled.
+        if unsafe { GetPointerPenInfoHistory(id, &mut count, Some(infos.as_mut_ptr())) }.is_err() {
+            return Vec::new();
+        }
+        let fresh = infos
+            .first()
+            .map_or(1, |info| info.pointerInfo.historyCount);
+        infos.truncate(count.min(fresh) as usize);
+        infos
+            .iter()
+            .map(|info| {
+                let base = &info.pointerInfo;
+                (base.ptPixelLocation, base.dwTime, pressure(info))
+            })
+            .collect()
+    } else {
+        let mut infos = vec![POINTER_INFO::default(); HISTORY];
+        // SAFETY: as above.
+        if unsafe { GetPointerInfoHistory(id, &mut count, Some(infos.as_mut_ptr())) }.is_err() {
+            return Vec::new();
+        }
+        let fresh = infos.first().map_or(1, |info| info.historyCount);
+        infos.truncate(count.min(fresh) as usize);
+        infos
+            .iter()
+            .map(|info| (info.ptPixelLocation, info.dwTime, None))
+            .collect()
+    };
+    // The system lists the newest first.
+    samples.reverse();
+    samples
+}
+
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     let Some(page) = page_of(hwnd) else {
         return unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) };
@@ -232,13 +310,22 @@ fn handle(
 ) -> Option<LRESULT> {
     let host = page.host();
     if msg == touch_message() && msg != 0 {
-        let phase = match wparam.0 {
+        let phase = match wparam.0 & 0xff {
             0 => PointerPhase::Down,
             1 => PointerPhase::Move,
             2 => PointerPhase::Up,
             _ => PointerPhase::Cancel,
         };
-        touch(page, hwnd, SYNTHETIC_FINGER, phase, at(page, lparam));
+        let id = SYNTHETIC_FINGERS | u64::from((wparam.0 >> 8) as u32);
+        touch(
+            page,
+            hwnd,
+            id,
+            (PointerKind::Touch, None),
+            phase,
+            at(page, lparam),
+            message_tick(),
+        );
         return Some(LRESULT(0));
     }
     if msg == scroll_message() && msg != 0 {
@@ -248,16 +335,18 @@ fn handle(
         }
         let pixels = page.scale() / page.shown_scale();
         let delta = |shift: usize| f32::from(((wparam.0 >> shift) & 0xffff) as u16 as i16) * pixels;
-        let (phase, pull) = match wparam.0 >> 32 {
+        let (phase, pull) = match (wparam.0 >> 32) & 0xff {
             0 => (WheelPhase::Began, crate::pull::Phase::Began),
             1 => (WheelPhase::Changed, crate::pull::Phase::Changed),
             2 => (WheelPhase::Ended, crate::pull::Phase::Ended),
             _ => (WheelPhase::Momentum, crate::pull::Phase::Momentum),
         };
+        let modifiers = Modifiers::from_bits(((wparam.0 >> 40) & 0xff) as u8);
         let (x, y) = at(page, lparam);
         host.input_age(input_age());
         let down = f32::from(((wparam.0 >> 16) & 0xffff) as u16 as i16) / page.shown_scale();
-        let pulled = crate::pull::scroll(page, pull, [x, y], down);
+        // Ctrl + scroll is a zoom: it never pulls.
+        let pulled = !modifiers.ctrl && crate::pull::scroll(page, pull, [x, y], down);
         // The pull keeps the movement; the page still sees the gesture begin.
         if pulled && phase != WheelPhase::Began {
             return Some(LRESULT(0));
@@ -270,6 +359,8 @@ fn handle(
             dy: moved(delta(16)),
             precise: true,
             phase,
+            modifiers,
+            touchpad_pinch: false,
         });
         return Some(LRESULT(0));
     }
@@ -285,34 +376,57 @@ fn handle(
             crate::pull::wheel_idle(page, hwnd);
             Some(LRESULT(0))
         }
-        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP | WM_POINTERCAPTURECHANGED => {
+        WM_POINTERCAPTURECHANGED => {
+            // The system took the gesture: every real finger ends, not just this one.
+            cancel_fingers(page, |id| id < SYNTHETIC_FINGERS);
+            None
+        }
+        WM_POINTERDOWN | WM_POINTERUPDATE | WM_POINTERUP => {
             let id = (wparam.0 & 0xffff) as u32;
             let mut kind = Default::default();
             // SAFETY: an out-parameter for this message's pointer.
-            let finger = unsafe { GetPointerType(id, &mut kind) }.is_ok()
-                && (kind == PT_TOUCH || kind == PT_PEN);
-            if !finger {
+            if unsafe { GetPointerType(id, &mut kind) }.is_err() {
                 return None;
             }
+            let kind = if kind == PT_TOUCH {
+                (PointerKind::Touch, None)
+            } else if kind == PT_PEN {
+                (PointerKind::Pen, pen_pressure(id))
+            } else {
+                // Mouse and touchpad pointers come back as mouse messages.
+                return None;
+            };
             let phase = match msg {
                 WM_POINTERDOWN => PointerPhase::Down,
                 WM_POINTERUPDATE => PointerPhase::Move,
-                WM_POINTERUP => PointerPhase::Up,
-                _ => PointerPhase::Cancel,
+                _ => PointerPhase::Up,
             };
-            let mut at = POINT {
-                x: i32::from((lparam.0 & 0xffff) as u16 as i16),
-                y: i32::from(((lparam.0 >> 16) & 0xffff) as u16 as i16),
+            let mut samples = if phase == PointerPhase::Move {
+                history(id, kind.0 == PointerKind::Pen)
+            } else {
+                Vec::new()
             };
-            // SAFETY: converts in place for this thread's window.
-            let _ = unsafe { ScreenToClient(hwnd, &mut at) };
-            touch(
-                page,
-                hwnd,
-                id,
-                phase,
-                page.page_pixels((at.x as f32, at.y as f32)),
-            );
+            if samples.is_empty() {
+                let at = POINT {
+                    x: i32::from((lparam.0 & 0xffff) as u16 as i16),
+                    y: i32::from(((lparam.0 >> 16) & 0xffff) as u16 as i16),
+                };
+                samples.push((at, message_tick(), kind.1));
+            }
+            // Each coalesced sample is a move of its own, so ink and velocity see every one.
+            for (mut at, tick, pressure) in samples {
+                // SAFETY: converts in place for this thread's window.
+                let _ = unsafe { ScreenToClient(hwnd, &mut at) };
+                touch(
+                    page,
+                    hwnd,
+                    u64::from(id),
+                    (kind.0, pressure),
+                    phase,
+                    page.page_pixels((at.x as f32, at.y as f32)),
+                    tick,
+                );
+            }
             // Handled pointer messages are not promoted to mouse messages.
             Some(LRESULT(0))
         }
@@ -434,6 +548,15 @@ fn handle(
             if host.input_blocked() {
                 return None;
             }
+            // A precision touchpad's pinch arrives as Ctrl + wheel; the core makes it a zoom.
+            let keys = wparam.0 & 0xffff;
+            let modifiers = Modifiers {
+                shift: keys & MK_SHIFT != 0 || held(VK_SHIFT),
+                ctrl: keys & MK_CONTROL != 0 || held(VK_CONTROL),
+                ..held_modifiers()
+            };
+            // The flag without the key held: the system made it from a touchpad pinch.
+            let touchpad_pinch = keys & MK_CONTROL != 0 && !held(VK_CONTROL);
             let notches = f32::from(((wparam.0 >> 16) & 0xffff) as u16 as i16) / 120.0;
             let (x, y) = point(lparam);
             let mut at = POINT {
@@ -451,7 +574,10 @@ fn handle(
             };
             host.input_age(input_age());
             let (x, y) = page.page_pixels((at.x as f32, at.y as f32));
-            if msg == WM_MOUSEWHEEL && crate::pull::wheel(page, hwnd, [x, y], notches) {
+            if msg == WM_MOUSEWHEEL
+                && !modifiers.ctrl
+                && crate::pull::wheel(page, hwnd, [x, y], notches)
+            {
                 return Some(LRESULT(0));
             }
             host.wheel(Wheel {
@@ -461,6 +587,8 @@ fn handle(
                 dy,
                 precise: false,
                 phase: WheelPhase::Discrete,
+                modifiers,
+                touchpad_pinch,
             })
             .then_some(LRESULT(0))
         }
@@ -571,66 +699,150 @@ fn pointer(page: &Page, phase: PointerPhase, lparam: LPARAM) {
     page.host().input_age(input_age());
     page.host().pointer(Pointer {
         phase,
+        id: MOUSE_POINTER,
+        kind: PointerKind::Mouse,
         x,
         y,
+        pressure: None,
+        modifiers: held_modifiers(),
         slop,
         velocity: [0.0, 0.0],
         min_fling: f32::MAX,
+        time: tick_time(page, message_tick()),
     });
 }
 
-/// A finger on the page: one at a time, as Android takes it; a second one cancels.
-fn touch(page: &Page, hwnd: HWND, id: u32, phase: PointerPhase, (x, y): (f32, f32)) {
+/// The modifier keys held now, in this thread's key state.
+fn held_modifiers() -> Modifiers {
+    Modifiers {
+        shift: held(VK_SHIFT),
+        alt: held(VK_MENU),
+        meta: held(VK_LWIN) || held(VK_RWIN),
+        ctrl: held(VK_CONTROL),
+    }
+}
+
+/// A pen's pressure in `[0, 1]`, from the driver's 0 to 1024; `None` when it reports none.
+fn pen_pressure(id: u32) -> Option<f32> {
+    let mut info = POINTER_PEN_INFO::default();
+    // SAFETY: an out-parameter for a pointer of the message being handled.
+    unsafe { GetPointerPenInfo(id, &mut info) }.ok()?;
+    pressure(&info)
+}
+
+fn pressure(info: &POINTER_PEN_INFO) -> Option<f32> {
+    (info.penMask & PEN_MASK_PRESSURE != 0).then(|| (info.pressure as f32 / 1024.0).clamp(0.0, 1.0))
+}
+
+/// A finger or pen on the page. Every pointer goes to the core with its id; the core decides
+/// what a second one means.
+fn touch(
+    page: &Page,
+    hwnd: HWND,
+    id: u64,
+    (kind, pressure): (PointerKind, Option<f32>),
+    phase: PointerPhase,
+    (x, y): (f32, f32),
+    tick: u32,
+) {
     let host = page.host();
     if host.input_blocked() {
+        // A finger lifted while blocked must not linger as down.
+        if matches!(phase, PointerPhase::Up | PointerPhase::Cancel) {
+            page.input.borrow_mut().fingers.remove(&id);
+        }
         return;
     }
-    // SAFETY: no arguments.
-    let ms = f64::from(unsafe { GetMessageTime() } as u32);
+    let ms = f64::from(tick);
     let scale = page.scale();
     let velocity = {
         let mut input = page.input.borrow_mut();
-        match (phase, input.finger) {
-            (PointerPhase::Down, None) => {
-                input.finger = Some(id);
-                input.velocity.reset();
-            }
-            (PointerPhase::Down, Some(_)) => {
-                input.finger = None;
-                drop(input);
-                send_touch(page, PointerPhase::Cancel, x, y, [0.0, 0.0], scale);
+        let finger = if phase == PointerPhase::Down {
+            let finger = input.fingers.entry(id).or_insert_with(|| Finger {
+                velocity: Default::default(),
+                kind,
+                at: (x, y),
+            });
+            finger.velocity.reset();
+            finger
+        } else {
+            // A pointer that went down before the page took input is not the page's.
+            let Some(finger) = input.fingers.get_mut(&id) else {
                 return;
-            }
-            (_, Some(current)) if current == id => {}
-            _ => return,
-        }
-        input.velocity.add(ms, x, y);
-        if matches!(phase, PointerPhase::Up | PointerPhase::Cancel) {
-            input.finger = None;
-        }
-        if phase == PointerPhase::Up {
+            };
+            finger
+        };
+        finger.velocity.add(ms, x, y);
+        finger.at = (x, y);
+        let velocity = if phase == PointerPhase::Up {
             let max = 8000.0 * scale;
-            input.velocity.release(ms).map(|v| v.clamp(-max, max))
+            finger.velocity.release(ms).map(|v| v.clamp(-max, max))
         } else {
             [0.0, 0.0]
+        };
+        if matches!(phase, PointerPhase::Up | PointerPhase::Cancel) {
+            input.fingers.remove(&id);
         }
+        velocity
     };
     if phase == PointerPhase::Down {
         // SAFETY: this thread's window.
         let _ = unsafe { SetFocus(Some(hwnd)) };
     }
-    send_touch(page, phase, x, y, velocity, scale);
+    send_touch(page, id, (kind, pressure), phase, (x, y), velocity, tick);
 }
 
-fn send_touch(page: &Page, phase: PointerPhase, x: f32, y: f32, velocity: [f32; 2], scale: f32) {
+/// Ends every tracked finger `which` picks with `Cancel`, at its last point.
+fn cancel_fingers(page: &Page, which: impl Fn(u64) -> bool) {
+    let cancelled: Vec<(u64, PointerKind, (f32, f32))> = {
+        let mut input = page.input.borrow_mut();
+        let ids: Vec<u64> = input
+            .fingers
+            .keys()
+            .copied()
+            .filter(|&id| which(id))
+            .collect();
+        ids.into_iter()
+            .filter_map(|id| input.fingers.remove(&id).map(|f| (id, f.kind, f.at)))
+            .collect()
+    };
+    for (id, kind, at) in cancelled {
+        let tick = message_tick();
+        send_touch(
+            page,
+            id,
+            (kind, None),
+            PointerPhase::Cancel,
+            at,
+            [0.0, 0.0],
+            tick,
+        );
+    }
+}
+
+fn send_touch(
+    page: &Page,
+    id: u64,
+    (kind, pressure): (PointerKind, Option<f32>),
+    phase: PointerPhase,
+    (x, y): (f32, f32),
+    velocity: [f32; 2],
+    tick: u32,
+) {
+    let scale = page.scale();
     page.host().input_age(input_age());
     page.host().pointer(Pointer {
         phase,
+        id,
+        kind,
         x,
         y,
+        pressure,
+        modifiers: held_modifiers(),
         slop: 8.0 * scale,
         velocity,
         min_fling: 50.0 * scale,
+        time: tick_time(page, tick),
     });
 }
 

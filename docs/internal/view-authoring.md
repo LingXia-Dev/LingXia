@@ -52,6 +52,12 @@ noninteractive content; inline text among element children becomes text
 nodes. A button or checkbox holding only another control fails with
 `UI_BUTTON`: it would be a second target for one action.
 
+Input props carry schema rules enforced by the runtime and the compiler alike:
+`multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerAxis` needs `onPointer`
+or `onWheel`; `onPinch` needs `aria-label`; `onPinch` and `onWheel` only on `view`, `vector` and
+`canvas` (elsewhere `UI_PROP` says to wrap it in a `<view>`), and inside a composed button
+`UI_BUTTON`.
+
 ### No `<audio>`
 
 The View has `<video>` and no `<audio>`, on purpose. A video is a picture the

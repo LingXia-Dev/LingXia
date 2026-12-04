@@ -239,9 +239,90 @@ export const gestureDemos = {
   pages: PagerDemo,
   pull: PullDemo,
 };
+// A stage that zooms by every source and pans by the wheel; a finger left from a pinch moves it.
+export function PinchDemo() {
+  const zoom = useLocal(1);
+  const pan = useLocal({ x: 0, y: 0 });
+  const last = useLocal('none');
+  const t = useSay();
+  const clamp = (value: number) => Math.min(4, Math.max(1, value));
+  return (
+    <>
+      <view data-testid="lab-pinch-stage" aria-label="Photo" className="h-48 rounded-xl overflow-hidden bg-surface-sunken items-center justify-center"
+        onPinch={event => {
+          if (event.phase === 'move') {
+            zoom.set(clamp(zoom.value * event.scale));
+            pan.set({ x: pan.value.x + event.dx, y: pan.value.y + event.dy });
+          }
+          last.set(`${event.phase} ${event.pointer}`);
+        }}
+        onWheel={event => {
+          if (event.phase === 'move') pan.set({ x: pan.value.x - event.dx, y: pan.value.y - event.dy });
+          last.set(`wheel ${event.phase}`);
+        }}
+        onPointer={event => {
+          if (event.phase === 'up' && event.taps === 2) zoom.set(zoom.value > 1 ? 1 : 2);
+          else if (event.phase === 'down' || event.phase === 'up' || event.phase === 'cancel') last.set(`pointer ${event.phase}`);
+        }}>
+        <view data-testid="lab-pinch-picture" className="w-24 h-24 rounded-lg bg-accent"
+          style={{ translate: [pan.value.x, pan.value.y], scale: zoom.value }} />
+      </view>
+      <Readout testId="lab-pinch-state" state={`zoom=${zoom.value.toFixed(2)} last=${last.value}`}>
+        {t(readouts.pinch(zoom.value.toFixed(2), last.value))}
+      </Readout>
+      <Button testId="lab-pinch-reset" size="sm" variant="secondary" onClick={() => { zoom.set(1); pan.set({ x: 0, y: 0 }); }}>{t(labels.backToStart)}</Button>
+    </>
+  );
+}
+
+// Every finger on the pads is its own pointer: the readout lists the ids held.
+export function PadsDemo() {
+  const held = useLocal<number[]>([]);
+  const t = useSay();
+  return (
+    <>
+      <view data-testid="lab-pads" aria-label="Two pads" multiPointer className="flex-row h-32 gap-2"
+        onPointer={({ phase, pointerId }) => {
+          if (phase === 'down') held.set([...held.value, pointerId].sort());
+          else if (phase === 'up' || phase === 'cancel') held.set(held.value.filter(id => id !== pointerId));
+        }}>
+        <view className="flex-1 rounded-xl bg-accent-soft" />
+        <view className="flex-1 rounded-xl bg-accent-soft" />
+      </view>
+      <Readout testId="lab-pads-state" state={`held=${held.value.join(',') || 'none'}`}>
+        {t(readouts.pads(held.value.join(', ') || 'none'))}
+      </Readout>
+    </>
+  );
+}
+
+// A box that takes the wheel from the page around it, vertical only: the page still scrolls sideways.
+export function WheelDemo() {
+  const moved = useLocal(0);
+  const last = useLocal('none');
+  const t = useSay();
+  return (
+    <>
+      <view data-testid="lab-wheel-box" pointerAxis="y" className="h-24 rounded-xl bg-surface-sunken items-center justify-center"
+        onWheel={event => {
+          if (event.phase === 'move') moved.set(moved.value + event.dy);
+          last.set(event.momentum ? 'glide' : event.phase);
+        }}>
+        <text className="text-sm text-muted tabular-nums">{Math.round(moved.value)}</text>
+      </view>
+      <Readout testId="lab-wheel-state" state={`moved=${Math.round(moved.value)} last=${last.value}`}>
+        {t(readouts.wheel(Math.round(moved.value), last.value))}
+      </Readout>
+    </>
+  );
+}
+
 export const pointerDemos = {
   pointer: ScrubDemo,
   small: SmallTargetDemo,
   hover: HoverDemo,
   nested: NestedControlsDemo,
+  pinch: PinchDemo,
+  pads: PadsDemo,
+  wheel: WheelDemo,
 };

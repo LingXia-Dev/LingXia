@@ -67,6 +67,7 @@ pub const ARKUI_KEY_EVENT_DOWN: i32 = 0;
 pub const ARKUI_KEY_EVENT_LONG_PRESS: i32 = 2;
 pub const ARKUI_MODIFIER_KEY_CTRL: u64 = 1;
 pub const ARKUI_MODIFIER_KEY_SHIFT: u64 = 1 << 1;
+pub const ARKUI_MODIFIER_KEY_ALT: u64 = 1 << 2;
 pub const NODE_ON_AXIS: i32 = 25;
 
 pub const UI_TOUCH_EVENT_ACTION_CANCEL: i32 = 0;
@@ -75,6 +76,14 @@ pub const UI_TOUCH_EVENT_ACTION_MOVE: i32 = 2;
 pub const UI_TOUCH_EVENT_ACTION_UP: i32 = 3;
 pub const UI_MOUSE_EVENT_ACTION_CANCEL: i32 = 13;
 pub const UI_INPUT_EVENT_TOOL_TYPE_FINGER: i32 = 1;
+pub const UI_INPUT_EVENT_TOOL_TYPE_PEN: i32 = 2;
+pub const UI_INPUT_EVENT_TOOL_TYPE_MOUSE: i32 = 3;
+pub const UI_INPUT_EVENT_TOOL_TYPE_TOUCHPAD: i32 = 4;
+pub const UI_AXIS_EVENT_ACTION_NONE: i32 = 0;
+pub const UI_AXIS_EVENT_ACTION_BEGIN: i32 = 1;
+pub const UI_AXIS_EVENT_ACTION_UPDATE: i32 = 2;
+pub const UI_AXIS_EVENT_ACTION_END: i32 = 3;
+pub const UI_AXIS_EVENT_ACTION_CANCEL: i32 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -190,6 +199,45 @@ unsafe extern "C" {
     pub fn OH_ArkUI_PointerEvent_GetX(event: *const ArkUI_UIInputEvent) -> f32;
     pub fn OH_ArkUI_PointerEvent_GetY(event: *const ArkUI_UIInputEvent) -> f32;
     pub fn OH_ArkUI_PointerEvent_GetHistorySize(event: *const ArkUI_UIInputEvent) -> u32;
+    pub fn OH_ArkUI_PointerEvent_GetPointerCount(event: *const ArkUI_UIInputEvent) -> u32;
+    pub fn OH_ArkUI_PointerEvent_GetPointerId(
+        event: *const ArkUI_UIInputEvent,
+        pointer: u32,
+    ) -> i32;
+    // API 15. Documented as the changed pointer's id though its parameter is named an index.
+    pub fn OH_ArkUI_PointerEvent_GetChangedPointerId(
+        event: *const ArkUI_UIInputEvent,
+        pointer: *mut u32,
+    ) -> i32;
+    pub fn OH_ArkUI_PointerEvent_GetXByIndex(event: *const ArkUI_UIInputEvent, pointer: u32)
+    -> f32;
+    pub fn OH_ArkUI_PointerEvent_GetYByIndex(event: *const ArkUI_UIInputEvent, pointer: u32)
+    -> f32;
+    pub fn OH_ArkUI_PointerEvent_GetPressure(event: *const ArkUI_UIInputEvent, pointer: u32)
+    -> f32;
+    pub fn OH_ArkUI_PointerEvent_GetHistoryPointerCount(
+        event: *const ArkUI_UIInputEvent,
+        history: u32,
+    ) -> u32;
+    pub fn OH_ArkUI_PointerEvent_GetHistoryPressure(
+        event: *const ArkUI_UIInputEvent,
+        pointer: u32,
+        history: u32,
+    ) -> f32;
+    pub fn OH_ArkUI_PointerEvent_GetHistoryPointerId(
+        event: *const ArkUI_UIInputEvent,
+        pointer: u32,
+        history: u32,
+    ) -> i32;
+    // Axis events (API 12, action API 15, propagation API 17).
+    pub fn OH_ArkUI_AxisEvent_GetVerticalAxisValue(event: *const ArkUI_UIInputEvent) -> f64;
+    pub fn OH_ArkUI_AxisEvent_GetHorizontalAxisValue(event: *const ArkUI_UIInputEvent) -> f64;
+    pub fn OH_ArkUI_AxisEvent_GetPinchAxisScaleValue(event: *const ArkUI_UIInputEvent) -> f64;
+    pub fn OH_ArkUI_AxisEvent_GetAxisAction(event: *const ArkUI_UIInputEvent) -> i32;
+    pub fn OH_ArkUI_AxisEvent_SetPropagation(
+        event: *const ArkUI_UIInputEvent,
+        propagation: bool,
+    ) -> i32;
     pub fn OH_ArkUI_PointerEvent_GetHistoryX(
         event: *const ArkUI_UIInputEvent,
         pointer: u32,

@@ -8,11 +8,15 @@ use serde_json::{Value, json};
 use super::{Platform, with_env};
 use crate::traits::gesture::{
     AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection,
-    GestureDelivery, GestureEnd, GestureInput, GestureTarget, PullRefreshIndicator,
+    GestureDelivery, GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget,
+    PullRefreshIndicator, WHEEL_NOTCH,
 };
 use lingxia_error::Error;
 
 const CLASS: &str = "com.lingxia.lxapp.APIs.LxAppGesture";
+/// A pinch or wheel resolves after the page heard its end; the core ends a wheel gesture
+/// 150 ms after its last event.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Loaded through the SDK's class loader: JNI threads started from Rust
 /// resolve `FindClass` against the system loader, which has no app classes.
@@ -97,6 +101,17 @@ async fn blocking<T: Send + 'static>(
 }
 
 fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+    let (app_id, webtag) = match &request.target {
+        GestureTarget::Page { app_id, webtag, .. } => (app_id.clone(), webtag.clone()),
+        // Window gestures land in the presenting activity, whatever lxapp it shows.
+        GestureTarget::Window { .. } => (String::new(), String::new()),
+    };
+    if let GestureShape::Wheel {
+        at, ctrl, phased, ..
+    } = &request.shape
+    {
+        return wheel(&request, &app_id, &webtag, *at, *ctrl, *phased);
+    }
     if let Some(input) = request.input
         && input != GestureInput::Touch
     {
@@ -104,26 +119,74 @@ fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
             "{input:?} gestures are not available on Android; use touch"
         )));
     }
-    let (app_id, webtag) = match &request.target {
-        GestureTarget::Page { app_id, webtag, .. } => (app_id.clone(), webtag.clone()),
-        // Window gestures land in the presenting activity, whatever lxapp it shows.
-        GestureTarget::Window { .. } => (String::new(), String::new()),
-    };
-    let points = request.shape.points().map_err(Error::invalid_arg)?;
     let end = match request.end {
         GestureEnd::Up => "up",
         GestureEnd::Cancel => "cancel",
         GestureEnd::Hold => "hold",
     };
-    let body = json!({
-        "points": points.iter().map(|p| [p.x, p.y, p.at_ms]).collect::<Vec<_>>(),
-        "end": end,
-        "finger": request.finger.unwrap_or(0),
-    })
-    .to_string();
-    let reply = call("perform", [&app_id, &webtag, &body], true)?;
-    Ok(AppGestureResult {
-        input: GestureInput::Touch,
+    let track =
+        |path: &[GesturePoint]| path.iter().map(|p| [p.x, p.y, p.at_ms]).collect::<Vec<_>>();
+    let body = if matches!(request.shape, GestureShape::Pinch { .. }) {
+        if request.finger.is_some() || request.end == GestureEnd::Hold {
+            return Err(Error::invalid_arg(
+                "a pinch puts down and lifts its own two fingers; hold single fingers for the raw form",
+            ));
+        }
+        let [a, b] = request.shape.pinch_paths().map_err(Error::invalid_arg)?;
+        json!({ "paths": [track(&a), track(&b)], "end": end })
+    } else {
+        let points = request.shape.points().map_err(Error::invalid_arg)?;
+        json!({
+            "points": track(&points),
+            "end": end,
+            "finger": request.finger.unwrap_or(0),
+        })
+    };
+    let reply = call("perform", [&app_id, &webtag, &body.to_string()], true)?;
+    if matches!(request.shape, GestureShape::Pinch { .. }) {
+        std::thread::sleep(SETTLE);
+    }
+    Ok(result(GestureInput::Touch, &reply))
+}
+
+/// Mouse-wheel notches through the window, as `ACTION_SCROLL`; Android has no phased scroll.
+fn wheel(
+    request: &AppGestureRequest,
+    app_id: &str,
+    webtag: &str,
+    at: [f64; 2],
+    ctrl: bool,
+    phased: bool,
+) -> Result<AppGestureResult, Error> {
+    if phased
+        || request
+            .input
+            .is_some_and(|input| input != GestureInput::Mouse)
+    {
+        return Err(Error::not_supported(
+            "Android delivers a wheel as mouse notches only; a phased trackpad scroll is not available",
+        ));
+    }
+    if request.finger.is_some() {
+        return Err(Error::invalid_arg("a wheel has no finger to continue"));
+    }
+    // `AXIS_VSCROLL` is positive scrolling up and `AXIS_HSCROLL` positive scrolling right.
+    let steps = request
+        .shape
+        .wheel_steps()
+        .map_err(Error::invalid_arg)?
+        .into_iter()
+        .map(|[dx, dy]| [dx / WHEEL_NOTCH, -dy / WHEEL_NOTCH])
+        .collect::<Vec<_>>();
+    let body = json!({ "at": at, "steps": steps, "ctrl": ctrl }).to_string();
+    let reply = call("wheel", [app_id, webtag, &body], true)?;
+    std::thread::sleep(SETTLE);
+    Ok(result(GestureInput::Mouse, &reply))
+}
+
+fn result(input: GestureInput, reply: &Value) -> AppGestureResult {
+    AppGestureResult {
+        input,
         delivered: match reply["delivered"].as_str() {
             Some("window") => GestureDelivery::Window,
             _ => GestureDelivery::View,
@@ -131,7 +194,7 @@ fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
         events: reply["events"].as_u64().unwrap_or(0) as u32,
         duration_ms: reply["durationMs"].as_f64().unwrap_or(0.0),
         finger: reply["finger"].as_u64(),
-    })
+    }
 }
 
 #[async_trait]

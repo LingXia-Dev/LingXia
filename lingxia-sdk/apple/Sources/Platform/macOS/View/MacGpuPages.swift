@@ -525,9 +525,23 @@ final class GpuPageView: NSView {
         gpuPageInputAge(token, Self.inputAge(event))
         let point = convert(event.locationInWindow, from: nil)
         let scale = pixelScale
+        // The mouse is one pointer; a tablet's stylus moves it with pressure.
+        let pen = event.subtype == .tabletPoint
         return gpuPagePointer(
-            token, phase, Float(point.x * scale), Float(point.y * scale),
-            Float(Self.slopPoints * zoomOut * scale), 0, 0, .greatestFiniteMagnitude)
+            token, phase, 0, pen ? 1 : 2, Float(point.x * scale), Float(point.y * scale),
+            pen ? Float(event.pressure) : -1, Self.modifierBits(event.modifierFlags),
+            Float(Self.slopPoints * zoomOut * scale), 0, 0, .greatestFiniteMagnitude,
+            max(0, CACurrentMediaTime() - event.timestamp) * 1000)
+    }
+
+    /// The core's modifier bits: 1 shift, 2 option, 4 command, 8 control.
+    static func modifierBits(_ flags: NSEvent.ModifierFlags) -> UInt8 {
+        var bits: UInt8 = 0
+        if flags.contains(.shift) { bits |= 1 }
+        if flags.contains(.option) { bits |= 2 }
+        if flags.contains(.command) { bits |= 4 }
+        if flags.contains(.control) { bits |= 8 }
+        return bits
     }
 
     /// NSEvent timestamps share CACurrentMediaTime's clock (time since boot).
@@ -587,10 +601,37 @@ final class GpuPageView: NSView {
         gpuPageInputAge(token, Self.inputAge(event))
         if !gpuPageWheel(
             token, x, y, Float(event.scrollingDeltaX) * unit, Float(event.scrollingDeltaY) * unit,
-            precise, phase)
+            precise, phase, Self.modifierBits(event.modifierFlags))
         {
             super.scrollWheel(with: event)
         }
+    }
+
+    /// A trackpad pinch; smart magnify (two-finger double tap) is left to the system.
+    override func magnify(with event: NSEvent) {
+        if gpuPageInputBlocked(token) { return super.magnify(with: event) }
+        let phase: UInt8
+        if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+            phase = 1
+        } else if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            phase = 3
+        } else {
+            phase = 2
+        }
+        let (x, y) = pixels(event)
+        gpuPageInputAge(token, Self.inputAge(event))
+        if !gpuPageMagnify(token, x, y, Float(1 + event.magnification), phase) {
+            super.magnify(with: event)
+        }
+    }
+
+    /// A trackpad pinch from automation at a view point: AppKit has no public synthetic
+    /// magnify event. Phase 1 began, 2 changed, 3 ended.
+    @objc func automationMagnify(_ scale: Double, phase: Int, x: Double, y: Double) -> Bool {
+        if gpuPageInputBlocked(token) { return false }
+        let pixels = Double(pixelScale)
+        _ = gpuPageMagnify(token, Float(x * pixels), Float(y * pixels), Float(scale), UInt8(phase))
+        return true
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

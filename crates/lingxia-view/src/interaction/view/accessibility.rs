@@ -23,6 +23,9 @@ pub enum AccessibilityAction {
     Custom(usize),
     /// A dialog's close request.
     Dismiss,
+    /// An `onPinch` element's zoom, as the `+` and `-` keys send it.
+    ZoomIn,
+    ZoomOut,
 }
 
 impl ViewInteraction {
@@ -225,6 +228,25 @@ impl ViewInteraction {
                 let identity = node.identity.to_string();
                 let effects =
                     self.pointer_step(&identity, action == AccessibilityAction::ScrollForward);
+                (!effects.is_empty(), effects)
+            }
+            AccessibilityAction::ZoomIn | AccessibilityAction::ZoomOut if frame::zoomable(node) => {
+                let effects = self.zoom_step(index, action == AccessibilityAction::ZoomIn);
+                (!effects.is_empty(), effects)
+            }
+            // A reader's scroll pans a zoomable `onWheel` element by its height, as Page keys do.
+            AccessibilityAction::ScrollForward | AccessibilityAction::ScrollBackward
+                if frame::zoomable(node) && node.on_wheel_event.is_some() =>
+            {
+                let key = if action == AccessibilityAction::ScrollForward {
+                    super::Key::PageDown
+                } else {
+                    super::Key::PageUp
+                };
+                let effects = self
+                    .wheel_key_delta(index, key)
+                    .map(|delta| self.wheel_step(index, delta))
+                    .unwrap_or_default();
                 (!effects.is_empty(), effects)
             }
             AccessibilityAction::SetText(text) if frame::editable(node) => {

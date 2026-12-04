@@ -2103,6 +2103,30 @@
     "defaultMessage": "Tap the switch: only the switch changes. Tap the row: the row is pressed.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.pointer.pinch.title": {
+    "defaultMessage": "Zooming a picture",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.pointer.pinch.try": {
+    "defaultMessage": "Pinch with two fingers, pinch on a trackpad, or hold Ctrl (Cmd on a Mac) and roll the wheel. Lift one finger and the other still moves it; double-tap to zoom. With a keyboard, + and - zoom.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.pointer.pads.title": {
+    "defaultMessage": "Two fingers, two pointers",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.pointer.pads.try": {
+    "defaultMessage": "Hold a finger on each pad: each one is its own pointer.",
+    "description": "What to try in a View lab demo."
+  },
+  "lab.demo.pointer.wheel.title": {
+    "defaultMessage": "Taking the wheel",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.pointer.wheel.try": {
+    "defaultMessage": "Over the box, roll the wheel or scroll on a trackpad: the box counts it and the page stays still.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.pointer.pointer.title": {
     "defaultMessage": "Where the pointer is",
     "description": "A View lab demo heading."
@@ -3410,6 +3434,18 @@
   "lab.readout.scrub": {
     "defaultMessage": "{box, select, none {Marker} other {Box {box} · marker}} at {at} · last: {last, select, none {none} other {{last}}}",
     "description": "The scrub demo's state, in words."
+  },
+  "lab.readout.pinch": {
+    "defaultMessage": "Zoom {zoom} · last: {last, select, none {none} other {{last}}}",
+    "description": "The pinch demo's state, in words."
+  },
+  "lab.readout.pads": {
+    "defaultMessage": "Held: {held, select, none {none} other {{held}}}",
+    "description": "The pads demo's state, in words."
+  },
+  "lab.readout.wheel": {
+    "defaultMessage": "Moved {moved} · last: {last, select, none {none} other {{last}}}",
+    "description": "The wheel demo's state, in words."
   },
   "lab.readout.select": {
     "defaultMessage": "Plan: {plan, select, none {none} other {{plan}}} · billing: {billing}",

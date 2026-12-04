@@ -487,7 +487,8 @@ struct Main<F> {
     visible_unsettled: bool,
     /// An `onPointer` move or hover is with the View; the newest one after it waits here.
     pointer_busy: bool,
-    pointer_held: Option<dispatch::PointerReport>,
+    /// Waiting `move`s of pointer, pinch and wheel streams, oldest first.
+    pointer_held: Vec<dispatch::InputReport>,
     /// Queued activations whose result has not come back; automation waits for them.
     activating: u32,
     /// Automation `action`/`data` calls by id; `Some` once answered.
@@ -746,7 +747,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     boxes_due: false,
                     visible_unsettled: false,
                     pointer_busy: false,
-                    pointer_held: None,
+                    pointer_held: Vec::new(),
                     activating: 0,
                     automation_calls: Default::default(),
                     settle_after: Default::default(),
@@ -1303,15 +1304,16 @@ impl<A: PlatformAdapter> ViewHost<A> {
         let at = self.inner.adapter.now();
         {
             let mut main = self.inner.main();
-            main.pointer_down = pressed;
+            let main = &mut *main;
+            let first = !main.interaction.pointers_down();
+            let (clock, stamp) = input_time(main.clock.pin, at, event.time);
+            main.interaction.set_clock(clock, stamp);
             let press = main.interaction.frame().map(|frame| {
                 let scale = if frame.scale > 0.0 { frame.scale } else { 1.0 };
                 [event.x / scale, event.y / scale]
             });
-            // A press holds a popover by where it went down, wherever the finger moves.
-            if !pressed {
-                main.autoclose.set_press(None);
-            } else if event.phase == crate::interaction::view::PointerPhase::Down {
+            // A press holds a popover by where its first pointer went down, wherever it moves.
+            if event.phase == crate::interaction::view::PointerPhase::Down && first {
                 main.autoclose.set_press(press);
             }
             if pressed {
@@ -1319,9 +1321,35 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
         }
         let page = self.inner.lifecycle.page();
-        let (handled, effects) = self.inner.main().interaction.pointer(event, page);
+        let (handled, effects) = {
+            let mut main = self.inner.main();
+            let result = main.interaction.pointer(event, page);
+            main.pointer_down = main.interaction.pointers_down();
+            if !main.pointer_down {
+                main.autoclose.set_press(None);
+            }
+            result
+        };
         self.inner.deliver(effects);
         self.inner.snap_later();
+        handled
+    }
+
+    /// A trackpad pinch (macOS magnify, an Android touchpad pinch); returns whether an `onPinch`
+    /// element took it.
+    pub fn magnify(&self, event: crate::interaction::view::Magnify) -> bool {
+        if !self.inner.lifecycle.accepts_input() {
+            return false;
+        }
+        self.inner.input_now();
+        let (handled, effects) = {
+            let mut main = self.inner.main();
+            let main = &mut *main;
+            let (clock, stamp) = input_time(main.clock.pin, self.inner.adapter.now(), None);
+            main.interaction.set_clock(clock, stamp);
+            main.interaction.magnify(event)
+        };
+        self.inner.deliver(effects);
         handled
     }
 
@@ -1381,13 +1409,38 @@ impl<A: PlatformAdapter> ViewHost<A> {
             return false;
         }
         self.inner.input_now();
-        let (moved, effects) = self.inner.main().interaction.wheel(event);
+        let (moved, effects, open) = {
+            let mut main = self.inner.main();
+            let main = &mut *main;
+            let (clock, stamp) = input_time(main.clock.pin, self.inner.adapter.now(), None);
+            main.interaction.set_clock(clock, stamp);
+            let (moved, effects) = main.interaction.wheel(event);
+            (moved, effects, main.interaction.wheel_open())
+        };
         self.inner.deliver(effects);
         self.inner.snap_later();
+        // A wheel without phases ends once quiet; one with phases has usually ended already.
+        if let Some(serial) = open {
+            let inner = self.inner.clone();
+            self.inner.adapter.post_after(
+                crate::interaction::view::WHEEL_IDLE,
+                Box::new(move || {
+                    let effects = inner.main().interaction.wheel_idle(serial);
+                    inner.deliver(effects);
+                }),
+            );
+        }
         moved
     }
 
     pub fn long_press(&self) {
+        let at = self.inner.adapter.now();
+        {
+            let mut main = self.inner.main();
+            let main = &mut *main;
+            let (clock, stamp) = input_time(main.clock.pin, at, None);
+            main.interaction.set_clock(clock, stamp);
+        }
         let effects = self.inner.main().interaction.long_press();
         self.inner.deliver(effects);
     }
@@ -2917,6 +2970,15 @@ fn dev_problems(update: &str) -> Result<Option<Option<String>>, String> {
     Ok(Some(
         problems.report.filter(|report| !report.trim().is_empty()),
     ))
+}
+
+/// An input's place on the input clock and its `timeStamp`: the platform's time when it gave
+/// one, else now; a pinned clock stamps every input with the pin.
+fn input_time(pin: Option<u64>, now: Duration, time: Option<Duration>) -> (Duration, u64) {
+    let time = time.filter(|time| *time <= now).unwrap_or(now);
+    let age = (now - time).as_millis() as u64;
+    let stamp = pin.unwrap_or_else(|| clock::wall_ms().saturating_sub(age));
+    (time, stamp)
 }
 
 #[cfg(test)]

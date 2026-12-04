@@ -666,6 +666,21 @@ impl ViewInteraction {
                 return (true, self.pointer_step(&identity, forward));
             }
         }
+        // `+` (or `=`) and `-` zoom the nearest `onPinch` element, from anywhere inside it.
+        if let Some(index) = origin
+            && let Key::Char(character @ ('+' | '=' | '-')) = key
+            && let Some(target) = Self::zoom_target(&frame, index)
+        {
+            return (true, self.zoom_step(target, character != '-'));
+        }
+        // Arrows and pages pan a focused `onPinch` element that hears `onWheel`.
+        if let Some(index) = origin
+            && frame.node(index).is_some_and(frame::zoomable)
+            && let Some(delta) = self.wheel_key_delta(index, key)
+        {
+            let effects = self.wheel_step(index, delta);
+            return (!effects.is_empty(), effects);
+        }
         // Arrows change a select's choice without opening its picker, as on the Web.
         if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
             && let Some(index) = origin

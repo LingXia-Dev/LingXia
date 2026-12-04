@@ -111,16 +111,16 @@ that went away cancels the press.
 
 ## Where the pointer is
 
-`onPointer={event => …}` on a `view`, `button` or `vector` reports a pointer over the element, for
-scrubbing a chart or placing a tooltip. `event.x` and `event.y` are points from the top-left of the
+`onPointer={event => …}` on a `view`, `button`, `vector` or `canvas` reports a pointer over the
+element, for scrubbing a chart or placing a tooltip. `event.x` and `event.y` are points from the top-left of the
 element's content box (inside its padding and border), not clamped to it and not mirrored in a
 right-to-left layout; `event.width` and `event.height` are that box, so `x / width` is a fraction.
 
 | `phase` | When |
 | --- | --- |
 | `down` | a finger or mouse button goes down on the element, at once |
-| `move` | it moves; a page slower than the pointer hears the latest position, never a backlog |
-| `up` | it lifts |
+| `move` | it moves; a page slower than the pointer hears the latest move, with every position since the last in `samples` |
+| `up` | it lifts: `taps` after a tap, `velocityX`/`velocityY` after a drag |
 | `cancel` | a scroll or a drag element took the gesture, or the page lost it |
 | `hover`, `leave` | a mouse moves over the element with no button down, then leaves it |
 
@@ -135,7 +135,21 @@ Left and Right (Up and Down with `pointerAxis="y"`) and the reader's increment a
 the handler with `phase` `increment` or `decrement`, `pointer: "keyboard"` and no position. Move
 your selection there, as a pointer's `x` does.
 
-In a Node test, `screen.pointer(node, { phase, x, y, width, height })` delivers an event; a device
+Every event says which pointer (`pointerId`, 0 to 9), what it is (`pointer`: `touch`, `pen`,
+`mouse`, `keyboard`), a pen's `pressure`, the modifier keys held, and `timeStamp`, when the input
+happened. A tap is an `up` with no movement past the slop and no long press: `taps` is 1, or 2
+for a second tap at the same place within 300 ms; a third starts again at 1. The first `up` is
+never delayed, so a single tap that must not fire on a double tap waits for it: start a 300 ms
+`setTimeout` on `taps === 1` and cancel it on `taps === 2`.
+
+An element hears one pointer at a time; a second finger on it goes to whatever else it lands on.
+`multiPointer` makes it hear every finger, told apart by `pointerId`: a piano, a game's thumbs,
+a drawing pad. Each element follows its own finger, so two `onPointer` buttons can be held at
+once; a game button acts on `down` (`onPointer={e => e.phase === 'down' && jump()}`), since
+`onClick` stays one press at a time. Controls at the screen edge lose to the system's edge
+gestures.
+
+In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers an event; a device
 spec drives one with `t.app.view.scrub(locator, { from, to })`, whose points are from the
 element's bounding box (the same point when the element has no padding or border).
 
@@ -150,12 +164,73 @@ The host recognizes the gestures; the View receives their outcome:
 | long press | selects text where `select-text` is set; editors show their text menu |
 | tap on a `<plot>` | `onSelect(index)`, or `-1` when it clears the selection |
 
-There are no multi-touch, swipe or pinch handlers on elements, and no drag-and-drop (use `onPointer` for single-pointer scrubbing and `onContextMenu` for long-press menus).
+There are no swipe handlers and no drag-and-drop (use `onPointer` and `onContextMenu` for long-press menus).
 Build carousels from a horizontal `<scroll>`. A pager is one with `snap-x snap-always` and `snap-start`
 pages: a flick stops on the next page however fast, and `snapBind={page}` (a `useLocal` number) is the
 page it rests on, two-way: setting it springs there. Assistive scrolling steps one page. Give the
 row of pages `role="list"` with an `aria-label` and each page `role="listitem"`, and a screen reader
 reads "2 of 3".
+
+## Zooming and the wheel
+
+`onPinch={event => …}` on a `view`, `vector` or `canvas` makes the element zoomable. Two or more
+fingers, a trackpad pinch, Ctrl + wheel (Cmd + wheel on Apple), the `+` and `-` keys and a screen
+reader's "Zoom in" and "Zoom out" all arrive the same way: `start`, `move`s, then `end` or
+`cancel`. `event.scale` is the factor since the previous event, so `zoom * event.scale` is the
+new zoom and nothing is lost along the way; above 1 zooms in. `event.x`/`event.y` is the centre in
+the content box and `event.dx`/`event.dy` how far it moved. `end` after fingers carries the
+release velocity.
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+// A range of a chart: `start` is the first fraction shown, `zoom` how much is magnified.
+export function render() {
+  const zoom = useLocal(1), start = useLocal(0), cursor = useLocal(0);
+  return (
+    <page>
+      <view aria-label="Sales" pointerAxis="x" className="h-40"
+        onPointer={e => { if (e.phase === 'move') cursor.set(e.x / e.width); }}
+        onPinch={e => {
+          if (e.phase !== 'move') return;
+          const next = Math.min(20, Math.max(1, zoom.value * e.scale));
+          // The point that was under the fingers stays under them.
+          const under = start.value + (e.x - e.dx) / e.width / zoom.value;
+          start.set(Math.min(1 - 1 / next, Math.max(0, under - e.x / e.width / next)));
+          zoom.set(next);
+        }} />
+      <text>{`${Math.round(cursor.value * 100)}% · ${zoom.value.toFixed(1)}x`}</text>
+    </page>
+  );
+}
+```
+
+`onWheel={event => …}` takes the mouse wheel and a trackpad's two-finger scroll over the element
+instead of the scroll around it, in points: `start`, `move`s, `end` (after the glide, or shortly
+after the last notch). `pointerAxis` says which wheel axis it keeps; the other stays with the
+page and reads 0. Pass `undefined` to give the wheel back, such as while a picture is not zoomed.
+
+| Event | `dx` positive means | In a pan |
+| --- | --- | --- |
+| `PinchEvent` | the content under the fingers moved right | `x += e.dx` |
+| `WheelEvent` | a scroll would move right (content moves left) | `x -= e.dx` |
+
+Who gets a finger is decided before the page hears anything: a scroll, sheet, slider or long
+press already under way keeps its finger and a second is ignored; two fingers on an `onPinch`
+element that land before anything moves (or within 150 ms of each other, even if a scroll began)
+are its pinch. A finger inside it that a reporting `onPointer` element already owns keeps it.
+When fewer than two fingers remain the pinch ends. The finger left reports to the element's
+`onPointer` with a fresh `down` once it moves; one that lifts first reports nothing. `onPinch` needs `aria-label`, and can't sit with `multiPointer`.
+
+An `onPinch` element is a keyboard stop: `+`, `=` and `-` zoom it, from anywhere inside it, and
+with `onWheel` the arrows and Page Up/Down pan it. Screen readers get the two zoom actions and
+pan with their scroll actions. Switch, voice and one-handed users still need visible zoom
+buttons: always show them.
+
+In a Node test, `screen.pinch(node, { x, y, width, height, scale })` and
+`screen.wheel(node, { x, y, width, height, dy })` deliver events; a device spec drives
+`t.app.view.pinch(locator, { scale })` and `t.app.view.wheel(locator, { dy, ctrl? })`, which
+resolve after the page heard `end`.
 
 ## Dragging an element
 

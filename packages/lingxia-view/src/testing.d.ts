@@ -85,8 +85,12 @@ export interface Screen {
   focus(node: WireNode, options?: { visible?: boolean }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it. */
   blur(node: WireNode, options?: { visible?: boolean }): void;
-  /** An `onPointer` event at a point of the node's content box; `pointer` defaults to `touch`. */
-  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement"; x: number; y: number; width: number; height: number; pointer?: "touch" | "mouse" | "pen" | "keyboard" }): void;
+  /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `pointer` to `touch`, `timeStamp` to the test clock. The engine's arbitration is not run. */
+  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement"; x: number; y: number; width: number; height: number; pointerId?: number; pointer?: "touch" | "mouse" | "pen" | "keyboard"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; samples?: { x: number; y: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
+  /** An `onPinch` event centred at a point of the node's content box; `phase` defaults to `move`, `scale` to 1, `pointer` to `touch`. */
+  pinch(node: WireNode, event: { phase?: "start" | "move" | "end" | "cancel"; x: number; y: number; width: number; height: number; scale?: number; dx?: number; dy?: number; pointer?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
+  /** An `onWheel` event at a point of the node's content box, `dx`/`dy` in points; `phase` defaults to `move`. */
+  wheel(node: WireNode, event: { phase?: "start" | "move" | "end"; x: number; y: number; width: number; height: number; dx?: number; dy?: number; momentum?: boolean; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; timeStamp?: number }): void;
   /** Lays the node out at this content size, with its content's min- and max-content widths when given: its `onLayout` and `useBox` handle take it. */
   layout(node: WireNode, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number }): void;
   /** A `drag` element's gesture: `start`, `end` (`index`, `velocity`) or `settle` (`index`, `hidden`). */

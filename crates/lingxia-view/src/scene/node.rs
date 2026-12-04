@@ -177,6 +177,15 @@ pub struct NodeSnapshot {
     /// from scrolls.
     #[serde(skip)]
     pub on_pointer_event: Option<(u64, [bool; 2])>,
+    /// `multiPointer`: every finger on the element is reported, not only the first.
+    #[serde(skip)]
+    pub multi_pointer: bool,
+    /// `onPinch`'s handle: the element takes zoom gestures.
+    #[serde(skip)]
+    pub on_pinch_event: Option<u64>,
+    /// `onWheel`'s handle, and the wheel axes the element keeps (horizontal, vertical).
+    #[serde(skip)]
+    pub on_wheel_event: Option<(u64, [bool; 2])>,
     /// `onLayout`'s handle: the element reports its content box.
     #[serde(skip)]
     pub on_layout: Option<u64>,
@@ -310,8 +319,10 @@ pub struct NodeSnapshot {
     pub focus_visible_style: bool,
     /// Position in paint order; later nodes draw above and receive hits first.
     pub order: u32,
+    /// A transformed plot or input element: its untransformed box and the transform, so a point
+    /// maps back into the space it draws in.
     #[serde(skip)]
-    pub(crate) plot_local: Option<([f32; 4], Affine)>,
+    pub(crate) local_frame: Option<([f32; 4], Affine)>,
     /// Authored `data-*` props, for automation only: no semantics, no adapter payload.
     #[serde(skip)]
     pub(crate) data: Option<std::sync::Arc<std::collections::BTreeMap<String, String>>>,
@@ -389,6 +400,23 @@ impl DragSnapshot {
 }
 
 impl NodeSnapshot {
+    /// A logical page point in this element's content box, its transform undone: the space
+    /// `onPointer`, `onPinch` and `onWheel` report and a canvas draws in.
+    pub fn content_point(&self, point: [f32; 2]) -> [f32; 2] {
+        let (bounds, point) = match self.local_frame {
+            Some((bounds, transform)) => {
+                let local = transform.inverse()
+                    * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
+                (bounds, [local.x as f32, local.y as f32])
+            }
+            None => (self.bounds, point),
+        };
+        [
+            point[0] - bounds[0] - self.content_box[0],
+            point[1] - bounds[1] - self.content_box[1],
+        ]
+    }
+
     /// Resolve a plot item using the same rounded clips as rendering.
     pub fn hit_test_plot(&self, point: [f32; 2]) -> Option<usize> {
         if point.iter().any(|value| !value.is_finite())
@@ -404,7 +432,7 @@ impl NodeSnapshot {
         {
             return None;
         }
-        let (bounds, point) = if let Some((bounds, transform)) = self.plot_local {
+        let (bounds, point) = if let Some((bounds, transform)) = self.local_frame {
             let point = transform.inverse()
                 * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
             (bounds, [point.x as f32, point.y as f32])

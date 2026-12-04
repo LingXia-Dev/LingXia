@@ -168,9 +168,23 @@ pub enum Dispatch {
         handle: u64,
         /// The element, to find its callback in a newer View.
         identity: String,
-        payload: String,
-        /// A `move` or `hover`: only the latest position matters.
+        event: PointerReport,
+        /// A `move` or `hover`: a newer one of this pointer folds it into its `samples`.
         latest: bool,
+    },
+    /// `onPinch`: a zoom gesture on an element.
+    PinchEvent {
+        commit: CommitTicket,
+        handle: u64,
+        identity: String,
+        event: PinchReport,
+    },
+    /// `onWheel`: a wheel or trackpad scroll over an element.
+    WheelEvent {
+        commit: CommitTicket,
+        handle: u64,
+        identity: String,
+        event: WheelReport,
     },
     /// A fine pointer crossed an element's box: its `onPointerEnter` or `onPointerLeave`.
     PointerCrossing {
@@ -216,4 +230,148 @@ pub enum Dispatch {
         edges: Vec<crate::interaction::reach::Edge>,
         more: bool,
     },
+}
+
+/// Positions a move keeps between frames: past this the oldest are dropped.
+const MAX_SAMPLES: usize = 64;
+
+/// One `PointerEvent`, as the page hears it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PointerReport {
+    pub phase: &'static str,
+    pub pointer_id: u8,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub pointer: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pressure: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub taps: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub velocity_x: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub velocity_y: Option<f32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shift: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub alt: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub meta: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ctrl: bool,
+    /// When the input happened, epoch ms on the View's clock.
+    pub time_stamp: u64,
+    /// On a `move` that folded others in: every position since the previous one, oldest first.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<Sample>,
+}
+
+/// One position of a coalesced `move`.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sample {
+    pub x: f32,
+    pub y: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pressure: Option<f32>,
+    pub time_stamp: u64,
+}
+
+impl PointerReport {
+    fn samples_or_own(&self) -> Vec<Sample> {
+        if self.samples.is_empty() {
+            vec![Sample {
+                x: self.x,
+                y: self.y,
+                pressure: self.pressure,
+                time_stamp: self.time_stamp,
+            }]
+        } else {
+            self.samples.clone()
+        }
+    }
+
+    /// A `move` that waited, folded into the next: its positions lead the next one's `samples`.
+    pub fn merge(&mut self, next: &Self) {
+        let mut samples = self.samples_or_own();
+        samples.extend(next.samples_or_own());
+        let drop = samples.len().saturating_sub(MAX_SAMPLES);
+        samples.drain(..drop);
+        *self = next.clone();
+        self.samples = samples;
+    }
+}
+
+/// One `PinchEvent`, as the page hears it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PinchReport {
+    pub phase: &'static str,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub scale: f32,
+    pub dx: f32,
+    pub dy: f32,
+    pub pointer: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub velocity_x: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub velocity_y: Option<f32>,
+    pub time_stamp: u64,
+}
+
+/// One `WheelEvent`, as the page hears it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WheelReport {
+    pub phase: &'static str,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub dx: f32,
+    pub dy: f32,
+    pub momentum: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub shift: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub alt: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub meta: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ctrl: bool,
+    pub time_stamp: u64,
+}
+
+impl PinchReport {
+    /// A `move` that waited, folded into the next: factors multiply and distances add.
+    pub fn merge(&mut self, next: &Self) {
+        self.scale *= next.scale;
+        self.dx += next.dx;
+        self.dy += next.dy;
+        self.x = next.x;
+        self.y = next.y;
+        self.width = next.width;
+        self.height = next.height;
+        self.time_stamp = next.time_stamp;
+    }
+}
+
+impl WheelReport {
+    /// A `move` that waited, folded into the next: distances add.
+    pub fn merge(&mut self, next: &Self) {
+        self.dx += next.dx;
+        self.dy += next.dy;
+        self.x = next.x;
+        self.y = next.y;
+        self.width = next.width;
+        self.height = next.height;
+        self.momentum = next.momentum;
+        self.time_stamp = next.time_stamp;
+    }
 }

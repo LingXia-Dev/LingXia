@@ -126,8 +126,8 @@ mod mac {
         content_point_to_window_point, parse_window_id, resolve_page_window, resolve_window,
     };
     use crate::traits::gesture::{
-        AppGestureRequest, AppGestureResult, GestureDelivery, GestureEnd, GestureInput,
-        GesturePoint, GestureShape, GestureTarget, PullRefreshIndicator,
+        AppGestureRequest, AppGestureResult, FRAME_MS, GestureDelivery, GestureEnd, GestureInput,
+        GesturePoint, GestureShape, GestureTarget, PullRefreshIndicator, WHEEL_NOTCH,
     };
     use dispatch2::DispatchQueue;
     use lingxia_error::Error;
@@ -182,6 +182,12 @@ mod mac {
 
     fn held() -> std::sync::MutexGuard<'static, Option<HashMap<u64, Held>>> {
         HELD.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Past the core's timed end of a wheel or notch gesture (150 ms), so a spec reads the
+    /// page after it heard `end`.
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 
     async fn on_main<T: Send + 'static>(
@@ -410,10 +416,24 @@ mod mac {
         dy: f64,
         phase: Scroll,
     ) -> Result<(), String> {
+        post_scroll_with(window, x, y, dx, dy, phase, false)
+    }
+
+    /// `post_scroll` with Control held, as a trackpad scroll that zooms.
+    fn post_scroll_with(
+        window: i64,
+        x: f64,
+        y: f64,
+        dx: f64,
+        dy: f64,
+        phase: Scroll,
+        ctrl: bool,
+    ) -> Result<(), String> {
         use objc2_app_kit::NSEvent;
         use objc2_core_foundation::CGPoint;
         use objc2_core_graphics::{
-            CGDisplayBounds, CGEvent, CGEventField, CGMainDisplayID, CGScrollEventUnit,
+            CGDisplayBounds, CGEvent, CGEventField, CGEventFlags, CGMainDisplayID,
+            CGScrollEventUnit,
         };
         let (window, content) = content_view_of(window)?;
         let point = content_point_to_window_point(content, x, y)?;
@@ -439,6 +459,9 @@ mod mac {
             };
             CGEvent::set_integer_value_field(Some(&event), field(99), i64::from(scroll));
             CGEvent::set_integer_value_field(Some(&event), field(123), i64::from(momentum));
+            if ctrl {
+                CGEvent::set_flags(Some(&event), CGEventFlags::MaskControl);
+            }
             CGEvent::set_location(
                 Some(&event),
                 CGPoint {
@@ -463,12 +486,66 @@ mod mac {
         Ok(())
     }
 
+    /// A mouse wheel's notches (`lines_y` positive scrolls toward the top, as AppKit reports
+    /// it), optionally with Control held.
+    fn post_wheel_notch(
+        window: i64,
+        x: f64,
+        y: f64,
+        lines_x: i32,
+        lines_y: i32,
+        ctrl: bool,
+    ) -> Result<(), String> {
+        use objc2_app_kit::NSEvent;
+        use objc2_core_foundation::CGPoint;
+        use objc2_core_graphics::{
+            CGDisplayBounds, CGEvent, CGEventFlags, CGMainDisplayID, CGScrollEventUnit,
+        };
+        let (window, content) = content_view_of(window)?;
+        let point = content_point_to_window_point(content, x, y)?;
+        unsafe {
+            let height = CGDisplayBounds(CGMainDisplayID()).size.height;
+            let event = CGEvent::new_scroll_wheel_event2(
+                None,
+                CGScrollEventUnit::Line,
+                2,
+                lines_y,
+                lines_x,
+                0,
+            )
+            .ok_or("failed to create scroll event")?;
+            CGEvent::set_flags(
+                Some(&event),
+                if ctrl {
+                    CGEventFlags::MaskControl
+                } else {
+                    CGEventFlags::empty()
+                },
+            );
+            CGEvent::set_location(
+                Some(&event),
+                CGPoint {
+                    x: point.x,
+                    y: height - point.y,
+                },
+            );
+            let ns = NSEvent::eventWithCGEvent(&event).ok_or("failed to convert scroll event")?;
+            super::super::mouse::send_event_to_window(window, ns.as_ref());
+        }
+        Ok(())
+    }
+
     const BEGAN: u32 = 1;
     const CHANGED: u32 = 2;
     const ENDED: u32 = 4;
     const CANCELLED: u32 = 8;
 
     pub(super) async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        match request.shape {
+            GestureShape::Pinch { .. } => return pinch(request).await,
+            GestureShape::Wheel { .. } => return wheel(request).await,
+            GestureShape::Line { .. } | GestureShape::Fling { .. } | GestureShape::Hold { .. } => {}
+        }
         let points = request.shape.points().map_err(Error::invalid_arg)?;
         let fling = matches!(request.shape, GestureShape::Fling { .. });
         let continued = match request.finger {
@@ -605,6 +682,236 @@ mod mac {
             events,
             duration_ms: started.elapsed().as_secs_f64() * 1000.0,
             finger,
+        })
+    }
+
+    /// The GPU page view a trackpad pinch goes to: AppKit has no public synthetic magnify.
+    fn pinch_view(target: &GestureTarget) -> Result<*mut AnyObject, String> {
+        unsafe {
+            let view = match target {
+                GestureTarget::Page {
+                    view: Some(ptr), ..
+                } if *ptr != 0 => *ptr as *mut AnyObject,
+                GestureTarget::Page { .. } => {
+                    let app: *mut AnyObject =
+                        msg_send![objc2::class!(NSApplication), sharedApplication];
+                    find_gpu_page_view(app)?
+                }
+                GestureTarget::Window { .. } => {
+                    return Err(
+                        "a trackpad pinch targets a GPU page; use input mouse for a window".into(),
+                    );
+                }
+            };
+            let class: *const AnyObject = msg_send![view, className];
+            if !objc2_foundation::NSString::from_raw(class).ends_with("GpuPageView") {
+                return Err("a trackpad pinch reaches GPU pages only; use input mouse".into());
+            }
+            Ok(view)
+        }
+    }
+
+    /// One magnify phase (1 began, 2 changed, 3 ended) at a page point; false when the page
+    /// takes no input now.
+    fn magnify(
+        target: &GestureTarget,
+        scale: f64,
+        phase: isize,
+        (x, y): Point,
+    ) -> Result<bool, String> {
+        let view = pinch_view(target)?;
+        Ok(unsafe { msg_send![view, automationMagnify: scale, phase: phase, x: x, y: y] })
+    }
+
+    /// Ctrl + wheel notches for a zoom by `scale`: 1.2 per notch, zooming in toward the top.
+    fn zoom_notches(scale: f64) -> i32 {
+        let notches = (scale.ln() / 1.2f64.ln()).round() as i32;
+        if notches == 0 && scale != 1.0 {
+            if scale > 1.0 { 1 } else { -1 }
+        } else {
+            notches
+        }
+    }
+
+    async fn pinch(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        if request.finger.is_some() || request.end == GestureEnd::Hold {
+            return Err(Error::invalid_arg(
+                "a pinch is a whole gesture: it neither continues nor holds a finger",
+            ));
+        }
+        let input = request.input.unwrap_or(GestureInput::Trackpad);
+        let started = Instant::now();
+        let mut events = 0u32;
+        match input {
+            GestureInput::Touch => {
+                return Err(Error::not_supported(
+                    "macOS has no touch screen; pinch with trackpad or mouse",
+                ));
+            }
+            GestureInput::Mouse => {
+                request.shape.pinch_paths().map_err(Error::invalid_arg)?;
+                let GestureShape::Pinch { centre, pan, .. } = request.shape else {
+                    return Err(Error::invalid_arg("not a pinch"));
+                };
+                let scale = request
+                    .shape
+                    .pinch_scale()
+                    .ok_or_else(|| Error::invalid_arg("spans must be finite and positive"))?;
+                let notches = zoom_notches(scale);
+                let target = request.target.clone();
+                let (window, origin, factor) = on_main(move || resolve_target(&target)).await?;
+                let at = |t: f64| {
+                    (
+                        origin.0 + (centre[0] + pan[0] * t) * factor.0,
+                        origin.1 + (centre[1] + pan[1] * t) * factor.1,
+                    )
+                };
+                let count = notches.unsigned_abs().max(1);
+                for i in 0..count {
+                    let (x, y) = at(f64::from(i + 1) / f64::from(count));
+                    let lines = notches.signum();
+                    on_main(move || post_wheel_notch(window, x, y, 0, lines, true)).await?;
+                    events += 1;
+                    tokio::time::sleep(Duration::from_secs_f64(FRAME_MS / 1000.0)).await;
+                }
+            }
+            GestureInput::Trackpad => {
+                let paths = request.shape.pinch_paths().map_err(Error::invalid_arg)?;
+                let mut span: Option<f64> = None;
+                let mut centre = (0.0, 0.0);
+                for (a, b) in paths[0].iter().zip(&paths[1]) {
+                    let due = started + Duration::from_secs_f64(a.at_ms / 1000.0);
+                    tokio::time::sleep_until(due.into()).await;
+                    let now = (b.x - a.x).hypot(b.y - a.y);
+                    let point = ((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                    let (phase, scale) = match span {
+                        None => (1, 1.0),
+                        Some(previous) => (2, now / previous),
+                    };
+                    // The path's still tail adds nothing for a trackpad to report.
+                    if phase == 2 && scale == 1.0 && point == centre {
+                        continue;
+                    }
+                    span = Some(now);
+                    centre = point;
+                    let target = request.target.clone();
+                    if !on_main(move || magnify(&target, scale, phase, point)).await? {
+                        return Err(Error::internal(
+                            "the page is not taking input (behind a dialog or leaving)",
+                        ));
+                    }
+                    events += 1;
+                }
+                let target = request.target.clone();
+                on_main(move || magnify(&target, 1.0, 3, centre)).await?;
+                events += 1;
+            }
+        }
+        settle().await;
+        Ok(AppGestureResult {
+            input,
+            delivered: if input == GestureInput::Trackpad {
+                GestureDelivery::View
+            } else {
+                GestureDelivery::Window
+            },
+            events,
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            finger: None,
+        })
+    }
+
+    /// A wheel: notches from a mouse, a phased scroll from a trackpad; real events either way.
+    async fn wheel(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        let GestureShape::Wheel {
+            at,
+            delta,
+            ctrl,
+            phased,
+        } = request.shape
+        else {
+            return Err(Error::invalid_arg("not a wheel"));
+        };
+        if request.finger.is_some() || request.end == GestureEnd::Hold {
+            return Err(Error::invalid_arg(
+                "a wheel is a whole gesture: it neither continues nor holds a finger",
+            ));
+        }
+        let input = request.input.unwrap_or(if phased {
+            GestureInput::Trackpad
+        } else {
+            GestureInput::Mouse
+        });
+        if input == GestureInput::Touch {
+            return Err(Error::not_supported(
+                "a wheel comes from a mouse or a trackpad",
+            ));
+        }
+        let steps = request.shape.wheel_steps().map_err(Error::invalid_arg)?;
+        let target = request.target.clone();
+        let (window, origin, scale) = on_main(move || resolve_target(&target)).await?;
+        let (x, y) = (origin.0 + at[0] * scale.0, origin.1 + at[1] * scale.1);
+        let started = Instant::now();
+        let mut events = 0u32;
+        let frame = Duration::from_secs_f64(FRAME_MS / 1000.0);
+        if input == GestureInput::Mouse {
+            // Whole notches; AppKit's deltas are positive toward the top.
+            let notches = |points: f64| {
+                let n = (points / WHEEL_NOTCH).round() as i32;
+                if n == 0 && points != 0.0 {
+                    points.signum() as i32
+                } else {
+                    n
+                }
+            };
+            let (nx, ny) = (-notches(delta[0]), -notches(delta[1]));
+            for i in 0..nx.unsigned_abs().max(ny.unsigned_abs()) {
+                let lx = if i < nx.unsigned_abs() {
+                    nx.signum()
+                } else {
+                    0
+                };
+                let ly = if i < ny.unsigned_abs() {
+                    ny.signum()
+                } else {
+                    0
+                };
+                on_main(move || post_wheel_notch(window, x, y, lx, ly, ctrl)).await?;
+                events += 1;
+                tokio::time::sleep(frame).await;
+            }
+        } else {
+            // Finger travel: content follows the fingers, so a scroll toward the end is negative.
+            let mut posted = (0.0, 0.0);
+            let mut travel = (0.0, 0.0);
+            for (i, [dx, dy]) in steps.into_iter().enumerate() {
+                travel = (travel.0 - dx * scale.0, travel.1 - dy * scale.1);
+                let step = (travel.0.round() - posted.0, travel.1.round() - posted.1);
+                posted = (travel.0.round(), travel.1.round());
+                let phase = if i == 0 { BEGAN } else { CHANGED };
+                on_main(move || {
+                    post_scroll_with(window, x, y, step.0, step.1, Scroll::Phase(phase), ctrl)
+                })
+                .await?;
+                events += 1;
+                tokio::time::sleep(frame).await;
+            }
+            let phase = if request.end == GestureEnd::Cancel {
+                CANCELLED
+            } else {
+                ENDED
+            };
+            on_main(move || post_scroll_with(window, x, y, 0.0, 0.0, Scroll::Phase(phase), ctrl))
+                .await?;
+            events += 1;
+        }
+        settle().await;
+        Ok(AppGestureResult {
+            input,
+            delivered: GestureDelivery::Window,
+            events,
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            finger: None,
         })
     }
 
@@ -1035,8 +1342,8 @@ mod mac {
 #[cfg(target_os = "ios")]
 mod ios {
     use crate::traits::gesture::{
-        AppGestureRequest, AppGestureResult, GestureDelivery, GestureEnd, GestureInput,
-        GesturePoint, GestureTarget,
+        AppGestureRequest, AppGestureResult, FRAME_MS, GestureDelivery, GestureEnd, GestureInput,
+        GesturePoint, GestureShape, GestureTarget, WHEEL_NOTCH,
     };
     use dispatch2::DispatchQueue;
     use lingxia_error::Error;
@@ -1061,6 +1368,12 @@ mod ios {
 
     fn held() -> std::sync::MutexGuard<'static, Option<HashMap<u64, Held>>> {
         HELD.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Past the core's timed end of a wheel or notch gesture (150 ms), so a spec reads the
+    /// page after it heard `end`.
+    async fn settle() {
+        tokio::time::sleep(Duration::from_millis(200)).await;
     }
 
     async fn on_main<T: Send + 'static>(
@@ -1165,17 +1478,24 @@ mod ios {
     const UP: isize = 2;
     const CANCEL: isize = 3;
 
-    /// One touch phase at a view point; false when the page refused it.
-    fn touch(view: usize, phase: isize, (x, y): (f64, f64)) -> Result<bool, String> {
+    /// One phase of automated finger `finger` at a view point; false when the page refused it.
+    fn touch(view: usize, finger: u64, phase: isize, (x, y): (f64, f64)) -> Result<bool, String> {
         // The page the gesture began on must still be on screen, which also keeps a page
         // released since out of reach.
         if !gpu_pages().contains(&view) {
             return Err("the page left the screen during the gesture".into());
         }
-        Ok(unsafe { msg_send![view as *mut AnyObject, automationTouch: phase, x: x, y: y] })
+        Ok(unsafe {
+            msg_send![view as *mut AnyObject, automationTouch: phase, finger: finger, x: x, y: y]
+        })
     }
 
     pub(super) async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        match request.shape {
+            GestureShape::Pinch { .. } => return pinch(request).await,
+            GestureShape::Wheel { .. } => return wheel(request).await,
+            GestureShape::Line { .. } | GestureShape::Fling { .. } | GestureShape::Hold { .. } => {}
+        }
         if let Some(input) = request.input
             && input != GestureInput::Touch
         {
@@ -1203,6 +1523,10 @@ mod ios {
                 on_main(move || page_view(&target)).await?
             }
         };
+        // A finger keeps its id while held, so several held at once stay apart.
+        let id = request
+            .finger
+            .unwrap_or_else(|| NEXT.fetch_add(1, Ordering::Relaxed));
         let started = Instant::now();
         let mut events = 0u32;
         let mut last = continued.map(|finger| finger.last);
@@ -1211,7 +1535,7 @@ mod ios {
             tokio::time::sleep_until(due.into()).await;
             let phase = if last.is_none() { DOWN } else { MOVE };
             last = Some((x, y));
-            if !on_main(move || touch(view, phase, (x, y))).await? {
+            if !on_main(move || touch(view, id, phase, (x, y))).await? {
                 return Err(Error::internal(
                     "the page is not taking input (behind a dialog or leaving)",
                 ));
@@ -1221,7 +1545,6 @@ mod ios {
         let at = last.ok_or_else(|| Error::invalid_arg("no points"))?;
         let finger = match request.end {
             GestureEnd::Hold => {
-                let id = NEXT.fetch_add(1, Ordering::Relaxed);
                 held()
                     .get_or_insert_with(HashMap::new)
                     .insert(id, Held { view, last: at });
@@ -1233,7 +1556,7 @@ mod ios {
                 } else {
                     UP
                 };
-                on_main(move || touch(view, phase, at)).await?;
+                on_main(move || touch(view, id, phase, at)).await?;
                 events += 1;
                 None
             }
@@ -1244,6 +1567,156 @@ mod ios {
             events,
             duration_ms: started.elapsed().as_secs_f64() * 1000.0,
             finger,
+        })
+    }
+
+    /// Two automated fingers through the page's touch path, with one timing.
+    async fn pinch(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        if let Some(input) = request.input
+            && input != GestureInput::Touch
+        {
+            return Err(Error::not_supported(format!(
+                "{input:?} pinches are not available on iOS; use touch"
+            )));
+        }
+        if request.finger.is_some() || request.end == GestureEnd::Hold {
+            return Err(Error::invalid_arg(
+                "a pinch is a whole gesture: hold fingers with touch() to pinch by hand",
+            ));
+        }
+        let paths = request.shape.pinch_paths().map_err(Error::invalid_arg)?;
+        let target = request.target.clone();
+        let view = on_main(move || page_view(&target)).await?;
+        let ids = [
+            NEXT.fetch_add(1, Ordering::Relaxed),
+            NEXT.fetch_add(1, Ordering::Relaxed),
+        ];
+        let started = Instant::now();
+        let mut events = 0u32;
+        let mut last = None;
+        for (a, b) in paths[0].iter().zip(&paths[1]) {
+            let due = started + Duration::from_secs_f64(a.at_ms / 1000.0);
+            tokio::time::sleep_until(due.into()).await;
+            let phase = if last.is_none() { DOWN } else { MOVE };
+            let points = [(a.x, a.y), (b.x, b.y)];
+            last = Some(points);
+            let taken =
+                on_main(move || {
+                    Ok(touch(view, ids[0], phase, points[0])?
+                        && touch(view, ids[1], phase, points[1])?)
+                })
+                .await?;
+            if !taken {
+                return Err(Error::internal(
+                    "the page is not taking input (behind a dialog or leaving)",
+                ));
+            }
+            events += 2;
+        }
+        let points = last.ok_or_else(|| Error::invalid_arg("no points"))?;
+        let phase = if request.end == GestureEnd::Cancel {
+            CANCEL
+        } else {
+            UP
+        };
+        on_main(move || {
+            touch(view, ids[0], phase, points[0])?;
+            touch(view, ids[1], phase, points[1])
+        })
+        .await?;
+        events += 2;
+        settle().await;
+        Ok(AppGestureResult {
+            input: GestureInput::Touch,
+            delivered: GestureDelivery::View,
+            events,
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            finger: None,
+        })
+    }
+
+    /// An iPad pointer's wheel, into the page's wheel entry: no public scroll injection.
+    async fn wheel(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+        let GestureShape::Wheel {
+            at,
+            delta,
+            ctrl,
+            phased,
+        } = request.shape
+        else {
+            return Err(Error::invalid_arg("not a wheel"));
+        };
+        if request.finger.is_some() || request.end == GestureEnd::Hold {
+            return Err(Error::invalid_arg(
+                "a wheel is a whole gesture: it neither continues nor holds a finger",
+            ));
+        }
+        let input = request.input.unwrap_or(if phased {
+            GestureInput::Trackpad
+        } else {
+            GestureInput::Mouse
+        });
+        if input == GestureInput::Touch {
+            return Err(Error::not_supported(
+                "a wheel comes from an iPad's mouse or trackpad",
+            ));
+        }
+        let steps = request.shape.wheel_steps().map_err(Error::invalid_arg)?;
+        let target = request.target.clone();
+        let view = on_main(move || page_view(&target)).await?;
+        let started = Instant::now();
+        let mut events = 0u32;
+        let frame = Duration::from_secs_f64(FRAME_MS / 1000.0);
+        // The page's wheel entry takes AppKit's sign: positive toward the top.
+        let send = move |dx: f64, dy: f64, phase: isize| {
+            on_main(move || wheel_event(view, (-dx, -dy), at, phase, ctrl))
+        };
+        if input == GestureInput::Mouse {
+            for [dx, dy] in steps {
+                if !send(dx / WHEEL_NOTCH, dy / WHEEL_NOTCH, 0).await? {
+                    return Err(Error::internal(
+                        "the page is not taking input (behind a dialog or leaving)",
+                    ));
+                }
+                events += 1;
+                tokio::time::sleep(frame).await;
+            }
+        } else {
+            for (i, [dx, dy]) in steps.into_iter().enumerate() {
+                if !send(dx, dy, if i == 0 { 1 } else { 2 }).await? {
+                    return Err(Error::internal(
+                        "the page is not taking input (behind a dialog or leaving)",
+                    ));
+                }
+                events += 1;
+                tokio::time::sleep(frame).await;
+            }
+            send(0.0, 0.0, 3).await?;
+            events += 1;
+        }
+        settle().await;
+        Ok(AppGestureResult {
+            input,
+            delivered: GestureDelivery::View,
+            events,
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            finger: None,
+        })
+    }
+
+    /// One wheel event (`delta` in points, or notches for phase 0) at a view point.
+    fn wheel_event(
+        view: usize,
+        (dx, dy): (f64, f64),
+        [x, y]: [f64; 2],
+        phase: isize,
+        ctrl: bool,
+    ) -> Result<bool, String> {
+        if !gpu_pages().contains(&view) {
+            return Err("the page left the screen during the gesture".into());
+        }
+        Ok(unsafe {
+            msg_send![view as *mut AnyObject, automationWheel: dx, dy: dy, x: x, y: y, phase: phase, ctrl: ctrl]
         })
     }
 
@@ -1329,8 +1802,9 @@ mod ios {
         let mut delivered = GestureDelivery::Window;
         let mut events = 1;
         if let Some((page, at)) = on_page {
+            let id = NEXT.fetch_add(1, Ordering::Relaxed);
             for phase in [DOWN, UP] {
-                if !on_main(move || touch(page, phase, at)).await? {
+                if !on_main(move || touch(page, id, phase, at)).await? {
                     return Err(Error::internal(
                         "the page is not taking input (behind a dialog or leaving)",
                     ));

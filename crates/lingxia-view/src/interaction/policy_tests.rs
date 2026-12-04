@@ -34,6 +34,9 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         on_layout: None,
         intrinsic: None,
         on_pointer_event: None,
+        multi_pointer: false,
+        on_pinch_event: None,
+        on_wheel_event: None,
         on_focus: [None; 2],
         key_map: None,
         active_descendant: None,
@@ -94,7 +97,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         focus_style: false,
         focus_visible_style: false,
         order: 0,
-        plot_local: None,
+        local_frame: None,
         data: None,
     }
 }
@@ -705,6 +708,7 @@ fn press(phase: PointerPhase, x: f32, y: f32) -> Pointer {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     }
 }
 
@@ -852,6 +856,8 @@ fn a_wheel_gesture_stays_on_its_region_through_momentum() {
         dy,
         precise,
         phase,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
     };
     // AppKit's deltas move content toward the end, so a negative delta advances the offset.
     let (moved, effects) = interaction.wheel(wheel(WheelPhase::Began, -10.0, true));
@@ -894,6 +900,8 @@ fn wheel_momentum_stops_at_the_end_of_a_nested_list() {
         dy,
         precise: true,
         phase,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
     };
     interaction.wheel(wheel(WheelPhase::Began, -10.0));
     interaction.wheel(wheel(WheelPhase::Ended, 0.0));
@@ -923,6 +931,8 @@ fn a_wheel_pull_below_the_top_of_a_nested_list_can_still_scroll_up() {
         dy: -40.0,
         precise: true,
         phase: WheelPhase::Discrete,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
     });
     assert!(interaction.can_scroll_vertically_at(100.0, 100.0, -1));
     assert!(!interaction.can_scroll_vertically_at(100.0, 500.0, -1));

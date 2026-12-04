@@ -74,6 +74,8 @@ export class GpuFrameSemanticActionKinds {
   static readonly PASTE: string = "paste";
   static readonly CUSTOM: string = "custom";
   static readonly DISMISS: string = "dismiss";
+  static readonly ZOOM_IN: string = "zoom-in";
+  static readonly ZOOM_OUT: string = "zoom-out";
 }
 
 /** `AutomationRequest` variants, by its `op` key. */

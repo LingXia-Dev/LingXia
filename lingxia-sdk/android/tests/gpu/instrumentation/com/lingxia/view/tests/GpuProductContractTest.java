@@ -60,11 +60,11 @@ public class GpuProductContractTest {
         JSONArray b=visible!=null?visible:target.getJSONArray("bounds");
         Field scaleField=GpuView.class.getDeclaredField("frameScale");scaleField.setAccessible(true);
         Field hostField=GpuView.class.getDeclaredField("host");hostField.setAccessible(true);
-        Method pointer=GpuView.class.getDeclaredMethod("nativePointer",long.class,int.class,float.class,float.class,float.class,float.class,float.class,float.class);pointer.setAccessible(true);
+        Method pointer=GpuView.class.getDeclaredMethod("nativePointer",long.class,int.class,int.class,int.class,float.class,float.class,float.class,int.class,float.class,float.class,float.class,float.class,long.class);pointer.setAccessible(true);
         main(()->{
             float scale=scaleField.getFloat(view);long host=hostField.getLong(view);
             float x=(float)(b.getDouble(0)+b.getDouble(2)/2)*scale,y=(float)(b.getDouble(1)+b.getDouble(3)/2)*scale;
-            pointer.invoke(null,host,0,x,y,8f,0f,0f,50f);pointer.invoke(null,host,2,x,y,8f,0f,0f,50f);return null;
+            pointer.invoke(null,host,0,0,0,x,y,-1f,0,8f,0f,0f,50f,-1L);pointer.invoke(null,host,2,0,0,x,y,-1f,0,8f,0f,0f,50f,-1L);return null;
         });
     }
     /** Image loads, retries and cancellation run in Rust and are covered by the host tests and the device image checks. */

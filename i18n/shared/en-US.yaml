@@ -165,6 +165,9 @@ gpu:
   a11y_level: "Level {level}"
   # A partly checked GPU page control (aria-checked="mixed"), where the platform has no such state.
   a11y_mixed: "Partially checked"
+  # A screen reader action on a GPU page element that zooms (onPinch).
+  a11y_zoom_in: "Zoom in"
+  a11y_zoom_out: "Zoom out"
   # The Return key of a GPU page's number pad, on the bar above it (iOS has none on the pad).
   key_go: "Go"
   key_next: "Next"

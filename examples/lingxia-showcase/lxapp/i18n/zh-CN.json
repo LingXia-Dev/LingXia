@@ -1577,6 +1577,24 @@
   "lab.demo.pointer.nested.try": {
     "defaultMessage": "点开关只切换开关；点行则按下整行。"
   },
+  "lab.demo.pointer.pinch.title": {
+    "defaultMessage": "缩放图片"
+  },
+  "lab.demo.pointer.pinch.try": {
+    "defaultMessage": "用两指捏合、在触控板上捏合，或按住 Ctrl（Mac 上为 Cmd）滚动滚轮。抬起一指，另一指仍可拖动；双击缩放。使用键盘时按 + 和 - 缩放。"
+  },
+  "lab.demo.pointer.pads.title": {
+    "defaultMessage": "两指，两个指针"
+  },
+  "lab.demo.pointer.pads.try": {
+    "defaultMessage": "每个触板各按住一指：每指都是独立的指针。"
+  },
+  "lab.demo.pointer.wheel.title": {
+    "defaultMessage": "接管滚轮"
+  },
+  "lab.demo.pointer.wheel.try": {
+    "defaultMessage": "在方块上滚动滚轮或在触控板上滑动：方块计数，页面不动。"
+  },
   "lab.demo.pointer.pointer.title": {
     "defaultMessage": "指针的位置"
   },
@@ -2557,6 +2575,15 @@
   },
   "lab.readout.scrub": {
     "defaultMessage": "{box, select, none {} other {方块 {box} · }}标记在 {at} · 上次：{last, select, none {无} other {{last}}}"
+  },
+  "lab.readout.pinch": {
+    "defaultMessage": "缩放 {zoom} · 上次：{last, select, none {无} other {{last}}}"
+  },
+  "lab.readout.pads": {
+    "defaultMessage": "按住：{held, select, none {无} other {{held}}}"
+  },
+  "lab.readout.wheel": {
+    "defaultMessage": "移动 {moved} · 上次：{last, select, none {无} other {{last}}}"
   },
   "lab.readout.select": {
     "defaultMessage": "套餐：{plan, select, none {无} other {{plan}}} · 账单：{billing}"

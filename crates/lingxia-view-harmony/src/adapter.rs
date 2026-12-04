@@ -1,6 +1,6 @@
 //! `PlatformAdapter` over a page's XComponent. Frames present through wgpu GLES on
 //! the node's native window, or rasterize on the CPU pool and are written into it.
-use crate::xcomponent::Velocity;
+use crate::xcomponent::Tracked;
 use crate::{Shell, accessibility, dispatch, ime, pages, surface::NativeWindow};
 use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
@@ -83,7 +83,9 @@ pub struct HarmonyAdapter {
     vsync: AtomicBool,
     long_press: AtomicU64,
     claimed: AtomicBool,
-    velocity: Mutex<Velocity>,
+    pointers: Mutex<Vec<Tracked>>,
+    /// A touchpad pinch's cumulative scale at its last event; 0 when none runs.
+    pinch: Mutex<f64>,
     fling: Mutex<Option<Fling>>,
 }
 
@@ -155,7 +157,8 @@ impl HarmonyAdapter {
             vsync: AtomicBool::new(false),
             long_press: AtomicU64::new(0),
             claimed: AtomicBool::new(false),
-            velocity: Mutex::new(Velocity::default()),
+            pointers: Mutex::new(Vec::new()),
+            pinch: Mutex::new(0.0),
             fling: Mutex::new(None),
         }
     }
@@ -171,8 +174,13 @@ impl HarmonyAdapter {
         lock(&self.size).map_or((0.0, 0.0), |(w, h)| (w as f32, h as f32))
     }
 
-    pub(crate) fn velocity(&self) -> MutexGuard<'_, Velocity> {
-        lock(&self.velocity)
+    /// The touch pointers down on the node, in the order they went down.
+    pub(crate) fn pointers(&self) -> MutexGuard<'_, Vec<Tracked>> {
+        lock(&self.pointers)
+    }
+
+    pub(crate) fn pinch(&self) -> MutexGuard<'_, f64> {
+        lock(&self.pinch)
     }
 
     /// The core claimed the current gesture: ancestors (edge back, pull to refresh) lose it.
@@ -180,10 +188,10 @@ impl HarmonyAdapter {
         self.claimed.load(Ordering::Relaxed)
     }
 
-    /// A new touch sequence: no claim yet, a fresh velocity window.
+    /// A new touch sequence, its first finger down: no claim yet, no pointers tracked.
     pub(crate) fn begin_gesture(&self) {
         self.claimed.store(false, Ordering::Relaxed);
-        *lock(&self.velocity) = Velocity::default();
+        lock(&self.pointers).clear();
     }
 
     fn snapshot(&self) -> Option<Arc<FrameSnapshot>> {

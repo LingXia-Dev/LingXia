@@ -95,12 +95,12 @@ public class GpuAccessibilityRolesTest {
             assertEquals(1, info(nodes.get("b")).getCollectionItemInfo().getRowIndex());
             assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, info(nodes.get("s")).getLiveRegion());
             assertEquals("Link", String.valueOf(info(nodes.get("l")).getExtras().getCharSequence(GpuAccessibility.ROLE_DESCRIPTION)));
-            assertTrue(GpuView.nativePointer(host, 0, 40, 40, 8, 0, 0, 50));
-            GpuView.nativePointer(host, 2, 40, 40, 8, 0, 0, 50);
+            assertTrue(GpuView.nativePointer(host, 0, 0, 0, 40, 40, -1, 0, 8, 0, 0, 50, -1));
+            GpuView.nativePointer(host, 2, 0, 0, 40, 40, -1, 0, 8, 0, 0, 50, -1);
             fake.pump(host, () -> fake.events.contains("live:polite:Saved 1"));
             // An open dialog is modal and hides the page (and its live region), so a second tap opens it.
-            assertTrue(GpuView.nativePointer(host, 0, 40, 40, 8, 0, 0, 50));
-            GpuView.nativePointer(host, 2, 40, 40, 8, 0, 0, 50);
+            assertTrue(GpuView.nativePointer(host, 0, 0, 0, 40, 40, -1, 0, 8, 0, 0, 50, -1));
+            GpuView.nativePointer(host, 2, 0, 0, 40, 40, -1, 0, 8, 0, 0, 50, -1);
             fake.pump(host, () -> { try { return nodes(host).containsKey("d"); } catch (Exception e) { throw new AssertionError(e); } });
             AccessibilityNodeInfo dialog = info(nodes(host).get("d"));
             assertEquals("Confirm", dialog.getPaneTitle());

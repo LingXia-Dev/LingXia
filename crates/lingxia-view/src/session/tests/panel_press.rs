@@ -40,6 +40,7 @@ fn tap(platform: &Platform, host: &ViewHost<Fake>, [x, y]: [f32; 2]) {
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         });
     }
     platform.settle(&[host]);

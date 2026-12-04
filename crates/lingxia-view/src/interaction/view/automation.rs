@@ -413,6 +413,12 @@ impl ViewInteraction {
                         (crate::semantics::projection::Action::Dismiss, "dismiss") => {
                             Some(AccessibilityAction::Dismiss)
                         }
+                        (crate::semantics::projection::Action::ZoomIn, "zoomin") => {
+                            Some(AccessibilityAction::ZoomIn)
+                        }
+                        (crate::semantics::projection::Action::ZoomOut, "zoomout") => {
+                            Some(AccessibilityAction::ZoomOut)
+                        }
                         _ => None,
                     });
                 match action {

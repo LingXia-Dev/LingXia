@@ -95,6 +95,8 @@ fn actions(node: &SemanticNode, focused: bool) -> Vec<u32> {
             | Action::ClearSelection => continue,
             // ArkUI action types are a closed set with no custom or dismiss action.
             Action::Custom { .. } | Action::Dismiss => continue,
+            // Nor zoom: an `onPinch` element offers its reader only its `+`/`-` keys.
+            Action::ZoomIn | Action::ZoomOut => continue,
         });
     }
     if node.role == Role::Slider && out.contains(&sys::ACTION_SCROLL_FORWARD) {

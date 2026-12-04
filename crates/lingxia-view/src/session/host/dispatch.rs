@@ -9,12 +9,60 @@ use std::sync::Arc;
 
 type Activation = Box<dyn FnOnce(&mut ViewSession) -> Result<bool, String> + Send>;
 
-/// An `onPointer` call for the View.
-pub(super) struct PointerReport {
+/// An `onPointer`, `onPinch` or `onWheel` call for the View.
+pub(super) struct InputReport {
     commit: CommitTicket,
     handle: u64,
     identity: String,
-    payload: String,
+    event: InputEvent,
+}
+
+pub(super) enum InputEvent {
+    Pointer(crate::interaction::view::PointerReport),
+    Pinch(crate::interaction::view::PinchReport),
+    Wheel(crate::interaction::view::WheelReport),
+}
+
+impl InputReport {
+    /// Which stream a waiting `move` belongs to: one per element and pointer, pinch or wheel.
+    fn same_stream(&self, other: &Self) -> bool {
+        self.identity == other.identity
+            && match (&self.event, &other.event) {
+                (InputEvent::Pointer(a), InputEvent::Pointer(b)) => a.pointer_id == b.pointer_id,
+                (InputEvent::Pinch(_), InputEvent::Pinch(_))
+                | (InputEvent::Wheel(_), InputEvent::Wheel(_)) => true,
+                _ => false,
+            }
+    }
+
+    /// Folds `next`, a newer `move` of the same stream, into this waiting one.
+    fn merge(&mut self, next: Self) {
+        match (&mut self.event, &next.event) {
+            (InputEvent::Pointer(a), InputEvent::Pointer(b)) => a.merge(b),
+            (InputEvent::Pinch(a), InputEvent::Pinch(b)) => a.merge(b),
+            (InputEvent::Wheel(a), InputEvent::Wheel(b)) => a.merge(b),
+            _ => return,
+        }
+        self.commit = next.commit;
+        self.handle = next.handle;
+    }
+
+    fn kind(&self) -> crate::session::InputKind {
+        match self.event {
+            InputEvent::Pointer(_) => crate::session::InputKind::Pointer,
+            InputEvent::Pinch(_) => crate::session::InputKind::Pinch,
+            InputEvent::Wheel(_) => crate::session::InputKind::Wheel,
+        }
+    }
+
+    fn payload(&self) -> String {
+        match &self.event {
+            InputEvent::Pointer(event) => serde_json::to_string(event),
+            InputEvent::Pinch(event) => serde_json::to_string(event),
+            InputEvent::Wheel(event) => serde_json::to_string(event),
+        }
+        .unwrap_or_default()
+    }
 }
 
 /// What one queued input did: the clicks it ran and whether the View changed.
@@ -445,18 +493,54 @@ impl<A: PlatformAdapter> Inner<A> {
                     commit,
                     handle,
                     identity,
-                    payload,
+                    event,
                     latest,
                 } => self.pointer_report(
                     page,
-                    PointerReport {
+                    InputReport {
                         commit,
                         handle,
                         identity,
-                        payload,
+                        event: InputEvent::Pointer(event),
                     },
                     latest,
                 ),
+                Dispatch::PinchEvent {
+                    commit,
+                    handle,
+                    identity,
+                    event,
+                } => {
+                    let latest = event.phase == "move";
+                    self.pointer_report(
+                        page,
+                        InputReport {
+                            commit,
+                            handle,
+                            identity,
+                            event: InputEvent::Pinch(event),
+                        },
+                        latest,
+                    )
+                }
+                Dispatch::WheelEvent {
+                    commit,
+                    handle,
+                    identity,
+                    event,
+                } => {
+                    let latest = event.phase == "move";
+                    self.pointer_report(
+                        page,
+                        InputReport {
+                            commit,
+                            handle,
+                            identity,
+                            event: InputEvent::Wheel(event),
+                        },
+                        latest,
+                    )
+                }
                 Dispatch::PointerCrossing {
                     commit,
                     handle,
@@ -583,45 +667,65 @@ impl<A: PlatformAdapter> Inner<A> {
         );
     }
 
-    /// `onPointer`. One `move` or `hover` is with the View at a time: a newer position replaces
-    /// the one waiting, so a slow page hears the latest and never a backlog. Any other phase
-    /// drops the waiting one, since it carries the position itself.
-    fn pointer_report(self: &Arc<Self>, page: PageTicket, report: PointerReport, latest: bool) {
-        {
+    /// `onPointer`, `onPinch` and `onWheel`. One `move` (or `hover`) is with the View at a time;
+    /// newer ones wait, one per stream, folding into it (a pointer's positions into `samples`,
+    /// a pinch's factors multiplied, a wheel's distances added), so a slow page never hears a
+    /// backlog. Any other phase sends what waits first, so every stream keeps its order.
+    fn pointer_report(self: &Arc<Self>, page: PageTicket, report: InputReport, latest: bool) {
+        let waiting = {
             let mut main = self.main();
-            if !latest {
-                main.pointer_held = None;
-            } else if main.pointer_busy {
-                main.pointer_held = Some(report);
-                return;
-            } else {
+            if latest {
+                if main.pointer_busy {
+                    match main
+                        .pointer_held
+                        .iter_mut()
+                        .find(|held| held.same_stream(&report))
+                    {
+                        Some(held) => held.merge(report),
+                        None => main.pointer_held.push(report),
+                    }
+                    return;
+                }
                 main.pointer_busy = true;
+                Vec::new()
+            } else {
+                std::mem::take(&mut main.pointer_held)
             }
-            main.activating += 1;
+        };
+        for held in waiting {
+            self.send_report(page, held, false);
         }
-        let PointerReport {
+        self.send_report(page, report, latest);
+    }
+
+    fn send_report(self: &Arc<Self>, page: PageTicket, report: InputReport, latest: bool) {
+        self.main().activating += 1;
+        let (kind, payload) = (report.kind(), report.payload());
+        let InputReport {
             commit,
             handle,
             identity,
-            payload,
+            ..
         } = report;
         self.queue_input(
             page,
-            Box::new(move |session| session.pointer_event(commit, handle, &identity, &payload)),
+            Box::new(move |session| {
+                session.input_report(kind, commit, handle, &identity, &payload)
+            }),
             Box::new(move |inner, result, rendered| {
-                let held = {
+                let next = {
                     let mut main = inner.main();
                     main.activating -= 1;
                     if latest {
                         main.pointer_busy = false;
-                        main.pointer_held.take()
+                        (!main.pointer_held.is_empty()).then(|| main.pointer_held.remove(0))
                     } else {
                         None
                     }
                 };
                 let result = result.map(|result| result.map(|(_, changed)| changed));
                 inner.activated(page, false, result, rendered);
-                if let Some(report) = held {
+                if let Some(report) = next {
                     inner.pointer_report(page, report, true);
                 }
             }),

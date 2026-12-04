@@ -41,6 +41,7 @@ fn at(phase: PointerPhase, [x, y]: [f32; 2]) -> Pointer {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     }
 }
 

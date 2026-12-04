@@ -32,6 +32,15 @@ private final class GpuWebHandoffRule: NSObject, UIGestureRecognizerDelegate {
     }
 }
 
+/// Lets the iPad pointer's scroll, pinch and hover recognisers run beside every other
+/// recogniser, so none of them holds back a touch gesture or a host scroll.
+@MainActor
+private final class GpuPointerRule: NSObject, UIGestureRecognizerDelegate {
+    func gestureRecognizer(
+        _ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+    ) -> Bool { true }
+}
+
 final class GpuPageView: UIView {
     let token: Int64
     /// The Metal presenter is bound to this view's layer while it is on screen or kept.
@@ -132,6 +141,8 @@ final class GpuPageView: UIView {
         webHandoff.delegate = webHandoffRule
         webHandoffRule.page = self
         addGestureRecognizer(webHandoff)
+        isMultipleTouchEnabled = true
+        installPointerRecognizers()
     }
 
     /// A drag that starts on a web view whose page cannot scroll that way: the View page takes
@@ -170,21 +181,24 @@ final class GpuPageView: UIView {
             guard let start = webHandoffStart else { return }
             stopFlingNow()
             touchStart = convert(start, to: nil)
-            samples = []
-            record(start, at: CACurrentMediaTime())
-            send(0, at: start)
-            record(point, at: CACurrentMediaTime())
-            send(1, at: point)
+            send(0, track(.handoff, kind: 0, at: start, time: CACurrentMediaTime()))
+            if let finger = record(.handoff, at: point, time: CACurrentMediaTime()) { send(1, finger) }
         case .changed:
-            record(point, at: CACurrentMediaTime())
-            send(1, at: point)
+            if let finger = record(.handoff, at: point, time: CACurrentMediaTime()) { send(1, finger) }
         case .ended:
             let scale = window?.screen.scale ?? UIScreen.main.scale
             let velocity = pan.velocity(in: self)
-            send(2, at: point, velocity: (velocity.x * scale, velocity.y * scale))
+            if var finger = fingers.removeValue(forKey: .handoff) {
+                finger.point = point
+                finger.time = CACurrentMediaTime()
+                send(2, finger, velocity: (velocity.x * scale, velocity.y * scale))
+            }
             webHandoffStart = nil
         case .cancelled, .failed:
-            send(3, at: point)
+            if var finger = fingers.removeValue(forKey: .handoff) {
+                finger.point = point
+                send(3, finger)
+            }
             webHandoffStart = nil
         default:
             break
@@ -259,7 +273,10 @@ final class GpuPageView: UIView {
     /// An inactive app (Control Center, an incoming call) ends the gesture in flight.
     @objc private func windowFocusChanged(_ note: Notification) {
         let active = note.name == UIApplication.didBecomeActiveNotification
-        if !active { tracked = nil; automated = nil }
+        if !active {
+            fingers = [:]
+            primary = nil
+        }
         gpuPageWindowFocus(token, active)
         ime.updateCaret()
     }
@@ -346,14 +363,8 @@ final class GpuPageView: UIView {
         // A page that leaves mid-gesture must not keep the back swipe switched off.
         if window == nil { claimGesture(false) }
         if window == nil {
-            if let tracked {
-                send(3, tracked)
-                self.tracked = nil
-            }
-            if let automated {
-                send(3, at: automated)
-                self.automated = nil
-            }
+            cancelFingers()
+            stopGlide()
             cancelLongPress()
             stopFlingNow()
             dropSchemeFade()
@@ -716,10 +727,29 @@ final class GpuPageView: UIView {
 
     // MARK: Touch
 
-    /// The touch the page follows; a second finger cancels the gesture, as on Android.
-    private weak var tracked: UITouch?
-    /// Recent positions (device px) with their timestamps, for the release velocity.
-    private var samples: [(time: TimeInterval, x: CGFloat, y: CGFloat)] = []
+    /// A pointer the page hears: a finger, a pen, an iPad pointer's press, an automated finger
+    /// or a drag handed over by a web view.
+    private enum TouchKey: Hashable {
+        case touch(ObjectIdentifier)
+        case automated(UInt64)
+        case handoff
+    }
+
+    private struct Finger {
+        let id: UInt64
+        let kind: UInt8
+        var point: CGPoint
+        /// When the platform saw `point`, on the `CACurrentMediaTime` clock.
+        var time: TimeInterval
+        /// Recent positions (device px) with their timestamps, for the release velocity.
+        var samples: [(time: TimeInterval, x: CGFloat, y: CGFloat)] = []
+    }
+
+    /// Every pointer down on the page; the core arbitrates between them.
+    private var fingers: [TouchKey: Finger] = [:]
+    /// The pointer that went down alone: only it can pull to refresh or drag a selection handle.
+    private var primary: TouchKey?
+    private var nextFingerId: UInt64 = 1
     private var longPress: Timer?
     private var flingLink: CADisplayLink?
     private var fling: (region: String, horizontal: Bool, velocity: Double, start: CFTimeInterval, travelled: Double)?
@@ -734,64 +764,99 @@ final class GpuPageView: UIView {
     }
 
     @discardableResult
-    private func send(_ phase: UInt8, _ touch: UITouch, velocity: (CGFloat, CGFloat) = (0, 0)) -> Bool {
-        gpuPageInputAge(token, gpuInputAge(touch.timestamp))
-        return send(phase, at: touch.location(in: self), velocity: velocity)
-    }
-
-    @discardableResult
-    private func send(_ phase: UInt8, at point: CGPoint, velocity: (CGFloat, CGFloat) = (0, 0)) -> Bool {
+    private func send(
+        _ phase: UInt8, _ finger: Finger, velocity: (CGFloat, CGFloat) = (0, 0),
+        pressure: CGFloat? = nil, modifiers: UInt8 = 0
+    ) -> Bool {
+        let (x, y) = pixels(finger.point)
         let scale = window?.screen.scale ?? UIScreen.main.scale
+        // A cancel is stamped on arrival: the finger's last time is not when it ended.
+        let age = phase == 3 ? -1 : max(0, CACurrentMediaTime() - finger.time) * 1000
         return gpuPagePointer(
-            token, phase, Float(point.x * scale), Float(point.y * scale), Float(Self.slopPoints * scale),
-            Float(velocity.0), Float(velocity.1), Float(Self.minFlingPoints * scale))
+            token, phase, finger.id, finger.kind, Float(x), Float(y), pressure.map { Float($0) } ?? -1,
+            modifiers, Float(Self.slopPoints * scale), Float(velocity.0), Float(velocity.1),
+            Float(Self.minFlingPoints * scale), age)
     }
 
-    private func record(_ touch: UITouch) {
-        record(touch.location(in: self), at: touch.timestamp)
+    private static func kind(_ touch: UITouch) -> UInt8 {
+        switch touch.type {
+        case .pencil: 1
+        case .indirectPointer: 2
+        default: 0
+        }
     }
 
-    private func record(_ point: CGPoint, at time: TimeInterval) {
+    /// A pen's pressure only: finger force does not compare across devices.
+    private static func pressure(_ touch: UITouch) -> CGFloat? {
+        guard touch.type == .pencil, touch.maximumPossibleForce > 0 else { return nil }
+        return min(1, touch.force / touch.maximumPossibleForce)
+    }
+
+    /// The core's modifier bits: 1 shift, 2 option, 4 command, 8 control.
+    static func modifierBits(_ flags: UIKeyModifierFlags?) -> UInt8 {
+        guard let flags else { return 0 }
+        var bits: UInt8 = 0
+        if flags.contains(.shift) { bits |= 1 }
+        if flags.contains(.alternate) { bits |= 2 }
+        if flags.contains(.command) { bits |= 4 }
+        if flags.contains(.control) { bits |= 8 }
+        return bits
+    }
+
+    private func track(_ key: TouchKey, kind: UInt8, at point: CGPoint, time: TimeInterval) -> Finger {
         let (x, y) = pixels(point)
-        samples.append((time, x, y))
-        // The last 100 ms decide the release velocity.
-        samples.removeAll { time - $0.time > 0.1 }
+        let finger = Finger(id: nextFingerId, kind: kind, point: point, time: time, samples: [(time, x, y)])
+        nextFingerId &+= 1
+        fingers[key] = finger
+        return finger
     }
 
-    private func releaseVelocity() -> (CGFloat, CGFloat) {
+    private func record(_ key: TouchKey, at point: CGPoint, time: TimeInterval) -> Finger? {
+        guard var finger = fingers[key] else { return nil }
+        let (x, y) = pixels(point)
+        finger.point = point
+        finger.time = time
+        finger.samples.append((time, x, y))
+        // The last 100 ms decide the release velocity.
+        finger.samples.removeAll { time - $0.time > 0.1 }
+        fingers[key] = finger
+        return finger
+    }
+
+    private static func releaseVelocity(_ finger: Finger) -> (CGFloat, CGFloat) {
+        let samples = finger.samples
         guard let first = samples.first, let last = samples.last, last.time > first.time else { return (0, 0) }
         let dt = CGFloat(last.time - first.time)
         return ((last.x - first.x) / dt, (last.y - first.y) / dt)
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard tracked == nil, let touch = touches.first else {
-            if let tracked {
-                send(3, tracked)
-                self.tracked = nil
-            }
-            return
+    /// Whether `key` is a pointer this view follows, held by the core or by host chrome.
+    private func follows(_ key: TouchKey) -> Bool { fingers[key] != nil || primary == key }
+
+    /// A pointer went down at view point `point` (`screen` in a frame that does not move with
+    /// the page); true when the core hears it.
+    private func down(_ key: TouchKey, kind: UInt8, at point: CGPoint, screen: CGPoint, time: TimeInterval) -> Bool {
+        if let stale = fingers.removeValue(forKey: key) { send(3, stale) }
+        if fingers.isEmpty, primary == nil {
+            primary = key
+            touchStart = convert(point, to: nil)
+            if handleTouch(0, at: point) { return false }
+            stopFlingNow()
+            pulling = false
+            pullToRefresh?.began(screen)
+        } else {
+            // A pull or a handle drag keeps the page; later pointers are not heard meanwhile.
+            if pulling || handleGrab != nil { return false }
+            // A second pointer never pulls to refresh.
+            _ = pullToRefresh?.ended(up: false)
         }
-        if gpuPageInputBlocked(token) { return }
-        touchStart = touch.location(in: window)
-        // A hardware keyboard's keys reach the page once it is touched.
-        if Self.hardwareKeyboard, !isFirstResponder { becomeFirstResponder() }
-        if handleTouch(0, at: touch.location(in: self)) {
-            tracked = touch
-            return
-        }
-        stopFlingNow()
-        tracked = touch
-        samples = []
-        pulling = false
-        pullToRefresh?.began(touch.location(in: nil))
-        record(touch)
-        send(0, touch)
+        _ = track(key, kind: kind, at: point, time: time)
+        return true
     }
 
     /// Whether a move belongs to a pull to refresh; on its first, the core lets the touch go.
-    private func pulls(at point: CGPoint, from local: CGPoint) -> Bool {
-        guard let refresh = pullToRefresh else { return false }
+    private func pulls(_ key: TouchKey, at point: CGPoint, from local: CGPoint) -> Bool {
+        guard key == primary, let refresh = pullToRefresh else { return false }
         let pulls = refresh.moved(point) { [token] in
             let scale = self.window?.screen.scale ?? UIScreen.main.scale
             return !gpuPageCanScrollVertically(token, Float(local.x * scale), Float(local.y * scale), -1)
@@ -799,7 +864,10 @@ final class GpuPageView: UIView {
         if pulls, !pulling {
             pulling = true
             cancelLongPress()
-            send(3, at: local)
+            if var finger = fingers.removeValue(forKey: key) {
+                finger.point = local
+                send(3, finger)
+            }
         }
         return pulls
     }
@@ -811,29 +879,91 @@ final class GpuPageView: UIView {
         return ended || pulling
     }
 
+    /// A pointer moved; the move that is the core's is returned for sending.
+    private func moved(_ key: TouchKey, to point: CGPoint, screen: CGPoint, time: TimeInterval) -> Finger? {
+        if key == primary {
+            if handleTouch(1, at: point) { return nil }
+            if pulls(key, at: screen, from: point) { return nil }
+        }
+        return record(key, at: point, time: time)
+    }
+
+    /// A pointer lifted (`up`) or was cancelled; the finger to send it for, with its velocity.
+    private func lifted(_ key: TouchKey, up: Bool, at point: CGPoint, time: TimeInterval) -> (Finger, (CGFloat, CGFloat))? {
+        if key == primary {
+            primary = nil
+            if handleTouch(up ? 2 : 3, at: point) { return nil }
+            if endsPull(up: up) {
+                fingers[key] = nil
+                return nil
+            }
+        }
+        guard var finger = up ? record(key, at: point, time: time) : fingers[key] else { return nil }
+        fingers[key] = nil
+        finger.point = point
+        return (finger, up ? Self.releaseVelocity(finger) : (0, 0))
+    }
+
+    /// Every pointer the core holds ends with `cancel`.
+    private func cancelFingers() {
+        let held = fingers.values
+        fingers = [:]
+        primary = nil
+        held.forEach { send(3, $0) }
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        stopGlide()
+        if gpuPageInputBlocked(token) { return }
+        // A hardware keyboard's keys reach the page once it is touched.
+        if Self.hardwareKeyboard, !isFirstResponder { becomeFirstResponder() }
+        let modifiers = Self.modifierBits(event?.modifierFlags)
+        for touch in touches {
+            let key = TouchKey.touch(ObjectIdentifier(touch))
+            guard down(key, kind: Self.kind(touch), at: touch.location(in: self),
+                       screen: touch.location(in: nil), time: touch.timestamp),
+                  let finger = fingers[key] else { continue }
+            gpuPageInputAge(token, gpuInputAge(touch.timestamp))
+            send(0, finger, pressure: Self.pressure(touch), modifiers: modifiers)
+        }
+    }
+
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let tracked, touches.contains(tracked) else { return }
-        if handleTouch(1, at: tracked.location(in: self)) { return }
-        if pulls(at: tracked.location(in: nil), from: tracked.location(in: self)) { return }
-        record(tracked)
-        send(1, tracked)
+        let modifiers = Self.modifierBits(event?.modifierFlags)
+        for touch in touches {
+            let key = TouchKey.touch(ObjectIdentifier(touch))
+            guard follows(key) else { continue }
+            gpuPageInputAge(token, gpuInputAge(touch.timestamp))
+            // Every sample since the last event, oldest first: the core keeps them for ink.
+            for sample in event?.coalescedTouches(for: touch) ?? [touch] {
+                guard let finger = moved(
+                    key, to: sample.location(in: self), screen: sample.location(in: nil), time: sample.timestamp)
+                else { continue }
+                send(1, finger, pressure: Self.pressure(sample), modifiers: modifiers)
+            }
+        }
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let tracked, touches.contains(tracked) else { return }
-        self.tracked = nil
-        if handleTouch(2, at: tracked.location(in: self)) { return }
-        if endsPull(up: true) { return }
-        record(tracked)
-        send(2, tracked, velocity: releaseVelocity())
+        let modifiers = Self.modifierBits(event?.modifierFlags)
+        for touch in touches {
+            let key = TouchKey.touch(ObjectIdentifier(touch))
+            guard follows(key),
+                  let lift = lifted(key, up: true, at: touch.location(in: self), time: touch.timestamp)
+            else { continue }
+            gpuPageInputAge(token, gpuInputAge(touch.timestamp))
+            send(2, lift.0, velocity: lift.1, pressure: Self.pressure(touch), modifiers: modifiers)
+        }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let tracked, touches.contains(tracked) else { return }
-        self.tracked = nil
-        if handleTouch(3, at: tracked.location(in: self)) { return }
-        if endsPull(up: false) { return }
-        send(3, tracked)
+        for touch in touches {
+            let key = TouchKey.touch(ObjectIdentifier(touch))
+            guard follows(key),
+                  let lift = lifted(key, up: false, at: touch.location(in: self), time: touch.timestamp)
+            else { continue }
+            send(3, lift.0)
+        }
     }
 
     /// Whether this view shows the page `webtag` of `appId`; automation aims a gesture by it.
@@ -842,54 +972,158 @@ final class GpuPageView: UIView {
         return info.app_id.toString() == appId && info.webtag.toString() == webtag
     }
 
-    /// Where an automated finger rests; automation has no `UITouch` to follow.
-    private var automated: CGPoint?
-
-    /// A touch phase from automation (0 down, 1 move, 2 up, 3 cancel) at a view point. It
-    /// takes the path a finger's touches take once UIKit has delivered them here; false
-    /// when the page takes no input now.
-    @objc func automationTouch(_ phase: Int, x: Double, y: Double) -> Bool {
+    /// A touch phase from automation (0 down, 1 move, 2 up, 3 cancel) of automated finger
+    /// `finger` at a view point. It takes the path a finger's touches take once UIKit has
+    /// delivered them here; false when the page takes no input now.
+    @objc func automationTouch(_ phase: Int, finger: UInt64, x: Double, y: Double) -> Bool {
         let point = CGPoint(x: x, y: y)
         let now = CACurrentMediaTime()
+        let key = TouchKey.automated(finger)
         switch phase {
         case 0:
-            if let tracked {
-                send(3, tracked)
-                self.tracked = nil
-            }
             if gpuPageInputBlocked(token) { return false }
-            touchStart = convert(point, to: nil)
-            automated = point
-            if handleTouch(0, at: point) { return true }
-            stopFlingNow()
-            samples = []
-            pulling = false
-            pullToRefresh?.began(point)
-            record(point, at: now)
-            send(0, at: point)
+            // Automation's points do not move with the page, as a finger on the glass does not.
+            if down(key, kind: 0, at: point, screen: point, time: now), let finger = fingers[key] {
+                send(0, finger)
+            }
             return true
         case 1:
-            guard automated != nil else { return false }
-            automated = point
-            if handleTouch(1, at: point) { return true }
-            // Automation's points do not move with the page, as a finger on the glass does not.
-            if pulls(at: point, from: point) { return true }
-            record(point, at: now)
-            send(1, at: point)
+            guard follows(key) else { return false }
+            if let finger = moved(key, to: point, screen: point, time: now) { send(1, finger) }
             return true
         default:
-            guard automated != nil else { return false }
-            automated = nil
+            guard follows(key) else { return false }
             let up = phase == 2
-            if handleTouch(up ? 2 : 3, at: point) { return true }
-            if endsPull(up: up) { return true }
-            if up {
-                record(point, at: now)
-                send(2, at: point, velocity: releaseVelocity())
-            } else {
-                send(3, at: point)
+            if let lift = lifted(key, up: up, at: point, time: now) {
+                send(up ? 2 : 3, lift.0, velocity: lift.1)
             }
             return true
+        }
+    }
+
+    /// A wheel from automation at a view point: `dx`/`dy` in points, as AppKit's scrolling
+    /// deltas (positive toward the start); phase as `gpuPageWheel`'s, 0 counting notches.
+    @objc func automationWheel(_ dx: Double, dy: Double, x: Double, y: Double, phase: Int, ctrl: Bool) -> Bool {
+        if gpuPageInputBlocked(token) { return false }
+        let (px, py) = pixels(CGPoint(x: x, y: y))
+        let precise = phase != 0
+        let unit: CGFloat = precise ? (window?.screen.scale ?? UIScreen.main.scale) : 1
+        _ = gpuPageWheel(
+            token, Float(px), Float(py), Float(CGFloat(dx) * unit), Float(CGFloat(dy) * unit),
+            precise, UInt8(phase), ctrl ? 8 : 0)
+        return true
+    }
+
+    // MARK: iPad pointer
+
+    /// A trackpad's or mouse's scroll; it takes no touches.
+    private let pointerScroll = UIPanGestureRecognizer()
+    /// A trackpad pinch; finger pinches reach the core as touches.
+    private let pointerPinch = UIPinchGestureRecognizer()
+    private let pointerHover = UIHoverGestureRecognizer()
+    private let pointerRule = GpuPointerRule()
+    private var scrollTravel: CGPoint = .zero
+    private var pinchScale: CGFloat = 1
+    /// UIKit gives a scroll pan no momentum events: the glide after the fingers lift, sent as
+    /// momentum-phase wheels from the pan's end velocity (points/s).
+    private var glideLink: CADisplayLink?
+    private var glide: (at: CGPoint, velocity: CGPoint, start: CFTimeInterval, travelled: CGPoint, modifiers: UInt8)?
+
+    private func installPointerRecognizers() {
+        pointerScroll.allowedScrollTypesMask = .all
+        pointerScroll.allowedTouchTypes = []
+        pointerScroll.addTarget(self, action: #selector(pointerScrolled(_:)))
+        pointerPinch.allowedTouchTypes = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]
+        pointerPinch.addTarget(self, action: #selector(pointerPinched(_:)))
+        pointerHover.addTarget(self, action: #selector(pointerHovered(_:)))
+        for recognizer in [pointerScroll, pointerPinch, pointerHover] as [UIGestureRecognizer] {
+            // Observers beside the touch path: they never hold, delay or cancel its touches.
+            recognizer.cancelsTouchesInView = false
+            recognizer.delaysTouchesBegan = false
+            recognizer.delaysTouchesEnded = false
+            recognizer.delegate = pointerRule
+            addGestureRecognizer(recognizer)
+        }
+    }
+
+    @objc private func pointerScrolled(_ pan: UIPanGestureRecognizer) {
+        let phase: UInt8
+        switch pan.state {
+        case .began: phase = 1
+        case .changed: phase = 2
+        case .ended, .cancelled, .failed: phase = 3
+        default: return
+        }
+        if phase == 1 { stopGlide() }
+        let translation = pan.translation(in: self)
+        let delta = CGPoint(x: translation.x - scrollTravel.x, y: translation.y - scrollTravel.y)
+        scrollTravel = phase == 3 ? .zero : translation
+        if gpuPageInputBlocked(token) { return }
+        // The translation follows the content, as AppKit's scrolling deltas do.
+        let at = pan.location(in: self)
+        let (x, y) = pixels(at)
+        let (dx, dy) = pixels(delta)
+        let modifiers = Self.modifierBits(pan.modifierFlags)
+        _ = gpuPageWheel(token, Float(x), Float(y), Float(dx), Float(dy), true, phase, modifiers)
+        let velocity = pan.velocity(in: self)
+        if pan.state == .ended, hypot(velocity.x, velocity.y) >= Self.minFlingPoints {
+            glide = (at, velocity, CACurrentMediaTime(), CGPoint.zero, modifiers)
+            let link = CADisplayLink(target: GpuFlingTarget(self), selector: #selector(GpuFlingTarget.glide))
+            link.add(to: .main, forMode: .common)
+            glideLink = link
+        }
+    }
+
+    fileprivate func glideFrame() {
+        guard var current = glide else { return stopGlide() }
+        let ms = (CACurrentMediaTime() - current.start) * 1000
+        let rate = Self.deceleration
+        // Distance in seconds of the initial speed after `ms` of decay, as `flingFrame`.
+        let decayed = CGFloat((pow(rate, ms) - 1) / log(rate) / 1000)
+        let travelled = CGPoint(x: current.velocity.x * decayed, y: current.velocity.y * decayed)
+        let step = CGPoint(x: travelled.x - current.travelled.x, y: travelled.y - current.travelled.y)
+        current.travelled = travelled
+        glide = current
+        let (x, y) = pixels(current.at)
+        let (dx, dy) = pixels(step)
+        let moved = gpuPageWheel(token, Float(x), Float(y), Float(dx), Float(dy), true, 4, current.modifiers)
+        let speed = hypot(current.velocity.x, current.velocity.y) * CGFloat(pow(rate, ms))
+        if !moved || speed < 20 { stopGlide() }
+    }
+
+    /// Ends a running glide; the core hears the wheel gesture end.
+    private func stopGlide() {
+        glideLink?.invalidate()
+        glideLink = nil
+        guard let current = glide else { return }
+        glide = nil
+        let (x, y) = pixels(current.at)
+        _ = gpuPageWheel(token, Float(x), Float(y), 0, 0, true, 3, current.modifiers)
+    }
+
+    @objc private func pointerPinched(_ pinch: UIPinchGestureRecognizer) {
+        let phase: UInt8
+        switch pinch.state {
+        case .began: phase = 1
+        case .changed: phase = 2
+        case .ended, .cancelled, .failed: phase = 3
+        default: return
+        }
+        // The core takes the factor since the previous event; UIKit's is since the start.
+        let factor = phase == 3 || pinchScale <= 0 ? 1 : pinch.scale / pinchScale
+        pinchScale = phase == 3 ? 1 : pinch.scale
+        if gpuPageInputBlocked(token) { return }
+        let (x, y) = pixels(pinch.location(in: self))
+        _ = gpuPageMagnify(token, Float(x), Float(y), Float(factor), phase)
+    }
+
+    @objc private func pointerHovered(_ hover: UIHoverGestureRecognizer) {
+        switch hover.state {
+        case .began, .changed:
+            let (x, y) = pixels(hover.location(in: self))
+            gpuPageHover(token, true, Float(x), Float(y))
+        default:
+            gpuPageHover(token, false, 0, 0)
         }
     }
 
@@ -1002,6 +1236,7 @@ private final class GpuFlingTarget: NSObject {
     weak var view: GpuPageView?
     init(_ view: GpuPageView) { self.view = view }
     @objc func tick() { view?.flingFrame() }
+    @objc func glide() { view?.glideFrame() }
 }
 
 /// A display link retains its target; this keeps it from retaining the view.

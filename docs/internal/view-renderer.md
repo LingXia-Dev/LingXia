@@ -297,6 +297,20 @@ convert OS events and report pointer state; they compute no geometry.
   engine's and is not checked there. `dev` builds run it on each new commit and log each
   violation once as `UI_A11Y <rule>`; release builds never run it.
 - Editor focus survives reorder by token; disable, removal and reset end it.
+- Pointers, pinch and wheel: the core owns the table of pointers that are down and every rule
+  about a later finger (`interaction/view/pointers.rs`); adapters forward every pointer with the
+  platform's id, its age and its coalesced samples, and never cancel on a second finger. The core
+  assigns page ids. An `onPointer` report is never a recognised gesture.
+- `onPointer` is one finger and `onPinch` two or more: a pinch ends below two fingers and the
+  finger left owns its gesture, reporting from its first move past the slop. A pinch's scales are lossless from where the second
+  finger landed.
+- Every started report ends exactly once (`up`, `end` or `cancel`), an interrupted wheel with
+  `end`. One `move` per stream (element and pointer, pinch, wheel) waits in the host and folds
+  newer ones in; any other phase sends what waits first.
+- Ctrl (and Cmd on Apple) + wheel is classified in the core, once per wheel gesture. Wheel
+  gestures end 150 ms after their last event, phases or not.
+- `can_scroll_*_at` answers for anything that keeps movement: scrolls, `onWheel` and `onPointer`
+  elements on the axis, an active pinch. Host back swipes and pull to refresh ask it.
 
 ## Images
 

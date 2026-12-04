@@ -1870,6 +1870,23 @@ impl Renderer {
                         let axis = record.string(field::POINTER_AXIS);
                         (handle, [axis != Some("y"), axis != Some("x")])
                     }),
+                multi_pointer: record.number(field::MULTI_POINTER) == Some(1.0),
+                on_pinch_event: record
+                    .fields
+                    .iter()
+                    .find(|(field, _)| *field == field::ON_PINCH)
+                    .and_then(|(_, value)| value.as_u64())
+                    .filter(|handle| *handle != 0),
+                on_wheel_event: record
+                    .fields
+                    .iter()
+                    .find(|(field, _)| *field == field::ON_WHEEL)
+                    .and_then(|(_, value)| value.as_u64())
+                    .filter(|handle| *handle != 0)
+                    .map(|handle| {
+                        let axis = record.string(field::POINTER_AXIS);
+                        (handle, [axis != Some("y"), axis != Some("x")])
+                    }),
                 on_layout: record
                     .fields
                     .iter()
@@ -1899,7 +1916,7 @@ impl Renderer {
                     .filter(|value| *value != "none")
                     .map(str::to_owned),
                 rtl: directions[index],
-                plot_local: None,
+                local_frame: None,
                 data: record
                     .get(field::DATA_ATTRIBUTES)
                     .and_then(|source| serde_json::from_value(source.clone()).ok())

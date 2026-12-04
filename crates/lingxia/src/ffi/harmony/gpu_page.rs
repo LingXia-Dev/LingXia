@@ -61,29 +61,78 @@ fn arkts(token: Token, kind: &str, payload: &str) {
 /// Automation touches for GPU pages, by webtag; WebView pages have no driver here.
 struct Gestures;
 
+/// Held automation fingers: pointer id to the page it is down on.
+static HELD: std::sync::Mutex<std::collections::BTreeMap<u64, i64>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+/// Automation pointer ids start far above ArkUI's own, so they never share one with a real touch.
+static NEXT_FINGER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 32);
+
 impl lingxia_platform::harmony::GestureDriver for Gestures {
     fn perform(
         &self,
         app_id: &str,
         webtag: &str,
-        points: &[lingxia_platform::traits::gesture::GesturePoint],
+        paths: &[Vec<lingxia_platform::traits::gesture::GesturePoint>],
         end: lingxia_platform::traits::gesture::GestureEnd,
         finger: Option<u64>,
     ) -> std::result::Result<(u32, Option<u64>), String> {
         use lingxia_platform::traits::gesture::GestureEnd;
-        use lingxia_view_harmony::TouchEnd;
-        let token = match finger {
-            Some(finger) => finger as i64,
-            None => gpu_token(app_id, webtag)?,
+        use lingxia_view_harmony::{InjectedFinger, TouchEnd};
+        if (finger.is_some() || end == GestureEnd::Hold) && paths.len() != 1 {
+            return Err("a held finger is one path".into());
+        }
+        let held = || HELD.lock().unwrap_or_else(|p| p.into_inner());
+        let (token, ids) = match finger {
+            Some(finger) => (
+                held()
+                    .remove(&finger)
+                    .ok_or_else(|| format!("finger {finger} is not held"))?,
+                vec![finger],
+            ),
+            None => (
+                gpu_token(app_id, webtag)?,
+                paths
+                    .iter()
+                    .map(|_| NEXT_FINGER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+                    .collect(),
+            ),
         };
-        let points: Vec<[f64; 3]> = points.iter().map(|p| [p.x, p.y, p.at_ms]).collect();
+        let points: Vec<Vec<[f64; 3]>> = paths
+            .iter()
+            .map(|path| path.iter().map(|p| [p.x, p.y, p.at_ms]).collect())
+            .collect();
+        let fingers: Vec<InjectedFinger> = points
+            .iter()
+            .zip(&ids)
+            .map(|(points, &id)| InjectedFinger {
+                id,
+                points,
+                continued: finger.is_some(),
+            })
+            .collect();
         let end = match end {
             GestureEnd::Up => TouchEnd::Up,
             GestureEnd::Cancel => TouchEnd::Cancel,
             GestureEnd::Hold => TouchEnd::Hold,
         };
-        let events = lingxia_view_harmony::inject_touch(token, &points, finger.is_some(), end)?;
-        Ok((events, (end == TouchEnd::Hold).then_some(token as u64)))
+        let events = lingxia_view_harmony::inject(token, &fingers, end)?;
+        let kept = (end == TouchEnd::Hold).then(|| {
+            held().insert(ids[0], token);
+            ids[0]
+        });
+        Ok((events, kept))
+    }
+
+    fn wheel(
+        &self,
+        app_id: &str,
+        webtag: &str,
+        at: [f64; 2],
+        steps: &[[f64; 2]],
+        ctrl: bool,
+        phased: bool,
+    ) -> std::result::Result<u32, String> {
+        lingxia_view_harmony::inject_wheel(gpu_token(app_id, webtag)?, at, steps, ctrl, phased)
     }
 
     fn viewport(&self, app_id: &str, webtag: &str) -> std::result::Result<[f64; 4], String> {

@@ -34,6 +34,62 @@ test("swipe, drag and fling send real paths at page points and record their deli
     [["swipe", "window"], ["drag", "window"], ["fling", "window"], ["scrub", "window"]]);
 });
 
+test("pinch and wheel aim at the locator and send the shapes the host injects", async () => {
+  const world = createWorld();
+  world.add({ testId: "chart", rect: { left: 100, top: 200, width: 300, height: 150 }, inViewport: true });
+  world.add({ testId: "small", rect: { left: 0, top: 0, width: 60, height: 60 }, inViewport: true });
+  lxTest("zoom", async (t) => {
+    await t.app.view.pinch(t.app.view.testId("chart"), { scale: 2 });
+    await t.app.view.pinch(t.app.view.testId("small"), { scale: 0.5, at: [10, 20], pan: [5, 0], durationMs: 200, input: "mouse" });
+    await t.app.view.wheel(t.app.view.testId("chart"), { dy: 96, ctrl: true });
+    await t.app.view.wheel(t.app.view.testId("chart"), { dx: -30, at: [0, 0], input: "trackpad" });
+    await t.reject(() => t.app.view.pinch(t.app.view.testId("chart"), { scale: 0 }), { message: /positive number/ });
+    await t.reject(() => t.app.view.wheel(t.app.view.testId("chart"), {}), { message: /non-zero/ });
+  });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  const [chart, small, zoom, scroll] = world.gestureCalls;
+  // 40% of the smaller side, never under 80 points.
+  assert.deepEqual(chart.shape, { kind: "pinch", centre: [250, 275], fromSpan: 80, toSpan: 160, pan: [0, 0], durationMs: 300 });
+  assert.equal(chart.input, "touch");
+  assert.deepEqual(small.shape, { kind: "pinch", centre: [10, 20], fromSpan: 80, toSpan: 40, pan: [5, 0], durationMs: 200 });
+  assert.equal(small.input, "mouse");
+  assert.deepEqual(zoom.shape, { kind: "wheel", at: [250, 275], delta: [0, 96], ctrl: true, phased: false });
+  assert.equal(zoom.input, "mouse");
+  assert.deepEqual(scroll.shape, { kind: "wheel", at: [100, 200], delta: [-30, 0], ctrl: false, phased: true });
+  assert.deepEqual(report.cases[0].gestures.map((g) => g.api), ["pinch", "pinch", "wheel", "wheel"]);
+});
+
+test("a desktop pinches with its trackpad by default", async () => {
+  const world = createWorld();
+  world.gestureHost.inputs = ["mouse", "trackpad"];
+  world.add({ testId: "map", rect: { left: 0, top: 0, width: 400, height: 400 }, inViewport: true });
+  lxTest("desktop", async (t) => { await t.app.view.pinch(t.app.view.testId("map"), { scale: 1.5 }); });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  assert.equal(world.gestureCalls[0].input, "trackpad");
+  assert.deepEqual(world.gestureCalls[0].shape.fromSpan, 160);
+});
+
+test("several fingers are held at once, each continued by its own id", async () => {
+  const world = createWorld();
+  lxTest("fingers", async (t) => {
+    const a = await t.app.view.touch([50, 50], { input: "touch" });
+    const b = await t.app.view.touch([150, 50], { input: "touch" });
+    await a.moveTo([40, 50], { durationMs: 50 });
+    await b.moveTo([160, 50], { durationMs: 50 });
+    await b.up();
+    await a.up();
+  });
+  installFakeHost(world);
+  const report = await run();
+  assert.equal(report.cases[0].status, "passed", JSON.stringify(report.cases[0].error));
+  const fingers = world.gestureCalls.slice(2).map((call) => call.finger);
+  assert.deepEqual(fingers, [1, 2, 2, 1]);
+});
+
 test("a gesture at a GPU match outside the viewport scrolls it on screen first", async () => {
   const world = createWorld();
   const under = world.add({ testId: "under", renderer: "gpu", rect: { left: 0, top: 380, width: 40, height: 20 }, inViewport: false });

@@ -21,15 +21,19 @@ pub use automation::AutomationAct;
 mod effects;
 mod keyboard;
 mod number;
+mod pinch;
 mod pointer;
+mod pointers;
 mod wheel;
-pub use wheel::{Wheel, WheelPhase};
+pub use wheel::{Magnify, WHEEL_IDLE, Wheel, WheelPhase};
 
 pub use accessibility::AccessibilityAction;
 use effects::press;
-pub use effects::{AccessibilityEffect, Dispatch, Effect};
+pub use effects::{
+    AccessibilityEffect, Dispatch, Effect, PinchReport, PointerReport, Sample, WheelReport,
+};
 pub use keyboard::Key;
-pub use pointer::{Pointer, PointerPhase};
+pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};
 
 /// What drove the last input. Core owns it so every platform agrees on when focus is visible:
 /// only a pointer hides it. Focus a page moves itself (a dialog opening) keeps the last origin.
@@ -153,6 +157,18 @@ pub struct ViewInteraction {
     scrub: Option<scrub::Scrub>,
     /// The `onPointer` element the fine pointer is over, and where.
     hovering: Option<(String, [f32; 2])>,
+    /// Every pointer that is down, in the order they went down.
+    pointers: Vec<pointers::Down>,
+    pinch: Option<pinch::Pinch>,
+    /// The input clock (`PlatformAdapter::now`) of the event being handled.
+    clock: std::time::Duration,
+    /// The same event's time as epoch ms on the View's clock: reports' `timeStamp`.
+    stamp: u64,
+    taps: scrub::Taps,
+    /// Counts wheel events; the open gesture's last one, until [`Self::wheel_idle`] ends it.
+    wheel_serial: u64,
+    wheel_open: Option<u64>,
+    wheel_latch: Option<wheel::WheelLatch>,
     /// Role-contract violations this page already logged.
     #[cfg(feature = "dev")]
     contract_logged: std::collections::HashSet<(crate::semantics::contract::Rule, String, String)>,
@@ -454,6 +470,7 @@ impl ViewInteraction {
         self.pointer_over.clear();
         self.scrub = None;
         self.hovering = None;
+        self.taps = scrub::Taps::default();
         self.focus_requests.clear();
         effects.push(Effect::ClearFocusRing);
         effects
@@ -466,9 +483,25 @@ impl ViewInteraction {
         self.activation = None;
         let mut effects = self.cancel_press();
         effects.push(Effect::StopFling);
-        if self.scrub_cancel() {
+        let mut reported = self.scrub_cancel();
+        // A held drag element is let go where it is, as a cancelled finger lets it go.
+        if let Some(identity) = self.gesture.drag.clone() {
+            if self.gesture.holding {
+                if let Some(release) = self.drag.release(&identity, 0.0, f32::INFINITY) {
+                    self.drag_event("end", release.index, 0.0);
+                    reported = true;
+                }
+            } else {
+                self.drag.resume(&identity);
+            }
+        }
+        reported |= self.pinch_cancel();
+        reported |= self.cancel_pointers();
+        if reported {
             effects.push(Effect::Dispatch);
         }
+        // An interrupted wheel gesture still ends with `end`.
+        effects.extend(self.wheel_end());
         self.gesture = Gesture::default();
         if self.hover.take().is_some() || self.exploring.take().is_some() {
             effects.extend(self.hover_to(None));
@@ -570,6 +603,9 @@ impl ViewInteraction {
         } else {
             Vec::new()
         };
+        if self.orphaned_reports(&next) {
+            effects.push(Effect::Dispatch);
+        }
         let previous = self.frame.take();
         let scale_changed = previous
             .as_ref()

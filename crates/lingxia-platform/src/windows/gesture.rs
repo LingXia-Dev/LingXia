@@ -5,8 +5,9 @@ use super::Platform;
 use super::mouse::deepest_child_at;
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, GestureDelivery, GestureEnd,
-    GestureInput, GesturePoint, GestureTarget, HostCapability, PullRefreshIndicator,
+    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, GestureDelivery,
+    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
+    PullRefreshIndicator, WHEEL_NOTCH,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -29,9 +30,18 @@ use windows::core::BOOL;
 use windows::core::w;
 
 const MK_LBUTTON: usize = 0x0001;
+const MK_CONTROL: usize = 0x0008;
+/// The View's modifier bit for Ctrl, as the scroll message carries it.
+const CTRL_BIT: usize = 8;
+/// Windows' wheel units in a notch.
+const WHEEL_DELTA: f64 = 120.0;
+/// Ctrl + wheel zooms by this factor a notch, as the View counts it.
+const ZOOM_PER_NOTCH: f64 = 1.2;
 
 #[derive(Clone, Copy)]
 struct Held {
+    /// The pointer id the page window hears, stable from down to up.
+    id: u64,
     input: GestureInput,
     /// The window the gesture went down in, and how its client maps from target points.
     window: isize,
@@ -56,13 +66,15 @@ fn held() -> std::sync::MutexGuard<'static, HashMap<u64, Held>> {
         .unwrap_or_else(|p| p.into_inner())
 }
 
-/// The message the GPU page window's touch path reads (registered there under this name).
+/// The message the GPU page window's touch path reads (registered there under this name):
+/// `wparam` packs the phase in its low byte and the finger id above it.
 fn touch_message() -> u32 {
     // SAFETY: a constant name.
     unsafe { RegisterWindowMessageW(w!("LingXiaViewTouch")) }
 }
-/// The GPU page window's precise scroll: `wparam` packs the phase over the fingers' travel as
-/// two `i16` window pixels (registered there under this name).
+/// The GPU page window's precise scroll: `wparam` packs the fingers' travel as two `i16` window
+/// pixels, the phase at bit 32 and the View's modifier bits at bit 40 (registered there under
+/// this name).
 fn scroll_message() -> u32 {
     // SAFETY: a constant name.
     unsafe { RegisterWindowMessageW(w!("LingXiaViewScroll")) }
@@ -394,16 +406,28 @@ fn post(window: isize, message: u32, wparam: usize, at: (f64, f64)) -> Result<()
 }
 
 /// Scroll `held`'s window by fingers travelling `delta` window pixels in `phase` (0 began,
-/// 1 changed, 2 ended, 3 momentum): its content follows them. A window that is not a GPU page
-/// reads it as the wheel.
-fn scroll(held: &Held, phase: usize, delta: (f64, f64)) -> Result<(), Error> {
+/// 1 changed, 2 ended, 3 momentum): its content follows them. `ctrl` holds Ctrl down. A window
+/// that is not a GPU page reads it as the wheel.
+fn scroll(held: &Held, phase: usize, delta: (f64, f64), ctrl: bool) -> Result<(), Error> {
     let at = client_point(held, held.anchor);
     if is_gpu_page(HWND(held.window as *mut _)) {
         let pack = |v: f64| usize::from(v.clamp(-32768.0, 32767.0) as i16 as u16);
-        let wparam = pack(delta.0) | (pack(delta.1) << 16) | (phase << 32);
+        let modifiers = if ctrl { CTRL_BIT } else { 0 };
+        let wparam = pack(delta.0) | (pack(delta.1) << 16) | (phase << 32) | (modifiers << 40);
         return post(held.window, scroll_message(), wparam, at);
     }
+    // A wheel notch (120) scrolls about 100 pixels; a notch away from the user scrolls up,
+    // as fingers moving down do.
+    let units = |pixels: f64| (pixels * 1.2).round() as i32;
+    let keys = if ctrl { MK_CONTROL } else { 0 };
+    post_wheel(held, (units(-delta.0), units(delta.1)), keys)
+}
+
+/// Wheel messages at `held`'s anchor: `units` are horizontal (positive to the right) and
+/// vertical (positive away from the user) wheel units, 120 a notch.
+fn post_wheel(held: &Held, units: (i32, i32), keys: usize) -> Result<(), Error> {
     use windows::Win32::UI::WindowsAndMessaging::{WM_MOUSEHWHEEL, WM_MOUSEWHEEL};
+    let at = client_point(held, held.anchor);
     let mut screen = POINT {
         x: at.0.round() as i32,
         y: at.1.round() as i32,
@@ -411,19 +435,17 @@ fn scroll(held: &Held, phase: usize, delta: (f64, f64)) -> Result<(), Error> {
     // SAFETY: maps a point of a live window.
     let _ = unsafe { ClientToScreen(HWND(held.window as *mut _), &mut screen) };
     let screen = (f64::from(screen.x), f64::from(screen.y));
-    // A wheel notch (120) scrolls about 100 pixels; a notch away from the user scrolls up,
-    // as fingers moving down do.
-    let units = |pixels: f64| ((pixels * 1.2).round() as i32 as i16 as u16 as usize) << 16;
-    if delta.1 != 0.0 {
-        post(held.window, WM_MOUSEWHEEL, units(delta.1), screen)?;
+    let word = |units: i32| (usize::from(units.clamp(-32768, 32767) as i16 as u16) << 16) | keys;
+    if units.1 != 0 {
+        post(held.window, WM_MOUSEWHEEL, word(units.1), screen)?;
     }
-    if delta.0 != 0.0 {
-        post(held.window, WM_MOUSEHWHEEL, units(-delta.0), screen)?;
+    if units.0 != 0 {
+        post(held.window, WM_MOUSEHWHEEL, word(units.0), screen)?;
     }
     Ok(())
 }
 
-fn fling_velocity(shape: &crate::traits::gesture::GestureShape) -> (f64, f64) {
+fn fling_velocity(shape: &GestureShape) -> (f64, f64) {
     let Ok(points) = shape.points() else {
         return (0.0, 0.0);
     };
@@ -451,7 +473,7 @@ async fn momentum(held: &Held, velocity: (f64, f64)) -> Result<u32, Error> {
             ry += vy * FRAME;
             let (dx, dy) = (rx.trunc(), ry.trunc());
             (rx, ry) = (rx - dx, ry - dy);
-            scroll(&held, 3, (dx, dy))?;
+            scroll(&held, 3, (dx, dy), false)?;
             events += 1;
             vx *= decay;
             vy *= decay;
@@ -487,6 +509,7 @@ fn begin(target: &GestureTarget, input: GestureInput, at: (f64, f64)) -> Result<
         let _ = ScreenToClient(child, &mut origin);
     }
     Ok(Held {
+        id: NEXT.fetch_add(1, Ordering::Relaxed),
         input,
         window: child.0 as isize,
         origin: (f64::from(origin.x), f64::from(origin.y)),
@@ -557,7 +580,8 @@ fn popup_at(window: isize, target: &GestureTarget, at: (f64, f64)) -> (isize, (f
 fn send(held: &Held, phase: usize, at: (f64, f64)) -> Result<(), Error> {
     let client = client_point(held, at);
     if held.touch {
-        return post(held.window, touch_message(), phase, client);
+        let wparam = phase | ((held.id as u32 as usize) << 8);
+        return post(held.window, touch_message(), wparam, client);
     }
     let marker = lingxia_webview::platform::windows::SYNTHETIC_MOUSE_WPARAM_MARKER;
     match phase {
@@ -568,6 +592,12 @@ fn send(held: &Held, phase: usize, at: (f64, f64)) -> Result<(), Error> {
 }
 
 async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+    if matches!(request.shape, GestureShape::Pinch { .. }) {
+        return pinch(request).await;
+    }
+    if matches!(request.shape, GestureShape::Wheel { .. }) {
+        return wheel(request).await;
+    }
     let points = request.shape.points().map_err(Error::invalid_arg)?;
     let held_input = match request.finger {
         Some(id) => Some(
@@ -624,7 +654,7 @@ async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> 
             let delta = (travel.0 - state.posted.0, travel.1 - state.posted.1);
             if delta != (0.0, 0.0) {
                 let phase = if state.scrolled { 1 } else { 0 };
-                scroll(&state, phase, delta)?;
+                scroll(&state, phase, delta, false)?;
                 state.posted = travel;
                 state.scrolled = true;
                 events += 1;
@@ -636,9 +666,8 @@ async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> 
     }
     let finger = match request.end {
         GestureEnd::Hold => {
-            let id = NEXT.fetch_add(1, Ordering::Relaxed);
-            held().insert(id, state);
-            Some(id)
+            held().insert(state.id, state);
+            Some(state.id)
         }
         // Fingers that rest and lift without scrolling press the trackpad: a click, held for
         // as long as they rested.
@@ -652,14 +681,9 @@ async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> 
             None
         }
         end if input == GestureInput::Trackpad => {
-            scroll(&state, 2, (0.0, 0.0))?;
+            scroll(&state, 2, (0.0, 0.0), false)?;
             events += 1;
-            if end == GestureEnd::Up
-                && matches!(
-                    request.shape,
-                    crate::traits::gesture::GestureShape::Fling { .. }
-                )
-            {
+            if end == GestureEnd::Up && matches!(request.shape, GestureShape::Fling { .. }) {
                 events += momentum(&state, fling_velocity(&request.shape)).await?;
             }
             None
@@ -684,5 +708,191 @@ async fn perform(request: AppGestureRequest) -> Result<AppGestureResult, Error> 
         events,
         duration_ms: started.elapsed().as_secs_f64() * 1000.0,
         finger,
+    })
+}
+
+/// What a pinch or wheel request cannot ask for: to continue a held finger or stay down.
+fn one_segment(request: &AppGestureRequest, what: &str) -> Result<(), Error> {
+    if request.finger.is_some() {
+        return Err(Error::invalid_arg(format!(
+            "a {what} brings its own pointers; it cannot continue a held finger"
+        )));
+    }
+    if request.end == GestureEnd::Hold {
+        return Err(Error::invalid_arg(format!(
+            "a {what} ends with up or cancel"
+        )));
+    }
+    Ok(())
+}
+
+/// Two fingers through the page window's touch message; a mouse or a trackpad sends Ctrl +
+/// wheel, which is how Windows delivers a precision touchpad's pinch.
+async fn pinch(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+    one_segment(&request, "pinch")?;
+    let GestureShape::Pinch {
+        centre,
+        pan,
+        duration_ms,
+        ..
+    } = request.shape
+    else {
+        unreachable!("perform routes pinches here");
+    };
+    let [first, second] = request.shape.pinch_paths().map_err(Error::invalid_arg)?;
+    let input = request.input.unwrap_or(GestureInput::Trackpad);
+    let started = Instant::now();
+    let mut events = 0;
+    if input == GestureInput::Touch {
+        let one = begin(&request.target, input, (centre[0], centre[1]))?;
+        if !one.touch {
+            return Err(Error::not_supported(
+                "a touch pinch reaches GPU pages only".to_string(),
+            ));
+        }
+        let two = Held {
+            id: NEXT.fetch_add(1, Ordering::Relaxed),
+            ..one
+        };
+        let fingers = [(one, &first), (two, &second)];
+        for (finger, path) in &fingers {
+            send(finger, 0, (path[0].x, path[0].y))?;
+            events += 1;
+        }
+        for i in 1..first.len().min(second.len()) {
+            let due = started + Duration::from_secs_f64(first[i].at_ms / 1000.0);
+            tokio::time::sleep_until(due.into()).await;
+            for (finger, path) in &fingers {
+                send(finger, 1, (path[i].x, path[i].y))?;
+                events += 1;
+            }
+        }
+        let phase = if request.end == GestureEnd::Cancel {
+            3
+        } else {
+            2
+        };
+        for (finger, path) in &fingers {
+            let last = path[path.len() - 1];
+            send(finger, phase, (last.x, last.y))?;
+            events += 1;
+        }
+        return Ok(AppGestureResult {
+            input,
+            delivered: GestureDelivery::View,
+            events,
+            duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+            finger: None,
+        });
+    }
+    if request.end == GestureEnd::Cancel {
+        return Err(Error::invalid_arg(
+            "a wheel pinch cannot be cancelled; end it with up",
+        ));
+    }
+    let scale = request
+        .shape
+        .pinch_scale()
+        .ok_or_else(|| Error::invalid_arg("spans must be finite and positive"))?;
+    // Away from the user zooms in, as Ctrl + wheel does in a browser.
+    let total = scale.ln() / ZOOM_PER_NOTCH.ln() * WHEEL_DELTA;
+    // A mouse turns whole notches; a touchpad sends small steps every frame.
+    let count = if input == GestureInput::Mouse {
+        (total.abs() / WHEEL_DELTA).ceil()
+    } else {
+        (duration_ms / FRAME_MS).ceil()
+    };
+    let count = count.max(1.0) as usize;
+    let mut state = begin(&request.target, input, (centre[0], centre[1]))?;
+    let mut posted = 0;
+    for i in 1..=count {
+        let t = i as f64 / count as f64;
+        let due = started + Duration::from_secs_f64(duration_ms * t / 1000.0);
+        tokio::time::sleep_until(due.into()).await;
+        state.anchor = (centre[0] + pan[0] * t, centre[1] + pan[1] * t);
+        let reached = (total * t).round() as i32;
+        if reached != posted {
+            post_wheel(&state, (0, reached - posted), MK_CONTROL)?;
+            posted = reached;
+            events += 1;
+        }
+    }
+    Ok(AppGestureResult {
+        input,
+        delivered: GestureDelivery::Window,
+        events,
+        duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+        finger: None,
+    })
+}
+
+/// A mouse's notches as wheel messages, or a trackpad's phased scroll through the page
+/// window's scroll message; `ctrl` holds Ctrl down throughout.
+async fn wheel(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
+    one_segment(&request, "wheel")?;
+    if request.end == GestureEnd::Cancel {
+        return Err(Error::invalid_arg("a wheel ends with up"));
+    }
+    let GestureShape::Wheel {
+        at, ctrl, phased, ..
+    } = request.shape
+    else {
+        unreachable!("perform routes wheels here");
+    };
+    let phased = match request.input {
+        Some(GestureInput::Trackpad) => true,
+        Some(GestureInput::Mouse) => false,
+        Some(GestureInput::Touch) => {
+            return Err(Error::invalid_arg(
+                "a wheel comes from a mouse or a trackpad, not touch",
+            ));
+        }
+        None => phased,
+    };
+    let input = if phased {
+        GestureInput::Trackpad
+    } else {
+        GestureInput::Mouse
+    };
+    let steps = request.shape.wheel_steps().map_err(Error::invalid_arg)?;
+    let mut state = begin(&request.target, input, (at[0], at[1]))?;
+    let interval = if phased { FRAME_MS } else { 2.0 * FRAME_MS };
+    let keys = if ctrl { MK_CONTROL } else { 0 };
+    let started = Instant::now();
+    let mut events = 0;
+    let mut sum = (0.0, 0.0);
+    let mut notched = (0, 0);
+    for (i, [dx, dy]) in steps.into_iter().enumerate() {
+        let due = started + Duration::from_secs_f64(i as f64 * interval / 1000.0);
+        tokio::time::sleep_until(due.into()).await;
+        sum = (sum.0 + dx, sum.1 + dy);
+        if phased {
+            // The fingers travel against the scroll: the content follows them.
+            let travel = (
+                (-sum.0 * state.scale).round(),
+                (-sum.1 * state.scale).round(),
+            );
+            let delta = (travel.0 - state.posted.0, travel.1 - state.posted.1);
+            scroll(&state, usize::from(i > 0), delta, ctrl)?;
+            state.posted = travel;
+        } else {
+            // A notch toward the user scrolls down; a tilt right scrolls right.
+            let units = |points: f64| (points / WHEEL_NOTCH * WHEEL_DELTA).round() as i32;
+            let reached = (units(sum.0), units(-sum.1));
+            post_wheel(&state, (reached.0 - notched.0, reached.1 - notched.1), keys)?;
+            notched = reached;
+        }
+        events += 1;
+    }
+    if phased {
+        scroll(&state, 2, (0.0, 0.0), ctrl)?;
+        events += 1;
+    }
+    Ok(AppGestureResult {
+        input,
+        delivered: GestureDelivery::Window,
+        events,
+        duration_ms: started.elapsed().as_secs_f64() * 1000.0,
+        finger: None,
     })
 }

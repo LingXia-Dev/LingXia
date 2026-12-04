@@ -8,32 +8,102 @@ pub enum PointerPhase {
     Cancel,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PointerKind {
+    #[default]
+    Touch,
+    Pen,
+    Mouse,
+}
+
+impl PointerKind {
+    /// The adapters' wire code: 0 touch, 1 pen, 2 mouse.
+    pub fn from_code(code: u8) -> Self {
+        match code {
+            1 => Self::Pen,
+            2 => Self::Mouse,
+            _ => Self::Touch,
+        }
+    }
+
+    pub(super) fn name(self) -> &'static str {
+        match self {
+            Self::Touch => "touch",
+            Self::Pen => "pen",
+            Self::Mouse => "mouse",
+        }
+    }
+}
+
+/// Modifier keys held with a pointer or wheel event. `meta` is Command on Apple, the Windows key
+/// elsewhere.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Modifiers {
+    pub shift: bool,
+    pub alt: bool,
+    pub meta: bool,
+    pub ctrl: bool,
+}
+
+impl Modifiers {
+    /// The adapters' wire bits: 1 shift, 2 alt, 4 meta, 8 ctrl.
+    pub fn from_bits(bits: u8) -> Self {
+        Self {
+            shift: bits & 1 != 0,
+            alt: bits & 2 != 0,
+            meta: bits & 4 != 0,
+            ctrl: bits & 8 != 0,
+        }
+    }
+}
+
 /// Device-pixel pointer input; velocity is px/s along each axis on release.
 #[derive(Clone, Copy, Debug)]
 pub struct Pointer {
     pub phase: PointerPhase,
+    /// The platform's identifier, stable from this pointer's down to its up or cancel. The core
+    /// gives the page its own id (the lowest free of 0 to 9).
+    pub id: u64,
+    pub kind: PointerKind,
     pub x: f32,
     pub y: f32,
+    /// A pen's pressure in `[0, 1]`; `None` for a finger or a mouse.
+    pub pressure: Option<f32>,
+    pub modifiers: Modifiers,
     pub slop: f32,
     pub velocity: [f32; 2],
     pub min_fling: f32,
+    /// When the platform saw it, on the clock of `PlatformAdapter::now`; `None` stamps it on
+    /// arrival. A coalesced sample carries its own time.
+    pub time: Option<std::time::Duration>,
+}
+
+impl Default for Pointer {
+    fn default() -> Self {
+        Self {
+            phase: PointerPhase::Down,
+            id: 0,
+            kind: PointerKind::Touch,
+            x: 0.0,
+            y: 0.0,
+            pressure: None,
+            modifiers: Modifiers::default(),
+            slop: 8.0,
+            velocity: [0.0; 2],
+            min_fling: 50.0,
+            time: None,
+        }
+    }
 }
 
 impl ViewInteraction {
-    /// A gesture the View does not consume returns no effects and `false`.
-    pub fn pointer(&mut self, event: Pointer, page: PageTicket) -> (bool, Vec<Effect>) {
-        let mut effects = self.scrub_before(event);
-        let (consumed, rest) = self.pointer_event(event, page);
-        effects.extend(rest);
-        let observed = self.scrub_after(event);
-        if observed {
-            effects.push(Effect::Dispatch);
-        }
-        effects.extend(self.sync_slider_press());
-        (consumed || observed, effects)
-    }
-
-    fn pointer_event(&mut self, event: Pointer, page: PageTicket) -> (bool, Vec<Effect>) {
+    /// The gesture machine on the first pointer; a gesture it does not consume returns no
+    /// effects and `false`.
+    pub(super) fn pointer_event(
+        &mut self,
+        event: Pointer,
+        page: PageTicket,
+    ) -> (bool, Vec<Effect>) {
         if self.inert {
             return (false, Vec::new());
         }

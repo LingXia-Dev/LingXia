@@ -34,6 +34,7 @@ mod uncontrolled;
 mod video;
 mod visibility;
 mod webview;
+pub use events::InputKind;
 use frame_animation::FrameAnimations;
 
 /// Where a keyboard reveal moved the focused field's scroll from and to.

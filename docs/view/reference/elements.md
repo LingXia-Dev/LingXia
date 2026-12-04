@@ -31,7 +31,7 @@ Styles each element accepts are in [styles.md](styles.md).
 
 ## `<view>`
 
-Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
+Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `multiPointer` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -44,8 +44,11 @@ Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBin
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `onPage` | `(direction: "previous" \| "next") => void` |  | Called for PageUp and PageDown on a `role="grid"`. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
-| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. |
+| `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
+| `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
+| `onWheel` | `(event: WheelEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
@@ -62,7 +65,7 @@ Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBin
 
 ## `<popover>`
 
-Children: any elements and text. Renders as `column`. `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
+Children: any elements and text. Renders as `column`. `multiPointer` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -77,8 +80,9 @@ Children: any elements and text. Renders as `column`. `pointerAxis` need `onPoin
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
-| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. |
+| `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `onPointerEnter` | `() => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
 | `onPointerLeave` | `() => void` |  | Called when that pointer leaves it. |
 
@@ -105,7 +109,7 @@ Children: text, `<span>` and `<link>` runs.
 
 ## `<button>`
 
-Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
+Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`UI_PROP`). `multiPointer` need `onPointer`: the build refuses them otherwise (`UI_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -116,8 +120,9 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
-| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
-| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. |
+| `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `onClick` | `(event: PressEvent) => void` |  | Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. |
 | `onFocus` | `(event: FocusEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
@@ -363,13 +368,16 @@ Children: none.
 
 ## `<vector>`
 
-Children: none. `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
+Children: none. `multiPointer` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
-| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. |
+| `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
+| `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
+| `onWheel` | `(event: WheelEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
 | `paths` | `ReadonlyArray<VectorPath>` | yes | The shapes to draw: SVG path data with a fill and a stroke each. |
@@ -470,13 +478,16 @@ Children: none. Not allowed inside a pressable control (`UI_BUTTON`). Moves live
 
 ## `<canvas>`
 
-Children: none. `pointerAxis` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
+Children: none. `multiPointer` need `onPointer`: the build refuses them otherwise (`UI_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `onPointer` | `(event: PointerEvent) => void` |  | Reports a single pointer over the element: down, move, up, enter, leave and cancel. |
-| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis `onPointer` keeps; the other is left to the page's scroll. |
+| `onPointer` | `(event: PointerEvent) => void` |  | Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
+| `pointerAxis` | `"x" \| "y" \| "both"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. |
+| `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
+| `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
+| `onWheel` | `(event: WheelEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
 | `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |

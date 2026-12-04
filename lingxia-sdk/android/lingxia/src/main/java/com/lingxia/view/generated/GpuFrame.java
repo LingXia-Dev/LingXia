@@ -48,6 +48,8 @@ public final class GpuFrame {
     public static final String SEMANTIC_ACTION_PASTE = "paste";
     public static final String SEMANTIC_ACTION_CUSTOM = "custom";
     public static final String SEMANTIC_ACTION_DISMISS = "dismiss";
+    public static final String SEMANTIC_ACTION_ZOOM_IN = "zoom-in";
+    public static final String SEMANTIC_ACTION_ZOOM_OUT = "zoom-out";
     public static final String AUTOMATION_REQUEST_QUERY = "query";
     public static final String AUTOMATION_REQUEST_ACT = "act";
     public static final String AUTOMATION_REQUEST_TREE = "tree";

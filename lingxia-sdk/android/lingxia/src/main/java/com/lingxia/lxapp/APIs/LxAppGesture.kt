@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference
  */
 internal object LxAppGesture {
     private class Finger(
-        val downTime: Long,
+        val pointerId: Int,
         val origin: Triple<Float, Float, Float>,
         var x: Float,
         var y: Float,
@@ -33,6 +33,10 @@ internal object LxAppGesture {
 
     private val fingers = ConcurrentHashMap<Long, Finger>()
     private val nextFinger = AtomicLong(1)
+    // Every finger down forms one multi-pointer stream, as on a touchscreen; guarded by [stream].
+    private val stream = Any()
+    private val active = java.util.TreeMap<Int, Finger>()
+    private var streamDown = 0L
     private val main = Handler(Looper.getMainLooper())
 
     /**
@@ -230,13 +234,18 @@ internal object LxAppGesture {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             throw IllegalStateException("gestures cannot run on the main thread")
         }
+        request.optJSONArray("paths")?.let { return pinch(appId, webtag, it, request.optString("end", "up")) }
         val points = request.getJSONArray("points")
         if (points.length() == 0) throw IllegalArgumentException("gesture has no points")
         val end = request.optString("end", "up")
         val continued = request.optLong("finger", 0L)
-        var finger = if (continued != 0L) {
+        val resumed = if (continued != 0L) {
             fingers.remove(continued) ?: throw IllegalStateException("finger $continued is not held")
         } else null
+        if (resumed != null && synchronized(stream) { active[resumed.pointerId] !== resumed }) {
+            throw IllegalStateException("finger $continued was cancelled")
+        }
+        var finger = resumed
         // Screen origin and scale of the coordinate space, fixed at the down
         // so a pull that moves the page does not move the finger with it.
         val origin = finger?.origin ?: onMain { origin(appId, webtag) }
@@ -254,22 +263,21 @@ internal object LxAppGesture {
             val wait = due - SystemClock.uptimeMillis()
             if (wait > 0) SystemClock.sleep(wait)
             stamp = due
-            if (finger == null) {
-                val downTime = due
-                inject(MotionEvent.ACTION_DOWN, downTime, x, y, at = due)
-                finger = Finger(downTime, origin, x, y)
-            } else {
-                inject(MotionEvent.ACTION_MOVE, finger.downTime, x, y, at = due)
-                finger.x = x
-                finger.y = y
+            val current = finger
+            if (current == null) {
+                finger = synchronized(stream) { Finger(freePointer(), origin, x, y).also { down(it, due) } }
+            } else synchronized(stream) {
+                current.x = x
+                current.y = y
+                inject(MotionEvent.ACTION_MOVE, 0, due)
             }
             events++
         }
         val held = finger!!
         val id = when (end) {
             "hold" -> nextFinger.getAndIncrement().also { fingers[it] = held }
-            "cancel" -> { inject(MotionEvent.ACTION_CANCEL, held.downTime, held.x, held.y, stamp); events++; 0L }
-            else -> { inject(MotionEvent.ACTION_UP, held.downTime, held.x, held.y, stamp); events++; 0L }
+            "cancel" -> { synchronized(stream) { cancelAll(stamp) }; events++; 0L }
+            else -> { synchronized(stream) { up(held, stamp) }; events++; 0L }
         }
         val result = JSONObject()
             .put("delivered", "window")
@@ -279,21 +287,151 @@ internal object LxAppGesture {
         return result
     }
 
+    /** Two fingers on paths of the same timing: down together, moved together, lifted together. */
+    private fun pinch(appId: String, webtag: String, paths: JSONArray, end: String): JSONObject {
+        if (paths.length() != 2) throw IllegalArgumentException("a pinch has two paths")
+        val a = paths.getJSONArray(0)
+        val b = paths.getJSONArray(1)
+        if (a.length() == 0 || a.length() != b.length()) throw IllegalArgumentException("pinch paths differ in length")
+        val origin = onMain { origin(appId, webtag) }
+        val (originX, originY, scale) = origin
+        val startedAt = SystemClock.uptimeMillis()
+        var stamp = startedAt
+        var events = 0
+        var pair: Pair<Finger, Finger>? = null
+        for (i in 0 until a.length()) {
+            val p = a.getJSONArray(i)
+            val q = b.getJSONArray(i)
+            val due = startedAt + p.getDouble(2).toLong()
+            val wait = due - SystemClock.uptimeMillis()
+            if (wait > 0) SystemClock.sleep(wait)
+            stamp = due
+            val (ax, ay) = (originX + p.getDouble(0).toFloat() * scale) to (originY + p.getDouble(1).toFloat() * scale)
+            val (bx, by) = (originX + q.getDouble(0).toFloat() * scale) to (originY + q.getDouble(1).toFloat() * scale)
+            synchronized(stream) {
+                val current = pair
+                if (current == null) {
+                    val first = Finger(freePointer(), origin, ax, ay).also { down(it, due) }
+                    val second = Finger(freePointer(), origin, bx, by).also { down(it, due) }
+                    pair = first to second
+                    events += 2
+                } else {
+                    current.first.x = ax; current.first.y = ay
+                    current.second.x = bx; current.second.y = by
+                    inject(MotionEvent.ACTION_MOVE, 0, due)
+                    events++
+                }
+            }
+        }
+        val (first, second) = pair!!
+        synchronized(stream) {
+            if (end == "cancel") { cancelAll(stamp); events++ }
+            else { up(second, stamp); up(first, stamp); events += 2 }
+        }
+        return JSONObject()
+            .put("delivered", "window")
+            .put("events", events)
+            .put("durationMs", (SystemClock.uptimeMillis() - startedAt).toDouble())
+    }
+
     /**
-     * Injects the event through the system input dispatcher, stamped with its planned uptime [at]
+     * Mouse-wheel notches at one point, one every frame. `steps` are `[h, v]` in Android's axis
+     * units (`AXIS_VSCROLL` positive scrolls up); `ctrl` holds Control with each.
+     */
+    @JvmStatic
+    fun wheel(appId: String, webtag: String, request: String): String = try {
+        if (Looper.myLooper() == Looper.getMainLooper()) throw IllegalStateException("gestures cannot run on the main thread")
+        val body = JSONObject(request)
+        val at = body.getJSONArray("at")
+        val steps = body.getJSONArray("steps")
+        val meta = if (body.optBoolean("ctrl")) android.view.KeyEvent.META_CTRL_ON or android.view.KeyEvent.META_CTRL_LEFT_ON else 0
+        val (originX, originY, scale) = onMain { origin(appId, webtag) }
+        val x = originX + at.getDouble(0).toFloat() * scale
+        val y = originY + at.getDouble(1).toFloat() * scale
+        val startedAt = SystemClock.uptimeMillis()
+        for (i in 0 until steps.length()) {
+            val step = steps.getJSONArray(i)
+            val due = startedAt + i * 16L
+            val wait = due - SystemClock.uptimeMillis()
+            if (wait > 0) SystemClock.sleep(wait)
+            val properties = arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE })
+            val coords = arrayOf(MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                setAxisValue(MotionEvent.AXIS_HSCROLL, step.getDouble(0).toFloat())
+                setAxisValue(MotionEvent.AXIS_VSCROLL, step.getDouble(1).toFloat())
+            })
+            send(MotionEvent.obtain(due, due, MotionEvent.ACTION_SCROLL, 1, properties, coords, meta, 0,
+                1f, 1f, 0, 0, InputDevice.SOURCE_MOUSE, 0))
+        }
+        JSONObject()
+            .put("delivered", "window")
+            .put("events", steps.length())
+            .put("durationMs", (SystemClock.uptimeMillis() - startedAt).toDouble())
+            .toString()
+    } catch (e: Throwable) {
+        JSONObject().put("error", e.message ?: e.toString()).toString()
+    }
+
+    private fun freePointer(): Int {
+        var id = 0
+        while (active.containsKey(id)) id++
+        return id
+    }
+
+    /** Under [stream]: [finger] joins the stream, as its first pointer or a later one. */
+    private fun down(finger: Finger, at: Long) {
+        active[finger.pointerId] = finger
+        if (active.size == 1) {
+            streamDown = at
+            inject(MotionEvent.ACTION_DOWN, 0, at)
+        } else {
+            inject(MotionEvent.ACTION_POINTER_DOWN, active.headMap(finger.pointerId).size, at)
+        }
+    }
+
+    /** Under [stream]: [finger] lifts; the last one ends the stream. */
+    private fun up(finger: Finger, at: Long) {
+        if (active[finger.pointerId] !== finger) return
+        if (active.size == 1) inject(MotionEvent.ACTION_UP, 0, at)
+        else inject(MotionEvent.ACTION_POINTER_UP, active.headMap(finger.pointerId).size, at)
+        active.remove(finger.pointerId)
+    }
+
+    /** Under [stream]: Android cancels a stream whole, so every held finger ends with it. */
+    private fun cancelAll(at: Long) {
+        if (active.isEmpty()) return
+        inject(MotionEvent.ACTION_CANCEL, 0, at)
+        active.clear()
+        fingers.clear()
+    }
+
+    /**
+     * Injects the stream's pointers through the system input dispatcher, stamped with its planned uptime [at]
      * so velocity stays exact, and returns once the window has handled it. The dispatcher routes it as it routes a
      * finger: to the topmost touchable window of this app at that point (a feedback layer
      * included), and an untouchable or covering window is found out as a user would find it.
      * An app may inject into its own windows only; a system window on top refuses the event.
      */
-    private fun inject(action: Int, downTime: Long, x: Float, y: Float, at: Long) {
-        LxApp.getCurrentActivity() ?: throw IllegalStateException("no activity presents an lxapp")
-        val event = MotionEvent.obtain(downTime, at, action, x, y, 0)
-        event.source = InputDevice.SOURCE_TOUCHSCREEN
+    private fun inject(action: Int, index: Int, at: Long) {
+        val pointers = active.values.toList()
+        val properties = Array(pointers.size) { i ->
+            MotionEvent.PointerProperties().apply { id = pointers[i].pointerId; toolType = MotionEvent.TOOL_TYPE_FINGER }
+        }
+        val coords = Array(pointers.size) { i ->
+            MotionEvent.PointerCoords().apply { x = pointers[i].x; y = pointers[i].y; pressure = 1f; size = 1f }
+        }
+        val masked = action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        send(MotionEvent.obtain(streamDown, at, masked, pointers.size, properties, coords, 0, 0,
+            1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0))
+    }
+
+    private fun send(event: MotionEvent) {
         try {
+            LxApp.getCurrentActivity() ?: throw IllegalStateException("no activity presents an lxapp")
             instrumentation.sendPointerSync(event)
         } catch (error: SecurityException) {
-            throw IllegalStateException("another app's window is over the point; the touch is not this app's", error)
+            throw IllegalStateException("another app's window is over the point; the input is not this app's", error)
         } finally {
             event.recycle()
         }

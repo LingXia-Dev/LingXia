@@ -70,6 +70,24 @@ enum ShapeOptions {
     },
     #[serde(rename_all = "camelCase")]
     Hold { at: [f64; 2], duration_ms: f64 },
+    #[serde(rename_all = "camelCase")]
+    Pinch {
+        centre: [f64; 2],
+        from_span: f64,
+        to_span: f64,
+        #[serde(default)]
+        pan: [f64; 2],
+        duration_ms: f64,
+    },
+    #[serde(rename_all = "camelCase")]
+    Wheel {
+        at: [f64; 2],
+        delta: [f64; 2],
+        #[serde(default)]
+        ctrl: bool,
+        #[serde(default)]
+        phased: bool,
+    },
 }
 
 impl From<ShapeOptions> for GestureShape {
@@ -98,6 +116,30 @@ impl From<ShapeOptions> for GestureShape {
                 velocity,
             },
             ShapeOptions::Hold { at, duration_ms } => GestureShape::Hold { at, duration_ms },
+            ShapeOptions::Pinch {
+                centre,
+                from_span,
+                to_span,
+                pan,
+                duration_ms,
+            } => GestureShape::Pinch {
+                centre,
+                from_span,
+                to_span,
+                pan,
+                duration_ms,
+            },
+            ShapeOptions::Wheel {
+                at,
+                delta,
+                ctrl,
+                phased,
+            } => GestureShape::Wheel {
+                at,
+                delta,
+                ctrl,
+                phased,
+            },
         }
     }
 }

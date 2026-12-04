@@ -44,6 +44,7 @@ fn pointer(phase: PointerPhase, y: f32, velocity: f32) -> Pointer {
         slop: 8.0,
         velocity: [0.0, velocity],
         min_fling: 50.0,
+        ..Default::default()
     }
 }
 
@@ -584,6 +585,7 @@ fn a_pager_flick_stops_on_the_next_page_and_bind_follows_both_ways() {
         slop: 8.0,
         velocity: [velocity, 0.0],
         min_fling: 50.0,
+        ..Default::default()
     };
     interaction.pointer(horizontal(PointerPhase::Down, 90.0, 0.0), page);
     interaction.pointer(horizontal(PointerPhase::Move, 60.0, 0.0), page);
@@ -622,6 +624,8 @@ fn a_trackpad_swipe_pages_a_snap_always_region_by_one() {
         dx,
         dy: 0.0,
         precise: true,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
     };
     interaction.wheel(wheel(WheelPhase::Began, -10.0));
     interaction.wheel(wheel(WheelPhase::Changed, -10.0));
@@ -646,6 +650,8 @@ fn momentum_after_a_trackpad_swipe_leaves_a_snap_always_region_on_its_page() {
         dx,
         dy: 0.0,
         precise: true,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
     };
     interaction.wheel(wheel(WheelPhase::Began, -20.0));
     interaction.wheel(wheel(WheelPhase::Ended, 0.0));

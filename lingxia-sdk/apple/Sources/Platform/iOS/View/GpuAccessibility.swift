@@ -97,7 +97,8 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         scrollableHorizontally = node.scroll?.horizontal ?? false
         accessibilityCustomActions = node.actions.compactMap { action in
             let kind = action.kind
-            guard ["copy", "cut", "paste", "select-item", "custom"].contains(kind) else { return nil }
+            guard ["copy", "cut", "paste", "select-item", "custom", "zoom-in", "zoom-out"].contains(kind)
+            else { return nil }
             let name = action.label ?? Self.actionName(kind)
             return UIAccessibilityCustomAction(name: name) { [weak self] _ in
                 MainActor.assumeIsolated { self?.perform(kind, index: action.index) ?? false }
@@ -110,6 +111,8 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         case "copy": return NSLocalizedString("Copy", comment: "")
         case "cut": return NSLocalizedString("Cut", comment: "")
         case "paste": return NSLocalizedString("Paste", comment: "")
+        case "zoom-in": return L10n.string("lx_gpu_a11y_zoom_in")
+        case "zoom-out": return L10n.string("lx_gpu_a11y_zoom_out")
         default: return kind
         }
     }
@@ -183,6 +186,8 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         case "custom":
             code = 14
             number = Double(index ?? 0)
+        case "zoom-in": code = 16
+        case "zoom-out": code = 17
         default: return false
         }
         return gpuPageAccessibility(page.token, id, code, number, argument)

@@ -89,6 +89,26 @@ pub enum GestureShape {
     },
     /// The pointer stays at `at` for `duration_ms`.
     Hold { at: [f64; 2], duration_ms: f64 },
+    /// Two fingers about `centre`, `from_span` apart, end `to_span` apart with the centre moved
+    /// by `pan`; a trackpad sends the system's magnify instead and a mouse Ctrl + wheel.
+    Pinch {
+        centre: [f64; 2],
+        from_span: f64,
+        to_span: f64,
+        #[serde(default)]
+        pan: [f64; 2],
+        duration_ms: f64,
+    },
+    /// A wheel at `at` scrolling `delta` points (positive toward the bottom and the right);
+    /// `phased` sends a trackpad's began/changed/ended scroll instead of notches.
+    Wheel {
+        at: [f64; 2],
+        delta: [f64; 2],
+        #[serde(default)]
+        ctrl: bool,
+        #[serde(default)]
+        phased: bool,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,6 +174,8 @@ pub struct GesturePoint {
 /// Interval between moves when the request names no step count.
 pub const FRAME_MS: f64 = 16.0;
 const FLING_MS: f64 = 80.0;
+/// Points one mouse-wheel notch scrolls, as the View counts it.
+pub const WHEEL_NOTCH: f64 = 48.0;
 const MAX_POINTS: usize = 2_000;
 
 impl GestureShape {
@@ -228,6 +250,12 @@ impl GestureShape {
                 out.push(point(*at, 0.0));
                 push_hold(&mut out, *at, 0.0, total);
             }
+            GestureShape::Pinch { .. } => {
+                return Err("a pinch has two paths: use pinch_paths".into());
+            }
+            GestureShape::Wheel { .. } => {
+                return Err("a wheel has no pointer path: use wheel_steps".into());
+            }
         }
         if out.len() > MAX_POINTS {
             return Err(format!(
@@ -236,6 +264,73 @@ impl GestureShape {
             ));
         }
         Ok(out)
+    }
+
+    /// A `Pinch`'s two finger paths, opposite each other on a horizontal line through the
+    /// centre, with the same timing; the paths end still so the release carries no fling.
+    pub fn pinch_paths(&self) -> Result<[Vec<GesturePoint>; 2], String> {
+        let GestureShape::Pinch {
+            centre,
+            from_span,
+            to_span,
+            pan,
+            duration_ms,
+        } = self
+        else {
+            return Err("not a pinch".into());
+        };
+        if !centre.iter().chain(pan).all(|v| v.is_finite()) {
+            return Err("centre and pan must be finite".into());
+        }
+        if !(from_span.is_finite() && to_span.is_finite() && *from_span > 0.0 && *to_span > 0.0) {
+            return Err("spans must be finite and positive".into());
+        }
+        if !(duration_ms.is_finite() && (0.0..=60_000.0).contains(duration_ms)) {
+            return Err("durationMs must be between 0 and 60000 ms".into());
+        }
+        let steps = ((duration_ms / FRAME_MS).ceil() as usize).max(1);
+        let mut paths = [Vec::new(), Vec::new()];
+        for i in 0..=steps {
+            let t = i as f64 / steps as f64;
+            let half = (from_span + (to_span - from_span) * t) / 2.0;
+            let c = [centre[0] + pan[0] * t, centre[1] + pan[1] * t];
+            paths[0].push(point([c[0] - half, c[1]], duration_ms * t));
+            paths[1].push(point([c[0] + half, c[1]], duration_ms * t));
+        }
+        let end = [centre[0] + pan[0], centre[1] + pan[1]];
+        let half = to_span / 2.0;
+        push_hold(&mut paths[0], [end[0] - half, end[1]], *duration_ms, 48.0);
+        push_hold(&mut paths[1], [end[0] + half, end[1]], *duration_ms, 48.0);
+        Ok(paths)
+    }
+
+    /// A `Pinch`'s overall factor, `to_span / from_span`.
+    pub fn pinch_scale(&self) -> Option<f64> {
+        match self {
+            GestureShape::Pinch {
+                from_span, to_span, ..
+            } if *from_span > 0.0 => Some(to_span / from_span),
+            _ => None,
+        }
+    }
+
+    /// A `Wheel` as steps of at most one notch (48 points) each, so a mouse sends whole notches
+    /// and a trackpad a phased run.
+    pub fn wheel_steps(&self) -> Result<Vec<[f64; 2]>, String> {
+        let GestureShape::Wheel { at, delta, .. } = self else {
+            return Err("not a wheel".into());
+        };
+        if !at.iter().chain(delta).all(|v| v.is_finite()) {
+            return Err("at and delta must be finite".into());
+        }
+        let largest = delta[0].abs().max(delta[1].abs());
+        if largest > 100_000.0 {
+            return Err("delta must be at most 100000 points".into());
+        }
+        let count = ((largest / WHEEL_NOTCH).ceil() as usize).max(1);
+        Ok((0..count)
+            .map(|_| [delta[0] / count as f64, delta[1] / count as f64])
+            .collect())
     }
 
     /// Fling start as the far side of a region of `size`, so the travel fits.
@@ -474,5 +569,62 @@ mod tests {
         assert_eq!(request.end, GestureEnd::Up);
         assert!(request.input.is_none());
         assert!(matches!(request.shape, GestureShape::Line { hold_ms, .. } if hold_ms == 0.0));
+    }
+
+    #[test]
+    fn a_pinch_moves_two_fingers_about_the_centre_to_the_asked_span_and_ends_still() {
+        let pinch = GestureShape::Pinch {
+            centre: [100.0, 200.0],
+            from_span: 40.0,
+            to_span: 120.0,
+            pan: [10.0, 0.0],
+            duration_ms: 160.0,
+        };
+        assert_eq!(pinch.pinch_scale(), Some(3.0));
+        let [a, b] = pinch.pinch_paths().unwrap();
+        assert_eq!(a.len(), b.len(), "the fingers move together");
+        assert_eq!((a[0].x, b[0].x), (80.0, 120.0));
+        let (last_a, last_b) = (a.last().unwrap(), b.last().unwrap());
+        assert_eq!(
+            (last_a.x, last_b.x),
+            (50.0, 170.0),
+            "spread 120 about the panned centre"
+        );
+        let before = &a[a.len() - 2];
+        assert_eq!(
+            (before.x, before.y),
+            (last_a.x, last_a.y),
+            "held still before the lift"
+        );
+        assert!(pinch.points().is_err());
+        let flat = GestureShape::Pinch {
+            centre: [0.0, 0.0],
+            from_span: 0.0,
+            to_span: 10.0,
+            pan: [0.0, 0.0],
+            duration_ms: 100.0,
+        };
+        assert!(flat.pinch_paths().is_err());
+    }
+
+    #[test]
+    fn a_wheel_splits_into_steps_of_at_most_one_notch_that_add_up() {
+        let wheel = GestureShape::Wheel {
+            at: [10.0, 10.0],
+            delta: [0.0, -100.0],
+            ctrl: false,
+            phased: false,
+        };
+        let steps = wheel.wheel_steps().unwrap();
+        assert_eq!(steps.len(), 3);
+        assert!(steps.iter().all(|[_, dy]| dy.abs() <= WHEEL_NOTCH));
+        assert!((steps.iter().map(|[_, dy]| dy).sum::<f64>() + 100.0).abs() < 1e-9);
+        let huge = GestureShape::Wheel {
+            at: [0.0, 0.0],
+            delta: [1e6, 0.0],
+            ctrl: false,
+            phased: true,
+        };
+        assert!(huge.wheel_steps().is_err());
     }
 }

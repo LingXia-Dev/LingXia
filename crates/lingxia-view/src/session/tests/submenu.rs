@@ -127,6 +127,7 @@ fn a_press_on_another_item_reaches_it_past_the_open_submenu() {
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         });
     }
     platform.settle(&[&host]);

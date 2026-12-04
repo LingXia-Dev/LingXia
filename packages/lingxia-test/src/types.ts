@@ -320,7 +320,8 @@ export interface Locator {
   pin(state: { hover: boolean }, options?: ActionOptions): Promise<void>;
   /**
    * Perform a semantic action by name, as a screen reader does: a swipe row's
-   * `aria-actions` control (by its name), `increment`, `decrement` or `dismiss`.
+   * `aria-actions` control (by its name), `increment`, `decrement`, `dismiss`, or an
+   * `onPinch` element's `zoomin` and `zoomout`.
    */
   performAction(name: string, options?: InputOptions): Promise<void>;
   fill(text: string, options?: ActionOptions): Promise<void>;
@@ -647,7 +648,14 @@ export interface TestView {
   fling(direction: GestureDirection, velocity?: number, options?: FlingOptions): Promise<GestureTrace>;
   /** Pull down from near the top, hold, release; samples the refresh indicator throughout. */
   pullToRefresh(options?: PullToRefreshOptions): Promise<PullToRefreshResult>;
-  /** Hold one pointer down for checks in the middle of a gesture. */
+  /**
+   * Zoom the locator by `scale`: two fingers about its centre (or `at`) on a phone, Ctrl + wheel
+   * or the system's magnify on a desktop.
+   */
+  pinch(locator: Locator, options: PinchOptions): Promise<GestureTrace>;
+  /** A mouse wheel (or, with `input: "trackpad"`, a two-finger scroll) over the locator. */
+  wheel(locator: Locator, options: WheelOptions): Promise<GestureTrace>;
+  /** Hold one pointer down for checks in the middle of a gesture; several may be held at once. */
   touch(at: GestureTarget, options?: TouchOptions): Promise<TestFinger>;
   /** The page's pull-to-refresh indicator; `E_UNSUPPORTED` without one. */
   refreshIndicator(): Promise<RefreshIndicator>;
@@ -713,6 +721,32 @@ export interface FlingOptions {
   /** Start point (default: across the viewport from `direction`). */
   at?: GestureTarget;
   input?: GestureInput;
+}
+
+export interface PinchOptions {
+  /** The overall factor: above 1 zooms in, below 1 out. */
+  scale: number;
+  /** The centre, in points from the top-left of the locator's box (default: its visible centre). */
+  at?: readonly [number, number];
+  /** How far the centre moves during the pinch, in points (default none). */
+  pan?: readonly [number, number];
+  /** Default 300 ms. */
+  durationMs?: number;
+  /** `touch` moves two fingers, `trackpad` sends the system's magnify (Ctrl + wheel on Windows),
+   * `mouse` Ctrl + wheel. Default: `touch` where the host has it, else `trackpad`. */
+  input?: GestureInput;
+}
+
+export interface WheelOptions {
+  /** Points to scroll, positive toward the right and the bottom; a notch is 48. */
+  dx?: number;
+  dy?: number;
+  /** Where the cursor rests, in points from the top-left of the locator's box (default: its centre). */
+  at?: readonly [number, number];
+  /** Hold Ctrl: over an `onPinch` element this zooms instead. */
+  ctrl?: boolean;
+  /** `mouse` (default) turns notches; `trackpad` sends a phased two-finger scroll. */
+  input?: "mouse" | "trackpad";
 }
 
 export interface TouchOptions {

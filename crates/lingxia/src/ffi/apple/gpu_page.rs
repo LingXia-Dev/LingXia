@@ -1,6 +1,7 @@
 //! Swift marshalling for GPU pages. Rust owns each page's `ViewHost`; Swift
 //! owns its `GpuPageView` and reports measurements to it by token.
 use crate::gpu_page::{self, AutomationReply, Creation, NativeFactory, NativePage, Token};
+use lingxia_view_apple::lingxia_view::interaction::view::WheelPhase;
 use lxapp::{GpuViewGeneration, PageInstance};
 
 #[swift_bridge::bridge]
@@ -105,18 +106,25 @@ mod bridge {
         #[swift_bridge(swift_name = "gpuPageReadback")]
         fn gpu_page_readback(token: i64) -> Vec<u8>;
 
-        // A touch in device pixels: phase 0 down, 1 move, 2 up, 3 cancel; velocity in px/s
-        // on release. True when the page consumed the gesture.
+        // A pointer in device pixels: phase 0 down, 1 move, 2 up, 3 cancel; `id` stable from
+        // its down to its up; kind 0 touch, 1 pen, 2 mouse; `pressure` negative when none;
+        // modifiers 1 shift, 2 alt, 4 meta, 8 ctrl; velocity in px/s on release; `age_ms` how
+        // long ago the platform saw it (negative when unknown). True when the page consumed it.
         #[swift_bridge(swift_name = "gpuPagePointer")]
         fn gpu_page_pointer(
             token: i64,
             phase: u8,
+            id: u64,
+            kind: u8,
             x: f32,
             y: f32,
+            pressure: f32,
+            modifiers: u8,
             slop: f32,
             velocity_x: f32,
             velocity_y: f32,
             min_fling: f32,
+            age_ms: f64,
         ) -> bool;
 
         // A wheel or trackpad scroll in device pixels (notches when not precise), positive
@@ -130,7 +138,13 @@ mod bridge {
             dy: f32,
             precise: bool,
             phase: u8,
+            modifiers: u8,
         ) -> bool;
+
+        // A trackpad pinch at a device-pixel point: `scale` the factor since the previous
+        // event; phase codes as the wheel's (1 began, 2 changed, 3 ended).
+        #[swift_bridge(swift_name = "gpuPageMagnify")]
+        fn gpu_page_magnify(token: i64, x: f32, y: f32, scale: f32, phase: u8) -> bool;
 
         // A hardware key while no editor has focus: 0 tab, 1 up, 2 down, 3 left, 4 right,
         // 5 home, 6 end, 7 activate, 8 escape. False leaves it to the platform (Tab leaves the
@@ -244,7 +258,8 @@ mod bridge {
         // An assistive action on node `id`: 0 focus, 1 clear focus, 2 click, 3 show on screen,
         // 4 scroll forward, 5 scroll backward, 6 set progress `number`, 7 set text `argument`,
         // 8 set selection `number`..`argument`, 9 clear selection, 10 select item `number`,
-        // 11 copy, 12 cut, 13 paste `argument`. True when the page took it.
+        // 11 copy, 12 cut, 13 paste `argument`, 14 custom `number`, 15 dismiss, 16 zoom in,
+        // 17 zoom out. True when the page took it.
         #[swift_bridge(swift_name = "gpuPageAccessibility")]
         fn gpu_page_accessibility(
             token: i64,
@@ -698,14 +713,22 @@ fn gpu_page_readback(token: i64) -> Vec<u8> {
 fn gpu_page_pointer(
     token: i64,
     phase: u8,
+    id: u64,
+    kind: u8,
     x: f32,
     y: f32,
+    pressure: f32,
+    modifiers: u8,
     slop: f32,
     velocity_x: f32,
     velocity_y: f32,
     min_fling: f32,
+    age_ms: f64,
 ) -> bool {
-    use lingxia_view_apple::lingxia_view::interaction::view::{Pointer, PointerPhase};
+    use lingxia_view_apple::lingxia_view::interaction::view::{
+        Modifiers, Pointer, PointerKind, PointerPhase,
+    };
+    use lingxia_view_apple::lingxia_view::platform::Clock;
     let phase = match phase {
         0 => PointerPhase::Down,
         1 => PointerPhase::Move,
@@ -716,26 +739,49 @@ fn gpu_page_pointer(
     with_page(token, |page| {
         handled = page.host().pointer(Pointer {
             phase,
+            id,
+            kind: PointerKind::from_code(kind),
             x,
             y,
+            pressure: (pressure >= 0.0).then_some(pressure.min(1.0)),
+            modifiers: Modifiers::from_bits(modifiers),
             slop,
             velocity: [velocity_x, velocity_y],
             min_fling,
+            // The platform's event age against the adapter's own clock, so no epoch is shared.
+            time: (age_ms.is_finite() && age_ms >= 0.0).then(|| {
+                page.host()
+                    .adapter()
+                    .now()
+                    .saturating_sub(std::time::Duration::from_secs_f64(age_ms / 1000.0))
+            }),
         })
     });
     handled
 }
 
-#[allow(clippy::too_many_arguments)]
-fn gpu_page_wheel(token: i64, x: f32, y: f32, dx: f32, dy: f32, precise: bool, phase: u8) -> bool {
-    use lingxia_view_apple::lingxia_view::interaction::view::{Wheel, WheelPhase};
-    let phase = match phase {
+fn wheel_phase(phase: u8) -> WheelPhase {
+    match phase {
         1 => WheelPhase::Began,
         2 => WheelPhase::Changed,
         3 => WheelPhase::Ended,
         4 => WheelPhase::Momentum,
         _ => WheelPhase::Discrete,
-    };
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn gpu_page_wheel(
+    token: i64,
+    x: f32,
+    y: f32,
+    dx: f32,
+    dy: f32,
+    precise: bool,
+    phase: u8,
+    modifiers: u8,
+) -> bool {
+    use lingxia_view_apple::lingxia_view::interaction::view::{Modifiers, Wheel};
     let mut moved = false;
     with_page(token, |page| {
         moved = page.host().wheel(Wheel {
@@ -744,10 +790,29 @@ fn gpu_page_wheel(token: i64, x: f32, y: f32, dx: f32, dy: f32, precise: bool, p
             dx,
             dy,
             precise,
-            phase,
+            phase: wheel_phase(phase),
+            modifiers: Modifiers::from_bits(modifiers),
+            touchpad_pinch: false,
         })
     });
     moved
+}
+
+fn gpu_page_magnify(token: i64, x: f32, y: f32, scale: f32, phase: u8) -> bool {
+    use lingxia_view_apple::lingxia_view::interaction::view::Magnify;
+    if !scale.is_finite() || scale <= 0.0 {
+        return false;
+    }
+    let mut handled = false;
+    with_page(token, |page| {
+        handled = page.host().magnify(Magnify {
+            x,
+            y,
+            scale,
+            phase: wheel_phase(phase),
+        })
+    });
+    handled
 }
 
 fn gpu_page_hover(token: i64, inside: bool, x: f32, y: f32) {
@@ -987,6 +1052,8 @@ fn gpu_page_accessibility(token: i64, id: u32, action: u8, number: f64, argument
         13 => A::Paste(argument.to_owned()),
         14 => A::Custom(number as usize),
         15 => A::Dismiss,
+        16 => A::ZoomIn,
+        17 => A::ZoomOut,
         _ => return false,
     };
     let mut handled = false;

@@ -2546,7 +2546,11 @@ export type GestureDirection = 'up' | 'down' | 'left' | 'right';
 export type GestureShape =
   | { kind: 'line'; from: Point; to: Point; durationMs: number; steps?: number; holdMs?: number }
   | { kind: 'fling'; from: Point; direction: GestureDirection; velocity: number }
-  | { kind: 'hold'; at: Point; durationMs: number };
+  | { kind: 'hold'; at: Point; durationMs: number }
+  /** Two fingers `fromSpan` apart about `centre`, ending `toSpan` apart with the centre moved by `pan`. */
+  | { kind: 'pinch'; centre: Point; fromSpan: number; toSpan: number; pan?: Point; durationMs: number }
+  /** A wheel at `at` scrolling `delta` points (positive toward the right and the bottom); `phased` is a trackpad's scroll. */
+  | { kind: 'wheel'; at: Point; delta: Point; ctrl?: boolean; phased?: boolean };
 
 export interface GestureOptions {
   shape: GestureShape;

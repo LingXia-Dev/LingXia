@@ -37,6 +37,7 @@ fn step(platform: &Platform, host: &ViewHost<Fake>, phase: PointerPhase, x: f32,
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
     platform.settle(&[host]);
     run_frames(platform, host, 2);

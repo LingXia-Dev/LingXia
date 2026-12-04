@@ -124,6 +124,42 @@ Setting a `useLocal` cell from `onFrame` renders the page: do it for events (a s
 run), not every frame. A still background under a moving foreground is two canvases, one over the
 other, so a frame records only what moves.
 
+## Fingers and pens
+
+`multiPointer` with `onPointer` hears every finger on the canvas, told apart by `pointerId`. Keep
+positions in a `useRef` and read them in `onFrame`, which runs after the frame's input:
+
+```tsx
+import { useRef, type CanvasContext, type CanvasFrame } from '@lingxia/view';
+
+type Finger = { x: number; y: number };
+
+function draw(ctx: CanvasContext, frame: CanvasFrame, fingers: Map<number, Finger>) {
+  ctx.clearRect(0, 0, frame.width, frame.height);
+  ctx.fillStyle = 'chart-1';
+  for (const { x, y } of fingers.values()) ctx.fillRect(x - 20, y - 20, 40, 40);
+}
+
+export function render() {
+  const fingers = useRef(new Map<number, Finger>());
+  return (
+    <page>
+      <canvas multiPointer aria-label="Game" className="h-80"
+        onPointer={({ phase, pointerId, x, y }) => {
+          if (phase === 'down' || phase === 'move') fingers.current.set(pointerId, { x, y });
+          else if (phase === 'up' || phase === 'cancel') fingers.current.delete(pointerId);
+        }}
+        onFrame={(ctx, frame) => draw(ctx, frame, fingers.current)} />
+    </page>
+  );
+}
+```
+
+For ink, draw through `event.samples` on a `move` (every position since the last, with a pen's
+`pressure`), not just its last point. A thumb pad at the screen edge loses to the system's edge
+gestures; keep controls clear of the edges. `onPinch` zooms a canvas instead; it can't sit with
+`multiPointer`.
+
 ## Keeping state
 
 `useRef(initial)` is per component instance, kept across renders, and changing `.current` renders

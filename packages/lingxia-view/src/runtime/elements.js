@@ -131,7 +131,7 @@ function admit(tag, element, props) {
       continue;
     }
     if (element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || key === element.binding.event || key === element.binding.end)) continue;
-    throw Error(`UI_PROP: ${key} is not a property of <${tag}>`);
+    throw Error(`UI_PROP: ${key} is not a property of <${tag}>${key === 'onPinch' || key === 'onWheel' ? '; wrap it in a <view>' : ''}`);
   }
   if (props.key !== undefined && typeof props.key !== 'string') throw Error('UI_PROP: key must be a string');
   if (props['data-testid'] !== undefined && typeof props['data-testid'] !== 'string') throw Error('UI_PROP: data-testid must be a string');
@@ -362,7 +362,8 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     ['button', 'checkbox', 'switch', 'radio', 'slider', 'link', 'select', 'input', 'textarea', 'search', 'link-box'].includes(tag) ||
     props.tabIndex === -1 ||
     props.drag !== undefined ||
-    (props.onPointer !== undefined && props['aria-valuenow'] !== undefined);
+    (props.onPointer !== undefined && props['aria-valuenow'] !== undefined) ||
+    props.onPinch !== undefined;
   state('focus', 'focus', acceptsState('focus', tag), 'an editor or <select>');
   state('focusVisible', 'focusVisible', acceptsState('focusVisible', tag) && takesFocus, 'an element that takes focus');
   if (!disabled) {
@@ -623,14 +624,24 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     on(key, props[key]);
   }
   // Where a pointer is over the element; it observes, so a button inside still gets its click.
-  if (props.onPointer !== undefined || props.pointerAxis !== undefined) {
+  // Which props need which is schema.json's rules, checked in authoredRules.
+  if (props.onPointer !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined) {
     if (!pointerTags.has(tag)) throw Error('UI_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>');
-    const { onPointer, pointerAxis = 'both' } = props;
-    if (onPointer === undefined) throw Error('UI_PROP: pointerAxis needs onPointer on the same element; add onPointer or remove pointerAxis');
-    if (typeof onPointer !== 'function') throw Error('UI_PROP: onPointer takes a function');
+    const { onPointer, pointerAxis = 'both', multiPointer } = props;
+    if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('UI_PROP: onPointer takes a function');
+    if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('UI_PROP: multiPointer is a boolean');
     if (!pointerAxes.has(pointerAxis)) throw Error('UI_PROP: pointerAxis must be "x", "y" or "both"');
-    on('onPointer', payload => onPointer(Object.freeze(JSON.parse(payload))), 'text');
+    if (onPointer !== undefined) on('onPointer', payload => onPointer(Object.freeze(JSON.parse(payload))), 'text');
     if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
+    if (multiPointer) wire('multiPointer', 1);
+  }
+  // Zoom gestures and the wheel: each prop declares itself, so the engine arbitrates from the frame alone.
+  for (const key of ['onPinch', 'onWheel']) {
+    if (props[key] === undefined) continue;
+    if (typeof props[key] !== 'function') throw Error(`UI_PROP: ${key} takes a function`);
+    if (parent.inControl) throw Error(`UI_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
+    const handler = props[key];
+    on(key, payload => handler(Object.freeze(JSON.parse(payload))), 'text');
   }
   // A grid that pages: PageUp and PageDown ask for the previous or next page (a calendar's month).
   if (props.onPage !== undefined) {

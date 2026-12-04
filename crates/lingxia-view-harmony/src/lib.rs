@@ -227,58 +227,78 @@ pub enum TouchEnd {
 const INJECTED_SLOP_VP: f32 = 8.0;
 const INJECTED_MIN_FLING_VP: f32 = 50.0;
 
-/// Runs timed touches on page `token` as its node would take them: `[x, y, at_ms]` in
-/// logical pixels, a down first unless `continued`. Blocking; never on the main thread.
-/// Returns the events delivered.
-pub fn inject_touch(
-    token: i64,
-    points: &[[f64; 3]],
-    continued: bool,
-    end: TouchEnd,
-) -> Result<u32, String> {
+/// One finger of an injected touch: the pointer id the page's pointer comes from, its timed
+/// `[x, y, at_ms]` in logical pixels, and whether an earlier injection left it down.
+pub struct InjectedFinger<'a> {
+    pub id: u64,
+    pub points: &'a [[f64; 3]],
+    pub continued: bool,
+}
+
+/// Runs timed touches on page `token` as its node would take them, every finger together in
+/// time order: a down first unless continued, then moves, then `end`. Blocking; never on the
+/// main thread. Returns the events delivered.
+pub fn inject(token: i64, fingers: &[InjectedFinger], end: TouchEnd) -> Result<u32, String> {
     use lingxia_view::interaction::view::{Pointer, PointerPhase};
     let scale =
         dispatch::run_on_main(move || pages::with(token, |host| host.adapter().placement().0))
             .flatten()
             .ok_or("page is not active")?;
+    // Every sample by its time; fingers due together keep their order.
+    let mut timeline: Vec<(f64, usize, usize)> = fingers
+        .iter()
+        .enumerate()
+        .flat_map(|(f, finger)| (0..finger.points.len()).map(move |i| (finger.points[i][2], f, i)))
+        .collect();
+    timeline.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let fresh = fingers.iter().all(|finger| !finger.continued);
     let started = std::time::Instant::now();
-    let mut tracker = xcomponent::Velocity::default();
+    let mut trackers: Vec<xcomponent::Velocity> = fingers
+        .iter()
+        .map(|_| xcomponent::Velocity::default())
+        .collect();
     let mut events = 0;
-    for (i, &[x, y, at]) in points.iter().enumerate() {
+    for (n, &(at, f, i)) in timeline.iter().enumerate() {
+        let finger = &fingers[f];
+        let [x, y, _] = finger.points[i];
         let due = std::time::Duration::from_secs_f64(at.max(0.0) / 1000.0);
         if let Some(wait) = due.checked_sub(started.elapsed()) {
             std::thread::sleep(wait);
         }
-        let last = i + 1 == points.len();
+        let last = i + 1 == finger.points.len();
         let phase = match (i, last, end) {
-            (0, _, _) if !continued => PointerPhase::Down,
+            (0, _, _) if !finger.continued => PointerPhase::Down,
             (_, true, TouchEnd::Up) => PointerPhase::Up,
             (_, true, TouchEnd::Cancel) => PointerPhase::Cancel,
             _ => PointerPhase::Move,
         };
         let (x, y) = (x as f32 * scale, y as f32 * scale);
         // Scheduled times, not delivery times: main-thread latency must not bend the authored velocity.
-        tracker.add((at * 1e6) as i64, x, y);
+        trackers[f].add((at * 1e6) as i64, x, y);
         let velocity = if phase == PointerPhase::Up {
-            tracker.estimate()
+            trackers[f].estimate()
         } else {
             [0.0; 2]
         };
         let planned = started + due;
+        let id = finger.id;
+        let begins = fresh && n == 0;
         dispatch::run_on_main(move || {
             pages::with(token, |host| {
-                if phase == PointerPhase::Down {
+                if begins {
                     host.adapter().begin_gesture();
                 }
                 // Planned, not delivered: a busy main thread counts against input latency.
                 host.input_age(planned.elapsed().as_micros() as u64);
                 host.pointer(Pointer {
                     phase,
+                    id,
                     x,
                     y,
                     slop: INJECTED_SLOP_VP * scale,
                     velocity,
                     min_fling: INJECTED_MIN_FLING_VP * scale,
+                    ..Pointer::default()
                 });
             })
         })
@@ -287,6 +307,70 @@ pub fn inject_touch(
         events += 1;
     }
     Ok(events)
+}
+
+/// Runs wheel steps on page `token` at `at` (logical pixels), one per frame: `steps` are points,
+/// positive toward the bottom and the right. `phased` sends a touchpad's began, changed and
+/// ended run in pixels, otherwise mouse notches. Blocking; never on the main thread.
+pub fn inject_wheel(
+    token: i64,
+    at: [f64; 2],
+    steps: &[[f64; 2]],
+    ctrl: bool,
+    phased: bool,
+) -> Result<u32, String> {
+    use lingxia_view::interaction::view::{Modifiers, Wheel, WheelPhase};
+    const NOTCH_POINTS: f64 = 48.0;
+    let scale =
+        dispatch::run_on_main(move || pages::with(token, |host| host.adapter().placement().0))
+            .flatten()
+            .ok_or("page is not active")?;
+    let modifiers = Modifiers {
+        ctrl,
+        ..Modifiers::default()
+    };
+    let (x, y) = (at[0] as f32 * scale, at[1] as f32 * scale);
+    let started = std::time::Instant::now();
+    let count = steps.len() + usize::from(phased);
+    for n in 0..count {
+        let due = std::time::Duration::from_millis(16 * n as u64);
+        if let Some(wait) = due.checked_sub(started.elapsed()) {
+            std::thread::sleep(wait);
+        }
+        let [dx, dy] = steps.get(n).copied().unwrap_or([0.0; 2]);
+        // The core takes positive deltas toward the start of the axis.
+        let (dx, dy, phase) = if phased {
+            let phase = match n {
+                0 => WheelPhase::Began,
+                n if n == steps.len() => WheelPhase::Ended,
+                _ => WheelPhase::Changed,
+            };
+            (-dx as f32 * scale, -dy as f32 * scale, phase)
+        } else {
+            (
+                (-dx / NOTCH_POINTS) as f32,
+                (-dy / NOTCH_POINTS) as f32,
+                WheelPhase::Discrete,
+            )
+        };
+        dispatch::run_on_main(move || {
+            pages::with(token, |host| {
+                host.wheel(Wheel {
+                    x,
+                    y,
+                    dx,
+                    dy,
+                    precise: phased,
+                    phase,
+                    modifiers,
+                    touchpad_pinch: false,
+                })
+            })
+        })
+        .flatten()
+        .ok_or("page is not active")?;
+    }
+    Ok(count as u32)
 }
 
 /// A key moved ArkUI focus to page `token`: keyboard focus walks into it. Main thread only.
@@ -330,6 +414,7 @@ pub fn web_handoff(token: i64, phase: u8, point: [f32; 2], velocity: [f32; 2]) {
                 [0.0; 2]
             },
             min_fling: xcomponent::MIN_FLING_VP * scale,
+            ..Pointer::default()
         });
     });
 }

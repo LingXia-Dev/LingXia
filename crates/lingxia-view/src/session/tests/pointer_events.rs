@@ -47,6 +47,7 @@ fn send(host: &ViewHost<Fake>, phase: PointerPhase, x: f32, y: f32) {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
 }
 
@@ -170,7 +171,7 @@ fn moves_faster_than_the_page_takes_them_arrive_as_the_latest_position() {
         "down@30,30 move@35,30 move@55,30 ",
         "the first, then the newest of those that waited"
     );
-    // A release drops a waiting move: it carries the position itself.
+    // A release first sends the move waiting before it, so the order holds.
     send(&host, PointerPhase::Move, 72.0, 55.0);
     send(&host, PointerPhase::Move, 74.0, 55.0);
     send(&host, PointerPhase::Up, 76.0, 55.0);
@@ -178,7 +179,7 @@ fn moves_faster_than_the_page_takes_them_arrive_as_the_latest_position() {
     run_frames(&platform, &host, 2);
     assert_eq!(
         text(&host, "log"),
-        "down@30,30 move@35,30 move@55,30 move@57,30 up@61,30 "
+        "down@30,30 move@35,30 move@55,30 move@57,30 move@59,30 up@61,30 "
     );
 }
 
@@ -288,4 +289,157 @@ fn an_element_with_a_value_is_a_keyboard_stop_that_arrows_and_assistive_input_st
     platform.settle(&[&host]);
     run_frames(&platform, &host, 2);
     assert_eq!(text(&host, "log"), "-", "its handler heard no step");
+}
+
+/// One finger of several, by its platform id, at a logical point.
+fn finger(
+    platform: &Platform,
+    host: &ViewHost<Fake>,
+    id: u64,
+    phase: PointerPhase,
+    x: f32,
+    y: f32,
+) {
+    host.pointer(Pointer {
+        phase,
+        id,
+        x: x * 2.0,
+        y: y * 2.0,
+        slop: 8.0,
+        ..Default::default()
+    });
+    platform.settle(&[host]);
+    run_frames(platform, host, 2);
+}
+
+#[test]
+fn every_finger_on_a_multi_pointer_element_reports_with_its_own_id() {
+    let worker = ViewWorker::spawn("test-multi-pointer").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let render = "function render(){const log=useLocal('');return h('page',{},h('view',{multiPointer:true,onPointer:e=>log.set(log.value+e.phase+e.pointerId+' '),'data-testid':'pads',style:{width:100,height:100}}),h('text',{'data-testid':'log'},log.value||'-'))}";
+    let host = page(&platform, &worker, render, false);
+    finger(&platform, &host, 7, PointerPhase::Down, 10.0, 10.0);
+    finger(&platform, &host, 9, PointerPhase::Down, 80.0, 10.0);
+    finger(&platform, &host, 7, PointerPhase::Up, 10.0, 10.0);
+    finger(&platform, &host, 3, PointerPhase::Down, 50.0, 50.0);
+    finger(&platform, &host, 9, PointerPhase::Up, 80.0, 10.0);
+    assert_eq!(
+        text(&host, "log"),
+        "down0 down1 up0 down0 up1 ",
+        "page ids are the lowest free, whatever the platform's"
+    );
+}
+
+const STAGE: &str = "function render(){const zoom=useLocal(1),log=useLocal('');return h('page',{},h('view',{'aria-label':'Photo','data-testid':'stage',style:{width:100,height:100},onPinch:e=>{zoom.set(zoom.value*e.scale);log.set(log.value+e.phase+' ')},onPointer:e=>log.set(log.value+'p'+e.phase+(e.taps?'t':'')+' ')},h('view',{'data-testid':'knob',onPointer:e=>log.set(log.value+'k'+e.phase+' '),style:{width:30,height:30}})),h('text',{'data-testid':'zoom'},zoom.value.toFixed(2)),h('text',{'data-testid':'log'},log.value||'-'))}";
+
+#[test]
+fn a_pinch_loses_nothing_and_ends_when_one_finger_is_left_which_reports_on_its_own() {
+    let worker = ViewWorker::spawn("test-pinch").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, STAGE, false);
+    finger(&platform, &host, 1, PointerPhase::Down, 40.0, 60.0);
+    finger(&platform, &host, 2, PointerPhase::Down, 60.0, 60.0);
+    // 20 points apart, then 40: the slop inside the first move counts too.
+    finger(&platform, &host, 1, PointerPhase::Move, 33.0, 60.0);
+    finger(&platform, &host, 2, PointerPhase::Move, 70.0, 60.0);
+    finger(&platform, &host, 1, PointerPhase::Move, 30.0, 60.0);
+    assert_eq!(text(&host, "zoom"), "2.00");
+    finger(&platform, &host, 2, PointerPhase::Up, 70.0, 60.0);
+    finger(&platform, &host, 1, PointerPhase::Move, 20.0, 60.0);
+    finger(&platform, &host, 1, PointerPhase::Up, 20.0, 60.0);
+    let log = text(&host, "log");
+    assert!(
+        log.starts_with("pdown pcancel start move"),
+        "the pinch overrides the element's own report: {log}"
+    );
+    assert!(
+        log.ends_with("end pdown pmove pup "),
+        "the finger left owns its gesture and its up is no tap: {log}"
+    );
+}
+
+#[test]
+fn fingers_lifting_one_after_the_other_end_a_pinch_with_no_report() {
+    let worker = ViewWorker::spawn("test-pinch-lift").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, STAGE, false);
+    finger(&platform, &host, 1, PointerPhase::Down, 40.0, 60.0);
+    finger(&platform, &host, 2, PointerPhase::Down, 60.0, 60.0);
+    finger(&platform, &host, 1, PointerPhase::Move, 30.0, 60.0);
+    finger(&platform, &host, 2, PointerPhase::Move, 70.0, 60.0);
+    finger(&platform, &host, 2, PointerPhase::Up, 70.0, 60.0);
+    finger(&platform, &host, 1, PointerPhase::Move, 31.0, 60.0);
+    finger(&platform, &host, 1, PointerPhase::Up, 31.0, 60.0);
+    let log = text(&host, "log");
+    assert!(log.ends_with("move end "), "{log}");
+}
+
+#[test]
+fn a_second_finger_leaves_a_report_that_owns_its_gesture_inside_the_pinch_element() {
+    let worker = ViewWorker::spawn("test-pinch-nested").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, STAGE, false);
+    finger(&platform, &host, 1, PointerPhase::Down, 10.0, 10.0);
+    finger(&platform, &host, 1, PointerPhase::Move, 20.0, 10.0);
+    finger(&platform, &host, 2, PointerPhase::Down, 80.0, 80.0);
+    finger(&platform, &host, 2, PointerPhase::Move, 90.0, 90.0);
+    finger(&platform, &host, 1, PointerPhase::Move, 25.0, 10.0);
+    finger(&platform, &host, 2, PointerPhase::Up, 90.0, 90.0);
+    finger(&platform, &host, 1, PointerPhase::Up, 25.0, 10.0);
+    assert_eq!(text(&host, "zoom"), "1.00");
+    assert_eq!(text(&host, "log"), "kdown kmove kmove kup ");
+}
+
+#[test]
+fn a_scroll_yields_to_a_pinch_whose_second_finger_lands_soon_after_the_first() {
+    let render = "function render(){const log=useLocal('');return h('page',{},h('scroll',{'data-testid':'s',style:{height:150}},h('view',{'aria-label':'Map','data-testid':'map',style:{height:120},onPinch:e=>log.set(log.value+e.phase+' ')}),h('view',{style:{height:900}})),h('text',{'data-testid':'log'},log.value||'-'))}";
+    for (late, pinches) in [(60, true), (200, false)] {
+        let worker = ViewWorker::spawn("test-pinch-grace").unwrap();
+        let platform = Platform::new(&[&worker]);
+        let host = page(&platform, &worker, render, false);
+        let at = |ms: u64| {
+            *host.adapter().clock.lock().unwrap() =
+                Duration::from_secs(10) + Duration::from_millis(ms)
+        };
+        at(0);
+        host.pointer(Pointer {
+            phase: PointerPhase::Down,
+            id: 1,
+            x: 80.0,
+            y: 120.0,
+            slop: 8.0,
+            ..Default::default()
+        });
+        at(late / 2);
+        // 12 points of drift: past the slop, so the scroll has started.
+        host.pointer(Pointer {
+            phase: PointerPhase::Move,
+            id: 1,
+            x: 80.0,
+            y: 96.0,
+            slop: 8.0,
+            ..Default::default()
+        });
+        at(late);
+        host.pointer(Pointer {
+            phase: PointerPhase::Down,
+            id: 2,
+            x: 120.0,
+            y: 120.0,
+            slop: 8.0,
+            ..Default::default()
+        });
+        host.pointer(Pointer {
+            phase: PointerPhase::Move,
+            id: 2,
+            x: 140.0,
+            y: 140.0,
+            slop: 8.0,
+            ..Default::default()
+        });
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 2);
+        let log = text(&host, "log");
+        assert_eq!(log.starts_with("start"), pinches, "{late} ms: {log}");
+    }
 }

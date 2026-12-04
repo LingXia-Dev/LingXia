@@ -323,6 +323,9 @@ pub mod field {
     pub const CANVAS_DRAWING: usize = 284;
     pub const FONT_STRETCH: usize = 285;
     pub const FONT_VARIANT_CAPS: usize = 286;
+    pub const MULTI_POINTER: usize = 287;
+    pub const ON_PINCH: usize = 288;
+    pub const ON_WHEEL: usize = 289;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -655,6 +658,9 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("canvas", "canvas-drawing"),
     ("fontStretch", "number"),
     ("fontVariantCaps", "font-variant-caps"),
+    ("multiPointer", "flag"),
+    ("onPinch", "handle"),
+    ("onWheel", "handle"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -1570,4 +1576,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::CANVAS]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::COLUMN, tag::VECTOR, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::COLUMN, tag::VECTOR, tag::CANVAS]), parent: None },
 ];

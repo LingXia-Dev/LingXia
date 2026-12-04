@@ -245,7 +245,12 @@ function screen(host, view, resolved) {
     focus: (node, { visible } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true),
     blur: (node, { visible } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true),
     layout: (node, { width, height, minContentWidth, maxContentWidth }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth }),
-    pointer: (node, { phase, x, y, width, height, pointer = 'touch' }) => json(node, 'onPointer', { phase, x, y, width, height, pointer }),
+    pointer: (node, { phase, x, y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
+      json(node, 'onPointer', { phase, pointerId, x, y, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
+    pinch: (node, { phase = 'move', x, y, width, height, scale = 1, dx = 0, dy = 0, pointer = 'touch', velocityX, velocityY, timeStamp = clock }) =>
+      json(node, 'onPinch', { phase, x, y, width, height, scale, dx, dy, pointer, velocityX, velocityY, timeStamp }),
+    wheel: (node, { phase = 'move', x, y, width, height, dx = 0, dy = 0, momentum = false, shift, alt, meta, ctrl, timeStamp = clock }) =>
+      json(node, 'onWheel', { phase, x, y, width, height, dx, dy, momentum, shift, alt, meta, ctrl, timeStamp }),
     drag: (node, event) => json(node, 'onDragEvent', event),
     video: (node, status, events = []) => json(node, 'onVideoEvent', { status, events }),
     webview: (node, events = []) => json(node, 'onWebEvent', { events }),

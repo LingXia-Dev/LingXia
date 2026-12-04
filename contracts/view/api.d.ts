@@ -411,17 +411,88 @@ export interface ContextMenuEvent {
 /**
  * Where a pointer is over an `onPointer` element: points from the top-left of its content box
  * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
- * `leave` come from a mouse with no button down; `cancel` when a scroll takes the gesture. An element
+ * `leave` come from a mouse with no button down; `cancel` when a scroll or a pinch takes the gesture.
+ * An element hears one pointer at a time; with `multiPointer` it hears every finger on it. An element
  * that also gives `aria-valuenow` is a keyboard stop: arrows on its axis and a screen reader's
  * adjust send `increment` or `decrement` with `pointer: "keyboard"` and no position.
  */
-export interface PointerEvent {
+export interface PointerEvent extends TimeStamped {
   readonly phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement";
+  /**
+   * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
+   * page when it went down. 0 for `hover`, `leave`, `increment` and `decrement`.
+   */
+  readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
+  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
   readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
-  /** Stylus or force-touch pressure in `[0, 1]`, when reported by the device. */
+  /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
-  /** Keyboard modifiers held when the pointer event arrived. */
+  /**
+   * On `up` after a tap (no movement past the slop, no long press): 1, or 2 for a second tap at
+   * the same place within 300 ms; a third starts again at 1.
+   */
+  readonly taps?: number;
+  /** On `up` after a drag: the release speed in points per second, when it was moving. */
+  readonly velocityX?: number;
+  readonly velocityY?: number;
+  /** Modifier keys held; absent when none is. `meta` is Command on Apple. */
+  readonly shift?: boolean;
+  readonly alt?: boolean;
+  readonly meta?: boolean;
+  readonly ctrl?: boolean;
+  /**
+   * On `move`, when the page fell behind: every position since the previous event, oldest first,
+   * this one last; at most 64. Draw through them for smooth ink.
+   */
+  readonly samples?: readonly PointerSample[];
+}
+/** One position of a coalesced `move`. */
+export interface PointerSample extends TimeStamped {
+  readonly x: number; readonly y: number;
+  readonly pressure?: number;
+}
+/**
+ * A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel
+ * (Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source
+ * sends `start`, any number of `move`, then `end` or `cancel`. Positions are points in the
+ * element's content box.
+ */
+export interface PinchEvent extends TimeStamped {
+  readonly phase: "start" | "move" | "end" | "cancel";
+  /** The centre: the middle of the fingers, the cursor, or the element's centre from a key. */
+  readonly x: number; readonly y: number; readonly width: number; readonly height: number;
+  /**
+   * The factor since the previous event of this gesture: multiply a zoom by it. Nothing is lost,
+   * so the product over a gesture is the fingers' last spread over their spread when the second
+   * landed. Above 1 zooms in: fingers apart, the wheel away from the user, `+`. 1 on `start`,
+   * `end` and `cancel`.
+   */
+  readonly scale: number;
+  /**
+   * How far the centre moved since the previous event, in points, positive toward the bottom
+   * and the right: add it to a pan. (A `WheelEvent`'s `dx` is a scroll distance, so a wheel pan
+   * subtracts it.)
+   */
+  readonly dx: number; readonly dy: number;
+  readonly pointer: "touch" | "trackpad" | "mouse" | "keyboard";
+  /** On `end` after fingers: the centre's release speed in points per second, when it was moving. */
+  readonly velocityX?: number;
+  readonly velocityY?: number;
+}
+/** A mouse wheel or a trackpad's two-finger scroll over an `onWheel` element. */
+export interface WheelEvent extends TimeStamped {
+  /** `end` comes after the glide, or shortly after the fingers lift or the last notch. */
+  readonly phase: "start" | "move" | "end";
+  readonly x: number; readonly y: number; readonly width: number; readonly height: number;
+  /**
+   * How far a scroll would move, in points: positive toward the bottom and the right, with the
+   * system's scroll direction already applied and never mirrored. A wheel notch is 48. Shift
+   * turns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep.
+   */
+  readonly dx: number; readonly dy: number;
+  /** The glide after the fingers lift, where the platform tells it apart. */
+  readonly momentum: boolean;
   readonly shift?: boolean;
   readonly alt?: boolean;
   readonly meta?: boolean;

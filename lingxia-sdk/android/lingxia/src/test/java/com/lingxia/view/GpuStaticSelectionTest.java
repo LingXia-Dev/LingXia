@@ -44,7 +44,7 @@ public class GpuStaticSelectionTest {
             JSONArray b = node(fake, "p").getJSONArray("bounds");
             // Environment scale 2: pointer coordinates are device pixels.
             float x = (float)(b.getDouble(0) + 8) * 2, y = (float)(b.getDouble(1) + 8) * 2;
-            GpuView.nativePointer(host, 0, x, y, 8, 0, 0, 50);
+            GpuView.nativePointer(host, 0, 0, 0, x, y, -1, 0, 8, 0, 0, 50, -1);
             GpuView.nativeLongPress(host);
             fake.pump(host, () -> { try { return selected(fake) != null; } catch (Exception e) { throw new AssertionError(e); } });
             JSONObject node = selected(fake);
@@ -53,7 +53,7 @@ public class GpuStaticSelectionTest {
             float[] hit = GpuView.nativeHandleHit(node.toString(), focus[0], focus[1] + 8, false);
             assertNotNull("handle hit", hit);
             assertEquals(1, (int)hit[0]);
-            GpuView.nativePointer(host, 3, x, y, 8, 0, 0, 50);
+            GpuView.nativePointer(host, 3, 0, 0, x, y, -1, 0, 8, 0, 0, 50, -1);
             int frames = fake.frames.size();
             GpuView.nativeSetTextSelection(host, node.getString("identity"), 0, 21);
             fake.pump(host, () -> fake.frames.size() > frames);

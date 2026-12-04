@@ -38,6 +38,7 @@ fn a_press_on_a_fixed_box_inside_a_popover_reaches_it_and_not_the_backdrop() {
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         });
         platform.settle(&[&host]);
         run_frames(&platform, &host, 2);

@@ -6,8 +6,11 @@ use jni::errors::ThrowRuntimeExAndDefault;
 use jni::objects::{JByteBuffer, JCharArray, JClass, JObject, JString};
 use jni::sys::{jboolean, jdouble, jfloat, jint, jlong};
 use jni::{Env, EnvUnowned, JValue, jni_sig, jni_str};
-use lingxia_view::interaction::view::{AccessibilityAction, Key, Pointer, PointerPhase};
-use lingxia_view::platform::Task;
+use lingxia_view::interaction::view::{
+    AccessibilityAction, Key, Magnify, Modifiers, Pointer, PointerKind, PointerPhase, Wheel,
+    WheelPhase,
+};
+use lingxia_view::platform::{Clock, Task};
 use lingxia_view::session::host::{
     CaretState, LogicPort, StaleMark, TransitionEvent, ViewHost, ViewWorker,
 };
@@ -186,7 +189,9 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
             "(JLjava/lang/String;)V",
             update_environment
         ),
-        method!("nativePointer", "(JIFFFFFF)Z", pointer),
+        method!("nativePointer", "(JIIIFFFIFFFFJ)Z", pointer),
+        method!("nativeWheel", "(JFFFFZII)Z", wheel),
+        method!("nativeMagnify", "(JFFFI)Z", magnify),
         method!("nativeLongPress", "(J)V", long_press),
         method!("nativeKey", "(JIZZ)Z", key),
         method!("nativeCancel", "(J)V", cancel),
@@ -784,27 +789,106 @@ extern "system" fn pointer<'a>(
     _: JClass<'a>,
     handle: jlong,
     phase: jint,
+    id: jint,
+    kind: jint,
     x: jfloat,
     y: jfloat,
+    pressure: jfloat,
+    modifiers: jint,
     slop: jfloat,
     velocity_x: jfloat,
     velocity_y: jfloat,
     min_fling: jfloat,
+    age_us: jlong,
 ) -> jboolean {
     run(&mut env, |_| {
+        let host = host(handle)?;
         let phase = match phase {
             0 => PointerPhase::Down,
             1 => PointerPhase::Move,
             2 => PointerPhase::Up,
             _ => PointerPhase::Cancel,
         };
-        Ok(host(handle)?.pointer(Pointer {
+        // Java measures the age on the monotonic clock the adapter's own clock also runs on.
+        let time = u64::try_from(age_us).ok().map(|age| {
+            host.adapter()
+                .now()
+                .saturating_sub(std::time::Duration::from_micros(age))
+        });
+        Ok(host.pointer(Pointer {
             phase,
+            id: id as u32 as u64,
+            kind: PointerKind::from_code(kind as u8),
             x,
             y,
+            // Negative from Java means no pressure (not a pen).
+            pressure: (pressure >= 0.0).then(|| pressure.min(1.0)),
+            modifiers: Modifiers::from_bits(modifiers as u8),
             slop,
             velocity: [velocity_x, velocity_y],
             min_fling,
+            time,
+        }))
+    })
+}
+
+/// Java's phase codes: 0 a notch, 1 began, 2 changed, 3 ended.
+fn wheel_phase(phase: jint) -> WheelPhase {
+    match phase {
+        1 => WheelPhase::Began,
+        2 => WheelPhase::Changed,
+        3 => WheelPhase::Ended,
+        _ => WheelPhase::Discrete,
+    }
+}
+
+/// Mouse notches, or a touchpad's two-finger scroll in pixels; already in the core's sign.
+#[allow(clippy::too_many_arguments)]
+extern "system" fn wheel<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    x: jfloat,
+    y: jfloat,
+    dx: jfloat,
+    dy: jfloat,
+    precise: jboolean,
+    phase: jint,
+    modifiers: jint,
+) -> jboolean {
+    run(&mut env, |_| {
+        Ok(host(handle)?.wheel(Wheel {
+            x,
+            y,
+            dx,
+            dy,
+            precise,
+            phase: wheel_phase(phase),
+            modifiers: Modifiers::from_bits(modifiers as u8),
+            touchpad_pinch: false,
+        }))
+    })
+}
+
+/// A touchpad pinch; `scale` is the factor since the previous event.
+extern "system" fn magnify<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    x: jfloat,
+    y: jfloat,
+    scale: jfloat,
+    phase: jint,
+) -> jboolean {
+    run(&mut env, |_| {
+        if !scale.is_finite() || scale <= 0.0 {
+            return Ok(false);
+        }
+        Ok(host(handle)?.magnify(Magnify {
+            x,
+            y,
+            scale,
+            phase: wheel_phase(phase),
         }))
     })
 }
@@ -894,6 +978,8 @@ extern "system" fn accessibility<'a>(
             13 => AccessibilityAction::Paste(text(env, &argument)?),
             14 => AccessibilityAction::Custom(number as usize),
             15 => AccessibilityAction::Dismiss,
+            16 => AccessibilityAction::ZoomIn,
+            17 => AccessibilityAction::ZoomOut,
             _ => return Err("UI_ACCESSIBILITY: unknown action".into()),
         };
         Ok(host(handle)?.accessibility(id as u32, action))

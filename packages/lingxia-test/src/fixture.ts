@@ -1756,6 +1756,8 @@ export class LiveFixture implements Fixture {
       scrub: (locator, options) => gestures.scrub(locator, options),
       fling: (direction, velocity, options) => gestures.fling(direction, velocity, options),
       pullToRefresh: (options) => gestures.pullToRefresh(options),
+      pinch: (locator, options) => gestures.pinch(locator, options),
+      wheel: (locator, options) => gestures.wheel(locator, options),
       touch: (at, options) => gestures.touch(at, options),
       refreshIndicator: () => gestures.refreshIndicator(),
       viewport: () => gestures.pageViewport(),

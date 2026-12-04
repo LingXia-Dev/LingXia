@@ -16,13 +16,15 @@ final class GpuAccessibility {
     /** A swipe row's `aria-actions` entries, by position. */
     static final int CUSTOM_ACTION = 0x02020000;
     static final int SET_PROGRESS = 16908349;
+    /** An `onPinch` element's "Zoom in" and "Zoom out", past the `aria-actions` range. */
+    static final int ZOOM_IN_ACTION = CUSTOM_ACTION + 8, ZOOM_OUT_ACTION = CUSTOM_ACTION + 9;
     /** AndroidX `AccessibilityNodeInfoCompat.setRoleDescription` key, read by TalkBack. */
     static final String ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription";
 
     // Rust action opcodes; see the JNI accessibility codec.
     static final int FOCUS = 0, CLEAR_FOCUS = 1, CLICK = 2, SHOW_ON_SCREEN = 3, SCROLL_FORWARD = 4, SCROLL_BACKWARD = 5,
         PROGRESS = 6, SET_TEXT = 7, SET_SELECTION = 8, CLEAR_SELECTION = 9, SELECT = 10, COPY = 11, CUT = 12, PASTE = 13,
-        CUSTOM = 14, DISMISS = 15;
+        CUSTOM = 14, DISMISS = 15, ZOOM_IN = 16, ZOOM_OUT = 17;
 
     /** Roles already reported as unmapped, so each is logged once. */
     private static final java.util.Set<String> UNMAPPED_ROLES = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -242,6 +244,14 @@ final class GpuAccessibility {
                     info.addAction(AccessibilityNodeInfo.ACTION_DISMISS);
                     break;
                 case GpuFrame.SEMANTIC_ACTION_SHOW_ON_SCREEN: info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN); break;
+                case "zoom-in":
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ZOOM_IN_ACTION,
+                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_in)));
+                    break;
+                case "zoom-out":
+                    info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ZOOM_OUT_ACTION,
+                        host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_out)));
+                    break;
                 default: break;
             }
         }
@@ -282,6 +292,8 @@ final class GpuAccessibility {
         if (action >= SELECT_ITEM && action < SELECT_ITEM + 128) return SELECT;
         if (action >= CUSTOM_ACTION && action < CUSTOM_ACTION + 8) return CUSTOM;
         if (action == AccessibilityNodeInfo.ACTION_DISMISS) return DISMISS;
+        if (action == ZOOM_IN_ACTION) return ZOOM_IN;
+        if (action == ZOOM_OUT_ACTION) return ZOOM_OUT;
         return -1;
     }
 }

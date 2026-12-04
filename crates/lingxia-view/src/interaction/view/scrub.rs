@@ -1,22 +1,66 @@
 //! `onPointer`: an element hears where a pointer is over it, in points from the top-left of its
 //! content box. It observes: a button inside still gets its click, and a scroll still takes a
 //! gesture on an axis the element does not keep (`pointerAxis`), which ends the report with
-//! `cancel`.
-use super::{Dispatch, Effect, Pointer, PointerPhase, ViewInteraction};
+//! `cancel`. This file reports the first pointer; later ones are `pointers.rs`'.
+use super::{
+    Dispatch, Effect, Modifiers, Pointer, PointerKind, PointerPhase, PointerReport, ViewInteraction,
+};
 use crate::interaction::frame::{PresentedFrame, contains, hit_target};
+use std::time::Duration;
 
 /// A pointer down on an observing element.
 #[derive(Clone, Debug)]
 pub(super) struct Scrub {
-    identity: String,
+    pub(super) identity: String,
+    /// The page's id of the pointer.
+    pub(super) id: u8,
+    kind: PointerKind,
     /// The axes the element keeps from scrolls, horizontal then vertical.
     keeps: [bool; 2],
     /// Past the slop on a kept axis: scrolls no longer take the gesture.
-    owned: bool,
+    pub(super) owned: bool,
+    /// Past the slop at all: the `up` is a drag's, not a tap's.
+    moved: bool,
 }
 
+/// What a report says besides its phase and position.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Detail {
+    pub id: u8,
+    /// `None` for a keyboard or assistive step.
+    pub kind: Option<PointerKind>,
+    pub pressure: Option<f32>,
+    pub modifiers: Modifiers,
+    pub taps: Option<u32>,
+    /// Points per second.
+    pub velocity: Option<[f32; 2]>,
+}
+
+impl Detail {
+    pub(super) fn of(event: &Pointer, id: u8) -> Self {
+        Self {
+            id,
+            kind: Some(event.kind),
+            pressure: event
+                .pressure
+                .filter(|_| event.kind == PointerKind::Pen)
+                .map(|pressure| pressure.clamp(0.0, 1.0)),
+            modifiers: event.modifiers,
+            ..Self::default()
+        }
+    }
+}
+
+/// Taps that follow each other within this time and distance count up.
+const DOUBLE_TAP: Duration = Duration::from_millis(300);
+const DOUBLE_TAP_SLOP: f32 = 40.0;
+
+/// The last tap's time, logical place and count.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct Taps(Option<(Duration, [f32; 2], u32)>);
+
 /// The innermost element with `onPointer` that the topmost target at `point` is, or sits in.
-fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize> {
+pub(super) fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize> {
     let (_, target) = frame.hit_order().find(|(_, node)| {
         (node.on_pointer_event.is_some() || hit_target(node)) && contains(node, point, false)
     })?;
@@ -25,7 +69,7 @@ fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize> {
         .nodes
         .iter()
         .enumerate()
-        .filter(|(_, node)| node.on_pointer_event.is_some())
+        .filter(|(_, node)| node.on_pointer_event.is_some() && !node.inert)
         .filter(|(_, node)| {
             let own = &*node.identity;
             target == own
@@ -39,17 +83,12 @@ fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize> {
 
 impl ViewInteraction {
     /// Queues `phase` for the element `identity`, if it is still in the frame.
-    fn pointer_report(&mut self, identity: &str, phase: &'static str, point: [f32; 2]) -> bool {
-        let pointer = if self.fine_pointer { "mouse" } else { "touch" };
-        self.pointer_report_from(identity, phase, point, pointer)
-    }
-
-    fn pointer_report_from(
+    pub(super) fn pointer_report(
         &mut self,
         identity: &str,
         phase: &'static str,
         point: [f32; 2],
-        pointer: &'static str,
+        detail: Detail,
     ) -> bool {
         let Some(frame) = self.frame.as_ref() else {
             return false;
@@ -60,32 +99,93 @@ impl ViewInteraction {
         let Some((handle, _)) = node.on_pointer_event else {
             return false;
         };
-        let [left, top, width, height] = node.content_box;
+        let [_, _, width, height] = node.content_box;
         // A step has no position.
-        let [x, y] = if pointer == "keyboard" {
+        let [x, y] = if detail.kind.is_none() {
             [0.0, 0.0]
         } else {
-            [
-                point[0] - node.bounds[0] - left,
-                point[1] - node.bounds[1] - top,
-            ]
+            node.content_point(point)
         };
-        let payload = serde_json::json!({
-            "phase": phase,
-            "x": x,
-            "y": y,
-            "width": width,
-            "height": height,
-            "pointer": pointer,
-        });
+        let Modifiers {
+            shift,
+            alt,
+            meta,
+            ctrl,
+        } = detail.modifiers;
+        let event = PointerReport {
+            phase,
+            pointer_id: detail.id,
+            x,
+            y,
+            width,
+            height,
+            pointer: detail.kind.map_or("keyboard", PointerKind::name),
+            pressure: detail.pressure,
+            taps: detail.taps,
+            velocity_x: detail.velocity.map(|v| v[0]),
+            velocity_y: detail.velocity.map(|v| v[1]),
+            shift,
+            alt,
+            meta,
+            ctrl,
+            time_stamp: self.stamp,
+            samples: Vec::new(),
+        };
         self.dispatches.push(Dispatch::PointerEvent {
             commit: frame.commit,
             handle,
             identity: identity.to_owned(),
-            payload: payload.to_string(),
+            event,
             latest: matches!(phase, "move" | "hover"),
         });
         true
+    }
+
+    /// Counts a tap at a logical point: 2 right after a 1 there, else 1; a third starts over,
+    /// so a page never waits to tell a double tap from a triple.
+    pub(super) fn count_tap(&mut self, point: [f32; 2]) -> u32 {
+        let now = self.clock;
+        let count = match self.taps.0 {
+            Some((at, place, 1))
+                if now.saturating_sub(at) <= DOUBLE_TAP
+                    && (place[0] - point[0]).hypot(place[1] - point[1]) <= DOUBLE_TAP_SLOP =>
+            {
+                2
+            }
+            _ => 1,
+        };
+        self.taps = Taps(Some((now, point, count)));
+        count
+    }
+
+    /// `up`'s taps and release velocity: taps after a tap, velocity after a drag that was moving.
+    pub(super) fn release(
+        &mut self,
+        event: &Pointer,
+        moved: bool,
+        point: [f32; 2],
+        detail: &mut Detail,
+    ) {
+        if moved {
+            self.taps = Taps::default();
+            let scale = self.scale();
+            let [vx, vy] = event.velocity;
+            if vx.is_finite() && vy.is_finite() && (vx != 0.0 || vy != 0.0) {
+                detail.velocity = Some([vx / scale, vy / scale]);
+            }
+        } else {
+            detail.taps = Some(self.count_tap(point));
+        }
+    }
+
+    /// Whether `identity` already follows a pointer, the first or a later one.
+    pub(super) fn followed(&self, identity: &str) -> bool {
+        self.scrub
+            .as_ref()
+            .is_some_and(|scrub| scrub.identity == identity)
+            || self.pointers.iter().any(|down| {
+                matches!(&down.role, super::pointers::Role::Report { identity: own, .. } if own == identity)
+            })
     }
 
     /// Before the gesture machine sees `event`: a movement on an axis the element keeps is the
@@ -110,8 +210,9 @@ impl ViewInteraction {
 
     /// After the gesture machine: report the phase, or `cancel` once a scroll took the gesture.
     /// True when an observing element took the event.
-    pub(super) fn scrub_after(&mut self, event: Pointer) -> bool {
+    pub(super) fn scrub_after(&mut self, event: Pointer, id: u8) -> bool {
         let point = self.logical(event.x, event.y);
+        let mut detail = Detail::of(&event, id);
         if event.phase == PointerPhase::Down {
             self.scrub = None;
             let Some(frame) = self.frame.clone().filter(|_| !self.inert) else {
@@ -121,19 +222,34 @@ impl ViewInteraction {
                 return false;
             };
             let node = &frame.nodes[index];
+            // One pointer at a time, unless the element asks for every finger.
+            if !node.multi_pointer && self.followed(&node.identity) {
+                return false;
+            }
             let keeps = node.on_pointer_event.map_or([true; 2], |(_, keeps)| keeps);
             let identity = node.identity.to_string();
             self.hovering = None;
             self.scrub = Some(Scrub {
                 owned: false,
+                moved: false,
                 keeps,
                 identity: identity.clone(),
+                id,
+                kind: event.kind,
             });
-            return self.pointer_report(&identity, "down", point);
+            return self.pointer_report(&identity, "down", point, detail);
         }
-        let Some(scrub) = self.scrub.clone() else {
+        let Some(scrub) = self.scrub.as_mut() else {
             return false;
         };
+        if (event.x - self.gesture.down[0])
+            .abs()
+            .max((event.y - self.gesture.down[1]).abs())
+            > event.slop
+        {
+            scrub.moved = true;
+        }
+        let scrub = scrub.clone();
         let taken = self.gesture.dragging || self.gesture.holding;
         // On one axis the gesture is undecided until it passes the slop: its moves wait, so the
         // element hears moves or one `cancel`, never moves and then `cancel`.
@@ -148,7 +264,11 @@ impl ViewInteraction {
         if phase != "move" {
             self.scrub = None;
         }
-        self.pointer_report(&scrub.identity, phase, point)
+        // A long press is no tap.
+        if phase == "up" && !self.gesture.long_pressed {
+            self.release(&event, scrub.moved, point, &mut detail);
+        }
+        self.pointer_report(&scrub.identity, phase, point, detail)
     }
 
     /// A fine pointer with no button down moved to a logical point, or left the page (`None`).
@@ -159,16 +279,20 @@ impl ViewInteraction {
         let over = self.frame.clone().zip(point).and_then(|(frame, point)| {
             observer(&frame, point).map(|index| frame.nodes[index].identity.to_string())
         });
+        let hover = Detail {
+            kind: Some(PointerKind::Mouse),
+            ..Detail::default()
+        };
         let mut reported = false;
         if let Some((left, last)) = self
             .hovering
             .take()
             .filter(|(was, _)| Some(was) != over.as_ref())
         {
-            reported |= self.pointer_report(&left, "leave", point.unwrap_or(last));
+            reported |= self.pointer_report(&left, "leave", point.unwrap_or(last), hover);
         }
         if let (Some(identity), Some(point)) = (over, point) {
-            reported |= self.pointer_report(&identity, "hover", point);
+            reported |= self.pointer_report(&identity, "hover", point, hover);
             self.hovering = Some((identity, point));
         }
         if reported {
@@ -182,7 +306,7 @@ impl ViewInteraction {
     /// `increment` or `decrement`.
     pub(super) fn pointer_step(&mut self, identity: &str, forward: bool) -> Vec<Effect> {
         let phase = if forward { "increment" } else { "decrement" };
-        if self.pointer_report_from(identity, phase, [0.0; 2], "keyboard") {
+        if self.pointer_report(identity, phase, [0.0; 2], Detail::default()) {
             vec![Effect::Dispatch]
         } else {
             Vec::new()
@@ -196,6 +320,11 @@ impl ViewInteraction {
             return false;
         };
         let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
-        self.pointer_report(&scrub.identity, "cancel", point)
+        let detail = Detail {
+            id: scrub.id,
+            kind: Some(scrub.kind),
+            ..Detail::default()
+        };
+        self.pointer_report(&scrub.identity, "cancel", point, detail)
     }
 }

@@ -572,6 +572,7 @@ fn tap(host: &ViewHost<Fake>, x: f32, y: f32) {
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         });
     }
 }
@@ -852,7 +853,8 @@ fn removed_images_cancel_their_transport_and_failures_stop_input() {
             y: 20.0,
             slop: 8.0,
             velocity: [0.0; 2],
-            min_fling: 0.0
+            min_fling: 0.0,
+            ..Default::default()
         }));
         host.retry();
         platform.settle(&[&host]);
@@ -1616,6 +1618,7 @@ fn a_held_field_focuses_on_release_and_never_when_cancelled_or_slid_off() {
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         });
     };
     let editors = || host.adapter().log.lock().unwrap().editors.len();
@@ -1997,6 +2000,7 @@ fn hiding_a_page_drops_its_text_selection_from_the_kept_frame() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
     host.long_press();
     platform.settle(&[&host]);
@@ -4016,6 +4020,7 @@ fn a_failed_session_leaves_touches_and_keys_to_the_platform() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     };
     assert!(host.pointer(down));
     host.window_focus(false);
@@ -4171,6 +4176,7 @@ fn a_mouse_drag_selects_static_text_and_its_menu_waits_for_a_secondary_click() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     };
     assert!(host.pointer(at(x + 1.0, PointerPhase::Down)));
     assert!(host.pointer(at(x + w / 2.0, PointerPhase::Move)));
@@ -4494,6 +4500,7 @@ fn a_held_press_keeps_its_scale_transition_and_accessibility_hears_moves_at_a_qu
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
     platform.settle(&[&host]);
     let clears = || {
@@ -5429,6 +5436,7 @@ fn pointer(host: &ViewHost<Fake>, phase: PointerPhase) {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
 }
 
@@ -5820,6 +5828,7 @@ fn a_pressable_row_holds_its_own_controls() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
     platform.settle(&[&host]);
     let pressed: Vec<usize> = host
@@ -5847,6 +5856,7 @@ fn a_pressable_row_holds_its_own_controls() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
     run_frames(&platform, &host, 20);
     press("wifi");
@@ -6457,6 +6467,8 @@ fn a_snapping_scroll_settles_on_the_nearest_point_once_input_stops() {
             dy,
             precise: true,
             phase: WheelPhase::Changed,
+            modifiers: Default::default(),
+            touchpad_pinch: false,
         });
         platform.settle(&[&host]);
     };
@@ -6785,6 +6797,8 @@ fn a_list_anchor_with_a_duration_glides_there_and_input_stops_it() {
                     dy: -2.0,
                     precise: true,
                     phase: WheelPhase::Changed,
+                    modifiers: Default::default(),
+                    touchpad_pinch: false,
                 });
             }
             *host.adapter().clock.lock().unwrap() += Duration::from_millis(16);
@@ -6887,6 +6901,7 @@ fn a_held_slider_draws_its_active_parts_on_the_presented_frame() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     });
     platform.settle(&[&host]);
     run_frames(&platform, &host, 20);
@@ -6929,6 +6944,7 @@ fn a_dragged_slider_keeps_its_active_parts_until_release() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     };
     assert_eq!(track(&host), Some(3.0));
     host.pointer(at(PointerPhase::Down, 100.0));
@@ -7216,6 +7232,7 @@ fn hold_slider(platform: &Platform, host: &ViewHost<Fake>) -> (String, String) {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     };
     // Frames, not settle: a disable starts the parts' colour transition, which needs a clock.
     host.pointer(at(PointerPhase::Down));
@@ -7488,6 +7505,7 @@ fn dragging_a_built_page_opens_only_players_it_brings_into_view() {
                 slop: 8.0,
                 velocity: [0.0; 2],
                 min_fling: 50.0,
+                ..Default::default()
             });
             run_frames(&platform, &host, 1);
         };
@@ -7855,6 +7873,7 @@ fn a_touch_on_a_filled_field_focuses_it() {
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         };
         // The platform asks for the caret and the focus before any further frame.
         host.pointer(pointer(PointerPhase::Down));
@@ -7943,6 +7962,7 @@ fn a_frame_built_before_a_tap_focus_lands_without_dropping_it() {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     };
     host.pointer(pointer(PointerPhase::Down));
     platform.settle(&[&host]);
@@ -8572,6 +8592,7 @@ fn a_dragged_scroll_reports_its_visible_children_on_the_gate_then_exactly_at_res
             slop: 8.0,
             velocity: [0.0; 2],
             min_fling: 50.0,
+            ..Default::default()
         });
         run_frames(&platform, &host, 1);
     };

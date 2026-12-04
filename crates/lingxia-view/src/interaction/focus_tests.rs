@@ -472,6 +472,7 @@ fn tap(interaction: &mut ViewInteraction, y: f32) {
         slop: 8.0,
         velocity: [0.0; 2],
         min_fling: 50.0,
+        ..Default::default()
     };
     interaction.pointer(at(PointerPhase::Down), PageTicket::new(1));
     interaction.pointer(at(PointerPhase::Up), PageTicket::new(1));
@@ -571,6 +572,7 @@ fn a_dragged_slider_stays_pressed_until_release() {
                     slop: 8.0,
                     velocity: [0.0; 2],
                     min_fling: 50.0,
+                    ..Default::default()
                 },
                 PageTicket::new(1),
             )

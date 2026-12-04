@@ -506,10 +506,11 @@ impl ViewSession {
         }
     }
 
-    /// `onPointer` for `identity`, through the element's current callback as a re-render
-    /// renumbers them; the frame's handle only if the element is gone.
-    pub fn pointer_event(
+    /// An `onPointer`, `onPinch` or `onWheel` report: the element's handler in the newest View,
+    /// else the one it was sent through.
+    pub fn input_report(
         &mut self,
+        kind: InputKind,
         generation: lifecycle::CommitTicket,
         handle: u64,
         identity: &str,
@@ -519,9 +520,13 @@ impl ViewSession {
             .retained
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
-            .map(|node| node.on_pointer_event);
+            .map(|node| match kind {
+                InputKind::Pointer => node.on_pointer_event.map(|(handle, _)| handle),
+                InputKind::Pinch => node.on_pinch_event,
+                InputKind::Wheel => node.on_wheel_event.map(|(handle, _)| handle),
+            });
         match current {
-            Some(Some((handle, _))) => self.text_event(self.generation, handle, payload),
+            Some(Some(handle)) => self.text_event(self.generation, handle, payload),
             Some(None) => Ok(false),
             None => self.text_event(generation, handle, payload),
         }
@@ -706,4 +711,12 @@ impl ViewSession {
                 .map(|offset| (found.list, offset))
         }))
     }
+}
+
+/// Which handler an input report calls.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputKind {
+    Pointer,
+    Pinch,
+    Wheel,
 }

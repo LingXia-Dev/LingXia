@@ -106,9 +106,22 @@ final class MacGpuAccessibilityElement: NSAccessibilityElement {
         // A swipe row's `aria-actions`: the same actions VoiceOver's rotor and automation perform.
         let token = self.token, id = self.id
         setAccessibilityCustomActions(node.actions.compactMap { action in
-            guard action.kind == "custom", let label = action.label else { return nil }
-            let index = Double(action.index ?? 0)
-            return NSAccessibilityCustomAction(name: label) { gpuPageAccessibility(token, id, 14, index, "") }
+            switch action.kind {
+            case "zoom-in":
+                return NSAccessibilityCustomAction(name: L10n.string("lx_gpu_a11y_zoom_in")) {
+                    gpuPageAccessibility(token, id, 16, 0, "")
+                }
+            case "zoom-out":
+                return NSAccessibilityCustomAction(name: L10n.string("lx_gpu_a11y_zoom_out")) {
+                    gpuPageAccessibility(token, id, 17, 0, "")
+                }
+            case "custom":
+                guard let label = action.label else { return nil }
+                let index = Double(action.index ?? 0)
+                return NSAccessibilityCustomAction(name: label) { gpuPageAccessibility(token, id, 14, index, "") }
+            default:
+                return nil
+            }
         })
         dismissable = node.actions.contains { $0.kind == "dismiss" }
         adjustable = (node.actions.contains { $0.kind == "scroll-forward" },
