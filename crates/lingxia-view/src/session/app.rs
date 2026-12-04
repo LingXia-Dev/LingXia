@@ -91,7 +91,13 @@ impl ViewApp {
     }
 
     pub fn discard(&mut self, id: ViewPageId) -> bool {
-        self.pages.remove(&id).is_some()
+        let discarded = self.pages.remove(&id).is_some();
+        if discarded {
+            // The page's JS graph is garbage now, and JavaScriptCore outside Apple has no
+            // collection timers to reclaim it: across navigation it piled up by tens of MB.
+            self.runtime.run_gc();
+        }
+        discarded
     }
 }
 
