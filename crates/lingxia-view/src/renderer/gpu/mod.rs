@@ -334,9 +334,21 @@ impl PrepareJob {
         // GLES a copy into the target stalls whatever its size. A kept base would freeze a
         // playing video drawn inside it.
         let base = self.scenes.base().filter(|_| self.keep_base && rests);
-        self.base = self.base.take().filter(|(id, view)| {
-            Some(*id) == base && view.texture().size() == target.texture().size()
-        });
+        // A base whose segment changed is drawn again into the same texture, not a new one.
+        let mut spare = None;
+        self.base = match self.base.take() {
+            Some((id, view))
+                if view.texture().size() == target.texture().size() && base.is_some() =>
+            {
+                if Some(id) == base {
+                    Some((id, view))
+                } else {
+                    spare = Some(view);
+                    None
+                }
+            }
+            _ => None,
+        };
         self.drawn = base.and(self.scenes.drawn());
         // Over a target holding this frame but for its moving parts, only their box is drawn.
         let damage = self.base.as_ref().and_then(|_| {
@@ -383,7 +395,9 @@ impl PrepareJob {
                 Some(scenes.next().ok_or("UI_SURFACE: no base scene")?)
             };
             if let Some(first) = first.filter(|_| self.base.is_none()) {
-                let view = crate::renderer::gpu::device::target_view(&self.device, width, height);
+                let view = spare.take().unwrap_or_else(|| {
+                    crate::renderer::gpu::device::target_view(&self.device, width, height)
+                });
                 let [encode, submit] = self.renderer.draw(
                     &self.device,
                     &self.queue,

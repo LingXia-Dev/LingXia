@@ -134,3 +134,27 @@ fn editor_scroll_frame_cost() {
         samples[samples.len() / 2]
     );
 }
+
+// The CPU fallback painting one 800×800 frame of a 2000-node page.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib cpu_frame -- --ignored --nocapture"]
+fn cpu_frame_cost() {
+    let module = source(
+        "function render(){return h('page',{},h('scroll',{},...Array.from({length:666},(_,i)=>h('view',{key:String(i),style:{flexDirection:'row',height:40}},h('text',{},'Row '+i),h('view',{style:{width:8,height:8,backgroundColor:'#ff0000'}})))))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    let display = page.layout(800, 800, 1.0).unwrap();
+    let mut samples: Vec<u128> = (0..21)
+        .map(|_| {
+            let display = display.clone();
+            let started = std::time::Instant::now();
+            display.rasterize().unwrap();
+            started.elapsed().as_micros()
+        })
+        .collect();
+    samples.sort();
+    println!(
+        "800x800 CPU frame (median of 21): {} us",
+        samples[samples.len() / 2]
+    );
+}

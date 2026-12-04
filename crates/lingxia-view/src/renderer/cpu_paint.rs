@@ -48,6 +48,11 @@ pub(crate) fn rasterize_canvas(
     Ok(output)
 }
 
+thread_local! {
+    /// Each thread's frames paint through one context, keeping the buffers it grew.
+    static CONTEXT: std::cell::RefCell<Option<RenderContext>> = const { std::cell::RefCell::new(None) };
+}
+
 impl DisplayList {
     /// CPU reference execution of the multipass path; ordinary pages retain
     /// the single-context fast path until backdrop authoring is integrated.
@@ -87,7 +92,13 @@ impl DisplayList {
         if self.requires_composition() {
             return self.rasterize_composited();
         }
-        let mut context = RenderContext::new(self.width, self.height);
+        let mut context = match CONTEXT.with_borrow_mut(Option::take) {
+            Some(mut context) => {
+                context.reset_and_resize(self.width, self.height);
+                context
+            }
+            None => RenderContext::new(self.width, self.height),
+        };
         let mut resources = Resources::new();
         if !self.see_through {
             context.set_paint(AlphaColor::<Srgb>::from_rgb8(246, 247, 251));
@@ -103,6 +114,7 @@ impl DisplayList {
         context.flush();
         let mut pixels = Pixmap::new(self.width, self.height);
         context.render(&mut pixels, &mut resources);
+        CONTEXT.with_borrow_mut(|held| *held = Some(context));
         Ok(Frame {
             pixels,
             nodes: self.nodes,
