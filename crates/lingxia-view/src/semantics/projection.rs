@@ -297,7 +297,8 @@ impl Projection<'_> {
         let Some(id) = &node.element_id else {
             return false;
         };
-        self.frame.nodes.iter().any(|row| {
+        self.frame.action_rows().iter().any(|&row| {
+            let row = &self.frame.nodes[row];
             row.aria_actions.contains(id)
                 && row.drag.as_ref().is_some_and(|drag| {
                     let at = self
@@ -341,13 +342,8 @@ impl Projection<'_> {
                 candidate.tag == "radio" && Some(candidate.identity.as_ref()) == group
             });
         }
-        (0..index).rev().find(|&candidate| {
-            let ancestor = &self.frame.nodes[candidate].identity;
-            node.identity.len() > ancestor.len()
-                && node.identity.starts_with(&**ancestor)
-                && node.identity.as_bytes()[ancestor.len()] == b'/'
-                && self.is_container(candidate)
-        })
+        self.frame
+            .enclosing(index, |candidate| self.is_container(candidate))
     }
 
     fn contained(&self, index: usize) -> Vec<u32> {
@@ -1025,15 +1021,17 @@ impl Projection<'_> {
         (!parts.is_empty()).then(|| join_blocks(parts.iter().map(String::as_str)))
     }
 
+    /// The `list` whose identity is the longest ancestor path of `item`'s.
     fn owning_list(&self, item: &NodeSnapshot) -> Option<&NodeSnapshot> {
-        self.frame
-            .nodes
-            .iter()
-            .filter(|list| {
-                list.role.as_deref() == Some("list")
-                    && item.identity.starts_with(&format!("{}/", list.identity))
-            })
-            .max_by_key(|list| list.identity.len())
+        let identity: &str = &item.identity;
+        identity.rmatch_indices('/').find_map(|(cut, _)| {
+            self.frame
+                .indices_of(&identity[..cut])
+                .iter()
+                .rev()
+                .map(|&at| &self.frame.nodes[at])
+                .find(|list| list.role.as_deref() == Some("list"))
+        })
     }
 
     fn list_items<'a>(
@@ -1112,17 +1110,11 @@ fn missing_control(id: &str) {
     }
 }
 
-fn spoken(frame: &PresentedFrame, node: &NodeSnapshot) -> String {
+fn spoken(frame: &PresentedFrame, at: usize) -> String {
+    let node = &frame.nodes[at];
     if !node.text.is_empty() {
         return node.text.clone();
     }
-    let Some(at) = frame
-        .nodes
-        .iter()
-        .position(|other| other.identity == node.identity)
-    else {
-        return String::new();
-    };
     readable_descendants(&frame.nodes, at)
         .filter(|other| !other.text.is_empty())
         .map(|other| other.text.as_str())
@@ -1189,7 +1181,7 @@ pub fn semantic_changes(
     ids: &SemanticIds,
 ) -> Vec<Event> {
     let same_layout = previous.is_some_and(|frame| frame.same_layout(next));
-    let before: std::collections::HashMap<&str, &NodeSnapshot> = if same_layout {
+    let before: std::collections::HashMap<&str, usize> = if same_layout {
         std::collections::HashMap::new()
     } else {
         previous
@@ -1197,7 +1189,8 @@ pub fn semantic_changes(
                 frame
                     .nodes
                     .iter()
-                    .map(|node| (node.identity.as_ref(), node))
+                    .enumerate()
+                    .map(|(index, node)| (node.identity.as_ref(), index))
                     .collect()
             })
             .unwrap_or_default()
@@ -1213,7 +1206,7 @@ pub fn semantic_changes(
             && !node.accessibility_hidden.unwrap_or(false)
             && let Some(id) = ids.id(index)
         {
-            let text = spoken(next, node);
+            let text = spoken(next, index);
             if !text.is_empty() {
                 events.push(Event::Announce {
                     id,
@@ -1222,12 +1215,13 @@ pub fn semantic_changes(
                 });
             }
         }
-        let prior = if same_layout {
-            previous.and_then(|frame| frame.nodes.get(index))
+        let prior_at = if same_layout {
+            Some(index)
         } else {
             before.get(node.identity.as_ref()).copied()
         };
-        let (Some(id), Some(prior)) = (ids.id(index), prior) else {
+        let prior = prior_at.and_then(|at| previous?.nodes.get(at));
+        let (Some(id), Some(prior), Some(prior_at)) = (ids.id(index), prior, prior_at) else {
             continue;
         };
         if let (Some(input), Some(old)) = (&node.input, &prior.input) {
@@ -1290,9 +1284,9 @@ pub fn semantic_changes(
             && let Some(option) = next
                 .nodes
                 .iter()
-                .find(|other| other.element_id.as_deref() == Some(active))
+                .position(|other| other.element_id.as_deref() == Some(active))
         {
-            let text = option
+            let text = next.nodes[option]
                 .accessibility_label
                 .clone()
                 .filter(|label| !label.is_empty())
@@ -1308,8 +1302,8 @@ pub fn semantic_changes(
         if let (Some(kind), Some(previous)) = (&node.live_region, previous)
             && !node.accessibility_hidden.unwrap_or(false)
         {
-            let text = spoken(next, node);
-            if !text.is_empty() && text != spoken(previous, prior) {
+            let text = spoken(next, index);
+            if !text.is_empty() && text != spoken(previous, prior_at) {
                 events.push(Event::Announce {
                     id,
                     text,
@@ -1319,4 +1313,111 @@ pub fn semantic_changes(
         }
     }
     events
+}
+
+#[cfg(test)]
+mod index_tests {
+    use super::*;
+
+    fn frame(render: &str) -> PresentedFrame {
+        let source =
+            crate::session::tests::source(&format!("function render(){{return {render}}}"));
+        let mut page = crate::ViewSession::new(&source).unwrap();
+        let display = page.layout(300, 400, 1.0).unwrap();
+        PresentedFrame::new(
+            crate::session::lifecycle::CommitTicket::new(1),
+            1.0,
+            display.nodes,
+        )
+    }
+
+    /// Nested lists, groups, scrolls, radios and wrappers: `rows` rows.
+    fn page(rows: usize) -> String {
+        format!(
+            "h('page',{{}},h('scroll',{{}},h('view',{{role:'list','aria-label':'Feed'}},...Array.from({{length:{rows}}},(_,i)=>h('view',{{key:String(i),role:i%3?'listitem':'group','aria-label':'Row '+i}},h('view',{{}},h('text',{{}},'Title '+i),h('view',{{role:'list'}},h('button',{{onClick(){{}}}},'Open '+i),h('view',{{role:'listitem'}},h('text',{{}},'Note '+i)))),h('checkbox',{{value:i%2==0,'aria-label':'Pick '+i,onChange(){{}}}}))))),h('radio',{{'aria-label':'Size',value:'s',onChange(){{}},options:[{{value:'s',label:'S'}},{{value:'m',label:'M'}}]}}))"
+        )
+    }
+
+    fn projection<'a>(frame: &'a PresentedFrame, ids: &'a SemanticIds) -> Projection<'a> {
+        Projection {
+            frame,
+            ids,
+            keyboard_focus: None,
+            inert: false,
+            drags: None,
+            obscured: [0.0; 4],
+            touch_target: 0.0,
+        }
+    }
+
+    #[test]
+    fn containers_and_lists_found_through_the_frame_index_match_a_scan_of_every_node() {
+        let frame = frame(&page(40));
+        let mut ids = SemanticIds::default();
+        ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+        let projection = projection(&frame, &ids);
+        let scanned = |index: usize| {
+            let node = &frame.nodes[index];
+            if node.tag == "radio-option" {
+                return frame.nodes.iter().position(|candidate| {
+                    candidate.tag == "radio"
+                        && Some(candidate.identity.as_ref()) == node.radio_group.as_deref()
+                });
+            }
+            (0..index).rev().find(|&candidate| {
+                let ancestor = &frame.nodes[candidate].identity;
+                node.identity.len() > ancestor.len()
+                    && node.identity.starts_with(&**ancestor)
+                    && node.identity.as_bytes()[ancestor.len()] == b'/'
+                    && projection.is_container(candidate)
+            })
+        };
+        let owner = |item: &NodeSnapshot| {
+            frame
+                .nodes
+                .iter()
+                .filter(|list| {
+                    list.role.as_deref() == Some("list")
+                        && item.identity.starts_with(&format!("{}/", list.identity))
+                })
+                .max_by_key(|list| list.identity.len())
+                .map(|list| list.identity.clone())
+        };
+        let mut contained = 0;
+        for index in 0..frame.nodes.len() {
+            let node = &frame.nodes[index];
+            assert_eq!(
+                projection
+                    .owning_list(node)
+                    .map(|list| list.identity.clone()),
+                owner(node),
+                "node {index}"
+            );
+            assert_eq!(
+                projection.container_of(index),
+                scanned(index),
+                "node {index}"
+            );
+            contained += usize::from(scanned(index).is_some());
+        }
+        assert!(contained > 200, "{contained} nodes inside a container");
+    }
+
+    // The tree of a 2,000-node page as Android fetches it: the reading order, then each node.
+    #[test]
+    #[ignore = "measurement: cargo test -p lingxia-view --lib accessibility_tree -- --ignored --nocapture"]
+    fn accessibility_tree_cost() {
+        let frame = frame(&page(240));
+        let mut ids = SemanticIds::default();
+        ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+        let projection = projection(&frame, &ids);
+        let started = std::time::Instant::now();
+        let order = projection.reading_order();
+        let nodes = order.iter().filter_map(|id| projection.node(*id)).count();
+        println!(
+            "{}-node page, {nodes} semantic nodes, reading order and every node: {} us",
+            frame.nodes.len(),
+            started.elapsed().as_micros()
+        );
+    }
 }

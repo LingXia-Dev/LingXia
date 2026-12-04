@@ -15,6 +15,18 @@ pub struct PresentedFrame {
     /// frames that never compare content skip serializing the full node tree.
     content: std::sync::OnceLock<u64>,
     hit_order: std::sync::OnceLock<Vec<usize>>,
+    index: std::sync::OnceLock<Index>,
+}
+
+/// Lookups built once per frame on first use, so per-node queries need not scan every node.
+#[derive(Default)]
+struct Index {
+    /// Each identity's nodes, in order.
+    by_identity: std::collections::HashMap<crate::scene::node::Identity, Vec<usize>>,
+    /// Nodes that offer controls as `aria-actions` from a `drag` row.
+    action_rows: Vec<usize>,
+    /// Nodes with a `closeAfter` countdown.
+    close_after: Vec<usize>,
 }
 
 impl PresentedFrame {
@@ -26,7 +38,65 @@ impl PresentedFrame {
             layout: None,
             content: std::sync::OnceLock::new(),
             hit_order: std::sync::OnceLock::new(),
+            index: std::sync::OnceLock::new(),
         }
+    }
+
+    fn index(&self) -> &Index {
+        self.index.get_or_init(|| {
+            let mut index = Index::default();
+            for (at, node) in self.nodes.iter().enumerate() {
+                index
+                    .by_identity
+                    .entry(node.identity.clone())
+                    .or_default()
+                    .push(at);
+                if !node.aria_actions.is_empty() && node.drag.is_some() {
+                    index.action_rows.push(at);
+                }
+                if node.close_after.is_some() {
+                    index.close_after.push(at);
+                }
+            }
+            index
+        })
+    }
+
+    /// The nodes carrying `identity`, in order.
+    pub(crate) fn indices_of(&self, identity: &str) -> &[usize] {
+        self.index()
+            .by_identity
+            .get(identity)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// Nodes with both `aria-actions` and a `drag`, in order.
+    pub(crate) fn action_rows(&self) -> &[usize] {
+        &self.index().action_rows
+    }
+
+    /// Nodes with a `closeAfter` countdown, in order.
+    pub(crate) fn close_after(&self) -> &[usize] {
+        &self.index().close_after
+    }
+
+    /// The nearest node before `index` whose identity is a proper ancestor path of its own
+    /// and that `accept` takes.
+    pub(crate) fn enclosing(&self, index: usize, accept: impl Fn(usize) -> bool) -> Option<usize> {
+        let identity: &str = &self.nodes[index].identity;
+        let mut best = None;
+        for (cut, _) in identity.match_indices('/') {
+            for &candidate in self.indices_of(&identity[..cut]).iter().rev() {
+                if candidate < index
+                    && best.is_none_or(|best| candidate > best)
+                    && accept(candidate)
+                {
+                    best = Some(candidate);
+                    break;
+                }
+            }
+        }
+        best
     }
 
     pub fn with_content(self, content: u64) -> Self {
@@ -61,7 +131,7 @@ impl PresentedFrame {
     }
 
     pub fn index_of(&self, identity: &str) -> Option<usize> {
-        self.nodes.iter().position(|node| node.identity == identity)
+        self.indices_of(identity).first().copied()
     }
 
     /// Nodes from topmost to bottommost paint order.

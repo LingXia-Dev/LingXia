@@ -8,7 +8,7 @@ use crate::interaction::frame::{Acts, PresentedFrame, acts, contains, hit_target
 /// An element the pointer is over: its identity and its leave callback.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Over {
-    identity: String,
+    identity: crate::scene::node::Identity,
     leave: Option<u64>,
 }
 
@@ -49,7 +49,7 @@ impl ViewInteraction {
             .unwrap_or_default()
             .into_iter()
             .map(|(index, leave)| Over {
-                identity: frame.nodes[index].identity.to_string(),
+                identity: frame.nodes[index].identity.clone(),
                 leave,
             })
             .collect();
@@ -62,7 +62,7 @@ impl ViewInteraction {
                 self.dispatches.push(Dispatch::PointerCrossing {
                     commit,
                     handle,
-                    identity: left.identity.clone(),
+                    identity: left.identity.to_string(),
                     enter: false,
                 });
                 crossed = true;
@@ -77,15 +77,13 @@ impl ViewInteraction {
                 continue;
             }
             let handle = frame
-                .nodes
-                .iter()
-                .find(|node| *node.identity == *entered.identity)
-                .and_then(|node| node.on_pointer[0]);
+                .index_of(&entered.identity)
+                .and_then(|at| frame.nodes[at].on_pointer[0]);
             if let Some(handle) = handle {
                 self.dispatches.push(Dispatch::PointerCrossing {
                     commit,
                     handle,
-                    identity: entered.identity.clone(),
+                    identity: entered.identity.to_string(),
                     enter: true,
                 });
                 crossed = true;

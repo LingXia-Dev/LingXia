@@ -86,9 +86,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 && !main.interaction.parked()
                 && !main.host_environment.still();
             let open: Vec<(Arc<str>, String, u32)> = frame
-                .nodes
+                .close_after()
                 .iter()
-                .filter_map(|node| {
+                .filter_map(|&at| {
+                    let node = &frame.nodes[at];
                     let (id, ms) = node.close_after.as_ref()?;
                     Some((Arc::<str>::from(&*node.identity), id.clone(), *ms))
                 })
