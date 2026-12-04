@@ -42,15 +42,24 @@ pub struct Fields {
     steps: Option<Arc<[(usize, scales::Step)]>>,
     states: Option<Arc<[values::StateStyle]>>,
     state_mask: u32,
-    transition: Decoded,
+    decoded: Decoded,
 }
 
 type Transition = Result<Option<crate::animation::transition::TransitionDef>, String>;
 
-/// The `transition` field decoded once, shared by every frame that reuses these fields; any
-/// edit to the fields starts a new one. Never part of equality.
+/// Field values decoded once, shared by every frame that reuses these fields; any edit to the
+/// fields starts anew. Never part of equality.
 #[derive(Clone, Default)]
-struct Decoded(Arc<std::sync::OnceLock<Transition>>);
+struct Decoded(Arc<DecodedValues>);
+
+#[derive(Default)]
+struct DecodedValues {
+    transition: std::sync::OnceLock<Transition>,
+    /// The `animation` definition checked: its encoded length and any decode error.
+    animation: std::sync::OnceLock<Result<(usize, Option<String>), String>>,
+    /// The `vectorSource` checked: its geometry work.
+    vector: std::sync::OnceLock<Result<usize, String>>,
+}
 
 impl PartialEq for Decoded {
     fn eq(&self, _: &Self) -> bool {
@@ -77,7 +86,7 @@ impl Fields {
             steps: (!steps.is_empty()).then(|| steps.into()),
             states: (!states.is_empty()).then(|| states.into()),
             state_mask: mask,
-            transition: Decoded::default(),
+            decoded: Decoded::default(),
         }
     }
 
@@ -115,8 +124,9 @@ impl Fields {
 
     /// The decoded `transition` field, if any.
     pub(crate) fn transition(&self) -> Transition {
-        self.transition
+        self.decoded
             .0
+            .transition
             .get_or_init(|| {
                 self.get(field::TRANSITION)
                     .map(crate::animation::transition::TransitionDef::decode)
@@ -125,8 +135,34 @@ impl Fields {
             .clone()
     }
 
+    /// The `animation` field checked, as [`crate::animation::checked_bytes`] does.
+    pub(crate) fn animation_bytes(&self) -> Option<Result<(usize, Option<String>), String>> {
+        let value = self.get(field::ANIMATION)?;
+        Some(
+            self.decoded
+                .0
+                .animation
+                .get_or_init(|| crate::animation::checked_bytes(value))
+                .clone(),
+        )
+    }
+
+    /// The `vectorSource` field's geometry work, once it parses.
+    pub(crate) fn vector_work(&self) -> Result<usize, String> {
+        self.decoded
+            .0
+            .vector
+            .get_or_init(|| {
+                let source = self
+                    .get(field::VECTOR_SOURCE)
+                    .ok_or("UI_VECTOR: missing source")?;
+                crate::scene::vector::Vector::parse(source).map(|vector| vector.work)
+            })
+            .clone()
+    }
+
     fn entries_mut(&mut self) -> &mut Vec<(usize, Value)> {
-        self.transition = Decoded::default();
+        self.decoded = Decoded::default();
         Arc::make_mut(&mut self.entries)
     }
 
@@ -235,7 +271,7 @@ impl From<Vec<(usize, Value)>> for Fields {
             steps: None,
             states: None,
             state_mask: 0,
-            transition: Decoded::default(),
+            decoded: Decoded::default(),
         }
     }
 }

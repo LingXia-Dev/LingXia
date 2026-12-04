@@ -4,6 +4,7 @@ pub(crate) mod presence;
 pub(crate) mod records;
 pub mod transition;
 mod wire;
+pub(crate) use wire::checked_bytes;
 pub use wire::decode_definition;
 pub mod interpolate;
 pub mod spring;

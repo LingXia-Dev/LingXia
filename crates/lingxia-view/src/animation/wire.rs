@@ -122,6 +122,18 @@ fn track(keys: Vec<Key>, default: Easing) -> Result<Track, String> {
     Track::segmented(frames, easings)
 }
 
+/// An `animation` field checked for the page's budget: its encoded length, and why its
+/// definition does not decode, if it does not. Not an object fails outright.
+pub(crate) fn checked_bytes(value: &serde_json::Value) -> Result<(usize, Option<String>), String> {
+    if !value.is_object() {
+        return Err("UI_ANIMATION: expected encoded definition".into());
+    }
+    let encoded_len = serde_json::to_string(value)
+        .map(|s| s.len())
+        .unwrap_or(crate::protocol::limits::ANIMATION_BYTES + 1);
+    Ok((encoded_len, decode_definition(value).err()))
+}
+
 /// Decode one compiled animation; this does not enable authoring or scheduling.
 pub fn decode_definition(value: &serde_json::Value) -> Result<Definition, String> {
     let wire: Wire = serde_json::from_value(value.clone())

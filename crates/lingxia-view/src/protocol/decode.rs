@@ -211,7 +211,7 @@ fn walk(
                 }
                 match id {
                     field::LIST_ITEM_KEYS => page.item_keys(records.len(), value)?,
-                    field::ANIMATION => page.animation(value)?,
+                    field::ANIMATION => page.animation(crate::animation::checked_bytes(value)?)?,
                     field::DATA_ATTRIBUTES => {
                         values::check(tag, id, value)?;
                         page.data(value)?;
@@ -420,9 +420,11 @@ fn reuse(
             return Err("UI_LIMIT: tree too deep".into());
         }
         depths.push(depth);
+        if let Some(bytes) = record.fields.animation_bytes() {
+            page.animation(bytes?)?;
+        }
         for (id, value) in &record.fields {
             match *id {
-                field::ANIMATION => page.animation(value)?,
                 field::LIST_ID => page.list(value)?,
                 field::LIST_ITEM_KEYS => page.item_keys(base + i, value)?,
                 field::DATA_ATTRIBUTES => page.data(value)?,
@@ -456,13 +458,9 @@ impl Page {
         Ok(())
     }
 
-    fn animation(&mut self, value: &Value) -> Result<(), String> {
-        if !value.is_object() {
-            return Err("UI_ANIMATION: expected encoded definition".into());
-        }
-        let encoded_len = serde_json::to_string(value)
-            .map(|s| s.len())
-            .unwrap_or(limits::ANIMATION_BYTES + 1);
+    /// Counts a checked definition against the page's budget, then refuses it if it did not
+    /// decode.
+    fn animation(&mut self, (encoded_len, invalid): (usize, Option<String>)) -> Result<(), String> {
         self.animation_bytes = self
             .animation_bytes
             .checked_add(encoded_len)
@@ -470,8 +468,7 @@ impl Page {
         if self.animation_bytes > limits::ANIMATION_BYTES {
             return Err("UI_ANIMATION: page payload budget exceeded".into());
         }
-        crate::animation::decode_definition(value)?;
-        Ok(())
+        invalid.map_or(Ok(()), Err)
     }
 
     fn data(&mut self, value: &Value) -> Result<(), String> {
@@ -540,12 +537,7 @@ fn budgets(records: &[Record]) -> Result<(), String> {
     }
     let mut vector_work = 0;
     for record in records.iter().filter(|r| r.tag == tag::VECTOR) {
-        let vector = crate::scene::vector::Vector::parse(
-            record
-                .get(field::VECTOR_SOURCE)
-                .ok_or("UI_VECTOR: missing source")?,
-        )?;
-        vector_work += vector.work;
+        vector_work += record.fields.vector_work()?;
         if vector_work > limits::VECTOR_WORK {
             return Err("UI_LIMIT: vector geometry budget exceeded".into());
         }
