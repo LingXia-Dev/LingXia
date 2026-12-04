@@ -25,17 +25,14 @@ import org.json.JSONObject;
  * WebView's post-commit frames into its {@link GpuVideo} {@code SurfaceTexture} sink so Vello
  * composites them with rounded corners, clips, overlays and {@code PixelCopy} screenshots.
  */
-final class GpuWebView extends FrameLayout {
-    public interface Provider {
-        View resolve(String webId);
-    }
+public final class GpuWebView extends FrameLayout implements GpuWebLayer {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ConcurrentHashMap<String, Slot> LIVE_SLOTS = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_VISUAL_REQ = new AtomicLong(1);
 
     /** Capture the web view of [key] again: its sink appeared, or took a capture that had to wait. */
-    static void recapture(String key) {
+    public static void recapture(String key) {
         MAIN.post(() -> {
             Slot slot = LIVE_SLOTS.get(key);
             if (slot != null) {
@@ -53,26 +50,28 @@ final class GpuWebView extends FrameLayout {
     private float touchDownX;
     private float touchDownY;
 
-    /** What [dispatchPointer] did with an event. */
-    static final int PAGE = 0;
-    static final int WEB = 1;
-    /** The web page could not scroll this drag: replay it to the View page from its down. */
-    static final int HANDED_OFF = 2;
     private float touchLeftPx;
     private float touchTopPx;
 
-    GpuWebView(Context context, GpuView owner) {
+    public GpuWebView(Context context, GpuView owner) {
         super(context);
         this.owner = owner;
         setClipChildren(false);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    void setProvider(Provider provider) {
+    @Override
+    public View view() {
+        return this;
+    }
+
+    @Override
+    public void setProvider(Provider provider) {
         this.provider = provider;
     }
 
-    boolean hasFocusedWebView() {
+    @Override
+    public boolean hasFocusedWebView() {
         for (Slot slot : slots.values()) {
             if (slot.hasFocus()) {
                 return true;
@@ -89,7 +88,8 @@ final class GpuWebView extends FrameLayout {
         }
     }
 
-    void cancelTouch() {
+    @Override
+    public void cancelTouch() {
         if (touchOwner == null) {
             return;
         }
@@ -104,14 +104,16 @@ final class GpuWebView extends FrameLayout {
     }
 
     /** The down of a drag just handed off, at the point and time it began. */
-    MotionEvent handedOffDown(MotionEvent current) {
+    @Override
+    public MotionEvent handedOffDown(MotionEvent current) {
         MotionEvent down = MotionEvent.obtain(current);
         down.setAction(MotionEvent.ACTION_DOWN);
         down.setLocation(touchDownX, touchDownY);
         return down;
     }
 
-    int dispatchPointer(MotionEvent event, String hitSpec, Runnable releaseViewIme) {
+    @Override
+    public int dispatchPointer(MotionEvent event, String hitSpec, Runnable releaseViewIme) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             cancelTouch();
@@ -186,7 +188,8 @@ final class GpuWebView extends FrameLayout {
         return WEB;
     }
 
-    void clearAll() {
+    @Override
+    public void clearAll() {
         cancelTouch();
         for (Slot slot : slots.values()) {
             slot.detach();
@@ -195,7 +198,8 @@ final class GpuWebView extends FrameLayout {
         slots.clear();
     }
 
-    void sync(String mountsJson, float scale) {
+    @Override
+    public void sync(String mountsJson, float scale) {
         if (mountsJson == null || mountsJson.isEmpty()) {
             clearAll();
             return;

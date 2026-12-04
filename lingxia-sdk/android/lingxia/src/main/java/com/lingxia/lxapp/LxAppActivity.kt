@@ -52,7 +52,6 @@ import android.webkit.WebChromeClient
 import com.lingxia.app.LxLog
 import androidx.lifecycle.Lifecycle
 import com.lingxia.app.NativeApi
-import com.lingxia.app.PageWebViewCallback
 import com.lingxia.app.Lingxia
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.UpdateManager
@@ -824,7 +823,7 @@ class LxAppActivity : AppCompatActivity() {
             enterImmersiveMode()
         }
         // Resume native components
-        mainPane.currentWebView?.let { (it as? WebView)?.let { NativeBridge.notifyPageActive(it) } }
+        NativeBridge.notifyPageActive(mainPane.currentWebView)
         // Show the "ready to install" prompt for an update that finished
         // downloading while no activity was in the foreground.
         UpdateManager.tryShowPendingReadyInstall()
@@ -962,7 +961,7 @@ class LxAppActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         mainPane.currentWebView?.pause()
-        mainPane.currentWebView?.let { (it as? WebView)?.let { NativeBridge.notifyPageInactive(it) } }
+        NativeBridge.notifyPageInactive(mainPane.currentWebView)
         if (::aside.isInitialized) aside.onHostPaused(true)
         sheet?.onHostPaused(true)
     }
@@ -1111,7 +1110,6 @@ class LxAppActivity : AppCompatActivity() {
     fun getAppId(): String = appId
     fun getSessionId(): Long = currentSessionId
     internal fun getCurrentPageWebTag(): String? = mainPane.getCurrentPageWebTag()
-    internal fun getCurrentWebView(): com.lingxia.lxapp.WebView? = mainPane.getCurrentWebView()
     fun preserveGpuPageBeforeDisposal(page: GpuPage, release: Runnable) =
         mainPane.preserveGpuPageBeforeDisposal(page, release)
     internal fun applyCanvasBackground() = mainPane.applyCanvasBackground()

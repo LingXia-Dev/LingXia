@@ -6,24 +6,15 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.view.MotionEvent
-import android.webkit.WebView as AndroidWebView
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
-import com.lingxia.lxapp.NativeComponents.NativeBridge
 import com.lingxia.webview.LingXiaWebView
 
-internal class WebView(context: Context) : LingXiaWebView(context) {
+/** The lxapp page WebView; LingXiaWebView creates it by name. */
+internal class WebView(context: Context) : LingXiaWebView(context), WebPage {
 
     companion object {
         private const val TAG = "LingXia.WebView"
-
-        /**
-         * This affects all WebView instances created after this call
-         */
-        fun enableDebugging() {
-            AndroidWebView.setWebContentsDebuggingEnabled(true)
-            Log.d(TAG, "WebView debugging enabled globally")
-        }
     }
 
     init {
@@ -46,16 +37,10 @@ internal class WebView(context: Context) : LingXiaWebView(context) {
         // what the user is already looking at. A home page that redirects on
         // boot builds a second WebView while the cover is still up, and this
         // canvas is what fills the cover's frame until that page paints.
-        val launch = SplashOverlay.backgroundColor(context)
-        val background = android.util.TypedValue()
-        if (launch != null && SplashOverlay.coverOnScreen()) {
-            setBackgroundColor(launch)
-        } else if (context.theme.resolveAttribute(android.R.attr.colorBackground, background, true)) {
-            setBackgroundColor(background.data)
-        }
+        WebViews.pageBackground(context)?.let { setBackgroundColor(it) }
     }
 
-    var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
+    override var pullToRefreshCallback: ((MotionEvent) -> Boolean)? = null
     private var pullClaimedGesture = false
 
     override fun initializeWebView(appId: String, path: String, sessionId: Long) {
@@ -63,7 +48,7 @@ internal class WebView(context: Context) : LingXiaWebView(context) {
         if (allowsNativeComponentBridge()) {
             // Register before app_page content loads; arbitrary browser or embedded
             // pages must never receive the native-component JavaScript interface.
-            NativeBridge.registerJsInterface(this)
+            WebViews.registerNativeComponents(this)
             // LxApp pages are native surfaces; overlay bars would look like a
             // webpage. Browser-tab WebViews keep the system bars.
             isVerticalScrollBarEnabled = false
@@ -93,23 +78,23 @@ internal class WebView(context: Context) : LingXiaWebView(context) {
         return super.onTouchEvent(event)
     }
 
-    fun pause() {
+    override fun pause() {
         Log.d(TAG, "Pausing WebView operations")
-        NativeBridge.notifyPageInactive(this)
+        WebViews.pageInactive(this)
         onPause()
     }
 
-    fun resume() {
+    override fun resume() {
         Log.d(TAG, "Resuming WebView operations")
         onResume()
     }
 
     override fun destroy() {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            NativeBridge.notifyPageDestroyed(this)
+            WebViews.pageDestroyed(this)
         } else {
             Handler(Looper.getMainLooper()).post {
-                NativeBridge.notifyPageDestroyed(this)
+                WebViews.pageDestroyed(this)
             }
         }
         super.destroy()

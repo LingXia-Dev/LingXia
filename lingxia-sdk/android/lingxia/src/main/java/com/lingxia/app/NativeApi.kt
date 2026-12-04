@@ -361,7 +361,7 @@ internal object NativeApi {
 
     /** The WebView a managed browser tab shows, or null while it has none. */
     @JvmStatic
-    external fun findBrowserTabWebView(tabId: String): com.lingxia.lxapp.WebView?
+    external fun findBrowserTabWebView(tabId: String): android.webkit.WebView?
 
     /**
      * Get complete TabBar state with items array (unified API)
@@ -417,20 +417,12 @@ internal object NativeApi {
     external fun onPageShow(appId: String, path: String)
 
     /**
-     * The WebView of the page a container must present. [webtag] names one page
+     * The view of the page a container must present. [webtag] names one page
      * instance exactly; null means the app's current page.
      *
-     * Returns the WebView when it is ready now. Otherwise returns null and
+     * Returns the view when it is ready now. Otherwise returns null and
      * [callback] is called exactly once, later, on a runtime thread.
      */
-    @JvmStatic
-    external fun awaitPageWebView(
-        appId: String,
-        sessionId: Long,
-        webtag: String?,
-        callback: PageWebViewCallback
-    ): com.lingxia.lxapp.WebView?
-
     @JvmStatic
     external fun awaitPageView(
         appId: String,
@@ -438,9 +430,6 @@ internal object NativeApi {
         webtag: String?,
         callback: PageViewCallback
     ): android.view.View?
-
-    @JvmStatic
-    external fun findWebViewByPageInstanceId(pageInstanceId: String): com.lingxia.lxapp.WebView?
 
     @JvmStatic
     external fun findPageViewByPageInstanceId(pageInstanceId: String): android.view.View?
@@ -551,18 +540,14 @@ internal object NativeApi {
     external fun onAppHide(lxappId: String)
 }
 
-/** How waiting for a page's WebView ended. */
-internal fun interface PageWebViewCallback {
-    /** [status]: 0 ready ([webView] set), 1 failed, 2 the page is gone. */
-    fun onResult(webView: com.lingxia.lxapp.WebView?, status: Int)
+/** How waiting for a page's view ended. */
+internal fun interface PageViewCallback {
+    /** [status]: 0 ready ([view] set), 1 failed, 2 the page is gone. */
+    fun onResult(view: android.view.View?, status: Int)
 
     companion object {
         const val READY = 0
         const val FAILED = 1
         const val GONE = 2
     }
-}
-
-internal fun interface PageViewCallback {
-    fun onResult(view: android.view.View?, status: Int)
 }

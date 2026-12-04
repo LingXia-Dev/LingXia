@@ -18,6 +18,8 @@ doctest = false
 [features]
 default = {{HOST_DEFAULT_FEATURES}}
 standard = ["lingxia/standard"]
+# Derived from `capabilities.webview`: WebView pages and the View `<webview>` element.
+webview = ["lingxia/webview"]
 browser-shell = ["lingxia/browser-shell", "webview-input", "standard"]
 terminal-runtime = ["lingxia/terminal-runtime"]
 # The local control endpoint, derived from appUse/computerUse/browserUse. Separate

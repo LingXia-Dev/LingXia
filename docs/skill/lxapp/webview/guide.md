@@ -3,6 +3,7 @@
 The second path: a View written in React or HTML, rendered in a WebView. Logic, lifecycle,
 navigation and the tab bar are the same as for GPU pages: [Pages](../guide.md).
 Pages run as ES2020 (on Android, WebView Chromium 80+); `lxapp.config.ts` `view.target: 'es5'` fails the build.
+A host app that bundles WebView pages sets `capabilities.webview: true` in `lingxia.yaml`.
 
 ## View
 

@@ -75,6 +75,11 @@ fn render_host_config(
     );
     vars.insert("SWIFT_TARGET_LABEL".to_string(), swift_target_name);
     vars.insert("APP_SERVICE".to_string(), app_service.enabled().to_string());
+    // The browser shows web pages too, so it needs WebView as an lxapp of WebView pages does.
+    vars.insert(
+        "WEBVIEW_CAPABILITY".to_string(),
+        (main == MainSurface::Browser || lxapp.is_some_and(|lxapp| lxapp.webview)).to_string(),
+    );
     vars.insert(
         "BROWSER_CAPABILITY".to_string(),
         (main == MainSurface::Browser).to_string(),
@@ -255,6 +260,7 @@ mod tests {
         let lxapp = LxAppInfo {
             app_id: "lingxia.lxapp.demo".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -387,6 +393,7 @@ mod tests {
         let lxapp = LxAppInfo {
             app_id: "lingxia.lxapp.demo".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -438,6 +445,7 @@ mod tests {
         let lxapp = LxAppInfo {
             app_id: "demo-home".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -487,6 +495,7 @@ mod tests {
         let capabilities = lingxia.capabilities.as_ref().unwrap();
         assert!(capabilities.terminal);
         assert!(!capabilities.browser);
+        assert!(!capabilities.webview);
         let surfaces = lingxia.surfaces.as_ref().unwrap();
         assert_eq!(surfaces.len(), 1);
         assert_eq!(surfaces[0].native.as_deref(), Some("terminal"));
@@ -508,6 +517,7 @@ mod tests {
         let lxapp = LxAppInfo {
             app_id: "lingxia.lxapp.browser-control".to_string(),
             dir_name: "lxapp".to_string(),
+            webview: false,
         };
 
         let yaml = render_host_config(
@@ -522,6 +532,7 @@ mod tests {
             Some("lingxia.lxapp.browser-control")
         );
         assert!(lingxia.capabilities.as_ref().unwrap().browser);
+        assert!(lingxia.capabilities.as_ref().unwrap().webview);
         assert!(
             lingxia
                 .browser

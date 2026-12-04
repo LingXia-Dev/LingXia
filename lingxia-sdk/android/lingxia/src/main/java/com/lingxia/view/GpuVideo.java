@@ -95,6 +95,11 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         return key == null ? null : WEB_SINKS.get(key);
     }
 
+    private static void recaptureWeb(String key) {
+        com.lingxia.lxapp.WebViewModule module = com.lingxia.lxapp.WebViews.module();
+        if (module != null) module.recaptureGpuWeb(key);
+    }
+
     /** A player for the CPU renderer, shown on its own layer under the page. */
     static GpuVideo openLayer(String source, long layer) {
         return new GpuVideo(source, layer);
@@ -125,7 +130,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         texture.setOnFrameAvailableListener(this, handler);
         snapshot = new double[] {0, -1, 0, 0, 0, 0, 1, 1, 0, 0, 1};
         WEB_SINKS.put(webKey, this);
-        GpuWebView.recapture(webKey);
+        recaptureWeb(webKey);
     }
 
     private GpuVideo(String source) {
@@ -522,7 +527,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             webQueued = false;
             if (webMissed || stale) {
                 webMissed = false;
-                GpuWebView.recapture(webKey);
+                recaptureWeb(webKey);
             }
             if (stale) {
                 return null;

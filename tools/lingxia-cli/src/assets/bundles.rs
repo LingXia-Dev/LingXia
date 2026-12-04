@@ -71,6 +71,7 @@ pub(super) fn prepare_home_app_bundle(
         println!("{}", "Preparing home LxApp bundle...".bold());
         return prepare_resource_bundle(
             project_root,
+            config,
             bundle,
             "home-lxapp",
             build_profile,
@@ -122,6 +123,7 @@ pub(super) fn prepare_resource_lxapp_bundles(
         );
         bundles.push(prepare_resource_bundle(
             project_root,
+            config,
             bundle,
             "resource-lxapp",
             build_profile,
@@ -185,6 +187,7 @@ pub(crate) fn resolve_home_bundle_dir(
 
 fn prepare_resource_bundle(
     project_root: &Path,
+    config: &LingXiaConfig,
     bundle: &ResourceBundleConfig,
     cache_kind: &str,
     build_profile: BuildProfile,
@@ -194,6 +197,7 @@ fn prepare_resource_bundle(
     cache: &mut HostAssetsCache,
 ) -> Result<PreparedResourceBundle> {
     let source = resolve_resource_bundle_source(project_root, bundle)?;
+    ensure_webview_capability(config, &source.bundle_dir, &bundle.app_id)?;
     prepare_lxapp_bundle_dir(
         project_root,
         source.bundle_dir,
@@ -207,6 +211,24 @@ fn prepare_resource_bundle(
         dev_output,
         cache,
     )
+}
+
+/// Without `capabilities.webview` the host links no WebView, so an lxapp that needs one is
+/// refused here rather than failing on the device.
+fn ensure_webview_capability(
+    config: &LingXiaConfig,
+    bundle_dir: &Path,
+    app_id: &str,
+) -> Result<()> {
+    if config.webview_enabled() || !bundle_dir.join("lxapp.json").is_file() {
+        return Ok(());
+    }
+    match lxapp::webview_use(bundle_dir)? {
+        Some(reason) => Err(anyhow!(
+            "lxapp '{app_id}' needs WebView ({reason}); enable capabilities.webview in {HOST_CONFIG_FILE}"
+        )),
+        None => Ok(()),
+    }
 }
 
 struct ResourceBundleSource {
@@ -338,6 +360,7 @@ pub(super) fn prepare_system_lxapp_bundle(
     }
     let metadata = read_lxapp_metadata(&lxapp_json)?;
     validate_system_lxapp_metadata(system, &metadata, &lxapp_json)?;
+    ensure_webview_capability(config, &source.bundle_dir, &metadata.app_id)?;
 
     let (output_dir, into_session) = embed_output_dir(
         &source.bundle_dir,

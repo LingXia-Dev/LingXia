@@ -50,44 +50,10 @@
 -keep class com.lingxia.lxapp.chrome.TabBarState$Position {
     public static final com.lingxia.lxapp.chrome.TabBarState$Position BOTTOM;
 }
--keep class com.lingxia.webview.LingXiaWebView$WebResourceResponseData { <init>(...); }
 
-# Called back from the Rust runtime when a page's WebView resolves.
--keep interface com.lingxia.app.PageWebViewCallback {
-    void onResult(com.lingxia.lxapp.WebView, int);
-}
+# Called back from the Rust runtime when a page's view resolves.
 -keep interface com.lingxia.app.PageViewCallback {
     void onResult(android.view.View, int);
-}
-
-# WebView methods the Rust runtime calls on the instance it was handed.
--keep class com.lingxia.webview.LingXiaWebView {
-    public static void requestWebView(...);
-    public static java.lang.String applyHttpProxy(...);
-    void captureScreenshot(long);
-    void clearBrowsingData();
-    void completeFileChooserRequest(long, java.lang.String[]);
-    void dispatchClickAt(float, float);
-    void loadHtmlData(java.lang.String, java.lang.String, java.lang.String);
-    boolean postDocumentMessageNow(long, java.lang.String);
-    void postMessageToWebView(java.lang.String);
-    void scheduleDocumentMessage(long);
-    void scrollByPixels(int, int);
-    void setNativeViewId(long);
-    void setUserAgentOverride(boolean, java.lang.String);
-}
-
-# Looked up reflectively by LingXiaWebView.
--keep class com.lingxia.lxapp.WebView { <init>(android.content.Context); }
--keepclassmembers class com.lingxia.lxapp.LxApp {
-    public static java.lang.Boolean appearanceDarkFor(java.lang.String);
-}
--keep class com.lingxia.webview.AndroidMessagePortBridge {
-    public static com.lingxia.webview.AndroidMessagePortBridge create(...);
-    public *** sendMessagePortToWebView();
-    public *** renewWebViewPort();
-    public *** postMessageToWebView(java.lang.String);
-    public *** cleanup();
 }
 
 # Page scripts reach these by name through addJavascriptInterface.

@@ -173,6 +173,8 @@ permission when called and need no entry here.
 
 - `notifications` — `lx.host.notification`
   and, on iOS/Harmony, push tokens. Declaring never prompts.
+- `webview` — WebView pages and the GPU View `<webview>`; off, the app carries no WebView
+  code and a build whose lxapps use either fails. Required by `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
   [`terminal`](#terminal).

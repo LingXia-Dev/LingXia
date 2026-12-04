@@ -3,19 +3,19 @@ package com.lingxia.lxapp
 import android.view.View
 
 internal fun View.getAppId(): String? = when (this) {
-    is WebView -> getAppId()
+    is WebPage -> getAppId()
     is GpuPage -> getAppId()
     else -> null
 }
 
 internal fun View.getCurrentPath(): String? = when (this) {
-    is WebView -> getCurrentPath()
+    is WebPage -> getCurrentPath()
     is GpuPage -> getCurrentPath()
     else -> null
 }
 
 internal fun View.getWebTag(): String? = when (this) {
-    is WebView -> getWebTag()
+    is WebPage -> getWebTag()
     is GpuPage -> getWebTag()
     else -> null
 }
@@ -32,9 +32,9 @@ internal fun View.pageIdentity(): String? {
 }
 
 internal fun View.resume() {
-    when (this) { is WebView -> resume(); is GpuPage -> resume() }
+    when (this) { is WebPage -> resume(); is GpuPage -> resume() }
 }
 
 internal fun View.pause() {
-    when (this) { is WebView -> pause(); is GpuPage -> pause() }
+    when (this) { is WebPage -> pause(); is GpuPage -> pause() }
 }

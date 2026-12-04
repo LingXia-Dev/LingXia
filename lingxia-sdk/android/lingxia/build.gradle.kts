@@ -48,15 +48,6 @@ android {
         it.systemProperty("lingxia.view.native", (project.findProperty("lingxiaViewNative") as String?) ?: "")
     }
 
-    sourceSets {
-        getByName("main") {
-            java.srcDirs(
-                "src/main/java",
-                "../../../crates/lingxia-webview/src/android/java"
-            )
-        }
-    }
-
     // The com.vanniktech.maven.publish plugin owns the release publication
     // (it configures the single "release" variant with sources + javadoc below
     // via mavenPublishing { configure(AndroidSingleVariantLibrary(...)) }).
@@ -65,7 +56,6 @@ android {
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat.compat)
-    implementation(libs.androidx.webkit.compat)
     implementation(libs.material.compat)
     implementation(libs.androidsvg)
     implementation(libs.androidx.viewpager2)

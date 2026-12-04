@@ -533,6 +533,12 @@ gradle.settingsEvaluated {{ settings ->
         {
             command.arg(format!("-Plingxia.minSdk={min_sdk}"));
         }
+        // Without capabilities.webview the app leaves the SDK's WebView module out.
+        let webview = config
+            .lingxia_config
+            .as_ref()
+            .is_some_and(crate::config::LingXiaConfig::webview_enabled);
+        command.arg(format!("-Plingxia.webview={webview}"));
         if let Some(os_version) = &os_version {
             command.arg(format!("-Plingxia.versionName={}", os_version.marketing));
             command.arg(format!("-Plingxia.versionCode={}", os_version.build));

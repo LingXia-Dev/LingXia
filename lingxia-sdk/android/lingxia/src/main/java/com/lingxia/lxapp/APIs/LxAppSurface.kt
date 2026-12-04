@@ -553,12 +553,12 @@ internal object LxAppSurface {
         DevServiceMark.bringToFront(activity)
         ViewCompat.requestApplyInsets(overlay)
 
-        if (contentView is com.lingxia.lxapp.WebView) {
+        if (contentView is com.lingxia.lxapp.WebPage) {
             NativeBridge.attachIfNeeded(contentView)
         }
         val initiallyVisible = requestedVisibility != PendingVisibility.HIDE
         contentView.visibility = if (initiallyVisible) View.VISIBLE else View.GONE
-        if (contentView is com.lingxia.lxapp.WebView || contentView is GpuPage) {
+        if (contentView is com.lingxia.lxapp.WebPage || contentView is GpuPage) {
             if (request.content == CONTENT_PAGE) {
                 NativeApi.notifyPageInstanceMounted(request.pageInstanceId)
             }
@@ -886,7 +886,7 @@ internal object LxAppSurface {
         if (notifyLifecycle && entry.pageInstanceId != null) {
             if (visible) {
                 entry.contentView.resume()
-                if (entry.contentView is com.lingxia.lxapp.WebView) NativeBridge.notifyPageActive(entry.contentView)
+                NativeBridge.notifyPageActive(entry.contentView)
                 entry.pageInstanceId?.let { NativeApi.notifyPageInstanceVisible(it) }
             } else {
                 entry.contentView.pause()

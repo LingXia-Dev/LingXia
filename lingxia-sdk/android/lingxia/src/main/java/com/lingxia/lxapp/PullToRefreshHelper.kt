@@ -127,7 +127,7 @@ internal class PullToRefreshHelper(
             gpuTouchCallback = com.lingxia.view.GpuView.PullToRefresh { event -> handleTouch(webView, event) }
             webView.setPullToRefresh(gpuTouchCallback)
         }
-        if (webView is com.lingxia.lxapp.WebView) {
+        if (webView is WebPage) {
             webTouchCallback = { event -> handleTouch(webView, event) }
             webView.pullToRefreshCallback = webTouchCallback
         }
@@ -136,7 +136,7 @@ internal class PullToRefreshHelper(
     private fun clearTouchCallback() {
         // A replacement activity may already have installed its own callback.
         gpuTouchCallback?.let { (webView as? GpuPage)?.clearPullToRefresh(it) }
-        (webView as? com.lingxia.lxapp.WebView)?.let {
+        (webView as? WebPage)?.let {
             if (it.pullToRefreshCallback === webTouchCallback) it.pullToRefreshCallback = null
         }
         gpuTouchCallback = null

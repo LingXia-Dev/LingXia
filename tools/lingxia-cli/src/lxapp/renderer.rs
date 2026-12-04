@@ -53,7 +53,11 @@ pub(crate) fn lxapp_renderer(root: &Path) -> Result<Renderer> {
 }
 
 fn derive(root: &Path, text: &str, manifest: &Value) -> Result<Renderer> {
-    let pages: Vec<&str> = manifest
+    cached(root, text, &page_paths(manifest))
+}
+
+fn page_paths(manifest: &Value) -> Vec<&str> {
+    manifest
         .get("pages")
         .and_then(Value::as_array)
         .map(|pages| {
@@ -62,8 +66,36 @@ fn derive(root: &Path, text: &str, manifest: &Value) -> Result<Renderer> {
                 .filter_map(|page| page.get("path").and_then(Value::as_str))
                 .collect()
         })
-        .unwrap_or_default();
-    cached(root, text, &pages)
+        .unwrap_or_default()
+}
+
+/// The View modules (`.tsx`/`.jsx`) of the source manifest's pages, in page order.
+pub(crate) fn page_views(root: &Path) -> Vec<PathBuf> {
+    let Some(manifest) = fs::read_to_string(root.join("lxapp.json"))
+        .or_else(|_| fs::read_to_string(root.join("lxplugin.json")))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    else {
+        return Vec::new();
+    };
+    page_paths(&manifest)
+        .into_iter()
+        .filter_map(|page| {
+            let path = Path::new(page);
+            let candidates: Vec<String> = match path.extension().and_then(|ext| ext.to_str()) {
+                Some("tsx" | "jsx") => vec![page.to_owned()],
+                Some("html") => Vec::new(),
+                _ => {
+                    let base = crate::lxapp::framework::page_base(page);
+                    vec![format!("{base}.tsx"), format!("{base}.jsx")]
+                }
+            };
+            candidates
+                .into_iter()
+                .map(|candidate| root.join(candidate))
+                .find(|candidate| candidate.is_file())
+        })
+        .collect()
 }
 
 type Stamp = Option<(SystemTime, u64)>;
@@ -324,7 +356,7 @@ fn export_name(name: &ModuleExportName<'_>) -> String {
 }
 
 /// A relative module specifier as a bundler resolves it; packages are not followed.
-fn resolve_relative(from: &Path, specifier: &str, read: &mut BTreeSet<PathBuf>) -> Option<PathBuf> {
+pub(crate) fn resolve_relative(from: &Path, specifier: &str, read: &mut BTreeSet<PathBuf>) -> Option<PathBuf> {
     if !specifier.starts_with("./") && !specifier.starts_with("../") {
         return None;
     }

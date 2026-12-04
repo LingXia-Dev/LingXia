@@ -25,6 +25,8 @@ default = ["standard"]
 # external cloud/update provider can declare their own feature and enable it
 # with `lingxia build --native-feature <feature>` or LINGXIA_NATIVE_FEATURES.
 standard = ["lingxia/standard"]
+# Derived from `capabilities.webview`: WebView pages and the View `<webview>` element.
+webview = ["lingxia/webview"]
 browser-shell = ["lingxia/browser-shell", "webview-input", "standard"]
 proxy = ["lingxia/proxy", "browser-shell"]
 terminal-runtime = ["lingxia/terminal-runtime"]

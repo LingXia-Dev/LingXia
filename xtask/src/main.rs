@@ -339,6 +339,7 @@ fn build_android(root: &Path, out: &Path, version: &str, args: &Args) -> Result<
     for module in [
         "lingxia",
         "lingxia-core",
+        "lingxia-webview",
         "lingxia-camera",
         "lingxia-scanner",
     ] {

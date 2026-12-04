@@ -20,7 +20,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "lingxia-sdk"
-include(":lingxia", ":lingxia-core", ":lingxia-camera", ":lingxia-scanner")
+include(":lingxia", ":lingxia-core", ":lingxia-webview", ":lingxia-camera", ":lingxia-scanner")
 
 project(":lingxia-core").projectDir = file("lingxia")
 project(":lingxia").projectDir = file("lingxia-full")

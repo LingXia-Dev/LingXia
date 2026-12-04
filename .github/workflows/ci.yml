@@ -1520,7 +1520,7 @@ jobs:
       - name: Verify API 21 core and complete Android module packaging
         working-directory: lingxia-sdk/android
         run: >-
-          ./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest
+          ./gradlew :compatibility:assembleCoreDebug :compatibility:assembleFullDebug :lingxia-core:testDebugUnitTest :lingxia-webview:testDebugUnitTest
           -PlingxiaViewNative=${{ github.workspace }}/target/debug/liblingxia_view_android.so
 
   sdk-apple:

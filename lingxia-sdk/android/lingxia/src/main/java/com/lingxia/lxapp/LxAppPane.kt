@@ -49,7 +49,7 @@ import android.webkit.WebChromeClient
 import com.lingxia.app.LxLog
 import androidx.lifecycle.Lifecycle
 import com.lingxia.app.NativeApi
-import com.lingxia.app.PageWebViewCallback
+import com.lingxia.app.PageViewCallback
 import com.lingxia.app.Lingxia
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.UpdateManager
@@ -100,7 +100,7 @@ internal class LxAppPane(
     fun detach() {
         ++gpuTransitionVersion
         clearGpuTransitionCover()
-        (currentWebView as? WebView)?.let { NativeBridge.notifyPageInactive(it) }
+        NativeBridge.notifyPageInactive(currentWebView)
         currentWebView?.pause()
         currentWebView = null
         if (hasWebViewContainer) webViewContainer.removeAllViews()
@@ -115,7 +115,7 @@ internal class LxAppPane(
         clearGpuTransitionCover()
         pullToRefreshHelper?.detach()
         // Destroy native components before pausing WebView
-        currentWebView?.let { (it as? WebView)?.let { NativeBridge.notifyPageDestroyed(it) } }
+        NativeBridge.notifyPageDestroyed(currentWebView)
         // Pause current WebView but don't destroy it: WebView destruction is managed by native.
         currentWebView?.pause()
     }
@@ -911,7 +911,7 @@ internal class LxAppPane(
             view.dispatchConfigurationChanged(activity.resources.configuration)
 
             // Attach native bridge for component overlay
-            (view as? WebView)?.let { NativeBridge.attachIfNeeded(it) }
+            NativeBridge.attachIfNeeded(view)
 
             ensurePullToRefreshHelper().attachToWebView(view)
             updatePullToRefreshEnabledForPath(view.getCurrentPath())
@@ -975,11 +975,11 @@ internal class LxAppPane(
         when {
             // The awaited page was retired; the first screen follows the app's
             // current page, a navigation has its own newer request.
-            status == PageWebViewCallback.GONE && request.firstScreen && resolvesLeft > 0 -> {
+            status == PageViewCallback.GONE && request.firstScreen && resolvesLeft > 0 -> {
                 presentFirstScreen(resolvesLeft - 1)
                 return
             }
-            status == PageWebViewCallback.GONE && !request.firstScreen -> {
+            status == PageViewCallback.GONE && !request.firstScreen -> {
                 Log.d(TAG, "Page ${webtag ?: "current"} is gone; a newer navigation supersedes it")
                 return
             }
@@ -997,7 +997,7 @@ internal class LxAppPane(
             // Resumed while it had no page: the resume-time notification found
             // nobody to tell.
             if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                (webView as? WebView)?.let { NativeBridge.notifyPageActive(it) }
+                NativeBridge.notifyPageActive(webView)
             }
         } else {
             navigateToPage(webView, request.isReplace, request.isBackNavigation)
@@ -1904,7 +1904,7 @@ internal class LxAppPane(
             val oldWebView = currentWebView
 
             if (oldWebView != null && oldWebView != newWebView) {
-                (oldWebView as? WebView)?.let { NativeBridge.notifyPageInactive(it) }
+                NativeBridge.notifyPageInactive(oldWebView)
             }
 
             val navbarState = getNavBarState(appId, targetPath)
@@ -1950,13 +1950,13 @@ internal class LxAppPane(
                 }
             }
 
-            (newWebView as? WebView)?.let { NativeBridge.attachIfNeeded(it) }
+            NativeBridge.attachIfNeeded(newWebView)
 
             ensurePullToRefreshHelper().attachToWebView(newWebView)
             updatePullToRefreshEnabledForPath(targetPath)
 
             if (oldWebView != newWebView) {
-                (newWebView as? WebView)?.let { NativeBridge.notifyPageActive(it) }
+                NativeBridge.notifyPageActive(newWebView)
             }
 
             // Use coordinated WebView transition (handles all animation and onPageShow)
@@ -2342,8 +2342,6 @@ internal class LxAppPane(
 
     // Get current app ID
 
-    // Get current WebView (internal access for LxApp)
     internal fun getCurrentPageWebTag(): String? = currentWebView?.getWebTag()
 
-    internal fun getCurrentWebView(): com.lingxia.lxapp.WebView? = currentWebView as? WebView
 }

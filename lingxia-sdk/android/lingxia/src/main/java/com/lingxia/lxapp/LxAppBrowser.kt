@@ -43,7 +43,7 @@ internal object LxAppBrowser {
     private var bottomBar: View? = null
     private var tabSwitcher: View? = null
     private var overflowMenu: View? = null
-    private var activeWebView: WebView? = null
+    private var activeWebView: android.webkit.WebView? = null
     private var activeWebViewTabId: String? = null
     private var currentActivity: Activity? = null
 
@@ -569,7 +569,7 @@ internal object LxAppBrowser {
         attachWebView(managedWebView, tabId, initialUrl)
     }
 
-    private fun attachWebView(managedWebView: WebView, tabId: String, initialUrl: String) {
+    private fun attachWebView(managedWebView: android.webkit.WebView, tabId: String, initialUrl: String) {
         val host = contentHost ?: return
         if (activeWebView !== managedWebView) {
             activeWebView?.pause()
@@ -1133,7 +1133,7 @@ internal object LxAppBrowser {
     private fun tabIdsForMode(aside: Boolean = isAsideActive): List<String> =
         openTabIds.filter { tabIsAside(it) == aside }
 
-    private fun findManagedWebView(tabId: String): WebView? =
+    private fun findManagedWebView(tabId: String): android.webkit.WebView? =
         NativeApi.findBrowserTabWebView(tabId)
 
     private fun closeBrowserTab(tabId: String) {

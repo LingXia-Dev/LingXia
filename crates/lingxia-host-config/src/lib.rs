@@ -421,6 +421,9 @@ impl LingxiaServers {
 pub struct CapabilitiesConfig {
     #[serde(default)]
     pub notifications: bool,
+    /// WebView pages and the View `<webview>` element. Off, the build links no WebView code.
+    #[serde(default)]
+    pub webview: bool,
     /// The product in-app browser, with its bookmarks / history / downloads / settings pages
     /// and browser shell runtime. Opt-in and cross-platform.
     #[serde(default)]

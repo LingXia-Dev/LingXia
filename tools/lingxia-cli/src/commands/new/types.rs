@@ -214,6 +214,8 @@ pub(super) struct LxAppInfo {
     /// The lxapp's on-disk directory name (e.g. `lxapp`). Becomes the bundle
     /// `path`. Kept separate so the id can be namespaced without dotting a dir.
     pub(super) dir_name: String,
+    /// Its pages are WebView pages, so the host needs `capabilities.webview`.
+    pub(super) webview: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

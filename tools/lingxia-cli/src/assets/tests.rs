@@ -151,6 +151,7 @@ fn browser_bookmarks_survives_yaml_to_runtime_config() {
 #[test]
 fn browser_system_pages_follow_the_declared_webui() {
     let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "home");
+    config.capabilities.as_mut().unwrap().webview = true;
     config.capabilities.as_mut().unwrap().browser = true;
     let system_pages = |config: &LingXiaConfig| {
         let json = build_app_json_from_config(config, None, None, &test_resolved_env()).unwrap();
@@ -691,6 +692,7 @@ fn generated_app_json_includes_capabilities() {
         features: None,
         capabilities: Some(crate::config::CapabilitiesConfig {
             notifications: true,
+            webview: false,
             browser: false,
             terminal: true,
             proxy: false,
@@ -997,6 +999,7 @@ fn generated_ui_json_rejects_terminal_when_capability_disabled() {
         features: None,
         capabilities: Some(crate::config::CapabilitiesConfig {
             notifications: false,
+            webview: false,
             browser: false,
             terminal: false,
             proxy: false,

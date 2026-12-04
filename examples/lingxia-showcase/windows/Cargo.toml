@@ -15,6 +15,7 @@ path = "src/main.rs"
 [features]
 default = ["standard"]
 standard = ["host/standard", "lingxia-windows-sdk/standard"]
+webview = ["host/webview"]
 browser-shell = ["host/browser-shell", "lingxia-windows-sdk/browser-shell"]
 proxy = ["host/proxy", "browser-shell"]
 terminal-runtime = ["host/terminal-runtime", "lingxia-windows-sdk/terminal-runtime"]

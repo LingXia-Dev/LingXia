@@ -147,7 +147,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `<view inert>` takes no taps, focus or keys and leaves the accessibility tree, subtree included (a panel behind a sheet); `pointer-events-none` only passes taps through to what is beneath (a decorative overlay), and `pointer-events-auto` on a descendant takes them again. `style={{ positionArea: 'bottom', positionTry: 'top, inline-end' }}` tries those areas in order before a popover flips.
 - In-page overlays are `<dialog>`/popovers; `lx.nav.open({ page }, { placement: 'float' })` is for a surface that
   stays across pages (a mini player), and it always sits above the page and its dialogs.
-- `<webview src aria-label>` embeds a web document in the page; pass one `useWebView()` handle as `web` to each `<webview>` showing it (inline and in a `<dialog>`) to keep one live document. `onMessage` receives what the web page posts with `window.lingxia.postMessage`. A browser of its own is `lx.nav.go({ url }, { placement: 'main' | 'aside' })`.
+- `<webview src aria-label>` embeds a web document in the page; pass one `useWebView()` handle as `web` to each `<webview>` showing it (inline and in a `<dialog>`) to keep one live document. `onMessage` receives what the web page posts with `window.lingxia.postMessage`. A browser of its own is `lx.nav.go({ url }, { placement: 'main' | 'aside' })`. A host app needs `capabilities.webview` in `lingxia.yaml` for it.
 - Keyboard: Tab and arrows follow reading order (no `tabIndex`); an open `<dialog>` keeps focus inside
   and returns it on close; the focus ring shows only after keyboard input. In a menu, arrows wrap,
   Home/End jump, a typed letter finds the next item; `expect(locator).toBeFocused()` checks focus.
