@@ -38,7 +38,8 @@ The View holds no data of its own beyond `useLocal` cells. Everything else comes
 | A value kept across renders that the page never shows (a pointer's last position) | `useRef(initial)`, React's `{ current }`; setting it renders nothing |
 | Focus, scroll to or measure an element from a handler | [`useElement`](#useelement) |
 | State several pages show (session, cart) | a `defineStore` in Logic, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
-| Wait or repeat | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic, each returning `{ cancel() }`; the View has [no timers](#what-the-view-cannot-do) |
+| A wait or repeat only this UI shows (a "Copied" flash, a debounce, a carousel step) | [`useTimer`](#usetimer-and-useevery) / [`useEvery`](#usetimer-and-useevery) |
+| A wait or poll whose result Logic keeps (refresh a feed, retry a request) | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic, each returning `{ cancel() }` |
 | Call Logic from a handler | the [action](#actions) itself (`onClick={actions.refresh}`); add [`useAction`](#useactionaction) to show its state |
 | Progress or streamed output | an `async *` action, run with [`useAction`](#useactionaction), or started by render with [`useRequest`](#userequestaction--params-enabled-) |
 | Load when the component first renders, again when params change | [`useRequest`](#userequestaction--params-enabled-) |
@@ -184,6 +185,46 @@ only that; the wrong one is a type error, and refused at run time with `UI_REF` 
 `<canvas>`). When the size should re-render the page, use `useBox()` with
 `box={box}` ([Layout](layout.md#reading-a-laid-out-size)).
 
+## `useTimer()` and `useEvery`
+
+Timers for what only this UI shows; polling and anything Logic keeps stay in Logic.
+
+- `useTimer()` is a one-shot. From a handler, `after(ms, fn?)` calls `fn` once `ms` later, replacing
+  any wait pending; `cancel()` drops it. `running` is true while it waits and re-renders what reads it.
+- `useEvery(ms, fn, { enabled? })` calls the latest render's `fn` every `ms` (at least 100) while the
+  component is on the page and `enabled` is not false. A new `ms`, or `enabled` turning true, starts a
+  full interval again; other renders leave the wait alone.
+- They count the page's shown time: hidden, in the background or under a test's `still`, they wait.
+  A component that leaves takes its timers; a call on its handle then does nothing (dev builds warn once).
+- A callback runs as a handler: its `set`s render, and a throw keeps the writes before it and fails
+  as a handler would. `after` from a callback waits at least 100 ms.
+- Bounds (`UI_TIMER`): up to 600000 ms, 64 pending per page. A longer wait is a deadline: keep it
+  and read `useNow`. Repetition under 100 ms is motion: a transition, `animate-*` or a canvas `onFrame`.
+
+```tsx
+import { useEvery, useLocal, useTimer } from '@lingxia/view';
+
+export function render() {
+  const copied = useTimer();
+  const draft = useLocal('');
+  const query = useLocal('');
+  const settle = useTimer();
+  const slide = useLocal(0);
+  useEvery(5000, () => slide.set(n => (n + 1) % 3));
+  return (
+    <page className="p-4 gap-3">
+      <button onClick={() => copied.after(1500)} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">
+        {copied.running ? 'Copied' : 'Copy link'}
+      </button>
+      <input bind={draft} aria-label="Search" onInput={() => settle.after(300, () => query.set(draft.value))} className="px-3 py-2 rounded-lg border" />
+      <text>Results for {query.value} · slide {slide.value + 1}</text>
+    </page>
+  );
+}
+```
+
+In tests, `screen.advance(ms)` runs each timer at its own time and renders between.
+
 ## Resources
 
 `useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
@@ -305,7 +346,7 @@ export default definePage({
 ## `useConfirmLeave({ enabled? })`
 
 While `enabled` (the default), a back gesture or a tap on home does not leave the page. Instead
-`pending` becomes `'back'` or `'home'`; show a confirmation and call `answer(true)` to leave or
+`leaving` becomes `'back'` or `'home'`; show a confirmation and call `answer(true)` to leave or
 `answer(false)` to stay. `request(reason)` asks the same question from your own button; `requests`
 counts the questions asked and `error` reports a failed leave. Nested guards answer newest first, and
 every guard must accept.
@@ -321,7 +362,7 @@ export function render() {
     <page className="p-4 gap-3">
       <textarea bind={draft} aria-label="Draft" />
       <button onClick={() => saved.set(draft.value)} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Save</button>
-      <dialog open={guard.pending !== null} onClose={() => guard.answer(false)} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
+      <dialog open={guard.leaving !== null} onClose={() => guard.answer(false)} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
         <text>Discard your changes?</text>
         <view className="flex-row gap-2">
           <button onClick={() => guard.answer(false)} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Keep editing</button>
@@ -367,6 +408,6 @@ Show `error.message` (or `errorText(error)` for words in the page's language) an
 ## What the View cannot do
 
 The View runs in an isolate without host capabilities: no `lx`, `fetch`, `XMLHttpRequest`, `WebSocket`,
-`setTimeout`, `setInterval`, `requestAnimationFrame` or storage. Polling, timing, network, persistence
-and locale formatting (`Intl`) live in Logic; send their results through `data`, an action, a stream or
-a channel. A render that runs past its budget is kept and warned about (`UI_OVERRUN`); only a runaway script stops the page (`UI_TIMEOUT`), which reloads when shown again.
+`setTimeout`, `setInterval`, `requestAnimationFrame` or storage. Its waits are
+[`useTimer` and `useEvery`](#usetimer-and-useevery). Polling, network, persistence and locale formatting
+(`Intl`) live in Logic; send their results through `data`, an action, a stream or a channel. A render that runs past its budget is kept and warned about (`UI_OVERRUN`); only a runaway script stops the page (`UI_TIMEOUT`), which reloads when shown again.

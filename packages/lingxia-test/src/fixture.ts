@@ -1706,6 +1706,16 @@ export class LiveFixture implements Fixture {
         }
         await driver.advanceFrames({ count, deltaMs, ...target });
       }),
+      advanceTime: (ms: number) => this.act("page.advanceTime", `${ms}ms`, async () => {
+        if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0 || ms > 600_000) {
+          throw new TypeError("view.advanceTime() takes ms of 0 to 600000");
+        }
+        const driver = page();
+        if (!driver.advanceTime) {
+          throw new Error("This page driver does not support advanceTime");
+        }
+        await driver.advanceTime({ ms, ...target });
+      }),
       scroll: (options) => {
         if (options && "page" in options) {
           throw new TypeError("view.scroll() takes no page option: bind another page with t.app.page({ name }) and use its view");

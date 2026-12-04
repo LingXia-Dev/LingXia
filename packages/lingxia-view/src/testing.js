@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { uiAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
-import { scales, scaleDefaults, scaledFields } from './generated/contract.js';
+import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
@@ -154,6 +154,8 @@ function screen(host, view, resolved) {
   let current = { data: {}, ...rest, env: defaultEnv(given) };
   // The test's clock: pinned by `now`, still until `advance`.
   let clock = typeof pinned === 'number' ? pinned : Date.now();
+  // The page's shown time, which timers count on; it moves only by `advance`.
+  let shownTime = 0;
   const bridge = served ? serveChannels(host, served) : null;
   if (bridge) current = { ...current, actions: { ...current.actions, ...bridge.actions }, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
@@ -249,10 +251,27 @@ function screen(host, view, resolved) {
     webview: (node, events = []) => json(node, 'onWebEvent', { events }),
     /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
     escape() { const closed = host.__lingxiaEscape(); refresh(); return closed; },
-    /** Moves the clock on by `ms`; a page showing `useNow` re-renders when its step changes. */
+    /**
+     * Moves the clock on by `ms`. Timers that come due on the way run at their own time, in
+     * order, one a callback starts included, and the page re-renders after each due time, as on
+     * a device; `useNow` re-renders when its step changes.
+     */
     advance(ms) {
       if (!Number.isFinite(ms) || ms < 0) throw Error('advance takes a duration in ms, 0 or more');
-      clock += ms;
+      const from = shownTime, start = clock, end = shownTime + ms;
+      let runs = 0;
+      for (let due; (due = host.__lingxiaTimerDue()) >= 0 && due <= end;) {
+        clock = start + (due - from);
+        host.__lingxiaSetNow?.(clock);
+        runs += host.__lingxiaRunTimers(due);
+        const failure = host.__lingxiaTakeHandlerFailure();
+        if (failure) throw Error(failure);
+        if (runs > limits.timerRuns)
+          throw Error(`UI_TIMER: more than ${limits.timerRuns} timer runs in one advance: a timer that keeps restarting itself is a busy loop`);
+        refresh();
+      }
+      clock = start + ms; shownTime = end;
+      host.__lingxiaRunTimers(end);
       if (host.__lingxiaSetNow?.(clock)) refresh();
     },
     get now() { return clock; },

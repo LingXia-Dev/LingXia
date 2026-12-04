@@ -72,6 +72,9 @@ impl ViewSession {
         // Canvas ids belong to their isolate: each keeps its own drawings and signal.
         std::mem::swap(&mut self.canvas_due, &mut other.canvas_due);
         std::mem::swap(&mut self.canvas_animating, &mut other.canvas_animating);
+        // Timers and overlay wakes belong to their isolate too.
+        std::mem::swap(&mut self.timers, &mut other.timers);
+        std::mem::swap(&mut self.isolate, &mut other.isolate);
         std::mem::swap(&mut self.renderer.canvases, &mut other.renderer.canvases);
         // Requests and answers carry the isolate's tokens; the old isolate's die with it.
         std::mem::swap(&mut self.canvas_pictures, &mut other.canvas_pictures);

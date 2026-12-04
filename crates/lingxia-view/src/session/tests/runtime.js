@@ -41,6 +41,7 @@
     requestLeave: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requestLeave},
     reset: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reset},
     reveal: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return reveal},
+    runTimers: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return runTimers},
     seedLowered: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return seedLowered},
     setLoudFailures: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return setLoudFailures},
     takeActionErrors: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeActionErrors},
@@ -50,6 +51,7 @@
     takeLowered: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeLowered},
     takeMovedAnchors: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeMovedAnchors},
     takeThrown: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return takeThrown},
+    timerDue: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return timerDue},
     useAction: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useAction},
     useBackHandler: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useBackHandler},
     useBox: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useBox},
@@ -58,11 +60,13 @@
     useConfirmLeave: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useConfirmLeave},
     useElement: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useElement},
     useEnv: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useEnv},
+    useEvery: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useEvery},
     useId: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useId},
     useLocal: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useLocal},
     useNow: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useNow},
     useRef: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRef},
     useRequest: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useRequest},
+    useTimer: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useTimer},
     useVideo: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useVideo},
     useView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useView},
     useWebView: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return useWebView}
@@ -265,7 +269,7 @@
   var blocks = { "link-box": { "wire": "link-box", "children": "content", "style": ["width", "height", "minWidth", "minHeight", "maxWidth", "aspectRatio", "maxHeight", "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "marginInlineStart", "marginInlineEnd", "position", "inset", "top", "right", "bottom", "left", "insetInlineStart", "insetInlineEnd", "zIndex", "positionArea", "positionTry", "pointerEvents", "flexGrow", "flexShrink", "flexBasis", "alignSelf", "gridColumn", "gridColumnStart", "gridColumnEnd", "gridRow", "gridRowStart", "gridRowEnd", "justifySelf", "order", "opacity", "overflow", "backgroundColor", "backgroundImage", "borderRadius", "borderTopLeftRadius", "borderTopRightRadius", "borderBottomRightRadius", "borderBottomLeftRadius", "borderStartStartRadius", "borderStartEndRadius", "borderEndStartRadius", "borderEndEndRadius", "borderWidth", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderInlineStartWidth", "borderInlineEndWidth", "borderStyle", "borderColor", "boxShadow", "ring", "backdropFilter", "translate", "rotate", "scale", "transformOrigin", "animation", "transition", "maskImage", "filter", "display", "touchTarget", "scrollSnapAlign", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "paddingInlineStart", "paddingInlineEnd", "flexWrap", "alignItems", "justifyContent", "alignContent", "flexDirection", "gap", "rowGap", "columnGap", "color", "font", "fontSize", "textScaleMax", "fontWeight", "fontFamily", "fontStyle", "fontStretch", "fontVariantCaps", "lineHeight", "letterSpacing", "fontVariantNumeric", "userSelect", "textAlign", "textDecorationLine", "textDecorationStyle", "textDecorationColor", "textTransform", "whiteSpace", "wordBreak", "overflowWrap", "gridTemplateColumns", "gridTemplateRows", "gridAutoColumns", "gridAutoRows", "gridAutoFlow", "justifyItems"], "props": { "onContextMenu": false, "onClick": false, "onFocus": false, "onBlur": false, "to": false, "aria-label": false, "disabled": false, "popoverTarget": false, "interestFor": false, "aria-current": false }, "of": "link" } };
   var kindOf = (name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(elements, name) ? elements[name] : blocks[name]};
   var style = { "width": { "lower": "dimension", "wire": "width" }, "height": { "lower": "dimension", "wire": "height" }, "minWidth": { "lower": "dimension", "wire": "minWidth" }, "minHeight": { "lower": "dimension", "wire": "minHeight" }, "maxWidth": { "lower": "dimension", "wire": "maxWidth" }, "aspectRatio": { "lower": "aspect-ratio", "wire": "aspectRatio" }, "maxHeight": { "lower": "dimension", "wire": "maxHeight" }, "margin": { "lower": "margin", "wire": ["marginTop", "marginRight", "marginBottom", "marginLeft"] }, "marginTop": { "lower": "margin", "wire": "marginTop" }, "marginRight": { "lower": "margin", "wire": "marginRight" }, "marginBottom": { "lower": "margin", "wire": "marginBottom" }, "marginLeft": { "lower": "margin", "wire": "marginLeft" }, "marginInlineStart": { "lower": "margin", "wire": "marginInlineStart" }, "marginInlineEnd": { "lower": "margin", "wire": "marginInlineEnd" }, "position": { "lower": "option", "wire": "position" }, "inset": { "lower": "inset", "wire": ["insetTop", "insetRight", "insetBottom", "insetLeft"] }, "top": { "lower": "inset", "wire": "insetTop" }, "right": { "lower": "inset", "wire": "insetRight" }, "bottom": { "lower": "inset", "wire": "insetBottom" }, "left": { "lower": "inset", "wire": "insetLeft" }, "insetInlineStart": { "lower": "inset", "wire": "insetInlineStart" }, "insetInlineEnd": { "lower": "inset", "wire": "insetInlineEnd" }, "zIndex": { "lower": "z-index", "wire": "zIndex" }, "positionArea": { "lower": "option", "wire": "anchorArea" }, "positionTry": { "lower": "string", "wire": "anchorTry" }, "pointerEvents": { "lower": "option", "wire": "pointerEvents" }, "flexGrow": { "lower": "number", "wire": "grow" }, "flexShrink": { "lower": "number", "wire": "shrink" }, "flexBasis": { "lower": "basis", "wire": "flexBasis" }, "alignSelf": { "lower": "alignment", "wire": "alignSelf" }, "gridColumn": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnStart": { "lower": "grid-line", "wire": "gridColumn" }, "gridColumnEnd": { "lower": "grid-line", "wire": "gridColumn" }, "gridRow": { "lower": "grid-line", "wire": "gridRow" }, "gridRowStart": { "lower": "grid-line", "wire": "gridRow" }, "gridRowEnd": { "lower": "grid-line", "wire": "gridRow" }, "justifySelf": { "lower": "alignment", "wire": "justifySelf" }, "order": { "lower": "order", "wire": "order" }, "opacity": { "lower": "opacity", "wire": "opacity", "paint": true }, "overflow": { "lower": "option", "wire": "overflow" }, "backgroundColor": { "lower": "color", "wire": "background", "paint": true }, "backgroundImage": { "lower": "gradient", "wire": "backgroundGradient", "paint": true }, "borderRadius": { "lower": "length", "wire": ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"] }, "borderTopLeftRadius": { "lower": "length", "wire": "radiusTopLeft" }, "borderTopRightRadius": { "lower": "length", "wire": "radiusTopRight" }, "borderBottomRightRadius": { "lower": "length", "wire": "radiusBottomRight" }, "borderBottomLeftRadius": { "lower": "length", "wire": "radiusBottomLeft" }, "borderStartStartRadius": { "lower": "length", "wire": "radiusStartStart" }, "borderStartEndRadius": { "lower": "length", "wire": "radiusStartEnd" }, "borderEndStartRadius": { "lower": "length", "wire": "radiusEndStart" }, "borderEndEndRadius": { "lower": "length", "wire": "radiusEndEnd" }, "borderWidth": { "lower": "length", "wire": ["borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] }, "borderTopWidth": { "lower": "length", "wire": "borderTopWidth" }, "borderRightWidth": { "lower": "length", "wire": "borderRightWidth" }, "borderBottomWidth": { "lower": "length", "wire": "borderBottomWidth" }, "borderLeftWidth": { "lower": "length", "wire": "borderLeftWidth" }, "borderInlineStartWidth": { "lower": "length", "wire": "borderInlineStartWidth" }, "borderInlineEndWidth": { "lower": "length", "wire": "borderInlineEndWidth" }, "borderStyle": { "lower": "option", "wire": "borderStyle" }, "borderColor": { "lower": "color", "wire": "borderColor", "paint": true }, "boxShadow": { "lower": "shadow", "wire": "boxShadow", "paint": true }, "ring": { "lower": "ring", "wire": "ring", "paint": true }, "backdropFilter": { "lower": "backdrop", "wire": ["backdropBlur", "backdropSaturation"] }, "translate": { "lower": "transform", "wire": "transform", "paint": true }, "rotate": { "lower": "transform", "wire": "transform", "paint": true }, "scale": { "lower": "transform", "wire": "transform", "paint": true }, "transformOrigin": { "lower": "transform", "wire": "transform", "paint": true }, "animation": { "lower": "animation", "wire": "animation", "internal": true }, "transition": { "lower": "transition", "wire": "transition", "internal": true }, "maskImage": { "lower": "mask", "wire": "maskImage", "internal": true }, "filter": { "lower": "filter", "wire": "filterBlur" }, "padding": { "lower": "length", "wire": ["paddingTop", "paddingRight", "paddingBottom", "paddingLeft"] }, "paddingTop": { "lower": "length", "wire": "paddingTop" }, "paddingRight": { "lower": "length", "wire": "paddingRight" }, "paddingBottom": { "lower": "length", "wire": "paddingBottom" }, "paddingLeft": { "lower": "length", "wire": "paddingLeft" }, "paddingInlineStart": { "lower": "length", "wire": "paddingInlineStart" }, "paddingInlineEnd": { "lower": "length", "wire": "paddingInlineEnd" }, "display": { "lower": "option", "wire": "display" }, "touchTarget": { "lower": "option", "wire": "touchTarget" }, "flexDirection": { "lower": "option", "wire": "flexDirection" }, "alignItems": { "lower": "alignment", "wire": "align" }, "justifyContent": { "lower": "justification", "wire": "justify" }, "alignContent": { "lower": "align-content", "wire": "alignContent" }, "flexWrap": { "lower": "option", "wire": "flexWrap" }, "gap": { "lower": "length", "wire": "gap" }, "rowGap": { "lower": "length", "wire": "rowGap" }, "columnGap": { "lower": "length", "wire": "columnGap" }, "gridTemplateColumns": { "lower": "grid-template", "wire": "gridTemplateColumns" }, "gridTemplateRows": { "lower": "grid-template", "wire": "gridTemplateRows" }, "gridAutoColumns": { "lower": "grid-auto", "wire": "gridAutoColumns" }, "gridAutoRows": { "lower": "grid-auto", "wire": "gridAutoRows" }, "gridAutoFlow": { "lower": "grid-flow", "wire": "gridAutoFlow" }, "justifyItems": { "lower": "alignment", "wire": "justifyItems" }, "color": { "lower": "color", "wire": "color", "paint": true }, "font": { "lower": "font", "wire": ["fontStyle", "fontVariantCaps", "fontWeight", "fontStretch", "fontSize", "lineHeight", "fontFamily"] }, "fontSize": { "lower": "font-size", "wire": "fontSize" }, "textScaleMax": { "lower": "text-scale-max", "wire": "textScaleMax" }, "fontWeight": { "lower": "font-weight", "wire": "fontWeight" }, "fontFamily": { "lower": "family", "wire": "fontFamily" }, "fontStyle": { "lower": "font-style", "wire": "fontStyle" }, "fontStretch": { "lower": "font-stretch", "wire": "fontStretch" }, "fontVariantCaps": { "lower": "font-variant-caps", "wire": "fontVariantCaps" }, "lineHeight": { "lower": "line-height", "wire": "lineHeight" }, "letterSpacing": { "lower": "letter-spacing", "wire": "letterSpacing" }, "fontVariantNumeric": { "lower": "font-variant-numeric", "wire": "fontVariantNumeric" }, "userSelect": { "lower": "option", "wire": "userSelect" }, "textAlign": { "lower": "option", "wire": "textAlign" }, "textDecorationLine": { "lower": "option", "wire": "textDecorationLine" }, "textDecorationStyle": { "lower": "option", "wire": "textDecorationStyle" }, "textDecorationColor": { "lower": "color", "wire": "textDecorationColor" }, "textTransform": { "lower": "option", "wire": "textTransform" }, "backgroundClip": { "lower": "option", "wire": "backgroundClip" }, "whiteSpace": { "lower": "option", "wire": "whiteSpace" }, "wordBreak": { "lower": "option", "wire": "wordBreak" }, "overflowWrap": { "lower": "option", "wire": "overflowWrap" }, "lineClamp": { "lower": "line-clamp", "wire": "textLines" }, "textOverflow": { "lower": "option", "wire": "textOverflow" }, "overflowX": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overflowY": { "lower": "scroll-axis", "wire": "scrollAxis" }, "overscrollBehavior": { "lower": "option", "wire": "overscroll" }, "scrollSnapStop": { "lower": "option", "wire": "snapStop" }, "scrollSnapType": { "lower": "snap-type", "wire": "scrollSnap" }, "scrollSnapAlign": { "lower": "option", "wire": "snapAlign" }, "placeholderColor": { "lower": "color", "wire": "placeholderColor", "paint": true }, "trackPart": { "lower": "part", "wire": "trackStyle", "paint": true, "internal": true }, "rangePart": { "lower": "part", "wire": "rangeStyle", "paint": true, "internal": true }, "secondaryPart": { "lower": "part", "wire": "secondaryStyle", "paint": true, "internal": true }, "thumbPart": { "lower": "part", "wire": "thumbStyle", "paint": true, "internal": true }, "objectFit": { "lower": "fit", "wire": "imageFit" }, "objectPosition": { "lower": "object-position", "wire": "imagePosition" } };
-  var limits = { "nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "canvasOps": 65536, "canvasValues": 262144, "canvasMarks": 65536, "canvasStyleBytes": 4096, "canvasWork": 524288, "canvasSegments": 4194304, "canvasTextBytes": 65536, "canvasPixelBytes": 16777216, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4 };
+  var limits = { "nodes": 4096, "depth": 128, "animationBytes": 262144, "itemKeyBytes": 262144, "imageBytes": 8388608, "sourceBytes": 8192, "visibleImageBytes": 67108864, "decodedImageBytes": 100663296, "transitionMs": 1e4, "evalBudgetMs": 100, "evalBudgetDebugMultiplier": 8, "evalWarmupMultiplier": 2, "evalLimitMs": 3e3, "editorTextBytes": 65536, "inputRequestBytes": 524288, "pasteHtmlBytes": 2097152, "pasteRequestBytes": 6291456, "inputBatchEdits": 64, "clipboardItems": 128, "wireValues": 1e5, "textBytes": 65536, "identifierBytes": 256, "listRows": 1e5, "gridTracks": 64, "vectorSourceBytes": 262144, "vectorPathBytes": 131072, "vectorPathSegments": 8192, "vectorPathWork": 65536, "vectorWork": 131072, "plotWork": 16384, "canvasOps": 65536, "canvasValues": 262144, "canvasMarks": 65536, "canvasStyleBytes": 4096, "canvasWork": 524288, "canvasSegments": 4194304, "canvasTextBytes": 65536, "canvasPixelBytes": 16777216, "shadowMaskBytes": 16777216, "compositeFrames": 6, "leaseFrames": 6, "compositeBytes": 268435456, "outlineGlyphs": 4096, "ghosts": 64, "layoutMotions": 256, "dataAttributeBytes": 65536, "blurLayers": 8, "topLayer": 16, "dragSnapPoints": 8, "webMessageBytes": 65536, "webMessageQueue": 64, "styleNumber": 16384, "lineHeightMultiplier": 4, "timerMs": 6e5, "everyMs": 100, "timers": 64, "timerRuns": 1e3 };
   var admission = { "tags": { "column": { "children": "any", "content": true }, "reserved-1": { "children": "none" }, "text": { "children": "runs", "content": true }, "button": { "children": "content" }, "reserved-4": { "children": "none" }, "scroll": { "children": "any" }, "list": { "children": "rows", "requires": ["listId", "listCount", "listLeading", "listTrailing"] }, "image": { "children": "none", "content": true, "requires": ["imageSrc"] }, "input": { "children": "none" }, "textarea": { "children": "none" }, "checkbox": { "children": "content" }, "switch": { "children": "content" }, "radio": { "children": "options" }, "radio-option": { "children": "text", "parent": "radio", "keyed": true, "requires": ["checked"] }, "search": { "children": "none" }, "slider": { "children": "none" }, "link-box": { "children": "content" }, "reserved-17": { "children": "none" }, "plot": { "children": "none" }, "vector": { "children": "none", "content": true }, "page": { "children": "any", "root": true }, "span": { "children": "text", "content": true, "parent": "text" }, "link": { "children": "text", "parent": "text" }, "select": { "children": "text" }, "video": { "children": "none", "content": true }, "webview": { "children": "none", "content": true, "requires": ["webSrc", "webSession", "accessibilityLabel"] }, "canvas": { "children": "none", "content": true, "requires": ["accessibilityLabel"] } }, "fields": { "onClick": ["button", "link", "link-box"], "enabled": ["button", "input", "textarea", "checkbox", "switch", "radio", "radio-option", "search", "slider", "select", "link", "link-box"], "listId": ["list"], "listCount": ["list"], "listLeading": ["list"], "listTrailing": ["list"], "listRowIndex": ["column"], "listAnchor": ["list"], "onReachStart": ["scroll", "list"], "onReachEnd": ["scroll", "list"], "imageSrc": ["image"], "imageFit": ["image", "video"], "inputValue": ["input", "textarea", "search", "select"], "placeholder": ["input", "textarea", "search", "select"], "secure": ["input", "textarea"], "keyboard": ["input", "textarea", "search"], "autoFocus": ["input", "textarea", "search"], "onInput": ["input", "textarea", "search"], "onSubmit": ["input", "textarea", "search"], "checked": ["checkbox", "switch", "radio-option"], "onCheckedChange": ["checkbox", "switch", "radio-option"], "accessibilityLabel": ["button", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "link", "column", "page", "text", "select", "video", "webview", "list", "link-box", "canvas"], "sliderValue": ["slider"], "sliderMin": ["slider"], "sliderMax": ["slider"], "sliderStep": ["slider"], "onSliderChange": ["slider"], "textLines": ["text"], "plotValues": ["plot"], "plotKind": ["plot"], "plotColors": ["plot"], "plotSmooth": ["plot"], "plotArea": ["plot"], "onPlotSelect": ["plot"], "plotSelectedIndex": ["plot"], "vectorSource": ["vector"], "submitOnEnter": ["textarea"], "plotDomainMin": ["plot"], "plotDomainMax": ["plot"], "plotPieLayout": ["plot"], "plotMarkerEmphasisScale": ["plot"], "scrollAxis": ["scroll"], "listItemKeys": ["list"], "flexDirection": ["column", "page", "button", "link-box"], "imageAlt": ["image"], "imageRetryKey": ["image"], "onImageLoad": ["image"], "onImageError": ["image"], "overscroll": ["scroll", "list"], "maxLength": ["input", "textarea", "search"], "autoComplete": ["input", "textarea", "search"], "enterKeyHint": ["input", "textarea", "search"], "autoCapitalize": ["input", "textarea", "search"], "spellCheck": ["input", "textarea", "search"], "inputMin": ["input"], "inputMax": ["input"], "inputStep": ["input"], "selectOptions": ["select"], "onSelect": ["select"], "rows": ["textarea"], "maxRows": ["textarea"], "imagePlaceholder": ["image"], "imagePosition": ["image", "video"], "anchorTo": ["column"], "scrollSnap": ["scroll", "list"], "topLayer": ["column"], "anchorArea": ["column"], "drag": ["column", "button"], "onDragEvent": ["column", "button"], "dragScrim": ["button"], "elementId": ["column", "text", "button", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box", "canvas"], "ariaActions": ["column", "button"], "snapStop": ["scroll", "list"], "snapIndex": ["scroll"], "onSnapChange": ["scroll"], "videoSrc": ["video"], "videoPlayer": ["video"], "videoPoster": ["video"], "videoPaused": ["video"], "videoMuted": ["video"], "videoLoop": ["video"], "videoRate": ["video"], "videoVolume": ["video"], "onVideoEvent": ["video"], "videoSources": ["video"], "ariaDescribedBy": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "page", "select", "video", "webview", "link-box", "canvas"], "sliderSecondary": ["slider"], "interestFor": ["button", "link", "link-box"], "onPointerEnter": ["column", "button", "link-box"], "onPointerLeave": ["column", "button", "link-box"], "hint": ["column"], "onSliderPress": ["slider"], "closeAfter": ["column"], "displayValue": ["input"], "sizeText": ["input"], "onLayout": ["column", "text", "button", "vector", "plot", "scroll", "canvas"], "onPointer": ["column", "button", "vector", "canvas"], "pointerAxis": ["column", "button", "vector", "canvas"], "onFocus": ["button", "input", "textarea", "search", "link", "link-box"], "onBlur": ["button", "input", "textarea", "search", "link", "link-box"], "readOnly": ["input", "textarea", "search"], "keyMap": ["input", "textarea", "search"], "onKeyDown": ["input", "textarea", "search"], "ariaActiveDescendant": ["input", "textarea", "search"], "mixed": ["checkbox", "button", "column"], "onContextMenu": ["column", "button", "link", "text", "link-box"], "onPage": ["column"], "sliderOther": ["slider"], "sliderThumb": ["slider"], "webSrc": ["webview"], "webSession": ["webview"], "onWebEvent": ["webview"], "webHandlesDrags": ["webview"], "onScrollEdge": ["scroll", "list"], "ariaControls": ["input", "textarea", "button"], "ariaAutocomplete": ["input", "button"], "scaleRefs": ["page"], "defaultValue": ["checkbox", "switch", "slider", "select"], "modal": ["column"], "bleed": ["column", "scroll", "list", "image", "video", "webview", "vector", "canvas"], "pageTitle": ["page"], "pickerRequest": ["input"], "ariaCurrent": ["button", "link", "link-box"], "keepsFocus": ["button"], "selectionRequest": ["input", "textarea", "search"], "onSelectionChange": ["input", "textarea", "search"], "onVisibleChange": ["scroll", "list"], "onPaste": ["input", "textarea", "search"], "inputFilter": ["input", "textarea", "search"], "endInset": ["select"], "inert": ["column"], "canvasDrawing": ["canvas"] }, "states": { "focus": ["input", "textarea", "search", "select"], "focusVisible": ["column", "text", "button", "link", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "radio", "search", "slider", "plot", "vector", "select", "video", "webview", "link-box"], "pressed": ["button", "checkbox", "switch", "radio", "link", "slider", "link-box"], "checked": ["checkbox", "switch", "radio-option"] } };
   var options = { "snap-stop": ["normal", "always"], "aria-current": ["page", "step", "true"], "font-family": ["sans", "serif", "mono", "ui-sans", "ui-serif", "ui-mono", "ui-rounded"], "font-variant-caps": ["normal", "small-caps", "all-small-caps"], "flex-wrap": ["nowrap", "wrap", "wrap-reverse"], "flex-direction": ["row", "column", "row-reverse", "column-reverse"], "display": ["flex", "grid", "none", "block", "inline-flex", "inline-block"], "scroll-axis": ["horizontal", "vertical"], "word-break": ["normal", "break-all", "keep-all"], "overflow-wrap": ["normal", "break-word", "anywhere"], "text-decoration-line": ["none", "line-through", "underline"], "text-alignment": ["start", "end", "left", "center", "right", "justify"], "alignment": ["start", "center", "end", "stretch", "baseline"], "justification": ["start", "center", "end", "between", "around", "evenly"], "position": ["relative", "absolute", "fixed", "sticky"], "overflow": ["visible", "hidden"], "text-transform": ["none", "uppercase", "lowercase", "capitalize"], "background-clip": ["border-box", "text"], "white-space": ["normal", "nowrap", "pre", "pre-wrap", "pre-line"], "text-overflow": ["clip", "ellipsis"], "sizing-keyword": ["fit-content", "max-content", "min-content"], "border-style": ["solid", "dashed", "dotted"], "slider-thumb": ["lower", "upper"], "overscroll": ["auto", "contain", "none"], "scroll-snap": ["none", "x", "y"], "snap-align": ["none", "start", "center", "end"], "grid-auto-flow": ["row", "column", "row-dense", "column-dense"], "align-content": ["start", "center", "end", "between", "around", "evenly", "stretch"], "direction": ["ltr", "rtl", "auto"], "pointer-events": ["auto", "none"], "role": ["heading", "list", "listitem", "dialog", "alert", "status", "grid", "gridcell", "columnheader", "rowheader", "listbox", "option", "menu", "menuitem", "progressbar", "alertdialog", "group", "tooltip", "tablist", "tab", "tabpanel", "radiogroup", "radio", "toolbar", "tree", "treeitem", "row", "menuitemcheckbox", "menuitemradio", "img", "combobox", "spinbutton"], "anchor-area": ["bottom span-inline-end", "bottom span-inline-start", "bottom", "top span-inline-end", "top span-inline-start", "top", "inline-end span-block-end", "inline-end span-block-start", "inline-end", "inline-start span-block-end", "inline-start span-block-start", "inline-start"], "live-region": ["off", "polite", "assertive"], "input-keyboard": ["text", "number", "email", "phone", "search", "date", "time", "decimal"], "input-filter": ["number"], "auto-complete-mode": ["none", "list"], "auto-complete": ["off", "on", "username", "current-password", "new-password", "one-time-code", "email", "tel", "name", "given-name", "family-name", "street-address", "postal-code", "country", "cc-number", "cc-exp", "cc-csc", "bday"], "enter-key-hint": ["enter", "done", "go", "next", "previous", "search", "send"], "auto-capitalize": ["none", "sentences", "words", "characters"], "transition-property": ["opacity", "transform", "bg", "fg", "border", "shadow", "layout", "size", "d"], "user-select": ["none", "text", "all"], "touch-target": ["auto", "none"], "pointer-axis": ["x", "y", "both"], "bleed": ["all", "top", "bottom", "horizontal"] };
   var commonProps = ["style", "className", "key", "data-testid", "dir", "children", "id", "role", "aria-hidden", "aria-live", "aria-pressed", "aria-selected", "aria-expanded", "aria-busy", "aria-invalid", "aria-required", "aria-describedby", "tabIndex", "ref"];
@@ -2829,17 +2833,17 @@
   // src/runtime/leave-guard.js
   function createLeaveGuards(callHost, report2, fail2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const holders = /* @__PURE__ */ new Set(), backHolders = /* @__PURE__ */ new Set();
-    let epoch2 = 0, sent = false, sentBack = false, asking = false, tail = Promise.resolve();
+    let epoch2 = 0, sent2 = false, sentBack = false, asking = false, tail = Promise.resolve();
     const sync = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const current2 = epoch2;
       tail = tail.then(async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (current2 !== epoch2) return;
         const want = holders.size > 0, wantBack = backHolders.size > 0;
-        if (want === sent && wantBack === sentBack) return;
+        if (want === sent2 && wantBack === sentBack) return;
         try {
           await callHost("navigation.setLeaveGuard", wantBack ? { enabled: want, back: true } : { enabled: want });
           if (current2 === epoch2) {
-            sent = want;
+            sent2 = want;
             sentBack = wantBack;
           }
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -2877,7 +2881,7 @@
         for (const holder of holders) {if(__lx_load(__lx_abort,0))throw __lx_abort;holder.cancel();}
         holders.clear();
         backHolders.clear();
-        sent = false;
+        sent2 = false;
         sentBack = false;
         asking = false;
         tail = Promise.resolve();
@@ -2893,7 +2897,7 @@
           const resolve = answer;
           answer = void 0;
           if (!resolve) return;
-          update({ pending: null });
+          update({ leaving: null });
           resolve(leave2);
         };
         const holder = {
@@ -2902,7 +2906,7 @@
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled) return Promise.resolve(false);
-            update({ pending: reason, requests: snapshot.requests + 1 });
+            update({ leaving: reason, requests: snapshot.requests + 1 });
             return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
               answer = resolve;
             });
@@ -3463,8 +3467,8 @@
     for (const cell of Object.values(cells)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const next = floored(ms, cell.clockStep);
       if (current(cell) === next) continue;
-      const shown = cell.value !== null && clockStep() > 0 && cell.clockStep >= clockStep();
-      if (!shown) cell.value = next;
+      const shown2 = cell.value !== null && clockStep() > 0 && cell.clockStep >= clockStep();
+      if (!shown2) cell.value = next;
       else {
         page.updates.set(cell, next);
         moved = true;
@@ -3597,12 +3601,12 @@
       children[i] = child;
     }
     if (!node.list) return children === node.children ? node : { ...node, children };
-    const list = page.committed?.lists.get(node.identity) ?? node.list;
-    const { pure } = list, cache4 = /* @__PURE__ */ new Map();
-    for (const [i, row] of list.cache) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (pure.has(i)) cache4.set(i, row);}
+    const list2 = page.committed?.lists.get(node.identity) ?? node.list;
+    const { pure } = list2, cache4 = /* @__PURE__ */ new Map();
+    for (const [i, row] of list2.cache) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (pure.has(i)) cache4.set(i, row);}
     return { ...node, children, list: {
-      ...list,
-      states: new Map(list.states),
+      ...list2,
+      states: new Map(list2.states),
       cache: cache4,
       pure: new Set(cache4.keys()),
       reusable: null,
@@ -3869,11 +3873,11 @@
     const top = collected();
     if (top.popovers.has(id)) throw Error(`UI_ID: two popovers have the id "${id}"`);
     const controlled = open2 !== void 0;
-    const shown = controlled ? open2 : uncontrolled.has(id);
+    const shown2 = controlled ? open2 : uncontrolled.has(id);
     const scope = parent.popovers ?? [];
     const entry = { kind, controlled, onToggle, open: false, ancestors: scope, anchorId };
     top.popovers.set(id, entry);
-    if (!shown || !admitted(identity2)) {
+    if (!shown2 || !admitted(identity2)) {
       anchors.delete(id);
       submenus.delete(id);
       return null;
@@ -4009,9 +4013,9 @@
     if (typeof target !== "string" || !target.length || target.length > 256 || /\s/.test(target)) throw Error("UI_ID: interestFor names a popover id");
     collected().interests.push({ target, identity: identity2, scope });
   }
-  function interest(target, nth, show5) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function interest(target, nth, show6) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const entry = page.committed?.topLayer?.interests.filter((candidate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return candidate.target === target})[nth];
-    return entry ? toggle(target, show5, { identity: entry.identity, scope: entry.scope }) : false;
+    return entry ? toggle(target, show6, { identity: entry.identity, scope: entry.scope }) : false;
   }
   function finishTopLayer(tree) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     var _a;
@@ -4433,6 +4437,7 @@
     requests = [];
     return result;
   }
+  var hasViewEvents = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requests.length > 0};
   var frameCaps = { req: (m) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return m.method.startsWith("host.") ? "host" : "page"}, "ch.open": () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return "page"} };
   function takeActionRequests() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return takeViewEvents().map((message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4442,21 +4447,21 @@
     });
   }
   var automationResults = [];
-  var automationError = (call, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call, error: {
+  var automationError = (call2, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call: call2, error: {
     code: typeof error?.code === "string" ? error.code : "UI_ACTION",
     message: String(error?.message ?? error)
   } })};
-  function automationAction(call, name, payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function automationAction(call2, name, payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const action = typeof name === "string" && has(actions, name) ? actions[name] : void 0;
-    if (!action) return automationError(call, { code: "UI_ACTION", message: `no page action ${JSON.stringify(name)}` });
-    if (actionModes.get(action) !== "call") return automationError(call, { code: "UI_ACTION", message: `${name} streams; automation calls only call actions` });
+    if (!action) return automationError(call2, { code: "UI_ACTION", message: `no page action ${JSON.stringify(name)}` });
+    if (actionModes.get(action) !== "call") return automationError(call2, { code: "UI_ACTION", message: `${name} streams; automation calls only call actions` });
     try {
       (payload2 === void 0 ? action() : action(payload2)).then(
-        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call, value: value === void 0 ? null : value })},
-        (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationError(call, error)}
+        (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationResults.push({ call: call2, value: value === void 0 ? null : value })},
+        (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return automationError(call2, error)}
       );
     } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      automationError(call, error);
+      automationError(call2, error);
     }
   }
   function takeAutomationResults() {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4887,16 +4892,16 @@
     bindings.set(binding, { key: id, cell });
     return binding;
   }
-  function editorValue(id, cell, where2, call) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function editorValue(id, cell, where2, call2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (page.locals.get(id) !== cell) throw Error(`UI_LOCAL: ${where2} is no longer mounted`);
     const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
-    if (typeof value !== "string") throw Error(`UI_LOCAL: ${call} belongs to a text cell bound to an editor`);
+    if (typeof value !== "string") throw Error(`UI_LOCAL: ${call2} belongs to a text cell bound to an editor`);
     return value;
   }
-  function selectionRange(value, start, end, call) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function selectionRange(value, start, end, call2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const splits = (at) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at])};
     if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
-      throw Error(`UI_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
+      throw Error(`UI_LOCAL: ${call2} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
   }
   function useRef(initial2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (arguments.length !== 1) throw Error("UI_LOCAL: useRef takes (initial)");
@@ -5124,10 +5129,10 @@
   function useConfirmLeave(settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useConfirmLeave");
     const { enabled = true } = options2(settings, ["enabled"], "UI_LEAVE", "{ enabled? }");
-    const resource = own(key, { pending: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled });
+    const resource = own(key, { leaving: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled });
     return Object.freeze({
-      get pending() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return resource.state.pending;
+      get leaving() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return resource.state.leaving;
       },
       get requests() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.requests;
@@ -5264,7 +5269,7 @@
   var kinds = /* @__PURE__ */ new WeakMap();
   var attached = /* @__PURE__ */ new Set();
   function elementMembers(cell, describe2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const reach = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const reach2 = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       outsideRender(what);
       if (attached.has(cell)) return true;
       if (!cell.warned && marksDropped()) {
@@ -5276,12 +5281,12 @@
     return {
       box: { enumerable: true, get: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return cell.box ?? null} },
       focus: { enumerable: true, value() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!reach("focus")) return;
+        if (!reach2("focus")) return;
         cell.focusCount = (cell.focusCount ?? 0) + 1;
         page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       } },
       reveal: { enumerable: true, value(options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (reach("reveal")) reveal(cell.elementId, options3);
+        if (reach2("reveal")) reveal(cell.elementId, options3);
       } }
     };
   }
@@ -5947,13 +5952,13 @@
       },
       roundRect(x, y, w, h2, radii = 0) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!all([x, y, w, h2])) return;
-        const list = typeof radii === "number" ? [radii] : Array.isArray(radii) ? radii : null;
-        if (!list) throw thrown("TypeError", "roundRect takes a radius or a list of radii");
-        if (!list.length || list.length > 4) throw thrown("RangeError", "roundRect takes 1 to 4 radii");
-        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number"})) throw thrown("TypeError", "roundRect takes radii as numbers");
-        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !Number.isFinite(r)})) return;
-        if (list.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return r < 0})) throw thrown("RangeError", "roundRect takes radii of 0 or more");
-        const [a, b = a, c = a, d = b] = list;
+        const list2 = typeof radii === "number" ? [radii] : Array.isArray(radii) ? radii : null;
+        if (!list2) throw thrown("TypeError", "roundRect takes a radius or a list of radii");
+        if (!list2.length || list2.length > 4) throw thrown("RangeError", "roundRect takes 1 to 4 radii");
+        if (list2.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof r !== "number"})) throw thrown("TypeError", "roundRect takes radii as numbers");
+        if (list2.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return !Number.isFinite(r)})) return;
+        if (list2.some((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return r < 0})) throw thrown("RangeError", "roundRect takes radii of 0 or more");
+        const [a, b = a, c = a, d = b] = list2;
         emit(P.ROUND_RECT, x, y, w, h2, ...[a, b, c, d].map((r) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Math.min(r, RADIUS)}));
       }
     };
@@ -6337,19 +6342,19 @@
           if (!inverse) break;
           const [x0, y0] = apply(inverse, ...current2());
           const [ix, iy, ox, oy] = [x0 - x1, y0 - y1, x2 - x1, y2 - y1];
-          const turn = ix * oy - iy * ox;
-          if (x0 === x1 && y0 === y1 || x1 === x2 && y1 === y2 || r === 0 || Math.abs(turn) < 1e-9 * Math.hypot(ix, iy) * Math.hypot(ox, oy)) {
+          const turn2 = ix * oy - iy * ox;
+          if (x0 === x1 && y0 === y1 || x1 === x2 && y1 === y2 || r === 0 || Math.abs(turn2) < 1e-9 * Math.hypot(ix, iy) * Math.hypot(ox, oy)) {
             to2(...apply(m, x1, y1));
             break;
           }
           const [il, ol] = [Math.hypot(ix, iy), Math.hypot(ox, oy)];
           const [inx, iny, onx, ony] = [ix / il, iy / il, ox / ol, oy / ol];
           const half = Math.acos(Math.max(-1, Math.min(1, inx * onx + iny * ony))) / 2;
-          const reach = r / Math.tan(half);
+          const reach2 = r / Math.tan(half);
           const [bx, by] = [inx + onx, iny + ony], bl = Math.hypot(bx, by);
           const [ccx, ccy] = [x1 + bx / bl * (r / Math.sin(half)), y1 + by / bl * (r / Math.sin(half))];
-          const startAngle = Math.atan2(y1 + iny * reach - ccy, x1 + inx * reach - ccx);
-          const endAngle = Math.atan2(y1 + ony * reach - ccy, x1 + onx * reach - ccx);
+          const startAngle = Math.atan2(y1 + iny * reach2 - ccy, x1 + inx * reach2 - ccx);
+          const endAngle = Math.atan2(y1 + ony * reach2 - ccy, x1 + onx * reach2 - ccx);
           const swept = ((endAngle - startAngle + Math.PI) % TAU + TAU) % TAU - Math.PI;
           arcPoints(ccx, ccy, r, r, 0, startAngle, swept);
           break;
@@ -6472,9 +6477,9 @@
     const [l1, l2] = [Math.hypot(vx - ax, vy - ay), Math.hypot(bx - vx, by - vy)];
     if (!l1 || !l2) return false;
     const [d1x, d1y, d2x, d2y] = [(vx - ax) / l1, (vy - ay) / l1, (bx - vx) / l2, (by - vy) / l2];
-    const turn = d1x * d2y - d1y * d2x;
-    if (Math.abs(turn) < 1e-12) return false;
-    const side2 = turn > 0 ? -1 : 1;
+    const turn2 = d1x * d2y - d1y * d2x;
+    if (Math.abs(turn2) < 1e-12) return false;
+    const side2 = turn2 > 0 ? -1 : 1;
     const o1 = [vx + side2 * -d1y * hw, vy + side2 * d1x * hw], o2 = [vx + side2 * -d2y * hw, vy + side2 * d2x * hw];
     const polygon = [[vx, vy], o1];
     if (style2.join === 0) {
@@ -6623,10 +6628,10 @@
     if (typeof value !== "string") return invalid4(`a filter is a string, not ${value === null ? "null" : typeof value}`);
     const text = value.trim();
     if (text.toLowerCase() === "none") return { shown: "none", steps: [] };
-    const list = tokens(text);
-    if (!list || !list.length) return invalid4(`${JSON.stringify(value)} is not a filter list`);
+    const list2 = tokens(text);
+    if (!list2 || !list2.length) return invalid4(`${JSON.stringify(value)} is not a filter list`);
     const steps2 = [];
-    for (const fn of list) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const fn of list2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const parsed = step(fn);
       if (!Array.isArray(parsed)) return parsed;
       steps2.push(parsed);
@@ -6853,9 +6858,9 @@
   function pattern(src, repetition) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof src !== "string") throw thrown("TypeError", `UI_CANVAS: createPattern takes an image source string; got ${show4(src)}`);
     if (!src.length || utf8(src) > limits.sourceBytes || src.includes("\0")) throw canvasError("UI_CANVAS: createPattern takes a source of 1..8192 bytes");
-    const repeat = repetition === null || repetition === "" ? 0 : REPETITIONS[repetition];
-    if (repeat === void 0) throw thrown("SyntaxError", `createPattern: ${show4(repetition)} is not a repetition`);
-    const data = { src, repeat, matrix: IDENTITY, version: 0 };
+    const repeat2 = repetition === null || repetition === "" ? 0 : REPETITIONS[repetition];
+    if (repeat2 === void 0) throw thrown("SyntaxError", `createPattern: ${show4(repetition)} is not a repetition`);
+    const data = { src, repeat: repeat2, matrix: IDENTITY, version: 0 };
     const object = Object.freeze({
       setTransform(matrix = {}) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         const next = matrixInit(matrix);
@@ -7001,7 +7006,7 @@
     const defined = /* @__PURE__ */ new Map();
     let definitions = 0;
     let commands = 0, marks = 0, styleBytes = 0, depth = 0, relative = false;
-    let state2 = initial(), sent = initial();
+    let state2 = initial(), sent2 = initial();
     const stack = [];
     let pathFrom = { at: 0, matrix: IDENTITY, stack: [] };
     const paths = /* @__PURE__ */ new Map();
@@ -7060,23 +7065,23 @@
       push2(code, arg);
     };
     const syncEffects = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (state2.alpha !== sent.alpha) {
+      if (state2.alpha !== sent2.alpha) {
         command();
-        push2(OP.ALPHA, sent.alpha = state2.alpha);
+        push2(OP.ALPHA, sent2.alpha = state2.alpha);
       }
-      if (state2.composite !== sent.composite) {
+      if (state2.composite !== sent2.composite) {
         command();
-        push2(OP.COMPOSITE, sent.composite = state2.composite);
+        push2(OP.COMPOSITE, sent2.composite = state2.composite);
       }
-      if (state2.shadowColor !== sent.shadowColor) {
+      if (state2.shadowColor !== sent2.shadowColor) {
         ink(state2.shadowColor, OP.SHADOW_STYLE, -1, OP.SHADOW_RGBA, -1);
-        sent.shadowColor = state2.shadowColor;
+        sent2.shadowColor = state2.shadowColor;
       }
-      if (state2.shadowBlur !== sent.shadowBlur || state2.shadowX !== sent.shadowX || state2.shadowY !== sent.shadowY) {
+      if (state2.shadowBlur !== sent2.shadowBlur || state2.shadowX !== sent2.shadowX || state2.shadowY !== sent2.shadowY) {
         command();
-        push2(OP.SHADOW, sent.shadowBlur = state2.shadowBlur, sent.shadowX = state2.shadowX, sent.shadowY = state2.shadowY);
+        push2(OP.SHADOW, sent2.shadowBlur = state2.shadowBlur, sent2.shadowX = state2.shadowX, sent2.shadowY = state2.shadowY);
       }
-      if (state2.filter !== sent.filter) {
+      if (state2.filter !== sent2.filter) {
         const values = [OP.FILTER, state2.filter.steps.length];
         for (const [kind, ...args2] of state2.filter.steps) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           values.push(kind);
@@ -7087,7 +7092,7 @@
         }
         command();
         pushAll(values);
-        sent.filter = state2.filter;
+        sent2.filter = state2.filter;
       }
     };
     const definePath = (path2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7101,81 +7106,81 @@
       return index;
     };
     const syncText = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (state2.font !== sent.font) {
+      if (state2.font !== sent2.font) {
         const { size, unit, weight, style: slant, angle: angle2, family: family2 } = state2.font;
         command();
         push2(OP.FONT, size, unit, weight, slant, angle2, textOf(family2));
-        sent.font = state2.font;
+        sent2.font = state2.font;
         relative || (relative = state2.font.relative);
       }
       const style3 = textStyleOf(state2);
-      if (style3.join() !== sent.textStyle) {
+      if (style3.join() !== sent2.textStyle) {
         command();
         push2(OP.TEXT_STYLE, ...style3);
-        sent.textStyle = style3.join();
+        sent2.textStyle = style3.join();
         relative || (relative = style3[1] !== 0 || style3[3] !== 0);
       }
-      if (state2.align !== sent.align) {
+      if (state2.align !== sent2.align) {
         command();
-        push2(OP.TEXT_ALIGN, sent.align = state2.align);
+        push2(OP.TEXT_ALIGN, sent2.align = state2.align);
       }
-      if (state2.baseline !== sent.baseline) {
+      if (state2.baseline !== sent2.baseline) {
         command();
-        push2(OP.TEXT_BASELINE, sent.baseline = state2.baseline);
+        push2(OP.TEXT_BASELINE, sent2.baseline = state2.baseline);
       }
       const rtl = state2.direction === 1 ? 1 : 0;
-      if (rtl !== sent.rtl) {
+      if (rtl !== sent2.rtl) {
         command();
-        push2(OP.DIRECTION, sent.rtl = rtl);
+        push2(OP.DIRECTION, sent2.rtl = rtl);
       }
     };
     const text = (code, value, x, y, maxWidth) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!all2(maxWidth === void 0 ? [x, y] : [x, y, maxWidth])) return;
       if (maxWidth !== void 0 && maxWidth <= 0) return;
-      const shown = String(value).replace(/[\t\n\f\r]/g, " ");
-      if (!shown.length) return;
+      const shown2 = String(value).replace(/[\t\n\f\r]/g, " ");
+      if (!shown2.length) return;
       sync(code === OP.STROKE_TEXT);
       syncText();
       command();
-      push2(code, textOf(shown), x, y, ...maxWidth === void 0 ? [0] : [1, maxWidth]);
+      push2(code, textOf(shown2), x, y, ...maxWidth === void 0 ? [0] : [1, maxWidth]);
     };
     const sync = (stroking) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       syncEffects();
       if (!stroking) {
-        if (state2.fill !== sent.fill || version(state2.fill) !== sent.fillVersion) {
+        if (state2.fill !== sent2.fill || version(state2.fill) !== sent2.fillVersion) {
           ink(state2.fill, OP.FILL_STYLE, OP.FILL_GRADIENT, OP.FILL_RGBA, OP.FILL_PATTERN);
-          sent.fill = state2.fill;
-          sent.fillVersion = version(state2.fill);
+          sent2.fill = state2.fill;
+          sent2.fillVersion = version(state2.fill);
         }
         return;
       }
-      if (state2.stroke !== sent.stroke || version(state2.stroke) !== sent.strokeVersion) {
+      if (state2.stroke !== sent2.stroke || version(state2.stroke) !== sent2.strokeVersion) {
         ink(state2.stroke, OP.STROKE_STYLE, OP.STROKE_GRADIENT, OP.STROKE_RGBA, OP.STROKE_PATTERN);
-        sent.stroke = state2.stroke;
-        sent.strokeVersion = version(state2.stroke);
+        sent2.stroke = state2.stroke;
+        sent2.strokeVersion = version(state2.stroke);
       }
-      if (state2.width !== sent.width) {
+      if (state2.width !== sent2.width) {
         command();
-        push2(OP.LINE_WIDTH, sent.width = state2.width);
+        push2(OP.LINE_WIDTH, sent2.width = state2.width);
       }
-      if (state2.cap !== sent.cap) {
+      if (state2.cap !== sent2.cap) {
         command();
-        push2(OP.LINE_CAP, sent.cap = state2.cap);
+        push2(OP.LINE_CAP, sent2.cap = state2.cap);
       }
-      if (state2.join !== sent.join) {
+      if (state2.join !== sent2.join) {
         command();
-        push2(OP.LINE_JOIN, sent.join = state2.join);
+        push2(OP.LINE_JOIN, sent2.join = state2.join);
       }
-      if (state2.miter !== sent.miter) {
+      if (state2.miter !== sent2.miter) {
         command();
-        push2(OP.MITER_LIMIT, sent.miter = state2.miter);
+        push2(OP.MITER_LIMIT, sent2.miter = state2.miter);
       }
-      if (state2.dash !== sent.dash || state2.dashOffset !== sent.dashOffset) {
+      if (state2.dash !== sent2.dash || state2.dashOffset !== sent2.dashOffset) {
         command();
         push2(OP.LINE_DASH, state2.dashOffset, state2.dash.length);
         pushAll(state2.dash);
-        sent.dash = state2.dash;
-        sent.dashOffset = state2.dashOffset;
+        sent2.dash = state2.dash;
+        sent2.dashOffset = state2.dashOffset;
       }
     };
     const all2 = (values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7495,7 +7500,7 @@
         command();
         push2(OP.RESET);
         state2 = initial();
-        sent = initial();
+        sent2 = initial();
         pathFrom = { at: length4, matrix: IDENTITY, stack: [] };
       },
       // The source is an image path or URL, as `<image src>` takes; it draws once loaded.
@@ -7507,9 +7512,9 @@
         if (!all2(args2)) return;
         syncEffects();
         const smoothing = state2.smooth ? 1 + state2.quality : 0;
-        if (smoothing !== sent.smoothing) {
+        if (smoothing !== sent2.smoothing) {
           command();
-          push2(OP.SMOOTHING, sent.smoothing = smoothing);
+          push2(OP.SMOOTHING, sent2.smoothing = smoothing);
         }
         command();
         push2(OP.DRAW_IMAGE, textOf(src), args2.length === 2 ? 0 : args2.length === 4 ? 1 : 2, ...args2);
@@ -7546,16 +7551,16 @@
       save() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (depth >= SAVE_DEPTH) throw canvasError(`UI_CANVAS: save nests at most ${SAVE_DEPTH} deep`);
         depth++;
-        stack.push([state2, sent]);
+        stack.push([state2, sent2]);
         state2 = { ...state2 };
-        sent = { ...sent };
+        sent2 = { ...sent2 };
         command();
         push2(OP.SAVE);
       },
       restore() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!depth) return;
         depth--;
-        [state2, sent] = stack.pop();
+        [state2, sent2] = stack.pop();
         command();
         push2(OP.RESTORE);
       },
@@ -7743,10 +7748,10 @@
   function publishAnimating() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const ids2 = [];
     for (const [cell, entry] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (animated(entry)) ids2.push(cell.canvas.id);}
-    const sent = ids2.join(",");
-    if (sent === sentAnimating) return;
-    sentAnimating = sent;
-    globalThis.__lingxiaCanvasAnimating?.(sent);
+    const sent2 = ids2.join(",");
+    if (sent2 === sentAnimating) return;
+    sentAnimating = sent2;
+    globalThis.__lingxiaCanvasAnimating?.(sent2);
   }
   var fail = (message) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return globalThis.__lingxiaCanvasFailed?.(message.slice(0, 2048))};
   var messageOf = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? error.message : String(error)};
@@ -7800,23 +7805,23 @@
   function canvasFrame(time, ids2, firstOnly = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let due = -1, stopped = false;
     if (render.active || typeof time !== "number" || !Number.isFinite(time) || !Array.isArray(ids2) || !ids2.length) return due;
-    const shown = new Set(ids2);
+    const shown2 = new Set(ids2);
     for (const [cell, entry] of committed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const canvas = cell.canvas;
-      if (!animated(entry) || !shown.has(canvas.id)) continue;
+      if (!animated(entry) || !shown2.has(canvas.id)) continue;
       if (!canvas.size) {
         due = earliest(due, 0);
         continue;
       }
-      const { clock: clock4 } = canvas;
-      if (clock4 && firstOnly) continue;
+      const { clock: clock5 } = canvas;
+      if (clock5 && firstOnly) continue;
       const period = entry.rate ? 1e3 / entry.rate : 0;
-      if (clock4 && period && time < clock4.at + period - SLACK_MS) {
-        due = earliest(due, clock4.at + period - SLACK_MS);
+      if (clock5 && period && time < clock5.at + period - SLACK_MS) {
+        due = earliest(due, clock5.at + period - SLACK_MS);
         continue;
       }
-      const delta = clock4 ? Math.min(Math.max(time - clock4.at, 0), DELTA_MS) : 0;
-      const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock4?.time ?? 0) + delta, delta });
+      const delta = clock5 ? Math.min(Math.max(time - clock5.at, 0), DELTA_MS) : 0;
+      const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock5?.time ?? 0) + delta, delta });
       try {
         replace(canvas, recordFor(canvas, entry.onFrame, frame));
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -7905,7 +7910,7 @@
     if (cell.handle) return cell.handle;
     const canvas = canvasOf(cell, key);
     cell.elementName = siteName(key);
-    const reach = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const reach2 = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (render.active) throw Error(`UI_CANVAS: ${what} runs in a handler; in render, pass the picture as the <canvas> paint prop`);
       if (committed.has(cell) || render.candidate?.canvases?.has(cell)) return true;
       if (!canvas.warned) {
@@ -7917,7 +7922,7 @@
     const handle2 = cell.handle = Object.freeze(Object.defineProperties({
       draw(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof paintFn !== "function") throw Error("UI_CANVAS: draw takes a function (ctx, size) => void");
-        if (!reach("draw")) return;
+        if (!reach2("draw")) return;
         if (!canvas.size) {
           canvas.waiting = [[false, paintFn]];
           return;
@@ -7926,7 +7931,7 @@
       },
       append(paintFn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (typeof paintFn !== "function") throw Error("UI_CANVAS: append takes a function (ctx, size) => void");
-        if (!reach("append")) return;
+        if (!reach2("append")) return;
         if (!canvas.size) {
           canvas.waiting.push([true, paintFn]);
           return;
@@ -8438,10 +8443,10 @@
       return { displayValue: date ? format(date) : value, sizeText: sizeText3 };
     }
     const words2 = periods(normalizeLocale(language));
-    const shown = parseTime(value);
+    const shown2 = parseTime(value);
     const widest = (second) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return [words2.am, words2.pm].map((period) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return clockText({ hour: 12, minute: 0, second }, { am: period, pm: period }, hourCycle).replace(/\d/g, "0")})};
-    const sizeText2 = [...new Set(widest(seconds || shown?.second !== void 0 ? 0 : void 0))].join("\n");
-    return { displayValue: shown ? clockText(shown, words2, hourCycle) : value, sizeText: sizeText2 };
+    const sizeText2 = [...new Set(widest(seconds || shown2?.second !== void 0 ? 0 : void 0))].join("\n");
+    return { displayValue: shown2 ? clockText(shown2, words2, hourCycle) : value, sizeText: sizeText2 };
   }
   function dateFormat(language) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const locale = normalizeLocale(language);
@@ -8957,11 +8962,11 @@
     return keyedEnvKey;
   }
   function visibleEvent({ items = [], timeStamp }, keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const shown = items.map(({ id, index, ratio, top }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(index === void 0 ? { id: String(id), ratio, top } : { id: keys2 ? String(keys2[index]) : String(index), index, ratio, top })});
-    let current2 = shown[0];
-    for (const item of shown) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current2 = item;}
+    const shown2 = items.map(({ id, index, ratio, top }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(index === void 0 ? { id: String(id), ratio, top } : { id: keys2 ? String(keys2[index]) : String(index), index, ratio, top })});
+    let current2 = shown2[0];
+    for (const item of shown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (item.top <= 0) current2 = item;}
     return Object.freeze({
-      items: Object.freeze(shown),
+      items: Object.freeze(shown2),
       ...current2 ? { current: current2.id } : {},
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     });
@@ -9536,13 +9541,13 @@
         if (keyboard === "date" || keyboard === "time") {
           const env = envOf(render.view);
           noteEnv(["language", "hourCycle"]);
-          const shown = fieldText(keyboard, props.value ?? "", {
+          const shown2 = fieldText(keyboard, props.value ?? "", {
             seconds: typeof props.step === "number" && props.step < 60,
             language: env?.language,
             hourCycle: env?.hourCycle
           });
-          if (props.value !== void 0) wire("displayValue", shown.displayValue);
-          wire("sizeText", shown.sizeText);
+          if (props.value !== void 0) wire("displayValue", shown2.displayValue);
+          wire("sizeText", shown2.sizeText);
         }
         if (secure) wire("secure", 1);
         if (props.autoFocus !== void 0) wire("autoFocus", +props.autoFocus);
@@ -9987,8 +9992,8 @@
       index = cell.value;
     } else if (snapIndex !== void 0) index = snapIndex;
     if (!Number.isInteger(index) || index < 0 || index >= points.length) throw Error("UI_PROP: the bound snap index is out of range");
-    const sent = cell === void 0 && snapIndex !== void 0 ? controlledSnap(key, index) : index;
-    wire("drag", { axis, points, index: sent, ...release2 ? { release: release2 } : {} });
+    const sent2 = cell === void 0 && snapIndex !== void 0 ? controlledSnap(key, index) : index;
+    wire("drag", { axis, points, index: sent2, ...release2 ? { release: release2 } : {} });
     const close = props[dragClose];
     on("onDragEvent", (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const event = JSON.parse(payload2);
@@ -10229,22 +10234,22 @@
     fixedToday = parseDate(day);
     const key = nextKey++;
     if (kind === "select") {
-      const list = Array.isArray(options3) ? options3.slice(0, 1024).map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
+      const list2 = Array.isArray(options3) ? options3.slice(0, 1024).map((option2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return ({
         value: String(option2.value),
         label: String(option2.label),
         enabled: option2.enabled !== false
       })}) : [];
-      if (!list.length) return false;
-      const chosen = Number.isInteger(selected) && list[selected] ? selected : -1;
+      if (!list2.length) return false;
+      const chosen = Number.isInteger(selected) && list2[selected] ? selected : -1;
       const width = Number.isFinite(anchorWidth) ? Math.min(Math.max(anchorWidth, 0), 360) : 0;
       picker = {
         kind,
         key,
         identity: identity2,
-        options: list,
+        options: list2,
         selected: chosen,
         pick: chosen,
-        focus: chosen >= 0 ? chosen : list.findIndex((o) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return o.enabled}),
+        focus: chosen >= 0 ? chosen : list2.findIndex((o) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return o.enabled}),
         label: typeof label2 === "string" ? label2 : "",
         typed: "",
         typedAt: 0,
@@ -10757,6 +10762,226 @@
     results = [];
   }
 
+  // src/runtime/timers.js
+  var { timerMs, everyMs, timers: maxTimers } = limits;
+  var list = [];
+  var seq = 0;
+  var shown = 0;
+  var turn = null;
+  var sent;
+  function clock4() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (turn !== null) return turn;
+    const at = globalThis.__lingxiaShownTime?.();
+    if (typeof at === "number" && at > shown) shown = at;
+    return shown;
+  }
+  function publish() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (turn !== null) return;
+    const due = list.length ? list[0].due : -1;
+    if (due === sent) return;
+    sent = due;
+    globalThis.__lingxiaTimersDue?.(due);
+  }
+  function schedule(owner, ms) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const entry = { due: clock4() + ms, seq: seq++, owner };
+    let at = list.length;
+    while (at > 0 && list[at - 1].due > entry.due) {if(__lx_load(__lx_abort,0))throw __lx_abort;at--;}
+    list.splice(at, 0, entry);
+    owner.entry = entry;
+    publish();
+  }
+  function unschedule(owner, quiet = false) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!owner.entry) return;
+    const at = list.indexOf(owner.entry);
+    if (at >= 0) list.splice(at, 1);
+    owner.entry = null;
+    if (!quiet) publish();
+  }
+  var show5 = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    try {
+      return (JSON.stringify(value) ?? typeof value).slice(0, 40);
+    } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      return typeof value;
+    }
+  };
+  function duration(ms, what, least) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0)
+      throw Error(`UI_TIMER: ${what} takes a duration in ms from ${least} to ${timerMs}; got ${show5(ms)}`);
+    const whole = Math.round(ms);
+    if (whole > timerMs)
+      throw Error(`UI_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
+    if (whole < least)
+      throw Error(`UI_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas onFrame`);
+    return whole;
+  }
+  function room(what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (list.length >= maxTimers)
+      throw Error(`UI_TIMER: ${what}: the page already has ${maxTimers} timers pending`);
+  }
+  var messageOf2 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  function call(owner, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const before = new Map(page.updates);
+    const fail2 = (thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const error = sited(thrown2);
+      reportHandlerFailure([owner.kind, "timer", null], error);
+      failHandler(`UI_HANDLER: ${owner.where} threw: ${messageOf2(error)}`);
+    };
+    try {
+      const epoch2 = actionEpochNow();
+      const result = fn();
+      if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (hasActionEpoch(epoch2)) fail2(thrown2);
+      });
+    } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      page.updates.clear();
+      for (const [cell, value] of before) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.updates.set(cell, value);}
+      fail2(thrown2);
+    }
+  }
+  function reach(owner, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    outsideRender(`timer ${what}`);
+    if (owner.mounted) return true;
+    if (!owner.warned && marksDropped()) {
+      owner.warned = true;
+      globalThis.__lingxiaWarn?.(`UI_TIMER: ${what}() on ${owner.where} did nothing: its component is not on the page`);
+    }
+    return false;
+  }
+  function setRunning(cell, on) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (cell.value === on) page.updates.delete(cell);
+    else page.updates.set(cell, on);
+  }
+  function oneShot(cell, where2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const timer = {
+      kind: "useTimer",
+      where: where2,
+      entry: null,
+      mounted: false,
+      warned: false,
+      fn: void 0,
+      fire() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        setRunning(cell, false);
+        const fn = timer.fn;
+        timer.fn = void 0;
+        if (fn) call(timer, fn);
+      },
+      commit() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        timer.mounted = true;
+      },
+      dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        timer.mounted = false;
+        timer.fn = void 0;
+        unschedule(timer);
+      }
+    };
+    timer.handle = Object.freeze({
+      after(ms, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const wait = duration(ms, "after", 0);
+        if (fn !== void 0 && typeof fn !== "function") throw Error("UI_TIMER: after takes (ms, fn?) with fn a function");
+        if (!reach(timer, "after")) return;
+        if (!timer.entry) room("after");
+        unschedule(timer, true);
+        timer.fn = fn;
+        schedule(timer, turn === null ? wait : Math.max(wait, everyMs));
+        setRunning(cell, true);
+      },
+      cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (!reach(timer, "cancel") || !timer.entry) return;
+        unschedule(timer);
+        timer.fn = void 0;
+        setRunning(cell, false);
+      },
+      // Read in render, it re-renders the component when it changes.
+      get running() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return cell.binding.value;
+      }
+    });
+    return timer;
+  }
+  function useTimer() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (arguments.length) throw Error("UI_TIMER: useTimer takes no arguments");
+    const key = hookKey("useTimer");
+    const { cell } = cellOf(local(key, false, "timer"));
+    cell.timer ?? (cell.timer = oneShot(cell, `the useTimer ${JSON.stringify(key)} in ${render.scope}`));
+    render.candidate.resources.set(cell, { resource: cell.timer, definition: null });
+    return cell.timer.handle;
+  }
+  function repeat(where2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    let definition = null;
+    const every = {
+      kind: "useEvery",
+      where: where2,
+      entry: null,
+      mounted: false,
+      fire() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        call(every, definition.fn);
+        if (every.mounted && definition.enabled && !every.entry) schedule(every, definition.ms);
+      },
+      commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const restart = !every.mounted || next.ms !== definition.ms || next.enabled && !definition.enabled;
+        definition = next;
+        every.mounted = true;
+        if (!next.enabled) unschedule(every);
+        else if (restart || !every.entry) {
+          unschedule(every, true);
+          schedule(every, next.ms);
+        }
+      },
+      dispose() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        every.mounted = false;
+        unschedule(every);
+      }
+    };
+    return every;
+  }
+  function useEvery(ms, fn, settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const key = hookKey("useEvery");
+    if (arguments.length < 2 || arguments.length > 3 || typeof fn !== "function") throw Error("UI_TIMER: useEvery takes (ms, fn, { enabled? })");
+    if (settings !== void 0 && (!settings || typeof settings !== "object" || Array.isArray(settings) || Object.keys(settings).some((name) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return name !== "enabled"})))
+      throw Error("UI_TIMER: useEvery takes options { enabled? }");
+    const enabled = settings?.enabled ?? true;
+    if (typeof enabled !== "boolean") throw Error("UI_TIMER: enabled is a boolean");
+    const wait = duration(ms, "useEvery", everyMs);
+    const { cell } = cellOf(local(key, null, "every"));
+    cell.every ?? (cell.every = repeat(`the useEvery ${JSON.stringify(key)} in ${render.scope}`));
+    if (enabled && !cell.every.entry) {
+      const { candidate } = render;
+      candidate.timerStarts = (candidate.timerStarts ?? 0) + 1;
+      if (list.length + candidate.timerStarts > maxTimers) throw Error(`UI_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
+    }
+    render.candidate.resources.set(cell, { resource: cell.every, definition: { ms: wait, fn, enabled } });
+  }
+  function runTimers(time) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    outsideRender("a timer turn");
+    if (typeof time === "number" && Number.isFinite(time) && time > shown) shown = time;
+    const target = clock4();
+    let runs = 0;
+    try {
+      turn = target;
+      while (list.length && list[0].due <= target) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const { owner } = list.shift();
+        owner.entry = null;
+        runs++;
+        owner.fire();
+      }
+    } finally {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      turn = null;
+      publish();
+    }
+    return runs;
+  }
+  var timerDue = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return list.length ? list[0].due : -1};
+  var timersChanged = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return hasLocalUpdates() || hasViewEvents()};
+  function resetTimers() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    for (const { owner } of list) {if(__lx_load(__lx_abort,0))throw __lx_abort;owner.entry = null;}
+    list = [];
+    seq = 0;
+    shown = 0;
+    turn = null;
+    sent = void 0;
+    publish();
+  }
+
   // src/runtime/tree.js
   function List({ items, getKey, renderItem, getItemHeight, ...props }) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!isFrozen(items) && items.length && !isFrozen(items[0]) && typeof globalThis.__lingxiaWarn === "function") warnUnfrozen(props, renderItem);
@@ -11020,6 +11245,7 @@
     resetClock();
     resetCanvas();
     resetRefs();
+    resetTimers();
     wireReset();
   }
   var accepts = (kind, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return kind === "number" ? typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= 1e9 : kind === "text" ? validInputText(value) : kind === "paste" || kind === "key" ? typeof value === "string" : kind === "check" || kind === "focus" ? value === void 0 || typeof value === "boolean" : value === void 0};
@@ -11046,7 +11272,7 @@
     return { event, state: state2 };
   }
   var where = ({ site }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler"};
-  var messageOf2 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
+  var messageOf3 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function dispatch(handle2, value, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("dispatch");
     const entry = page.callbacks.get(handle2);
@@ -11060,7 +11286,7 @@
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!hasActionEpoch(epoch2)) return;
         reportHandlerFailure(entry.site, sited(thrown2));
-        const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf2(sited(thrown2))}`;
+        const message = `UI_HANDLER: ${where(entry)} rejected: ${messageOf3(sited(thrown2))}`;
         if (entry.isolated) report(message);
         else failHandler(message);
       });
@@ -11158,6 +11384,9 @@
       __lingxiaReadsHostContext: readsHostContext,
       __lingxiaEnvReads: envReads,
       __lingxiaSetNow: setNow,
+      __lingxiaRunTimers: runTimers,
+      __lingxiaTimerDue: timerDue,
+      __lingxiaTimersChanged: timersChanged,
       __lingxiaAutomationAction: automationAction,
       __lingxiaTakeAutomationResults: takeAutomationResults,
       __lingxiaOverlayTimer: overlayTimer,

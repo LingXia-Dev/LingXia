@@ -91,6 +91,12 @@ pub trait MainThread {
 pub trait EnvironmentSource {
     /// `None` until the surface is measured.
     fn environment(&self) -> Option<FrameEnvironment>;
+    /// The user's setting for how long content that goes away by itself stays (Android's
+    /// accessibility timeout, Windows's notification duration); `None` where there is none.
+    /// A `closeAfter` countdown is never shorter.
+    fn reading_time(&self) -> Option<Duration> {
+        None
+    }
 }
 
 /// Loads authorized image bytes without blocking; completion arrives through

@@ -467,6 +467,26 @@ cover comes off. The reveal metrics carry `covers`, `snapshotShown` and
 presentation log: on a return, the cover never comes off before a frame at the
 current size is shown.
 
+## Timers and `closeAfter`
+
+The View keeps its timers; `ViewHost` keeps one stopwatch of the page's shown time
+and at most one armed wake, for the earliest due the View reported. The stopwatch
+runs only while the page is visible, its window watched, not parked and not
+`still`; a pause keeps what was counted, and load or park resets it to zero. Every
+worker job sets the shown time first and takes the reported due after, so View
+code always reads one consistent time. A due wake runs the turn as an activation,
+in order with input; a wake from before a pause, a swap or a reset carries a stale
+serial and does nothing. A hot swap drops the armed wake with the old isolate, and
+toast deadlines carry their isolate, so tokens a new isolate reuses are never hit.
+`advanceTime` (still pages only) steps each due time in order, waiting for the
+frame a changed step renders, and answers after the last; over `timerRuns` it fails.
+
+A `closeAfter` countdown counts under the same conditions and stops while a press,
+a resting pointer, or keyboard or assistive focus is on or inside the popover. It is
+never shorter than the platform's reading-time setting, read when the page shows:
+Android's recommended accessibility timeout (API 29+), Windows's
+`SPI_GETMESSAGEDURATION`. Apple and HarmonyOS expose no such setting to apps.
+
 ## Verification
 
 - `cargo test -p lingxia-view` covers layout through session behavior with real JS.

@@ -11,7 +11,8 @@ second path ([WebView pages](./webview/guide.md)). One kind per lxapp.
 | State Logic reads or keeps | `data`; change it with `page.update(d => …)`, or `page.set({ key })` for whole keys |
 | State only one piece of UI shows (a draft, an open menu) | `useLocal` in the View |
 | State several pages show (session, cart) | `defineStore`, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
-| Wait or repeat | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic (each returns `{ cancel() }`); the View has no timers |
+| A wait or repeat only the UI shows (a "Copied" flash, a debounce) | `useTimer` / `useEvery` in the View |
+| A wait or poll Logic keeps the result of | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic (each returns `{ cancel() }`) |
 | Call Logic from a handler | the action itself (`onClick={actions.refresh}`); add `useAction` to show `pending`/`error` |
 | Load when the component first renders, again when params change | `useRequest(actions.x, { params })` |
 | Progress or streamed output | an `async *` action, with `useAction` (or `useRequest` to start it from render) |

@@ -138,6 +138,13 @@ pub trait GpuPageAutomation: Send + Sync {
             Err("E_UNSUPPORTED: this GPU page binding has no canvas frame stepping".to_owned())
         })
     }
+    /// On a still page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves
+    /// once the frame showing the last timer that ran presented.
+    fn advance_time(&self, _ms: f64) -> GpuFuture<()> {
+        Box::pin(async {
+            Err("E_UNSUPPORTED: this GPU page binding has no timer stepping".to_owned())
+        })
+    }
 }
 
 /// A test run's override of a GPU page's environment.

@@ -162,6 +162,18 @@ cannot state.
   `draw` or `append`: it keeps the picture and reports once per canvas and message.
   The queue hands native a prefix within `canvasWork` per take (at least one); the rest
   waits for the next frame, and only eight frames' worth waiting refuses a drawing.
+- `useTimer` and `useEvery` are committed resources on kinded cells (`running` is
+  the `useTimer` cell's value). One list per isolate, ordered by due time then
+  start; times are the page's shown time, read from the host
+  (`__lingxiaShownTime`), never `Date.now()`. A turn
+  (`__lingxiaRunTimers(t)`) runs every entry due by `t`, removing each before its
+  callback, all at time `t`; an `after` from a callback waits at least `everyMs`,
+  so a chain cannot spin inside one turn. The list reports its earliest due to the
+  host (`__lingxiaTimersDue`, -1 for none) whenever it changes outside a turn, and
+  once at a turn's end. `useEvery` keeps its wait across renders unless `ms`
+  changes or `enabled` turns true. A callback is a handler turn: a throw restores
+  the writes made before it and goes through `failHandler`. Reset (load, park)
+  drops the list and the shown time; hot swap does not carry timers.
 - `useRequest(action, { params?, enabled? })` starts after commit and repeats
   on new params (as JSON) or a new action catalog. A reload keeps the previous
   `value` and sets `stale`.

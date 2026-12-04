@@ -234,6 +234,40 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         })
     }
 
+    fn advance_time(&self, ms: f64) -> GpuFuture<()> {
+        let reply = self.request(json!({"op": "advanceTime", "ms": ms}));
+        let native = self.native.clone();
+        Box::pin(async move {
+            let call = reply.await?["call"]
+                .as_u64()
+                .ok_or_else(|| "E_UNSUPPORTED: advanceTime answered no call".to_owned())?;
+            let poll = GpuAutomation { native };
+            // Each due time that changes the page waits for its frame; at most 1000 run.
+            let deadline = std::time::Instant::now()
+                + ACT_SETTLE
+                + std::time::Duration::from_millis(50) * 1000;
+            loop {
+                let answer = tokio::time::timeout_at(
+                    deadline.into(),
+                    poll.request(json!({"op": "result", "call": call})),
+                )
+                .await;
+                match act_progress(answer) {
+                    ActProgress::Done => return Ok(()),
+                    ActProgress::Disposed => return Err(INACTIVE.to_owned()),
+                    ActProgress::Failed(error) => return Err(error),
+                    ActProgress::Pending => {}
+                }
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!(
+                        "E_TIMEOUT: advanceTime({ms}) did not present its timers' frames"
+                    ));
+                }
+                tokio::time::sleep(ACT_POLL).await;
+            }
+        })
+    }
+
     fn pin_state(&self, css: &str, index: Option<usize>, hover: bool) -> GpuFuture<Value> {
         self.request(json!({"op": "pinState", "css": css, "index": index, "hover": hover}))
     }

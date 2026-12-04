@@ -364,9 +364,9 @@ export function useChannel(action, settings) {
 export function useConfirmLeave(settings) {
   const key = hookKey('useConfirmLeave');
   const { enabled = true } = options(settings, ['enabled'], 'UI_LEAVE', '{ enabled? }');
-  const resource = own(key, { pending: null, requests: 0, error: null }, 'leave', leaveGuards.resource, { enabled });
+  const resource = own(key, { leaving: null, requests: 0, error: null }, 'leave', leaveGuards.resource, { enabled });
   return Object.freeze({
-    get pending() { return resource.state.pending; },
+    get leaving() { return resource.state.leaving; },
     get requests() { return resource.state.requests; },
     get error() { return resource.state.error; },
     answer: guard('leave mutation', resource.answer), request: guard('leave mutation', resource.request),

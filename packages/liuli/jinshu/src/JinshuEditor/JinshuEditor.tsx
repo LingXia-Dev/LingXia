@@ -2702,7 +2702,7 @@ function DocumentEditor(props: JinshuEditorProps) {
 
       {/* Leave guard confirmation dialog */}
       <Dialog
-        isOpen={guard.pending !== null}
+        isOpen={guard.leaving !== null}
         onOpenChange={open => {
           if (open) return;
           leaving.set(null);

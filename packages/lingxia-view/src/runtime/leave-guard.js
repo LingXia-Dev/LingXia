@@ -56,13 +56,13 @@ export function createLeaveGuards(callHost, report, fail) {
         if (typeof leave !== 'boolean') throw Error('UI_LEAVE: expected boolean answer');
         const resolve = answer; answer = undefined;
         if (!resolve) return;
-        update({ pending: null }); resolve(leave);
+        update({ leaving: null }); resolve(leave);
       };
       const holder = {
         cancel() { decide(false); },
         ask(reason) {
           if (!enabled) return Promise.resolve(false);
-          update({ pending: reason, requests: snapshot.requests + 1 });
+          update({ leaving: reason, requests: snapshot.requests + 1 });
           return new Promise(resolve => { answer = resolve; });
         },
         fail(error) { update({ error: resourceError(error) }); },

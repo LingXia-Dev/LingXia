@@ -201,6 +201,10 @@
       "path": "pages/spec-style/index"
     },
     {
+      "name": "spec-timers",
+      "path": "pages/spec-timers/index"
+    },
+    {
       "name": "nav-lab",
       "path": "pages/nav-lab/index"
     },

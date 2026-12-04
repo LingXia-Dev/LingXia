@@ -873,6 +873,8 @@ export interface PageDriver {
   advanceMotion?(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
   /** On a still GPU page, run `count` canvas frames `deltaMs` apart; resolves once the last presented. */
   advanceFrames?(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
+  /** On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented. */
+  advanceTime?(options: PageRef & { ms: number }): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev lxapp page pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev lxapp page key`). */

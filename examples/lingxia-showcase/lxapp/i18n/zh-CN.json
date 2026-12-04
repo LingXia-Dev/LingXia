@@ -3680,6 +3680,9 @@
   "title.specStyle": {
     "defaultMessage": "样式测试页"
   },
+  "title.specTimers": {
+    "defaultMessage": "计时器测试页"
+  },
   "title.specFault": {
     "defaultMessage": "故障测试页"
   },

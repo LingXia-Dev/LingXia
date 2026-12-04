@@ -124,14 +124,14 @@ export function Channels() {
 
 export function Leaving() {
   const guard = useConfirmLeave();
-  const pending: LeaveReason | null = guard.pending;
+  const leaving: LeaveReason | null = guard.leaving;
   guard.answer(false);
   useConfirmLeave({ enabled: false });
   useBackHandler(() => undefined);
   useBackHandler(() => undefined, { enabled: false });
   // @ts-expect-error the handler comes first
   useBackHandler(true, () => undefined);
-  void pending;
+  void leaving;
   return null;
 }
 

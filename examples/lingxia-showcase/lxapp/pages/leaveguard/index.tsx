@@ -21,7 +21,7 @@ export function render() {
           {t('leave.save')}
         </Button>
       </Section>
-      {guard.pending && (
+      {guard.leaving && (
         <Section testId="leave-confirm" title={t('leave.confirmTitle')}>
           <text data-testid="leave-question" className="text-sm">
             {t('leave.confirmBody')}

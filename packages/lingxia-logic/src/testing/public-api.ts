@@ -292,6 +292,7 @@ const PAGE_DRIVER_API = [
   'action',
   'advanceFrames',
   'advanceMotion',
+  'advanceTime',
   'blur',
   'click',
   'dblclick',

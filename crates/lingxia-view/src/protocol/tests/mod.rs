@@ -828,6 +828,10 @@ fn contract_drift(schema: &Value) -> Vec<String> {
             ("webMessageQueue", limits::WEB_MESSAGE_QUEUE),
             ("styleNumber", limits::STYLE_NUMBER),
             ("lineHeightMultiplier", limits::LINE_HEIGHT_MULTIPLIER),
+            ("timerMs", limits::TIMER_MS),
+            ("everyMs", limits::EVERY_MS),
+            ("timers", limits::TIMERS),
+            ("timerRuns", limits::TIMER_RUNS),
         ];
         let names: Vec<&str> = native.iter().map(|(name, _)| *name).collect();
         for (name, value) in table {

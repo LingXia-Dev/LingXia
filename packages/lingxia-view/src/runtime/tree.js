@@ -21,6 +21,7 @@ import { now, spent } from './profile.js';
 import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
 import { commitRefs, resetRefs } from './element.js';
+import { resetTimers } from './timers.js';
 
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
@@ -242,7 +243,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers();
   wireReset();
 }
 

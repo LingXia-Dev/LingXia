@@ -484,6 +484,28 @@ export declare function useBox(): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
+ * A one-shot timer the component owns. Time counts only while the page shows; the timer goes
+ * with its component. Content a person must read or act on goes with `closeAfter`, not a timer.
+ */
+export interface Timer {
+  /**
+   * From a handler: run `fn` once, `ms` from now (0 to ten minutes), replacing what this timer had
+   * pending. From a timer callback the wait is at least 100 ms. Throws `UI_RENDER` in render.
+   */
+  after(ms: number, fn?: () => void): void;
+  /** From a handler: drop what is pending; nothing happens if nothing is. */
+  cancel(): void;
+  /** True from `after` until it fires or is cancelled; read in render, the component re-renders on change. */
+  readonly running: boolean;
+}
+export declare function useTimer(): Timer;
+/**
+ * Calls `fn` every `ms` (100 to ten minutes) while the component is rendered, the page shows and
+ * `enabled` is not false; the latest render's `fn`, first one interval after it starts. A new `ms`
+ * or `enabled` turning true restarts the wait. Repetition faster than 100 ms is motion.
+ */
+export declare function useEvery(ms: number, fn: () => void, options?: { enabled?: boolean }): void;
+/**
  * From a handler: scrolls the element with this `id` into view inside its `<scroll>`s, once the
  * render the handler causes is on screen. A `<List>` row that is not rendered has no element; use
  * the list's `anchor`.
@@ -492,11 +514,11 @@ export declare function reveal(id: string, options?: { block?: 'nearest' | 'star
 
 export type LeaveReason = "back" | "home";
 export interface LeaveGuard {
-  readonly pending: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
+  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `pending` names which, and
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
  * `answer(true)` leaves. Nested guards answer newest first.
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
@@ -1534,7 +1556,7 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ mode?: "auto" | "manual" | "hint";
   /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: boolean;
   /** Called with the new state when the popover opens or closes. */ onToggle?: (open: boolean) => void;
-  /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. */ closeAfter?: number;
+  /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). */ closeAfter?: number;
   /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. */ anchor?: string;
   /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: () => boolean | void;
   /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;

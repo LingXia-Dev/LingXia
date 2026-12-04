@@ -140,7 +140,7 @@ what they asked), `false` to stay. Works without Logic.
 import { useConfirmLeave } from '@lingxia/react';
 
 const guard = useConfirmLeave({ enabled: dirty });
-{guard.pending && <ConfirmDiscard onDone={(leave) => guard.answer(leave)} />}
+{guard.leaving && <ConfirmDiscard onDone={(leave) => guard.answer(leave)} />}
 ```
 
 `guard.request('back')` asks as the user's back would (a custom back button).

@@ -13,6 +13,7 @@ export { useWebView } from './runtime/webview.js';
 export { useBox } from './runtime/box.js';
 export { useCanvas, Path2D, ImageData } from './runtime/canvas.js';
 export { useNow } from './runtime/clock.js';
+export { useTimer, useEvery } from './runtime/timers.js';
 export { reveal } from './runtime/reveal.js';
 export { format } from './runtime/format.js';
 export { dateParts, fromDateParts, isTimeZone } from '@lingxia/logic/time';

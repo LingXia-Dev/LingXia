@@ -450,6 +450,10 @@ impl MainThread for WindowsAdapter {
 }
 
 impl EnvironmentSource for WindowsAdapter {
+    fn reading_time(&self) -> Option<Duration> {
+        crate::environment::message_duration()
+    }
+
     fn environment(&self) -> Option<FrameEnvironment> {
         self.facts
             .lock()

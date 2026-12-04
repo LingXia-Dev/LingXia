@@ -521,10 +521,11 @@ impl Platform {
             for host in hosts {
                 if std::mem::take(&mut host.adapter().log.lock().unwrap().vsync) {
                     vsyncs += 1;
-                    // The clock never moves here, so a timed animation would ask for frames forever.
+                    // The clock never moves here, so a timed animation would ask for frames forever;
+                    // an advanceTime may present one frame per timer run, up to its run limit.
                     assert!(
-                        vsyncs < 1_000,
-                        "settle: still asking for frames after 1000 vsyncs on a frozen clock; \
+                        vsyncs < 2 * crate::protocol::limits::TIMER_RUNS,
+                        "settle: still asking for frames after {vsyncs} vsyncs on a frozen clock; \
                          a timed animation is running (advance the clock, or settle without it)"
                     );
                     host.vsync();
@@ -7178,6 +7179,8 @@ mod autoclose;
 mod panel_press;
 #[path = "picker_fill.rs"]
 mod picker_fill;
+#[path = "timers.rs"]
+mod timers;
 #[path = "touch_target.rs"]
 mod touch_target;
 

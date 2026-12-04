@@ -50,6 +50,8 @@ impl<A: PlatformAdapter> Inner<A> {
         self.queue_edits(&mut effects);
         // Every input and presented frame passes here, so a held popover pauses at once.
         self.sync_autoclose();
+        self.sync_timers();
+        self.time_frame();
         if effects.is_empty() {
             return;
         }
@@ -510,6 +512,27 @@ impl<A: PlatformAdapter> Inner<A> {
         activation: Activation,
     ) {
         self.activate_reporting(page, announce, String::new(), activation);
+    }
+
+    /// Run an activation, then `then` on the main thread with whether the View changed and
+    /// whether the frame that ran it already rebuilt.
+    pub(super) fn activate_then(
+        self: &Arc<Self>,
+        page: PageTicket,
+        activation: Activation,
+        then: impl FnOnce(&Arc<Self>, Option<Result<bool, String>>, bool) + Send + 'static,
+    ) {
+        self.main().activating += 1;
+        self.queue_input(
+            page,
+            activation,
+            Box::new(move |inner, result, rendered| {
+                inner.main().activating -= 1;
+                let result = result.map(|result| result.map(|(_, changed)| changed));
+                inner.activated(page, false, result.clone(), rendered);
+                then(inner, result, rendered);
+            }),
+        );
     }
 
     /// Like `activate`, naming `identity` when the session refuses a superseded click.

@@ -1,8 +1,11 @@
-//! `closeAfter` popovers: each open one counts down only while the page shows it and nothing
-//! holds it (a press, a resting pointer or focus inside), then closes as a light dismiss would.
-//! A paused countdown keeps its remainder, so toasts shown together never close together late.
+//! `closeAfter` popovers: each open one counts down only while the page shows it, the page is
+//! not still and nothing holds it (a press, a resting pointer, keyboard or assistive focus
+//! inside), then closes as a light dismiss would. A paused countdown keeps its remainder, so
+//! toasts shown together never close together late. None is shorter than the system's
+//! reading-time setting, where the platform has one.
 use super::{Guard, Inner};
 use crate::platform::PlatformAdapter;
+use crate::session::lifecycle::PageTicket;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,12 +19,18 @@ pub(super) struct Autoclose {
     press: Option<[f32; 2]>,
     /// Bumped by every pause, resume and reset, so only the latest wakeup acts.
     token: u64,
+    /// The system's reading time, where the platform has the setting.
+    floor: Option<Duration>,
 }
 
 struct Countdown {
     id: String,
     ms: u32,
+    /// `ms`, raised to the reading time.
+    limit: Duration,
     spent: Duration,
+    /// Something holds it: it does not count, not even under `advanceTime`.
+    held: bool,
     /// Running since this host time; `None` while paused.
     since: Option<Duration>,
     token: u64,
@@ -31,7 +40,7 @@ struct Countdown {
 impl Countdown {
     fn remaining(&self, now: Duration) -> Duration {
         let spent = self.spent + self.since.map_or(Duration::ZERO, |since| now - since);
-        Duration::from_millis(self.ms.into()).saturating_sub(spent)
+        self.limit.saturating_sub(spent)
     }
 }
 
@@ -50,6 +59,11 @@ impl Autoclose {
     pub(super) fn set_press(&mut self, point: Option<[f32; 2]>) {
         self.press = point;
     }
+
+    /// The system's reading time; it applies to countdowns that start from now.
+    pub(super) fn set_floor(&mut self, floor: Option<Duration>) {
+        self.floor = floor;
+    }
 }
 
 impl<A: PlatformAdapter> Inner<A> {
@@ -67,7 +81,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
                 return;
             };
-            let running = main.visible && !stopped && !main.interaction.parked();
+            let running = main.visible
+                && !stopped
+                && !main.interaction.parked()
+                && !main.host_environment.still();
             let open: Vec<(Arc<str>, String, u32)> = frame
                 .nodes
                 .iter()
@@ -99,14 +116,18 @@ impl<A: PlatformAdapter> Inner<A> {
                 let held = inside(state.press)
                     || inside(state.pointer)
                     || main.interaction.focus_within(&identity);
+                let floor = state.floor.unwrap_or_default();
                 let clock = state.clocks.entry(identity.clone()).or_insert(Countdown {
                     id,
                     ms,
+                    limit: Duration::from_millis(ms.into()).max(floor),
                     spent: Duration::ZERO,
+                    held: false,
                     since: None,
                     token: 0,
                     expired: false,
                 });
+                clock.held = held;
                 if clock.expired {
                     continue;
                 }
@@ -161,17 +182,48 @@ impl<A: PlatformAdapter> Inner<A> {
                     clock.expired = true;
                     clock.id.clone()
                 };
-                inner.work(
-                    Guard::Page(page),
-                    move |_, session| session.close_after(&id),
-                    |inner, result| {
-                        if matches!(result, Some(Ok(true))) && !inner.main().disposed {
-                            inner.main().dirty = true;
-                            inner.schedule();
-                        }
-                    },
-                );
+                inner.close_expired(page, id);
             }),
         );
+    }
+
+    fn close_expired(self: &Arc<Self>, page: PageTicket, id: String) {
+        self.work(
+            Guard::Page(page),
+            move |_, session| session.close_after(&id),
+            |inner, result| {
+                if matches!(result, Some(Ok(true))) && !inner.main().disposed {
+                    inner.main().dirty = true;
+                    inner.schedule();
+                }
+            },
+        );
+    }
+
+    /// A test's `advanceTime` on a still page: every countdown nothing holds moves by `step`,
+    /// and those it runs out close.
+    pub(super) fn advance_autoclose(self: &Arc<Self>, step: Duration) {
+        let expired: Vec<String> = {
+            let mut main = self.main();
+            if !main.visible || main.interaction.parked() {
+                return;
+            }
+            main.autoclose
+                .clocks
+                .values_mut()
+                .filter(|clock| !clock.expired && !clock.held)
+                .filter_map(|clock| {
+                    clock.spent += step;
+                    (clock.spent >= clock.limit).then(|| {
+                        clock.expired = true;
+                        clock.id.clone()
+                    })
+                })
+                .collect()
+        };
+        let page = self.lifecycle.page();
+        for id in expired {
+            self.close_expired(page, id);
+        }
     }
 }

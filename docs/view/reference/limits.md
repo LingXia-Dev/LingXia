@@ -44,3 +44,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `webMessageQueue` | 64 | Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `WEBVIEW_MESSAGE_DROPPED` once. |
 | `styleNumber` | 16384 | Largest length in points a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `UI_STYLE_VALUE`. |
 | `lineHeightMultiplier` | 4 | Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as points, so it fails (build and render) and names `"<n>px"` or a `leading-*` class. |
+| `timerMs` | 600000 | Longest `useTimer` `after` or `useEvery` interval, in milliseconds (ten minutes); a longer wait is a deadline: keep the time and read `useNow`, or wait in Logic. |
+| `everyMs` | 100 | Shortest `useEvery` interval, and the least wait of an `after` started from a timer callback, in milliseconds; faster repetition is motion (`onFrame`, `animate-*`). |
+| `timers` | 64 | Timers pending at once on a page, `useEvery` included; the next `after` or `useEvery` throws `UI_TIMER`. |
+| `timerRuns` | 1000 | Timer runs one `advance` or `advanceTime` step may make; past it the step fails with `UI_TIMER`. |

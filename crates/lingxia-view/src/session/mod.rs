@@ -29,6 +29,7 @@ mod prepare;
 mod selection;
 #[cfg(test)]
 pub(crate) mod tests;
+mod timers;
 mod uncontrolled;
 mod video;
 mod visibility;
@@ -199,6 +200,10 @@ pub struct ViewSession {
     budget_warnings: Vec<String>,
     /// What this page's isolate raised through `__lingxiaWarn`.
     dev_warnings: crate::engine::DevWarnings,
+    /// The View's timers: the shown time a turn reads and the earliest due it reported.
+    timers: Arc<timers::TimerLink>,
+    /// Which isolate runs the page; a hot swap brings another.
+    isolate: u64,
     /// Set by this page's isolate when it queues a `<canvas>` drawing.
     canvas_due: Arc<std::sync::atomic::AtomicBool>,
     /// Set by this page's isolate when the canvases its committed render animates change.
@@ -220,6 +225,9 @@ pub struct ViewSession {
     /// The host's bars, drawn under the top layer while the page is raised over them.
     chrome: chrome::ChromeSnapshots,
 }
+
+/// Numbers each isolate, so work armed for one never reaches another.
+static ISOLATES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// The error a frame build returns when the presenter declines the frame; the candidate is
 /// dropped but the View's pending state survives for the next frame.
@@ -435,6 +443,7 @@ impl ViewSession {
         let context = runtime.context();
         let dev_warnings = crate::engine::DevWarnings::default();
         let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let timer_link = Arc::new(timers::TimerLink::default());
         let canvas_animating = canvas::Animating::default();
         let renderer = Renderer::default();
         let canvas_measure = Arc::new(std::sync::Mutex::new(canvas::Measurer::new(&renderer)));
@@ -452,6 +461,7 @@ impl ViewSession {
                 &canvas_measure,
                 &canvas_pictures,
             )?;
+            timers::install(&context, &timer_link)?;
             crate::engine::console::install(&context, console.clone())?;
             crate::engine::refresh_stack(&context);
             crate::engine::intl::install(&context)?;
@@ -572,6 +582,8 @@ impl ViewSession {
             refusals_logged: Default::default(),
             budget_warnings: Vec::new(),
             dev_warnings,
+            timers: timer_link,
+            isolate: ISOLATES.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             canvas_due,
             canvas_animating,
             canvas_measure,

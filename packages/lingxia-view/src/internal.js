@@ -9,6 +9,7 @@ export { useBox } from './runtime/box.js';
 export { useElement } from './runtime/element.js';
 export { useCanvas, takeCanvas } from './runtime/canvas.js';
 export { useNow } from './runtime/clock.js';
+export { useTimer, useEvery, runTimers, timerDue } from './runtime/timers.js';
 export { reveal } from './runtime/reveal.js';
 export { useLocal, useRef, useView, useEnv, useId, useAction, useRequest, useChannel, useConfirmLeave, useBackHandler, hookIn, hookOut, SizeClassScope, hasLocalUpdates, createView, readsHostContext } from './runtime/hooks.js';
 export { configureActions, takeActionRequests, receiveActionResponse, takeActionErrors, takeHandlerFailure, setLoudFailures, requestLeave } from './runtime/actions.js';

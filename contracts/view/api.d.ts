@@ -485,6 +485,28 @@ export declare function useBox(): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
+ * A one-shot timer the component owns. Time counts only while the page shows; the timer goes
+ * with its component. Content a person must read or act on goes with `closeAfter`, not a timer.
+ */
+export interface Timer {
+  /**
+   * From a handler: run `fn` once, `ms` from now (0 to ten minutes), replacing what this timer had
+   * pending. From a timer callback the wait is at least 100 ms. Throws `UI_RENDER` in render.
+   */
+  after(ms: number, fn?: () => void): void;
+  /** From a handler: drop what is pending; nothing happens if nothing is. */
+  cancel(): void;
+  /** True from `after` until it fires or is cancelled; read in render, the component re-renders on change. */
+  readonly running: boolean;
+}
+export declare function useTimer(): Timer;
+/**
+ * Calls `fn` every `ms` (100 to ten minutes) while the component is rendered, the page shows and
+ * `enabled` is not false; the latest render's `fn`, first one interval after it starts. A new `ms`
+ * or `enabled` turning true restarts the wait. Repetition faster than 100 ms is motion.
+ */
+export declare function useEvery(ms: number, fn: () => void, options?: { enabled?: boolean }): void;
+/**
  * From a handler: scrolls the element with this `id` into view inside its `<scroll>`s, once the
  * render the handler causes is on screen. A `<List>` row that is not rendered has no element; use
  * the list's `anchor`.
@@ -493,11 +515,11 @@ export declare function reveal(id: string, options?: { block?: 'nearest' | 'star
 
 export type LeaveReason = "back" | "home";
 export interface LeaveGuard {
-  readonly pending: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
+  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `pending` names which, and
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
  * `answer(true)` leaves. Nested guards answer newest first.
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;

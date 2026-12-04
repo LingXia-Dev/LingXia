@@ -28,6 +28,8 @@ pub struct BridgeUpdate {
     pub automation: Vec<crate::session::bridge::AutomationOutcome>,
     /// Toast deadlines to schedule: `(token, milliseconds)`.
     pub overlay_timers: Vec<(u64, u64)>,
+    /// The isolate the tokens belong to: one a hot swap replaced numbers its tokens afresh.
+    pub isolate: u64,
 }
 
 /// Send what the View queued for Logic, from the worker, and collect the rest for main.
@@ -53,6 +55,7 @@ pub(super) fn update<A: PlatformAdapter>(
         errors: session.take_action_errors()?,
         automation: session.take_automation_results()?,
         overlay_timers: session.take_overlay_timers()?,
+        isolate: session.isolate(),
     })
 }
 
@@ -126,7 +129,7 @@ impl<A: PlatformAdapter> Inner<A> {
             }
         }
         for (token, ms) in update.overlay_timers {
-            self.overlay_deadline(token, ms);
+            self.overlay_deadline(update.isolate, token, ms);
         }
         self.lifecycle.set_bridge_ready(connection, update.ready);
         if update.ready {
@@ -160,7 +163,7 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// Hide the toast `token` once its duration passes, unless another replaced it.
-    fn overlay_deadline(self: &Arc<Self>, token: u64, ms: u64) {
+    fn overlay_deadline(self: &Arc<Self>, isolate: u64, token: u64, ms: u64) {
         let (inner, page) = (self.clone(), self.lifecycle.page());
         self.adapter.post_after(
             std::time::Duration::from_millis(ms),
@@ -170,7 +173,12 @@ impl<A: PlatformAdapter> Inner<A> {
                 }
                 inner.work(
                     Guard::Page(page),
-                    move |_, session| session.overlay_timer(token),
+                    move |_, session| {
+                        if session.isolate() != isolate {
+                            return Ok(false);
+                        }
+                        session.overlay_timer(token)
+                    },
                     move |inner, result| {
                         if matches!(result, Some(Ok(true))) && !inner.main().disposed {
                             inner.main().dirty = true;

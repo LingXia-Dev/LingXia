@@ -1562,9 +1562,8 @@ fn a_resent_fill_of_a_controlled_input_with_a_late_echo_never_duplicates() {
 #[test]
 fn host_input_messages_preserve_composition_and_reject_stale_connections() {
     use serde_json::{Value, json};
-    let module = source(
-        "function render(){const draft=useLocal('');return h('input',{bind:draft})}",
-    );
+    let module =
+        source("function render(){const draft=useLocal('');return h('input',{bind:draft})}");
     let mut page = ViewSession::new(&module).unwrap();
     let frame = page.layout(200, 100, 1.0).unwrap();
     let id = &frame.nodes[0].identity;
@@ -1879,7 +1878,7 @@ fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
     }
     use serde_json::{Value, json};
     let source = source(
-        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.pending??'editing')}",
+        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.leaving??'editing')}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     session

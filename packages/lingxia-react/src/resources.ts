@@ -528,7 +528,7 @@ export type LeaveReason = "back" | "home";
 
 export interface LeaveGuard {
   /** The request being asked, until `answer` is called. */
-  readonly pending: LeaveReason | null;
+  readonly leaving: LeaveReason | null;
   /** How many requests reached this guard. */
   readonly requests: number;
   readonly error: ResourceError | null;
@@ -541,13 +541,13 @@ export interface LeaveGuard {
 type LeaveWindow = Window & { __lingxiaDispatchLeaveRequest?: (reason: LeaveReason) => void };
 
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `pending` names which, and
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
  * `answer(true)` leaves. Nested guards answer newest first.
  */
 export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
   const enabled = options?.enabled ?? true;
   const [state, update] = useResourceState({
-    pending: null as LeaveReason | null,
+    leaving: null as LeaveReason | null,
     requests: 0,
     error: null as ResourceError | null,
   });
@@ -558,7 +558,7 @@ export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
       const resolve = resolver.current;
       resolver.current = undefined;
       if (!resolve) return;
-      update({ pending: null });
+      update({ leaving: null });
       resolve(leave);
     },
     [update],
@@ -570,7 +570,7 @@ export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
       ({ reason }) =>
         new Promise<boolean>((resolve) => {
           resolver.current = resolve;
-          update((prev) => ({ pending: reason, requests: prev.requests + 1 }));
+          update((prev) => ({ leaving: reason, requests: prev.requests + 1 }));
         }),
     );
     return () => {

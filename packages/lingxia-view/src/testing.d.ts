@@ -97,7 +97,12 @@ export interface Screen {
   webview(node: WireNode, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
   escape(): boolean;
-  /** Moves the clock on by `ms`; a page showing `useNow` re-renders when its step changes. */
+  /**
+   * Moves the clock on by `ms`: `useNow` re-renders when its step changes, and each `useTimer` and
+   * `useEvery` that comes due on the way runs at its own time, in order (one a callback starts
+   * included), then the page re-renders once. Nothing fires without it. A timer callback that
+   * throws, or more than 1000 runs in one step, throws here.
+   */
   advance(ms: number): void;
   /** The test's clock, epoch ms. */
   readonly now: number;

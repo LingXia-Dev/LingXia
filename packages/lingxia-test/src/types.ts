@@ -620,6 +620,12 @@ export interface TestView {
    * `count` frames `deltaMs` apart, resolving once the last has presented.
    */
   advanceFrames(count: number, deltaMs: number): Promise<void>;
+  /**
+   * Under `still`, `useTimer`, `useEvery` and `closeAfter` hold: move the page's time by `ms`
+   * (0 to 600000), running each timer at its own time with a frame between, and its clock with
+   * it. Resolves once the last change has presented.
+   */
+  advanceTime(ms: number): Promise<void>;
   /** Scroll the page by a pixel delta (nearest scrollable container). */
   scroll(options?: Omit<PageScrollOptions, "page">): Promise<void>;
   /** A GPU page's frame pacing over the last `windowMs` (default 5000) plus presentation counters. */

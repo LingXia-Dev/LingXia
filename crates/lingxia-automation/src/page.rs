@@ -392,6 +392,42 @@ async fn advance_frames(
 }
 
 #[derive(FromJSObject)]
+struct JSAdvanceTimeOptions {
+    page: Option<String>,
+    #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    ms: Option<f64>,
+}
+
+#[cfg(feature = "runtime")]
+async fn advance_time(
+    ctx: &JSContext,
+    app: &std::sync::Arc<lxapp::LxApp>,
+    options: &JSAdvanceTimeOptions,
+) -> Result<(), String> {
+    let (_, page) = auto::page_gpu(app, options.page.as_deref())
+        .map_err(|_| "E_UNSUPPORTED: advanceTime steps a GPU page's timers".to_owned())?;
+    let ms = options
+        .ms
+        .filter(|ms| ms.is_finite() && (0.0..=600_000.0).contains(ms))
+        .ok_or("E_INVALID_ARG: advanceTime takes ms of 0 to 600000")?;
+    crate::view_env::in_run(ctx, "page time is stepped")?;
+    page.advance_time(ms).await
+}
+
+#[cfg(not(feature = "runtime"))]
+async fn advance_time(
+    _: &JSContext,
+    _: &std::sync::Arc<lxapp::LxApp>,
+    _: &JSAdvanceTimeOptions,
+) -> Result<(), String> {
+    Err(
+        "E_UNSUPPORTED: page time is stepped only inside a host automation run \
+         (lxdev test); this host is built without it"
+            .into(),
+    )
+}
+
+#[derive(FromJSObject)]
 struct JSAdvanceMotionOptions {
     page: Option<String>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
@@ -1035,6 +1071,16 @@ impl JSPageDriver {
     ) -> JSResult<()> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
         advance_frames(&ctx, &app, &options)
+            .await
+            .map_err(fail(&app, options.page.as_deref()))?;
+        Ok(())
+    }
+
+    /// On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`.
+    #[js_method(rename = "advanceTime")]
+    async fn advance_time(&self, ctx: JSContext, options: JSAdvanceTimeOptions) -> JSResult<()> {
+        let app = upgrade_authorized(&ctx, &self.lxapp)?;
+        advance_time(&ctx, &app, &options)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
         Ok(())

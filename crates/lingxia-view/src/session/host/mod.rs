@@ -40,6 +40,7 @@ mod reveal;
 mod snap;
 mod telemetry;
 mod text_menu;
+mod timers;
 mod video;
 mod virtual_rows;
 mod webview;
@@ -396,6 +397,8 @@ struct Inner<A: PlatformAdapter> {
     input: Mutex<std::collections::VecDeque<dispatch::Queued<A>>>,
     /// Set off the main thread when a park or reload is requested; the request itself runs later.
     stale: StaleMark,
+    /// The View timers' stopwatch and wake; the worker reads it around every job.
+    timers: Mutex<timers::Timers>,
     main: Mutex<Main<A::Frame>>,
 }
 
@@ -697,6 +700,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 session_connection: Default::default(),
                 input: Mutex::new(Default::default()),
                 stale: StaleMark(Default::default()),
+                timers: Mutex::new(Default::default()),
                 main: Mutex::new(Main {
                     source: String::new(),
                     interaction: ViewInteraction::default(),
@@ -856,8 +860,14 @@ impl<A: PlatformAdapter> ViewHost<A> {
             self.inner.lose_interest();
             self.inner.pointer_crossing(None);
         }
+        if visible {
+            // Read on each show, so a changed setting applies from the next toast.
+            let floor = self.inner.adapter.reading_time();
+            self.inner.main().autoclose.set_floor(floor);
+        }
         self.inner.set_visible(visible);
         self.inner.sync_autoclose();
+        self.inner.sync_timers();
         self.inner.sync_clock();
     }
 
@@ -938,6 +948,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn window_visible(&self, visible: bool) {
         self.inner.window_visible(visible);
         self.inner.sync_autoclose();
+        self.inner.sync_timers();
         self.inner.sync_clock();
     }
 
@@ -951,6 +962,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn window_covered(&self, covered: bool) {
         self.inner.window_covered(covered, false);
         self.inner.sync_autoclose();
+        self.inner.sync_timers();
         self.inner.sync_clock();
     }
 
@@ -959,6 +971,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
     pub fn window_covered_watched(&self, covered: bool) {
         self.inner.window_covered(covered, true);
         self.inner.sync_autoclose();
+        self.inner.sync_timers();
         self.inner.sync_clock();
     }
 
@@ -1784,6 +1797,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
             Some("environment") => self.set_test_environment(request),
             Some("advanceMotion") => self.advance_motion(request),
             Some("advanceFrames") => self.advance_frames(request),
+            Some("advanceTime") => self.advance_time(request),
             Some("pinState") => {
                 let hover = request["hover"]
                     .as_bool()
@@ -1976,6 +1990,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
         if let Some(pin) = repin {
             self.inner.pin_clock(pin);
         }
+        // `still` holds timers and `closeAfter` countdowns; letting go resumes them.
+        self.inner.sync_timers();
+        self.inner.sync_autoclose();
         if let Some(timer) = restart {
             self.inner.blink(timer);
         }
@@ -2377,7 +2394,12 @@ impl<A: PlatformAdapter> Inner<A> {
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let session = app.page(id)?;
                     inner.set_loudness(session);
-                    job(&inner, session)
+                    session.set_shown_time(inner.shown_ms());
+                    let result = job(&inner, session);
+                    if let Some(due) = session.take_timer_due() {
+                        inner.timers_reported(due);
+                    }
+                    result
                 }))
                 .unwrap_or_else(|panic| Err(panics::describe(panic)))
             });
@@ -2433,6 +2455,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.images.clear();
             (page, main.source.clone(), effects, cancelled)
         };
+        self.timers().reset();
         log::info!(target: "lingxia_view", "recovery cleared: the page reloads");
         self.adapter.recovery(None);
         self.adapter.reset();
@@ -2519,6 +2542,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.images.clear();
             (page, effects, cancelled)
         };
+        self.timers().reset();
         log::info!(target: "lingxia_view", "recovery cleared: the page is parked");
         self.adapter.recovery(None);
         self.adapter.clear_webviews();
@@ -2564,6 +2588,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.images.clear();
             (effects, cancelled)
         };
+        self.timers().reset();
         self.adapter.clear_webviews();
         self.deliver(effects);
         self.lifecycle.dispose();

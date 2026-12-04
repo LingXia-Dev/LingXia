@@ -29,6 +29,8 @@ impl<A: PlatformAdapter> Inner<A> {
         self.work(
             Guard::Page(page),
             move |inner, session| {
+                // The new isolate starts with no timers; a wake armed for the old one goes.
+                inner.drop_timers();
                 session.swap_module(&next)?;
                 inner.drained(session)
             },

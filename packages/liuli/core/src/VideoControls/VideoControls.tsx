@@ -1,4 +1,4 @@
-import { cx, errorText, Fragment, useLocal, useView, type Video, type VectorPath } from '@lingxia/view';
+import { cx, errorText, Fragment, useLocal, useTimer, useView, type Video, type VectorPath } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { dataOf } from '../internal/data';
 import { glyphGrowth, useTextGrowth } from '../internal/Glyph';
@@ -69,8 +69,8 @@ type Icon = keyof typeof icons;
 const box = [0, 0, 24, 24] as const;
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-// Seconds of playback a touch keeps the overlay up; measured on the player's clock, as there are no timers.
-const SHOWN_S = 3;
+// How long a touch keeps the overlay up while it plays; a paused, loading or held player keeps it longer.
+const SHOWN_MS = 3000;
 // Drags whose seek has begun, and drags the player has reached: a held position shows until then.
 const seen = new WeakSet<object>();
 const reached = new WeakSet<object>();
@@ -145,7 +145,8 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
   const down = useLocal(false);
   // The last play asked, and the error showing then; the ring shows until the player answers.
   const asked = useLocal<{ error: string | null } | null>(null);
-  const shown = useLocal({ since: player.currentTime, hidden: false });
+  // Runs while a touch keeps the overlay up.
+  const awake = useTimer();
   const menu = useLocal(false);
   const env = useView().env;
   // Each icon grows with the text, as an icon button's does; under the picture its target grows by as much,
@@ -170,8 +171,9 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
   const loading = !error && (waiting || (!paused && readyState !== 'ready') || (!paused && buffering));
   const overlay = variant === 'overlay';
   // Any use of the overlay brings it back for another stretch.
+  const show = () => { if (overlay) awake.after(SHOWN_MS); };
   const wake = <A extends unknown[]>(fn: (...args: A) => unknown) => (...args: A) => {
-    if (overlay) shown.set({ since: player.currentTime, hidden: false });
+    show();
     return fn(...args);
   };
   const playedCeiling = Math.max(played.value, now);
@@ -180,12 +182,11 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
     : seekMode === 'played-only'
       ? Math.min(maxSeekTime ?? Infinity, playedCeiling)
       : (maxSeekTime ?? Infinity);
-  // The stretch counts from where the seek lands, or the jump itself would hide the bar.
   const scrub = (value: number) => {
     if (seekMode === 'none') return;
     if (now > played.value) played.set(now);
     const clamped = Math.max(0, Math.min(value, seekCeiling));
-    if (overlay) shown.set({ since: clamped, hidden: false });
+    show();
     held.set({ value: clamped });
     player.seek(clamped).catch(() => held.set(null));
   };
@@ -278,17 +279,16 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
   }
 
   const precise = env?.pointer === 'fine';
-  const { since, hidden } = shown.value;
-  const elapsed = now >= since ? now - since : now;
   const playing = !paused && !ended;
   // A seek can report 0 on its way; a drag or a seek is never the first play.
   const fresh = paused && !ended && !asked.value && now === 0 && !error && !holding && !seeking;
   // Kept up whatever the pointer does: paused, loading, an error, an open menu, a drag in progress.
   const pinned = loading || !!error || !playing || holding || menu.value;
-  // Touch: a tap shows the controls; a stretch of playback or a tap on the picture hides them. A
-  // precise pointer keeps them up until hover reaches components. Before the first play only the
-  // large play shows.
-  const up = !fresh && (pinned || precise || (!hidden && elapsed < SHOWN_S));
+  // Touch: a tap shows the controls; SHOWN_MS after the last use, or a tap on the picture, hides
+  // them. A precise pointer keeps them up until hover reaches components. Before the first play
+  // only the large play shows.
+  const up = !fresh && (pinned || precise || awake.running);
+  const tapPicture = () => { if (up && playing) awake.cancel(); else show(); };
 
   const time = live
     ? <text data-testid={id('live')} className={cx(r.live.base, r.live.overlay)}>{say.live}</text>
@@ -327,7 +327,7 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
         data-testid={id('surface')}
         aria-hidden
         aria-label={still ? say.play : say.pause}
-        onClick={precise || fresh ? toggle : () => shown.set({ since: player.currentTime, hidden: up && playing })}
+        onClick={precise || fresh ? toggle : tapPicture}
         className={cx(r.surface.base, up || fresh ? r.surface.under : r.surface.over)}
       />
       {/* Play and Retry sit above the bar so the scrubber's touch box never takes them; the ring stays under it. */}

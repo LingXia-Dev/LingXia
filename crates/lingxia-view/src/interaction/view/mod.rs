@@ -538,7 +538,7 @@ impl ViewInteraction {
         self.keyboard_focus
     }
 
-    /// Whether keyboard or accessibility focus rests inside the element `identity`.
+    /// Whether keyboard or accessibility focus rests on the element `identity` or inside it.
     pub fn focus_within(&self, identity: &str) -> bool {
         let Some(frame) = self.frame.as_deref() else {
             return false;
@@ -550,9 +550,10 @@ impl ViewInteraction {
             .filter_map(|index| frame.node(index))
             .any(|node| {
                 let own = &*node.identity;
-                own.len() > identity.len()
-                    && own.starts_with(identity)
-                    && own.as_bytes()[identity.len()] == b'/'
+                own == identity
+                    || (own.len() > identity.len()
+                        && own.starts_with(identity)
+                        && own.as_bytes()[identity.len()] == b'/')
             })
     }
 

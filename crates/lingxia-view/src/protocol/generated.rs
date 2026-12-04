@@ -763,6 +763,10 @@ pub mod limits {
     pub const WEB_MESSAGE_QUEUE: usize = 64;
     pub const STYLE_NUMBER: usize = 16384;
     pub const LINE_HEIGHT_MULTIPLIER: usize = 4;
+    pub const TIMER_MS: usize = 600000;
+    pub const EVERY_MS: usize = 100;
+    pub const TIMERS: usize = 64;
+    pub const TIMER_RUNS: usize = 1000;
 }
 
 /// Environment keys and where each comes from: `device` facts, a host `push`, or the `session`.

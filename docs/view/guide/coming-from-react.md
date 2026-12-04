@@ -79,6 +79,8 @@ Unknown tags fail the build (`UI_TAG`). Text must be inside `<text>`; a bare str
 | `useState` | `useLocal(initial)`; JSON values only |
 | Rules of Hooks | a hook may sit under a condition (each call is keyed by its call site; a skipped one drops its state), but not in a loop or `.map` callback (`UI_HOOK`): render each item as a keyed component |
 | `useEffect` + `fetch` | `useRequest(action, { params })` |
+| `useEffect` + `setInterval` | `useEvery(ms, fn, { enabled })` |
+| `setTimeout` in a handler | `const t = useTimer()`, then `t.after(ms, fn)` |
 | `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRequest` on an `async *` action |
 | `useContext` | `createContext` and `useContext`, or `useView()` for the page data and environment |
 | `useRef` | `useRef(initial)`, React's `{ current }` |
@@ -149,7 +151,8 @@ The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`,
 
 | Browser | View |
 | --- | --- |
-| `fetch`, storage, timers | Logic, reached through actions, streams and channels |
+| `fetch`, storage, polling | Logic, reached through actions, streams and channels |
+| `setTimeout`, `setInterval` for the UI (a "Copied" flash, a debounce) | [`useTimer`, `useEvery`](state-and-data.md#usetimer-and-useevery): they start from handlers or render, never from effects |
 | `matchMedia('(prefers-color-scheme: dark)')` | `env.appearance`, `dark:` |
 | `window.innerWidth`, media queries | `env.viewport`, `sm:`/`md:`/… |
 | `navigator.language`, `Intl` | `env.language`; format in Logic |

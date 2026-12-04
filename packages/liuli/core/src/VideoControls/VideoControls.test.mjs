@@ -126,6 +126,26 @@ test('Overlay ring: a host pause, an error or a second tap leaves no ring behind
   assert.deepEqual(screen.ops.slice(-2), ['play', 'pause']);
 });
 
+test('Overlay on touch: a tap keeps the bar up for three seconds of play, a tap on the picture hides it, and a pause keeps it', async () => {
+  const screen = await renderExample('VideoControls/VideoControls', 'Overlay');
+  const opacity = () => screen.getByTestId('overlay-controls-chrome').props.opacity;
+  report(screen, {});
+  tapPlay(screen);
+  report(screen, { paused: false, currentTime: 1.2 });
+  assert.equal(opacity(), 1);
+  screen.advance(2999);
+  assert.equal(opacity(), 1);
+  screen.advance(1);
+  assert.equal(opacity(), 0, 'hidden three seconds after the last use');
+  screen.press(screen.getByTestId('overlay-controls-surface'));
+  assert.equal(opacity(), 1, 'a tap on the picture brings it back');
+  screen.press(screen.getByTestId('overlay-controls-surface'));
+  assert.equal(opacity(), 0, 'and a second one hides it at once');
+  report(screen, { paused: true, currentTime: 2 });
+  screen.advance(10_000);
+  assert.equal(opacity(), 1, 'a paused player keeps it up');
+});
+
 test('Bar at large text: the scrubber on its own row, the controls under it, every icon and target grown', async () => {
   const screen = await renderExample('VideoControls/VideoControls', 'Bar', { env: { textScale: 2 } });
   const scrub = screen.getByTestId('bar-controls-scrub');

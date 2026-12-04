@@ -265,6 +265,7 @@ export function requestLeave(reason) {
 
 /** What the View sends Logic since the last call, in order: plain objects the native session walks. */
 export function takeViewEvents() { const result = requests; requests = []; return result; }
+export const hasViewEvents = () => requests.length > 0;
 
 // The same messages as frame text, for the package's JS tests.
 const frameCaps = { req: m => m.method.startsWith('host.') ? 'host' : 'page', 'ch.open': () => 'page' };

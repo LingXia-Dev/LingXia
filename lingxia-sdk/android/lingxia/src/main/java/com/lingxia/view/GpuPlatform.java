@@ -11,6 +11,8 @@ interface GpuPlatform {
     void requestVsync();
     /** {@code {width, height, scale, env}} for the next frame, or null while unmeasured. */
     String environment();
+    /** The user's accessibility timeout for content that goes away by itself, in ms; 0 when unset. */
+    int readingTimeMs();
     /** Draw a CPU-rendered ARGB frame; false when the surface refused it. */
     /** Raster thread: premultiplied RGBA rows, readable only during the call. */
     boolean presentPixels(java.nio.ByteBuffer rgba, int width, int height);

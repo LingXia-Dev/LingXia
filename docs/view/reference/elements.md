@@ -69,7 +69,7 @@ Children: any elements and text. Renders as `column`. `pointerAxis` need `onPoin
 | `mode` | `"auto" \| "manual" \| "hint"` |  | Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. |
 | `open` | `boolean` |  | Whether the popover is shown; with `onToggle` to follow its own closing. |
 | `onToggle` | `(open: boolean) => void` |  | Called with the new state when the popover opens or closes. |
-| `closeAfter` | `number` |  | On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. |
+| `closeAfter` | `number` |  | On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). |
 | `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. |
 | `onCloseRequest` | `() => boolean \| void` |  | Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. |
 | `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |

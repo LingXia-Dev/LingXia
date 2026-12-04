@@ -4907,6 +4907,10 @@
     "defaultMessage": "Style fixture",
     "description": "Navigation bar title of the spec-style page."
   },
+  "title.specTimers": {
+    "defaultMessage": "Timer fixture",
+    "description": "Navigation bar title of the spec-timers page."
+  },
   "title.specFault": {
     "defaultMessage": "Fault fixture",
     "description": "Navigation bar title of the spec-fault page."

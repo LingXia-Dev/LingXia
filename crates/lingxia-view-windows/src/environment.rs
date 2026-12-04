@@ -8,8 +8,8 @@ use windows::Win32::System::Registry::{
 };
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
-    SystemParametersInfoW,
+    SPI_GETCLIENTAREAANIMATION, SPI_GETHIGHCONTRAST, SPI_GETMESSAGEDURATION,
+    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
 use windows::core::{PCWSTR, s, w};
 
@@ -118,6 +118,21 @@ pub(crate) fn reduce_motion() -> bool {
         )
     };
     ok.is_ok() && !animate.as_bool()
+}
+
+/// "Show notifications for" (Accessibility > Visual effects), in seconds.
+pub(crate) fn message_duration() -> Option<std::time::Duration> {
+    let mut seconds = 0u32;
+    // SAFETY: SPI_GETMESSAGEDURATION writes one ULONG.
+    let ok = unsafe {
+        SystemParametersInfoW(
+            SPI_GETMESSAGEDURATION,
+            0,
+            Some((&mut seconds as *mut u32).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    };
+    (ok.is_ok() && seconds > 0).then(|| std::time::Duration::from_secs(seconds.into()))
 }
 
 pub(crate) fn high_contrast() -> bool {

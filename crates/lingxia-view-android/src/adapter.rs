@@ -472,6 +472,17 @@ impl MainThread for AndroidAdapter {
 }
 
 impl EnvironmentSource for AndroidAdapter {
+    fn reading_time(&self) -> Option<Duration> {
+        let ms = self.java(|env, platform| {
+            env.call_method(platform, jni_str!("readingTimeMs"), jni_sig!("()I"), &[])?
+                .i()
+        });
+        u64::try_from(ms)
+            .ok()
+            .filter(|ms| *ms > 0)
+            .map(Duration::from_millis)
+    }
+
     fn environment(&self) -> Option<FrameEnvironment> {
         let encoded = self.java(|env, platform| {
             let value = env

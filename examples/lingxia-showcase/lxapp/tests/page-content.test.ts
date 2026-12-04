@@ -13,6 +13,7 @@ const FIXTURES: Record<string, string> = {
   'spec-stall': 'a fixture page that stays empty until its spec sends the first state',
   'spec-break': 'a fixture page for one spec, not reachable from the app',
   'spec-style': 'a fixture page for one spec, not reachable from the app',
+  'spec-timers': 'a fixture page for the timer specs, not reachable from the app',
   'spec-video': 'a fixture page for one spec, not reachable from the app',
   'spec-webview': 'a fixture page for one spec, not reachable from the app',
   'nav-lab': 'a fixture page that prints navigation logs for one spec',
