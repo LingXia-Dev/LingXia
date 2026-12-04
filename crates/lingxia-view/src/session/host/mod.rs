@@ -50,7 +50,7 @@ pub use super::input_protocol::MAX_PASTE_REQUEST_BYTES;
 pub use super::input_protocol::MAX_REQUEST_BYTES as MAX_INPUT_REQUEST_BYTES;
 pub use bridge::BridgeUpdate;
 pub(crate) use frame_stats::SPARK as HUD_SPARK;
-pub use reveal::{BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
+pub use reveal::{BLANK_TOLERANCE, BUSY_HOLD, FIRST_FRAME_WATCHDOG, REVEAL_DEADLINE};
 pub use telemetry::TransitionEvent;
 pub use text_menu::{MenuAction, MenuTarget, TextMenu};
 pub use worker::ViewWorker;
@@ -2594,6 +2594,7 @@ impl<A: PlatformAdapter> Inner<A> {
             if !self.window_stopped() {
                 self.adapter.activation();
             }
+            self.end_blank(self.adapter.now());
             // Nothing presents while hidden: held writes are acknowledged now.
             self.release_acks(u64::MAX);
             self.park_animations();

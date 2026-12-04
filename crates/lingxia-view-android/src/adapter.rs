@@ -64,6 +64,10 @@ pub trait StateListener: Send + Sync + 'static {
     fn frame_gap(&self, owner: i64, owed_ms: u64) {
         let _ = (owner, owed_ms);
     }
+    /// Main thread: page `owner` was shown blank this long; see `HostEvents::blank_shown`.
+    fn blank_shown(&self, owner: i64, blank_ms: u64) {
+        let _ = (owner, blank_ms);
+    }
     /// The View worker thread: a line page `owner`'s `console` wrote.
     fn console(&self, owner: i64, level: log::Level, message: &str) {
         let _ = owner;
@@ -911,6 +915,11 @@ impl HostEvents for AndroidAdapter {
     fn frame_gap(&self, owed: std::time::Duration) {
         if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
             listener.frame_gap(self.owner, owed.as_millis() as u64);
+        }
+    }
+    fn blank_shown(&self, blank: std::time::Duration) {
+        if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
+            listener.blank_shown(self.owner, blank.as_millis() as u64);
         }
     }
     fn recovery(&self, failure: Option<&Failure>) {

@@ -70,6 +70,10 @@ pub trait Shell: Send + Sync + 'static {
     fn frame_gap(&self, token: i64, owed_ms: u64) {
         let _ = (token, owed_ms);
     }
+    /// A page was shown blank this long; see `HostEvents::blank_shown`.
+    fn blank_shown(&self, token: i64, blank_ms: u64) {
+        let _ = (token, blank_ms);
+    }
     /// Whether the recovery panel offers Back: the page has somewhere to go.
     fn can_go_back(&self, token: i64) -> bool {
         let _ = token;

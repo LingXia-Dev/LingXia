@@ -15,6 +15,9 @@ pub const FIRST_FRAME_WATCHDOG: Duration = Duration::from_secs(2);
 /// long, from the reveal, for one that is not: a page whose data comes fast opens on its
 /// content, as a WebView page opens on its loaded document, not on a skeleton for a moment.
 pub const BUSY_HOLD: Duration = Duration::from_millis(500);
+/// A page shown with nothing of its own on screen for longer than this is reported blank
+/// ([`crate::platform::HostEvents::blank_shown`]).
+pub const BLANK_TOLERANCE: Duration = Duration::from_millis(50);
 
 #[derive(Debug, Default)]
 pub(super) struct Reveal {
@@ -47,6 +50,10 @@ pub(super) struct Reveal {
     covers: u64,
     /// How long the last cover stayed up.
     cover_ms: Option<u64>,
+    /// Since when the page has been shown with no frame of its own on screen.
+    blank_since: Option<Duration>,
+    blanks: u64,
+    last_blank_ms: Option<u64>,
 }
 
 impl Reveal {
@@ -56,8 +63,8 @@ impl Reveal {
         self.first_visit = None;
     }
 
-    /// `{deadlines, watchdogs, windowCovered, covers, snapshotShown, lastCoverMs, lastReveal:
-    /// {reason, atMs}}`, times since `opened`.
+    /// `{deadlines, watchdogs, windowCovered, covers, snapshotShown, lastCoverMs, blanks,
+    /// lastBlankMs, lastReveal: {reason, atMs}}`, times since `opened`.
     pub(super) fn metrics(&self, opened: Duration) -> serde_json::Value {
         serde_json::json!({
             "deadlines": self.deadlines,
@@ -66,6 +73,8 @@ impl Reveal {
             "covers": self.covers,
             "snapshotShown": self.cover.is_some(),
             "lastCoverMs": self.cover_ms,
+            "blanks": self.blanks,
+            "lastBlankMs": self.last_blank_ms,
             "lastReveal": self.last.map(|(reason, at)| serde_json::json!({
                 "reason": reason,
                 "atMs": at.saturating_sub(opened).as_millis() as u64,
@@ -134,6 +143,10 @@ impl<A: PlatformAdapter> Inner<A> {
                 main.reveal.deadlines += 1;
             } else {
                 main.reveal.watchdogs += 1;
+                // The outgoing page goes and this one has nothing to show: the user sees blank.
+                if hold && !self.adapter.holds_outgoing() {
+                    main.reveal.blank_since = Some(self.adapter.now());
+                }
             }
         }
         self.adapter.warn(&if deadline {
@@ -268,6 +281,7 @@ impl<A: PlatformAdapter> Inner<A> {
     /// visit's busy frame within [`BUSY_HOLD`].
     pub(super) fn revealed_by_frame(self: &Arc<Self>, busy: bool) {
         let now = self.adapter.now();
+        self.end_blank(now);
         let busy_wait = {
             let mut main = self.main();
             let reveal = &mut main.reveal;
@@ -358,8 +372,33 @@ impl<A: PlatformAdapter> Inner<A> {
         self.adapter.uncover();
     }
 
+    /// A page shown blank got content, failed or left: one that stayed blank past
+    /// [`BLANK_TOLERANCE`] is reported.
+    pub(super) fn end_blank(&self, now: Duration) {
+        let blank = {
+            let mut main = self.main();
+            let reveal = &mut main.reveal;
+            let Some(since) = reveal.blank_since.take() else {
+                return;
+            };
+            let blank = now.saturating_sub(since);
+            if blank <= BLANK_TOLERANCE {
+                return;
+            }
+            reveal.blanks += 1;
+            reveal.last_blank_ms = Some(blank.as_millis() as u64);
+            blank
+        };
+        self.adapter.warn(&format!(
+            "page shown blank for {} ms before its first frame",
+            blank.as_millis()
+        ));
+        self.adapter.blank_shown(blank);
+    }
+
     /// Recovery chrome is shown at once.
     pub(super) fn revealed_by_failure(self: &Arc<Self>) {
+        self.end_blank(self.adapter.now());
         if self.main().reveal.pending.take().is_some() {
             self.finish_reveal(false, "failure");
         }

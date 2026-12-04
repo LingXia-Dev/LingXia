@@ -167,6 +167,10 @@ pub trait Shell: Send + Sync + 'static {
     fn frame_gap(&self, token: i64, owed_ms: u64) {
         let _ = (token, owed_ms);
     }
+    /// A page was shown blank this long; see `HostEvents::blank_shown`.
+    fn blank_shown(&self, token: i64, blank_ms: u64) {
+        let _ = (token, blank_ms);
+    }
     /// Load authorized image bytes for the page; `done` runs once unless the
     /// returned handle is dropped first, which cancels the load.
     fn load_image(

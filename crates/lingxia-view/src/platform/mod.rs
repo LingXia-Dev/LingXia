@@ -182,6 +182,14 @@ pub trait HostEvents {
     /// Main thread: a page shown and already drawn presented a frame `owed` after it was asked
     /// for, past [`crate::session::host::FRAME_GAP`].
     fn frame_gap(&self, _owed: Duration) {}
+    /// Main thread: the page was on screen `blank` with nothing of its own drawn (revealed
+    /// before its first frame), past [`crate::session::host::BLANK_TOLERANCE`].
+    fn blank_shown(&self, _blank: Duration) {}
+    /// Whether a page revealed before its first frame (`revealed(true)`) leaves the outgoing
+    /// page on screen until it draws: then the wait is overdue, not blank.
+    fn holds_outgoing(&self) -> bool {
+        false
+    }
     /// The View worker thread: a line the page's `console` wrote.
     fn console(&self, level: log::Level, message: &str) {
         log::log!(target: "lingxia_view::console", level, "{message}");

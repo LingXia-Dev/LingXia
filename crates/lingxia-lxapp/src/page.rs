@@ -2998,6 +2998,23 @@ impl PageInstance {
         }
     }
 
+    /// Tell a running test that this page was shown blank for `blank_ms` before its first frame.
+    #[cfg(feature = "automation")]
+    pub fn note_blank_shown(&self, blank_ms: u64) {
+        use crate::automation::page_events;
+        if page_events::armed() {
+            let mut input = page_events::PageEventInput::page(
+                page_events::PageEventKind::BlankPage,
+                self.appid(),
+                self.path(),
+                self.instance_id_string(),
+                &format!("shown blank for {blank_ms} ms before its first frame"),
+            );
+            input.gap_ms = Some(blank_ms);
+            page_events::record(input);
+        }
+    }
+
     /// Send a typed video playback command to this GPU page's player and wait for its reply.
     pub async fn send_gpu_video_command(
         &self,

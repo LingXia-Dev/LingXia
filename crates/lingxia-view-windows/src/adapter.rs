@@ -703,6 +703,9 @@ impl HostEvents for WindowsAdapter {
     fn frame_gap(&self, owed: std::time::Duration) {
         self.shell.frame_gap(self.token, owed.as_millis() as u64);
     }
+    fn blank_shown(&self, blank: std::time::Duration) {
+        self.shell.blank_shown(self.token, blank.as_millis() as u64);
+    }
     fn recovery(&self, failure: Option<&Failure>) {
         if let Some(failure) = failure {
             log(&format!("recovery token={}: {}", self.token, failure.error));

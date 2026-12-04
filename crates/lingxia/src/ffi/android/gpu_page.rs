@@ -314,6 +314,9 @@ impl lingxia_view_android::StateListener for States {
     fn frame_gap(&self, owner: i64, owed_ms: u64) {
         gpu_page::frame_gap(owner, owed_ms);
     }
+    fn blank_shown(&self, owner: i64, blank_ms: u64) {
+        gpu_page::blank_shown(owner, blank_ms);
+    }
     fn sync_webviews(
         &self,
         owner: i64,

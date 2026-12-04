@@ -49,6 +49,8 @@ struct Log {
     carets: Vec<bool>,
     /// `hold_surface` of each reveal.
     revealed: Vec<bool>,
+    /// Each `blank_shown` report.
+    blanks: Vec<Duration>,
     /// Covers taken off by a frame, with the presents seen by then.
     uncovered: Vec<usize>,
     copied: Vec<String>,
@@ -111,6 +113,8 @@ struct Fake {
     pending: std::sync::atomic::AtomicBool,
     /// Presenting only queues the frame, as a CPU raster thread does.
     defer: std::sync::atomic::AtomicBool,
+    /// A held reveal keeps the outgoing page on screen, as the Windows host does.
+    holds_outgoing: std::sync::atomic::AtomicBool,
     /// Simulated worker and UI-thread costs; frames present only once ready.
     costs: Mutex<Option<Costs>>,
     /// Answers to the next `edit_text` calls; `Applied` once they run out.
@@ -396,6 +400,13 @@ impl HostEvents for Fake {
     fn revealed(&self, hold_surface: bool) {
         self.main().revealed.push(hold_surface);
     }
+    fn blank_shown(&self, blank: Duration) {
+        self.main().blanks.push(blank);
+    }
+    fn holds_outgoing(&self) -> bool {
+        self.holds_outgoing
+            .load(std::sync::atomic::Ordering::Acquire)
+    }
     fn uncover(&self) {
         let mut log = self.main();
         let shown = log.shown.len();
@@ -470,6 +481,7 @@ impl Platform {
                 restart: false,
                 pending: Default::default(),
                 defer: Default::default(),
+                holds_outgoing: Default::default(),
                 costs: Default::default(),
                 edit_outcomes: Default::default(),
             },
@@ -3326,6 +3338,109 @@ fn a_page_that_never_presents_is_revealed_held_by_the_watchdog() {
     );
     platform.advance(crate::session::host::FIRST_FRAME_WATCHDOG);
     assert_eq!(revealed(&host), [true]);
+}
+
+fn blanks(host: &ViewHost<Fake>) -> Vec<Duration> {
+    host.adapter().log.lock().unwrap().blanks.clone()
+}
+
+#[test]
+fn a_page_shown_before_its_first_frame_is_reported_blank_for_as_long_as_it_was() {
+    let worker = ViewWorker::spawn("test-reveal-blank").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = revealing_page(&platform, &worker);
+    host.adapter()
+        .pending
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    platform.advance(crate::session::host::FIRST_FRAME_WATCHDOG);
+    assert_eq!(revealed(&host), [true], "shown with nothing drawn");
+    assert!(
+        blanks(&host).is_empty(),
+        "the blank is measured when it ends"
+    );
+    *host.adapter().clock.lock().unwrap() += Duration::from_millis(400);
+    host.adapter()
+        .pending
+        .store(false, std::sync::atomic::Ordering::Release);
+    host.request_frame();
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["shown"]);
+    assert_eq!(revealed(&host), [true, false]);
+    let reported = blanks(&host);
+    assert_eq!(reported.len(), 1);
+    assert!(reported[0] >= Duration::from_millis(400), "{reported:?}");
+    let reveal = host
+        .automation_request(&serde_json::json!({"op": "frame"}))
+        .unwrap()["reveal"]
+        .clone();
+    assert_eq!(reveal["blanks"], 1);
+
+    // A returning page shown stale at its deadline still shows its own frame.
+    host.set_visible(false);
+    resize(&host, 180);
+    host.set_visible(true);
+    host.adapter()
+        .pending
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.reveal(true);
+    platform.advance(crate::session::host::REVEAL_DEADLINE);
+    assert_eq!(revealed(&host), [true, false, true], "shown stale");
+    host.adapter()
+        .pending
+        .store(false, std::sync::atomic::Ordering::Release);
+    host.request_frame();
+    platform.settle(&[&host]);
+    assert_eq!(blanks(&host).len(), 1, "stale is not blank");
+}
+
+#[test]
+fn a_held_reveal_over_the_outgoing_page_is_never_blank() {
+    let worker = ViewWorker::spawn("test-reveal-held-not-blank").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = revealing_page(&platform, &worker);
+    host.adapter()
+        .holds_outgoing
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.adapter()
+        .pending
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    platform.advance(crate::session::host::FIRST_FRAME_WATCHDOG);
+    assert_eq!(revealed(&host), [true], "held at the watchdog");
+    *host.adapter().clock.lock().unwrap() += Duration::from_millis(400);
+    host.adapter()
+        .pending
+        .store(false, std::sync::atomic::Ordering::Release);
+    host.request_frame();
+    platform.settle(&[&host]);
+    assert_eq!(revealed(&host), [true, false]);
+    assert!(
+        blanks(&host).is_empty(),
+        "the outgoing page stayed on screen"
+    );
+}
+
+#[test]
+fn a_first_frame_that_comes_within_the_watchdog_is_never_blank() {
+    let worker = ViewWorker::spawn("test-reveal-not-blank").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = revealing_page(&platform, &worker);
+    host.adapter()
+        .pending
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.reveal(false);
+    platform.settle(&[&host]);
+    platform.advance(Duration::from_millis(1_500));
+    host.adapter()
+        .pending
+        .store(false, std::sync::atomic::Ordering::Release);
+    host.request_frame();
+    platform.settle(&[&host]);
+    assert_eq!(revealed(&host), [false]);
+    assert!(blanks(&host).is_empty());
 }
 
 #[test]

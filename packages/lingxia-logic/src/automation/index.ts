@@ -161,7 +161,7 @@ export type PageEventKind =
   | 'webview_load_failed'
   /** A visible page had a frame requested and none presented for over 1 s. */
   | 'frame_gap'
-  /** A settled page area was one colour while its tree had visible content. */
+  /** A page was shown with nothing of its own drawn for over 50 ms: revealed before its first frame. */
   | 'blank_page'
   /**
    * An error-level record reached the host log (native, Logic or page console). A page's
@@ -186,7 +186,7 @@ export interface PageEvent {
   /** The error code, e.g. `UI_TIMEOUT`, when there is one. */
   code?: string;
   message: string;
-  /** `frame_gap`: how long the frame was owed, in ms. */
+  /** `frame_gap`: how long the frame was owed; `blank_page`: how long the page showed blank; in ms. */
   gapMs?: number;
   /** `error_log`: who wrote it: `Native`, `LXLogic` (Logic console) or `LXView` (page console). */
   source?: string;
@@ -501,7 +501,7 @@ export interface PageUiFrame {
   animationFrames: number;
   wakeups: number;
   /** `covers`: returns shown under the host's snapshot of the last frame; `snapshotShown`: one is up now; `lastCoverMs`: how long the last stayed. */
-  reveal: { deadlines: number; watchdogs: number; windowCovered?: boolean; covers?: number; snapshotShown?: boolean; lastCoverMs?: number | null; lastReveal: { reason: string; atMs: number } | null };
+  reveal: { deadlines: number; watchdogs: number; windowCovered?: boolean; covers?: number; snapshotShown?: boolean; lastCoverMs?: number | null; blanks?: number; lastBlankMs?: number | null; lastReveal: { reason: string; atMs: number } | null };
   /** Frames dropped since the page loaded for finishing past the View budget. */
   budget: { overruns: number };
   /** The frame-statistics HUD is drawn over the page. */

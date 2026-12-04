@@ -179,6 +179,9 @@ impl Shell for Bridge {
     fn frame_gap(&self, token: i64, owed_ms: u64) {
         gpu_page::frame_gap(token, owed_ms);
     }
+    fn blank_shown(&self, token: i64, blank_ms: u64) {
+        gpu_page::blank_shown(token, blank_ms);
+    }
     fn revealed(&self, token: i64, hold_surface: bool) {
         arkts(
             token,

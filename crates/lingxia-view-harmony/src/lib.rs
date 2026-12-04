@@ -44,6 +44,10 @@ pub trait Shell: Send + Sync + 'static {
     fn frame_gap(&self, token: i64, owed_ms: u64) {
         let _ = (token, owed_ms);
     }
+    /// A page was shown blank this long; see `HostEvents::blank_shown`.
+    fn blank_shown(&self, token: i64, blank_ms: u64) {
+        let _ = (token, blank_ms);
+    }
     /// Show the page in place of the outgoing one; see `HostEvents::revealed`.
     fn revealed(&self, token: i64, hold_surface: bool);
     /// After [`Page::cover`], a frame in the current size and appearance is on screen.

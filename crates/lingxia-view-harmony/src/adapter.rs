@@ -885,6 +885,9 @@ impl HostEvents for HarmonyAdapter {
     fn frame_gap(&self, owed: std::time::Duration) {
         self.shell.frame_gap(self.token, owed.as_millis() as u64);
     }
+    fn blank_shown(&self, blank: std::time::Duration) {
+        self.shell.blank_shown(self.token, blank.as_millis() as u64);
+    }
     fn copy_text(&self, text: &str) {
         self.shell.copy_text(text);
     }
