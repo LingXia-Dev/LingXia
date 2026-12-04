@@ -857,22 +857,27 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
     }
 
     let c = core.clone();
-    method!(ctx, player, "dispose", move |ctx: JSContext| -> JSResult<()> {
-        if !c.disposed.get() {
-            let snap = {
-                let mut guard = c.shared.lock().unwrap_or_else(|e| e.into_inner());
-                guard.status = lingxia_media::audio::PlayerStatus::Disposed;
-                guard.buffering = false;
-                guard.seeking = false;
-                guard.clone()
-            };
-            let state = state_object(&ctx, &c, &snap)?;
-            c.emit("state", state.into_js_value());
-            c.dispose();
-            c.listeners.borrow_mut().remove("state");
+    method!(
+        ctx,
+        player,
+        "dispose",
+        move |ctx: JSContext| -> JSResult<()> {
+            if !c.disposed.get() {
+                let snap = {
+                    let mut guard = c.shared.lock().unwrap_or_else(|e| e.into_inner());
+                    guard.status = lingxia_media::audio::PlayerStatus::Disposed;
+                    guard.buffering = false;
+                    guard.seeking = false;
+                    guard.clone()
+                };
+                let state = state_object(&ctx, &c, &snap)?;
+                c.emit("state", state.into_js_value());
+                c.dispose();
+                c.listeners.borrow_mut().remove("state");
+            }
+            Ok(())
         }
-        Ok(())
-    });
+    );
     Ok(())
 }
 

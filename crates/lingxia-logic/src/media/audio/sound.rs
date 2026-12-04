@@ -299,9 +299,9 @@ pub(super) fn load_sound(
                 )
                 .await
                 {
-                        Either::Left((result, _)) => result,
-                        Either::Right((_, _)) => return Err(abort()),
-                    };
+                    Either::Left((result, _)) => result,
+                    Either::Right((_, _)) => return Err(abort()),
+                };
                 if aborted.get() {
                     if let Ok(path) = fetched {
                         let _ = std::fs::remove_file(path);
