@@ -12,6 +12,9 @@ use vello_cpu::Glyph;
 /// The theme pack's faces for `sans`, `serif` and `mono`; `None` is the platform's.
 pub(crate) type ThemeFamilies = [Option<std::sync::Arc<str>>; 3];
 
+/// Advances kept for `ch` and field templates: a few per font in use.
+const ADVANCES: usize = 1024;
+
 /// What a rich paragraph's shaping reads from its runs: ranges and the run styles pushed per range.
 fn runs_hash(runs: &[(std::ops::Range<usize>, &TextStyle)]) -> u64 {
     use std::hash::{Hash, Hasher};
@@ -625,6 +628,28 @@ impl Renderer {
     }
 
     fn text_advance(&mut self, style: &TextStyle, text: &str) -> f32 {
+        let scaled = self.text_scale.map_capped(style.size, style.max_text_scale);
+        let key = crate::text::cache::Key::shaping(
+            text,
+            (scaled, 0.0),
+            style.weight,
+            None,
+            (style.family.clone(), style.slant, style.stretch),
+            (0, 0, false, &style.features),
+            false,
+        );
+        if let Some(advance) = self.advances.get(&key) {
+            return *advance;
+        }
+        let advance = self.measure_advance(style, text);
+        if self.advances.len() >= ADVANCES {
+            self.advances.clear();
+        }
+        self.advances.insert(key, advance);
+        advance
+    }
+
+    fn measure_advance(&mut self, style: &TextStyle, text: &str) -> f32 {
         let mut builder = self.text.ranged_builder(&mut self.fonts, text, 1.0, true);
         if !style.features.is_empty() {
             builder.push_default(StyleProperty::FontFeatures(style.features.as_str().into()));

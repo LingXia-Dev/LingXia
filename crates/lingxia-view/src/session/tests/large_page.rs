@@ -158,3 +158,51 @@ fn cpu_frame_cost() {
         samples[samples.len() / 2]
     );
 }
+
+// A text-heavy page relaid out: 1500 wrapped labels, some 6000 glyph runs.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib many_runs -- --ignored --nocapture"]
+fn many_runs_relayout_cost() {
+    let module = source(
+        "function render(){return h('page',{},h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:1500},(_,i)=>h('text',{key:String(i),style:{width:60}},'Line one '+i+' line two line three'))))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    page.eval("globalThis.n=0").unwrap();
+    page.layout(400, 800, 1.0).unwrap();
+    let mut samples = Vec::new();
+    for n in 1..=11 {
+        page.eval(&format!("globalThis.n={n}")).unwrap();
+        let started = std::time::Instant::now();
+        page.layout(400, 800, 1.0).unwrap();
+        samples.push(started.elapsed().as_micros());
+    }
+    samples.sort();
+    println!(
+        "1500 wrapped labels, next render (median of 11): {} us, {} ink boxes kept",
+        samples[samples.len() / 2],
+        page.renderer.ink_cache.len()
+    );
+}
+
+// 300 fields sized in `ch` and 100 date fields, relaid out.
+#[test]
+#[ignore = "measurement: cargo test -p lingxia-view --lib ch_fields -- --ignored --nocapture"]
+fn ch_fields_relayout_cost() {
+    let module = source(
+        "function render(){return h('page',{},h('text',{},'Status '+globalThis.n),h('scroll',{},...Array.from({length:300},(_,i)=>h('view',{key:'c'+i,style:{width:(4+i%8)+'ch',height:10}})),...Array.from({length:100},(_,i)=>h('input',{key:'d'+i,type:'date','aria-label':'Day '+i,value:'2026-12-04',onInput:()=>{}}))))}",
+    );
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    page.eval("globalThis.n=0").unwrap();
+    page.layout(400, 800, 1.0).unwrap();
+    let mut samples = Vec::new();
+    for n in 1..=11 {
+        page.eval(&format!("globalThis.n={n}")).unwrap();
+        page.layout(400, 800, 1.0).unwrap();
+        samples.push(page.frame_metrics().layout_us);
+    }
+    samples.sort();
+    println!(
+        "300 ch boxes and 100 date fields, next render layout (median of 11): {} us",
+        samples[samples.len() / 2]
+    );
+}

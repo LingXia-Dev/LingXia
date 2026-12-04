@@ -50,8 +50,12 @@ pub struct Renderer {
     pub(crate) theme_families: crate::text::shape::ThemeFamilies,
     /// The layout tree of the last frame, whose cached boxes the next one starts from.
     pub(crate) layout_tree: Option<persistent::LayoutTree>,
-    /// Ink boxes of laid-out glyph runs, relative to the run origin.
-    pub(crate) ink_cache: HashMap<InkKey, Option<[f32; 4]>>,
+    /// Ink boxes of laid-out glyph runs, relative to the run origin, with the layout pass
+    /// that last used each.
+    pub(crate) ink_cache: HashMap<InkKey, (Option<[f32; 4]>, u64)>,
+    pub(crate) ink_pass: u64,
+    /// Single-line advances `ch` units and date and time fields size by, by shaping input.
+    pub(crate) advances: HashMap<crate::text::cache::Key, f32>,
     pub(crate) videos: crate::scene::video::Sources,
     pub(crate) webviews: crate::scene::webview::WebViews,
     /// Whether `focused` shows: false when a pointer moved it, so no indicator ring.
@@ -112,6 +116,8 @@ impl Default for Renderer {
             theme_families: Default::default(),
             layout_tree: None,
             ink_cache: HashMap::new(),
+            ink_pass: 0,
+            advances: HashMap::new(),
             videos,
             webviews,
             focus_visible: true,
@@ -130,6 +136,7 @@ impl Renderer {
         // Measured text sizes in the kept layout tree came from the cleared shapes.
         self.layout_tree = None;
         self.ink_cache.clear();
+        self.advances.clear();
         self.text_cache.clear();
         self.shadow_cache.clear();
     }
@@ -252,6 +259,7 @@ impl Renderer {
         }
         self.text_time = std::time::Duration::ZERO;
         self.text_cache.begin_frame();
+        crate::scene::build::trim_ink(&mut self.ink_cache, &mut self.ink_pass);
         if offsets.values().any(|value| !value.is_finite()) {
             return Err("UI_SCROLL: non-finite offset".into());
         }

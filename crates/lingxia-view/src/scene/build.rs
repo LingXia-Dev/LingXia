@@ -8,8 +8,9 @@ use crate::scene::retained::*;
 use crate::semantics::groups::ControlGroups;
 use crate::text::shape::glyph_ink;
 
-/// Glyph-run ink boxes kept between frames; cleared whole when full.
-const INK_ENTRIES: usize = 4096;
+/// Glyph-run ink boxes kept between layout passes: past half of it, a pass keeps only what the
+/// last one used; within a pass, runs past it go uncached.
+const INK_ENTRIES: usize = 4 * crate::protocol::limits::NODES;
 use crate::text::style::{Decoration, TextStyle};
 use lingxia_theme::Role;
 use parley::PositionedLayoutItem;
@@ -1052,7 +1053,14 @@ impl Renderer {
                                     scale.to_bits(),
                                 )
                             });
-                            let ink = match key.and_then(|key| self.ink_cache.get(&key)) {
+                            let pass = self.ink_pass;
+                            let cached = key.and_then(|key| self.ink_cache.get_mut(&key)).map(
+                                |(ink, used)| {
+                                    *used = pass;
+                                    *ink
+                                },
+                            );
+                            let ink = match cached {
                                 // An empty ink means "unknown" and stays so wherever the run is.
                                 Some(ink) => ink.map(|[ix, iy, w, h]| {
                                     if w > 0.0 && h > 0.0 {
@@ -1070,15 +1078,17 @@ impl Renderer {
                                         skew as f32,
                                         (1.0 / scale).max(1.0),
                                     );
-                                    if let Some(key) = key {
-                                        if self.ink_cache.len() >= INK_ENTRIES {
-                                            self.ink_cache.clear();
-                                        }
+                                    if let Some(key) = key
+                                        && self.ink_cache.len() < INK_ENTRIES
+                                    {
                                         self.ink_cache.insert(
                                             key,
-                                            ink.map(|[ix, iy, w, h]| {
-                                                [ix - origin[0], iy - origin[1], w, h]
-                                            }),
+                                            (
+                                                ink.map(|[ix, iy, w, h]| {
+                                                    [ix - origin[0], iy - origin[1], w, h]
+                                                }),
+                                                pass,
+                                            ),
                                         );
                                     }
                                     ink
@@ -2390,4 +2400,16 @@ fn drag_snapshot(
             .map(|h| h as u64)
             .unwrap_or(0),
     })
+}
+
+/// Starts a layout pass: past half the bound, only the runs the last pass used stay.
+pub(crate) fn trim_ink(
+    cache: &mut std::collections::HashMap<crate::layout::InkKey, (Option<[f32; 4]>, u64)>,
+    pass: &mut u64,
+) {
+    if cache.len() > INK_ENTRIES / 2 {
+        let last = *pass;
+        cache.retain(|_, (_, used)| *used == last);
+    }
+    *pass += 1;
 }
