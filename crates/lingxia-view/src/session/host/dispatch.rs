@@ -197,11 +197,14 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// A fine pointer at a logical point, or gone: elements it crossed hear enter or leave.
-    pub(super) fn pointer_crossing(self: &Arc<Self>, point: Option<[f32; 2]>) {
+    /// `moved` is false when content moved under a still pointer: crossings, but no move event.
+    pub(super) fn pointer_crossing(self: &Arc<Self>, point: Option<[f32; 2]>, moved: bool) {
         let effects = {
             let mut main = self.main();
             let mut effects = main.interaction.pointer_crossing(point);
-            effects.extend(main.interaction.pointer_hover(point));
+            if moved {
+                effects.extend(main.interaction.pointer_hover(point));
+            }
             effects
         };
         self.deliver(effects);

@@ -123,8 +123,9 @@ a misused theme step), or another throw in the page's JS still fails it. Executi
 input and scheduling stop until an explicit reload resets locals and rebinds
 Logic through the current endpoint and generation.
 
-Draining microtasks shares the render budget (`evalBudgetMs` and its
-multipliers); past it the turn fails with `UI_TIMEOUT`. JS errors keep their message, code
+Draining microtasks runs inside the render's budget on every engine: past
+`evalBudgetMs` the frame is kept with `UI_OVERRUN`, and only `evalLimitMs`
+interrupts the drain with `UI_TIMEOUT`. JS errors keep their message, code
 and JSX trace (`at <tag> (file:line:col)`, `at Component (…)`) through the
 engine boundary.
 
@@ -169,7 +170,9 @@ string. Transforms (`uppercase` etc.) are paint-only.
 - Borders paint as one outer-minus-inner path; unequal widths give elliptical
   inner corners shared with scroll clips and hit geometry.
 - Outer shadows follow CSS spread geometry, knock out the owner and never
-  change layout, hit bounds or scroll extent. Up to eight layers.
+  change layout, hit bounds or scroll extent. Up to eight layers. A blurred
+  mask past 4096 px a side, 4 Mpx or the frame's remaining `shadowMaskBytes`
+  rasterises at a coarser scale and is stretched over the whole shadow.
 - Gradients (linear, radial, conic) paint through one brush and paint transform on all backends.
 - Backdrop blur/saturation is bounded (blur ≤ 64, saturation ≤ 16).
 - Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,

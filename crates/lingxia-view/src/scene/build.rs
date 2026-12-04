@@ -513,13 +513,11 @@ impl Renderer {
                                 &shadow,
                                 color,
                                 scale,
+                                crate::protocol::limits::SHADOW_MASK_BYTES - shadow_bytes,
                             )? {
                                 let identity = Arc::as_ptr(raster.bitmap.pixels()) as usize;
                                 if shadow_masks.insert(identity) {
                                     shadow_bytes += raster.bitmap.byte_len();
-                                }
-                                if shadow_bytes > crate::protocol::limits::SHADOW_MASK_BYTES {
-                                    return Err("UI_SHADOW: frame mask budget exceeded".into());
                                 }
                                 raster.bounds[0] += bounds[0];
                                 raster.bounds[1] += bounds[1];

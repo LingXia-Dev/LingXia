@@ -948,6 +948,16 @@ impl ViewSession {
                     if redecorate {
                         inputs.decorate(&mut display, &mut self.renderer)?;
                     }
+                    if !self.budget_warned.contains("listUnbounded")
+                        && let Some(hint) = crate::layout::list_layout::unbounded_hint(
+                            &records,
+                            &display.nodes,
+                            &lists,
+                        )
+                    {
+                        self.budget_warned.insert("listUnbounded");
+                        self.budget_warnings.push(hint);
+                    }
                     crate::layout::list_layout::commit(&mut lists, self.generation.get() + 1);
                     let wanted = display.image_sources().map(str::to_owned).collect();
                     display.bind_images(&self.images)?;

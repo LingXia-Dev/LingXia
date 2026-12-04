@@ -80,6 +80,7 @@ export function render({ data, actions }: View) {
 - `useConfirmLeave({ enabled? })` holds Back/Home: `leaving` (`'back'|'home'|null`), `answer(leave)`, `request(reason)`. `useBackHandler(onBack, { enabled? })` takes Back only, newest first.
 - Lists: `<List items getKey renderItem />`; hooks inside rows need stable keys. `onReachEnd`/`onReachStart`
   on a `<List>` or `<scroll>` page more items in; `anchor="end"` starts at the last row (a chat).
+  Bound a list's height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`): one grown to its rows never scrolls itself (`UI_LIST_UNBOUNDED`).
 - `cx(...)` joins class names (the build still checks each class); `useId()` makes the ids `popoverTarget`,
   `anchor` and `aria-actions` name, unique per row; `createContext`/`useContext` pass values down.
 - A component taking a child as its trigger: `elementType(child)` tells what it is; `cloneElement(child, props)` adds props in its place (`className` joins; replacing a handler it has needs `{ override: ['onClick'] }`).

@@ -166,21 +166,14 @@ impl Engine for QuickJs {
 fn drain_jobs(context: &super::JSContext) -> Result<(), String> {
     use rong_core::engine::JSContextImpl;
     use rong_quickjs_sys as qjs;
-    // Charged by this thread's CPU time, as the budget is: host load or a frozen process
-    // must not fail a page that computed little.
-    let started = std::time::Instant::now();
-    let clock = super::thread_clock::ThreadClock::current()
-        .and_then(|clock| Some((clock, clock.elapsed()?)));
-    let spent = || {
-        clock
-            .and_then(|(clock, from)| Some(clock.elapsed()?.saturating_sub(from)))
-            .unwrap_or_else(|| started.elapsed())
-    };
+    // The caller's budget stops a long drain; a chain of branch-free jobs may never poll the
+    // interrupt, so the flag is read between jobs too.
+    let interrupt = context.runtime().interrupt_handle();
     unsafe {
         let runtime = qjs::JS_GetRuntime(*context.as_ref().as_raw());
         while qjs::JS_IsJobPending(runtime) {
-            if spent() >= crate::session::eval_budget() {
-                return Err("UI_TIMEOUT: microtask budget exceeded".into());
+            if interrupt.is_interrupted() {
+                return Err(interrupted());
             }
             let mut owner = std::ptr::null_mut();
             if qjs::JS_ExecutePendingJob(runtime, &mut owner) < 0 {

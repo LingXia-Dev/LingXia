@@ -55,10 +55,9 @@ pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateSt
         .ok_or("UI_STYLE: invalid state styles")?;
     let mut out = Vec::with_capacity(entries.len() / 2);
     for chunk in entries.chunks_exact(2) {
-        let state_id = chunk[0]
-            .as_u64()
-            .filter(|id| (*id as usize) < STATES.len())
-            .ok_or("UI_STYLE: unknown state style")? as usize;
+        let state_id = index(&chunk[0])
+            .filter(|id| *id < STATES.len())
+            .ok_or("UI_STYLE: unknown state style")?;
         if let Some(allowed_tags) = STATE_ADMISSION[state_id]
             && !allowed_tags.contains(&node_tag)
         {
@@ -74,9 +73,7 @@ pub(crate) fn state_styles(node_tag: usize, value: &Value) -> Result<Vec<StateSt
             .ok_or("UI_STYLE: invalid state style pairs")?;
         let mut fields = Vec::with_capacity(pairs.len() / 2);
         for pair in pairs.chunks_exact(2) {
-            let id = pair[0]
-                .as_u64()
-                .map(|id| id as usize)
+            let id = index(&pair[0])
                 .filter(|id| FOCUS_PAINT_FIELDS.contains(id))
                 .ok_or("UI_STYLE: state supports paint properties only")?;
             check(node_tag, id, &pair[1])?;
@@ -104,9 +101,7 @@ pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
         .ok_or_else(invalid)?;
     let mut fields = Vec::with_capacity(pairs.len() / 2);
     for pair in pairs.chunks_exact(2) {
-        let id = pair[0]
-            .as_u64()
-            .map(|id| id as usize)
+        let id = index(&pair[0])
             .filter(|id| PART_FIELDS.contains(id))
             .ok_or_else(invalid)?;
         if matches!(id, field::WIDTH | field::HEIGHT)
@@ -147,6 +142,11 @@ pub(crate) fn image_position(value: &Value) -> Option<[f32; 2]> {
         .iter()
         .all(|v| v.is_finite() && v.abs() <= 16.0)
         .then_some([x, y])
+}
+
+/// A wire index, refused rather than truncated where `usize` is 32 bits.
+pub(crate) fn index(value: &Value) -> Option<usize> {
+    value.as_u64().and_then(|n| usize::try_from(n).ok())
 }
 
 fn handle(value: &Value) -> bool {
@@ -337,7 +337,18 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             }),
             "UI_PROP: invalid data-* attributes",
         ),
-        field::VECTOR_SOURCE => ensure(value.is_object(), "UI_VECTOR: source requires vector node"),
+        field::VECTOR_SOURCE => {
+            ensure(value.is_object(), "UI_VECTOR: source requires vector node")?;
+            let bytes = serde_json::to_string(value).map_or(usize::MAX, |s| s.len());
+            if bytes > limits::VECTOR_SOURCE_BYTES {
+                return Err(format!(
+                    "UI_VECTOR: a <vector> source takes {bytes} bytes of JSON, past {}; simplify \
+                     its paths or draw it as an <image>",
+                    limits::VECTOR_SOURCE_BYTES
+                ));
+            }
+            Ok(())
+        }
         field::CANVAS_DRAWING => ensure(
             value
                 .as_u64()
@@ -715,7 +726,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
 pub(crate) fn scale_step(id: usize, step: &[Value]) -> Result<(usize, f64, f64), String> {
     let name = FIELDS[id].0;
     let finite = |v: &Value| v.as_f64().filter(|v| v.is_finite());
-    let slot = step.first().and_then(Value::as_u64).map(|s| s as usize);
+    let slot = step.first().and_then(index);
     let (Some(slot), Some(times), Some(plus), 3) = (
         slot.filter(|s| *s < SCALES.len()),
         step.get(1).and_then(finite),
@@ -727,6 +738,14 @@ pub(crate) fn scale_step(id: usize, step: &[Value]) -> Result<(usize, f64, f64),
             .map_or_else(|| "nothing".into(), Value::to_string);
         return Err(format!("UI_SCALE: {name} does not take {slot}"));
     };
+    // An `em` step is resolved at layout, past `check`: hold its numbers to the same bound.
+    let bound = crate::protocol::limits::STYLE_NUMBER as f64;
+    if times.abs() > bound || plus.abs() > bound {
+        return Err(format!(
+            "UI_STYLE_VALUE: {name} takes a theme step whose multiplier and offset stay within \
+             ±{bound}, not {times} and {plus}"
+        ));
+    }
     let family = SCALES[slot].1;
     if !SCALED_FIELDS
         .iter()
@@ -748,8 +767,8 @@ fn motion_step(value: Option<&Value>, family: &str) -> bool {
         .and_then(Value::as_array)
         .is_some_and(|step| match step.as_slice() {
             [slot, times, plus] => {
-                slot.as_u64()
-                    .and_then(|s| SCALES.get(s as usize))
+                index(slot)
+                    .and_then(|s| SCALES.get(s))
                     .is_some_and(|(_, listed, _)| *listed == family)
                     && times.as_f64() == Some(1.0)
                     && plus.as_f64() == Some(0.0)
@@ -881,7 +900,8 @@ fn drag(value: &Value) -> bool {
         })
         && value["index"]
             .as_u64()
-            .is_some_and(|index| points.is_some_and(|points| (index as usize) < points.len()))
+            .and_then(|at| usize::try_from(at).ok())
+            .is_some_and(|at| points.is_some_and(|points| at < points.len()))
         && (value["release"].is_null()
             || crate::animation::transition::TransitionDef::decode_release(&value["release"])
                 .is_ok())

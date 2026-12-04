@@ -922,3 +922,102 @@ fn every_truncation_and_unknown_token_is_safe() {
         }
     }
 }
+
+#[test]
+fn an_em_step_is_held_to_the_style_number_bound() {
+    let em = crate::protocol::SCALES
+        .iter()
+        .position(|(name, ..)| *name == "em")
+        .unwrap();
+    let text = |step: serde_json::Value| {
+        decode(
+            json!([tag::TEXT, -1, "", "", "Title", 1, field::WIDTH, step])
+                .as_array()
+                .unwrap(),
+        )
+    };
+    assert!(text(json!([em, 12, 0])).is_ok());
+    for step in [
+        json!([em, 1e300, 0]),
+        json!([em, 0, -1e300]),
+        json!([em, 16385, 0]),
+    ] {
+        let error = text(step.clone()).unwrap_err();
+        assert!(
+            error.contains("UI_STYLE_VALUE") && error.contains("16384"),
+            "{step}: {error}"
+        );
+    }
+}
+
+#[test]
+fn ids_past_32_bits_are_refused_rather_than_wrapped() {
+    let wrapped = (1u64 << 32) + state::FOCUS as u64;
+    assert!(
+        state_styles(
+            tag::INPUT,
+            &json!([wrapped, [field::BACKGROUND, "#ffffff"]])
+        )
+        .is_err()
+    );
+    let slot = (1u64 << 32) + 23;
+    assert!(
+        decode(
+            json!([tag::COLUMN, -1, "", "", "", 1, field::GAP, [slot, 1, 0]])
+                .as_array()
+                .unwrap()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn data_attributes_are_held_to_the_page_budget_across_nodes() {
+    // Each node's data-* is within its own caps; together they pass the page's bytes.
+    let value = "x".repeat(1000);
+    let data = json!({ "a": value, "b": value, "c": value, "d": value });
+    let per_node = serde_json::to_string(&data).unwrap().len();
+    let nodes = limits::DATA_ATTRIBUTE_BYTES / per_node + 1;
+    let mut wire = vec![
+        json!(tag::COLUMN),
+        json!(-1),
+        json!(""),
+        json!(""),
+        json!(""),
+        json!(0),
+    ];
+    for _ in 0..nodes {
+        wire.extend([
+            json!(tag::COLUMN),
+            json!(0),
+            json!(""),
+            json!(""),
+            json!(""),
+            json!(1),
+        ]);
+        wire.extend([json!(field::DATA_ATTRIBUTES), data.clone()]);
+    }
+    let error = decode(&wire).unwrap_err();
+    assert!(
+        error.contains("UI_PROP") && error.contains("65536"),
+        "{error}"
+    );
+    wire.truncate(wire.len() - 8);
+    assert!(decode(&wire).is_ok());
+}
+
+#[test]
+fn a_vector_source_past_its_bytes_is_refused() {
+    let path = "M0 0L1 1".repeat(limits::VECTOR_SOURCE_BYTES / 8 + 1);
+    let source = json!({ "viewBox": [0, 0, 24, 24], "paths": [{ "d": path, "fill": "#000000" }] });
+    let error = decode(
+        json!([tag::VECTOR, -1, "", "", "", 1, field::VECTOR_SOURCE, source])
+            .as_array()
+            .unwrap(),
+    )
+    .unwrap_err();
+    assert!(
+        error.contains("UI_VECTOR") && error.contains("262144"),
+        "{error}"
+    );
+}

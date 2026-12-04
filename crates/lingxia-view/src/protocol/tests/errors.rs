@@ -349,6 +349,45 @@ fn radius_steps_in_a_slider_part_resolve_and_follow_new_scales() {
 }
 
 #[test]
+fn radius_steps_in_a_state_styled_slider_part_resolve_and_follow_new_scales() {
+    use crate::protocol::{field, scales, state, tag};
+    let pressed = json!([field::RADIUS, step("radius.md", 1.0, 0.0)]);
+    let records = wire(json!([
+        tag::SLIDER,
+        -1,
+        "",
+        "",
+        "",
+        2,
+        field::ACCESSIBILITY_LABEL,
+        "Volume",
+        field::STATE_STYLES,
+        [state::PRESSED, [field::THUMB_STYLE, pressed]]
+    ]))
+    .unwrap();
+    let radius = |records: &[crate::protocol::Record]| {
+        let delta = records[0].state_style(state::PRESSED).unwrap();
+        let (_, value) = delta
+            .iter()
+            .find(|(id, _)| *id == field::THUMB_STYLE)
+            .unwrap();
+        crate::protocol::part_style(value).unwrap()[0].1.as_f64()
+    };
+    let builtin = scales::Scales::builtin().named("radius.md").unwrap();
+    assert_eq!(radius(&records), Some(builtin));
+    let mut pushed = scales::Scales::builtin().push();
+    let md = crate::protocol::SCALES
+        .iter()
+        .position(|(slot, _, _)| *slot == "radius.md")
+        .unwrap();
+    pushed["values"][md] = json!(builtin + 5.0);
+    let rescaled = scales::rescale(&records, &scales::Scales::decode(&pushed).unwrap())
+        .unwrap()
+        .expect("the state's part holds a step");
+    assert_eq!(radius(&rescaled), Some(builtin + 5.0));
+}
+
+#[test]
 fn motion_steps_in_a_transition_resolve_and_follow_new_scales() {
     use crate::protocol::{field, scales};
     let source = json!({"properties": ["opacity"], "durationMs": step("duration.base", 1.0, 0.0), "delayMs": 0, "easing": step("ease.exit", 1.0, 0.0)});

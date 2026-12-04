@@ -172,6 +172,21 @@ fn a_finger_catches_a_spring_and_letting_go_without_moving_lets_it_finish() {
 }
 
 #[test]
+fn a_reloaded_page_draws_its_drag_element_at_rest() {
+    let mut interaction = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    present(&mut interaction, vec![panel(0)], 1);
+    interaction.pointer(pointer(PointerPhase::Down, 50.0, 0.0), page);
+    interaction.pointer(pointer(PointerPhase::Move, 128.0, 0.0), page);
+    interaction.pointer(pointer(PointerPhase::Up, 128.0, 0.0), page);
+    settle(&mut interaction);
+    assert_eq!(offset(&interaction), 100.0);
+    interaction.reset();
+    present(&mut interaction, vec![panel(0)], 2);
+    assert_eq!(offset(&interaction), 0.0);
+}
+
+#[test]
 fn keys_on_its_axis_and_assistive_input_step_through_the_points_in_order() {
     let mut interaction = ViewInteraction::default();
     let page = PageTicket::new(1);

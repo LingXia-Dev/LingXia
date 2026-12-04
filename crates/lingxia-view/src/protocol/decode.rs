@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 #[derive(Default)]
 struct Page {
     animation_bytes: usize,
+    data_bytes: usize,
     item_key_bytes: usize,
     item_keys: HashMap<usize, Vec<String>>,
     lists: HashSet<String>,
@@ -206,11 +207,16 @@ fn walk(
                     }
                     seen_state_styles = true;
                     states = super::values::state_styles(tag, value)?;
+                    steps.extend(scales::resolve_states(tag, &mut states, scales)?);
                     return Ok(());
                 }
                 match id {
                     field::LIST_ITEM_KEYS => page.item_keys(records.len(), value)?,
                     field::ANIMATION => page.animation(value)?,
+                    field::DATA_ATTRIBUTES => {
+                        values::check(tag, id, value)?;
+                        page.data(value)?;
+                    }
                     field::LIST_ID => page.list(value)?,
                     field::LIST_ROW_INDEX => {
                         let count = parent
@@ -413,6 +419,7 @@ fn reuse(
                 field::ANIMATION => page.animation(value)?,
                 field::LIST_ID => page.list(value)?,
                 field::LIST_ITEM_KEYS => page.item_keys(base + i, value)?,
+                field::DATA_ATTRIBUTES => page.data(value)?,
                 _ => {}
             }
         }
@@ -458,6 +465,20 @@ impl Page {
             return Err("UI_ANIMATION: page payload budget exceeded".into());
         }
         crate::animation::decode_definition(value)?;
+        Ok(())
+    }
+
+    fn data(&mut self, value: &Value) -> Result<(), String> {
+        let bytes = serde_json::to_string(value).map_or(usize::MAX, |s| s.len());
+        let total = self.data_bytes.saturating_add(bytes);
+        if total > limits::DATA_ATTRIBUTE_BYTES {
+            return Err(format!(
+                "UI_PROP: the page's data-* props take more than {} bytes of JSON; keep their \
+                 values short and put larger data in page state",
+                limits::DATA_ATTRIBUTE_BYTES
+            ));
+        }
+        self.data_bytes = total;
         Ok(())
     }
 

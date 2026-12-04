@@ -310,13 +310,13 @@ pub(crate) fn decode_buffer(
         };
         return Ok((Default::default(), timings));
     }
-    if count as usize > crate::protocol::limits::WIRE_VALUES {
-        return Err("UI_LIMIT: buffer too large".into());
-    }
+    let mut budget = crate::protocol::limits::WIRE_VALUES
+        .checked_sub(count as usize)
+        .ok_or_else(wire_values_exceeded)?;
     let buffer = (0..count)
         .map(|index| {
             let value = values.get_value(index).map_err(|e| e.to_string())?;
-            js_to_wire_value(value, 0)
+            js_to_wire_value(value, 0, &mut budget)
         })
         .collect::<Result<Vec<_>, String>>()?;
     drop(values);
@@ -342,9 +342,20 @@ pub(crate) fn decode_buffer(
     ))
 }
 
+fn wire_values_exceeded() -> String {
+    format!(
+        "UI_LIMIT: buffer too large: one frame carries at most {} values, nested arrays and objects included; render fewer elements or move bulk data into a <canvas> or <List>",
+        crate::protocol::limits::WIRE_VALUES
+    )
+}
+
 /// Convert a JS wire value (primitive, array, or plain object) natively into `serde_json::Value`
-/// without a JSON string round-trip.
-fn js_to_wire_value(value: JSValue, depth: u8) -> Result<serde_json::Value, String> {
+/// without a JSON string round-trip. Nested elements spend `budget`, checked before allocating.
+fn js_to_wire_value(
+    value: JSValue,
+    depth: u8,
+    budget: &mut usize,
+) -> Result<serde_json::Value, String> {
     if depth > 16 {
         return Err("UI_BUFFER: structured value too deep".into());
     }
@@ -375,20 +386,24 @@ fn js_to_wire_value(value: JSValue, depth: u8) -> Result<serde_json::Value, Stri
     if let Some(obj) = value.into_object() {
         if let Some(arr) = JSArray::from_object(obj.clone()) {
             let len = arr.len().map_err(|e| e.to_string())?;
+            *budget = budget
+                .checked_sub(len as usize)
+                .ok_or_else(wire_values_exceeded)?;
             let mut out = Vec::with_capacity(len as usize);
             for i in 0..len {
                 let item = arr.get_value(i).map_err(|e| e.to_string())?;
-                out.push(js_to_wire_value(item, depth + 1)?);
+                out.push(js_to_wire_value(item, depth + 1, budget)?);
             }
             return Ok(serde_json::Value::Array(out));
         }
         let keys = obj.keys().map_err(|e| e.to_string())?;
         let mut map = serde_json::Map::new();
         for key_value in keys {
+            *budget = budget.checked_sub(1).ok_or_else(wire_values_exceeded)?;
             let key: String = key_value.to_rust().map_err(|e| e.to_string())?;
             let val: JSValue = obj.get(key.as_str()).map_err(|e| e.to_string())?;
             if !val.is_undefined() {
-                map.insert(key, js_to_wire_value(val, depth + 1)?);
+                map.insert(key, js_to_wire_value(val, depth + 1, budget)?);
             }
         }
         return Ok(serde_json::Value::Object(map));
@@ -425,6 +440,23 @@ mod tests {
         assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
         let valid = decode_context(&context, "[2,-1,'','label','Still usable',0]").unwrap();
         assert_eq!(valid[0].text, "Still usable");
+    }
+
+    #[test]
+    fn transfer_bounds_nested_arrays_and_objects_before_allocating() {
+        let runtime = RongJS::runtime();
+        let context = runtime.context();
+        // A nested length near 2^32 must be refused before any element is read or allocated.
+        let error = decode_context(&context, "(()=>{const huge=[];huge.length=2**32-1;Object.defineProperty(huge,0,{get(){throw Error('element read before bound')}});return [2,-1,'','label','x',1,0,huge]})()").unwrap_err();
+        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        assert!(error.contains("100000 values"), "{error}");
+        // Nested values add up across fields: two arrays each under the limit, together over it.
+        let half = crate::protocol::limits::WIRE_VALUES / 2;
+        let error = decode_context(&context, &format!("(()=>{{const a=new Array({half}).fill(0);return [2,-1,'','label','x',2,0,a,1,a]}})()")).unwrap_err();
+        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        let error = decode_context(&context, &format!("(()=>{{const o={{}};for(let i=0;i<{};i++)o['k'+i]=0;return [2,-1,'','label','x',1,0,o]}})()", crate::protocol::limits::WIRE_VALUES)).unwrap_err();
+        assert!(error.contains("UI_LIMIT: buffer too large"), "{error}");
+        assert!(decode_context(&context, "[2,-1,'','label','Still usable',0]").is_ok());
     }
 
     #[test]

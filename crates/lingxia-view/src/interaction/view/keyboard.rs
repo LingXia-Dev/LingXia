@@ -691,9 +691,10 @@ impl ViewInteraction {
         {
             let forward = matches!(key, Key::Right | Key::Down);
             let count = select.options.len();
-            let start = select
-                .selected
-                .unwrap_or(if forward { count - 1 } else { 0 });
+            let start =
+                select
+                    .selected
+                    .unwrap_or(if forward { count.saturating_sub(1) } else { 0 });
             let next = (1..count)
                 .map(|step| {
                     if forward {

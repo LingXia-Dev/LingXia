@@ -458,20 +458,24 @@ impl ViewInteraction {
     /// Forget page-scoped state after reload or park; ids are never reused.
     pub fn reset(&mut self) -> Vec<Effect> {
         let mut effects = self.cancel_all();
-        self.parked = false;
-        self.frame = None;
-        self.scroll.clear();
-        self.reach.clear();
-        self.ids.clear();
-        self.keyboard_focus = None;
-        self.accessibility_focus = None;
-        self.dispatches.clear();
-        self.activation = None;
-        self.pointer_over.clear();
-        self.scrub = None;
-        self.hovering = None;
-        self.taps = scrub::Taps::default();
-        self.focus_requests.clear();
+        // Only what belongs to the host's input or must stay monotonic survives; every other
+        // field, including one added later, starts fresh with the page.
+        let mut scroll = std::mem::take(&mut self.scroll);
+        scroll.clear();
+        let mut ids = std::mem::take(&mut self.ids);
+        ids.clear();
+        *self = Self {
+            scroll,
+            ids,
+            fine_pointer: self.fine_pointer,
+            touch_target: self.touch_target,
+            inert: self.inert,
+            dropped: std::mem::take(&mut self.dropped),
+            clock: self.clock,
+            stamp: self.stamp,
+            wheel_serial: self.wheel_serial,
+            ..Self::default()
+        };
         effects.push(Effect::ClearFocusRing);
         effects
     }
@@ -687,8 +691,22 @@ impl ViewInteraction {
                             })
                     })
             };
+            // The held menu and text targets are indices into the old frame: follow them by
+            // identity, or drop them, so a long press never acts on whatever took their slot.
+            let refind = |index: Option<usize>| {
+                let identity = &previous.as_ref()?.node(index?)?.identity;
+                next.index_of(identity)
+            };
+            self.gesture.context = refind(self.gesture.context);
+            self.gesture.selectable = refind(self.gesture.selectable);
             if rebound.is_none() {
                 effects.extend(self.cancel_press());
+            }
+            if rebound.is_some()
+                || self.gesture.context.is_some()
+                || self.gesture.selectable.is_some()
+            {
+                self.gesture.pressed_commit = Some(next.commit);
             }
             effects.push(Effect::ClearFocusRing);
             self.keyboard_focus = None;
@@ -696,7 +714,6 @@ impl ViewInteraction {
                 .update(next.nodes.iter().map(|node| node.identity.as_ref()));
             if let Some(rebound) = rebound {
                 self.gesture.pressed = Some(rebound);
-                self.gesture.pressed_commit = Some(next.commit);
                 effects.push(press(&next, rebound));
             }
             if let Some(id) = self.accessibility_focus {

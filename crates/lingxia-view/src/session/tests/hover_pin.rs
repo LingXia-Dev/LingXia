@@ -72,3 +72,37 @@ fn a_pinned_interest_trigger_shows_its_hint_and_unpinning_hides_it_after_the_gra
     run_frames(&platform, &host, 4);
     assert!(!red(&host), "unpinned, it hides after the grace");
 }
+
+#[test]
+fn a_wheel_scroll_under_a_still_pointer_moves_the_hover_with_the_content() {
+    use crate::interaction::view::{Wheel, WheelPhase};
+    let worker = ViewWorker::spawn("test-hover-scroll").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "function render(){return h('scroll',{style:{height:100}},h('view',{'data-testid':'b',className:'cold hover:hot',style:{height:40}}),...Array.from({length:10},(_,i)=>h('view',{key:String(i),style:{height:40}})))}",
+    )
+    .replace(
+        "__lingxiaPublish(render);",
+        "configureClasses([{name:'cold',style:{backgroundColor:'#0000ff'}},{name:'hover:hot',when:{state:'hover'},style:{backgroundColor:'#ff0000'}}]);__lingxiaPublish(render);",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    host.hover(Some([20.0, 20.0]));
+    run_frames(&platform, &host, 4);
+    assert!(red(&host), "the pointer hovers the first row");
+    // 80 logical px down (device pixels at scale 2): another row is under the pointer now.
+    host.wheel(Wheel {
+        x: 20.0,
+        y: 20.0,
+        dx: 0.0,
+        dy: -160.0,
+        precise: true,
+        phase: WheelPhase::Changed,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
+    });
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert!(!red(&host), "the scrolled-away row is no longer hovered");
+}

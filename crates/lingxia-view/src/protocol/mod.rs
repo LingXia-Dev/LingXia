@@ -152,6 +152,20 @@ impl Fields {
             .map(|idx| states[idx].1.as_slice())
     }
 
+    /// Replace field `id` of state style `state`, which holds it.
+    pub(crate) fn set_state(&mut self, state: usize, id: usize, value: Value) {
+        let Some(states) = &mut self.states else {
+            return;
+        };
+        let mut owned = states.to_vec();
+        if let Some((_, fields)) = owned.iter_mut().find(|(at, _)| *at == state)
+            && let Some(entry) = fields.iter_mut().find(|(at, _)| *at == id)
+        {
+            entry.1 = value;
+            *states = owned.into();
+        }
+    }
+
     pub fn state_styles(&self) -> &[(usize, Vec<(usize, Value)>)] {
         self.states.as_deref().unwrap_or_default()
     }

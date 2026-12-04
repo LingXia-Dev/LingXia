@@ -85,6 +85,26 @@ fn an_open_dialog_keeps_tab_inside_and_returns_focus_when_it_closes() {
 }
 
 #[test]
+fn a_reload_with_a_dialog_open_starts_the_fresh_page_with_no_focus() {
+    let page = || vec![button("/a", 0.0), button("/open", 50.0)];
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, page(), 1);
+    tab(&mut interaction);
+    tab(&mut interaction);
+    present(
+        &mut interaction,
+        [page(), vec![dialog("/d"), button("/d/ok", 220.0)]].concat(),
+        2,
+    );
+    interaction.reset();
+    // The same identities come back: nothing of the old dialog hands focus to its opener.
+    let effects = present(&mut interaction, page(), 3);
+    assert_eq!(focused(&effects), None);
+    assert_eq!(interaction.keyboard_focus(), None);
+    assert_eq!(tab(&mut interaction), Some(0), "Tab starts from the top");
+}
+
+#[test]
 fn a_dialog_opened_by_pointer_focuses_inside_without_a_ring_and_returns_focus_on_close() {
     let page = || vec![button("/open", 0.0)];
     let with_dialog = || vec![button("/open", 0.0), dialog("/d"), button("/d/ok", 220.0)];
@@ -603,4 +623,23 @@ fn tab_index_minus_one_takes_programmatic_focus_outside_tab_order() {
         Some(1),
         "Tab advances to the next focusable"
     );
+}
+
+#[test]
+fn arrows_on_a_select_left_with_no_options_do_nothing() {
+    let mut select = node("/s", "select", [0.0, 0.0, 100.0, 40.0]);
+    select.accessibility_label = Some("Size".into());
+    select.select = Some(crate::scene::node::SelectSnapshot {
+        options: Vec::new(),
+        selected: None,
+        on_select: Some(5),
+    });
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![select], 1);
+    assert_eq!(tab(&mut interaction), Some(0));
+    for key in [Key::Down, Key::Up] {
+        let (handled, effects) = interaction.key(key, false, false, PageTicket::new(1));
+        assert!(handled && effects.is_empty());
+    }
+    assert!(interaction.take_dispatch().is_empty());
 }

@@ -367,6 +367,20 @@ fn authored_corner_styles_render_shadow_and_reuse_mask_without_external_images()
     );
 }
 #[test]
+fn large_shadowed_sheets_past_the_mask_budget_still_draw() {
+    // Two tablet sheets with rounded top corners at 2x: each past 4 Mpx, together past 16 MiB.
+    let sheet = "h('view',{style:{width:1024,height:1100,borderTopLeftRadius:16,borderTopRightRadius:16,backgroundColor:'#ffffff',boxShadow:[{offsetY:1,blur:2,color:'#00000040'}]}})";
+    let source = crate::session::tests::source(&format!(
+        "function render(){{return h('view',{{style:{{flexDirection:'row'}}}},{sheet},{sheet})}}"
+    ));
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    let mut display = page.layout(2100, 1150, 2.0).unwrap();
+    display.bind_images(&HashMap::new()).unwrap();
+    let masks: Vec<_> = display.bitmaps().map(|b| b.byte_len()).collect();
+    assert!(!masks.is_empty());
+    assert!(masks.iter().sum::<usize>() <= crate::protocol::limits::SHADOW_MASK_BYTES);
+}
+#[test]
 fn independent_corner_snapshot_controls_editor_hits_and_scroll_clips() {
     let source = crate::session::tests::source(
         "function render(){return h('view',{},h('scroll',{style:{width:100,height:60,borderRadius:24}},h('input',{value:'ABCD',style:{width:100,height:60,borderRadius:0,flexShrink:0}}),h('view',{style:{height:100,flexShrink:0}})))}",

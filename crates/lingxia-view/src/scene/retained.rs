@@ -950,6 +950,7 @@ impl RetainedLayout {
                 }
                 _ => bounds,
             };
+            let mut collapsed = false;
             let inherited = match (
                 overrides.and_then(|o| o.transform).filter(|_| !composed),
                 self.transforms[index],
@@ -960,11 +961,18 @@ impl RetainedLayout {
                         .transform
                         .map(|t| t.translation([w, h]))
                         .unwrap_or_default();
-                    checked_paint_transform(
-                        inherited
-                            * transition
-                                .matrix(node.bounds.map(f64::from), laid_out.map(f64::from)),
-                    )?
+                    let sampled = inherited
+                        * transition.matrix(node.bounds.map(f64::from), laid_out.map(f64::from));
+                    match checked_paint_transform(sampled) {
+                        Ok(matrix) => matrix,
+                        // Sampled at scale 0 (a pop-in's start): nothing paints this frame, as
+                        // with a static scale 0.
+                        Err(_) if sampled.as_coeffs().iter().all(|n| n.is_finite()) => {
+                            collapsed = true;
+                            inherited
+                        }
+                        Err(error) => return Err(error),
+                    }
                 }
                 (None, Some(transform)) => {
                     checked_paint_transform(inherited * transform.matrix(node.bounds))?
@@ -1000,7 +1008,11 @@ impl RetainedLayout {
             if animated {
                 desired.push(Paint::Transform(matrix));
             }
-            let clip = transformed_bounds(world_clip, matrix.inverse())?;
+            let clip = if collapsed {
+                [node.bounds[0], node.bounds[1], 0.0, 0.0]
+            } else {
+                transformed_bounds(world_clip, matrix.inverse())?
+            };
             node.visible_bounds = intersect(node.bounds, clip);
             let world_clips = parent.map(|p| rounded[p].clone()).unwrap_or_default();
             let mut children_clips = world_clips.clone();

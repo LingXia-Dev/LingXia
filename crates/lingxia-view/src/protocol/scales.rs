@@ -32,6 +32,11 @@ pub enum Step {
     Transition(Value),
     /// A slider part as encoded, with its number steps.
     Part(Value),
+    /// A slider part inside the state style `state`, as encoded.
+    StatePart {
+        state: usize,
+        part: Value,
+    },
 }
 
 static BUILTIN: LazyLock<Arc<Scales>> = LazyLock::new(|| {
@@ -254,8 +259,7 @@ fn part(tag: usize, encoded: &Value, scales: &Scales) -> Result<Option<Value>, S
     let mut pairs = raw.clone();
     let mut changed = false;
     for pair in pairs.chunks_exact_mut(2) {
-        let (Some(id), Some(step)) = (pair[0].as_u64().map(|id| id as usize), pair[1].as_array())
-        else {
+        let (Some(id), Some(step)) = (values::index(&pair[0]), pair[1].as_array()) else {
             continue;
         };
         if !super::SCALE_STEP_FIELDS.contains(&id) {
@@ -271,13 +275,41 @@ fn part(tag: usize, encoded: &Value, scales: &Scales) -> Result<Option<Value>, S
     Ok(changed.then_some(Value::Array(pairs)))
 }
 
+/// The slider parts of state styles with their number steps replaced by their values, each
+/// with the step that resolves it again.
+pub(crate) fn resolve_states(
+    tag: usize,
+    states: &mut [super::values::StateStyle],
+    scales: &Scales,
+) -> Result<Vec<(usize, Step)>, String> {
+    let mut steps = Vec::new();
+    for (state, fields) in states {
+        for (id, value) in fields.iter_mut() {
+            if !super::PARTS.contains(id) {
+                continue;
+            }
+            if let Some(resolved) = part(tag, value, scales)? {
+                let encoded = std::mem::replace(value, resolved);
+                steps.push((
+                    *id,
+                    Step::StatePart {
+                        state: *state,
+                        part: encoded,
+                    },
+                ));
+            }
+        }
+    }
+    Ok(steps)
+}
+
 /// A transition with its motion steps replaced by their values; `None` when it has none.
 fn transition(encoded: &Value, scales: &Scales) -> Result<Option<Value>, String> {
     let object = encoded
         .as_object()
         .ok_or("UI_TRANSITION: invalid transition")?;
     let slot = |value: Option<&Value>| match value.and_then(Value::as_array).map(Vec::as_slice) {
-        Some([slot, _, _]) => slot.as_u64().map(|slot| slot as usize),
+        Some([slot, _, _]) => values::index(slot),
         _ => None,
     };
     let duration_slot = slot(object.get("durationMs"));
@@ -328,6 +360,14 @@ pub(crate) fn rescale(
                 Step::Part(encoded) => {
                     part(tag, encoded, scales)?.unwrap_or_else(|| encoded.clone())
                 }
+                Step::StatePart {
+                    state,
+                    part: encoded,
+                } => {
+                    let value = part(tag, encoded, scales)?.unwrap_or_else(|| encoded.clone());
+                    record.fields.set_state(*state, id, value);
+                    continue;
+                }
             };
             record.fields.set(id, value);
         }
@@ -339,7 +379,7 @@ pub(crate) fn rescale(
 pub(crate) fn em(record: &Record, id: usize) -> Option<(f32, f32)> {
     let value = record.get(id)?;
     match value.as_array()?.as_slice() {
-        [slot, times, plus] if slot.as_u64().and_then(|s| SCALES.get(s as usize))?.1 == "em" => {
+        [slot, times, plus] if SCALES.get(values::index(slot)?)?.1 == "em" => {
             Some((times.as_f64()? as f32, plus.as_f64()? as f32))
         }
         _ => None,

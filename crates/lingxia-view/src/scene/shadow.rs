@@ -164,6 +164,9 @@ pub(crate) struct MaskCache {
 }
 /// Device blur sigma above which masks render at reduced resolution.
 const MASK_SIGMA: f32 = 4.0;
+/// The largest mask side and area in pixels; one full mask is the whole frame's mask budget.
+const MASK_SIDE: f32 = 4096.0;
+const MASK_PIXELS: usize = crate::protocol::limits::SHADOW_MASK_BYTES / 4;
 
 impl MaskCache {
     pub fn clear(&mut self) {
@@ -177,6 +180,7 @@ impl MaskCache {
         shadow: &BoxShadow,
         color: [u8; 4],
         scale: f32,
+        max_bytes: usize,
     ) -> Result<Option<RasterShadow>, String> {
         if !scale.is_finite()
             || !(0.01..=8.0).contains(&scale)
@@ -203,34 +207,55 @@ impl MaskCache {
         if let Some(index) = self.entries.iter().position(|(stored, _)| *stored == key) {
             let entry = self.entries.remove(index).unwrap();
             let mask = entry.1.clone();
-            self.entries.push_back(entry);
-            return Ok(Some(mask));
+            if mask.bitmap.byte_len() <= max_bytes {
+                self.entries.push_back(entry);
+                return Ok(Some(mask));
+            }
+            self.bytes -= mask.bitmap.byte_len();
         }
         let Some(geometry) = shadow.corner_geometry([0.0, 0.0, size[0], size[1]], corners) else {
             return Ok(None);
         };
         let [x, y, w, h] = geometry.extent;
+        if !(w > 0.0 && h > 0.0) {
+            return Ok(None);
+        }
         // A wide blur is low-frequency: rasterize it at a fraction of the device scale and let
         // the bilinear paint stretch it back. Cost falls with the square of the fraction.
         let device_sigma = geometry.sigma * scale;
-        let scale = if device_sigma > MASK_SIGMA {
+        let mut scale = if device_sigma > MASK_SIGMA {
             scale * (MASK_SIGMA / device_sigma).max(0.125)
         } else {
             scale
         };
-        let left = (x * scale).floor();
-        let top = (y * scale).floor();
-        let width = ((x + w) * scale).ceil() - left;
-        let height = ((y + h) * scale).ceil() - top;
-        if ![left, top, width, height].iter().all(|v| v.is_finite())
-            || width < 1.0
-            || height < 1.0
-            || width > 4096.0
-            || height > 4096.0
-            || width as f64 * height as f64 > 4.0 * 1024.0 * 1024.0
-        {
-            return Err("UI_SHADOW: raster mask budget exceeded".into());
-        }
+        // A mask past the size or the frame's remaining bytes is drawn coarser, not refused:
+        // the bilinear paint stretches it back, and a shadow is soft anyway.
+        let pixels = (max_bytes / 4).min(MASK_PIXELS) as f32;
+        let fits = |width: f32, height: f32| {
+            width <= MASK_SIDE && height <= MASK_SIDE && width * height <= pixels
+        };
+        let (left, top, width, height) = loop {
+            let left = (x * scale).floor();
+            let top = (y * scale).floor();
+            let width = ((x + w) * scale).ceil() - left;
+            let height = ((y + h) * scale).ceil() - top;
+            if ![left, top, width, height].iter().all(|v| v.is_finite()) {
+                return Err("UI_SHADOW: invalid mask geometry".into());
+            }
+            if fits(width, height) {
+                break (left, top, width, height);
+            }
+            // Rounding adds up to a pixel per edge, so shrink a little past the exact fit.
+            let fit = (MASK_SIDE / width)
+                .min(MASK_SIDE / height)
+                .min((pixels / (width * height)).sqrt())
+                * 0.98;
+            scale *= fit;
+            if scale * w.min(h) < 1.0 {
+                // No useful mask fits what the frame has left: this shadow is not drawn.
+                return Ok(None);
+            }
+        };
         use vello_cpu::color::{AlphaColor, Srgb};
         use vello_cpu::filter_effects::{Filter, FilterFunction};
         use vello_cpu::{Pixmap, RenderContext, Resources};
@@ -373,6 +398,7 @@ mod tests {
                 &s,
                 [0, 0, 0, 128],
                 1.0,
+                usize::MAX,
             )
             .unwrap()
             .unwrap();
@@ -383,6 +409,7 @@ mod tests {
                 &s,
                 [0, 0, 0, 128],
                 1.0,
+                usize::MAX,
             )
             .unwrap()
             .unwrap();
@@ -394,14 +421,17 @@ mod tests {
                 &s,
                 [0, 0, 0, 128],
                 2.0,
+                usize::MAX,
             )
             .unwrap()
             .unwrap();
         assert_ne!(first.bitmap, scaled.bitmap);
         assert_eq!(scaled.bitmap.byte_len(), first.bitmap.byte_len() * 4);
-        for size in [[4097.0, 1.0], [4096.0, 1025.0], [f32::INFINITY, 1.0]] {
-            assert!(cache.get(size, [6.0; 4], &s, [0; 4], 1.0).is_err());
-        }
+        assert!(
+            cache
+                .get([f32::INFINITY, 1.0], [6.0; 4], &s, [0; 4], 1.0, usize::MAX)
+                .is_err()
+        );
         for value in 0..4 {
             cache
                 .get(
@@ -410,6 +440,7 @@ mod tests {
                     &s,
                     [value, 0, 0, 128],
                     1.0,
+                    usize::MAX,
                 )
                 .unwrap();
         }
@@ -418,6 +449,36 @@ mod tests {
         cache.clear();
         assert_eq!(cache.bytes, 0);
         assert!(cache.entries.is_empty());
+    }
+    #[test]
+    fn an_oversized_mask_draws_coarser_over_the_whole_shadow() {
+        let s = BoxShadow::parse(&crate::test_value(r#"[{"offsetY":1,"blur":2}]"#))
+            .unwrap()
+            .remove(0);
+        let mut cache = MaskCache::default();
+        // A tablet bottom sheet: rounded top corners only, 2x, past 4 Mpx at full scale.
+        let corners = [16.0, 16.0, 0.0, 0.0];
+        let sheet = |cache: &mut MaskCache, max_bytes| {
+            cache.get([1024.0, 1100.0], corners, &s, [0, 0, 0, 64], 2.0, max_bytes)
+        };
+        let full = sheet(&mut cache, usize::MAX).unwrap().unwrap();
+        assert!(full.bitmap.byte_len() <= crate::protocol::limits::SHADOW_MASK_BYTES);
+        let [x, y, w, h] = full.bounds;
+        assert!(x <= -1.0 && y <= -1.0 && x + w >= 1025.0 && y + h >= 1103.0);
+        // A second one in the same frame gets what is left; nothing left, it is not drawn.
+        let left = 2 * 1024 * 1024;
+        let second = BoxShadow {
+            spread: 1.0,
+            ..s.clone()
+        };
+        let small = cache
+            .get([1024.0, 1100.0], corners, &second, [0, 0, 0, 64], 2.0, left)
+            .unwrap()
+            .unwrap();
+        assert!(small.bitmap.byte_len() <= left);
+        assert_eq!(sheet(&mut cache, 2).unwrap(), None);
+        // The cached full mask is not handed to a frame that cannot afford it.
+        assert!(sheet(&mut cache, left).unwrap().unwrap().bitmap.byte_len() <= left);
     }
     #[test]
     fn spread_preserves_sharp_corners_and_collapses_empty_shadows() {

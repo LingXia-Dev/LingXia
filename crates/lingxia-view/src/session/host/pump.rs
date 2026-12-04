@@ -1248,8 +1248,16 @@ impl<A: PlatformAdapter> Inner<A> {
         let entered = Instant::now();
         let rebuild = timing.rebuild;
         let mut revealed = Vec::new();
-        let (presented, recovered, drawn_before) = {
+        let (presented, recovered, drawn_before, rehover) = {
             let mut main = self.main();
+            // A scroll or new content under a resting pointer changes what it hovers.
+            let rehover = main.hover_point.filter(|_| {
+                let at = (snapshot.frame.commit, offsets.clone());
+                main.hover_frame.as_ref() != Some(&at) && {
+                    main.hover_frame = Some(at);
+                    true
+                }
+            });
             // A first frame is the bootstrap's to time, not a gap.
             let drawn_before = main.snapshot.is_some();
             main.snapshot = Some(snapshot.clone());
@@ -1288,7 +1296,7 @@ impl<A: PlatformAdapter> Inner<A> {
             {
                 *left = left.saturating_sub(1);
             }
-            (presented, recovered, drawn_before)
+            (presented, recovered, drawn_before, rehover)
         };
         if snapshot.canvas_stepped {
             self.step_frames();
@@ -1316,6 +1324,9 @@ impl<A: PlatformAdapter> Inner<A> {
             );
         }
         self.deliver(revealed);
+        if let Some(point) = rehover {
+            self.hover_at(Some(point), false);
+        }
         if recovered {
             self.adapter.recovery(None);
         }

@@ -546,6 +546,13 @@ struct Main<F> {
     stalled_at: Option<Stall>,
     styled_press: Option<String>,
     styled_hover: Option<String>,
+    /// Where the fine pointer rests (device pixels), and the commit and scroll offsets its
+    /// hover was last found on: a frame that moves content under it finds the hover again.
+    hover_point: Option<[f32; 2]>,
+    hover_frame: Option<(
+        crate::session::lifecycle::CommitTicket,
+        std::collections::HashMap<String, f32>,
+    )>,
     interest: interest::Interest,
     autoclose: autoclose::Autoclose,
     /// The focused control with `focus:` styles, and whether its focus shows (`focus-visible:`).
@@ -783,6 +790,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     stalled_at: None,
                     styled_press: None,
                     styled_hover: None,
+                    hover_point: None,
+                    hover_frame: None,
                     interest: Default::default(),
                     autoclose: Default::default(),
                     styled_focus: (None, false),
@@ -857,9 +866,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
 
     pub fn set_visible(&self, visible: bool) {
         if !visible {
+            self.inner.main().hover_point = None;
             self.inner.pointer_hovered(None, None);
             self.inner.lose_interest();
-            self.inner.pointer_crossing(None);
+            self.inner.pointer_crossing(None, true);
         }
         if visible {
             // Read on each show, so a changed setting applies from the next toast.
@@ -1359,48 +1369,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
         if !self.inner.lifecycle.accepts_input() {
             return;
         }
-        let (identity, trigger) = {
-            let main = self.inner.main();
-            let shown = main.interest.shown().map(str::to_owned);
-            point
-                .and_then(|[x, y]| {
-                    let frame = main.interaction.frame()?;
-                    let scale = if frame.scale > 0.0 { frame.scale } else { 1.0 };
-                    let point = [x / scale, y / scale];
-                    let identity = frame
-                        .hover_hit(point)
-                        .and_then(|index| frame.nodes.get(index))
-                        .map(|node| node.identity.to_string());
-                    // Resting on the shown hint keeps its trigger's interest.
-                    let target = shown.as_deref().and_then(|trigger| {
-                        frame
-                            .nodes
-                            .iter()
-                            .find(|node| &*node.identity == trigger)?
-                            .interest_for
-                            .clone()
-                    });
-                    let trigger = frame
-                        .interest_hit(point, target.as_deref())
-                        .and_then(|index| frame.nodes.get(index))
-                        .and_then(|node| match node.interest_for {
-                            Some(_) => Some(node.identity.to_string()),
-                            None => shown.clone(),
-                        });
-                    Some((identity, trigger))
-                })
-                .unwrap_or_default()
-        };
-        self.inner.pointer_hovered(identity, trigger);
-        let logical = point.and_then(|[x, y]| {
-            let main = self.inner.main();
-            let scale = main.interaction.frame()?.scale;
-            let scale = if scale > 0.0 { scale } else { 1.0 };
-            Some([x / scale, y / scale])
-        });
-        self.inner.main().autoclose.set_pointer(logical);
-        self.inner.sync_autoclose();
-        self.inner.pointer_crossing(logical);
+        self.inner.main().hover_point = point;
+        self.inner.hover_at(point, true);
     }
 
     /// A wheel or trackpad scroll; returns whether a region moved.
@@ -1512,9 +1482,10 @@ impl<A: PlatformAdapter> ViewHost<A> {
         if !focused {
             self.cancel();
             // Not every platform reports the pointer leaving a window that lost focus.
+            self.inner.main().hover_point = None;
             self.inner.pointer_hovered(None, None);
             self.inner.lose_interest();
-            self.inner.pointer_crossing(None);
+            self.inner.pointer_crossing(None, true);
         }
     }
 
@@ -2979,6 +2950,54 @@ fn input_time(pin: Option<u64>, now: Duration, time: Option<Duration>) -> (Durat
     let age = (now - time).as_millis() as u64;
     let stamp = pin.unwrap_or_else(|| clock::wall_ms().saturating_sub(age));
     (time, stamp)
+}
+
+impl<A: PlatformAdapter> Inner<A> {
+    /// Find what the fine pointer at `point` hovers on the presented frame.
+    fn hover_at(self: &Arc<Self>, point: Option<[f32; 2]>, moved: bool) {
+        let (identity, trigger) = {
+            let main = self.main();
+            let shown = main.interest.shown().map(str::to_owned);
+            point
+                .and_then(|[x, y]| {
+                    let frame = main.interaction.frame()?;
+                    let scale = if frame.scale > 0.0 { frame.scale } else { 1.0 };
+                    let point = [x / scale, y / scale];
+                    let identity = frame
+                        .hover_hit(point)
+                        .and_then(|index| frame.nodes.get(index))
+                        .map(|node| node.identity.to_string());
+                    // Resting on the shown hint keeps its trigger's interest.
+                    let target = shown.as_deref().and_then(|trigger| {
+                        frame
+                            .nodes
+                            .iter()
+                            .find(|node| &*node.identity == trigger)?
+                            .interest_for
+                            .clone()
+                    });
+                    let trigger = frame
+                        .interest_hit(point, target.as_deref())
+                        .and_then(|index| frame.nodes.get(index))
+                        .and_then(|node| match node.interest_for {
+                            Some(_) => Some(node.identity.to_string()),
+                            None => shown.clone(),
+                        });
+                    Some((identity, trigger))
+                })
+                .unwrap_or_default()
+        };
+        self.pointer_hovered(identity, trigger);
+        let logical = point.and_then(|[x, y]| {
+            let main = self.main();
+            let scale = main.interaction.frame()?.scale;
+            let scale = if scale > 0.0 { scale } else { 1.0 };
+            Some([x / scale, y / scale])
+        });
+        self.main().autoclose.set_pointer(logical);
+        self.sync_autoclose();
+        self.pointer_crossing(logical, moved);
+    }
 }
 
 #[cfg(test)]

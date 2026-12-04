@@ -1137,6 +1137,80 @@ fn rtl_horizontal_drags_advance_the_offset_the_other_way() {
     );
 }
 
+/// Rows with a context menu, each holding a button; `above` rows are inserted before `a`.
+fn menu_rows(above: &[&str]) -> Vec<NodeSnapshot> {
+    let mut nodes = Vec::new();
+    for (slot, name) in above.iter().chain(&["a", "b"]).enumerate() {
+        let y = slot as f32 * 40.0;
+        let mut row = node(&format!("list/{name}"), "column", [0.0, y, 100.0, 40.0]);
+        row.on_context_menu = Some(100 + slot as u64);
+        let mut button = node(&format!("list/{name}/go"), "button", [0.0, y, 50.0, 40.0]);
+        button.on_click = Some(200 + slot as u64);
+        nodes.extend([row, button]);
+    }
+    nodes
+}
+
+#[test]
+fn a_long_press_after_a_relayout_asks_the_row_still_under_the_finger() {
+    let page = PageTicket::new(1);
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, menu_rows(&[]), 1);
+    // On row b's button (device pixels at scale 2).
+    interaction.pointer(press(PointerPhase::Down, 20.0, 100.0), page);
+    // A row arrives above: b's row now sits where a's was in the old frame.
+    presented(&mut interaction, menu_rows(&["new"]), 2);
+    assert!(interaction.long_press().contains(&Effect::Dispatch));
+    let asked: Vec<_> = interaction
+        .take_dispatch()
+        .into_iter()
+        .filter_map(|dispatch| match dispatch {
+            Dispatch::ContextMenu { identity, .. } => Some(identity),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, ["list/b"]);
+    // Rows removed under a held menu press: the row is gone, so nothing is asked.
+    interaction.pointer(press(PointerPhase::Up, 20.0, 100.0), page);
+    interaction.take_dispatch();
+    presented(&mut interaction, menu_rows(&["x", "y", "z"]), 3);
+    interaction.pointer(press(PointerPhase::Down, 20.0, 340.0), page);
+    let mut rows = menu_rows(&["x", "y", "z"]);
+    rows.truncate(4);
+    presented(&mut interaction, rows, 4);
+    assert!(interaction.long_press().is_empty());
+    assert!(interaction.take_dispatch().is_empty());
+}
+
+#[test]
+fn a_long_press_after_rows_vanish_selects_the_text_it_started_on() {
+    let page = PageTicket::new(1);
+    let fillers = || {
+        (0..3)
+            .map(|i| node(&format!("f{i}"), "column", [0.0, 100.0, 10.0, 10.0]))
+            .collect::<Vec<_>>()
+    };
+    let link_in_text = || {
+        let mut text = node("t", "text", [0.0, 0.0, 100.0, 20.0]);
+        text.text = "read terms".into();
+        text.selectable = Some("text");
+        let mut link = node("t/l", "link", [40.0, 0.0, 40.0, 20.0]);
+        link.text = "terms".into();
+        link.on_click = Some(7);
+        vec![text, link]
+    };
+    let mut interaction = ViewInteraction::default();
+    presented(&mut interaction, [fillers(), link_in_text()].concat(), 1);
+    interaction.pointer(press(PointerPhase::Down, 100.0, 20.0), page);
+    // The rows before the text go away; the held link rebinds and the text moves to slot 0.
+    presented(&mut interaction, link_in_text(), 2);
+    assert!(interaction.long_press().contains(&Effect::Dispatch));
+    assert!(matches!(
+        &interaction.take_dispatch()[..],
+        [Dispatch::SelectText { identity, .. }] if identity == "t"
+    ));
+}
+
 #[test]
 fn a_long_press_on_a_link_selects_in_selectable_text_and_presses_otherwise() {
     let link_in = |selectable: Option<&'static str>| {

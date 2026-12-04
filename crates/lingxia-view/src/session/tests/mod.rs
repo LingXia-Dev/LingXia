@@ -267,6 +267,60 @@ fn list_windows_keep_root_render_and_offscreen_row_state() {
 }
 
 #[test]
+fn a_list_grown_to_its_rows_inside_a_scroll_still_renders_a_window_and_says_why() {
+    let source = source(
+        "function render(){return h('page',{},h('scroll',{'data-testid':'outer',style:{height:300}},h(listTag,{key:'feed',count:1000,height:()=>40,row:i=>h('text',{'data-testid':'row-'+i,style:{height:40}},String(i))})))}",
+    );
+    let mut page = ViewSession::new(&source).unwrap();
+    let first = page.layout(200, 300, 1.0).unwrap();
+    let rows = |frame: &crate::DisplayList| {
+        frame
+            .nodes
+            .iter()
+            .filter(|n| n.test_id.starts_with("row-"))
+            .count()
+    };
+    assert!(rows(&first) < 40, "realised {} of 1000 rows", rows(&first));
+    let warnings = page.take_budget_warnings();
+    assert!(
+        warnings
+            .iter()
+            .any(|w| w.starts_with("UI_LIST_UNBOUNDED: <List key=\"feed\">")),
+        "{warnings:?}"
+    );
+    // The outer scroll moves the window down the rows.
+    let outer = first.nodes.iter().find(|n| n.test_id == "outer").unwrap();
+    let id = outer.scroll.as_ref().unwrap().id.clone();
+    let down = page
+        .prepare_native(
+            200,
+            300,
+            1.0,
+            false,
+            Some(&HashMap::from([(id, 20_000.0)])),
+            Ok,
+        )
+        .unwrap();
+    assert!(down.nodes.iter().any(|n| n.test_id == "row-505"));
+    assert!(!down.nodes.iter().any(|n| n.test_id == "row-0"));
+}
+
+#[test]
+fn a_bounded_list_gets_no_unbounded_hint() {
+    let source = source(
+        "function render(){return h('page',{},h(listTag,{count:1000,height:()=>40,style:{flexGrow:1},row:i=>h('text',{style:{height:40}},String(i))}))}",
+    );
+    let mut page = ViewSession::new(&source).unwrap();
+    page.layout(200, 300, 1.0).unwrap();
+    assert!(
+        !page
+            .take_budget_warnings()
+            .iter()
+            .any(|w| w.starts_with("UI_LIST_UNBOUNDED"))
+    );
+}
+
+#[test]
 fn nested_list_end_anchor_survives_sibling_removal() {
     let module = source(
         "globalThis.extra=true;function render(){return h('view',{style:{padding:12,gap:8}},globalThis.extra?h('text',{},'sibling'):null,h(listTag,{'data-testid':'list',count:100,anchor:'end',style:{height:100,paddingTop:7,paddingBottom:19,paddingLeft:23,paddingRight:11,borderWidth:3},row:i=>h('text',{'data-testid':'row-'+i,style:{height:40}},String(i))}))}",
@@ -2627,6 +2681,29 @@ fn a_run_past_the_limit_is_interrupted_at_once_and_a_first_render_gets_the_warm_
             error.starts_with("UI_TIMEOUT:") && error.contains("execution limit"),
             "{error}"
         );
+    });
+}
+
+#[test]
+fn microtasks_past_the_budget_finish_and_only_the_limit_stops_them() {
+    let spin = super::eval_budget().as_millis() + 100;
+    let module = source(&format!(
+        "function render(){{Promise.resolve().then(()=>{{const t=Date.now();while(Date.now()-t<{spin}){{}}}});return h('text',{{}},'done')}}"
+    ));
+    let mut page = ViewSession::new(&module).unwrap();
+    assert_eq!(page.layout(100, 100, 1.0).unwrap().nodes[0].text, "done");
+    if !bounded_jobs() || !<crate::engine::Active as crate::engine::Engine>::PREEMPTIBLE {
+        return;
+    }
+    hard_deadline(|| {
+        short_limit();
+        // No checkpoint and no branch: only the limit ends an endless chain of jobs.
+        let module = source(
+            "function render(){const f=()=>Promise.resolve().then(f);f();return h('text',{},'x')}",
+        );
+        let mut page = ViewSession::new(&module).unwrap();
+        let error = page.layout(100, 100, 1.0).err().unwrap();
+        assert!(error.starts_with("UI_TIMEOUT"), "{error}");
     });
 }
 

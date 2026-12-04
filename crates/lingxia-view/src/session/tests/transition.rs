@@ -284,6 +284,31 @@ fn hit_geometry_follows_the_presented_transform_mid_flight() {
 }
 
 #[test]
+fn a_transition_out_of_scale_zero_paints_nothing_at_its_start_then_grows() {
+    let mut page = page(
+        transition(&["transform"], 200),
+        "backgroundColor:'#000000'",
+        "scale:[0,0]",
+        "''",
+    );
+    let (display, _) = present(&mut page, frame_time(0));
+    press(&mut page, &display, true);
+    for ms in [100, 200, 300] {
+        present(&mut page, Duration::from_millis(ms));
+    }
+    press(&mut page, &display, false);
+    // The first frame samples scale 0: collapsed, neither painted nor hit.
+    let (display, wakeup) = present(&mut page, Duration::from_millis(400));
+    assert_eq!(wakeup, Wakeup::NextFrame);
+    assert_eq!(pixel(&display, 50, 20), [255, 255, 255, 255]);
+    assert_eq!(button(&display).visible_bounds[2..], [0.0, 0.0]);
+    present(&mut page, Duration::from_millis(500));
+    let (display, _) = present(&mut page, Duration::from_millis(600));
+    assert_eq!(pixel(&display, 50, 20)[0], 0);
+    assert!(button(&display).visible_bounds[2] > 0.0);
+}
+
+#[test]
 fn translation_transitions_replace_the_laid_out_offset() {
     let mut page = page(
         transition(&["transform"], 200),

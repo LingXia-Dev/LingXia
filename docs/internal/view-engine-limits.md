@@ -15,8 +15,8 @@ decodable and its GPU memory bounded, and page code cannot act on them.
 | `pasteRequestBytes` | 6291456 (6 MiB) | One paste request from the platform, its text and HTML as UTF-8 JSON. |
 | `inputBatchEdits` | 64 | Edits in one input-method batch. |
 | `clipboardItems` | 128 | Clipboard items one paste reads. |
-| `wireValues` | 100000 | Values in one encoded frame. |
-| `shadowMaskBytes` | 16777216 (16 MiB) | Blurred shadow masks one frame rasterizes. |
+| `wireValues` | 100000 | Values in one encoded frame, counting every element of a nested array and every key of a nested object. |
+| `shadowMaskBytes` | 16777216 (16 MiB) | Blurred shadow masks one frame rasterizes; a mask past what is left is drawn at a coarser scale, never refused. |
 | `compositeFrames` | 6 | Frame-sized working surfaces nested opacity, clip and backdrop layers may hold at once (at least 64 MiB); past it the deepest groups flatten. |
 | `leaseFrames` | 6 | Frame-sized GPU textures a page may hold at once across prepared frames and kept animation layers (at least 64 MiB, under `compositeBytes`); past it the frame draws without the kept layer. |
 | `compositeBytes` | 268435456 (256 MiB) | Absolute ceiling on those working surfaces, for very large windows. |

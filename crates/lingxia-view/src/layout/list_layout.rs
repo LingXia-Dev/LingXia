@@ -152,10 +152,12 @@ fn request(
 ) -> Result<Request, String> {
     let visible = node.visible_bounds;
     let clipped_top = (visible[1] - node.bounds[1]).max(0.0);
+    // Overscan is the visible height, not the box's: a list grown to its rows inside another
+    // scroll is as tall as all of them.
     let window = state.metrics.window(
         (offset - state.padding + clipped_top).max(0.0) as f64,
         visible[3] as f64,
-        node.bounds[3] as f64,
+        visible[3] as f64,
     )?;
     Ok(Request {
         start: window.rows.start,
@@ -389,4 +391,34 @@ fn anchors_end(value: &serde_json::Value, count: usize) -> bool {
             && value["index"]
                 .as_u64()
                 .is_some_and(|index| index as usize + 1 == count))
+}
+
+/// A dev hint naming a `<List>` grown to fit its rows past what shows: it never scrolls itself,
+/// so the scroll around it carries it, and its anchor and scroll edges do nothing.
+pub(crate) fn unbounded_hint(
+    records: &[Record],
+    nodes: &[crate::scene::node::NodeSnapshot],
+    lists: &Lists,
+) -> Option<String> {
+    let (record, _) = records.iter().zip(nodes).find(|(record, node)| {
+        let (Some(scroll), Some(state)) = (
+            node.scroll.as_ref().filter(|_| record.tag == tag::LIST),
+            record.string(field::LIST_ID).and_then(|id| lists.get(id)),
+        ) else {
+            return false;
+        };
+        let insets = scroll.content_insets[0] + scroll.content_insets[2];
+        scroll.max_offset <= 0.0
+            && state.metrics.total() as f32 + insets + 0.5 >= node.bounds[3]
+            && node.bounds[3] > node.visible_bounds[3] + 0.5
+    })?;
+    let name = match record.key.as_str() {
+        "" => "<List>".to_owned(),
+        key => format!("<List key=\"{key}\">"),
+    };
+    Some(format!(
+        "UI_LIST_UNBOUNDED: {name} has no height bound and grows to fit its rows, so it never \
+         scrolls itself; give it one (flex-1 inside a column of bounded height, or an h-* or \
+         max-h-* class) so its anchor and scroll edges work"
+    ))
 }
