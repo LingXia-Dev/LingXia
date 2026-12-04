@@ -36,7 +36,10 @@ pub(crate) fn decode_item_keys(value: &serde_json::Value) -> Result<Vec<String>,
 pub struct ListMetrics {
     estimate: f64,
     measured: Vec<Option<f64>>,
+    /// Two Fenwick trees over the rows: measured heights, and how many rows are unmeasured.
+    /// Kept apart, a new estimate moves no node and a count change touches only its rows.
     sums: Vec<f64>,
+    unmeasured: Vec<u32>,
     /// Sum and count of measured heights: unmeasured rows are estimated at their mean.
     measured_total: f64,
     measured_rows: usize,
@@ -75,6 +78,7 @@ impl ListMetrics {
             estimate,
             measured: vec![None; count],
             sums: Vec::new(),
+            unmeasured: Vec::new(),
             measured_total: 0.0,
             measured_rows: 0,
         };
@@ -151,16 +155,13 @@ impl ListMetrics {
         }
         let position = self.position(offset, viewport);
         for &(index, height) in rows {
-            let previous = self.height(index);
             match self.measured[index].replace(height) {
+                Some(old) if old == height => continue,
                 Some(old) => self.measured_total += height - old,
                 None => {
                     self.measured_total += height;
                     self.measured_rows += 1;
                 }
-            }
-            if previous == height {
-                continue;
             }
             let mut node = index + 1;
             while node <= self.len() {
@@ -185,7 +186,6 @@ impl ListMetrics {
         }
         let position = self.position(offset, viewport);
         self.estimate = mean;
-        self.rebuild();
         Ok(self.restore(position, viewport))
     }
 
@@ -201,8 +201,16 @@ impl ListMetrics {
             self.measured_total -= height;
             self.measured_rows -= 1;
         }
+        let kept = self.len().min(count);
         self.measured.resize(count, None);
-        self.rebuild();
+        // A node covers only rows at or below its index: the first `kept` nodes stand.
+        self.sums.truncate(kept + 1);
+        self.unmeasured.truncate(kept + 1);
+        self.sums.resize(count + 1, 0.0);
+        self.unmeasured.resize(count + 1, 0);
+        for node in kept + 1..=count {
+            self.rebuild_node(node);
+        }
         Ok(self.restore(position, viewport))
     }
 
@@ -260,10 +268,15 @@ impl ListMetrics {
         self.clamp_offset(offset, viewport)
     }
 
+    /// The height of the rows `node` covers in the trees.
+    fn node(&self, node: usize) -> f64 {
+        self.sums[node] + self.estimate * f64::from(self.unmeasured[node])
+    }
+
     fn prefix(&self, mut count: usize) -> f64 {
         let mut sum = 0.0;
         while count > 0 {
-            sum += self.sums[count];
+            sum += self.node(count);
             count -= low_bit(count);
         }
         sum
@@ -277,7 +290,7 @@ impl ListMetrics {
         while step > 0 {
             let next = index + step;
             if next <= self.len() {
-                let candidate = sum + self.sums[next];
+                let candidate = sum + self.node(next);
                 if candidate < target || (inclusive && candidate == target) {
                     index = next;
                     sum = candidate;
@@ -290,6 +303,7 @@ impl ListMetrics {
 
     fn rebuild(&mut self) {
         self.sums.resize(self.len() + 1, 0.0);
+        self.unmeasured.resize(self.len() + 1, 0);
         for node in 1..=self.len() {
             self.rebuild_node(node);
         }
@@ -300,12 +314,15 @@ impl ListMetrics {
         // and collapsing rows must not leave negative or phantom extents from cancellation.
         let lower = node - low_bit(node);
         let mut cursor = node - 1;
-        let mut sum = self.height(node - 1);
+        let mut sum = self.measured[node - 1].unwrap_or(0.0);
+        let mut unmeasured = u32::from(self.measured[node - 1].is_none());
         while cursor > lower {
             sum += self.sums[cursor];
+            unmeasured += self.unmeasured[cursor];
             cursor -= low_bit(cursor);
         }
         self.sums[node] = sum;
+        self.unmeasured[node] = unmeasured;
     }
 }
 
@@ -502,5 +519,79 @@ mod tests {
             );
             assert_eq!(window.trailing, heights[expected.end..].iter().sum::<f64>());
         }
+    }
+
+    #[test]
+    fn growing_shrinking_and_new_estimates_match_a_linear_reference() {
+        let mut list = ListMetrics::new(5, 40.0).unwrap();
+        let mut heights: Vec<Option<f64>> = vec![None; 5];
+        let mut random = 7_u64;
+        for step in 0..3000 {
+            random = random.wrapping_mul(6364136223846793005).wrapping_add(1);
+            match (random >> 40) % 8 {
+                0..=3 if !heights.is_empty() => {
+                    let index = (random >> 8) as usize % heights.len();
+                    let height = ((random >> 20) % 161) as f64 / 4.0;
+                    heights[index] = Some(height);
+                    list.measure(&[(index, height)], 0.0, 100.0).unwrap();
+                }
+                4 | 5 => {
+                    // Mostly appends, as a chat grows; sometimes a cut.
+                    let count = if (random >> 12) % 4 == 0 {
+                        (random >> 16) as usize % (heights.len() + 1)
+                    } else {
+                        heights.len() + 1 + (random >> 16) as usize % 3
+                    };
+                    heights.resize(count, None);
+                    list.resize(count, 0.0, 100.0).unwrap();
+                }
+                6 => {
+                    list.adapt_estimate(0.0, 100.0).unwrap();
+                }
+                _ if step % 500 == 0 => {
+                    heights.fill(None);
+                    list.invalidate(32.0, 0.0, 100.0).unwrap();
+                }
+                _ => {}
+            }
+            let row = |h: &Option<f64>| h.unwrap_or(list.estimate);
+            let total: f64 = heights.iter().map(row).sum();
+            assert_eq!(list.total(), total, "step {step}");
+            let cut = (random >> 24) as usize % (heights.len() + 1);
+            assert_eq!(
+                list.prefix(cut),
+                heights[..cut].iter().map(row).sum::<f64>()
+            );
+            if total > 0.0 {
+                let offset = ((random >> 28) % 1000) as f64 / 1000.0 * total;
+                let window = list.window(offset, 50.0, 0.0).unwrap();
+                assert_eq!(window.leading, list.prefix(window.rows.start));
+                assert!(window.leading <= window.offset.max(0.0));
+            }
+        }
+    }
+
+    // A 90 000-row list growing by one row, as a chat does with each message.
+    #[test]
+    #[ignore = "measurement: cargo test -p lingxia-view --lib growing_list -- --ignored --nocapture"]
+    fn growing_list_cost() {
+        let mut list = ListMetrics::new(90_000, 40.0).unwrap();
+        let rows: Vec<_> = (89_980..90_000)
+            .map(|i| (i, 38.0 + (i % 5) as f64))
+            .collect();
+        list.measure(&rows, 3_599_000.0, 800.0).unwrap();
+        let started = std::time::Instant::now();
+        for n in 1..=100 {
+            let count = 90_000 + n;
+            let offset = list.resize(count, list.total(), 800.0).unwrap();
+            let offset = list
+                .measure(&[(count - 1, 30.0 + (n % 20) as f64)], offset, 800.0)
+                .unwrap();
+            list.adapt_estimate(offset, 800.0).unwrap();
+        }
+        println!(
+            "90k-row list, one row appended and measured: {} us each",
+            started.elapsed().as_micros() / 100
+        );
     }
 }
