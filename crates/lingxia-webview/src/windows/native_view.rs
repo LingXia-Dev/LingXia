@@ -90,6 +90,10 @@ pub trait WindowsNativeContent: Send + Sync {
     fn set_rasterization_scale(&self, scale: f64) -> StdResult<()>;
     fn set_preferred_color_scheme(&self, scheme: WindowsPreferredColorScheme);
     fn capture_png(&self) -> StdResult<Vec<u8>>;
+    /// The content as `(width, height, straight RGBA rows)`, when it has them without a PNG.
+    fn capture_rgba(&self) -> Option<StdResult<(u32, u32, Vec<u8>)>> {
+        None
+    }
     /// The window that draws the content and takes its input, wherever it is parented.
     fn content_window(&self) -> Option<isize> {
         None
@@ -357,6 +361,14 @@ impl WindowsWebViewHandler {
         match &self.content {
             Content::WebView(webview) => webview.inner.dispatch_screenshot_command(),
             Content::Native(_, native) => native.capture_png(),
+        }
+    }
+
+    /// [`Self::capture_png`]'s pixels, where the content hands them over without encoding.
+    pub fn capture_rgba(&self) -> Option<StdResult<(u32, u32, Vec<u8>)>> {
+        match &self.content {
+            Content::WebView(_) => None,
+            Content::Native(_, native) => native.capture_rgba(),
         }
     }
 }

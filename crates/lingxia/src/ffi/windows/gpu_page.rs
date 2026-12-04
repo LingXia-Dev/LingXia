@@ -365,6 +365,20 @@ impl WindowsNativeContent for Content {
             Err(_) => Err(fail("GPU page did not answer the capture".into())),
         }
     }
+
+    fn capture_rgba(&self) -> Option<WebResult<(u32, u32, Vec<u8>)>> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        self.post(move |page| {
+            let _ = tx.send(page.capture_rgba());
+        });
+        let fail = |message: String| lingxia_webview::WebViewError::WebView(message);
+        Some(match rx.recv_timeout(CAPTURE_TIMEOUT) {
+            Ok(Ok(Some(frame))) => Ok(frame),
+            Ok(Ok(None)) => Err(fail("GPU page has no presented frame".into())),
+            Ok(Err(error)) => Err(fail(error)),
+            Err(_) => Err(fail("GPU page did not answer the capture".into())),
+        })
+    }
 }
 
 struct Bridge;

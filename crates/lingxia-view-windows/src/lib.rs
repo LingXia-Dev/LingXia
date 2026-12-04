@@ -1238,6 +1238,16 @@ impl Page {
             .ok_or("UI_SURFACE: render thread gone")?
     }
 
+    /// The newest GPU frame as straight RGBA rows; `None` on the CPU path.
+    pub fn capture_rgba(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
+        let id = self.gpu();
+        if id == 0 {
+            return Ok(None);
+        }
+        render::run_now(move || lingxia_view::renderer::surfaces::capture(id))
+            .ok_or("UI_SURFACE: render thread gone")?
+    }
+
     /// The newest GPU frame as a PNG; `None` on the CPU path.
     pub fn screenshot_png(&self) -> Result<Option<Vec<u8>>, String> {
         let id = self.gpu();

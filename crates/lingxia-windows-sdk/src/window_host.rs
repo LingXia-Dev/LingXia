@@ -10559,18 +10559,28 @@ fn prepare_nav_snapshot_slide(host: HWND, prev_key: &str, forward: bool) -> bool
     let Some(handler) = webtag_for_key(prev_key).and_then(|tag| find_webview_handler(&tag)) else {
         return false;
     };
-    let png = match handler.capture_png() {
-        Ok(png) => png,
+    // A GPU page hands its frame over as pixels; a WebView only as a PNG.
+    let captured = handler.capture_rgba().map(|frame| {
+        frame.and_then(|(width, height, pixels)| {
+            image::RgbaImage::from_raw(width, height, pixels)
+                .ok_or_else(|| WebViewError::WebView("capture size mismatch".into()))
+        })
+    });
+    let captured = captured.unwrap_or_else(|| {
+        handler.capture_png().and_then(|png| {
+            image::load_from_memory(&png)
+                .map(|decoded| decoded.into_rgba8())
+                .map_err(|err| WebViewError::WebView(err.to_string()))
+        })
+    });
+    let mut rgba = match captured {
+        Ok(rgba) => rgba,
         Err(err) => {
-            log::debug!("nav slide: CapturePreview failed, navigating without animation: {err}");
+            log::debug!("nav slide: capture failed, navigating without animation: {err}");
             return false;
         }
     };
-    let Ok(decoded) = image::load_from_memory(&png) else {
-        return false;
-    };
     let rect = content_rect_for_window(host, prev_key);
-    let mut rgba = decoded.into_rgba8();
     // A GPU page on a simulated device captures at the device's pixels, not the shown size.
     let (shown_width, shown_height) = (
         (rect.right - rect.left).max(0) as u32,
@@ -10593,10 +10603,13 @@ fn prepare_nav_snapshot_slide(host: HWND, prev_key: &str, forward: bool) -> bool
     }
     // Premultiplied BGRA, as UpdateLayeredWindow's AC_SRC_ALPHA expects.
     let pixels: Vec<u32> = rgba
-        .pixels()
+        .as_raw()
+        .chunks_exact(4)
         .map(|p| {
-            let [r, g, b, a] = p.0;
-            let (a, r, g, b) = (a as u32, r as u32, g as u32, b as u32);
+            let (r, g, b, a) = (p[0] as u32, p[1] as u32, p[2] as u32, p[3] as u32);
+            if a == 255 {
+                return 0xff00_0000 | (r << 16) | (g << 8) | b;
+            }
             let pm = |c: u32| c * a / 255;
             (a << 24) | (pm(r) << 16) | (pm(g) << 8) | pm(b)
         })
