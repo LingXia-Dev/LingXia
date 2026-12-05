@@ -160,8 +160,8 @@ test("a dev build lists a linked package's sources and token file, and a linked 
       await build({ dev: true });
       const inputs = JSON.parse(await readFile(join(root, '.lingxia/gpu-inputs.json'), 'utf8'));
       const runtime = inputs['page.tsx'].filter(path => path.endsWith('/lingxia-view/src/runtime/tree.js'));
-      assert.deepEqual(inputs['page.tsx'].filter(path => !path.includes('/lingxia-view/src/')).sort(), ['page.tsx', ...kitInputs].sort(), install);
-      // This View is a workspace copy, not an installed one, so its runtime is an input too.
+      assert.deepEqual(inputs['page.tsx'].filter(path => !/\/lingxia-(view\/src|logic\/dist)\//.test(path)).sort(), ['page.tsx', ...kitInputs].sort(), install);
+      // This View is a workspace copy, not an installed one, so its runtime and the Logic it links are inputs too.
       assert.equal(runtime.length, 1, install);
     }, { install });
   }

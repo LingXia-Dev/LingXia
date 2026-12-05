@@ -820,8 +820,8 @@ export function render() {
     await build(root, ['page.tsx'], join(root, 'dist'), {}, { dev: true });
     const source = await load(root);
     const inputs = JSON.parse(await readFile(join(root, '.lingxia/gpu-inputs.json'), 'utf8'));
-    // Besides the page, only this workspace View's own sources.
-    assert.deepEqual(inputs['page.tsx'].filter(path => !path.includes('/lingxia-view/src/')), ['page.tsx']);
+    // Besides the page, only this workspace View's own sources and the linked Logic modules it imports.
+    assert.deepEqual(inputs['page.tsx'].filter(path => !/\/lingxia-(view\/src|logic\/dist)\//.test(path)), ['page.tsx']);
     assert.match(source, /\n__lxView\.configureSourceMap\(\{/);
     const error = (() => { try { describePage(); } catch (error) { return error; } })();
     assert.match(error.message, /\n  at page.tsx:3:\d+\n  at Total \(page.tsx:8:5\)/);
