@@ -197,8 +197,7 @@ export const ui = {
       title: 'Packages and generated imports for every layer.',
       subtitle: 'Use the framework binding for your View, global types for Logic, and the generated client for host routes.',
       items: [
-        { name: '@lingxia/react', desc: 'React hooks for Views' },
-        { name: '@lingxia/html', desc: 'DOM helpers for HTML-only Views' },
+        { name: '@lingxia/webview', desc: 'WebView pages: page API and React hooks' },
         { name: '@lingxia/logic', desc: 'What Logic imports: lx, definePage, defineApp and every API type' },
         { name: '@lingxia/bridge', desc: 'Low-level bridge runtime and invocation helpers' },
         { name: '@lingxia/test', desc: 'Authoring SDK for cases lxdev test runs against a live app' },
@@ -423,8 +422,7 @@ export const ui = {
       title: '每一层都有对应的包或生成入口。',
       subtitle: 'View 使用框架绑定，Logic 使用全局类型，宿主路由使用 CLI 生成的客户端。',
       items: [
-        { name: '@lingxia/react', desc: '视图用 React Hooks' },
-        { name: '@lingxia/html', desc: '纯 HTML 视图的 DOM 辅助函数' },
+        { name: '@lingxia/webview', desc: 'WebView 页面：页面 API 与 React Hooks' },
         { name: '@lingxia/logic', desc: 'Logic 引入的一切：lx、definePage、defineApp 与全部 API 类型' },
         { name: '@lingxia/bridge', desc: '底层桥运行时与调用辅助' },
         { name: '@lingxia/test', desc: '编写用例的 SDK，由 lxdev test 对真实应用执行' },

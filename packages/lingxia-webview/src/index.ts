@@ -16,4 +16,4 @@ export {
   type SizeClass,
   type Snapshot,
   type View,
-} from "@lingxia/page-runtime";
+} from "./runtime/index.js";

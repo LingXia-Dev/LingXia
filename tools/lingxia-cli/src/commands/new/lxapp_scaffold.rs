@@ -280,7 +280,7 @@ pub(super) fn build_framework_vars(
     ) = match fw.as_str() {
         "react" => (
             "React",
-            "@lingxia/react",
+            "@lingxia/webview",
             "tsx",
             "react-jsx",
             r#""pages/**/*.tsx""#,
@@ -291,7 +291,7 @@ pub(super) fn build_framework_vars(
         ),
         "html" => (
             "HTML",
-            "@lingxia/html",
+            "@lingxia/webview",
             "html",
             "preserve",
             r#""pages/**/entry.ts""#,
@@ -779,7 +779,7 @@ mod tests {
         .unwrap();
         fs::write(
             html_pages_home.join("entry.ts"),
-            "import { subscribe } from '@lingxia/html'; void subscribe;",
+            "import { subscribe } from '@lingxia/webview'; void subscribe;",
         )
         .unwrap();
 
@@ -844,7 +844,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(vars["FRAMEWORK"], "react");
-        assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/react");
+        assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/webview");
         assert_eq!(vars["PAGE_EXT"], "tsx");
         assert_eq!(vars["JSX_MODE"], "react-jsx");
         assert_eq!(vars["APP_ROOT_SELECTOR"], "#root");
@@ -870,7 +870,7 @@ mod tests {
 
         assert_eq!(vars["FRAMEWORK"], "html");
         assert_eq!(vars["FRAMEWORK_DISPLAY"], "HTML");
-        assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/html");
+        assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/webview");
         assert_eq!(vars["PAGE_EXT"], "html");
         assert_eq!(vars["APP_ROOT_SELECTOR"], "body");
         assert_eq!(vars["FRAMEWORK_RUNTIME_DEPS"], "");
@@ -959,8 +959,8 @@ mod tests {
         let (_tmpl, out) = scaffold("react");
         let s = fs::read_to_string(out.path().join("myapp/package.json")).unwrap();
         assert!(
-            s.contains("@lingxia/react"),
-            "must reference @lingxia/react"
+            s.contains("@lingxia/webview"),
+            "must reference @lingxia/webview"
         );
         assert!(
             !s.contains("@rongjs/rong"),
@@ -969,10 +969,6 @@ mod tests {
         assert!(
             !s.contains("@lingxia/rong"),
             "must not reference deprecated @lingxia/rong"
-        );
-        assert!(
-            !s.contains("@lingxia/page-runtime"),
-            "must not reference @lingxia/page-runtime"
         );
         assert!(
             !s.contains("@lingxia/vue"),

@@ -1,9 +1,7 @@
 # packages
 
 - `lingxia-bridge`: Web runtime package for LxApp bridge and host integration.
-- `lingxia-react`: Public React package for lxapp pages.
-- `lingxia-html`: Public HTML package for lxapp pages.
-- `lingxia-page-runtime`: Shared implementation package behind the public framework packages.
+- `lingxia-webview`: What WebView pages import: the page API (`@lingxia/webview`), React hooks (`@lingxia/webview/react`) and the `<script>` build (`/global`).
 - `lingxia-logic`: What lxapp Logic imports (`lx`, `defineApp`, `definePage`) and every generated API type, mock and automation type.
 - `lingxia-test`: Authoring SDK and clock for lxapp tests (`test`, locators, `expect`). Run by `lxdev test`.
 
@@ -21,9 +19,7 @@ Or run package-specific release:
 
 ```bash
 scripts/release/npm.sh --package bridge --publish
-scripts/release/npm.sh --package react --publish
-scripts/release/npm.sh --package html --publish
-scripts/release/npm.sh --package page-runtime --publish
+scripts/release/npm.sh --package webview --publish
 scripts/release/npm.sh --package types --publish
 scripts/release/npm.sh --package test --publish
 ```

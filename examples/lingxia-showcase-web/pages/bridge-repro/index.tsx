@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useAction, useView } from '@lingxia/react';
+import { useAction, useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import type { BootstrapProbe } from './index.ts';
 import '../../tailwind.css';

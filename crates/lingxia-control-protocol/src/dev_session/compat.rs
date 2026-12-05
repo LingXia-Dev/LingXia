@@ -400,10 +400,10 @@ mod tests {
 
     #[test]
     fn an_older_lxapp_inside_the_window_builds() {
-        let packages = [Component::new("@lingxia/react", "0.25.4")];
+        let packages = [Component::new("@lingxia/webview", "0.25.4")];
         assert!(check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &packages)).is_ok());
         // Same line, another commit: not a gate.
-        let local = [Component::new("@lingxia/react", "0.25.0").with_commit(Some("1234567"))];
+        let local = [Component::new("@lingxia/webview", "0.25.0").with_commit(Some("1234567"))];
         assert!(check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &local)).is_ok());
     }
 
@@ -423,18 +423,18 @@ mod tests {
 
     #[test]
     fn packages_must_match_min_runtime_not_the_tool() {
-        let behind = [Component::new("@lingxia/react", "0.24.2")];
+        let behind = [Component::new("@lingxia/webview", "0.24.2")];
         let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &behind))
             .unwrap_err()
             .message;
-        assert!(err.contains("npm install @lingxia/react@~0.25.0"), "{err}");
-        let ahead = [Component::new("@lingxia/react", "0.26.0")];
+        assert!(err.contains("npm install @lingxia/webview@~0.25.0"), "{err}");
+        let ahead = [Component::new("@lingxia/webview", "0.26.0")];
         let err = check_lxapp(FLOOR, TOOL, None, &lxapp("app", "0.25.0", &ahead))
             .unwrap_err()
             .message;
         assert!(
             err.contains("raise lxapp.json minRuntime to 0.26.0")
-                && err.contains("npm install @lingxia/react@~0.25.0"),
+                && err.contains("npm install @lingxia/webview@~0.25.0"),
             "{err}"
         );
         // A 0.25 host cannot take a 0.26 lxapp: only the install is offered.
@@ -442,7 +442,7 @@ mod tests {
             .unwrap_err()
             .message;
         assert!(!err.contains("raise"), "{err}");
-        assert!(err.contains("npm install @lingxia/react@~0.25.0"), "{err}");
+        assert!(err.contains("npm install @lingxia/webview@~0.25.0"), "{err}");
     }
 
     #[test]
@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn a_host_loads_an_older_lxapp_and_refuses_a_newer_one() {
-        let packages = [Component::new("@lingxia/react", "0.25.1")];
+        let packages = [Component::new("@lingxia/webview", "0.25.1")];
         assert!(
             check_lxapp(
                 FLOOR,

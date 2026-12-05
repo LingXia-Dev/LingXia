@@ -1,7 +1,7 @@
 import * as React from "react";
 import { holdLeaveGuard, type LxChannel, type LxStream } from "@lingxia/bridge";
 import { getMethodKey, stableParamKey, toBridgeError } from "@lingxia/bridge/invocation";
-import type { DeepReadonly } from "@lingxia/page-runtime";
+import type { DeepReadonly } from "../runtime/index.js";
 
 /** A failed call, stream, channel or leave request, as the GPU View reports it. */
 export interface ResourceError {

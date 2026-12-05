@@ -1,4 +1,4 @@
-import { useView } from '@lingxia/react';
+import { useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import '../../tailwind.css';
 

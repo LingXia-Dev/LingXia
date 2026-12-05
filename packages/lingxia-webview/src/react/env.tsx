@@ -1,6 +1,6 @@
 import * as React from "react";
 import { holdBackHandler } from "@lingxia/bridge";
-import { getEnv, sameEnvField, subscribeEnv, type Env, type SizeClass } from "@lingxia/page-runtime";
+import { getEnv, sameEnvField, subscribeEnv, type Env, type SizeClass } from "../runtime/index.js";
 
 const SizeClassContext = React.createContext<SizeClass | null>(null);
 

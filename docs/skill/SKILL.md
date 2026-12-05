@@ -116,13 +116,11 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | `@lingxia/view` | GPU View primitives' types, hooks and helpers | lxapp View (GPU) | `useLocal`, `useElement`, `useAction`, `useRequest`, `useChannel`, `List`, `t`; tests: `@lingxia/view/testing` |
 | `@liulidesign/core` | Liuli: accessible GPU components (buttons, fields, rows, sheets, icons) | lxapp View (GPU) | `import { Button } from '@liulidesign/core/Button'`; find a part with `lingxia ui search`, read it with `lingxia ui info <Part>`; its own skill installs into the project |
 | `@liulidesign/charts` | Liuli charts and stats | lxapp View (GPU) | `import { LineChart } from '@liulidesign/charts/LineChart'`; `lingxia ui` covers it too |
-| `@lingxia/react` | React hooks, named and shaped as the GPU View's | lxapp View (React) | `useView`, `useEnv`, `useAction`, `useRequest`, `useChannel` |
-| `@lingxia/html` | DOM helpers for HTML-only views | lxapp View (HTML) | `pageReady`, `getView`, `subscribeView`, `getEnv`, `subscribeEnv` |
+| `@lingxia/webview` | WebView pages: DOM page API; `/react` hooks named and shaped as the GPU View's | lxapp View (React or HTML) | `/react`: `useView`, `useEnv`, `useAction`, `useRequest`, `useChannel`; root: `pageReady`, `getView`, `subscribeView`, `getEnv` |
 | `@lingxia/logic` | Logic's `lx`, `defineApp`, `definePage`, `type`, `LxError` and every API type; `/mocks`, `/automation` and `/testing` for tests | lxapp Logic, tsconfig `types`, mocks, tests | [Install typing](./lxapp/core.md#install-typing) |
 | `@lingxia/test` | Test authoring SDK for `lxdev test` | lxapp tests | `import { test } from '@lingxia/test'` |
 | `@lingxia/bridge` | Bridge runtime + low-level helpers | rarely direct | types such as `LxStream`, `LxChannel` |
 | `@lingxia/native` | CLI-generated typed client (`.lingxia/`) for Rust `#[lingxia::native]` routes | lxapp Logic & View (React) | `import { native } from '@lingxia/native'` |
-| `@lingxia/page-runtime` | Internal — shared impl behind react/html | **don't import directly** | — |
 
 ## Reference map
 

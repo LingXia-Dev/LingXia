@@ -1646,7 +1646,7 @@ mod tests {
     }
 
     const COMPOSITION_ROOT: &str = r#"
-        import { useView } from "@lingxia/react";
+        import { useView } from "@lingxia/webview/react";
         import CompactView from "./views/compact-view";
 
         export default function Page() {
@@ -1757,7 +1757,7 @@ mod tests {
             temp.path(),
             page_path,
             r#"
-            import { useView } from "@lingxia/react";
+            import { useView } from "@lingxia/webview/react";
 
             export default function Page() {
               const { actions } = useView();

@@ -15,7 +15,7 @@
     "test:device": "node -e \"console.error('Start a session first: lingxia dev --background\\nThen run: lxdev test tests/pages/'); process.exit(2)\""
   },
   "dependencies": {
-    "@lingxia/html": "{{LINGXIA_FRAMEWORK_RANGE}}"
+    "@lingxia/webview": "{{LINGXIA_FRAMEWORK_RANGE}}"
   },
   "devDependencies": {
     "@lingxia/logic": "{{LINGXIA_FRAMEWORK_RANGE}}",

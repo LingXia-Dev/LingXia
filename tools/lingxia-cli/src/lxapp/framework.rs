@@ -51,7 +51,7 @@ impl ProjectFramework {
 }
 
 /// `wait_for_state`: the page has Logic, so its View mounts only once the
-/// page's first state has arrived (`mountPage` in `@lingxia/react/entry`).
+/// page's first state has arrived (`mountPage` in `@lingxia/webview/react/entry`).
 /// `messages_import`: the compiled `i18n/` index, which the entry registers
 /// before the first render.
 pub fn scaffold(

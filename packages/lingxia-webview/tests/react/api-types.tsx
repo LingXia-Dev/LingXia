@@ -1,6 +1,6 @@
 import type { LxChannel, LxStream } from "@lingxia/bridge";
 import type { PageChannel } from "@lingxia/logic/page";
-import type { PageActions } from "@lingxia/page-runtime";
+import type { PageActions } from "../../dist/runtime/index.js";
 import {
   useAction,
   useBackHandler,
@@ -11,8 +11,8 @@ import {
   type ActionOutcome,
   type LeaveReason,
   type ResourceError,
-} from "../dist/index.js";
-import * as LxReact from "../dist/index.js";
+} from "../../dist/react/index.js";
+import * as LxReact from "../../dist/react/index.js";
 
 type Chunk = { n: number };
 declare const none: () => LxStream<Chunk, "done">;

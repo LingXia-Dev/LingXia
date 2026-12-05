@@ -7,7 +7,7 @@
 
 This document uses MUST / MUST NOT / SHOULD / MAY in their normative sense.
 Signatures are not repeated here: `@lingxia/logic` is the Logic surface,
-`@lingxia/page-runtime` and `@lingxia/react` the WebView View surface, and
+`@lingxia/webview` the WebView View surface, and
 `@lingxia/view` the GPU View surface.
 
 Related specifications:
@@ -378,8 +378,8 @@ presenter that mounts MUST be initialized from the latest revision.
 
 | Package | Responsibility |
 |---|---|
-| `@lingxia/page-runtime` | `window.lxPageChrome`, the apply function, CSS-variable projection, the `lxpagechromechange` event |
-| `@lingxia/react` | `useEnv()`, whose `insets` and `safeArea` come from the page chrome layout |
+| `@lingxia/webview` page runtime | `window.lxPageChrome`, the apply function, CSS-variable projection, the `lxpagechromechange` event |
+| `@lingxia/webview/react` | `useEnv()`, whose `insets` and `safeArea` come from the page chrome layout |
 | `@lingxia/view` | `view.env` for GPU View pages (§8.4) |
 
 The page chrome types MUST NOT be generated into `@lingxia/logic`, which is
@@ -390,7 +390,7 @@ the Logic-side declaration surface.
 React:
 
 ```tsx
-import { useEnv } from '@lingxia/react'
+import { useEnv } from '@lingxia/webview/react'
 
 function PageHeader() {
   const env = useEnv()

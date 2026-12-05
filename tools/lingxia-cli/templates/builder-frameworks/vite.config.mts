@@ -35,21 +35,10 @@ const resolveWorkspaceSourceEntry = (packageName, sourceEntry) => {
 
 const normalizeModuleId = (id) => id.split('?')[0].replaceAll('\\', '/');
 
-const hasModuleBasename = (id, packageMarker, moduleNames) =>
-  id.includes(packageMarker) && moduleNames.some((moduleName) => id.includes(`/${moduleName}.`));
-
-const hasLingxiaPackageModule = (id, packageName, workspaceDir, moduleNames) =>
-  hasModuleBasename(id, `/${packageName}/`, moduleNames) ||
-  hasModuleBasename(id, `/packages/${workspaceDir}/`, moduleNames);
-
 const manualChunks = (rawId) => {
   const id = normalizeModuleId(rawId);
   if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('/node_modules/scheduler/')) return 'react-runtime';
-  if (
-    hasLingxiaPackageModule(id, '@lingxia/react', 'lingxia-react', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/html', 'lingxia-html', ['index']) ||
-    hasLingxiaPackageModule(id, '@lingxia/page-runtime', 'lingxia-page-runtime', ['index', 'runtime'])
-  ) return 'lingxia-page-runtime';
+  if (id.includes('/@lingxia/webview/') || id.includes('/packages/lingxia-webview/')) return 'lingxia-webview';
   return undefined;
 };
 
@@ -75,15 +64,14 @@ const buildTarget =
 const workspaceAliasEntries = [
   ['@lingxia/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/invocation.ts')],
   ['@lingxia/bridge', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/index.ts')],
-  ['@lingxia/html', resolveWorkspaceSourceEntry('@lingxia/html', 'src/index.ts')],
-  ['@lingxia/page-runtime', resolveWorkspaceSourceEntry('@lingxia/page-runtime', 'src/index.ts')],
-  // Subpaths before their package: a string alias matches by prefix.
-  ['@lingxia/react/entry', resolveWorkspaceSourceEntry('@lingxia/react', 'src/entry.tsx')],
-  ['@lingxia/react', resolveWorkspaceSourceEntry('@lingxia/react', 'src/index.ts')],
+  ['@lingxia/webview', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/index.ts')],
+  ['@lingxia/webview/react', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/react/index.ts')],
+  ['@lingxia/webview/react/entry', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/react/entry.tsx')],
 ];
+// Exact matches: a string alias would also rewrite subpaths such as `@lingxia/webview/tailwind.css`.
 const workspaceAliases = workspaceAliasEntries
   .filter(([, replacement]) => typeof replacement === 'string')
-  .map(([find, replacement]) => ({ find, replacement }));
+  .map(([find, replacement]) => ({ find: new RegExp(`^${find.replace(/[/.]/g, '\\$&')}$`), replacement }));
 const workspaceAliasMap = new Map(
   workspaceAliasEntries.filter(([, replacement]) => typeof replacement === 'string')
 );

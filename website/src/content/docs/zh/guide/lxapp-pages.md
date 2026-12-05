@@ -43,7 +43,7 @@ export default page
 ## View 订阅并派发动作
 
 ```tsx
-import { useView } from '@lingxia/react'
+import { useView } from '@lingxia/webview/react'
 import type page from './index'
 
 export default function Home() {

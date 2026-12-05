@@ -1,4 +1,4 @@
-import { getView, pageReady, subscribeView } from '@lingxia/html';
+import { getView, pageReady, subscribeView } from '@lingxia/webview';
 
 import type page from './index.ts';
 

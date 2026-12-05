@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import * as echarts from 'echarts';
-import { useEnv, useAction, useView, type DeepReadonly } from '@lingxia/react';
+import { useEnv, useAction, useView, type DeepReadonly } from '@lingxia/webview/react';
 import type page from './index.ts';
 import type { ChartData, Message } from './index.ts';
 import {

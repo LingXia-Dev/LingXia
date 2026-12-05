@@ -43,7 +43,7 @@ Only what `setup` returns under `actions` is View-callable; lifecycle hooks and 
 ## The View subscribes and dispatches
 
 ```tsx
-import { useView } from '@lingxia/react'
+import { useView } from '@lingxia/webview/react'
 import type page from './index'
 
 export default function Home() {

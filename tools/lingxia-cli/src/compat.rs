@@ -165,25 +165,25 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path().join("apps/demo");
         std::fs::create_dir_all(&app).unwrap();
-        install(dir.path(), "react", "0.1.0");
+        install(dir.path(), "webview", "0.1.0");
         assert!(
             resolved_packages(&app)
                 .iter()
-                .any(|p| p.name == "@lingxia/react" && p.version == "0.1.0")
+                .any(|p| p.name == "@lingxia/webview" && p.version == "0.1.0")
         );
-        install(&app, "react", "0.2.0");
+        install(&app, "webview", "0.2.0");
         let packages = resolved_packages(&app);
         assert_eq!(
             packages
                 .iter()
-                .filter(|p| p.name == "@lingxia/react")
+                .filter(|p| p.name == "@lingxia/webview")
                 .count(),
             1
         );
         assert!(
             packages
                 .iter()
-                .any(|p| p.name == "@lingxia/react" && p.version == "0.2.0")
+                .any(|p| p.name == "@lingxia/webview" && p.version == "0.2.0")
         );
     }
 
@@ -195,7 +195,7 @@ mod tests {
         write_lxapp(dir.path(), &min_runtime);
         install(
             dir.path(),
-            "react",
+            "webview",
             &format!("{floor_major}.{floor_minor}.4"),
         );
         assert!(
@@ -224,17 +224,17 @@ mod tests {
         write_lxapp(&dir.path().join("lxapp"), &min_runtime);
         install(
             &dir.path().join("lxapp"),
-            "react",
+            "webview",
             &format!("{floor_major}.{floor_minor}.7"),
         );
         assert_eq!(package_roots(dir.path()).len(), 2);
         assert!(ensure_project(dir.path()).is_ok());
 
         // A current copy at the host root must not conceal the bundled lxapp.
-        install(dir.path(), "react", &format!("{tool_major}.{tool_minor}.7"));
-        install(&dir.path().join("lxapp"), "react", "0.1.0");
+        install(dir.path(), "webview", &format!("{tool_major}.{tool_minor}.7"));
+        install(&dir.path().join("lxapp"), "webview", "0.1.0");
         let err = ensure_project(dir.path()).unwrap_err().to_string();
-        assert!(err.contains("@lingxia/react 0.1.0"), "{err}");
+        assert!(err.contains("@lingxia/webview 0.1.0"), "{err}");
         assert!(
             err.contains(&dir.path().join("lxapp").display().to_string()),
             "{err}"
@@ -243,7 +243,7 @@ mod tests {
         if (floor_major, floor_minor) < (tool_major, tool_minor) {
             install(
                 &dir.path().join("lxapp"),
-                "react",
+                "webview",
                 &format!("{tool_major}.{tool_minor}.1"),
             );
             // Inside the tool window, above the host pin.

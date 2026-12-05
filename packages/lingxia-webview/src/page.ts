@@ -7,7 +7,7 @@ import {
   type ActionMap,
   type Snapshot,
   type View,
-} from "@lingxia/page-runtime";
+} from "./runtime/index.js";
 
 /**
  * Resolves once the first state arrives. By default a delayed startup shows

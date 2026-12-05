@@ -28,12 +28,10 @@ on:
         options:
           - all
           - lingxia-bridge
-          - lingxia-html
           - lingxia-logic
-          - lingxia-page-runtime
-          - lingxia-react
           - lingxia-test
           - lingxia-view
+          - lingxia-webview
       version:
         description: "Version to publish (e.g. 0.9.0)"
         required: true
@@ -47,9 +45,7 @@ permissions:
 env:
   NPM_PACKAGES: >-
     lingxia-bridge
-    lingxia-page-runtime
-    lingxia-html
-    lingxia-react
+    lingxia-webview
     lingxia-logic
     lingxia-view
     lingxia-test

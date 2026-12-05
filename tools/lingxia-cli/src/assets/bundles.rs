@@ -726,17 +726,17 @@ mod tests {
             fs::write(dir.join("package.json"), "{}").unwrap();
             dir
         };
-        let react = package("react");
-        let runtime = package("page-runtime");
-        // Workspace hoisting: react's dependency resolves from packages/node_modules.
+        let webview = package("webview");
+        let bridge = package("bridge");
+        // Workspace hoisting: webview's dependency resolves from packages/node_modules.
         let hoisted = root.join("packages/node_modules/@lingxia");
         fs::create_dir_all(&hoisted).unwrap();
-        std::os::unix::fs::symlink(&runtime, hoisted.join("page-runtime")).unwrap();
+        std::os::unix::fs::symlink(&bridge, hoisted.join("bridge")).unwrap();
         let app = root.join("app");
         fs::create_dir_all(app.join("node_modules/@lingxia")).unwrap();
-        std::os::unix::fs::symlink(&react, app.join("node_modules/@lingxia/react")).unwrap();
+        std::os::unix::fs::symlink(&webview, app.join("node_modules/@lingxia/webview")).unwrap();
 
-        assert_eq!(lingxia_packages(&app), vec![runtime, react]);
+        assert_eq!(lingxia_packages(&app), vec![bridge, webview]);
     }
 
     #[test]

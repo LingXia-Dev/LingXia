@@ -497,8 +497,8 @@ mod tests {
         for (name, manifest) in [
             ("test", r#"{"name":"@lingxia/test","version":"0.25.0"}"#),
             (
-                "react",
-                r#"{"name":"@lingxia/react","version":"0.25.2","lingxia":{"commit":"abcdef1"}}"#,
+                "webview",
+                r#"{"name":"@lingxia/webview","version":"0.25.2","lingxia":{"commit":"abcdef1"}}"#,
             ),
             ("broken", "not json"),
         ] {
@@ -507,8 +507,11 @@ mod tests {
         }
         let packages = installed_packages(dir.path());
         assert_eq!(packages.len(), 2);
-        assert_eq!(packages[0].name, "@lingxia/react");
-        assert_eq!(packages[0].commit.as_deref(), Some("abcdef1"));
+        let webview = packages
+            .iter()
+            .find(|package| package.name == "@lingxia/webview")
+            .unwrap();
+        assert_eq!(webview.commit.as_deref(), Some("abcdef1"));
         assert!(installed_packages(Path::new("/nonexistent")).is_empty());
     }
 

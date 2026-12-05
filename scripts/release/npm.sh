@@ -9,7 +9,7 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|react|html|page-runtime|logic|view|test|all|liuli] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package bridge|webview|logic|view|test|all|liuli] [--publish] [--dry-run]
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
@@ -49,14 +49,12 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   DRY_RUN=1
 fi
 
-# Tier 1, then framework in dep order (bridge → page-runtime → html/react).
-ALL_TARGETS=("bridge" "logic" "view" "test" "page-runtime" "html" "react")
+# Tier 1, then the WebView package, which depends on the bridge.
+ALL_TARGETS=("bridge" "logic" "view" "test" "webview")
 
 case "$PACKAGE_SET" in
   bridge) targets=("bridge") ;;
-  react) targets=("react") ;;
-  html) targets=("html") ;;
-  page-runtime) targets=("page-runtime") ;;
+  webview) targets=("webview") ;;
   logic) targets=("logic") ;;
   view) targets=("view") ;;
   test) targets=("test") ;;
@@ -68,9 +66,7 @@ esac
 pkg_dir() {
   case "$1" in
     bridge) echo "$ROOT_DIR/packages/lingxia-bridge" ;;
-    react) echo "$ROOT_DIR/packages/lingxia-react" ;;
-    html) echo "$ROOT_DIR/packages/lingxia-html" ;;
-    page-runtime) echo "$ROOT_DIR/packages/lingxia-page-runtime" ;;
+    webview) echo "$ROOT_DIR/packages/lingxia-webview" ;;
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
     view) echo "$ROOT_DIR/packages/lingxia-view" ;;
     test) echo "$ROOT_DIR/packages/lingxia-test" ;;
@@ -133,9 +129,7 @@ pkg_target_for_name() {
     @lingxia/logic) echo "logic" ;;
     @lingxia/view) echo "view" ;;
     @lingxia/test) echo "test" ;;
-    @lingxia/page-runtime) echo "page-runtime" ;;
-    @lingxia/html) echo "html" ;;
-    @lingxia/react) echo "react" ;;
+    @lingxia/webview) echo "webview" ;;
     *) return 1 ;;
   esac
 }
@@ -151,9 +145,7 @@ const dirOf = {
   view: "packages/lingxia-view",
   logic: "packages/lingxia-logic",
   test: "packages/lingxia-test",
-  "page-runtime": "packages/lingxia-page-runtime",
-  html: "packages/lingxia-html",
-  react: "packages/lingxia-react",
+  webview: "packages/lingxia-webview",
 };
 const nameOf = {};
 for (const target of targets) {

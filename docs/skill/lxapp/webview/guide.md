@@ -45,7 +45,7 @@ const save = useAction(actions.updateMessage);
 
 ```tsx
 // pages/home/index.tsx
-import { useEnv, useView } from '@lingxia/react';
+import { useEnv, useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 
 export default function HomePage() {
@@ -65,7 +65,7 @@ export default function HomePage() {
 
 ```ts
 // pages/home/entry.ts — index.html loads it with <script type="module">
-import { getView, pageReady, subscribeView } from '@lingxia/html';
+import { getView, pageReady, subscribeView } from '@lingxia/webview';
 import type page from './index.ts';
 
 const render = () => draw(getView<typeof page>().data);
@@ -90,7 +90,7 @@ const { sizeClass, canDock, language, appearance, keyboard, capsule } = useEnv()
 
 The GPU View's `env` fields where a WebView knows them (`hinge` is always `null`),
 plus `runner`, `true` in the dev Runner. `getEnv()` / `subscribeEnv(cb)` in
-`@lingxia/html`. A component re-renders only for fields it read, so one reading
+`@lingxia/webview`. A component re-renders only for fields it read, so one reading
 `sizeClass` does not re-render while a window is dragged. `<SizeClassScope value>`
 overrides `sizeClass` for a pane.
 
@@ -137,7 +137,7 @@ back, the edge swipe — the page stays and the guard's `pending` turns to
 what they asked), `false` to stay. Works without Logic.
 
 ```tsx
-import { useConfirmLeave } from '@lingxia/react';
+import { useConfirmLeave } from '@lingxia/webview/react';
 
 const guard = useConfirmLeave({ enabled: dirty });
 {guard.leaving && <ConfirmDiscard onDone={(leave) => guard.answer(leave)} />}
@@ -149,7 +149,7 @@ const guard = useConfirmLeave({ enabled: dirty });
 Without a framework, hold while dirty and release when clean:
 
 ```ts
-import { holdLeaveGuard } from '@lingxia/bridge'; // or @lingxia/html,
+import { holdLeaveGuard } from '@lingxia/bridge'; // or @lingxia/webview,
                                                   // window.LingXiaBridge.leaveGuard.hold
 const release = holdLeaveGuard(({ reason }) => confirmDiscard()); // reason: 'back' | 'home'
 release();

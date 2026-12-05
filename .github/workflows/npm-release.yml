@@ -14,12 +14,10 @@ on:
         options:
           - all
           - lingxia-bridge
-          - lingxia-html
           - lingxia-logic
-          - lingxia-page-runtime
-          - lingxia-react
           - lingxia-test
           - lingxia-view
+          - lingxia-webview
       version:
         description: "Version to publish (e.g. 0.1.0)"
         required: true
@@ -45,9 +43,7 @@ env:
   NODE_VERSION: "24"
   NPM_PACKAGES: >-
     lingxia-bridge
-    lingxia-page-runtime
-    lingxia-html
-    lingxia-react
+    lingxia-webview
     lingxia-logic
     lingxia-view
     lingxia-test
@@ -102,11 +98,9 @@ jobs:
             tag="${{ github.ref_name }}"
             case "$tag" in
               lingxia-bridge-v*) package="lingxia-bridge"; version="${tag#lingxia-bridge-v}" ;;
-              lingxia-html-v*) package="lingxia-html"; version="${tag#lingxia-html-v}" ;;
               lingxia-logic-v*) package="lingxia-logic"; version="${tag#lingxia-logic-v}" ;;
-              lingxia-page-runtime-v*) package="lingxia-page-runtime"; version="${tag#lingxia-page-runtime-v}" ;;
-              lingxia-react-v*) package="lingxia-react"; version="${tag#lingxia-react-v}" ;;
               lingxia-test-v*) package="lingxia-test"; version="${tag#lingxia-test-v}" ;;
+              lingxia-webview-v*) package="lingxia-webview"; version="${tag#lingxia-webview-v}" ;;
               *) echo "Unknown tag format: $tag" >&2; exit 1 ;;
             esac
           fi
@@ -117,7 +111,7 @@ jobs:
               directory="packages"
               package_set="all"
               ;;
-            lingxia-bridge|lingxia-html|lingxia-logic|lingxia-page-runtime|lingxia-react|lingxia-test)
+            lingxia-bridge|lingxia-logic|lingxia-test|lingxia-webview)
               directory="packages/$package"
               package_set="${package#lingxia-}"
               ;;

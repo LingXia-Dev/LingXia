@@ -673,7 +673,7 @@ fn strip_comments(source: &str) -> String {
 }
 
 /// `lx.app.t('key'`, and `<binding>('key'` where `<binding>` is imported from `@lingxia/view`,
-/// `@lingxia/bridge`, or `@lingxia/react`'s `useText`.
+/// `@lingxia/bridge`, or `@lingxia/webview/react`'s `useText`.
 fn literal_keys(raw: &str) -> Vec<String> {
     let stripped = strip_comments(raw);
     let text = stripped.as_str();
@@ -717,7 +717,7 @@ fn imported_t_bindings(text: &str) -> Vec<String> {
     for (module, exported) in [
         ("@lingxia/view", "t"),
         ("@lingxia/bridge", "t"),
-        ("@lingxia/react", "useText"),
+        ("@lingxia/webview/react", "useText"),
     ] {
         for (at, _) in text
             .match_indices(&format!("from '{module}'"))
@@ -850,7 +850,7 @@ t('cart.title'); lx.app.t(\"cart.items\", { count }); format('not.this'); x.t('n
         );
         assert_eq!(
             literal_keys(
-                "import { useText } from \"@lingxia/react\";
+                "import { useText } from \"@lingxia/webview/react\";
 const t = useText(); t('web.key')"
             ),
             ["web.key"]

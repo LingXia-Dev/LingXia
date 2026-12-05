@@ -16,4 +16,4 @@ export {
   type ResourceError,
 } from "./resources.js";
 export type { MessageKey } from "@lingxia/bridge";
-export type { DeepReadonly, Edges, Env, HingeRect, SizeClass, View } from "@lingxia/page-runtime";
+export type { DeepReadonly, Edges, Env, HingeRect, SizeClass, View } from "../runtime/index.js";

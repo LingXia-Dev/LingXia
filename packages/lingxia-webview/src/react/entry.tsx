@@ -1,6 +1,6 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
-import { waitForPageState } from "@lingxia/page-runtime";
+import { waitForPageState } from "../runtime/index.js";
 import { registerCatalogues, type CompiledCatalogues } from "@lingxia/bridge";
 
 /**

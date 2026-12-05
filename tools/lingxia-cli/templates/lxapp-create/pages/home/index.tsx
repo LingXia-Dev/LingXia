@@ -1,5 +1,5 @@
 import React from 'react';
-import { useView } from '@lingxia/react';
+import { useView } from '@lingxia/webview/react';
 import '../../app.css';
 import type page from './index.ts';
 

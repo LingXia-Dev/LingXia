@@ -19,8 +19,8 @@
   "license": "MIT",
   "dependencies": {
     "@lingxia/bridge": "file:../../packages/lingxia-bridge",
-    "@lingxia/react": "file:../../packages/lingxia-react",
     "@lingxia/logic": "file:../../packages/lingxia-logic",
+    "@lingxia/webview": "file:../../packages/lingxia-webview",
     "@tailwindcss/postcss": "^4.3.3",
     "echarts": "^6.1.0",
     "react": "^19.2.8",

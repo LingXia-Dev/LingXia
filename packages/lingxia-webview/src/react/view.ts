@@ -8,7 +8,7 @@ import {
   type DeepReadonly,
   type Snapshot,
   type View,
-} from "@lingxia/page-runtime";
+} from "../runtime/index.js";
 
 /**
  * This page's Logic state and actions: `useView<typeof page>()` with

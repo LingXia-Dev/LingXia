@@ -90,8 +90,7 @@ jobs:
               - 'packages/package-lock.json'
               - 'packages/lingxia-bridge/**'
             web_frontend:
-              - 'packages/lingxia-react/**'
-              - 'packages/lingxia-page-runtime/**'
+              - 'packages/lingxia-webview/**'
             apple_sdk:
               - 'lingxia-sdk/apple/**'
             android_sdk:
@@ -224,9 +223,9 @@ jobs:
               - 'crates/lingxia-windows-sdk/**'
               - 'examples/lingxia-showcase/windows/**'
             automation_frontend_shared:
-              - 'packages/lingxia-page-runtime/**'
+              - 'packages/lingxia-webview/src/runtime/**'
             automation_react:
-              - 'packages/lingxia-react/**'
+              - 'packages/lingxia-webview/**'
             # Windows and macOS both run the showcase.
             automation_showcase:
               - 'examples/lingxia-showcase/lingxia.yaml'
@@ -1732,9 +1731,6 @@ jobs:
         working-directory: packages
         run: npm test --workspace @lingxia/test
 
-      - name: Test native component types
-        working-directory: packages
-        run: npm run test:types --workspace @lingxia/react
 
       # The showcase host build bundles it; only its JS checks run here.
       - name: Check the showcase Terminal Settings themes and Logic
@@ -1745,10 +1741,10 @@ jobs:
           npm test
 
       # A page mounts once its first state arrives; the page hooks read it.
-      - name: Test the page runtime and page hooks
+      - name: Test the WebView package (page runtime, hooks, canvas)
         working-directory: packages
         run: |
-          npm test --workspace @lingxia/page-runtime
+          npm test --workspace @lingxia/webview
 
   # Liuli is source-distributed TSX on @lingxia/view; its tests render each example
   # through View's compiler, and its contrast tables come from the resolved palette.

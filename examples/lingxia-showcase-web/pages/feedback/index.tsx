@@ -1,5 +1,5 @@
 import React from 'react';
-import { useView } from '@lingxia/react';
+import { useView } from '@lingxia/webview/react';
 import '../../tailwind.css';
 import './feedback.css';
 import type page from './index.ts';

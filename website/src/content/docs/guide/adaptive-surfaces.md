@@ -91,7 +91,7 @@ page.env.watch(({ sizeClass }) => { /* … */ })
 ```
 
 A View reads the same size class with `useEnv().sizeClass` from
-`@lingxia/react` — no subscription, no `setData`. It changes
+`@lingxia/webview/react` — no subscription, no `setData`. It changes
 only when the size class does; exact widths are CSS and container queries.
 
 - `{ declared: id }` opens content declared in `lingxia.yaml`; `id` is the declaration's content identity.

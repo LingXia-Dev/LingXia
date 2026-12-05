@@ -1,6 +1,6 @@
 import * as React from "react";
-import * as LxReact from "../dist/index.js";
-import { useEnv, useView, type Env } from "../dist/index.js";
+import * as LxReact from "../../dist/react/index.js";
+import { useEnv, useView, type Env } from "../../dist/react/index.js";
 
 type PageData = { title: string; items: { id: string }[]; profile: { name: string } };
 type PageActions = { save: (value: string) => Promise<void> };

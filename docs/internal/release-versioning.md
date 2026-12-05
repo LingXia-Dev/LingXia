@@ -37,8 +37,7 @@ workspace version with the Rust crates and SDKs.
 
 ### Tier 2 — framework libraries
 
-The libraries an lxapp builds with: `@lingxia/page-runtime`,
-`@lingxia/react`, `@lingxia/html` (bundled into pages),
+The libraries an lxapp builds with: `@lingxia/webview` (bundled into pages),
 `@lingxia/logic` (what Logic imports) and `@lingxia/test` (lxapp tests). Their
 major.minor must match the base runtime; patches may differ.
 

@@ -1060,10 +1060,10 @@ fn rewrite_quoted_after(line: &str, marker: &str, value: &str) -> Option<(String
     Some((format!("{}{value}{}", &line[..open], &line[close..]), old))
 }
 
-/// The `@lingxia/page-runtime` version actually installed in the project —
+/// The `@lingxia/webview` version actually installed in the project —
 /// the code that gets compiled into every page bundle.
 pub fn installed_lingxia_npm_version(project_root: &Path) -> Option<String> {
-    for name in ["page-runtime", "types"] {
+    for name in ["webview", "types"] {
         let manifest = project_root
             .join("node_modules")
             .join("@lingxia")
@@ -1185,7 +1185,7 @@ mod tests {
     fn npm_ranges_are_rewritten_and_paths_kept() {
         let content = r#"{
   "dependencies": {
-    "@lingxia/react": "~0.11.0",
+    "@lingxia/webview": "~0.11.0",
     "@lingxia/logic": "^0.11.2",
     "@lingxia/bridge": "file:../../../packages/lingxia-bridge",
     "react": "^19.0.0"
@@ -1200,7 +1200,7 @@ mod tests {
 "#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.12.0");
         assert_eq!(changes.len(), 3);
-        assert!(out.contains(r#""@lingxia/react": "~0.12.0""#));
+        assert!(out.contains(r#""@lingxia/webview": "~0.12.0""#));
         assert!(out.contains(r#""@lingxia/logic": "~0.12.0""#));
         assert!(out.contains(r#""@lingxia/test": "~0.12.0""#));
         // Path specs and third-party deps stay untouched.
@@ -1216,10 +1216,10 @@ mod tests {
 
     #[test]
     fn minified_npm_manifest_rewrites_and_reads_every_lingxia_range() {
-        let content = r#"{"dependencies":{"@lingxia/react":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/bridge":"file:../bridge"}}"#;
+        let content = r#"{"dependencies":{"@lingxia/webview":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/bridge":"file:../bridge"}}"#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
         assert_eq!(changes.len(), 2);
-        assert!(out.contains(r#""@lingxia/react":"~0.13.0""#));
+        assert!(out.contains(r#""@lingxia/webview":"~0.13.0""#));
         assert!(out.contains(r#""@lingxia/logic":"~0.13.0""#));
         assert!(out.contains(r#""@lingxia/bridge":"file:../bridge""#));
         assert_eq!(
@@ -1230,10 +1230,10 @@ mod tests {
 
     #[test]
     fn npm_scanner_requires_an_object_key() {
-        let content = r#"{"keywords":["@lingxia/react","0.11.0"],"dependencies":{"@lingxia/react":"0.11.0"}}"#;
+        let content = r#"{"keywords":["@lingxia/webview","0.11.0"],"dependencies":{"@lingxia/webview":"0.11.0"}}"#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
-        assert_eq!(changes, vec!["@lingxia/react: 0.11.0 -> ~0.13.0"]);
-        assert!(out.contains(r#""keywords":["@lingxia/react","0.11.0"]"#));
+        assert_eq!(changes, vec!["@lingxia/webview: 0.11.0 -> ~0.13.0"]);
+        assert!(out.contains(r#""keywords":["@lingxia/webview","0.11.0"]"#));
         assert_eq!(npm_range_specs(content), vec!["0.11.0".to_string()]);
     }
 
@@ -1682,7 +1682,7 @@ version = "metadata"
     fn npm_range_specs_skip_path_deps() {
         let content = r#"{
   "dependencies": {
-    "@lingxia/react": "~0.11.0",
+    "@lingxia/webview": "~0.11.0",
     "@lingxia/bridge": "file:../../../packages/lingxia-bridge"
   }
 }
@@ -1696,7 +1696,7 @@ version = "metadata"
         let root = tmp.path();
         fs::write(
             root.join("package.json"),
-            r#"{ "dependencies": { "@lingxia/react": "~0.12.0" } }"#,
+            r#"{ "dependencies": { "@lingxia/webview": "~0.12.0" } }"#,
         )
         .unwrap();
         fs::create_dir_all(root.join("native")).unwrap();

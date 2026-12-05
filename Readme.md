@@ -113,8 +113,7 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 
 | Package | Purpose |
 |---|---|
-| `@lingxia/react` | React bindings for lxapp Views |
-| `@lingxia/html` | HTML-only View helpers |
+| `@lingxia/webview` | WebView pages: the page API and React hooks (`/react`) |
 | `@lingxia/logic` | What Logic imports: `lx`, `definePage`, `defineApp` and every API type |
 | `@lingxia/bridge` | Low-level bridge runtime |
 

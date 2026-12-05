@@ -699,8 +699,8 @@ mod tests {
         );
         write_file(
             temp.path(),
-            "node_modules/@lingxia/page-runtime/package.json",
-            r#"{ "name": "@lingxia/page-runtime", "version": "0.26.1" }"#,
+            "node_modules/@lingxia/webview/package.json",
+            r#"{ "name": "@lingxia/webview", "version": "0.26.1" }"#,
         );
         fs::create_dir_all(&project.output_dir).unwrap();
 
