@@ -39,7 +39,7 @@ public final class GpuTabTransitionProbe {
    tap(todo);Thread.sleep(1000);GpuApiProbe.node("todo-input").recycle();
    tap(home);Thread.sleep(1000);GpuApiProbe.node("home-name").recycle();
    for(int round=0;round<2;round++) {
-    tap(media);Thread.sleep(800);GpuApiProbe.node("media-page-title").recycle();
+    tap(media);Thread.sleep(800);GpuApiProbe.node("media-launchMediaDemo").recycle();
     tap(device);Thread.sleep(800);GpuApiProbe.node("device-mode-title").recycle();
     tap(home);Thread.sleep(800);GpuApiProbe.node("home-name").recycle();
    }

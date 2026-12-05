@@ -18,7 +18,7 @@ public final class GpuMediaGalleryProbe {
    for(boolean dark:new boolean[]{false,true}){
     GpuChromeProbe.tab("Home");click(dark?"home-appearance-dark":"home-appearance-light");GpuUiProbe.waitText("home-appearance-resolved",dark?"Dark":"Light");GpuChromeProbe.tab("API");
     for(String mode:new String[]{"Pictures","Videos"}){
-     click("api-media-"+mode);GpuUiProbe.waitText("media-page-title","Media Manager");GpuMediaProbe.disabled("media-previewSelectedMedia");
+     click("api-media-"+mode);GpuApiProbe.node("media-launchMediaDemo").recycle();GpuMediaProbe.disabled("media-previewSelectedMedia");
      pick("media-openSourcePicker","Camera");GpuMediaProbe.disabled("media-openCountPicker");GpuUiProbe.waitText("media-selection-count","0/1");pick("media-openSourcePicker","Album");GpuFileLayoutProbe.enabled("media-openCountPicker",true);pick("media-openCountPicker","2");GpuUiProbe.waitText("media-selection-count","0/2");
      pick("media-openPreviewRotatePicker","90\u00b0");GpuUiProbe.waitText("media-openPreviewRotatePicker","Preview Rotate: 90\u00b0");pick("media-openPreviewObjectFitPicker","contain");GpuUiProbe.waitText("media-openPreviewObjectFitPicker","Preview Fit: contain");click("media-preview-index");GpuUiProbe.waitText("media-preview-index","Index Indicator: Hidden");
      GpuRadioProbe.screenshot("gpu-gallery-empty-"+mode+"-"+(dark?"dark":"light"));click("media-launchMediaDemo");Thread.sleep(800);

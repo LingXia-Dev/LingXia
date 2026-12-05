@@ -44,7 +44,7 @@ public final class GpuMediaImageProbe {
    GpuUiProbe.set("media-compressedWidth","256");GpuUiProbe.set("media-compressedHeight","256");
    click("media-compressSelectedImage");
    GpuUiProbe.waitText("media-compressResult-width","256");GpuUiProbe.waitText("media-compressResult-height","256");
-   GpuUiProbe.check(Integer.parseInt(GpuApiProbe.text("media-compressResult-size"))>0,"nonempty compression output");
+   GpuUiProbe.check(!GpuApiProbe.text("media-compressResult-size").startsWith("0 "),"nonempty compression output");
    GpuRadioProbe.screenshot("gpu-independent-media-compressed");
    click("media-previewCompressedImage");Thread.sleep(900);
    GpuRadioProbe.screenshot("gpu-independent-media-preview");

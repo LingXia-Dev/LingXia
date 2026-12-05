@@ -12,7 +12,7 @@ public final class GpuVideoInputProbe {
    android.accessibilityservice.AccessibilityServiceInfo info=a.getServiceInfo();info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;a.setServiceInfo(info);Thread.sleep(900);
    GpuChromeProbe.tab("API");
    for(int i=0;i<12;i++){
-    GpuApiProbe.click("api-media-VideoTools");GpuUiProbe.waitText("media-page-title","Video Tools");
+    GpuApiProbe.click("api-media-VideoTools");GpuApiProbe.node("media-pickVideoForTools").recycle();
     GpuUiProbe.set("media-thumbnailMaxWidth","160");GpuUiProbe.waitText("media-thumbnailMaxWidth","160");
     GpuUiProbe.set("media-thumbnailMaxHeight","100");GpuUiProbe.waitText("media-thumbnailMaxHeight","100");
     GpuRadioProbe.key(4);GpuUiProbe.waitText("media-thumbnailMaxWidth","160");GpuUiProbe.waitText("media-thumbnailMaxHeight","100");

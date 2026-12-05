@@ -1,7 +1,7 @@
 {
   "appId": "lingxia-showcase",
   "appName": "LingXia Showcase",
-  "version": "1.7.15",
+  "version": "1.7.16",
   "minRuntime": "0.32.0",
   "languages": [
     "en-US",

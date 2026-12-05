@@ -81,8 +81,6 @@ export default {
     { "api": "lx.app.update.onFailed", "mode": "automated", "owner": "HOSTAPP-UPDATE-001" },
     { "api": "DownloadTask.pause", "mode": "automated", "owner": "TRANSFER-PROGRESS-001" },
     { "api": "DownloadTask.resume", "mode": "automated", "owner": "TRANSFER-PROGRESS-001" },
-    { "api": "PreviewMediaHandle.presented", "mode": "automated", "owner": "DESKTOP-PREVIEW-MEDIA-001", "targets": ["macos"] },
-    { "api": "PreviewMediaHandle.onChange", "mode": "automated", "owner": "DESKTOP-PREVIEW-MEDIA-001", "targets": ["macos"] },
     { "api": "PreviewMediaHandle.completed", "mode": "external-ui", "owner": "PEND-PREVIEW-DISMISS-001" },
     { "api": "CompressVideoTask.result", "mode": "automated", "owner": "MEDIA-PROCESS-001" },
     { "api": "CompressVideoTask.cancel", "mode": "automated", "owner": "MEDIA-PROCESS-CANCEL-001" },

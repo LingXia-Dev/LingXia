@@ -30,10 +30,10 @@ public final class GpuMediaVideoProbe {
    AccessibilityNodeInfo video=GpuMediaImageProbe.firstPhoto(a.getRootInActiveWindow());
    GpuUiProbe.check(video!=null,"newest fixture video");GpuUiProbe.check(video.performAction(AccessibilityNodeInfo.ACTION_CLICK),"select video");video.recycle();
    GpuUiProbe.clickNative("Done");
-   GpuUiProbe.waitText("media-videoInfoResult-width","640");GpuUiProbe.waitText("media-videoInfoResult-height","1280");
+   GpuUiProbe.waitText("media-videoInfoResult-resolution","640 \u00d7 1280");
    int originalStatusPixels=darkStatusPixels(a);
    GpuUiProbe.check(originalStatusPixels>300,"light-theme baseline status icons");
-   GpuUiProbe.check(Long.parseLong(GpuApiProbe.text("media-videoInfoResult-durationMs"))>1000,"video duration");
+   GpuUiProbe.check(GpuApiProbe.text("media-videoInfoResult-durationMs").matches("[1-9][0-9]*\\.[0-9]+ s"),"video duration over a second");
    GpuUiProbe.set("media-thumbnailMaxWidth","160");GpuUiProbe.set("media-thumbnailMaxHeight","320");
    click("media-createVideoThumbnail");
    GpuUiProbe.waitText("media-thumbnailResult-width","160");GpuUiProbe.waitText("media-thumbnailResult-height","320");
@@ -45,13 +45,13 @@ public final class GpuMediaVideoProbe {
    AccessibilityNodeInfo retry=GpuApiProbe.node("media-compressSelectedVideo");
    GpuUiProbe.check(retry.isEnabled(),"compression controls restored after cancel");retry.recycle();
    click("media-compressSelectedVideo");
-   GpuUiProbe.contains("media-videoCompressResult-uri","lx://");
-   GpuUiProbe.check(Long.parseLong(GpuApiProbe.text("media-videoCompressResult-size"))>0,"nonempty compressed video");
-   GpuUiProbe.check(Long.parseLong(GpuApiProbe.text("media-videoCompressResult-durationMs"))>1000,"compressed duration");
+   GpuUiProbe.contains("media-videoCompressResult-path","lx://");
+   GpuUiProbe.check(!GpuApiProbe.text("media-videoCompressResult-size").startsWith("0 "),"nonempty compressed video");
+   GpuUiProbe.check(GpuApiProbe.text("media-videoCompressResult-durationMs").matches("[1-9][0-9]*\\.[0-9]+ s"),"compressed duration over a second");
    GpuRadioProbe.screenshot("gpu-independent-video-compressed");
    click("media-previewCompressedVideo");Thread.sleep(1400);GpuRadioProbe.screenshot("gpu-independent-video-preview");GpuRadioProbe.key(4);Thread.sleep(500);
    GpuUiProbe.check(darkStatusPixels(a)>originalStatusPixels/2,"status icon contrast restored after video preview");
-   GpuUiProbe.check(Long.parseLong(GpuApiProbe.text("media-videoCompressResult-size"))>0,"retained video result");
+   GpuUiProbe.check(!GpuApiProbe.text("media-videoCompressResult-size").startsWith("0 "),"retained video result");
    GpuChromeProbe.back();GpuChromeProbe.back();
    System.out.println("PASS native video selection, metadata, 160x320 thumbnail/preview, cancel/restart, nonempty video compression, preview return and restored system icon contrast");
   }catch(Throwable error){error.printStackTrace();throw error;}

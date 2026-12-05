@@ -31,7 +31,7 @@ public final class GpuVideoToolsLayoutProbe {
    android.accessibilityservice.AccessibilityServiceInfo info=a.getServiceInfo();
    info.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS;a.setServiceInfo(info);Thread.sleep(1100);
    for(boolean dark:new boolean[]{false,true}){
-   GpuChromeProbe.tab("Home");click(dark?"home-appearance-dark":"home-appearance-light");GpuUiProbe.waitText("home-appearance-resolved",dark?"Dark":"Light");GpuChromeProbe.tab("API");click("api-media-VideoTools");GpuUiProbe.waitText("media-page-title","Video Tools");Thread.sleep(250);GpuRadioProbe.screenshot("gpu-video-tools-empty-"+(dark?"dark":"light"));click("media-pickVideoForTools");
+   GpuChromeProbe.tab("Home");click(dark?"home-appearance-dark":"home-appearance-light");GpuUiProbe.waitText("home-appearance-resolved",dark?"Dark":"Light");GpuChromeProbe.tab("API");click("api-media-VideoTools");GpuApiProbe.node("media-pickVideoForTools").recycle();Thread.sleep(250);GpuRadioProbe.screenshot("gpu-video-tools-empty-"+(dark?"dark":"light"));click("media-pickVideoForTools");
    GpuUiProbe.clickNative("Album");Thread.sleep(900);
    AccessibilityNodeInfo video=GpuMediaImageProbe.firstPhoto(a.getRootInActiveWindow());
    GpuUiProbe.check(video!=null,"newest fixture video");GpuUiProbe.check(video.performAction(AccessibilityNodeInfo.ACTION_CLICK),"select video");video.recycle();
@@ -52,13 +52,13 @@ public final class GpuVideoToolsLayoutProbe {
    AccessibilityNodeInfo retry=GpuApiProbe.node("media-compressSelectedVideo");
    GpuUiProbe.check(retry.isEnabled(),"compression controls restored after cancel");retry.recycle();
    click("media-compressSelectedVideo");
-   GpuUiProbe.contains("media-videoCompressResult-uri","lx://");
-   GpuUiProbe.check(!GpuApiProbe.text("media-videoCompressResult-size").equals("0 B"),"nonempty compressed video");
+   GpuUiProbe.contains("media-videoCompressResult-path","lx://");
+   GpuUiProbe.check(!GpuApiProbe.text("media-videoCompressResult-size").startsWith("0 "),"nonempty compressed video");
    GpuUiProbe.check(Double.parseDouble(GpuApiProbe.text("media-videoCompressResult-durationMs").replace(" s",""))>0,"compressed duration");
    GpuRadioProbe.screenshot("gpu-video-tools-compressed-"+(dark?"dark":"light"));
    click("media-previewCompressedVideo");Thread.sleep(1400);GpuRadioProbe.screenshot("gpu-independent-video-preview");GpuRadioProbe.key(4);Thread.sleep(500);
    if(!dark)GpuUiProbe.check(darkStatusPixels(a)>originalStatusPixels/2,"status icon contrast restored after video preview");
-   GpuUiProbe.check(!GpuApiProbe.text("media-videoCompressResult-size").equals("0 B"),"retained video result");
+   GpuUiProbe.check(!GpuApiProbe.text("media-videoCompressResult-size").startsWith("0 "),"retained video result");
    GpuChromeProbe.back();
    }
    GpuChromeProbe.tab("Home");click("home-appearance-light");GpuUiProbe.waitText("home-appearance-resolved","Light");
