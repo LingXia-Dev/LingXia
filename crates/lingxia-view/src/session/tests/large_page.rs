@@ -51,12 +51,16 @@ fn distinct_texts_relayout_cost() {
             started.elapsed().as_micros(),
             metrics.layout_us,
             metrics.text_us,
+            metrics.view_decode_us,
         ));
     }
     samples.sort();
-    let (total, layout, text) = samples[samples.len() / 2];
+    let (total, layout, text, _) = samples[samples.len() / 2];
+    let mut decode: Vec<u64> = samples.iter().map(|sample| sample.3).collect();
+    decode.sort();
     println!(
-        "600 texts, one changed, next render (median of 21): total {total} us, layout {layout} us, text {text} us"
+        "600 texts, one changed, next render (median of 21): total {total} us, layout {layout} us, text {text} us, decode {} us",
+        decode[decode.len() / 2]
     );
 }
 
@@ -170,16 +174,20 @@ fn many_runs_relayout_cost() {
     page.eval("globalThis.n=0").unwrap();
     page.layout(400, 800, 1.0).unwrap();
     let mut samples = Vec::new();
+    let mut decode = Vec::new();
     for n in 1..=11 {
         page.eval(&format!("globalThis.n={n}")).unwrap();
         let started = std::time::Instant::now();
         page.layout(400, 800, 1.0).unwrap();
         samples.push(started.elapsed().as_micros());
+        decode.push(page.frame_metrics().view_decode_us);
     }
     samples.sort();
+    decode.sort();
     println!(
-        "1500 wrapped labels, next render (median of 11): {} us, {} ink boxes kept",
+        "1500 wrapped labels, next render (median of 11): {} us, decode {} us, {} ink boxes kept",
         samples[samples.len() / 2],
+        decode[decode.len() / 2],
         page.renderer.ink_cache.len()
     );
 }

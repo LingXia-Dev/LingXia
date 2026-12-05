@@ -786,7 +786,7 @@ fn retained_scroll_reuses_shaping_and_culls_only_invisible_paint() {
             &format!("item-{index}"),
             &[(1, json!(50)), (8, json!(index + 1))],
         );
-        item.text = format!("Item {index}");
+        item.text = format!("Item {index}").into();
         records.push(item);
     }
     let mut renderer = Renderer::default();

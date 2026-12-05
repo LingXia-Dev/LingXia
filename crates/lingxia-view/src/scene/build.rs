@@ -657,10 +657,7 @@ impl Renderer {
                 border: border_widths,
             });
             if record.tag == tag::VECTOR {
-                let vector = crate::scene::vector::Vector::parse_with(
-                    record.get(field::VECTOR_SOURCE).unwrap(),
-                    palette,
-                )?;
+                let vector = record.fields.vector()?.painted(palette);
                 let vector_bounds = [
                     control_bounds[0] + layout.padding.left,
                     control_bounds[1] + layout.padding.top,
@@ -677,7 +674,7 @@ impl Renderer {
                 });
                 let mut slot = crate::scene::retained::VectorSlot {
                     commands: Vec::with_capacity(shapes.len()),
-                    vector: Arc::new(vector),
+                    vector,
                     values: Arc::new(values),
                     bounds: vector_bounds,
                 };
@@ -1996,7 +1993,7 @@ impl Renderer {
                     input
                 }),
                 tag: crate::protocol::TAGS[record.tag],
-                test_id: record.test_id.clone(),
+                test_id: record.test_id.to_string(),
                 // Semantics read the authored text; transforms and truncation are paint-only.
                 content: matches!(
                     record.tag,
@@ -2008,7 +2005,7 @@ impl Renderer {
                         .or_else(|| groups.names.get(&index).map(String::as_str))
                 })
                 .flatten()
-                .map(|_| record.text.clone()),
+                .map(|_| record.text.to_string()),
                 text: if matches!(
                     record.tag,
                     tag::BUTTON | tag::LINK_BOX | tag::CHECKBOX | tag::SWITCH
@@ -2023,16 +2020,16 @@ impl Renderer {
                 } else if link_group.len() > 1 {
                     link_group
                         .iter()
-                        .map(|member| records[*member].text.as_str())
+                        .map(|member| &*records[*member].text)
                         .collect()
                 } else if let Some(paragraph) = &paragraphs[index] {
                     paragraph
                         .runs
                         .iter()
-                        .map(|(run, _)| records[*run].text.as_str())
+                        .map(|(run, _)| &*records[*run].text)
                         .collect()
                 } else {
-                    record.text.clone()
+                    record.text.to_string()
                 },
                 bounds,
                 visible_bounds,

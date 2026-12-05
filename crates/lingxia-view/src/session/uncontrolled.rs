@@ -145,7 +145,7 @@ impl Uncontrolled {
             if let (Kind::Choice(options), ControlValue::Text(chosen)) = (&unbound.kind, value)
                 && let Some((_, label)) = options.iter().find(|(value, _)| value == chosen)
             {
-                record.text = label.clone();
+                record.text = label.as_str().into();
             }
         }
     }
@@ -355,9 +355,9 @@ mod tests {
         Record {
             tag,
             parent,
-            key: String::new(),
-            test_id: String::new(),
-            text: String::new(),
+            key: "".into(),
+            test_id: "".into(),
+            text: "".into(),
             fields: fields.into(),
             refused: Vec::new(),
             identity: Default::default(),

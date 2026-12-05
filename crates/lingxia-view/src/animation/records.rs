@@ -51,10 +51,10 @@ impl Inventory {
                     .get_mut(&*ids[parent])
                     .unwrap()
                     .realized
-                    .insert(record.key.clone());
+                    .insert(record.key.to_string());
                 path.push(Owner {
                     list: ids[parent].to_string(),
-                    key: record.key.clone(),
+                    key: record.key.to_string(),
                 });
             }
             owners.push(path);
@@ -131,8 +131,8 @@ mod tests {
             tag,
             parent,
             key: key.into(),
-            test_id: String::new(),
-            text: String::new(),
+            test_id: "".into(),
+            text: "".into(),
             fields: fields.into(),
             refused: Vec::new(),
             identity: Default::default(),

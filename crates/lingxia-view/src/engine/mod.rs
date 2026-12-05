@@ -439,7 +439,7 @@ mod tests {
         let error=decode_context(&context,"(()=>{const values=[];values.length=100001;Object.defineProperty(values,0,{get(){throw Error('element read before bound')}});return values})()").unwrap_err();
         assert!(error.contains("VIEW_LIMIT: buffer too large"), "{error}");
         let valid = decode_context(&context, "[2,-1,'','label','Still usable',0]").unwrap();
-        assert_eq!(valid[0].text, "Still usable");
+        assert_eq!(&*valid[0].text, "Still usable");
     }
 
     #[test]
@@ -523,7 +523,7 @@ mod tests {
     fn view_has_no_host_capabilities_and_transfers_primitive_buffer() {
         let script = "if (typeof lx !== 'undefined' || typeof fetch !== 'undefined' || typeof setTimeout !== 'undefined') throw Error('host capability leaked'); globalThis.__lingxiaRender = () => {}; globalThis.__lingxiaDescribe = () => [2,-1,'','hello','Hello, world!',0];";
         let records = evaluate(script, &environment(393, 760)).unwrap();
-        assert_eq!(records[0].text, "Hello, world!");
+        assert_eq!(&*records[0].text, "Hello, world!");
         assert!(evaluate(script, &environment(0, 760)).is_err());
     }
 

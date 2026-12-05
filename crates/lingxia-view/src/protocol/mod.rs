@@ -20,13 +20,14 @@ pub use decode::{Wire, decode_strict, decode_wire};
 pub use values::color;
 pub(crate) use values::{flex_basis, image_position, length_or_percent, part_style};
 
+/// Strings and fields are shared, so a record a later frame reuses is carried over, not copied.
 #[derive(Clone, Debug)]
 pub struct Record {
     pub tag: usize,
     pub parent: Option<usize>,
-    pub key: String,
-    pub test_id: String,
-    pub text: String,
+    pub key: Arc<str>,
+    pub test_id: Arc<str>,
+    pub text: Arc<str>,
     pub fields: Fields,
     /// The placed refusals of fields left off this node, for the host to log.
     pub refused: Vec<String>,
@@ -57,8 +58,8 @@ struct DecodedValues {
     transition: std::sync::OnceLock<Transition>,
     /// The `animation` definition checked: its encoded length and any decode error.
     animation: std::sync::OnceLock<Result<(usize, Option<String>), String>>,
-    /// The `vectorSource` checked: its geometry work.
-    vector: std::sync::OnceLock<Result<usize, String>>,
+    /// The `vectorSource` parsed, before a palette resolves its gradient roles.
+    vector: std::sync::OnceLock<Result<Arc<crate::scene::vector::Vector>, String>>,
 }
 
 impl PartialEq for Decoded {
@@ -147,8 +148,8 @@ impl Fields {
         )
     }
 
-    /// The `vectorSource` field's geometry work, once it parses.
-    pub(crate) fn vector_work(&self) -> Result<usize, String> {
+    /// The `vectorSource` field parsed once: decoding checks it, building paints it.
+    pub(crate) fn vector(&self) -> Result<Arc<crate::scene::vector::Vector>, String> {
         self.decoded
             .0
             .vector
@@ -156,7 +157,7 @@ impl Fields {
                 let source = self
                     .get(field::VECTOR_SOURCE)
                     .ok_or("VIEW_VECTOR: missing source")?;
-                crate::scene::vector::Vector::parse(source).map(|vector| vector.work)
+                crate::scene::vector::Vector::parse(source).map(Arc::new)
             })
             .clone()
     }

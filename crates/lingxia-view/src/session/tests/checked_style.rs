@@ -124,7 +124,7 @@ fn a_default_seeds_an_unbound_control_once() {
     assert_eq!(frame.nodes[2].range.as_ref().unwrap().value, 7.0);
     let select = painted(&page, crate::protocol::tag::SELECT, 0);
     assert_eq!(select.string(field::INPUT_VALUE), Some("b"));
-    assert_eq!(select.text, "Banana");
+    assert_eq!(&*select.text, "Banana");
     // A later default does not reset what the control holds.
     let button = frame
         .nodes

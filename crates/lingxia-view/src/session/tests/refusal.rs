@@ -14,7 +14,7 @@ fn a_refused_value_leaves_its_node_ringed_and_the_page_rendered() {
     let records = page.paint_records.as_deref().unwrap();
     let bad = records
         .iter()
-        .find(|record| record.test_id == "bad")
+        .find(|record| &*record.test_id == "bad")
         .unwrap();
     assert!(
         bad.get(field::GRID_TEMPLATE_COLUMNS).is_none(),
@@ -46,7 +46,7 @@ fn a_style_value_the_runtime_refuses_leaves_its_node_ringed_and_the_page_rendere
     let records = page.paint_records.as_deref().unwrap();
     let bad = records
         .iter()
-        .find(|record| record.test_id == "bad")
+        .find(|record| &*record.test_id == "bad")
         .unwrap();
     assert!(
         bad.get(field::WIDTH).is_none(),

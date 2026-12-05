@@ -361,7 +361,7 @@ pub(crate) fn page_bottom_wrapper_hint(records: &[Record]) -> Option<String> {
                     .find(|&&child| matches!(records[child].tag, tag::SCROLL | tag::LIST))?;
                 let record = &records[*scroll];
                 let tag = crate::protocol::TAGS.get(record.tag).unwrap_or(&"scroll");
-                let name = match record.key.as_str() {
+                let name = match &*record.key {
                     "" => format!("<{tag}>"),
                     key => format!("<{tag} key=\"{key}\">"),
                 };

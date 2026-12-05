@@ -22,7 +22,7 @@ pub(crate) fn node(
         parent,
         key: key.into(),
         test_id: key.into(),
-        text: String::new(),
+        text: "".into(),
         fields: fields.to_vec().into(),
         refused: Vec::new(),
         identity: Default::default(),

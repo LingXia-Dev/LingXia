@@ -25,7 +25,7 @@ fn painted(page: &ViewSession, id: &str) -> Record {
         .as_ref()
         .unwrap()
         .iter()
-        .find(|record| record.test_id == id)
+        .find(|record| &*record.test_id == id)
         .unwrap()
         .clone()
 }

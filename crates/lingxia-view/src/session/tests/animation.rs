@@ -867,7 +867,7 @@ fn a_popover_flips_from_the_layout_at_rest_during_an_animated_scroll() {
             .as_ref()
             .unwrap()
             .iter()
-            .find(|record| record.test_id == "tip")
+            .find(|record| &*record.test_id == "tip")
             .and_then(|record| record.string(crate::protocol::field::BACKGROUND))
             .map(str::to_owned)
     };

@@ -63,7 +63,7 @@ pub(crate) fn control_groups(records: &[Record]) -> Result<ControlGroups, String
                     .string(crate::protocol::field::IMAGE_ALT)
                     .unwrap_or("")
             } else {
-                record.text.as_str()
+                &*record.text
             };
             if !part.trim().is_empty() && !hidden[hidden.len() - 1] {
                 let name = names.entry(owner).or_default();

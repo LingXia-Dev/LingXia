@@ -3,6 +3,7 @@ use super::scales::{self, Scales};
 use super::{FIELDS, Record, SCALE_STEP_FIELDS, TAGS, admission, field, limits, tag, values};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 /// Page-wide state the walk accumulates across records.
 #[derive(Default)]
@@ -162,7 +163,9 @@ fn walk(
             Some(index)
         };
         let parent_tag = parent.map(|p| records[p].tag);
-        let key = take_string(&mut header[2]).ok_or("VIEW_KEY: expected a string key")?;
+        let key: Arc<str> = take_string(&mut header[2])
+            .map(shared)
+            .ok_or("VIEW_KEY: expected a string key")?;
         let depth = parent.map(|p| depths[p] + 1).unwrap_or(0);
         if depth > limits::DEPTH {
             return Err(format!(
@@ -177,9 +180,12 @@ fn walk(
                 TAGS[tag]
             ));
         }
-        let test_id =
-            take_string(&mut header[3]).ok_or("VIEW_TEST_ID: expected a string test id")?;
-        let text = take_string(&mut header[4]).ok_or("VIEW_TEXT: expected string text")?;
+        let test_id: Arc<str> = take_string(&mut header[3])
+            .map(shared)
+            .ok_or("VIEW_TEST_ID: expected a string test id")?;
+        let text: Arc<str> = take_string(&mut header[4])
+            .map(shared)
+            .ok_or("VIEW_TEXT: expected string text")?;
         for (name, length, limit) in [
             ("text", text.len(), limits::TEXT_BYTES),
             ("data-testid", test_id.len(), limits::IDENTIFIER_BYTES),
@@ -402,7 +408,7 @@ fn reuse(
     page: &mut Page,
     records: &mut Vec<Record>,
     offsets: &mut HashMap<i64, usize>,
-    keys: &mut HashSet<(Option<usize>, String)>,
+    keys: &mut HashSet<(Option<usize>, Arc<str>)>,
     depths: &mut Vec<usize>,
 ) -> Result<(), String> {
     let stale = || String::from("VIEW_BUFFER: reference to a buffer the host does not hold");
@@ -672,8 +678,9 @@ fn budgets(records: &[Record]) -> Result<(), String> {
     for record in records.iter().filter(|r| r.tag == tag::VECTOR) {
         vector_work += record
             .fields
-            .vector_work()
-            .map_err(|error| placed(error, record))?;
+            .vector()
+            .map_err(|error| placed(error, record))?
+            .work;
         if vector_work > limits::VECTOR_WORK {
             return Err(placed(
                 format!(
@@ -754,6 +761,16 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Most keys, test ids and texts are empty: those share one allocation.
+fn shared(text: String) -> Arc<str> {
+    static EMPTY: std::sync::LazyLock<Arc<str>> = std::sync::LazyLock::new(|| "".into());
+    if text.is_empty() {
+        EMPTY.clone()
+    } else {
+        text.into()
+    }
 }
 
 /// Moves a string out of the buffer.

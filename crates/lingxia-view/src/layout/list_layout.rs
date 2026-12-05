@@ -418,7 +418,7 @@ pub(crate) fn unbounded_hint(
             && state.metrics.total() as f32 + insets + 0.5 >= node.bounds[3]
             && node.bounds[3] > node.visible_bounds[3] + 0.5
     })?;
-    let name = match record.key.as_str() {
+    let name = match &*record.key {
         "" => "<List>".to_owned(),
         key => format!("<List key=\"{key}\">"),
     };

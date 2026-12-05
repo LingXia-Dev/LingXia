@@ -67,9 +67,12 @@ pub(crate) enum Tint {
     Gradient(Arc<GradientBrush>),
 }
 
+#[derive(Clone)]
 pub(crate) struct Vector {
     view_box: [f64; 4],
     pub shapes: Vec<(BezPath, Tint)>,
+    /// Per shape, the gradient its tint was painted from, for [`Self::painted`].
+    gradients: Vec<Option<GradientSource>>,
     /// Per shape, a stroke outlined only after the viewBox scale, keeping its pixel width.
     fixed: Vec<Option<Fixed>>,
     pub work: usize,
@@ -89,6 +92,7 @@ type Outline = (BezPath, Option<Fixed>);
 /// A shape on screen, with the solid colour it paints in when it has one.
 type Painted = (BezPath, Option<[u8; 4]>);
 
+#[derive(Clone)]
 struct Recipe {
     transform: Affine,
     fill: bool,
@@ -96,6 +100,24 @@ struct Recipe {
     line: Option<(Cap, Join, bool)>,
     /// `pathLength`: what the path's length counts as when measuring dashes.
     length: Option<f64>,
+}
+
+/// A gradient fill or stroke in its path's user space, its stops still roles or hex.
+#[derive(Clone)]
+struct GradientSource {
+    gradient: Arc<VectorGradient>,
+    bounds: vello_cpu::kurbo::Rect,
+    transform: Affine,
+}
+
+impl GradientSource {
+    fn tint(&self, palette: &crate::theme::Palette) -> Tint {
+        Tint::Gradient(Arc::new(self.gradient.brush(
+            self.bounds,
+            self.transform,
+            palette,
+        )))
+    }
 }
 
 /// One source path's stroke, which a transition moves with its geometry.
@@ -231,7 +253,7 @@ impl PathValues {
 fn tint<'a>(
     value: Option<String>,
     default: &str,
-    gradients: &'a BTreeMap<String, VectorGradient>,
+    gradients: &'a BTreeMap<String, Arc<VectorGradient>>,
 ) -> Result<Option<Paint<'a>>, String> {
     let value = value.unwrap_or_else(|| default.into());
     if value == "none" {
@@ -256,7 +278,7 @@ fn tint<'a>(
 
 enum Paint<'a> {
     Color(String),
-    Gradient(&'a VectorGradient),
+    Gradient(&'a Arc<VectorGradient>),
 }
 
 fn bounded(value: f64, limit: f64) -> bool {
@@ -389,16 +411,10 @@ impl VectorGradient {
 }
 
 impl Vector {
-    /// Validates with the built-in palette; painting resolves roles with [`Self::parse_with`].
+    /// Fills, strokes and gradient stops may be hex or roles. Gradients take the built-in
+    /// palette here; [`Self::painted`] resolves them against the page's.
     pub fn parse(value: &serde_json::Value) -> Result<Self, String> {
-        Self::parse_with(value, &crate::theme::Palette::builtin(false))
-    }
-
-    /// Fills, strokes and gradient stops may be hex or roles; roles resolve against `palette`.
-    pub fn parse_with(
-        value: &serde_json::Value,
-        palette: &crate::theme::Palette,
-    ) -> Result<Self, String> {
+        let palette = crate::theme::Palette::builtin(false);
         if !value.is_object() {
             return Err("VIEW_VECTOR: invalid source".into());
         }
@@ -421,6 +437,11 @@ impl Vector {
         for (id, gradient) in &source.gradients {
             gradient.check(id)?;
         }
+        let gradients: BTreeMap<String, Arc<VectorGradient>> = source
+            .gradients
+            .into_iter()
+            .map(|(id, gradient)| (id, Arc::new(gradient)))
+            .collect();
         if !matches!(source.fit.as_deref(), None | Some("contain" | "fill")) {
             return Err("VIEW_VECTOR: invalid fit".into());
         }
@@ -464,8 +485,8 @@ impl Vector {
             if !path.is_finite() || out_of_bounds(&path) {
                 return Err("VIEW_VECTOR: transformed path exceeds geometry limit".into());
             }
-            let fill = tint(path_source.fill.clone(), "currentColor", &source.gradients)?;
-            let line = tint(path_source.stroke.clone(), "none", &source.gradients)?;
+            let fill = tint(path_source.fill.clone(), "currentColor", &gradients)?;
+            let line = tint(path_source.stroke.clone(), "none", &gradients)?;
             let width = path_source.stroke_width.unwrap_or(1.0);
             if !width.is_finite() || !(0.0..=1024.0).contains(&width) {
                 return Err("VIEW_VECTOR: invalid stroke width".into());
@@ -501,12 +522,15 @@ impl Vector {
                 return Err("VIEW_VECTOR: invalid vector effect".into());
             }
             let resolve = |paint: Paint| match paint {
-                Paint::Color(color) => Tint::Color(color),
-                Paint::Gradient(gradient) => Tint::Gradient(Arc::new(gradient.brush(
-                    local.bounding_box(),
-                    transform,
-                    palette,
-                ))),
+                Paint::Color(color) => (Tint::Color(color), None),
+                Paint::Gradient(gradient) => {
+                    let source = GradientSource {
+                        gradient: gradient.clone(),
+                        bounds: local.bounding_box(),
+                        transform,
+                    };
+                    (source.tint(&palette), Some(source))
+                }
             };
             if path_source
                 .path_length
@@ -533,10 +557,12 @@ impl Vector {
                 stroke: None,
             });
         }
+        let (tints, sources): (Vec<_>, Vec<_>) = tints.into_iter().unzip();
         let mut vector = Self {
             view_box: source.view_box,
             fill_bounds,
             shapes: Vec::new(),
+            gradients: sources,
             fixed: Vec::new(),
             work: 0,
             base: PathValues {
@@ -554,6 +580,20 @@ impl Vector {
             .unzip();
         vector.work = work;
         Ok(vector)
+    }
+
+    /// This vector with its gradient stops resolved against `palette`; shared when it has none.
+    pub(crate) fn painted(self: &Arc<Self>, palette: &crate::theme::Palette) -> Arc<Self> {
+        if self.gradients.iter().all(Option::is_none) {
+            return self.clone();
+        }
+        let mut vector = (**self).clone();
+        for ((_, tint), source) in vector.shapes.iter_mut().zip(&self.gradients) {
+            if let Some(source) = source {
+                *tint = source.tint(palette);
+            }
+        }
+        Arc::new(vector)
     }
 
     /// The source paths and strokes, with solid colours as `color` resolves each shape's tint.

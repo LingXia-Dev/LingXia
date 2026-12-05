@@ -3122,9 +3122,9 @@ mod tests {
         let canvas = |id: u64| Record {
             tag: tag::CANVAS,
             parent: None,
-            key: String::new(),
-            test_id: String::new(),
-            text: String::new(),
+            key: "".into(),
+            test_id: "".into(),
+            text: "".into(),
             fields: vec![(field::CANVAS_DRAWING, serde_json::json!(id))].into(),
             refused: Vec::new(),
             identity: Default::default(),

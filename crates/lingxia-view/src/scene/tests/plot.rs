@@ -404,9 +404,9 @@ fn record(kind: &str, values: &str) -> Record {
     Record {
         tag: 18,
         parent: None,
-        key: String::new(),
-        test_id: String::new(),
-        text: String::new(),
+        key: "".into(),
+        test_id: "".into(),
+        text: "".into(),
         fields: vec![
             (41, "Chart".into()),
             (51, crate::test_value(values)),
