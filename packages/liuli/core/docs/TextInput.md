@@ -216,7 +216,7 @@ export function ShareLink() {
 | `hasClear` | `boolean` | `false` | A button that empties the text, shown while there is text. |
 | `clearLabel` | `string` |  | The clear button's accessible name. Defaults to "Clear" in the page's language. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
-| `type` | `"email" \| "number" \| "password" \| "search" \| "tel" \| "text"` | `'text'` | `search` draws Liuli's magnifier, not the platform's, and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it. |
+| `type` | `"email" \| "number" \| "password" \| "search" \| "tel" \| "text"` | `'text'` | `search` asks for the search keyboard, draws Liuli's magnifier and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it. |
 | `inputMode` | `"decimal" \| "email" \| "numeric" \| "tel" \| "text"` |  |  |
 | `autoComplete` | `AutoComplete` |  |  |
 | `enterKeyHint` | `"done" \| "enter" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key; `onSubmit` runs on it. |

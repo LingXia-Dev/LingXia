@@ -300,8 +300,6 @@ pub fn buffer(data: &[u8]) -> Vec<Value> {
                 tag::SLIDER
                     | tag::INPUT
                     | tag::TEXTAREA
-                    | tag::SEARCH
-                    | tag::RADIO
                     | tag::PLOT
                     | tag::SELECT
             )

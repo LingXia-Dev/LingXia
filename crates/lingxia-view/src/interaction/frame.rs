@@ -491,16 +491,7 @@ impl std::ops::BitOr for Acts {
 
 /// The element kinds that stay focusable and enabled without a handler, as in HTML.
 const CONTROLS: &[&str] = &[
-    "button",
-    "checkbox",
-    "switch",
-    "radio-option",
-    "select",
-    "input",
-    "search",
-    "textarea",
-    "slider",
-    "webview",
+    "button", "checkbox", "switch", "select", "input", "textarea", "slider", "webview",
 ];
 
 pub fn acts(node: &NodeSnapshot) -> Acts {

@@ -210,7 +210,7 @@ Colours and faces stay the app's; two packages giving one token different values
 | `sm:` … `xl:`, `min-[…]:`, `max-*:` | the View viewport width (`sm` = 640 px, `md` = 768, `lg` = 1024, `xl` = 1280) |
 | `rtl:`, `ltr:` | the node's inline direction ([RTL and i18n](rtl-and-i18n.md)) |
 | `first:` `last:` `only:` `odd:` `even:` `empty:` | the node's position among its rendered siblings; `empty:` a node with no children |
-| `active:` | a pressed `<button>`, `<checkbox>`, `<switch>`, `<radio>`, `<slider>` or `<link>` |
+| `active:` | a pressed `<button>`, `<checkbox>`, `<switch>`, `<slider>` or `<link>` |
 | `focus:` | a focused `<input>` or `<textarea>` |
 | `focus-visible:` | a focused editor, or a control focused by key, switch or assistive input; it replaces the default focus ring |
 | `hover:` | a hovered element, only when `env.pointer` is `fine` |
@@ -218,7 +218,7 @@ Colours and faces stay the app's; two packages giving one token different values
 | `placeholder:` | an editor's placeholder; `text-*` color only |
 | `motion-reduce:`, `motion-safe:` | `env.reducedMotion` |
 | `data-active:`, `data-[state=open]:` | the element's own `data-active` / `data-state="open"` prop (a string, number or `true`) |
-| `has-checked:`, `has-disabled:` | a checked checkbox, switch or answered radio, or a disabled element, anywhere below it |
+| `has-checked:`, `has-disabled:` | a checked checkbox or switch, or a disabled element, anywhere below it |
 | `focus-within:`, `has-focus:` | it or an element below it has focus |
 | `group-active:` | the control the element sits in is pressed (mark it `group`) |
 

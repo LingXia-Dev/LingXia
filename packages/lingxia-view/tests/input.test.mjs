@@ -97,7 +97,7 @@ test('search binds committed text and submits through a search keyboard', () => 
   reset(); let submitted = '';
   const render = () => h('input', { type: 'search', bind: useLocal(''), onSubmit: value => submitted = value });
   const first = rendered(render);
-  assert.equal(first.tag, 'search'); assert.equal(first.props.keyboard, 'search');
+  assert.equal(first.tag, 'input'); assert.equal(first.props.keyboard, 'search');
   assert.equal(dispatch(first.props.onInput, 'coffee'), true);
   const next = rendered(render); assert.equal(next.props.inputValue, 'coffee');
   assert.equal(dispatch(next.props.onSubmit, 'coffee'), true); assert.equal(submitted, 'coffee');

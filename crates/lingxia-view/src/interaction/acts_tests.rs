@@ -22,7 +22,7 @@ fn element(tag: &'static str, way: Way) -> NodeSnapshot {
         _ => node("x", tag, [0.0, 0.0, 80.0, 40.0]),
     };
     node.accessibility_label = Some("X".into());
-    if matches!(tag, "checkbox" | "switch" | "radio-option") {
+    if matches!(tag, "checkbox" | "switch") {
         node.checked = Some(false);
     }
     if tag == "select" {
@@ -120,9 +120,6 @@ fn every_kind_and_way_to_act_has_one_decided_answer() {
         ("switch", Bare, (T, T, F, F, F)),
         ("switch", Handler, (T, T, T, T, T)),
         ("switch", Disabled, (F, F, F, F, F)),
-        ("radio-option", Bare, (T, T, F, F, F)),
-        ("radio-option", Handler, (T, T, T, T, T)),
-        ("radio-option", Disabled, (F, F, F, F, F)),
         ("select", Bare, (T, T, F, F, F)),
         ("select", Handler, (T, T, T, T, T)),
         ("select", Disabled, (F, F, F, F, F)),

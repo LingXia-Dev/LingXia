@@ -133,7 +133,7 @@ impl InputHitMap {
             let at = parley::editing::Cursor::from_point(&shaped.layout, x, y).index();
             // The layout's byte offsets index the painted text, where a single-line editor
             // shows each line break as one space.
-            let shown = if matches!(node.tag, "input" | "search") {
+            let shown = if node.tag == "input" {
                 std::borrow::Cow::Owned(crate::text::style::single_line(&input.value))
             } else {
                 std::borrow::Cow::Borrowed(input.value.as_str())
@@ -174,14 +174,7 @@ impl InputHitMap {
                 selection.next_visual(&shaped.layout, false)
             };
         }
-        let logical = |byte| {
-            display_offset(
-                &input.value,
-                byte,
-                input.secure,
-                matches!(node.tag, "input" | "search"),
-            )
-        };
+        let logical = |byte| display_offset(&input.value, byte, input.secure, node.tag == "input");
         Some([
             logical(selection.anchor().index())?,
             logical(selection.focus().index())?,

@@ -23,10 +23,8 @@ pub(crate) fn interactive(tag: usize) -> bool {
             | tag::LINK_BOX
             | tag::CHECKBOX
             | tag::SWITCH
-            | tag::RADIO
             | tag::INPUT
             | tag::TEXTAREA
-            | tag::SEARCH
             | tag::SELECT
             | tag::SLIDER
     )

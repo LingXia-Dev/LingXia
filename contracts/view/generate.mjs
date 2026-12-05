@@ -44,7 +44,7 @@ const header = '// Generated from contracts/view/schema.json; do not edit.\n';
 const screaming = name => name.replace(/-/g, '_').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase();
 const object = entries => JSON.stringify(Object.fromEntries(entries));
 
-const childKinds = ['none', 'text', 'content', 'any', 'rows', 'options', 'runs'];
+const childKinds = ['none', 'text', 'content', 'any', 'rows', 'runs'];
 
 function validate(schema) {
   validateRoles(schema.roles ?? []);
@@ -547,8 +547,6 @@ pub enum Children {
     Any,
     /// Virtual list row wrappers.
     Rows,
-    /// Only tags whose admission names this tag as parent.
-    Options,
     /// Inline text, or only run tags whose admission names this tag as parent.
     Runs,
 }

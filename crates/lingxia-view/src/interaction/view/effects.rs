@@ -225,7 +225,6 @@ pub enum Dispatch {
     /// Edges reached by a presented frame.
     Reach {
         commit: CommitTicket,
-        handles: Vec<u64>,
         /// `onScrollEdge` callbacks with their JSON payloads.
         edges: Vec<crate::interaction::reach::Edge>,
         more: bool,

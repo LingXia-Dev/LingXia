@@ -7531,37 +7531,6 @@ fn dragging_a_built_page_opens_only_players_it_brings_into_view() {
     }
 }
 
-/// The device order: a test pin through `view.environment`, not a renderer field.
-#[test]
-fn a_pinned_text_scale_grows_a_select_chevron_and_its_room() {
-    let worker = ViewWorker::spawn("test-view").unwrap();
-    let platform = Platform::new(&[&worker]);
-    let host = platform.host(
-        &worker,
-        &source(
-            "function render(){const b=useLocal('q');return h('view',{style:{alignItems:'flex-start'}},h('select',{'data-testid':'s',bind:b,'aria-label':'Billing',style:{width:160,paddingLeft:12,paddingRight:12,paddingTop:8,paddingBottom:8,fontSize:14,borderWidth:1},options:[{value:'q',label:'Quarterly billing with the annual discount applied'},{value:'m',label:'Monthly'}]}))}",
-        ),
-        false,
-    );
-    // Wide enough that the select's end is on screen.
-    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
-        (environment.width, environment.height) = (400 * 2, 400 * 2);
-    }
-    host.set_visible(true);
-    platform.settle(&[&host]);
-    let chevron = |host: &ViewHost<Fake>| {
-        let log = host.adapter().log.lock().unwrap();
-        let (points, width) = log.strokes.last().cloned().expect("a chevron");
-        (points[2][0] - points[0][0], width)
-    };
-    assert_eq!(chevron(&host), (10.0, 1.75));
-    let pinned = host.automation_request(&serde_json::json!({"op": "environment", "textScale": 2}));
-    assert!(pinned.is_ok(), "{pinned:?}");
-    platform.settle(&[&host]);
-    run_frames(&platform, &host, 4);
-    assert_eq!(chevron(&host), (15.0, 2.625), "1.5× at a 2.0 pin");
-}
-
 /// The field last in a page's content, on an iPhone 11 (414 x 896, bottom inset 34, keyboard
 /// 318): whether the keyboard's height reaches the core before the focus or with it, the
 /// field ends above the keyboard.
@@ -8132,54 +8101,6 @@ fn a_tapped_field_clears_a_keyboard_that_rises_after_the_focus() {
         .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"f\"]"}))
         .unwrap();
     assert!(element["focused"] == true, "the reveal keeps the focus");
-}
-
-/// The showcase's own select, as a device draws it: a pinned text scale grows its chevron.
-#[cfg(feature = "hot-swap")]
-#[test]
-fn a_showcase_select_chevron_grows_under_a_pinned_text_scale() {
-    use crate::session::tests::hot_swap::showcase_page_module;
-    let worker = ViewWorker::spawn("test-lab-chevron").unwrap();
-    let platform = Platform::new(&[&worker]);
-    let host = platform.host(&worker, &showcase_page_module("view-controls"), false);
-    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
-        (environment.width, environment.height, environment.scale) = (393 * 2, 852 * 2, 2.0);
-    }
-    host.set_visible(true);
-    platform.settle(&[&host]);
-    host.automation_request(&serde_json::json!({"op": "act", "css": "[data-testid=\"lab-controls-billing\"]", "action": {"kind": "scroll"}}))
-        .unwrap();
-    platform.settle(&[&host]);
-    let chevron = |host: &ViewHost<Fake>| {
-        let rect = host
-            .automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"lab-controls-billing\"]"}))
-            .unwrap()["rect"]
-            .clone();
-        let at = |key: &str| rect[key].as_f64().unwrap() as f32;
-        let (left, top, right, bottom) = (at("left"), at("top"), at("right"), at("bottom"));
-        let log = host.adapter().log.lock().unwrap();
-        log.strokes
-            .iter()
-            .filter(|(points, _)| points.len() == 3)
-            .find(|(points, _)| {
-                points
-                    .iter()
-                    .all(|[x, y]| (left..=right).contains(x) && (top..=bottom).contains(y))
-            })
-            .map(|(points, width)| (points[2][0] - points[0][0], *width))
-    };
-    assert_eq!(chevron(&host), Some((10.0, 1.75)));
-    host.automation_request(
-        &serde_json::json!({"op": "environment", "textScale": 2, "still": true}),
-    )
-    .unwrap();
-    platform.settle(&[&host]);
-    // Larger text pushes the select down the page; bring it back on screen.
-    host.automation_request(&serde_json::json!({"op": "act", "css": "[data-testid=\"lab-controls-billing\"]", "action": {"kind": "scroll"}}))
-        .unwrap();
-    platform.settle(&[&host]);
-    run_frames(&platform, &host, 4);
-    assert_eq!(chevron(&host), Some((15.0, 2.625)), "1.5× at a 2.0 pin");
 }
 
 /// The showcase's own amount field: focused, then the keyboard's final frame arrives.

@@ -283,20 +283,19 @@ test('onScrollEdge hands a scroll or list the edge it reached or left',()=>{
  assert.throws(()=>prepare(()=>h('scroll',{onScrollEdge:1}),{}),/VIEW_PROP: onScrollEdge takes a function/);
 });
 
-test('reach callbacks are retained handles and never run during candidate preparation',()=>{
- reset();let starts=0,ends=0;
- const page=()=>h(listTag,{count:1000,onReachStart:()=>starts++,onReachEnd:()=>ends++,row:i=>h('text',{},String(i))});
+test('scroll edge callbacks are retained handles and never run during candidate preparation',()=>{
+ reset();const edges=[];
+ const page=()=>h(listTag,{count:1000,onScrollEdge:event=>edges.push(`${event.edge}:${event.at}`),row:i=>h('text',{},String(i))});
  let output=records(prepare(page,{},window(0,2)));commit();
- const start=output[0].fields.get('onReachStart'),end=output[0].fields.get('onReachEnd');
- assert.deepEqual([starts,ends],[0,0]);
+ const edge=output[0].fields.get('onScrollEdge');
+ assert.deepEqual(edges,[]);
  output=records(prepareWindows(window(5,7)));commit();
- assert.equal(output[0].fields.get('onReachStart'),start);
- assert.equal(dispatch(start),true);assert.equal(dispatch(end),true);
- assert.deepEqual([starts,ends],[1,1]);
- prepare(page,{},window(5,7));discard();assert.equal(dispatch(start),true);
- prepare(page,{},window(5,7));commit();assert.equal(dispatch(start),false);
- assert.throws(()=>prepare(()=>h('scroll',{onReachEnd:42}),{}),/VIEW_PROP/);
- assert.throws(()=>prepare(()=>h('view',{onReachStart(){}}),{}),/VIEW_PROP/);
+ assert.equal(output[0].fields.get('onScrollEdge'),edge);
+ assert.equal(dispatch(edge,JSON.stringify({edge:'start',at:true})),true);assert.equal(dispatch(edge,JSON.stringify({edge:'end',at:false})),true);
+ assert.deepEqual(edges,['start:true','end:false']);
+ prepare(page,{},window(5,7));discard();assert.equal(dispatch(edge,JSON.stringify({edge:'end',at:true})),true);
+ prepare(page,{},window(5,7));commit();assert.equal(dispatch(edge,JSON.stringify({edge:'end',at:true})),false);
+ assert.throws(()=>prepare(()=>h('scroll',{onReachEnd(){}}),{}),/VIEW_PROP: onReachEnd is not a property of <scroll>/);
 });
 
 

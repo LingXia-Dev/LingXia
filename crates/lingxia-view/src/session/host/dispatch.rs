@@ -950,7 +950,6 @@ impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn reach(self: &Arc<Self>, page: PageTicket, reach: Dispatch) {
         let Dispatch::Reach {
             commit,
-            handles,
             edges,
             more,
         } = reach
@@ -961,10 +960,6 @@ impl<A: PlatformAdapter> Inner<A> {
             Guard::Page(page),
             move |inner, session| {
                 let mut changed = false;
-                for handle in handles {
-                    // Edges a superseded frame reached are reached again by the current one.
-                    changed |= session.event(commit, handle)?;
-                }
                 for edge in edges {
                     changed |= session.scroll_edge(commit, &edge)?;
                 }

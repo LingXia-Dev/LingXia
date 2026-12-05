@@ -91,18 +91,12 @@ fn a_mixed_checkbox_is_not_checked_for_its_own_style_but_counts_for_has_checked(
 }
 
 #[test]
-fn has_checked_follows_an_unbound_box_and_only_an_answered_radio() {
+fn has_checked_follows_an_unbound_box() {
     let mut page = session(
-        "return h('view',{},h('view',{className:'has-checked:bg-accent-solid'},h('checkbox',{'aria-label':'Opt in'})),h('view',{className:'has-checked:bg-accent-solid'},h('radio',{'aria-label':'Pace',value:'b',onChange(){},options:[{value:'a',label:'A'},{value:'b',label:'B'}]})),h('view',{className:'has-checked:bg-accent-solid'},h('radio',{'aria-label':'Size',onChange(){},options:[{value:'s',label:'S'}]})))",
+        "return h('view',{},h('view',{className:'has-checked:bg-accent-solid'},h('checkbox',{'aria-label':'Opt in'})))",
     );
     let row = |page: &ViewSession, n: usize| background(&painted(page, VIEW, n));
     let plain = row(&page, 1);
-    assert_ne!(
-        row(&page, 2),
-        plain,
-        "the answered group's row is has-checked"
-    );
-    assert_eq!(row(&page, 3), plain, "an unanswered group is not");
     click(&mut page, 2);
     assert_ne!(row(&page, 1), plain, "the box checked on its own");
 }

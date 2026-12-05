@@ -13,7 +13,7 @@ export function render({ data, actions }: View) {
         getKey={message => message.id}
         renderItem={message => <Bubble text={message.text} />}
         anchor={{ index: Math.max(0, messages.length - 1), align: 'end', seq: messages.length }}
-        onReachStart={() => { if (data.hasMore) actions.loadOlder(); }}
+        onScrollEdge={({ edge, at }) => { if (edge === 'start' && at && data.hasMore) actions.loadOlder(); }}
         className="grow px-4 gap-2 overscroll-contain"
       />
     </page>
@@ -63,7 +63,7 @@ export function render() {
           {chips.map(chip => <button key={chip} onClick={() => {}} className="rounded-full bg-accent-solid px-3 py-1 text-sm text-on-accent-solid">{chip}</button>)}
         </view>
       </scroll>
-      <scroll className="grow" onReachEnd={() => {}}>
+      <scroll className="grow">
         <view className="px-4 gap-2">
           {Array.from({ length: 30 }, (_, i) => <text key={String(i)} className="text-sm">Row {i + 1}</text>)}
         </view>
@@ -75,11 +75,9 @@ export function render() {
 
 - A `<scroll>` directly in `<page>` fills the remaining height. Elsewhere give it a height, `max-h-*` or `grow`.
 - The scroll position belongs to the scroll's identity and survives re-renders.
-- `onReachStart` / `onReachEnd` fire once each time the content arrives at that edge, after the frame that
-  shows it, and again only after it has left the edge. Use them to load more.
 - `onScrollEdge({ edge, at })` reports edges as state: both edges once on mount, then an edge each
   time the content reaches (`at: true`) or leaves it, on the frame that shows it.
-  Use it for state that follows the position: a header shadow, a "back to top" button.
+  Load more on `at: true` at the end; drive a header shadow or a "back to top" button from it.
 - `onVisibleChange({ items, current, timeStamp })` lists the children on screen in order: each element
   with an `id` whose nearest scroll this is (a `<List>`'s rows by key, with `index`), with `ratio` (the
   share shown) and `top` (its start from the viewport's, in points). `current` is the last child at or
@@ -115,7 +113,7 @@ created by index as they approach the viewport and dropped when they leave it.
 | `renderItem(item, index)` | the row element |
 | `getItemHeight(item, index)` | optional fixed row height; rows are measured otherwise |
 | `anchor` | where to move the position (below) |
-| `onReachStart`, `onReachEnd`, `onScrollEdge` | edge arrivals and departures, as on `<scroll>` |
+| `onScrollEdge` | edge arrivals and departures, as on `<scroll>` |
 | `onVisibleChange` | the rows on screen, by key, as on `<scroll>` |
 
 Give a list a bounded height, as a `<scroll>`: it fills `<page>`, or takes `flex-1` in a column of

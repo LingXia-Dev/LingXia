@@ -55,10 +55,11 @@ test('a placeholder or an unfocused value too long for the box ends in an ellips
   assert.equal(editor.props.whiteSpace, 'nowrap');
 });
 
-test('Search: one muted 16 px magnifier and a plain editor, never the platform search field', async () => {
+test('Search: one muted 16 px magnifier and a search editor', async () => {
   const screen = await renderExample('TextInput/TextInput', 'Search');
   const editor = screen.getByTestId('search');
-  assert.equal(editor.tag, 'input', 'the search wire tag draws a second magnifier');
+  assert.equal(editor.tag, 'input');
+  assert.equal(editor.props.keyboard, 'search');
   assert.equal(editor.props.enterKeyHint, 'search');
   const box = editor.parent;
   const icons = box.children.filter(node => node.props.ariaHidden && node !== editor);

@@ -4,7 +4,7 @@ import { classPieces } from './class-usage.mjs';
 // The elements that cannot take a scale or rotation: their native parts (a platform editor, a
 // scroll's offset, a slider's thumb under the finger, a web page) are placed in page points,
 // unrotated.
-const rigid = new Set(['input', 'textarea', 'search', 'scroll', 'slider', 'webview']);
+const rigid = new Set(['input', 'textarea', 'scroll', 'slider', 'webview']);
 
 const moment = { starting: ' as it enters', exit: ' as it leaves' };
 

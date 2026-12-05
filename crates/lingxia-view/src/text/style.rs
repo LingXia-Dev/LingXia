@@ -263,7 +263,7 @@ pub(crate) fn display_texts(records: &[Record], styles: &[TextStyle]) -> Vec<Str
         .iter()
         .zip(styles)
         .map(|(record, style)| {
-            if !matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH) {
+            if !matches!(record.tag, tag::INPUT | tag::TEXTAREA) {
                 return style.transform.apply(&style.collapse.apply(&record.text));
             }
             let value = record.string(field::INPUT_VALUE).unwrap_or("");
@@ -277,7 +277,7 @@ pub(crate) fn display_texts(records: &[Record], styles: &[TextStyle]) -> Vec<Str
             } else {
                 value.to_owned()
             };
-            if matches!(record.tag, tag::INPUT | tag::SEARCH) {
+            if matches!(record.tag, tag::INPUT) {
                 single_line(&text)
             } else {
                 text
@@ -427,10 +427,8 @@ pub(crate) fn computed(records: &[Record], directions: &[bool]) -> Vec<TextStyle
                     ink
                 } else if link {
                     "accent".into()
-                } else if matches!(
-                    record.tag,
-                    tag::CHECKBOX | tag::SWITCH | tag::RADIO | tag::RADIO_OPTION
-                ) && record.number(field::ENABLED) == Some(0.0)
+                } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
+                    && record.number(field::ENABLED) == Some(0.0)
                 {
                     // A disabled choice takes the disabled ink as a whole, label with indicator;
                     // a disabled group's options inherit it.

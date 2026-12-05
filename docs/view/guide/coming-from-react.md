@@ -62,7 +62,7 @@ no React and no DOM. This page lists what changes.
 | `svg`, icon components | `<vector paths>` |
 | `ul`/`ol`/`li` | `<view role="list">` / `role="listitem"` |
 | `input`, `textarea` | `<input>`, `<textarea>` |
-| `input type="checkbox"`, radio buttons, `select`, `input type="range"` | `<checkbox>`/`<switch>`, `<radio>`, `<select>`, `<slider>` |
+| `input type="checkbox"`, radio buttons, `select`, `input type="range"` | `<checkbox>`/`<switch>`, `<button role="radio">` in a `role="radiogroup"`, `<select>`, `<slider>` |
 | `form` | none: state + an action ([Inputs and forms](inputs-and-forms.md)) |
 | `video` | `<video>` (`useVideo()` shares a player with a full-screen `<dialog>`) |
 | `audio` | none: play it from Logic with `lx.audio` and draw the player from its `state` |
@@ -120,7 +120,7 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
   controls. There are no `onClick` handlers on containers; wrap the content in a `<button>`.
 - Handlers receive values (`onInput(text)`, `onChange(checked)`), not event objects. There is no bubbling,
   `preventDefault` or `stopPropagation`.
-- Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. No swipe or scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `onKeyDown`, `onFocus`/`onBlur` (editors, buttons, links), and `onReachStart`/`onReachEnd`/`onScrollEdge`/`onVisibleChange`, anchors and state.
+- Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. No swipe or scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `onKeyDown`, `onFocus`/`onBlur` (editors, buttons, links), and `onScrollEdge`/`onVisibleChange`, anchors and state.
 
 ## Styling
 

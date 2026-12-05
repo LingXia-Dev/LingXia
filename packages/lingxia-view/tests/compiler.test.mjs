@@ -133,7 +133,7 @@ test('spread and explicit props obey one element contract', () => {
   for (const prop of ['secure', 'keyboard="text"', 'onChange={find}']) flags(`const x=<input type="search" ${prop}/>;`, /VIEW_PROP/);
   for (const name of ['onClick', 'onInput', 'onSubmit']) flags(`const x=<slider aria-label="Range" ${name}={update}/>;`, /VIEW_PROP/);
   flags('const x=<radio-option/>;', /VIEW_TAG/);
-  flags('const x=<radio onClick={change}/>;', /VIEW_PROP/);
+  flags('const x=<radio/>;', /VIEW_TAG/);
   flags('const icon=<vector paths={paths} onClick={click}/>;', /VIEW_PROP/);
   for (const [tag, prop] of [['text', 'lines={2}'], ['view', 'columns={3}'], ['image', 'fit="cover"']]) flags(`const x=<${tag} ${prop}/>;`, /VIEW_PROP/);
 });
@@ -570,7 +570,6 @@ test('compiler emits an executable UI script, carries the action catalog and pre
       <view className="grid *:col-start-1 *:row-start-1"><text>Back</text><text style={{position:"absolute",left:12,top:-4}}>Front</text></view>
       <view className="grid" style={{gridTemplateColumns:2}}><text style={{lineClamp:2}}>Hello, world!</text><text>Second card</text></view>
       <input type="search" aria-label="Search" placeholder="Find a moment"/><slider aria-label="Volume" value={40}/>
-      <radio aria-label="Repeat" value="daily" options={[{value:"daily",label:"Daily"},{value:"weekly",label:"Weekly"}]} />
     </view>; }`,
   }, async root => {
     const catalog = { __names: ['increment'], __modes: { increment: 'call' } };
@@ -583,9 +582,8 @@ test('compiler emits an executable UI script, carries the action catalog and pre
     assert.equal(named('Hello, world!').props.textLines, 2);
     assert.deepEqual([named('Front').props.insetLeft, named('Front').props.insetTop], [12, -4]);
     assert.equal(records.find(record => record.props.display === 'grid' && record.props.gridTemplateColumns).props.gridTemplateColumns, 'repeat(2, minmax(0, 1fr))');
-    assert.equal(records.find(record => record.tag === 'search').props.placeholder, 'Find a moment');
+    assert.equal(records.find(record => record.props.keyboard === 'search').props.placeholder, 'Find a moment');
     assert.equal(records.find(record => record.tag === 'slider').props.sliderValue, 40);
-    assert.deepEqual(records.filter(record => record.tag === 'radio-option').map(record => record.text), ['Daily', 'Weekly']);
     assert.equal(JSON.parse(await readFile(join(root, 'dist/page.json'), 'utf8')).title, 'Hello');
     await assert.rejects(build(root, ['page.tsx'], join(root, 'dist'), { 'page.tsx': { __names: ['watch'], __modes: { watch: 'channel' } } }), /action metadata/);
   });

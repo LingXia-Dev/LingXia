@@ -186,7 +186,7 @@ test('property admission stays local to each element and rejects prototype names
   for (const [tag, property] of [
     ['text', 'onClick'], ['button', 'onInput'], ['view', 'disabled'], ['view', 'row'], ['scroll', 'count'],
     ['image', 'columns'], ['view', 'src'], ['plot', 'onChange'], ['input', 'onClick'], ['textarea', 'onChange'], ['input', 'options'],
-    ['checkbox', 'min'], ['switch', 'placeholder'], ['slider', 'type'], ['radio', 'step'], ['view', 'lines'], ['view', 'onReachStart'],
+    ['checkbox', 'min'], ['switch', 'placeholder'], ['slider', 'type'], ['view', 'lines'], ['scroll', 'onReachStart'], ['select', 'endInset'],
     ['text', 'lines'], ['view', 'columns'], ['image', 'fit'], ['button', 'enabled'],
   ]) {
     throwsOn(() => h(tag, { [property]: 1 }), new RegExp(`VIEW_PROP: ${property} is not a property of <${tag}>`));
@@ -364,38 +364,9 @@ test('boolean control bindings persist and reject invalid values or children', (
   assert.equal(rendered(() => h('switch', { bind: useLocal(false) }, h('text', {}, 'Task'))).children.length, 1);
 });
 
-test('radio shares a string binding, retains selection across reorder, and ignores selecting the selected option', () => {
-  let options = [{ value: 'daily', label: 'Daily' }, { value: 'weekly', label: 'Weekly' }, { value: 'never', label: 'Never', disabled: true }];
-  const render = () => h('radio', { bind: useLocal('daily'), options, 'aria-label': 'Pace' });
-  let radio = rendered(render);
-  assert.equal(radio.tag, 'radio'); assert.equal(radio.props.ariaLabel, 'Pace');
-  assert.deepEqual(radio.children.map(r => r.props.checked), [1, 0, 0]);
-  const stale = radio.children[1].props.onCheckedChange; assert.equal(dispatch(stale), true);
-  options = [options[1], options[0], options[2]];
-  radio = rendered(render);
-  assert.deepEqual(radio.children.map(r => r.props.checked), [1, 0, 0]);
-  assert.equal(radio.children[0].key, 'weekly');
-  assert.equal(radio.children[2].props.onCheckedChange, undefined); assert.equal(radio.children[2].props.enabled, 0);
-  assert.equal(dispatch(stale), false);
-  assert.equal(dispatch(radio.children[0].props.onCheckedChange), true);
-  assert.equal(rendered(render).children[0].props.checked, 1);
-});
-
-test('radio is controlled, validates options and binding, and disables the entire group', () => {
-  const options = [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]; const changed = [];
-  const render = () => h('radio', { value: 'a', options, onChange: value => changed.push(value) });
-  const radio = rendered(render);
-  dispatch(radio.children[0].props.onCheckedChange); assert.deepEqual(changed, []);
-  dispatch(radio.children[1].props.onCheckedChange); assert.deepEqual(changed, ['b']);
-  const disabled = rendered(() => h('radio', { options, disabled: true, onChange() { throw Error('disabled'); } }));
-  assert.ok(disabled.children.every(r => r.props.onCheckedChange === undefined && r.props.enabled === 0));
-  for (const props of [{ options: [] }, { options: [options[0], options[0]] }, { options: Array.from({ length: 65 }, (_, i) => ({ value: String(i), label: 'x' })) },
-    { options, value: 1 }, { options, onChange: 1 }, { options: [{ value: 'a', label: 1 }] }, { options: [{ value: 'a', label: 'A', enabled: false }] },
-    { options, bind: { value: 'a', set() {} } }]) throwsOn(() => h('radio', props), /VIEW_/);
-  throwsOn(() => h('radio', { options, bind: useLocal(false) }), /VIEW_/);
-  throwsOn(() => h('radio', { options, bind: useLocal('a'), value: 'a' }), /VIEW_/);
+test('the radio element and its options are gone: a radio group is buttons with role="radio"', () => {
+  throwsOn(() => h('radio', { options: [{ value: 'a', label: 'A' }] }), /VIEW_TAG/);
   throwsOn(() => h('radio-option', {}, 'forged'), /VIEW_TAG/);
-  throwsOn(() => h('radio', { options }, h('text', {}, 'child')), /VIEW_CHILD/);
 });
 
 test('composed buttons take their accessible name from descendant text unless labeled', () => {

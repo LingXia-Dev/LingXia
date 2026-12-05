@@ -250,10 +250,6 @@ fn every_native_filled_mark_takes_the_solid_accent_roles() {
             vec![fill, ink],
         ),
         (
-            "h('radio',{value:'a',onChange(){},options:[{value:'a',label:'A'}]})",
-            vec![fill],
-        ),
-        (
             "h('slider',{'aria-label':'Level',value:40,style:{width:200,height:40}})",
             vec![fill],
         ),

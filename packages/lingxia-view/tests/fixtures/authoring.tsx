@@ -66,8 +66,6 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const checkbox = <checkbox bind={checked} value={false}/>;
   // @ts-expect-error numeric binding has one owner
   const slider = <slider bind={volume} value={1} aria-label="Volume"/>;
-  // @ts-expect-error radio binding has one owner
-  const radio = <radio bind={draft} value="a" options={[]}/>;
   // @ts-expect-error objects are not renderable children
   const child = <Card>{{ arbitrary: true }}</Card>;
   // @ts-expect-error native text accepts text and runs, not objects
@@ -139,7 +137,6 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
     <input bind={draft}/><textarea bind={draft}/><input type="search" bind={draft}/>
     <checkbox bind={checked}/><switch bind={checked}/>
     <slider bind={volume} aria-label="Volume"/>
-    <radio bind={draft} options={[]}/>
     <input value={draft.value} onInput={draft.set}/>
   </Card>;
 }

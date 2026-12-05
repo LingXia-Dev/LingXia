@@ -273,10 +273,7 @@ impl Renderer {
                 layout.border.left,
             ];
             let default_radius = record.number(field::RADIUS).unwrap_or(
-                if matches!(
-                    record.tag,
-                    tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::SELECT
-                ) {
+                if matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SELECT) {
                     12.0
                 } else {
                     0.0
@@ -340,16 +337,6 @@ impl Renderer {
                         (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0),
                     ],
                     axis,
-                    on_reach_start: record
-                        .fields
-                        .iter()
-                        .find(|(id, _)| *id == field::ON_REACH_START)
-                        .and_then(|(_, v)| v.as_u64()),
-                    on_reach_end: record
-                        .fields
-                        .iter()
-                        .find(|(id, _)| *id == field::ON_REACH_END)
-                        .and_then(|(_, v)| v.as_u64()),
                     on_scroll_edge: record
                         .fields
                         .iter()
@@ -551,7 +538,7 @@ impl Renderer {
             if let Some(background) = record.string(field::BACKGROUND).or(
                 if matches!(
                     record.tag,
-                    tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::SELECT | tag::WEBVIEW
+                    tag::INPUT | tag::TEXTAREA | tag::SELECT | tag::WEBVIEW
                 ) {
                     Some("surface")
                 } else if index == 0 {
@@ -571,7 +558,7 @@ impl Renderer {
                     && index > 0
                     && !matches!(
                         record.tag,
-                        tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::SELECT | tag::WEBVIEW
+                        tag::INPUT | tag::TEXTAREA | tag::SELECT | tag::WEBVIEW
                     )
                     && !clip_text
                     && record.string(field::BACKGROUND).is_some()
@@ -613,10 +600,7 @@ impl Renderer {
                 }
             }
             if border.is_some() {
-                let editor = matches!(
-                    record.tag,
-                    tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::SELECT
-                );
+                let editor = matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SELECT);
                 let tint = match record.string(field::BORDER_COLOR) {
                     Some(value) if value != "currentColor" => value,
                     None if editor => "line-strong",
@@ -803,40 +787,6 @@ impl Renderer {
                     &mut commands,
                 )?);
             }
-            if record.tag == tag::SEARCH {
-                let cx = x + layout.padding.left - 30.0;
-                let cy = y
-                    + layout.padding.top
-                    + (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0)
-                        / 2.0;
-                let tint = if record.number(field::ENABLED) == Some(0.0) {
-                    palette.role(Role::TextFaint)
-                } else {
-                    color(colors[index])?
-                };
-                commands.push(Paint::Rect {
-                    corners: None,
-                    color: tint,
-                    bounds: [cx, cy - 10.0, 18.0, 18.0],
-                    radius: 9.0,
-                });
-                commands.push(Paint::Rect {
-                    corners: None,
-                    color: color(record.string(field::BACKGROUND).unwrap_or("surface"))?,
-                    bounds: [cx + 2.0, cy - 8.0, 14.0, 14.0],
-                    radius: 7.0,
-                });
-                commands.push(Paint::Stroke {
-                    round: true,
-                    color: tint,
-                    points: vec![
-                        [cx + 15.0, cy + 5.0],
-                        [cx + 18.0, cy + 8.0],
-                        [cx + 21.0, cy + 11.0],
-                    ],
-                    width: 2.0,
-                });
-            }
             let mut text_offset_y = 0.0;
             let mut full_input = None;
             let mut highlights = Vec::new();
@@ -846,11 +796,11 @@ impl Renderer {
                 let content_width = (layout.size.width
                     - layout.padding.left
                     - layout.padding.right
-                    - check_reserve(record, self.text_scale.growth(styles[index].size)))
+                    - check_reserve(record))
                 .max(0.0);
                 // Overflowing single-line editors retain a nonnegative text origin;
                 // caret scrolling, not alignment, reveals the hidden text.
-                let alignment_width = if matches!(record.tag, tag::INPUT | tag::SEARCH) {
+                let alignment_width = if matches!(record.tag, tag::INPUT) {
                     content_width.max(text.full_width())
                 } else {
                     content_width
@@ -900,10 +850,8 @@ impl Renderer {
                 };
                 self.text_cache
                     .break_lines(text, Some(width), Some(styles[index].align));
-                let placeholder = matches!(
-                    record.tag,
-                    tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::SELECT
-                ) && record.string(field::INPUT_VALUE).unwrap_or("").is_empty();
+                let placeholder = matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SELECT)
+                    && record.string(field::INPUT_VALUE).unwrap_or("").is_empty();
                 let tint = if placeholder {
                     record
                         .string(field::PLACEHOLDER_COLOR)
@@ -915,10 +863,8 @@ impl Renderer {
                 let [r, g, b, a] = color(tint)?;
                 self.text_time += started.elapsed();
 
-                let label_x = if matches!(record.tag, tag::CHECKBOX | tag::RADIO_OPTION)
-                    || (record.tag == tag::SELECT && directions[index])
-                {
-                    check_reserve(record, self.text_scale.growth(styles[index].size))
+                let label_x = if record.tag == tag::CHECKBOX {
+                    check_reserve(record)
                 } else {
                     0.0
                 };
@@ -929,8 +875,6 @@ impl Renderer {
                         | tag::INPUT
                         | tag::CHECKBOX
                         | tag::SWITCH
-                        | tag::RADIO_OPTION
-                        | tag::SEARCH
                         | tag::SELECT
                 ) {
                     ((layout.size.height
@@ -1213,16 +1157,12 @@ impl Renderer {
             );
             // Run backgrounds sit under every glyph of the paragraph.
             commands.splice(text_start..text_start, highlights);
-            if matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION)
+            if matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
                 && !(record.tag == tag::CHECKBOX && button_hashes.contains_key(&index))
             {
                 let checked = record.number(field::CHECKED) == Some(1.0);
                 let mixed = record.number(field::MIXED) == Some(1.0);
                 let enabled = record.number(field::ENABLED) != Some(0.0)
-                    && record.parent.is_none_or(|p| {
-                        records[p].tag != tag::RADIO
-                            || records[p].number(field::ENABLED) != Some(0.0)
-                    })
                     && record.number(field::ON_CHECKED_CHANGE).is_some();
                 // A disabled control that is on stays recognisably on, at reduced strength.
                 let accent = {
@@ -1266,45 +1206,13 @@ impl Renderer {
                     && self.focus_visible
                     && focused_identity.as_deref() == identities.get(index).map(|id| &**id);
                 // The drawn indicator and its corner radius: press and focus follow its shape.
-                let mut indicator = if record.tag == tag::RADIO_OPTION {
-                    ([x + layout.padding.left, cy - 12.0, 24.0, 24.0], 12.0)
-                } else if record.tag == tag::CHECKBOX {
+                let mut indicator = if record.tag == tag::CHECKBOX {
                     ([x + layout.padding.left, cy - 12.0, 24.0, 24.0], 5.0)
                 } else {
                     // The switch's track, set once its parts are drawn.
                     ([0.0; 4], 0.0)
                 };
-                if record.tag == tag::RADIO_OPTION {
-                    let cx = x + layout.padding.left;
-                    commands.push(Paint::Rect {
-                        corners: None,
-                        color: if checked { fill } else { neutral },
-                        bounds: [cx, cy - 12.0, 24.0, 24.0],
-                        radius: 12.0,
-                    });
-                    commands.push(Paint::Rect {
-                        corners: None,
-                        color: color(record.string(field::BACKGROUND).unwrap_or("surface"))?,
-                        bounds: [cx + 2.0, cy - 10.0, 20.0, 20.0],
-                        radius: 10.0,
-                    });
-                    if checked {
-                        commands.push(Paint::Rect {
-                            corners: None,
-                            color: fill,
-                            bounds: [cx + 6.0, cy - 6.0, 12.0, 12.0],
-                            radius: 6.0,
-                        });
-                    }
-                    if pressed && !checked {
-                        commands.push(Paint::Rect {
-                            corners: None,
-                            color: press_layer,
-                            bounds: [cx, cy - 12.0, 24.0, 24.0],
-                            radius: 12.0,
-                        });
-                    }
-                } else if record.tag == tag::CHECKBOX {
+                if record.tag == tag::CHECKBOX {
                     let cx = x + layout.padding.left;
                     commands.push(Paint::Rect {
                         corners: None,
@@ -1352,7 +1260,7 @@ impl Renderer {
                         &crate::scene::slider::Switch {
                             right: x + layout.size.width - layout.padding.right
                                 + if crate::layout::style::composed_switch(records, index) {
-                                    check_reserve(record, 1.0)
+                                    check_reserve(record)
                                 } else {
                                     0.0
                                 },
@@ -1384,35 +1292,6 @@ impl Renderer {
                         style: crate::scene::border::LineStyle::Solid,
                     });
                 }
-            }
-            if record.tag == tag::SELECT {
-                // A chevron at the inline end; it mirrors with the direction.
-                let cy = y
-                    + layout.padding.top
-                    + (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0)
-                        / 2.0;
-                let grown = self.text_scale.growth(styles[index].size);
-                let cx = if directions[index] {
-                    x + layout.padding.left + 10.0 * grown
-                } else {
-                    x + layout.size.width - layout.padding.right - 10.0 * grown
-                };
-                // The chevron is chrome, quieter than the chosen label.
-                let chevron = if record.number(field::ENABLED) == Some(0.0) {
-                    Role::TextFaint
-                } else {
-                    Role::TextMuted
-                };
-                commands.push(Paint::Stroke {
-                    round: true,
-                    color: palette.role(chevron),
-                    points: vec![
-                        [cx - 5.0 * grown, cy - 2.5 * grown],
-                        [cx, cy + 2.5 * grown],
-                        [cx + 5.0 * grown, cy - 2.5 * grown],
-                    ],
-                    width: 1.75 * grown,
-                });
             }
             if record.tag == tag::IMAGE {
                 let fit = match record.string(field::IMAGE_FIT) {
@@ -1597,28 +1476,24 @@ impl Renderer {
             } else {
                 None
             };
-            input_layouts.push(
-                if matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH) {
-                    Some(InputLayout {
-                        layout: full_input
-                            .take()
-                            .or_else(|| layouts[index].take())
-                            .unwrap()
-                            .into_layout(),
-                        padding: [layout.padding.left, layout.padding.top],
-                        text_offset_y,
-                        content_size: [
-                            (layout.size.width - layout.padding.left - layout.padding.right)
-                                .max(0.0),
-                            (layout.size.height - layout.padding.top - layout.padding.bottom)
-                                .max(0.0),
-                        ],
-                        color: color(colors[index])?,
-                    })
-                } else {
-                    None
-                },
-            );
+            input_layouts.push(if matches!(record.tag, tag::INPUT | tag::TEXTAREA) {
+                Some(InputLayout {
+                    layout: full_input
+                        .take()
+                        .or_else(|| layouts[index].take())
+                        .unwrap()
+                        .into_layout(),
+                    padding: [layout.padding.left, layout.padding.top],
+                    text_offset_y,
+                    content_size: [
+                        (layout.size.width - layout.padding.left - layout.padding.right).max(0.0),
+                        (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0),
+                    ],
+                    color: color(colors[index])?,
+                })
+            } else {
+                None
+            });
             let run = matches!(record.tag, tag::SPAN | tag::LINK);
             // A run paints through its paragraph; its own box is the union of its line pieces.
             if collapsed[index] || run {
@@ -1709,11 +1584,10 @@ impl Renderer {
                 }
             }
             ranges.push(paint_start..commands.len());
-            // Switches, checkboxes and radios paint press and focus on their indicator; a
+            // Switches and checkboxes paint press and focus on their indicator; a
             // checkbox inside a button leaves both to the button.
-            let indicator_control =
-                matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION)
-                    && !(record.tag == tag::CHECKBOX && button_hashes.contains_key(&index));
+            let indicator_control = matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
+                && !(record.tag == tag::CHECKBOX && button_hashes.contains_key(&index));
             let parent_pe_none = record
                 .parent
                 .and_then(|p| nodes.get(p))
@@ -1783,11 +1657,7 @@ impl Renderer {
                     && record
                         .parent
                         .is_some_and(|p| records[p].number(field::TOP_LAYER).is_some()),
-                disabled: record.number(field::ENABLED) == Some(0.0)
-                    || record.parent.is_some_and(|p| {
-                        records[p].tag == tag::RADIO
-                            && records[p].number(field::ENABLED) == Some(0.0)
-                    }),
+                disabled: record.number(field::ENABLED) == Some(0.0),
                 element_id: record.string(field::ELEMENT_ID).map(str::to_owned),
                 hint: (record.number(field::HINT) == Some(1.0))
                     .then(|| {
@@ -1957,8 +1827,6 @@ impl Renderer {
                     ))
                 .then_some(control_bounds),
                 scroll_parent,
-                radio_group: (record.tag == tag::RADIO_OPTION)
-                    .then(|| identities[record.parent.unwrap()].to_string()),
                 accessibility_label: record
                     .string(field::ARIA_LABEL)
                     .or_else(|| record.string(field::IMAGE_ALT))
@@ -2054,11 +1922,11 @@ impl Renderer {
                     .get(&index)
                     .map(|hash| format!("{:016x}", hash.finish())),
                 identity,
-                checked: matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION)
+                checked: matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
                     .then(|| record.number(field::CHECKED) == Some(1.0)),
                 mixed: record.number(field::MIXED) == Some(1.0),
                 range,
-                input: matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH).then(|| {
+                input: matches!(record.tag, tag::INPUT | tag::TEXTAREA).then(|| {
                     let mut input = InputSnapshot {
                         edit: None,
                         edit_token: None,
@@ -2075,14 +1943,7 @@ impl Renderer {
                             .map(str::to_owned),
                         placeholder: record.string(field::PLACEHOLDER).unwrap_or("").into(),
                         secure: record.number(field::SECURE) == Some(1.0),
-                        keyboard: record
-                            .string(field::KEYBOARD)
-                            .unwrap_or(if record.tag == tag::SEARCH {
-                                "search"
-                            } else {
-                                "text"
-                            })
-                            .into(),
+                        keyboard: record.string(field::KEYBOARD).unwrap_or("text").into(),
                         input_filter: record.string(field::INPUT_FILTER).map(str::to_owned),
                         auto_focus: record.number(field::AUTO_FOCUS) == Some(1.0),
                         submit_on_enter: record.number(field::SUBMIT_ON_ENTER) == Some(1.0),
@@ -2152,7 +2013,7 @@ impl Renderer {
                         .or_else(|| groups.names.get(&index).map(String::as_str))
                         .unwrap_or(&record.text)
                         .to_owned()
-                } else if matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH) {
+                } else if matches!(record.tag, tag::INPUT | tag::TEXTAREA) {
                     texts[index].clone()
                 } else if link_group.len() > 1 {
                     link_group
@@ -2173,23 +2034,15 @@ impl Renderer {
                 clips: Vec::new(),
                 scroll,
                 radius,
-                on_click: if collapsed[index]
-                    || piece
-                    || record.number(field::ENABLED) == Some(0.0)
-                    || record.parent.is_some_and(|p| {
-                        records[p].tag == tag::RADIO
-                            && records[p].number(field::ENABLED) == Some(0.0)
-                    }) {
+                on_click: if collapsed[index] || piece || record.number(field::ENABLED) == Some(0.0)
+                {
                     None
                 } else {
                     record
                         .fields
                         .iter()
                         .find(|(id, _)| {
-                            *id == if matches!(
-                                record.tag,
-                                tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION
-                            ) {
+                            *id == if matches!(record.tag, tag::CHECKBOX | tag::SWITCH) {
                                 40
                             } else {
                                 8

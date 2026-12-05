@@ -1093,7 +1093,7 @@ fn a_clipped_text_box_falls_back_to_the_glyphs_reach_without_usable_ink() {
 fn a_pressed_filled_mark_deepens_to_the_pressed_solid_and_an_empty_one_takes_the_layer() {
     use lingxia_theme::Role;
     let source = crate::session::tests::source(
-        "function render(){return h('view',{},h('checkbox',{'data-testid':'on',value:true,onChange(){},'aria-label':'On'}),h('checkbox',{'data-testid':'off',value:false,onChange(){},'aria-label':'Off'}),h('switch',{'data-testid':'sw',value:true,onChange(){},'aria-label':'Wi-Fi'}),h('radio',{'aria-label':'Pick',value:'a',onChange(){},options:[{value:'a',label:'A','data-testid':'r'}]}))}",
+        "function render(){return h('view',{},h('checkbox',{'data-testid':'on',value:true,onChange(){},'aria-label':'On'}),h('checkbox',{'data-testid':'off',value:false,onChange(){},'aria-label':'Off'}),h('switch',{'data-testid':'sw',value:true,onChange(){},'aria-label':'Wi-Fi'}))}",
     );
     let mut page = crate::ViewSession::new(&source).unwrap();
     let display = page.layout(300, 300, 1.0).unwrap();
@@ -1106,12 +1106,7 @@ fn a_pressed_filled_mark_deepens_to_the_pressed_solid_and_an_empty_one_takes_the
             .identity
             .to_string()
     };
-    let (on, off, sw, radio) = (
-        identity("on"),
-        identity("off"),
-        identity("sw"),
-        identity("r"),
-    );
+    let (on, off, sw) = (identity("on"), identity("off"), identity("sw"));
     let palette = crate::theme::Palette::builtin(false);
     let solid = palette.role(Role::AccentSolid);
     let deep = palette.role(Role::AccentSolidPressed);
@@ -1128,7 +1123,7 @@ fn a_pressed_filled_mark_deepens_to_the_pressed_solid_and_an_empty_one_takes_the
             })
             .collect()
     };
-    for filled in [&on, &sw, &radio] {
+    for filled in [&on, &sw] {
         let painted = rects(&mut page, filled);
         assert!(painted.contains(&deep), "{filled} pressed deepens");
         assert!(!painted.contains(&layer), "{filled} pressed takes no layer");

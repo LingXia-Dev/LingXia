@@ -914,7 +914,7 @@ export interface Canvas extends ElementMembers {
 export declare function useCanvas(): Canvas;
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };
-/** One choice of a `<radio>` or `<select>`. */
+/** One choice of a `<select>`. */
 export interface ChoiceOption { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly "data-testid"?: string }
 /** HTML autocomplete tokens; Android maps them to autofill hints. */
 export type AutoComplete = "off" | "on" | "username" | "current-password" | "new-password" | "one-time-code" | "email" | "tel" | "name" | "given-name" | "family-name" | "street-address" | "postal-code" | "country" | "cc-number" | "cc-exp" | "cc-csc" | "bday";

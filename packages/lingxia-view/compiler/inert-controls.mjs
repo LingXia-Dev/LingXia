@@ -5,7 +5,6 @@ const acting = {
   button: ['onClick', 'popoverTarget', 'interestFor', 'drag'],
   checkbox: ['onChange', 'bind'],
   switch: ['onChange', 'bind'],
-  radio: ['onChange', 'bind'],
   select: ['onChange', 'bind'],
   slider: ['onChange', 'bind'],
 };

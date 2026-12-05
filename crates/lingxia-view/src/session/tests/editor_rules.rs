@@ -122,7 +122,7 @@ fn attribute_wire_is_bounded_and_tag_specific() {
     assert!(one(tag::TEXTAREA, field::INPUT_MIN, json!(1)).is_err());
     assert!(one(tag::INPUT, field::INPUT_MIN, json!("2024-13-01")).is_err());
     assert!(one(tag::INPUT, field::INPUT_STEP, json!(0)).is_err());
-    assert!(one(tag::SEARCH, field::KEYBOARD, json!("text")).is_err());
+    assert!(one(tag::TEXTAREA, field::KEYBOARD, json!("search")).is_err());
     assert!(one(tag::INPUT, field::SPELL_CHECK, json!(1)).is_ok());
 }
 

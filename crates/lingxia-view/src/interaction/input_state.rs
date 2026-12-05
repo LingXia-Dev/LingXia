@@ -123,7 +123,7 @@ impl Inputs {
         let wanted: HashSet<_> = records
             .iter()
             .zip(&ids)
-            .filter(|(r, _)| matches!(r.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
+            .filter(|(r, _)| matches!(r.tag, tag::INPUT | tag::TEXTAREA))
             .map(|(_, id)| id.clone())
             .collect();
         if wanted.len() > MAX_EDITORS {
@@ -132,7 +132,7 @@ impl Inputs {
         let projected: usize = records
             .iter()
             .zip(&ids)
-            .filter(|(r, _)| matches!(r.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
+            .filter(|(r, _)| matches!(r.tag, tag::INPUT | tag::TEXTAREA))
             .map(|(r, id)| {
                 let entry = self.entries.get(&**id);
                 // An uncontrolled editor's own text is its value.
@@ -164,7 +164,7 @@ impl Inputs {
             .iter()
             .zip(ids)
             .enumerate()
-            .filter(|(_, (r, _))| matches!(r.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH))
+            .filter(|(_, (r, _))| matches!(r.tag, tag::INPUT | tag::TEXTAREA))
         {
             // No value is an uncontrolled field: its text lives here, never reset by a render.
             let controlled = record.string(field::INPUT_VALUE);

@@ -2,7 +2,7 @@ use lingxia_view::protocol::field::{
     AUTO_FOCUS, BACKGROUND, COLOR, HEIGHT, INPUT_VALUE, KEYBOARD, ON_CLICK, ON_INPUT, ON_SUBMIT,
     PADDING, PLACEHOLDER, RADIUS, SECURE, WIDTH,
 };
-use lingxia_view::protocol::tag::{BUTTON, COLUMN, INPUT, SEARCH, TEXT, TEXTAREA};
+use lingxia_view::protocol::tag::{BUTTON, COLUMN, INPUT, TEXT, TEXTAREA};
 use lingxia_view::{Renderer, protocol::decode};
 use serde_json::json;
 
@@ -117,7 +117,7 @@ fn input_preview_masks_passwords_preserves_placeholder_and_clips_text() {
 #[test]
 fn single_line_presentation_does_not_mutate_the_controlled_value() {
     let value = "first\nsecond\u{2028}third";
-    for tag in [INPUT, TEXTAREA, SEARCH] {
+    for tag in [INPUT, TEXTAREA] {
         let wire = json!([tag, -1, "", "", "", 1, INPUT_VALUE, value]);
         let display = Renderer::default()
             .layout(&decode(wire.as_array().unwrap()).unwrap(), 200, 200, 1.0)
@@ -135,38 +135,25 @@ fn single_line_presentation_does_not_mutate_the_controlled_value() {
 }
 
 #[test]
-fn search_wire_owns_keyboard_and_rejects_secure_or_container_shapes() {
+fn a_search_keyboard_is_an_input_s_alone() {
     let wire = json!([
-        SEARCH,
+        INPUT,
         -1,
         "query",
         "query",
         "",
-        4,
+        3,
         INPUT_VALUE,
         "coffee",
         KEYBOARD,
         "search",
-        AUTO_FOCUS,
-        1,
         ON_SUBMIT,
         1
     ]);
     let records = decode(wire.as_array().unwrap()).unwrap();
     let display = Renderer::default().layout(&records, 240, 100, 1.0).unwrap();
-    assert_eq!(display.nodes[0].tag, "search");
     assert_eq!(display.nodes[0].input.as_ref().unwrap().keyboard, "search");
     assert_eq!(display.nodes[0].bounds[3], 48.0);
-    for wire in [
-        json!([SEARCH, -1, "", "", "", 1, SECURE, 0]),
-        json!([SEARCH, -1, "", "", "", 1, KEYBOARD, "text"]),
-        json!([SEARCH, -1, "", "", "", 0, TEXT, 0, "", "", "child", 0]),
-    ] {
-        assert!(decode(wire.as_array().unwrap()).is_err());
-    }
-    let wire = json!([SEARCH, -1, "", "", "", 0]);
-    let display = Renderer::default()
-        .layout(&decode(wire.as_array().unwrap()).unwrap(), 240, 100, 1.0)
-        .unwrap();
-    assert_eq!(display.nodes[0].input.as_ref().unwrap().keyboard, "search");
+    let wire = json!([TEXTAREA, -1, "", "", "", 1, KEYBOARD, "search"]);
+    assert!(decode(wire.as_array().unwrap()).is_err());
 }

@@ -20,12 +20,6 @@ pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(
                 TAGS[records[parent].tag]
             ));
         }
-        Children::Options if TAG_ADMISSION[child].parent != Some(records[parent].tag) => {
-            return Err(format!(
-                "VIEW_CHILD: <{}> accepts only its options",
-                TAGS[records[parent].tag]
-            ));
-        }
         _ => {}
     }
     // A pressable container may hold controls (they take presses inside their own bounds),

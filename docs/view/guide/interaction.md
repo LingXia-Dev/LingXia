@@ -32,7 +32,7 @@ export function render() {
 
 ## What responds to touch
 
-Only controls receive input: `<button onClick>`, `<link onClick>`, `<checkbox>`, `<switch>`, `<radio>`,
+Only controls receive input: `<button onClick>`, `<link onClick>`, `<checkbox>`, `<switch>`,
 the editors, `<slider>`, and `<plot onSelect>`. Containers, text and images have no `onClick`
 (`VIEW_PROP`). To make a row, card or image tappable, make it the content of a `<button>`.
 

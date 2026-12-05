@@ -482,13 +482,8 @@ impl DisplayList {
                 node.bounds[1] + shaped.padding[1],
             ];
             let cursor = |offset| {
-                display_byte(
-                    &input.value,
-                    offset,
-                    input.secure,
-                    matches!(node.tag, "input" | "search"),
-                )
-                .map(|byte| Cursor::from_byte_index(layout, byte, Affinity::Downstream))
+                display_byte(&input.value, offset, input.secure, node.tag == "input")
+                    .map(|byte| Cursor::from_byte_index(layout, byte, Affinity::Downstream))
             };
             let (Some(anchor), Some(focus)) =
                 (cursor(state.selection[0]), cursor(state.selection[1]))

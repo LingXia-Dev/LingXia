@@ -23,8 +23,12 @@ export function render({ actions }: View) {
         autoComplete="email" autoCapitalize="none" enterKeyHint="next" className={field} />
       <input bind={code} aria-label="Invite code" placeholder="6 digits" inputMode="numeric"
         maxLength={6} autoComplete="one-time-code" enterKeyHint="done" onSubmit={submit} className={field} />
-      <radio bind={plan} aria-label="Plan" className="gap-1 text-sm"
-        options={[{ value: 'basic', label: 'Basic' }, { value: 'pro', label: 'Pro' }]} />
+      <view role="radiogroup" aria-label="Plan" className="gap-1 text-sm">
+        {['basic', 'pro'].map(value => (
+          <button key={value} role="radio" aria-checked={plan.value === value} onClick={() => plan.set(value)}
+            className={plan.value === value ? 'p-2 rounded-lg bg-accent-soft' : 'p-2 rounded-lg'}>{value === 'basic' ? 'Basic' : 'Pro'}</button>
+        ))}
+      </view>
       <slider bind={seats} min={1} max={20} step={1} aria-label="Seats" className="text-accent" />
       <switch bind={news} className="text-sm">Product news</switch>
       <button disabled={busy.value || !email.value} onClick={submit}
@@ -71,7 +75,7 @@ or pass `value` and the change callback, and store the value yourself:
 | --- | --- | --- |
 | `<input>`, `<textarea>` | `string` | `onInput(text)` |
 | `<checkbox>`, `<switch>` | `boolean` | `onChange(checked)` |
-| `<radio>`, `<select>` | `string` (an option's `value`) | `onChange(value)` |
+| `<select>` | `string` (an option's `value`) | `onChange(value)` |
 | `<slider>` | `number` | `onChange(value)` |
 
 A `<checkbox>`, `<switch>`, `<slider>` or `<select>` with neither keeps its own state and still reports each change
@@ -79,7 +83,7 @@ to its callbacks. It starts at `defaultValue` (a boolean on a checkbox or switch
 nothing chosen. `checked:` and `has-checked:` styles follow its state either way.
 
 `<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
-hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_RADIO`, `VIEW_SLIDER`).
+hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER`).
 
 `onInput` receives every value change, as DOM `input` events do, including while an input method
 is composing (pinyin, kana, a swipe-typed word, or any word on keyboards that compose as you type):
@@ -146,7 +150,7 @@ export default definePage({
 });
 ```
 
-`<input type="search">` has the search keyboard and room for its magnifier. `<textarea>` is 120 px tall until sized.
+`<input type="search">` has the search keyboard and reads as a search field; it draws no magnifier. `<textarea>` is 120 px tall until sized.
 
 `focus:` styles a focused editor (paint only). Focus follows the editor across reorders and ends when it
 is disabled or removed. `userSelect` (`select-*`) is refused on editors: they always select their own text.
@@ -223,14 +227,14 @@ with `aria-checked="mixed"`.
 
 ## Radio
 
-`<radio options={[{ value, label, disabled?, 'data-testid'? }]}>` draws a group of 1–64 options. Values are
-unique non-empty strings. Choosing the selected option again does nothing. `disabled` on the group
-disables every option.
+A radio group is a `<view role="radiogroup" aria-label>` of `<button role="radio" aria-checked>`: one Tab
+stop, arrows move between the options, and each button draws whatever mark you give it.
 
 ## Select
 
 `<select options={[{ value, label, disabled? }]}>` takes 1–64 options and opens the View's own picker, like the date and time
-inputs: a listbox popover with a mouse or trackpad, a bottom sheet on touch. Arrows change the choice,
+inputs: a listbox popover with a mouse or trackpad, a bottom sheet on touch. It draws no chevron; place one
+in its end padding. Arrows change the choice,
 typing jumps to a label; automation uses `locator.selectOption(valueOrLabel)`.
 
 ## Slider

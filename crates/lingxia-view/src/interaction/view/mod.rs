@@ -200,7 +200,7 @@ impl ViewInteraction {
         .map(String::from)
     }
 
-    /// Whether `node` draws its own keyboard focus ring (around a switch, checkbox or radio
+    /// Whether `node` draws its own keyboard focus ring (around a switch or checkbox
     /// indicator, or a link's line pieces), so the platform ring stays off.
     pub fn rings_itself(&self, node: usize) -> bool {
         self.frame
@@ -209,8 +209,7 @@ impl ViewInteraction {
             .is_some_and(|snapshot| {
                 snapshot.focus_visible_style
                     || snapshot.tag == "link"
-                    || snapshot.focus_style
-                        && matches!(snapshot.tag, "checkbox" | "switch" | "radio-option")
+                    || snapshot.focus_style && matches!(snapshot.tag, "checkbox" | "switch")
             })
     }
 
@@ -753,14 +752,9 @@ impl ViewInteraction {
         if self.drag.accept(&next) {
             effects.push(Effect::Redraw);
         }
-        let Reached {
-            handles,
-            edges,
-            more,
-        } = self.reach.presented(&next);
-        let reach = (!handles.is_empty() || !edges.is_empty() || more).then(|| Dispatch::Reach {
+        let Reached { edges, more } = self.reach.presented(&next);
+        let reach = (!edges.is_empty() || more).then(|| Dispatch::Reach {
             commit: next.commit,
-            handles,
             edges,
             more,
         });

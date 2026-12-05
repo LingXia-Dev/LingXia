@@ -913,7 +913,7 @@ export interface Canvas extends ElementMembers {
 export declare function useCanvas(): Canvas;
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };
-/** One choice of a `<radio>` or `<select>`. */
+/** One choice of a `<select>`. */
 export interface ChoiceOption { readonly value: string; readonly label: string; readonly disabled?: boolean; readonly "data-testid"?: string }
 /** HTML autocomplete tokens; Android maps them to autofill hints. */
 export type AutoComplete = "off" | "on" | "username" | "current-password" | "new-password" | "one-time-code" | "email" | "tel" | "name" | "given-name" | "family-name" | "street-address" | "postal-code" | "country" | "cc-number" | "cc-exp" | "cc-csc" | "bday";
@@ -1720,8 +1720,6 @@ export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
   /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
-  /** Called when the scroll reaches its start, as for loading older items. */ onReachStart?: () => void;
-  /** Called when the scroll reaches its end, as for loading more items. */ onReachEnd?: () => void;
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. */ onScrollEdge?: (event: ScrollEdgeEvent) => void;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
 } & ({ 
@@ -1744,8 +1742,6 @@ export type ListProps = Omit<Props, "style" | "children" | "role"> & { role?: Li
   /** The height of the row at an index, when rows differ; rows are measured otherwise. */ height?: (index: number) => number;
   /** `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. */ anchor?: "end" | { index: number; align: "start" | "end"; seq?: number; duration?: number };
   /** A stable key per row, so state and position follow an item when rows move. */ itemKeys?: readonly string[];
-  /** Called when the scroll reaches its start, as for loading older items. */ onReachStart?: () => void;
-  /** Called when the scroll reaches its end, as for loading more items. */ onReachEnd?: () => void;
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. */ onScrollEdge?: (event: ScrollEdgeEvent) => void;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
@@ -1842,14 +1838,6 @@ export type SwitchProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
 } & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
-export type RadioStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Gap & StyleGroup.Text;
-/** The roles a `<radio>` takes; reference/elements.md says where the others go. */
-export type RadioRole = never;
-export type RadioProps = Omit<Props, "style" | "children" | "role"> & { role?: RadioRole; style?: RadioStyle; children?: never;
-  /** The choices, each a value and a label. */ options: readonly ChoiceOption[];
-  /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
-  /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onChange?: (value: string) => void });
 export type SliderStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
 /** The roles a `<slider>` takes; reference/elements.md says where the others go. */
 export type SliderRole = never;
@@ -1955,7 +1943,6 @@ export type SelectRole = never;
 export type SelectProps = Omit<Props, "style" | "children" | "role"> & { role?: SelectRole; style?: SelectStyle; children?: never;
   /** The choices, each a value and a label. */ options: readonly ChoiceOption[];
   /** Shown while the value is empty. */ placeholder?: string;
-  /** Extra inline-end room kept before the chevron, for a trailing control such as a clear button. */ endInset?: number;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. */ disabled?: boolean;
 } & ({ bind: Local<string>; value?: never; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onChange?: (value: string) => void });
@@ -2046,7 +2033,6 @@ declare global {
       "textarea": TextareaProps;
       "checkbox": CheckboxProps;
       "switch": SwitchProps;
-      "radio": RadioProps;
       "slider": SliderProps;
       "dialog": DialogProps;
       "plot": PlotProps;

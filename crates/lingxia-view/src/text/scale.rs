@@ -45,15 +45,6 @@ impl TextScale {
         Ok(Self(points))
     }
 
-    /// How far text of `size` grows, capped at 1.5×: control chrome grows with it, as `em` does.
-    pub(crate) fn growth(&self, size: f32) -> f32 {
-        if size > 0.0 {
-            (self.map(size) / size).min(1.5)
-        } else {
-            1.0
-        }
-    }
-
     /// The factor body text (17 pt) grows by, to two places: what a page reads as `env.textScale`.
     pub(crate) fn factor(&self) -> f64 {
         (f64::from(self.map(17.0)) / 17.0 * 100.0).round() / 100.0

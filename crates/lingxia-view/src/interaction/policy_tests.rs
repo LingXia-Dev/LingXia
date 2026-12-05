@@ -1,6 +1,5 @@
 //! Input, scroll, reach, keyboard and accessibility policy against presented frames.
 use super::frame::PresentedFrame;
-use super::keyboard;
 use super::reach::ReachTracker;
 use super::scroll::ScrollModel;
 use super::slider::{self, SliderInput};
@@ -80,7 +79,6 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         webview: None,
         range: None,
         plot: None,
-        radio_group: None,
         scroll_parent: None,
         accessibility_label: None,
         accessibility_hidden: None,
@@ -109,8 +107,6 @@ pub(crate) fn region(id: &str, parent: Option<&str>, offset: f32, max: f32) -> S
         content_insets: [0.0; 4],
         content_size: [0.0; 2],
         axis: ScrollAxis::Vertical,
-        on_reach_start: None,
-        on_reach_end: None,
         on_scroll_edge: None,
         id: id.into(),
         parent: parent.map(str::to_owned),
@@ -258,83 +254,6 @@ fn a_reveal_stops_clear_of_the_scroll_padding_a_page_keeps_under_its_bars() {
         120.0,
         "its bottom lands at the bars' top, 220"
     );
-}
-
-#[test]
-fn reach_edges_fire_once_per_arrival_in_bounded_batches() {
-    let edge = |offset, max, visible: bool, start, end| {
-        let mut feed = node("feed", "scroll", [0.0, 0.0, 100.0, 100.0]);
-        if !visible {
-            feed.visible_bounds[3] = 0.0;
-        }
-        let mut snapshot = region("feed", None, offset, max);
-        snapshot.on_reach_start = Some(start);
-        snapshot.on_reach_end = Some(end);
-        feed.scroll = Some(snapshot);
-        feed
-    };
-    let mut reach = ReachTracker::default();
-    assert_eq!(
-        reach
-            .presented(&frame(vec![edge(0.0, 100.0, true, 11, 12)]))
-            .handles,
-        [11]
-    );
-    assert!(
-        reach
-            .presented(&frame(vec![edge(0.0, 100.0, true, 21, 22)]))
-            .handles
-            .is_empty()
-    );
-    assert_eq!(
-        reach
-            .presented(&frame(vec![edge(100.0, 100.0, true, 21, 22)]))
-            .handles,
-        [22]
-    );
-    assert!(
-        reach
-            .presented(&frame(vec![edge(0.0, 0.0, false, 1, 2)]))
-            .handles
-            .is_empty()
-    );
-    reach.clear();
-    assert!(
-        reach
-            .presented(&frame(vec![edge(0.0, 0.0, false, 1, 2)]))
-            .handles
-            .is_empty()
-    );
-    assert_eq!(
-        reach
-            .presented(&frame(vec![edge(0.0, 0.0, true, 1, 2)]))
-            .handles,
-        [1, 2]
-    );
-    let many = frame(
-        (0..40)
-            .map(|i| {
-                let mut feed = edge(0.0, 0.0, true, 2 * i + 1, 2 * i + 2);
-                feed.scroll.as_mut().unwrap().id = format!("feed-{i}");
-                feed
-            })
-            .collect(),
-    );
-    let mut reach = ReachTracker::default();
-    let mut delivered = std::collections::HashSet::new();
-    for expected in [32, 32, 16] {
-        let reached = reach.presented(&many);
-        assert_eq!(
-            reached
-                .handles
-                .iter()
-                .filter(|h| delivered.insert(**h))
-                .count(),
-            expected
-        );
-    }
-    assert_eq!(delivered.len(), 80);
-    assert!(!reach.presented(&many).more);
 }
 
 #[test]
@@ -516,86 +435,6 @@ fn slider_proposals_coalesce_and_drags_yield_to_vertical_motion() {
     input.begin(Some(&volume), [50.0, 40.0]);
     assert!(!input.moved([52.0, 70.0], 8.0));
     assert!(!input.has_gesture());
-}
-
-fn radios() -> PresentedFrame {
-    let option = |identity: &str, group: &str, checked, click: Option<u64>| {
-        let mut option = node(identity, "radio-option", [0.0, 0.0, 40.0, 40.0]);
-        option.radio_group = Some(group.into());
-        option.checked = Some(checked);
-        option.on_click = click;
-        option
-    };
-    let mut pace = node("pace", "radio", [0.0, 0.0, 40.0, 120.0]);
-    pace.accessibility_label = Some("Pace".into());
-    frame(vec![
-        pace,
-        option("daily", "pace", false, Some(1)),
-        option("weekly", "pace", true, Some(2)),
-        option("later", "pace", false, None),
-        node("other", "radio", [0.0, 0.0, 40.0, 40.0]),
-        option("only", "other", true, Some(3)),
-    ])
-}
-
-#[test]
-fn a_checked_radio_focus_cannot_reach_leaves_the_stop_to_the_first() {
-    let mut presented = radios();
-    presented.nodes[2].visible_bounds = [0.0, 0.0, 0.0, 0.0];
-    assert!(keyboard::tab_stop(&presented, 1, |_| false));
-    // Scrolled out of view but revealable, it keeps the stop.
-    assert!(keyboard::tab_stop(&presented, 2, |_| true));
-    assert!(!keyboard::tab_stop(&presented, 1, |_| true));
-    let mut presented = radios();
-    presented.nodes[2].accessibility_hidden = Some(true);
-    assert!(keyboard::tab_stop(&presented, 1, |_| false));
-    assert_eq!(
-        keyboard::next(&presented, None, 1, |_| false, |_| None),
-        Some(1)
-    );
-    // An open dialog scopes focus: the checked option behind it no longer claims the stop.
-    let mut presented = radios();
-    let mut dialog = node("dlg", "column", [0.0, 0.0, 100.0, 100.0]);
-    dialog.modal = true;
-    let mut inside = presented.nodes[1].clone();
-    inside.identity = "dlg/late".into();
-    presented.nodes.extend([dialog, inside]);
-    assert!(keyboard::tab_stop(&presented, 7, |_| false));
-}
-
-#[test]
-fn radio_groups_take_one_tab_stop_and_arrows_wrap_inside_the_group() {
-    let presented = radios();
-    assert!(!keyboard::tab_stop(&presented, 1, |_| false));
-    assert!(keyboard::tab_stop(&presented, 2, |_| false));
-    assert!(!keyboard::tab_stop(&presented, 3, |_| false));
-    assert!(keyboard::tab_stop(&presented, 5, |_| false));
-    assert_eq!(keyboard::adjacent_option(&presented, 1, 1), Some(2));
-    assert_eq!(keyboard::adjacent_option(&presented, 2, 1), Some(1));
-    assert_eq!(keyboard::adjacent_option(&presented, 5, 1), Some(5));
-    assert_eq!(keyboard::adjacent_option(&presented, 0, 1), None);
-    let mut ids = SemanticIds::default();
-    ids.update(presented.nodes.iter().map(|n| n.identity.as_ref()));
-    let semantics = Projection {
-        frame: &presented,
-        ids: &ids,
-        keyboard_focus: None,
-        inert: false,
-        drags: None,
-        obscured: [0.0; 4],
-        touch_target: 0.0,
-    };
-    let group = semantics.node(ids.id(0).unwrap()).unwrap();
-    assert_eq!(
-        (group.role, group.name.as_str(), group.children.len()),
-        (Role::RadioGroup, "Pace", 3)
-    );
-    let weekly = semantics.node(ids.id(2).unwrap()).unwrap();
-    assert_eq!(
-        (weekly.role, weekly.parent, weekly.position),
-        (Role::RadioButton, ids.id(0), Some((1, 1)))
-    );
-    assert_eq!(weekly.checked, Some(true));
 }
 
 #[test]

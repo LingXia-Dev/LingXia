@@ -530,7 +530,7 @@ impl Page {
     }
 }
 
-/// Checks that need the whole tree: control geometry, frame budgets and radio groups.
+/// Checks that need the whole tree: control geometry and frame budgets.
 fn budgets(records: &[Record]) -> Result<(), String> {
     for record in records.iter().filter(|r| r.tag == tag::SLIDER) {
         crate::SliderSnapshot::from_record(record)?;
@@ -592,24 +592,6 @@ fn budgets(records: &[Record]) -> Result<(), String> {
                 limits::TEXT_BYTES
             ));
         }
-    }
-    let mut groups = HashMap::new();
-    for record in records.iter().filter(|r| r.tag == tag::RADIO_OPTION) {
-        let group = groups
-            .entry(record.parent.unwrap())
-            .or_insert_with(|| (0usize, 0usize, HashSet::new()));
-        group.0 += 1;
-        group.1 += usize::from(record.number(field::CHECKED) == Some(1.0));
-        if !group.2.insert(record.key.as_str()) || group.0 > 64 || group.1 > 1 {
-            return Err("VIEW_RADIO: duplicate, oversized or multiply selected options".into());
-        }
-    }
-    if records
-        .iter()
-        .enumerate()
-        .any(|(i, r)| r.tag == tag::RADIO && !groups.contains_key(&i))
-    {
-        return Err("VIEW_RADIO: group requires options".into());
     }
     Ok(())
 }

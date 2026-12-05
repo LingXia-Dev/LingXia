@@ -189,17 +189,14 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             && value == "auto"
             && !matches!(
                 tag,
-                tag::INPUT | tag::TEXTAREA | tag::SEARCH | tag::TEXT | tag::SPAN | tag::LINK
+                tag::INPUT | tag::TEXTAREA | tag::TEXT | tag::SPAN | tag::LINK
             )
         {
             return Err("VIEW_PROP: dir=\"auto\" is for editors and text".into());
         }
         if id == field::KEYBOARD {
-            if (tag == tag::SEARCH) != (value == "search") {
-                return Err("VIEW_INPUT: search requires search keyboard".into());
-            }
-            if matches!(value, "date" | "time") && tag != tag::INPUT {
-                return Err("VIEW_INPUT: date and time pickers need input".into());
+            if matches!(value, "date" | "time" | "search") && tag != tag::INPUT {
+                return Err("VIEW_INPUT: date, time and search fields need input".into());
             }
         }
         return ensure(
@@ -581,9 +578,6 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             image_position(value).is_some(),
             "VIEW_IMAGE: invalid position",
         ),
-        field::ON_REACH_START | field::ON_REACH_END => {
-            ensure(handle(value), "VIEW_SCROLL: invalid endpoint handle")
-        }
         field::LIST_COUNT => ensure(
             value
                 .as_u64()

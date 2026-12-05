@@ -51,7 +51,7 @@ A `<input>` takes only `combobox`, `spinbutton` (`VIEW_PROP`).
 A block `<link>` takes only `menuitem` (`VIEW_PROP`).
 A `<dialog>` takes only `alertdialog` (`VIEW_PROP`).
 
-`<page>`, `<image>`, `<vector>`, `<plot>`, `<textarea>`, `<checkbox>`, `<switch>`, `<radio>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<canvas>`, `<link>` keep their own role and take no `role` (`VIEW_PROP`).
+`<page>`, `<image>`, `<vector>`, `<plot>`, `<textarea>`, `<checkbox>`, `<switch>`, `<slider>`, `<select>`, `<video>`, `<webview>`, `<canvas>`, `<link>` keep their own role and take no `role` (`VIEW_PROP`).
 
 ## Props with conditions
 

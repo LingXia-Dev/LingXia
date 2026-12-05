@@ -715,19 +715,6 @@ impl ViewInteraction {
             }
             return (true, Vec::new());
         }
-        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
-            && let Some(index) = origin.filter(|index| navigation::is_option(&frame, *index))
-        {
-            let direction = if matches!(key, Key::Left | Key::Up) {
-                -1
-            } else {
-                1
-            };
-            let effects = navigation::adjacent_option(&frame, index, direction)
-                .map(|next| self.navigate(next, true, page))
-                .unwrap_or_default();
-            return (true, effects);
-        }
         if matches!(key, Key::Tab | Key::Up | Key::Down) {
             let direction = if shift || key == Key::Up { -1 } else { 1 };
             if let Some(next) = navigation::next(

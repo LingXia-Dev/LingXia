@@ -10,6 +10,8 @@ test('Country: named by its label, described by its help text, and the choice re
   assert.equal(select.tag, 'select');
   assert.equal(select.props.ariaLabel, 'Country');
   assert.deepEqual(described(screen, select), ['Sets the currency and the tax on your invoices.']);
+  const lane = select.parent.children.find(node => node !== select);
+  assert.deepEqual([lane.props.ariaHidden, lane.props.pointerEvents, lane.children[0].tag, lane.children[0].props.color], [1, 'none', 'vector', 'text-muted'], 'one muted chevron, laid over the end padding, that takes no press');
   screen.select(select, 'fr');
   assert.equal(screen.getByTestId('country').props.inputValue, 'fr');
 });
@@ -24,7 +26,7 @@ test('Required: invalid with the error as its description until a role is chosen
   assert.equal(screen.getByTestId('role').props.ariaInvalid, undefined);
 });
 
-test('hasClear: shows a clear button when a value is chosen, reserves endInset, and clears to empty', async () => {
+test('hasClear: shows a clear button when a value is chosen, keeps room for it before the chevron, and clears to empty', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
@@ -36,10 +38,10 @@ test('hasClear: shows a clear button when a value is chosen, reserves endInset, 
       </page>;
     }
   `);
-  assert.equal(screen.getByTestId('c').props.endInset, 36);
+  assert.equal(screen.getByTestId('c').props.paddingInlineEnd, 76);
   const clear = screen.getByTestId('c-clear');
   screen.press(clear);
   assert.equal(screen.getByTestId('c').props.inputValue, '');
-  assert.equal(screen.getByTestId('c').props.endInset, undefined);
+  assert.equal(screen.getByTestId('c').props.paddingInlineEnd, 40);
   assert.deepEqual(screen.queryAll(node => node.testId === 'c-clear'), []);
 });

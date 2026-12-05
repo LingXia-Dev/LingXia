@@ -70,7 +70,6 @@ impl Composite {
                     && node.range.is_none()
                     && node.select.is_none()
                     && node.drag.is_none()
-                    && node.tag != "radio-option"
             }
         }
     }

@@ -179,7 +179,7 @@ function screen(host, view, resolved) {
     for (let at = node; at.parent; at = at.parent) steps.unshift(at.parent.children.indexOf(at));
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
-  const editorTags = new Set(['input', 'textarea', 'search']);
+  const editorTags = new Set(['input', 'textarea']);
   const fire = (node, prop, value) => {
     const handle = node.props[prop];
     if (handle === undefined || handle === 0) throw Error(`${label(node)} has no ${prop}`);
@@ -236,7 +236,7 @@ function screen(host, view, resolved) {
     select: (node, value) => fire(node, 'onSelect', value),
     selectPoint: (node, index) => fire(node, 'onPlotSelect', index),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
-    reach: (node, edge) => fire(node, edge === 'start' ? 'onReachStart' : 'onReachEnd'),
+    scrollEdge: (node, edge, at = true) => json(node, 'onScrollEdge', { edge, at }),
     image: (node, outcome) => fire(node, outcome === 'error' ? 'onImageError' : 'onImageLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
     key: (node, key) => fire(node, 'onKeyDown', key),

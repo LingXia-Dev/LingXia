@@ -632,33 +632,6 @@ fn image_completion_uses_retained_view_and_rejects_evicted_sources() {
 }
 
 #[test]
-fn reach_handles_are_published_without_running_callbacks_and_reject_stale_input() {
-    let source = source(
-        "function render(){const calls=useLocal(0);return h('scroll',{onReachStart:()=>calls.set(calls.value+1),onReachEnd:()=>calls.set(calls.value+10)},h('text',{},String(calls.value)))}",
-    );
-    let mut page = ViewSession::new(&source).unwrap();
-    let first = page.layout(100, 100, 1.0).unwrap();
-    assert_eq!(first.nodes[1].text, "0");
-    let scroll = first.nodes[0].scroll.as_ref().unwrap();
-    let generation = page.generation();
-    assert!(
-        page.click(generation, scroll.on_reach_start.unwrap())
-            .unwrap()
-    );
-    assert!(
-        page.click(generation, scroll.on_reach_end.unwrap())
-            .unwrap()
-    );
-    let changed = page.layout(100, 100, 1.0).unwrap();
-    assert_eq!(changed.nodes[1].text, "11");
-    assert!(
-        !page
-            .click(generation, scroll.on_reach_end.unwrap())
-            .unwrap()
-    );
-}
-
-#[test]
 fn a_scroll_edge_payload_reaches_the_callback_as_edge_and_at() {
     let source = source(
         "function render(){const seen=useLocal('');return h('scroll',{onScrollEdge:({edge,at})=>seen.set(seen.value+edge+':'+at+';')},h('text',{},seen.value))}",
@@ -1810,23 +1783,6 @@ fn bridge_needs_a_connection_and_state_then_roundtrips_actions() {
     assert!(!page.ready_to_render());
     // The earlier connection's reply finds no pending call.
     assert!(!page.receive_frame(&response).unwrap().changed);
-}
-
-#[test]
-fn radio_binding_commits_exclusive_selection_and_rejects_stale_frames() {
-    let source = source(
-        "function render(){const pace=useLocal('daily');return h('radio',{bind:pace,options:[{value:'daily',label:'Daily'},{value:'weekly',label:'Weekly'}]})}",
-    );
-    let mut session = ViewSession::new(&source).unwrap();
-    let first = session.layout(240, 140, 1.0).unwrap();
-    let generation = session.generation();
-    let handle = first.nodes[2].on_click.unwrap();
-    assert_eq!(first.nodes[1].checked, Some(true));
-    assert!(session.click(generation, handle).unwrap());
-    let second = session.layout(240, 140, 1.0).unwrap();
-    assert_eq!(second.nodes[1].checked, Some(false));
-    assert_eq!(second.nodes[2].checked, Some(true));
-    assert!(!session.click(generation, handle).unwrap());
 }
 
 #[test]

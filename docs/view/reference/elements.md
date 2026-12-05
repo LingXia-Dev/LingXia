@@ -153,8 +153,6 @@ Children: any elements and text. At most one of `snapBind` or `snapIndex` (and i
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `onLayout` | `(box: BoxSize) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `box` | `Box` |  | A `useBox` handle this element fills with its laid-out size. |
-| `onReachStart` | `() => void` |  | Called when the scroll reaches its start, as for loading older items. |
-| `onReachEnd` | `() => void` |  | Called when the scroll reaches its end, as for loading more items. |
 | `onScrollEdge` | `(event: ScrollEdgeEvent) => void` |  | Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. |
 | `onVisibleChange` | `(event: VisibleChangeEvent) => void` |  | Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. |
@@ -177,8 +175,6 @@ A component from `@lingxia/view`, rendered as the `list` element.
 | `getItemHeight` | `(item: T, index: number) => number` |  | The height of an item's row, when rows differ; rows are measured otherwise. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `anchor` | `"end" \| { index: number; align: "start" \| "end"; seq?: number; duration?: number }` |  | `"end"` starts at the last row; `{ index, align, seq }` scrolls there, again whenever `seq` changes. |
-| `onReachStart` | `() => void` |  | Called when the scroll reaches its start, as for loading older items. |
-| `onReachEnd` | `() => void` |  | Called when the scroll reaches its end, as for loading more items. |
 | `onScrollEdge` | `(event: ScrollEdgeEvent) => void` |  | Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. |
 | `onVisibleChange` | `(event: VisibleChangeEvent) => void` |  | Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
@@ -290,18 +286,6 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, or `value` plus `onChan
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 
 `defaultValue`: where a switch without `value` or `bind` starts; it applies once, and a later change does nothing.
-
-## `<radio>`
-
-Children: none.
-
-Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChange(value: string)`, not `value` with `bind`. Beside `bind`, `onChange` hears each change after the cell took it and may rewrite the cell.
-
-| Prop | Type | Required | Notes |
-| --- | --- | --- | --- |
-| `options` | `readonly ChoiceOption[]` | yes | The choices, each a value and a label. |
-| `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
-| `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 
 ## `<slider>`
 
@@ -417,7 +401,6 @@ Binding: `bind={local}` with a `useLocal<string>` cell, or `value` plus `onChang
 | --- | --- | --- | --- |
 | `options` | `readonly ChoiceOption[]` | yes | The choices, each a value and a label. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
-| `endInset` | `number` |  | Extra inline-end room kept before the chevron, for a trailing control such as a clear button. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input and shows the disabled style; it stays in accessibility, marked unavailable. |
 

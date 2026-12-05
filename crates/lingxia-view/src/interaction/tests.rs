@@ -61,114 +61,56 @@ fn borders_preserve_input_content_and_paint_after_editor_foreground() {
 
 #[test]
 fn aligned_single_line_editors_keep_caret_and_hit_geometry_together() {
-    for tag in ["input", "search"] {
-        // A search field is an `<input type="search">`.
-        let (tag, kind) = if tag == "search" {
-            ("input", "type:'search',")
-        } else {
-            (tag, "")
-        };
-        for alignment in ["left", "center", "right"] {
-            for value in ["MMM", "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM"] {
-                let source = crate::session::tests::source(&format!(
-                    "function render(){{return h('{tag}',{{{kind}autoFocus:true,value:'{value}',style:{{width:180,height:56,padding:8,borderWidth:2,textAlign:'{alignment}'}}}})}}"
-                ));
-                for scale in [1.0, 2.0] {
-                    let mut page = crate::ViewSession::new(&source).unwrap();
-                    let display = page
-                        .prepare_native(
-                            (200.0 * scale) as u16,
-                            (100.0 * scale) as u16,
-                            scale,
-                            true,
-                            None,
-                            Ok,
-                        )
-                        .unwrap();
-                    let node = &display.nodes[0];
-                    let layout = &display.retained.inputs[0].as_ref().unwrap().layout;
-                    assert_eq!(layout.len(), 1);
-                    let input = node.input.as_ref().unwrap();
-                    let geometry = input.geometry.as_ref().unwrap();
-                    let caret = geometry.caret;
-                    assert!(caret[0] >= geometry.content_bounds[0] - 0.1);
-                    assert!(caret[0] <= geometry.content_bounds[0] + geometry.content_bounds[2]);
-                    assert_eq!(
-                        page.hit_test_input(
-                            page.generation(),
-                            &node.identity,
-                            [caret[0], caret[1] + caret[3] / 2.0],
-                            false
-                        )
-                        .unwrap(),
-                        Some([value.len() as u32, value.len() as u32])
-                    );
-                    if value.len() == 3 {
-                        let offset = layout.lines().next().unwrap().metrics().offset;
-                        // Right-aligned text still reserves the visible caret width.
-                        assert!(input.scroll_offset[0] <= 1.5);
-                        if alignment == "left" {
-                            assert_eq!(offset, 0.0);
-                        } else {
-                            assert!(offset > 20.0);
-                        }
+    for alignment in ["left", "center", "right"] {
+        for value in ["MMM", "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM"] {
+            let source = crate::session::tests::source(&format!(
+                "function render(){{return h('input',{{autoFocus:true,value:'{value}',style:{{width:180,height:56,padding:8,borderWidth:2,textAlign:'{alignment}'}}}})}}"
+            ));
+            for scale in [1.0, 2.0] {
+                let mut page = crate::ViewSession::new(&source).unwrap();
+                let display = page
+                    .prepare_native(
+                        (200.0 * scale) as u16,
+                        (100.0 * scale) as u16,
+                        scale,
+                        true,
+                        None,
+                        Ok,
+                    )
+                    .unwrap();
+                let node = &display.nodes[0];
+                let layout = &display.retained.inputs[0].as_ref().unwrap().layout;
+                assert_eq!(layout.len(), 1);
+                let input = node.input.as_ref().unwrap();
+                let geometry = input.geometry.as_ref().unwrap();
+                let caret = geometry.caret;
+                assert!(caret[0] >= geometry.content_bounds[0] - 0.1);
+                assert!(caret[0] <= geometry.content_bounds[0] + geometry.content_bounds[2]);
+                assert_eq!(
+                    page.hit_test_input(
+                        page.generation(),
+                        &node.identity,
+                        [caret[0], caret[1] + caret[3] / 2.0],
+                        false
+                    )
+                    .unwrap(),
+                    Some([value.len() as u32, value.len() as u32])
+                );
+                if value.len() == 3 {
+                    let offset = layout.lines().next().unwrap().metrics().offset;
+                    // Right-aligned text still reserves the visible caret width.
+                    assert!(input.scroll_offset[0] <= 1.5);
+                    if alignment == "left" {
+                        assert_eq!(offset, 0.0);
                     } else {
-                        assert!(input.scroll_offset[0] > 0.0);
+                        assert!(offset > 20.0);
                     }
+                } else {
+                    assert!(input.scroll_offset[0] > 0.0);
                 }
             }
         }
     }
-}
-
-#[test]
-fn search_keeps_icon_fixed_while_text_selection_and_caret_scroll() {
-    use crate::text::input::Edit;
-    let module = crate::session::tests::source(
-        "function render(){return h('input',{type:'search',value:'A long search query that must scroll',autoFocus:true,style:{fontSize:18,backgroundColor:'#ffffff',color:'#18243a'}})}",
-    );
-    let mut page = crate::ViewSession::new(&module).unwrap();
-    let first = page.layout(180, 80, 1.0).unwrap();
-    let input = first.nodes[0].input.as_ref().unwrap();
-    assert!(input.scroll_offset[0] > 0.0);
-    assert!(input.geometry.as_ref().unwrap().caret[0] >= 44.0);
-    let token = input.edit_token.unwrap();
-    let id = first.nodes[0].identity.clone();
-    let end = input.edit.as_ref().unwrap().selection[1];
-    let baseline = first.rasterize().unwrap().pixels;
-    page.edit_input(
-        token,
-        &id,
-        &[Edit::Selection {
-            anchor: end,
-            focus: 0,
-        }],
-        false,
-    )
-    .unwrap()
-    .unwrap();
-    let selected = page.prepare_native(180, 80, 1.0, false, None, Ok).unwrap();
-    let input = selected.nodes[0].input.as_ref().unwrap();
-    assert_eq!(input.scroll_offset[0], 0.0);
-    assert_eq!(input.geometry.as_ref().unwrap().caret[0], 44.0);
-    let hits = InputHitMap::capture(&selected);
-    let pixels = selected.rasterize().unwrap().pixels;
-    let mut ink = 0;
-    for y in 0..48 {
-        for x in 0..44 {
-            let offset = (y * 180 + x) * 4;
-            let before = &baseline.data_as_u8_slice()[offset..offset + 4];
-            assert_eq!(before, &pixels.data_as_u8_slice()[offset..offset + 4]);
-            if (12..36).contains(&x) && (12..36).contains(&y) && before != [255, 255, 255, 255] {
-                ink += 1;
-            }
-        }
-    }
-    assert!(
-        ink > 30,
-        "magnifier must be visible outside the editable content clip"
-    );
-    assert_eq!(hits.hit(&id, [15.0, 24.0], false), Some([0, 0]));
 }
 
 #[test]
@@ -250,16 +192,10 @@ fn styled_textarea_caret_and_hits_share_the_retained_line_spacing() {
 }
 
 #[test]
-fn asymmetric_input_padding_keeps_caret_hits_and_search_reserve_consistent() {
-    for (tag, reserve) in [("input", 0.0), ("textarea", 0.0), ("search", 32.0)] {
-        // A search field is an `<input type="search">`.
-        let (tag, kind) = if tag == "search" {
-            ("input", "type:'search',")
-        } else {
-            (tag, "")
-        };
+fn asymmetric_input_padding_keeps_caret_and_hits_consistent() {
+    for tag in ["input", "textarea"] {
         let module = crate::session::tests::source(&format!(
-            "function render(){{return h('{tag}',{{{kind}value:'abc',autoFocus:true,style:{{width:200,height:80,paddingTop:10,paddingRight:20,paddingBottom:5,paddingLeft:30}}}})}}",
+            "function render(){{return h('{tag}',{{value:'abc',autoFocus:true,style:{{width:200,height:80,paddingTop:10,paddingRight:20,paddingBottom:5,paddingLeft:30}}}})}}",
         ));
         for scale in [1.0, 2.0] {
             let mut page = crate::ViewSession::new(&module).unwrap();
@@ -267,8 +203,8 @@ fn asymmetric_input_padding_keeps_caret_hits_and_search_reserve_consistent() {
                 .layout((240.0 * scale) as u16, (100.0 * scale) as u16, scale)
                 .unwrap();
             let shaped = frame.retained.inputs[0].as_ref().unwrap();
-            assert_eq!(shaped.padding, [30.0 + reserve, 10.0]);
-            assert_eq!(shaped.content_size, [150.0 - reserve, 65.0]);
+            assert_eq!(shaped.padding, [30.0, 10.0]);
+            assert_eq!(shaped.content_size, [150.0, 65.0]);
             let node = &frame.nodes[0];
             let caret = node
                 .input
@@ -278,7 +214,7 @@ fn asymmetric_input_padding_keeps_caret_hits_and_search_reserve_consistent() {
                 .as_ref()
                 .unwrap()
                 .caret;
-            assert!(caret[0] > 30.0 + reserve);
+            assert!(caret[0] > 30.0);
             assert!(caret[1] >= 10.0);
             if tag != "textarea" {
                 assert!((caret[1] + caret[3] / 2.0 - 42.5).abs() < 0.01);
@@ -570,16 +506,10 @@ fn input_hit_testing_uses_displayed_scroll_and_mask_mapping() {
 
 #[test]
 fn placeholder_tint_is_local_and_does_not_recolor_value_or_caret() {
-    for tag in ["input", "textarea", "search"] {
-        // A search field is an `<input type="search">`.
-        let (tag, kind) = if tag == "search" {
-            ("input", "type:'search',")
-        } else {
-            (tag, "")
-        };
+    for tag in ["input", "textarea"] {
         for value in ["", "typed", " "] {
             let source = crate::session::tests::source(&format!(
-                "function render(){{return h('{tag}',{{{kind}value:'{value}',placeholder:'Hint',style:{{color:'#0000ff',placeholderColor:'#ff000080'}}}})}}"
+                "function render(){{return h('{tag}',{{value:'{value}',placeholder:'Hint',style:{{color:'#0000ff',placeholderColor:'#ff000080'}}}})}}"
             ));
             let mut page = crate::ViewSession::new(&source).unwrap();
             let display = page.layout(200, 80, 1.0).unwrap();

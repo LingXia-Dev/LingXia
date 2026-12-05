@@ -38,9 +38,9 @@ pub struct Renderer {
     /// The environment's appearance; colours come from `palette`.
     pub(crate) dark: bool,
     pub(crate) palette: crate::theme::Palette,
-    /// The pressed control: switches, checkboxes and radios paint their own press state.
+    /// The pressed control: switches and checkboxes paint their own press state.
     pub(crate) pressed: Option<String>,
-    /// The keyboard-focused control: switches, checkboxes and radios ring their own indicator.
+    /// The keyboard-focused control: switches and checkboxes ring their own indicator.
     pub(crate) focused: Option<String>,
     /// The editor holding text focus: a truncated input shows its whole value while editing.
     pub(crate) editing: Option<String>,
@@ -277,10 +277,6 @@ impl Renderer {
         let styles = crate::text::style::computed(records, &directions);
         let mut texts = crate::text::style::display_texts(records, &styles);
         let paragraphs = crate::text::runs::paragraphs(records, &styles);
-        let growth: Vec<f32> = styles
-            .iter()
-            .map(|s| self.text_scale.growth(s.size))
-            .collect();
         let mut layouts: Vec<Option<crate::text::cache::ShapedText>> =
             Vec::with_capacity(records.len());
         for (index, record) in records.iter().enumerate() {
@@ -451,8 +447,8 @@ impl Renderer {
                     let control = context.as_ref().map(|i| &records[**i]);
                     let reserve = context
                         .as_ref()
-                        .map_or(0.0, |i| check_reserve(&records[**i], growth[**i]));
-                    let single_line = matches!(tag, tag::INPUT | tag::SEARCH | tag::SELECT)
+                        .map_or(0.0, |i| check_reserve(&records[**i]));
+                    let single_line = matches!(tag, tag::INPUT | tag::SELECT)
                         || context.as_ref().is_some_and(|i| styles[**i].nowrap);
                     let limit = context
                         .as_ref()
@@ -528,7 +524,7 @@ impl Renderer {
                 // Known dimensions can bypass measurement. Reflow against
                 // the final content width so the reported baseline matches paint.
                 let started = std::time::Instant::now();
-                let width = if matches!(record.tag, tag::INPUT | tag::SEARCH) {
+                let width = if record.tag == tag::INPUT {
                     None
                 } else {
                     Some(
@@ -537,7 +533,7 @@ impl Renderer {
                             - padding.right
                             - border.left
                             - border.right
-                            - check_reserve(record, growth[index]))
+                            - check_reserve(record))
                         .max(0.0),
                     )
                 };
@@ -550,8 +546,6 @@ impl Renderer {
                         | tag::INPUT
                         | tag::CHECKBOX
                         | tag::SWITCH
-                        | tag::RADIO_OPTION
-                        | tag::SEARCH
                         | tag::SELECT
                 ) {
                     ((output.size.height - top - bottom - text.height()) / 2.0).max(0.0)

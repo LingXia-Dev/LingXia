@@ -104,7 +104,7 @@ waiting for the page to become ready.
 
 Common runtime codes: `VIEW_KEY` (duplicate or non-string keys), `VIEW_LOCAL` (a duplicate `useLocal` name, or
 `set` on an unmounted cell), `VIEW_RENDER` (state changed or an action called during render), `VIEW_CLASS`
-(a class name built at runtime), `VIEW_LIST` (keys, anchors, row hooks), `VIEW_INPUT`/`VIEW_CHECK`/`VIEW_RADIO`/
+(a class name built at runtime), `VIEW_LIST` (keys, anchors, row hooks), `VIEW_INPUT`/`VIEW_CHECK`/
 `VIEW_SLIDER` (control values and bindings).
 
 ## Resource errors are values

@@ -285,8 +285,6 @@ public final class GpuFrame {
         public Slider range() { JSONObject o = json.optJSONObject("range"); return o == null ? null : new Slider(o); }
         /** `plot`: Plot? */
         public Plot plot() { JSONObject o = json.optJSONObject("plot"); return o == null ? null : new Plot(o); }
-        /** `radioGroup`: string? */
-        public String radioGroup() { return json.isNull("radioGroup") ? null : json.optString("radioGroup", null); }
         /** `scrollParent`: string? */
         public String scrollParent() { return json.isNull("scrollParent") ? null : json.optString("scrollParent", null); }
         /** `accessibilityLabel`: string? */
@@ -349,10 +347,6 @@ public final class GpuFrame {
         public Boolean contain() { if (json.isNull("contain")) return null; return json.optBoolean("contain"); }
         /** `axis`: ScrollAxis */
         public String axis() { return json.isNull("axis") ? null : json.optString("axis", null); }
-        /** `onReachStart`: u64? */
-        public Long onReachStart() { if (json.isNull("onReachStart")) return null; return json.optLong("onReachStart"); }
-        /** `onReachEnd`: u64? */
-        public Long onReachEnd() { if (json.isNull("onReachEnd")) return null; return json.optLong("onReachEnd"); }
         /** `id`: string */
         public String id() { return json.isNull("id") ? null : json.optString("id", null); }
         /** `parent`: string? */

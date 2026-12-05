@@ -164,8 +164,7 @@ impl ViewInteraction {
                 if let Some(index) = pressed {
                     // A field shows no press unless its page styles one (`active:`).
                     if frame.node(index).is_some_and(|node| {
-                        node.pressed_style
-                            || !matches!(node.tag, "input" | "textarea" | "search" | "select")
+                        node.pressed_style || !matches!(node.tag, "input" | "textarea" | "select")
                     }) {
                         effects.push(press(&frame, index));
                     }

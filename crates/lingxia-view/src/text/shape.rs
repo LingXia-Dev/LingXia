@@ -371,8 +371,6 @@ impl Renderer {
                 | tag::TEXTAREA
                 | tag::CHECKBOX
                 | tag::SWITCH
-                | tag::RADIO_OPTION
-                | tag::SEARCH
                 | tag::SELECT
         ) {
             return None;
@@ -431,9 +429,8 @@ impl Renderer {
             hasher.finish()
         });
         // Editors change with every keystroke, so they are measured by `measure` alone.
-        let key = shaping.filter(|key| {
-            key.cacheable() && !matches!(record.tag, tag::INPUT | tag::TEXTAREA | tag::SEARCH)
-        });
+        let key = shaping
+            .filter(|key| key.cacheable() && !matches!(record.tag, tag::INPUT | tag::TEXTAREA));
         if let Some(cached) = key.as_ref().and_then(|key| self.text_cache.get(key)) {
             self.text_time += started.elapsed();
             return Some(match measure {
@@ -509,7 +506,7 @@ impl Renderer {
                         parley::style::FontWidth::from_ratio(f32::from(style.stretch) / 1000.0),
                     ));
                 }
-                if matches!(record.tag, tag::INPUT | tag::SEARCH) || style.nowrap {
+                if matches!(record.tag, tag::INPUT) || style.nowrap {
                     builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
                 }
                 builder.push_default(StyleProperty::OverflowWrap(match overflow_wrap {

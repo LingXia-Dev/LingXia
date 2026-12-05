@@ -18392,6 +18392,7 @@
       "parts": {
         "field": "Field",
         "control": "select",
+        "chevron": "vector",
         "clear": "button"
       },
       "accessibility": {
@@ -21787,7 +21788,7 @@
           "name": "type",
           "type": "\"email\" | \"number\" | \"password\" | \"search\" | \"tel\" | \"text\"",
           "required": false,
-          "description": "`search` draws Liuli's magnifier, not the platform's, and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it.",
+          "description": "`search` asks for the search keyboard, draws Liuli's magnifier and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it.",
           "values": [
             "text",
             "password",

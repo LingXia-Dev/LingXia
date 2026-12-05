@@ -40,7 +40,7 @@ export type TextInputClear =
 export type TextInputProps = FieldOwnProps & TextInputBinding & TextInputClear & {
   /** A hint shown while empty; never a substitute for `label`. */
   placeholder?: string;
-  /** `search` draws Liuli's magnifier, not the platform's, and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it. @default 'text' */
+  /** `search` asks for the search keyboard, draws Liuli's magnifier and defaults `enterKeyHint` to `search`. `password` hides the text and adds a button that shows it. @default 'text' */
   type?: 'text' | 'password' | 'email' | 'number' | 'tel' | 'search';
   inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
   autoComplete?: AutoComplete;
@@ -92,12 +92,11 @@ export function TextInput(props: TextInputProps) {
   const joined = group?.edge ?? null;
   const size = useControlSize(ownSize ?? group?.size);
   const text = props.bind ? props.bind.value : props.value;
-  // The platform search field draws its own magnifier at its own size and colour, so search is a
-  // plain editor with Liuli's icon.
+  // The editor brings the search keyboard and semantics; the magnifier is Liuli's icon.
   const isSearch = type === 'search';
   const isPassword = type === 'password';
   const revealed = useLocal(false);
-  const editorType = isSearch || (isPassword && revealed.value) ? undefined : type;
+  const editorType = isPassword && revealed.value ? undefined : type;
   const keyHint = enterKeyHint ?? (isSearch ? 'search' : undefined);
   // The icon lane and its marks grow with the text, as a Button's icon does.
   const mark = useTextGrowth(16, glyphGrowth);

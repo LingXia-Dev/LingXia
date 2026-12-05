@@ -279,16 +279,14 @@ fn virtual_element(node: &NodeSnapshot, semantic: Option<&SemanticNode>) -> Virt
         "link" | "link-box" => ("a", None),
         "input" => (
             "input",
-            Some(if node.input.as_ref().is_some_and(|i| i.secure) {
-                "password"
-            } else {
-                "text"
+            Some(match node.input.as_ref() {
+                Some(input) if input.secure => "password",
+                Some(input) if input.keyboard == "search" => "search",
+                _ => "text",
             }),
         ),
-        "search" => ("input", Some("search")),
         "textarea" => ("textarea", None),
         "checkbox" => ("input", Some("checkbox")),
-        "radio-option" => ("input", Some("radio")),
         "slider" => ("input", Some("range")),
         "image" => ("img", None),
         "canvas" => ("canvas", None),
@@ -562,7 +560,6 @@ fn input_mode(node: &NodeSnapshot) -> Option<&'static str> {
             "decimal" => Some("decimal"),
             "phone" => Some("tel"),
             "email" => Some("email"),
-            "search" if node.tag != "search" => Some("search"),
             _ => None,
         })
 }

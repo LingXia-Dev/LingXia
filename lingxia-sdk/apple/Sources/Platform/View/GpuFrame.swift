@@ -268,7 +268,6 @@ public struct GpuFrameNode: Decodable, Sendable {
     public let mixed: Bool?
     public let range: GpuFrameSlider?
     public let plot: GpuFramePlot?
-    public let radioGroup: String?
     public let scrollParent: String?
     public let accessibilityLabel: String?
     public let accessibilityHidden: Bool?
@@ -307,7 +306,6 @@ public struct GpuFrameNode: Decodable, Sendable {
         case mixed = "mixed"
         case range = "range"
         case plot = "plot"
-        case radioGroup = "radioGroup"
         case scrollParent = "scrollParent"
         case accessibilityLabel = "accessibilityLabel"
         case accessibilityHidden = "accessibilityHidden"
@@ -350,8 +348,6 @@ public struct GpuFrameScroll: Decodable, Sendable {
     public let rtl: Bool?
     public let contain: Bool?
     public let axis: String
-    public let onReachStart: UInt64?
-    public let onReachEnd: UInt64?
     public let id: String
     public let parent: String?
     public let offset: Float
@@ -361,8 +357,6 @@ public struct GpuFrameScroll: Decodable, Sendable {
         case rtl = "rtl"
         case contain = "contain"
         case axis = "axis"
-        case onReachStart = "onReachStart"
-        case onReachEnd = "onReachEnd"
         case id = "id"
         case parent = "parent"
         case offset = "offset"

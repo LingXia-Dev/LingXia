@@ -78,8 +78,8 @@ export function render({ data, actions }: View) {
 - `useRequest(actions.x, { params?, enabled? })` loads after commit and again when `params` (as JSON) change; `enabled: false` holds it; reloads keep `value` and set `stale`; `reload()`. On an `async *` action: `value` latest item, `streaming`, `result`.
 - `useChannel(actions.x, { params?, onData? })`: status `closed|connecting|connected|failed`, `value` latest message without `onData`; `send`, `close`, `connect`.
 - `useConfirmLeave({ enabled? })` holds Back/Home: `leaving` (`'back'|'home'|null`), `answer(leave)`, `request(reason)`. `useBackHandler(onBack, { enabled? })` takes Back only, newest first.
-- Lists: `<List items getKey renderItem />`; hooks inside rows need stable keys. `onReachEnd`/`onReachStart`
-  on a `<List>` or `<scroll>` page more items in; `anchor="end"` starts at the last row (a chat).
+- Lists: `<List items getKey renderItem />`; hooks inside rows need stable keys. `onScrollEdge({ edge, at })`
+  on a `<List>` or `<scroll>` pages more items in; `anchor="end"` starts at the last row (a chat).
   Bound a list's height (fills `<page>`, `flex-1` in a bounded column, `h-*`/`max-h-*`): one grown to its rows never scrolls itself (`VIEW_LIST_UNBOUNDED`).
 - `cx(...)` joins class names (the build still checks each class); `useId()` makes the ids `popoverTarget`,
   `anchor` and `aria-actions` name, unique per row; `createContext`/`useContext` pass values down.
@@ -114,7 +114,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `role="grid"` > `role="row"` > `role="gridcell"`: one Tab stop, arrows by row and column, Home/End to the row's ends, Ctrl+Home/Ctrl+End (Command on Apple) to the grid's first and last cell; `onPage("previous" | "next")` on the grid takes PageUp/PageDown.
 - Buttons may contain text, icons and images; their text names them for
   accessibility. Images need `alt` (`""` for decoration).
-- The build fails with `VIEW_A11Y` when an editor, slider, radio group, select, plot, dialog, `<canvas>` or `<webview>` lacks `aria-label`,
+- The build fails with `VIEW_A11Y` when an editor, slider, select, plot, dialog, `<canvas>` or `<webview>` lacks `aria-label`,
   a button, link, checkbox or switch has neither text nor a label, or an `<image>` lacks `alt`; a placeholder is not a name.
 - Under `lingxia dev` the running page logs `VIEW_A11Y <rule>` once for what the build cannot see (an empty computed name,
   a missing `aria-selected`/`aria-checked`, a tablist without one selected tab, an item outside its composite, twin
@@ -141,9 +141,9 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Inputs
 
-- An editor takes `bind={cell}` or `value` + `onInput` (checkbox, switch, select, radio: `value` + `onChange`),
+- An editor takes `bind={cell}` or `value` + `onInput` (checkbox, switch, select: `value` + `onChange`),
   never both. `onSubmit(value)` runs on the keyboard's action key; `autoFocus` focuses it on first show.
-- `<radio options bind aria-label>` is a radio group; `<plot kind values colors aria-label>` a bar, line or pie
+- A radio group is `<view role="radiogroup">` of `<button role="radio" aria-checked>`; `<plot kind values colors aria-label>` a bar, line or pie
   chart (`onSelect`/`selectedIndex`), though Liuli charts come first.
 - Inputs take `type` (`password`, `email`, `number`, `tel`, `search`, `date`, `time`), `inputMode`, `maxLength`, `autoComplete`, `enterKeyHint` (on a textarea, `send`/`go`/`done`/`search` makes Return submit), `autoCapitalize`, `spellCheck`;
   `type="number"` with `min`/`max`/`step` clamps on blur/submit, keeping the typed text otherwise (`7.0` stays);
@@ -154,8 +154,8 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 - `<textarea rows={2} maxRows={6}/>` grows with its lines in that range, then scrolls.
 - `truncate` on an `<input>` ends its placeholder, and its value while unfocused, in an ellipsis; a focused editor scrolls.
 - `onFocus`/`onBlur` on `<input>`, `<textarea>`, `<button>` and `<link>` get `{ focusVisible, timeStamp }`; `focusVisible` matches `focus-visible:` (always for an editor, for a control only when a key or assistive tool moved focus). A press on a button does not blur the editor. `readOnly` keeps focus and selection, takes no edits and raises no keyboard. `onKeyDown={{ ArrowDown: fn, Enter: fn, … }}` gives the page the listed keys (`ArrowUp`/`Down`, `Enter`, `Escape`, `Home`, `End`, `PageUp`/`Down`, `Backspace`, `Tab`, `Shift+Tab`, and `Mod+B`/`I`/`K`/`1`–`4`/`0`/`/` where `Mod` is ⌘ on Apple and Ctrl elsewhere) while the caret stays; returning `false` lets native editing handle that press (otherwise listed means consumed). `aria-activedescendant` (with `aria-controls` on a `<textarea>`) on the editor names the option those keys point at; `role="combobox"` (input or button, with `aria-valuetext`) and `role="spinbutton"` (number input with `aria-valuenow`) are accepted, and `inputMode` `numeric`/`decimal` may sit beside `type="number"`.
-- `<select options={[{value,label,disabled?}]} bind={cell} placeholder endInset={28} aria-label/>` opens the View's own
-  picker (popover with a mouse, sheet on touch); `endInset` reserves trailing points before the chevron (for example, a clear button); arrows change the choice; automation uses `locator.selectOption(valueOrLabel)`.
+- `<select options={[{value,label,disabled?}]} bind={cell} placeholder aria-label/>` opens the View's own
+  picker (popover with a mouse, sheet on touch); it draws no chevron, so place one in its end padding; arrows change the choice; automation uses `locator.selectOption(valueOrLabel)`.
 - `<slider values={[lo, hi]} onChange thumbLabels={['From','To']} aria-label>` (or `bind` a `useLocal` `[lo, hi]` cell) has two thumbs that cannot cross; `onChangeEnd` runs when a change is finished (the press lifts, or a key step), on a one-value slider too.
 - A `<checkbox>`, `<switch>`, `<slider>` or `<select>` with no `value`/`bind` keeps its own state across re-renders and still calls `onChange(next)`; an unbound slider starts at `min`, a select at its placeholder, unless `defaultValue` (a boolean on a checkbox or switch) seeds it once; `has-checked:` and a switch's `checked:track:`/`checked:thumb:` follow the state either way.
 - `<checkbox indeterminate>` is partly checked: a dash, announced as mixed, `indeterminate:` variant; a press calls `onChange(true)`. Automation reads `checked: "mixed"`.

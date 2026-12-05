@@ -57,7 +57,7 @@ export interface Screen {
   /** `onSubmit`, by default with the editor's current value. */
   submit(node: WireNode, text?: string): void;
   /**
-   * Flips a checkbox, switch or radio option. With `checked`, throws when it is already in that
+   * Flips a checkbox or switch. With `checked`, throws when it is already in that
    * state, or when it is not in it afterwards (a controlled `onChange` that did not update `value`).
    */
   toggle(node: WireNode, checked?: boolean): void;
@@ -67,8 +67,8 @@ export interface Screen {
   select(node: WireNode, value: string): void;
   /** `<plot>` `onSelect`; `-1` clears. */
   selectPoint(node: WireNode, index: number): void;
-  /** A `<scroll>`/`<List>`'s `onReachStart`/`onReachEnd`. */
-  reach(node: WireNode, edge: "start" | "end"): void;
+  /** A `<scroll>`/`<List>`'s `onScrollEdge`: the content arrived at `edge` (`at`, the default) or left it. */
+  scrollEdge(node: WireNode, edge: "start" | "end", at?: boolean): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
   visible(node: WireNode, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
   /** `<image>` `onLoad`/`onError`. */

@@ -318,8 +318,6 @@ impl RetainedLayout {
                             && (matches!(
                                 a.0,
                                 field::ON_CLICK
-                                    | field::ON_REACH_START
-                                    | field::ON_REACH_END
                                     | field::ON_SCROLL_EDGE
                                     | field::ON_INPUT
                                     | field::ON_SUBMIT
@@ -343,21 +341,17 @@ impl RetainedLayout {
                     .and_then(|(_, value)| value.as_u64())
             };
             if node.on_click.is_some() {
-                node.on_click = handle(
-                    if matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION) {
-                        40
-                    } else {
-                        8
-                    },
-                );
+                node.on_click = handle(if matches!(record.tag, tag::CHECKBOX | tag::SWITCH) {
+                    40
+                } else {
+                    8
+                });
             }
             if let Some(input) = &mut node.input {
                 input.on_input = handle(26);
                 input.on_submit = handle(27);
             }
             if let Some(scroll) = &mut node.scroll {
-                scroll.on_reach_start = handle(17);
-                scroll.on_reach_end = handle(18);
                 scroll.on_scroll_edge = handle(field::ON_SCROLL_EDGE);
             }
             if let Some(range) = &mut node.range
@@ -440,7 +434,6 @@ impl RetainedLayout {
                 node.select = None;
                 node.plot = None;
                 node.range = None;
-                node.radio_group = None;
                 node.webview = None;
                 node.scroll_parent = None;
                 if let Some(drag) = node.drag.as_mut() {
@@ -1736,10 +1729,8 @@ impl RetainedLayout {
                         | "canvas"
                         | "input"
                         | "textarea"
-                        | "search"
                         | "checkbox"
                         | "switch"
-                        | "radio-option"
                         | "slider"
                         | "plot"
                 )

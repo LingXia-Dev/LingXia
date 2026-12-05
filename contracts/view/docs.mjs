@@ -308,7 +308,7 @@ function variants(schema, system, rules) {
     backdrop: '`<dialog>` only; styles its scrim, which fades in and out with a dialog that has `starting:`/`exit:` styles, on its timing; `backdrop:starting:`/`backdrop:exit:` (paint only) and `backdrop:duration-*`/`ease-*`/`delay-*` change that',
     'group-active': 'any element inside a pressable control; while that control is pressed; paint only',
     starting: 'any element; paint only, the values it enters from',
-    has: 'any element, alone; `has-checked:` (a descendant checkbox, switch or radio option that reads checked, bound or not), `has-disabled:` (a disabled descendant) and `has-focus:`; paint only',
+    has: 'any element, alone; `has-checked:` (a descendant checkbox or switch that reads checked, bound or not), `has-disabled:` (a disabled descendant) and `has-focus:`; paint only',
     'focus-within': 'any element; while it or a descendant has focus; paint only',
     'side-top': 'any element in an anchored popover, the popover included; while that popover sits above its anchor, after any flip; paint only', 'side-bottom': 'any element in an anchored popover, the popover included; while that popover sits below its anchor, after any flip; paint only',
     'side-start': 'any element in an anchored popover, the popover included; while that popover sits at the inline start of its anchor (its left in LTR), after any flip; paint only', 'side-end': 'any element in an anchored popover, the popover included; while that popover sits at the inline end of its anchor (its right in LTR), after any flip; paint only',

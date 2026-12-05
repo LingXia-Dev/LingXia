@@ -226,8 +226,7 @@ fn states(frame: &PresentedFrame, node: &SemanticNode, found: &mut Vec<Violation
     }
 }
 
-/// The composite an authored item role must sit in. A native radio option belongs to its
-/// `radio` element instead.
+/// The composite an authored item role must sit in.
 fn owner_kind(frame: &PresentedFrame, node: &SemanticNode) -> Option<Composite> {
     Some(match authored(frame, node)? {
         "tab" => Composite::TabList,
@@ -411,13 +410,12 @@ fn tab_stops(
     if containers.is_empty() {
         return;
     }
-    // The stops a Tab walk visits, found in one pass: radio groups and composites elect one each.
+    // The stops a Tab walk visits, found in one pass: each composite elects one.
     let scope = keyboard::active_dialog(frame);
     let mut counts = vec![0usize; containers.len()];
     for index in 0..frame.nodes.len() {
         let stop = scope.is_none_or(|scope| descends(frame, index, scope))
             && keyboard::candidate(frame, index, |_| true)
-            && keyboard::tab_stop(frame, index, |_| true)
             && composites.tab_stop(frame, index, |_| None, |_| true);
         if !stop {
             continue;

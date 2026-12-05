@@ -238,7 +238,6 @@ export interface GpuFrameNode {
   mixed?: boolean | null;
   range?: GpuFrameSlider | null;
   plot?: GpuFramePlot | null;
-  radioGroup?: string | null;
   scrollParent?: string | null;
   accessibilityLabel?: string | null;
   accessibilityHidden?: boolean | null;
@@ -273,8 +272,6 @@ export interface GpuFrameScroll {
   rtl?: boolean | null;
   contain?: boolean | null;
   axis: string;
-  onReachStart?: number | null;
-  onReachEnd?: number | null;
   id: string;
   parent?: string | null;
   offset: number;

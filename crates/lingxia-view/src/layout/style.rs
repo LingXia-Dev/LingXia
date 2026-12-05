@@ -84,13 +84,11 @@ pub(crate) mod safe {
     pub const JUSTIFY_SELF: u64 = 32;
 }
 
-/// The inline room a control's own mark takes beside its label; a select's chevron grows with
-/// its text (`growth`, from `TextScale::growth`).
-pub(crate) fn check_reserve(record: &Record, growth: f32) -> f32 {
+/// The inline room a control's own mark takes beside its label.
+pub(crate) fn check_reserve(record: &Record) -> f32 {
     match record.tag {
-        tag::CHECKBOX | tag::RADIO_OPTION => 36.0,
+        tag::CHECKBOX => 36.0,
         tag::SWITCH => crate::scene::slider::switch_track(record)[0] + 12.0,
-        tag::SELECT => 28.0 * growth + record.number(field::END_INSET).unwrap_or(0.0).max(0.0),
         _ => 0.0,
     }
 }
@@ -106,7 +104,7 @@ pub(crate) fn composed_switch(records: &[Record], index: usize) -> bool {
 
 pub(crate) fn check_height(record: &Record) -> f32 {
     match record.tag {
-        tag::CHECKBOX | tag::RADIO_OPTION => 24.0,
+        tag::CHECKBOX => 24.0,
         tag::SWITCH => crate::scene::slider::switch_track(record)[1],
         _ => 0.0,
     }
@@ -517,7 +515,7 @@ pub(crate) fn node_style(
         .all(|id| record.fields.iter().all(|(field, _)| field != id));
     // A single-line control the author sizes vertically (a height, a min-height, or stretched
     // across a row) keeps that size: no default vertical padding or touch height adds to it.
-    let sized_control = matches!(record.tag, tag::INPUT | tag::SEARCH | tag::SELECT)
+    let sized_control = matches!(record.tag, tag::INPUT | tag::SELECT)
         && ([
             field::HEIGHT,
             field::HEIGHT_PERCENT,
@@ -536,9 +534,7 @@ pub(crate) fn node_style(
                 | tag::TEXTAREA
                 | tag::CHECKBOX
                 | tag::SWITCH
-                | tag::RADIO_OPTION
                 | tag::SELECT
-                | tag::SEARCH
                 | tag::SLIDER
         ) {
             12.0
@@ -633,7 +629,7 @@ pub(crate) fn node_style(
     padding_left += bleed[3];
     let composed_switch = composed_switch(records, index);
     if composed_switch {
-        padding_right += check_reserve(record, 1.0);
+        padding_right += check_reserve(record);
     }
     let display = record.string(field::DISPLAY);
     // `block` children stretch down a column; inline boxes shrink to content.
@@ -863,12 +859,12 @@ pub(crate) fn node_style(
                 .or_else(|| keyword(record, field::MIN_WIDTH_KEYWORD))
                 .unwrap_or(if record.tag == tag::SLIDER {
                     length(120.0)
-                } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION) {
+                } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH) {
                     length(
                         if composed_switch {
                             0.0
                         } else {
-                            check_reserve(record, 1.0)
+                            check_reserve(record)
                         } + padding_left
                             + padding_right
                             + border_left
@@ -889,16 +885,12 @@ pub(crate) fn node_style(
             height: dimension(record, field::MIN_HEIGHT)
                 .or_else(|| keyword(record, field::MIN_HEIGHT_KEYWORD))
                 .unwrap_or(
-                    if matches!(record.tag, tag::INPUT | tag::SEARCH)
+                    if record.tag == tag::INPUT
                         && !sized_control
                         && record.number(field::HEIGHT_AUTO) != Some(1.0)
                     {
                         length(48.0)
-                    } else if matches!(
-                        record.tag,
-                        tag::CHECKBOX | tag::SWITCH | tag::RADIO_OPTION | tag::SLIDER
-                    ) || (record.tag == tag::SEARCH && !sized_control)
-                    {
+                    } else if matches!(record.tag, tag::CHECKBOX | tag::SWITCH | tag::SLIDER) {
                         length(44.0)
                     } else if (scroll_y && !in_scroll_y)
                         || record.number(field::GROW).unwrap_or(0.0) > 0.0
@@ -955,8 +947,7 @@ pub(crate) fn node_style(
                 .or_else(|| keyword(record, field::HEIGHT_KEYWORD))
                 .unwrap_or(if page {
                     length(height as f32 / scale)
-                } else if record.number(field::HEIGHT_AUTO) == Some(1.0)
-                    || matches!(record.tag, tag::INPUT | tag::SEARCH)
+                } else if record.number(field::HEIGHT_AUTO) == Some(1.0) || record.tag == tag::INPUT
                 {
                     auto()
                 } else if record.tag == tag::SLIDER {
@@ -1004,7 +995,7 @@ pub(crate) fn node_style(
             bottom: length(border_bottom),
         },
         padding: Rect {
-            left: length(padding_left + if record.tag == tag::SEARCH { 32.0 } else { 0.0 }),
+            left: length(padding_left),
             right: length(padding_right),
             top: length(padding_top),
             bottom: length(padding_bottom),

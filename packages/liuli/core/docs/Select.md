@@ -118,7 +118,8 @@ export function Sizes() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | field | `<Field>` | yes | Field: the label, help text and status. |
-| control | `<select>` | yes | The select primitive: the box, the chosen label or placeholder, the chevron, and the list it opens. |
+| control | `<select>` | yes | The select primitive: the box, the chosen label or placeholder, and the list it opens. |
+| chevron | `<vector>` | yes | The muted chevron at the box's end, which says it opens a list. |
 
 ## What an app may override
 

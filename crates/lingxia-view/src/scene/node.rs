@@ -137,7 +137,7 @@ pub struct NodeSnapshot {
     /// `touch-target-none`: a finger reaches it only inside its own box.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub touch_target_none: bool,
-    /// Authored `disabled`, its own or its radio group's: the element takes no input at all.
+    /// Authored `disabled`: the element takes no input at all.
     #[serde(skip)]
     pub disabled: bool,
     /// A control's `id`, which a swipe row's `aria-actions` names.
@@ -258,8 +258,6 @@ pub struct NodeSnapshot {
     pub range: Option<crate::SliderSnapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plot: Option<crate::scene::plot::PlotSnapshot>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub radio_group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scroll_parent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -652,10 +650,6 @@ pub struct ScrollSnapshot {
     #[serde(skip)]
     pub(crate) content_size: [f32; 2],
     pub axis: ScrollAxis,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub on_reach_start: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub on_reach_end: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_scroll_edge: Option<u64>,
     pub id: String,

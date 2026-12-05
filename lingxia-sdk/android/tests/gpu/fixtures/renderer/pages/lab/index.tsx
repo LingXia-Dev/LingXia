@@ -110,13 +110,21 @@ export function render() {
           <slider key="pause-length" data-testid="pause-length" aria-label="Minutes for a pause" bind={pauseMinutes} min={0} max={10} step={3} disabled={!(pauseEditable.value)} style={{ color: accent }} />
           <button data-testid="pause-toggle" onClick={() => pauseEditable.set(!pauseEditable.value)} style={{ color: ink, backgroundColor: background }}>{pauseEditable.value ? 'Keep this duration' : 'Adjust duration'}</button>
           <text style={{ fontSize: 20, fontWeight: 600, color: ink }}>Your rhythm</text>
-          <radio key="pace" data-testid="pace-group" aria-label="Your rhythm" bind={pace} disabled={!(choicesEnabled.value)}
-            options={[
-              { value: 'daily', label: 'A little inspiration every day', 'data-testid': 'pace-daily' },
-              { value: 'weekly', label: 'A thoughtful weekly collection', 'data-testid': 'pace-weekly' },
-              { value: 'monthly', label: 'Monthly editions - coming soon', disabled: true, 'data-testid': 'pace-monthly' },
-              { value: 'quiet', label: 'Only when I choose to explore', 'data-testid': 'pace-quiet' },
-            ]} style={{ fontSize: 16, color: ink, backgroundColor: background, gap: 4, padding: 8, borderRadius: 14 }} />
+          <view role="radiogroup" key="pace" data-testid="pace-group" aria-label="Your rhythm" style={{ backgroundColor: background, gap: 4, padding: 8, borderRadius: 14 }}>
+            {[
+              { value: 'daily', label: 'A little inspiration every day' },
+              { value: 'weekly', label: 'A thoughtful weekly collection' },
+              { value: 'monthly', label: 'Monthly editions - coming soon', disabled: true },
+              { value: 'quiet', label: 'Only when I choose to explore' },
+            ].map(option => (
+              <button key={option.value} role="radio" aria-checked={pace.value === option.value} data-testid={`pace-${option.value}`}
+                disabled={option.disabled || !(choicesEnabled.value)} onClick={() => pace.set(option.value)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, fontSize: 16, color: ink, minHeight: 44 }}>
+                <view style={{ width: 16, height: 16, borderRadius: 8, borderWidth: pace.value === option.value ? 5 : 1, borderColor: pace.value === option.value ? accent : muted }} />
+                <text>{option.label}</text>
+              </button>
+            ))}
+          </view>
           <text data-testid="pace-status" style={{ fontSize: 14, color: muted }}>{`Your rhythm: ${pace.value}`}</text>
           <button data-testid="pace-toggle" onClick={() => choicesEnabled.set(!choicesEnabled.value)} style={{ color: ink, backgroundColor: background }}>{choicesEnabled.value ? 'Pause choices' : 'Edit choices'}</button>
           <text data-testid="explore-count" style={{ fontSize: 15, color: muted }}>{`${count.value} greetings shared`}</text>
@@ -143,7 +151,7 @@ export function render() {
           <text data-testid="discover-status" style={{ fontSize: 13, color: muted }}>{appliedQuery.value ? `${resultCount} ${resultCount === 1 ? 'moment' : 'moments'} found for "${appliedQuery.value}"` : latest.value ? 'You are up to date.' : 'More small moments below.'}</text>
           {resultCount === 0 && <text data-testid="search-empty" style={{ padding: 20, color: muted, fontSize: 16 }}>No moments found. Try another number.</text>}
           <List key="discover" data-testid="discover-list" items={Array.from({ length: resultCount }, (_, index) => results.value?.[index] ?? index)}
-            getKey={moment => `discovery-${moment}`} anchor={anchor.value ?? undefined} onReachStart={() => latest.set(false)} onReachEnd={() => latest.set(true)}
+            getKey={moment => `discovery-${moment}`} anchor={anchor.value ?? undefined} onScrollEdge={edge => { if (edge.at) latest.set(edge.edge === 'end'); }}
             style={{ flexGrow: 1, flexBasis: 0, gap: 14, padding: 12, backgroundColor: surface, borderRadius: 22 }}
             renderItem={moment => <MomentCard index={moment} ink={ink} muted={muted} background={background} onHello={() => greet(1)} />} />
         </view>

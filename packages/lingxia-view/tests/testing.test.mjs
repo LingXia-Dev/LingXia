@@ -131,7 +131,7 @@ export function render() {
       options={[{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }]} />
     <slider data-testid="seats" bind={seats} min={1} max={10} aria-label="Seats" />
     <input data-testid="name" aria-label="Name" onInput={(text: string) => note('input ' + text)} onSubmit={(text: string) => note('submit ' + text)} />
-    <scroll data-testid="feed" className="snap-x" snapBind={page} onReachEnd={() => note('end')}>
+    <scroll data-testid="feed" className="snap-x" snapBind={page} onScrollEdge={event => { if (event.at) note(event.edge); }}>
       <view className="snap-start w-10 h-10" /><view className="snap-start w-10 h-10" />
     </scroll>
     <image data-testid="photo" src="images/a.png" alt="A" onLoad={() => note('loaded')} />
@@ -159,7 +159,7 @@ test('every event the elements define is reachable from the screen, with a phone
     screen.type(get('name'), 'Ada');
     screen.submit(get('name'), 'Ada');
     screen.snap(get('feed'), 1);
-    screen.reach(get('feed'), 'end');
+    screen.scrollEdge(get('feed'), 'end');
     screen.image(get('photo'), 'load');
     screen.selectPoint(get('chart'), 1);
     screen.drag(get('card'), { phase: 'settle', index: 1 });

@@ -58,9 +58,8 @@ function warnNoPicker(identity, tag, keyboard) {
   globalThis.__lingxiaWarn(`VIEW_INPUT: showPicker() does nothing on <${tag}${keyboard ? ` type="${keyboard}"` : ''}>; only a date or time editor opens a picker`);
 }
 // Elements that take input of their own; they may sit inside a pressable control.
-const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'radio', 'input', 'textarea', 'select', 'slider', 'webview']);
-const bindCodes = { input: 'VIEW_INPUT', textarea: 'VIEW_INPUT', checkbox: 'VIEW_CHECK', switch: 'VIEW_CHECK', slider: 'VIEW_SLIDER', radio: 'VIEW_RADIO', select: 'VIEW_SELECT' };
-const optionStyle = ['fontSize', 'fontWeight', 'fontFamily', 'lineHeight', 'color', 'background'];
+const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'input', 'textarea', 'select', 'slider', 'webview']);
+const bindCodes = { input: 'VIEW_INPUT', textarea: 'VIEW_INPUT', checkbox: 'VIEW_CHECK', switch: 'VIEW_CHECK', slider: 'VIEW_SLIDER', select: 'VIEW_SELECT' };
 // A component's id keys its local state and nodes. The compiler stamps each top-level component
 // with `__lxid` (module path and declaration name), which survives minification and hot swaps; a
 // component without one falls back to its function name, numbered only when names repeat.
@@ -359,7 +358,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
     states[wire] = lowerStyle(tag, delta, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   };
   const takesFocus =
-    ['button', 'checkbox', 'switch', 'radio', 'slider', 'link', 'select', 'input', 'textarea', 'search', 'link-box'].includes(tag) ||
+    ['button', 'checkbox', 'switch', 'slider', 'link', 'select', 'input', 'textarea', 'link-box'].includes(tag) ||
     props.tabIndex === -1 ||
     props.drag !== undefined ||
     (props.onPointer !== undefined && props['aria-valuenow'] !== undefined) ||
@@ -393,7 +392,7 @@ function lowerNodeStyle(tag, props, data, extra, inherited, direction, structure
   // while a descendant does; each lays over the base before any interaction state.
   const checked = classes?.checked && (disabled ? classes.checked.disabled : classes.checked.base);
   if (checked && Object.keys(checked).length) {
-    if (!acceptsState('checked', tag)) throw Error(`VIEW_STYLE: checked: requires a <checkbox>, <switch> or radio option, not <${tag}>`);
+    if (!acceptsState('checked', tag)) throw Error(`VIEW_STYLE: checked: requires a <checkbox> or <switch>, not <${tag}>`);
     paintOnly('checked', tag, checked);
     states.checked = lowerStyle(tag, checked, env, { fontSize: typography.fontSize }, undefined, refuse).fields;
   }
@@ -558,8 +557,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   if (leaf && flat.some(child => typeof child !== 'string' && typeof child !== 'number')) throw Error(`VIEW_CHILD: <${tag}> accepts only text`);
   if (element.children === 'none' && flat.length) throw Error(`VIEW_CHILD: <${tag}> takes no children`);
   const disabled = props.disabled === true;
-  // A search field draws its magnifier and search keyboard natively, as its own wire tag.
-  const result = { tag: tag === 'input' && props.type === 'search' ? 'search' : element.wire, element: tag, props, fields: style.fields, states: style.states, typography: style.typography,
+  const result = { tag: element.wire, element: tag, props, fields: style.fields, states: style.states, typography: style.typography,
     identity, text: leaf ? flat.join('') : '', wire: [], handlers: [], children: [] };
   const wire = (key, value) => { if (!dropped(key)) result.wire.push([key, value]); };
   const on = (key, callback, kind, isolated) => result.handlers.push([key, handle(), callbackOf(callback, kind, isolated, undefined, [key, tag, props.testId])]);
@@ -896,12 +894,6 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (!unbound) wire('inputValue', chosen ? chosen.value : '');
       else if (props.defaultValue !== undefined) wire('defaultValue', props.defaultValue);
       if (props.placeholder !== undefined) wire('placeholder', props.placeholder);
-      if (props.endInset !== undefined) {
-        if (typeof props.endInset !== 'number' || !Number.isFinite(props.endInset) || props.endInset < 0) {
-          throw Error('VIEW_SELECT: endInset must be a non-negative number');
-        }
-        wire('endInset', props.endInset);
-      }
       wire('selectOptions', options);
       // The core sends an unbound select only a new choice; without onChange it still needs the handler.
       if ((props.onChange || unbound) && !disabled) {
@@ -984,17 +976,6 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         ? points * (props.area ? 2 : 1) + 2 * count + (props.area ? 2 : 0) : 8 * count;
       break;
     }
-    case 'radio':
-      check.label(props.ariaLabel, 'VIEW_RADIO');
-      if (props.value !== undefined && (typeof props.value !== 'string' || props.value.length > 256)) throw Error('VIEW_RADIO: invalid value');
-      if (props.ariaLabel !== undefined) wire('ariaLabel', props.ariaLabel);
-      result.children = radioOptions(props, identity, result.fields, disabled);
-      break;
-  }
-  if (tag === 'scroll' || tag === 'list') for (const name of ['onReachStart', 'onReachEnd']) {
-    if (props[name] === undefined) continue;
-    if (typeof props[name] !== 'function') throw Error(`VIEW_PROP: ${name}`);
-    on(name, props[name]);
   }
   if ((tag === 'scroll' || tag === 'list') && props.onScrollEdge !== undefined) {
     const { onScrollEdge } = props;
@@ -1045,7 +1026,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       props: i === 0 && props.testId !== undefined ? { ...piece.props, testId: props.testId } : piece.props,
       wire: [...piece.wire, ...result.wire.filter(([key]) => i === 0 || key !== 'ariaLabel')],
     }));
-  } else if (!leaf && tag !== 'radio') {
+  } else if (!leaf) {
     // Placed children and, for unkeyed ones, the slot they were authored at.
     const keys = new Set(), last = flat.length - 1, placed = [], slots = [];
     const place = ({ child, slot: at, key }, position, nesting) => {
@@ -1290,7 +1271,7 @@ function dragElement(tag, props, wire, on, release, key) {
   }, 'text');
 }
 
-// A select's options, validated like a radio group's and sent whole.
+// A select's options, validated and sent whole.
 function selectOptions(props) {
   if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('VIEW_SELECT: expected 1..64 options');
   const values = new Set();
@@ -1301,25 +1282,6 @@ function selectOptions(props) {
       throw Error('VIEW_SELECT: invalid or duplicate option');
     values.add(option.value);
     return option.disabled ? { value: option.value, label: option.label, disabled: true } : { value: option.value, label: option.label };
-  });
-}
-
-function radioOptions(props, identity, fields, disabled) {
-  if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('VIEW_RADIO: expected 1..64 options');
-  const values = new Set();
-  const style = Object.fromEntries(Object.entries(fields).filter(([name]) => optionStyle.includes(name)));
-  return props.options.map(option => {
-    if (!option || typeof option !== 'object' || Object.keys(option).some(k => !['value', 'label', 'disabled', 'data-testid'].includes(k)) ||
-        typeof option.value !== 'string' || !option.value.length || option.value.length > 256 || values.has(option.value) ||
-        typeof option.label !== 'string' || (option.disabled !== undefined && typeof option.disabled !== 'boolean') ||
-        (option['data-testid'] !== undefined && typeof option['data-testid'] !== 'string')) throw Error('VIEW_RADIO: invalid or duplicate option');
-    values.add(option.value);
-    const { value } = option, selected = props.value === value, enabled = !disabled && option.disabled !== true;
-    const child = { tag: 'radio-option', element: 'radio-option', identity: `${identity}/radio/key:${JSON.stringify(value)}`,
-      props: { key: value, testId: option['data-testid'] }, fields: style, states: {}, text: option.label,
-      wire: [...(enabled ? [] : [['enabled', 0]]), ['checked', +selected]], handlers: [], children: [] };
-    if (enabled && props.onChange) child.handlers.push(['onCheckedChange', handle(), callbackOf(() => { if (!selected) return props.onChange(value); })]);
-    return child;
   });
 }
 

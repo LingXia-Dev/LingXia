@@ -2,7 +2,7 @@ use lingxia_view::protocol::field::{
     BACKGROUND, COLOR, DISPLAY, FONT_SIZE, GRID_COLUMN, GRID_ROW, HEIGHT, INSET_LEFT, INSET_TOP,
     WIDTH,
 };
-use lingxia_view::protocol::tag::{COLUMN, SEARCH, TEXT};
+use lingxia_view::protocol::tag::{COLUMN, INPUT, TEXT};
 use lingxia_view::{
     Renderer,
     protocol::{color, decode},
@@ -147,7 +147,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
 }
 
 #[test]
-fn transparent_text_and_search_strokes_keep_geometry_without_visible_ink() {
+fn transparent_text_and_inputs_keep_geometry_without_visible_ink() {
     let render = |tint: &str| {
         let mut wire = vec![];
         node(&mut wire, COLUMN, -1, "", json!([BACKGROUND, "#ffffff"]));
@@ -160,7 +160,7 @@ fn transparent_text_and_search_strokes_keep_geometry_without_visible_ink() {
         );
         node(
             &mut wire,
-            SEARCH,
+            INPUT,
             0,
             "",
             json!([WIDTH, 160, HEIGHT, 48, COLOR, tint, BACKGROUND, "#ffffff"]),

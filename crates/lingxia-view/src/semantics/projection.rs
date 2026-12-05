@@ -153,10 +153,10 @@ pub struct SemanticNode {
     pub scrollable: bool,
     pub range: Option<Range>,
     pub text_field: Option<TextField>,
-    /// Virtual id of the containing radio group.
+    /// Virtual id of the containing container.
     pub parent: Option<u32>,
     pub children: Vec<u32>,
-    /// Row within its radio group and the group's option count.
+    /// Row within its composite or list and the item count.
     pub position: Option<(usize, usize)>,
     pub actions: Vec<Action>,
     /// 1..6 for headings.
@@ -212,7 +212,6 @@ pub fn meaningful(node: &NodeSnapshot) -> bool {
     !node.accessibility_hidden.unwrap_or(false)
         && (!node.text.is_empty()
             || node.role.is_some()
-            || node.tag == "radio"
             || node.scroll.is_some()
             || node.checked.is_some()
             || node.range.is_some()
@@ -328,20 +327,13 @@ impl Projection<'_> {
     fn is_container(&self, index: usize) -> bool {
         matches!(
             self.frame.nodes[index].tag,
-            "column" | "scroll" | "list" | "radio"
+            "column" | "scroll" | "list"
         ) && self.published(index)
     }
 
     /// The nearest container ancestor. Nodes are in preorder and identities extend
     /// their parent's, so ancestors precede `index` with a prefix identity.
     fn container_of(&self, index: usize) -> Option<usize> {
-        let node = &self.frame.nodes[index];
-        if node.tag == "radio-option" {
-            let group = node.radio_group.as_deref();
-            return self.frame.nodes.iter().position(|candidate| {
-                candidate.tag == "radio" && Some(candidate.identity.as_ref()) == group
-            });
-        }
         self.frame
             .enclosing(index, |candidate| self.is_container(candidate))
     }
@@ -383,16 +375,6 @@ impl Projection<'_> {
         reached
             .or(exact.map(|(index, _)| index))
             .and_then(|index| self.ids.id(index))
-    }
-
-    fn members(&self, group: &NodeSnapshot) -> impl Iterator<Item = (usize, &NodeSnapshot)> {
-        self.frame
-            .nodes
-            .iter()
-            .enumerate()
-            .filter(move |(_, node)| {
-                node.tag == "radio-option" && node.radio_group.as_deref() == Some(&*group.identity)
-            })
     }
 
     pub fn node(&self, id: u32) -> Option<SemanticNode> {
@@ -449,10 +431,6 @@ impl Projection<'_> {
             }
         } else if node.range.is_some() {
             Role::Slider
-        } else if node.tag == "radio" {
-            Role::RadioGroup
-        } else if node.tag == "radio-option" {
-            Role::RadioButton
         } else if check {
             if node.tag == "switch" {
                 Role::Switch
@@ -640,7 +618,7 @@ impl Projection<'_> {
                 actions.push(Action::ScrollBackward);
             }
         }
-        let mut children = if self.is_container(index) {
+        let children = if self.is_container(index) {
             self.contained(index)
         } else {
             Vec::new()
@@ -649,23 +627,7 @@ impl Projection<'_> {
             .container_of(index)
             .and_then(|container| self.ids.id(container));
         let mut position = None;
-        if node.tag == "radio" {
-            let members: Vec<_> = self.members(node).collect();
-            children = members
-                .iter()
-                .filter_map(|(index, _)| self.ids.id(*index))
-                .collect();
-            position = Some((0, members.len()));
-        } else if node.tag == "radio-option" {
-            let group = node.radio_group.as_deref();
-            let row = self.frame.nodes[..index]
-                .iter()
-                .filter(|candidate| {
-                    candidate.tag == "radio-option" && candidate.radio_group.as_deref() == group
-                })
-                .count();
-            position = Some((row, 1));
-        } else if let Some((row, count)) = self.composite_position(index) {
+        if let Some((row, count)) = self.composite_position(index) {
             position = Some((row, count));
         } else if role == Role::List {
             position = Some((0, self.list_items(node).count()));
@@ -1331,10 +1293,10 @@ mod index_tests {
         )
     }
 
-    /// Nested lists, groups, scrolls, radios and wrappers: `rows` rows.
+    /// Nested lists, groups, scrolls, radio groups and wrappers: `rows` rows.
     fn page(rows: usize) -> String {
         format!(
-            "h('page',{{}},h('scroll',{{}},h('view',{{role:'list','aria-label':'Feed'}},...Array.from({{length:{rows}}},(_,i)=>h('view',{{key:String(i),role:i%3?'listitem':'group','aria-label':'Row '+i}},h('view',{{}},h('text',{{}},'Title '+i),h('view',{{role:'list'}},h('button',{{onClick(){{}}}},'Open '+i),h('view',{{role:'listitem'}},h('text',{{}},'Note '+i)))),h('checkbox',{{value:i%2==0,'aria-label':'Pick '+i,onChange(){{}}}}))))),h('radio',{{'aria-label':'Size',value:'s',onChange(){{}},options:[{{value:'s',label:'S'}},{{value:'m',label:'M'}}]}}))"
+            "h('page',{{}},h('scroll',{{}},h('view',{{role:'list','aria-label':'Feed'}},...Array.from({{length:{rows}}},(_,i)=>h('view',{{key:String(i),role:i%3?'listitem':'group','aria-label':'Row '+i}},h('view',{{}},h('text',{{}},'Title '+i),h('view',{{role:'list'}},h('button',{{onClick(){{}}}},'Open '+i),h('view',{{role:'listitem'}},h('text',{{}},'Note '+i)))),h('checkbox',{{value:i%2==0,'aria-label':'Pick '+i,onChange(){{}}}}))))),h('view',{{role:'radiogroup','aria-label':'Size'}},h('button',{{role:'radio','aria-checked':true,onClick(){{}}}},'S'),h('button',{{role:'radio','aria-checked':false,onClick(){{}}}},'M')))"
         )
     }
 
@@ -1358,12 +1320,6 @@ mod index_tests {
         let projection = projection(&frame, &ids);
         let scanned = |index: usize| {
             let node = &frame.nodes[index];
-            if node.tag == "radio-option" {
-                return frame.nodes.iter().position(|candidate| {
-                    candidate.tag == "radio"
-                        && Some(candidate.identity.as_ref()) == node.radio_group.as_deref()
-                });
-            }
             (0..index).rev().find(|&candidate| {
                 let ancestor = &frame.nodes[candidate].identity;
                 node.identity.len() > ancestor.len()

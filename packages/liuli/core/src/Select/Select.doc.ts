@@ -14,7 +14,8 @@ export const doc: ComponentDoc = {
   recipe: { map: 'selectRecipe', parts: 'selectParts' },
   anatomy: [
     { part: 'field', required: true, description: 'Field: the label, help text and status.' },
-    { part: 'control', required: true, description: 'The select primitive: the box, the chosen label or placeholder, the chevron, and the list it opens.' },
+    { part: 'control', required: true, description: 'The select primitive: the box, the chosen label or placeholder, and the list it opens.' },
+    { part: 'chevron', required: true, description: 'The muted chevron at the box\'s end, which says it opens a list.' },
   ],
   accessibility: {
     pattern: 'select',

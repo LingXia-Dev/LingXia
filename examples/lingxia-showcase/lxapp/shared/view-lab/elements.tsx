@@ -503,9 +503,16 @@ export function ControlsDemo() {
   const [small, medium, large, extra] = t(labels.sizes).split('|');
   return (
     <>
-      <radio data-testid="lab-controls-size" bind={size} aria-label="Size" className="gap-1 text-sm"
-        options={[{ value: 's', label: small, 'data-testid': 'lab-controls-size-s' }, { value: 'm', label: medium, 'data-testid': 'lab-controls-size-m' },
-          { value: 'l', label: large, 'data-testid': 'lab-controls-size-l' }, { value: 'xl', label: extra, disabled: true, 'data-testid': 'lab-controls-size-xl' }]} />
+      <view role="radiogroup" data-testid="lab-controls-size" aria-label="Size" className="gap-1 text-sm">
+        {[{ value: 's', label: small }, { value: 'm', label: medium }, { value: 'l', label: large }, { value: 'xl', label: extra, disabled: true }].map(option => (
+          <button key={option.value} role="radio" aria-checked={size.value === option.value} disabled={option.disabled}
+            data-testid={`lab-controls-size-${option.value}`} onClick={() => size.set(option.value)}
+            className="flex-row items-center gap-2 py-1 rounded-control focus-visible:ring-2 focus-visible:ring-focus disabled:text-faint">
+            <view className={size.value === option.value ? 'size-4 rounded-full border-4 border-accent-solid' : 'size-4 rounded-full border border-line-strong'} />
+            <text>{option.label}</text>
+          </button>
+        ))}
+      </view>
       <slider data-testid="lab-controls-volume" bind={volume} min={0} max={100} step={10} aria-label="Volume" />
       <slider data-testid="lab-controls-scrub" bind={scrub} max={180} secondaryValue={Math.min(180, scrub.value + 45)} aria-label="Scrub"
         aria-valuetext={`${Math.floor(scrub.value / 60)}:${String(scrub.value % 60).padStart(2, '0')} of 3:00`}
