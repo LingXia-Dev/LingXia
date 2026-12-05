@@ -100,6 +100,7 @@ export const demos = {
     pinch: { testId: 'lab-pinch', title: 'lab.demo.pointer.pinch.title', try: 'lab.demo.pointer.pinch.try' },
     pads: { testId: 'lab-pads-demo', title: 'lab.demo.pointer.pads.title', try: 'lab.demo.pointer.pads.try' },
     wheel: { testId: 'lab-wheel', title: 'lab.demo.pointer.wheel.title', try: 'lab.demo.pointer.wheel.try' },
+    hold: { testId: 'lab-hold', title: 'lab.demo.pointer.hold.title', try: 'lab.demo.pointer.hold.try' },
   },
   overlays: {
     dialog: { testId: 'lab-dialog-demo', title: 'lab.demo.overlays.dialog.title', try: 'lab.demo.overlays.dialog.try' },
@@ -199,6 +200,7 @@ export const readouts = {
   pinch: (zoom: string, last: string): Words => m('lab.readout.pinch', { zoom, last }),
   pads: (held: string): Words => m('lab.readout.pads', { held }),
   wheel: (moved: number, last: string): Words => m('lab.readout.wheel', { moved, last }),
+  hold: (held: boolean, clicks: number, page: number, last: string): Words => m('lab.readout.hold', { held: held ? 'yes' : 'no', clicks, n: page + 1, last }),
   drag: (at: number, last: string): Words => m('lab.readout.drag', { at, last }),
   chain: (at: number): Words => m('lab.readout.chain', { at }),
   sheet: (open: boolean, at: number, closed: number): Words => m('lab.readout.sheet', { open: open ? 'yes' : 'no', at, closed }),

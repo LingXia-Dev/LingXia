@@ -1595,6 +1595,12 @@
   "lab.demo.pointer.wheel.try": {
     "defaultMessage": "在方块上滚动滚轮或在触控板上滑动：方块计数，页面不动。"
   },
+  "lab.demo.pointer.hold.title": {
+    "defaultMessage": "按住，而非点击"
+  },
+  "lab.demo.pointer.hold.try": {
+    "defaultMessage": "按住按钮：松手前一直录制，松手不算点击。按住一页再滑动：翻页器不动。滑动一页则翻页。"
+  },
   "lab.demo.pointer.pointer.title": {
     "defaultMessage": "指针的位置"
   },
@@ -2584,6 +2590,9 @@
   },
   "lab.readout.wheel": {
     "defaultMessage": "移动 {moved} · 上次：{last, select, none {无} other {{last}}}"
+  },
+  "lab.readout.hold": {
+    "defaultMessage": "{held, select, yes {按住中} other {未按住}} · 点击 {clicks} · 第 {n} 页 · 上次：{last, select, none {无} other {{last}}}"
   },
   "lab.readout.select": {
     "defaultMessage": "套餐：{plan, select, none {无} other {{plan}}} · 账单：{billing}"

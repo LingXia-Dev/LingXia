@@ -2127,6 +2127,14 @@
     "defaultMessage": "Over the box, roll the wheel or scroll on a trackpad: the box counts it and the page stays still.",
     "description": "What to try in a View lab demo."
   },
+  "lab.demo.pointer.hold.title": {
+    "defaultMessage": "Hold, not a click",
+    "description": "A View lab demo heading."
+  },
+  "lab.demo.pointer.hold.try": {
+    "defaultMessage": "Hold the button: it records until you lift, and the lift is no click. Hold a page and slide: the pager stays. Swipe a page and it pages.",
+    "description": "What to try in a View lab demo."
+  },
   "lab.demo.pointer.pointer.title": {
     "defaultMessage": "Where the pointer is",
     "description": "A View lab demo heading."
@@ -3446,6 +3454,10 @@
   "lab.readout.wheel": {
     "defaultMessage": "Moved {moved} · last: {last, select, none {none} other {{last}}}",
     "description": "The wheel demo's state, in words."
+  },
+  "lab.readout.hold": {
+    "defaultMessage": "{held, select, yes {Held} other {Not held}} · clicks {clicks} · page {n} · last: {last, select, none {none} other {{last}}}",
+    "description": "The hold demo's state, in words."
   },
   "lab.readout.select": {
     "defaultMessage": "Plan: {plan, select, none {none} other {{plan}}} · billing: {billing}",

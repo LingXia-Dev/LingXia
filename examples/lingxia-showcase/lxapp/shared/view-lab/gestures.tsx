@@ -1,5 +1,5 @@
 // Gestures & pointer demos of the View catalogue: each is the body of one demo.
-import { Fragment, useBox, useLocal, useView } from '@lingxia/view';
+import { Fragment, useBox, useLocal, useView, type PointerEvent } from '@lingxia/view';
 import { Button } from '../ui';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -317,6 +317,42 @@ export function WheelDemo() {
   );
 }
 
+// A button held to record, clicked to toggle; and pager pages that hear taps and holds but keep
+// no axis, so every swipe still pages.
+export function HoldDemo() {
+  const held = useLocal(false);
+  const clicks = useLocal(0);
+  const page = useLocal(0);
+  const last = useLocal('none');
+  const t = useSay();
+  const hear = (event: PointerEvent) => {
+    if (event.phase === 'hold') held.set(true);
+    else if (event.phase === 'up' || event.phase === 'cancel') held.set(false);
+    if (event.phase !== 'move') last.set(event.phase);
+  };
+  return (
+    <>
+      <button data-testid="lab-hold-button" pointerHold onPointer={hear} onClick={() => clicks.set(clicks.value + 1)}
+        className={`rounded-xl px-4 py-3 items-center text-sm font-medium ${held.value ? 'bg-accent-solid text-on-accent-solid' : 'bg-accent-soft text-text'}`}>
+        {held.value ? 'Recording' : 'Hold to record'}
+      </button>
+      <scroll data-testid="lab-hold-pager" snapBind={page} className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
+        <view className="flex-row">
+          {['One', 'Two'].map(name => (
+            <view key={name} data-testid={`lab-hold-page-${name.toLowerCase()}`} pointerAxis="none" pointerHold onPointer={hear}
+              className="snap-start shrink-0 w-72 h-28 items-center justify-center">
+              <text className="text-lg font-semibold">{name}</text>
+            </view>
+          ))}
+        </view>
+      </scroll>
+      <Readout testId="lab-hold-state" state={`held=${held.value} clicks=${clicks.value} page=${page.value} last=${last.value}`}>
+        {t(readouts.hold(held.value, clicks.value, page.value, last.value))}
+      </Readout>
+    </>
+  );
+}
+
 export const pointerDemos = {
   pointer: ScrubDemo,
   small: SmallTargetDemo,
@@ -325,4 +361,5 @@ export const pointerDemos = {
   pinch: PinchDemo,
   pads: PadsDemo,
   wheel: WheelDemo,
+  hold: HoldDemo,
 };
