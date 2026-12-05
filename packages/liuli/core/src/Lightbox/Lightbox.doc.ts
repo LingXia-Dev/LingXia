@@ -8,15 +8,15 @@ export const doc: ComponentDoc = {
   summary: 'Pictures one at a time, over the whole screen',
   description:
     'Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. ' +
-    'It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape or back. With `hasZoom`, a button in the bar shows the picture at twice its size, and a drag moves it around.',
-  keywords: ['lightbox', 'image viewer', 'gallery', 'photo', 'fullscreen', 'zoom', 'preview'],
+    'It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape, back or a swipe down. With `hasZoom`, a pinch, a double tap or the zoom button enlarges the picture up to four times, and a drag moves it around.',
+  keywords: ['lightbox', 'image viewer', 'gallery', 'photo', 'fullscreen', 'zoom', 'pinch', 'preview'],
   propsType: 'LightboxProps',
   recipe: { map: 'lightboxRecipe', parts: 'lightboxParts' },
   anatomy: [
     { part: 'panel', required: true, description: 'The dialog primitive, covering the screen on the opaque media canvas.' },
     { part: 'bar', required: true, description: 'Where the viewer is, the zoom button, and the close button.' },
     { part: 'scroll', required: true, description: 'The pictures side by side, stopping on each.' },
-    { part: 'stage', required: false, description: 'With `hasZoom`, the enlarged picture in place of the scroll, moved by a drag.' },
+    { part: 'stage', required: true, description: 'Each picture\'s frame, named by its alt; the one in view zooms and pans inside it.' },
     { part: 'image', required: true, description: 'A picture, shown whole.' },
     { part: 'caption', required: false, description: 'The caption of the picture in view.' },
   ],
@@ -29,6 +29,7 @@ export const doc: ComponentDoc = {
       { keys: 'Escape', effect: 'Closes it' },
       { keys: 'Tab', effect: 'Between the zoom and close buttons and the dots' },
       { keys: 'Enter or Space on a dot', effect: 'Shows its picture' },
+      { keys: '+ and - on the picture', effect: 'With `hasZoom`, zooms it' },
     ],
     target: { md: 44 },
     contrast: [
@@ -37,7 +38,8 @@ export const doc: ComponentDoc = {
     notes: [
       'A dialog named by `label`; assistive tech reads only the lightbox while it is open, and focus returns to what opened it.',
       'The pictures are a list read by their `alt`; the place ("2 of 4") is a status, said when it changes.',
-      'A tap on the dark surface does not close it: a missed swipe would.',
+      'A tap on the dark surface does not close it; a swipe down does, and the close button does the same for everyone else.',
+      'With `hasZoom` the picture in view is a zoom stop: `+` and `-` and a screen reader\'s zoom actions reach it, and the zoom button stays for switch and voice users.',
       'The zoom button is named for what it does next ("Zoom in", "Zoom out"); while it is enlarged the dots step aside, so the place stays the one picture.',
     ],
   },
@@ -57,7 +59,8 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   limits: [
-    'Zoom is one step, from a button: the View has no pinch gesture, and the enlarged picture moves by drag, not by keyboard.',
+    'The zoom button steps between whole and twice the size; four times is reached by pinch.',
+    'The picture does not follow a finger down before it closes.',
     'No previous and next arrows; on a desktop the dots move between pictures.',
   ],
   playground: { props: { isOpen: false, label: 'Photos of the house' }, fixture: true, opener: 'View photos' },

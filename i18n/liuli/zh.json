@@ -188,6 +188,12 @@
   "@liuli.video.settings": {
     "defaultMessage": "播放设置"
   },
+  "@liuli.video.showControls": {
+    "defaultMessage": "显示控件"
+  },
+  "@liuli.video.hideControls": {
+    "defaultMessage": "隐藏控件"
+  },
   "@liuli.video.unmute": {
     "defaultMessage": "取消静音"
   },

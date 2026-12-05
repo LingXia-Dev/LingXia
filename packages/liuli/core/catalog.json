@@ -12679,7 +12679,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "Pictures one at a time, over the whole screen",
-      "description": "Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape or back. With `hasZoom`, a button in the bar shows the picture at twice its size, and a drag moves it around.",
+      "description": "Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape, back or a swipe down. With `hasZoom`, a pinch, a double tap or the zoom button enlarges the picture up to four times, and a drag moves it around.",
       "keywords": [
         "lightbox",
         "image viewer",
@@ -12687,6 +12687,7 @@
         "photo",
         "fullscreen",
         "zoom",
+        "pinch",
         "preview"
       ],
       "props": [
@@ -12718,7 +12719,7 @@
           "name": "onOpenChange",
           "type": "(isOpen: boolean) => void",
           "required": true,
-          "description": "Called with `false` on a close request: Escape, back, the close button."
+          "description": "Called with `false` on a close request: Escape, back, the close button, a swipe down."
         },
         {
           "name": "label",
@@ -12755,7 +12756,7 @@
           "name": "hasZoom",
           "type": "boolean",
           "required": false,
-          "description": "A button in the bar shows the picture in view at twice its size, and a drag moves it around. Swiping between pictures waits until it is shown whole again.",
+          "description": "Pinch, a double tap or the bar's button enlarges the picture in view, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again.",
           "default": "false"
         },
         {
@@ -12820,6 +12821,10 @@
           {
             "keys": "Enter or Space on a dot",
             "effect": "Shows its picture"
+          },
+          {
+            "keys": "+ and - on the picture",
+            "effect": "With `hasZoom`, zooms it"
           }
         ],
         "target": {
@@ -12838,7 +12843,8 @@
         "notes": [
           "A dialog named by `label`; assistive tech reads only the lightbox while it is open, and focus returns to what opened it.",
           "The pictures are a list read by their `alt`; the place (\"2 of 4\") is a status, said when it changes.",
-          "A tap on the dark surface does not close it: a missed swipe would.",
+          "A tap on the dark surface does not close it; a swipe down does, and the close button does the same for everyone else.",
+          "With `hasZoom` the picture in view is a zoom stop: `+` and `-` and a screen reader's zoom actions reach it, and the zoom button stays for switch and voice users.",
           "The zoom button is named for what it does next (\"Zoom in\", \"Zoom out\"); while it is enlarged the dots step aside, so the place stays the one picture."
         ]
       },
@@ -12856,7 +12862,8 @@
       ],
       "gaps": [],
       "limits": [
-        "Zoom is one step, from a button: the View has no pinch gesture, and the enlarged picture moves by drag, not by keyboard.",
+        "The zoom button steps between whole and twice the size; four times is reached by pinch.",
+        "The picture does not follow a finger down before it closes.",
         "No previous and next arrows; on a desktop the dots move between pictures."
       ],
       "playground": {
@@ -25496,6 +25503,8 @@
         "controls",
         "scrubber",
         "seek",
+        "skip",
+        "double tap",
         "media",
         "playback",
         "fullscreen"
@@ -25664,6 +25673,18 @@
             "type": "string",
             "required": true,
             "description": ""
+          },
+          {
+            "name": "showControls",
+            "type": "string",
+            "required": true,
+            "description": "The picture's name for a keyboard, while the bar is hidden or shown."
+          },
+          {
+            "name": "hideControls",
+            "type": "string",
+            "required": true,
+            "description": ""
           }
         ]
       },
@@ -25671,6 +25692,7 @@
       "parts": {
         "root": "view",
         "surface": "button",
+        "boost": "view",
         "centre": "view",
         "start": "button",
         "loading": "view",
@@ -25770,7 +25792,8 @@
         "notes": [
           "The scrubber reads its position as \"m:ss / m:ss\" and runs left to right in every language.",
           "Over the picture the accent is not used: progress, the chosen chip and LIVE paint in the media roles.",
-          "Faded controls stay in the tree, so a screen reader reaches every one of them."
+          "Faded controls stay in the tree, so a screen reader reaches every one of them.",
+          "On touch the picture is a button named \"Show controls\" or \"Hide controls\", for a keyboard; the double tap and the hold are shortcuts for the scrubber and the speed menu."
         ]
       },
       "examples": [
@@ -25790,11 +25813,6 @@
           "missing": "Hiding the bar when a mouse leaves the picture.",
           "needs": "pointer enter and leave on components",
           "today": "with a mouse the bar stays up."
-        },
-        {
-          "missing": "Double-tap to skip.",
-          "needs": "a double-tap gesture",
-          "today": "drag the scrubber."
         }
       ],
       "theming": {

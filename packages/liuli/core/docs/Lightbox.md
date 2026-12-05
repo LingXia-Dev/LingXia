@@ -8,7 +8,7 @@ Pictures one at a time, over the whole screen. Status: preview.
 import { Lightbox } from '@liulidesign/core/Lightbox';
 ```
 
-Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape or back. With `hasZoom`, a button in the bar shows the picture at twice its size, and a drag moves it around.
+Lightbox covers the screen with an opaque dark surface and shows pictures whole, one at a time: a swipe or a dot moves between them, and a line of caption follows the one in view. It opens from a Thumbnail at the picture that was pressed, and closes from its button, Escape, back or a swipe down. With `hasZoom`, a pinch, a double tap or the zoom button enlarges the picture up to four times, and a drag moves it around.
 
 ## Examples
 
@@ -81,13 +81,13 @@ export function Single() {
 | `index` | `number` |  | The picture in view, from 0, held by the caller: in Logic state, or to open at the one pressed. |
 | `onIndexChange` | `((index: number) => void)` |  | Runs with the picture a swipe or a dot moves to. |
 | `isOpen` (required) | `boolean` |  | Whether it is shown. A closed lightbox renders nothing. |
-| `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on a close request: Escape, back, the close button. |
+| `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on a close request: Escape, back, the close button, a swipe down. |
 | `label` (required) | `string` |  | The lightbox's accessible name: "Photos of the house". |
 | `images` (required) | `readonly LightboxImage[]` |  |  |
 | `defaultIndex` | `number` | `0` | The picture it opens on when the lightbox holds it. |
 | `closeLabel` | `string` |  | The close button's name: "Close". Defaults to "Close" in the page's language. |
 | `pageLabel` | `((page: number, count: number) => string)` |  | Where the viewer is, written by the app: `(page, count) => \`${page + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. |
-| `hasZoom` | `boolean` | `false` | A button in the bar shows the picture in view at twice its size, and a drag moves it around. Swiping between pictures waits until it is shown whole again. |
+| `hasZoom` | `boolean` | `false` | Pinch, a double tap or the bar's button enlarges the picture in view, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again. |
 | `zoomInLabel` | `string` |  | The zoom button's name while the picture is whole: "Zoom in". Defaults to "Zoom in" in the page's language. |
 | `zoomOutLabel` | `string` |  | The zoom button's name while it is enlarged: "Zoom out". Defaults to "Zoom out" in the page's language. |
 | `data-testid` | `string` |  |  |
@@ -101,7 +101,7 @@ export function Single() {
 | panel | `<dialog>` | yes | The dialog primitive, covering the screen on the opaque media canvas. |
 | bar | `<view>` | yes | Where the viewer is, the zoom button, and the close button. |
 | scroll | `<scroll>` | yes | The pictures side by side, stopping on each. |
-| stage | `<view>` | no | With `hasZoom`, the enlarged picture in place of the scroll, moved by a drag. |
+| stage | `<view>` | yes | Each picture's frame, named by its alt; the one in view zooms and pans inside it. |
 | image | `<image>` | yes | A picture, shown whole. |
 | caption | `<text>` | no | The caption of the picture in view. |
 
@@ -120,10 +120,12 @@ export function Single() {
 - Escape: Closes it.
 - Tab: Between the zoom and close buttons and the dots.
 - Enter or Space on a dot: Shows its picture.
+- + and - on the picture: With `hasZoom`, zooms it.
 - Press target: md 44 px.
 - A dialog named by `label`; assistive tech reads only the lightbox while it is open, and focus returns to what opened it.
 - The pictures are a list read by their `alt`; the place ("2 of 4") is a status, said when it changes.
-- A tap on the dark surface does not close it: a missed swipe would.
+- A tap on the dark surface does not close it; a swipe down does, and the close button does the same for everyone else.
+- With `hasZoom` the picture in view is a zoom stop: `+` and `-` and a screen reader's zoom actions reach it, and the zoom button stays for switch and voice users.
 - The zoom button is named for what it does next ("Zoom in", "Zoom out"); while it is enlarged the dots step aside, so the place stays the one picture.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -141,7 +143,8 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- Zoom is one step, from a button: the View has no pinch gesture, and the enlarged picture moves by drag, not by keyboard.
+- The zoom button steps between whole and twice the size; four times is reached by pinch.
+- The picture does not follow a finger down before it closes.
 - No previous and next arrows; on a desktop the dots move between pictures.
 
 Related: Thumbnail, Carousel, Dialog.

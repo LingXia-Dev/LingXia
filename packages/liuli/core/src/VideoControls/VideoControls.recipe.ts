@@ -1,6 +1,7 @@
 export const videoControlsParts = {
   root: 'view',
   surface: 'button',
+  boost: 'view',
   centre: 'view',
   start: 'button',
   loading: 'view',
@@ -38,6 +39,12 @@ export const videoControlsRecipe = {
     base: 'absolute inset-0 bg-transparent',
     under: 'z-0',
     over: 'z-[2]',
+  },
+  /** The hold's fast rate, at the top while a finger holds the picture. */
+  boost: {
+    base: 'absolute top-3 inset-x-0 z-[3] items-center',
+    pill: 'rounded-full border border-on-media/20 bg-media px-3 py-1',
+    text: 'text-footnote font-semibold text-on-media tabular-nums',
   },
   centre: {
     base: 'absolute inset-0 items-center justify-center-safe',

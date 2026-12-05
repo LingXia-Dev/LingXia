@@ -1,4 +1,6 @@
-import { cx, errorText, Fragment, useLocal, useTimer, useView, type Video, type VectorPath } from '@lingxia/view';
+import { cx, errorText, Fragment, useLocal, useRef, useTimer, useView, type PointerEvent, type PressEvent, type Video, type VectorPath } from '@lingxia/view';
+import { useGesture } from '../gestures/useGesture';
+import { zone } from '../gestures/zone';
 import { liuliText } from '../i18n/text';
 import { dataOf } from '../internal/data';
 import { glyphGrowth, useTextGrowth } from '../internal/Glyph';
@@ -13,6 +15,8 @@ export interface VideoControlsLabels {
   play: string; pause: string; replay: string; mute: string; unmute: string; seek: string;
   fullscreen: string; exitFullscreen: string; settings: string; rate: string; quality: string; auto: string;
   live: string; loading: string; failed: string; retry: string;
+  /** The picture's name for a keyboard, while the bar is hidden or shown. */
+  showControls: string; hideControls: string;
 }
 
 export interface VideoControlsProps {
@@ -40,7 +44,7 @@ export interface VideoControlsProps {
 
 const names: (keyof VideoControlsLabels)[] = [
   'play', 'pause', 'replay', 'mute', 'unmute', 'seek', 'fullscreen', 'exitFullscreen', 'settings', 'rate', 'quality', 'auto', 'live',
-  'loading', 'failed', 'retry',
+  'loading', 'failed', 'retry', 'showControls', 'hideControls',
 ];
 const videoLabels = (given: Partial<VideoControlsLabels> = {}): VideoControlsLabels =>
   Object.fromEntries(names.map(name => [name, given[name] ?? liuliText(`@liuli.video.${name}`)])) as unknown as VideoControlsLabels;
@@ -71,6 +75,12 @@ const box = [0, 0, 24, 24] as const;
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 // How long a touch keeps the overlay up while it plays; a paused, loading or held player keeps it longer.
 const SHOWN_MS = 3000;
+// A double tap on either half of the picture skips this far.
+const SKIP_SECONDS = 10;
+// The rate a hold plays at, under `maxRate`.
+const HOLD_RATE = 2;
+// A click this soon after a touch went down is that touch's, which the gesture already answered.
+const TOUCH_CLICK_MS = 1500;
 // Drags whose seek has begun, and drags the player has reached: a held position shows until then.
 const seen = new WeakSet<object>();
 const reached = new WeakSet<object>();
@@ -231,6 +241,38 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
     </>
   );
   const valueText = `${clock(at)} / ${known ? clock(duration) : '--:--'}`;
+  const precise = env?.pointer === 'fine';
+  const playing = !paused && !ended;
+  // A seek can report 0 on its way; a drag or a seek is never the first play.
+  const fresh = paused && !ended && !asked.value && now === 0 && !error && !holding && !seeking;
+  const seekBy = (delta: number) => { if (known && seekMode !== 'none') scrub(Math.min(duration, Math.max(0, at + delta))); };
+  // The rate a hold replaced, while the hold plays fast.
+  const boost = useLocal<number | null>(null);
+  const holdRate = Math.min(HOLD_RATE, maxRate ?? HOLD_RATE);
+  const endBoost = () => {
+    if (boost.value === null) return;
+    void player.setPlaybackRate(boost.value);
+    boost.set(null);
+  };
+  const lastTouch = useRef(-Infinity);
+  // Touch over the picture: a tap waits out the double-tap window, a double tap skips, a hold plays fast.
+  const gesture = useGesture({
+    axis: 'none',
+    enabled: overlay && !precise && !fresh,
+    onTap: () => tapPicture(),
+    // A media timeline runs left to right in every language, so the left half goes back.
+    onDoubleTap: event => seekBy(zone(event, { columns: 2, direction: 'ltr' }).column === 0 ? -SKIP_SECONDS : SKIP_SECONDS),
+    onHold: () => {
+      if (!playing || holdRate <= player.playbackRate) return;
+      boost.set(player.playbackRate);
+      void player.setPlaybackRate(holdRate);
+    },
+    onHoldEnd: endBoost,
+  });
+  const onGesture = gesture.props.onPointer;
+  const surfaceGesture = onGesture
+    ? { ...gesture.props, onPointer: (event: PointerEvent) => { if (event.phase === 'down') lastTouch.current = event.timeStamp; onGesture(event); } }
+    : {};
   const seek = {
     'data-testid': id('scrub'), 'aria-label': say.seek, 'aria-valuetext': valueText,
     min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known || seekMode === 'none', onChange: scrub,
@@ -278,10 +320,6 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
     );
   }
 
-  const precise = env?.pointer === 'fine';
-  const playing = !paused && !ended;
-  // A seek can report 0 on its way; a drag or a seek is never the first play.
-  const fresh = paused && !ended && !asked.value && now === 0 && !error && !holding && !seeking;
   // Kept up whatever the pointer does: paused, loading, an error, an open menu, a drag in progress.
   const pinned = loading || !!error || !playing || holding || menu.value;
   // Touch: a tap shows the controls; SHOWN_MS after the last use, or a tap on the picture, hides
@@ -289,6 +327,9 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
   // only the large play shows.
   const up = !fresh && (pinned || precise || awake.running);
   const tapPicture = () => { if (up && playing) awake.cancel(); else show(); };
+  // Keyboard activation; a touch's own click is the gesture's tap, already answered.
+  const pressPicture = (event: PressEvent) => { if (event.timeStamp - lastTouch.current >= TOUCH_CLICK_MS) tapPicture(); };
+  const isToggle = !precise && !fresh;
 
   const time = live
     ? <text data-testid={id('live')} className={cx(r.live.base, r.live.overlay)}>{say.live}</text>
@@ -323,13 +364,20 @@ function Controls({ player, labels: say, variant, seekMode, maxSeekTime, maxRate
   return (
     // Full screen keeps every control clear of the notch and the home indicator.
     <view className={cx(isFull ? r.edges.base : r.root.overlay, className)} style={isFull ? edgeStyle(env?.safeArea) : undefined} data-testid={testId} {...data}>
+      {/* With a mouse, or before the first play, it repeats the play button and stays out of the reading order. */}
       <button
         data-testid={id('surface')}
-        aria-hidden
-        aria-label={still ? say.play : say.pause}
-        onClick={precise || fresh ? toggle : tapPicture}
+        {...surfaceGesture}
+        aria-hidden={!isToggle}
+        aria-label={isToggle ? (up ? say.hideControls : say.showControls) : still ? say.play : say.pause}
+        onClick={isToggle ? pressPicture : toggle}
         className={cx(r.surface.base, up || fresh ? r.surface.under : r.surface.over)}
       />
+      {boost.value !== null && (
+        <view aria-hidden data-testid={id('boost')} className={r.boost.base}>
+          <view className={r.boost.pill}><text className={r.boost.text}>{`${holdRate}×`}</text></view>
+        </view>
+      )}
       {/* Play and Retry sit above the bar so the scrubber's touch box never takes them; the ring stays under it. */}
       {centre && <view className={cx(r.centre.base, loading && !error ? r.centre.under : r.centre.over)}>{centre}</view>}
       <view data-testid={id('chrome')} className={cx(r.chrome.base, up && !menu.value ? r.chrome.shown : r.chrome.hidden)}>

@@ -90,12 +90,15 @@ export function Bar() {
 | `loading` (required) | `string` |  |  |
 | `failed` (required) | `string` |  |  |
 | `retry` (required) | `string` |  |  |
+| `showControls` (required) | `string` |  | The picture's name for a keyboard, while the bar is hidden or shown. |
+| `hideControls` (required) | `string` |  |  |
 
 ## Anatomy
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| surface | `<button>` | yes | The picture under the bar: a tap shows or hides the bar on touch, plays or pauses with a mouse. |
+| surface | `<button>` | yes | The picture under the bar. On touch a tap shows or hides the bar, a double tap on the left or right half skips 10 s back or on, and a hold plays at 2x until release; with a mouse a click plays or pauses. |
+| boost | `<view>` | no | The fast rate, at the top while a hold lasts. |
 | bar | `<view>` | yes | Media glass at the bottom edge: the scrubber line, then play and the time, then settings, mute and full screen. Under the picture, one row: play, the slider, the time, settings, mute and full screen. |
 | scrubber | `<slider>` | no | A slider whose touch box grows up into the picture; it thickens and shows its thumb while pressed. Absent for live streams. |
 | centre | `<view>` | no | A large play before the first play, a ring from a play tap until the player answers and while loading, or the error with Retry. |
@@ -120,6 +123,7 @@ export function Bar() {
 - The scrubber reads its position as "m:ss / m:ss" and runs left to right in every language.
 - Over the picture the accent is not used: progress, the chosen chip and LIVE paint in the media roles.
 - Faded controls stay in the tree, so a screen reader reaches every one of them.
+- On touch the picture is a button named "Show controls" or "Hide controls", for a keyboard; the double tap and the hold are shortcuts for the scrubber and the speed menu.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -145,6 +149,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | Hiding the bar when a mouse leaves the picture. | pointer enter and leave on components | with a mouse the bar stays up. |
-| Double-tap to skip. | a double-tap gesture | drag the scrubber. |
 
 Related: VideoPlayer, Slider.

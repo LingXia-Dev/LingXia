@@ -126,6 +126,23 @@ test('Overlay ring: a host pause, an error or a second tap leaves no ring behind
   assert.deepEqual(screen.ops.slice(-2), ['play', 'pause']);
 });
 
+const box = { width: 300, height: 168 };
+// A finger on the picture: down, then up as a tap (with its click, as a device sends both) or after a hold.
+const touch = (screen, x, { taps = 1, hold = false } = {}) => {
+  const surface = () => screen.getByTestId('overlay-controls-surface');
+  screen.pointer(surface(), { phase: 'down', x, y: 80, ...box });
+  if (hold) screen.pointer(surface(), { phase: 'hold', x, y: 80, ...box });
+  screen.pointer(surface(), { phase: 'up', x, y: 80, ...(hold ? {} : { taps }), ...box });
+  if (!hold) screen.press(surface());
+};
+const playing = async (env = {}) => {
+  const screen = await renderExample('VideoControls/VideoControls', 'Overlay', { env });
+  report(screen, {});
+  tapPlay(screen);
+  report(screen, { paused: false, currentTime: 5 });
+  return screen;
+};
+
 test('Overlay on touch: a tap keeps the bar up for three seconds of play, a tap on the picture hides it, and a pause keeps it', async () => {
   const screen = await renderExample('VideoControls/VideoControls', 'Overlay');
   const opacity = () => screen.getByTestId('overlay-controls-chrome').props.opacity;
@@ -137,10 +154,12 @@ test('Overlay on touch: a tap keeps the bar up for three seconds of play, a tap 
   assert.equal(opacity(), 1);
   screen.advance(1);
   assert.equal(opacity(), 0, 'hidden three seconds after the last use');
-  screen.press(screen.getByTestId('overlay-controls-surface'));
-  assert.equal(opacity(), 1, 'a tap on the picture brings it back');
-  screen.press(screen.getByTestId('overlay-controls-surface'));
-  assert.equal(opacity(), 0, 'and a second one hides it at once');
+  touch(screen, 150);
+  screen.advance(300);
+  assert.equal(opacity(), 1, 'a tap on the picture brings it back, once no second tap came');
+  touch(screen, 150);
+  screen.advance(300);
+  assert.equal(opacity(), 0, 'and a second one hides it');
   report(screen, { paused: true, currentTime: 2 });
   screen.advance(10_000);
   assert.equal(opacity(), 1, 'a paused player keeps it up');
@@ -155,4 +174,59 @@ test('Bar at large text: the scrubber on its own row, the controls under it, eve
   assert.equal(rowOf(screen.getByTestId('bar-controls-time')), rowOf(settings));
   // 20 pt glyphs grow to 30, their 44 pt targets by as much.
   assert.deepEqual([settings.props.width, settings.props.height, settings.children[0].props.width], [54, 54, 30]);
+});
+
+test('Overlay on touch: a double tap skips 10 s back on the left half and on on the right, never a tap', async () => {
+  const screen = await playing();
+  const opacity = () => screen.getByTestId('overlay-controls-chrome').props.opacity;
+  screen.advance(3000);
+  touch(screen, 40);
+  touch(screen, 40, { taps: 2 });
+  assert.equal(shown(screen), '0:00 / 0:10', 'from 0:05, back to the start');
+  assert.equal(opacity(), 1, 'the bar shows where it landed');
+  report(screen, { paused: false, currentTime: 6 });
+  touch(screen, 260);
+  touch(screen, 260, { taps: 2 });
+  screen.advance(300);
+  assert.equal(shown(screen), '0:10 / 0:10', 'from 0:06, on to the end');
+  assert.equal(opacity(), 1, 'the double tap toggled nothing');
+});
+
+test('Overlay on touch: a hold plays at 2x with a badge, and the release brings back the rate it had', async () => {
+  const screen = await playing();
+  report(screen, { paused: false, currentTime: 5, playbackRate: 1.25 });
+  screen.host.__lingxiaVideoCommand = (_, op, number) => { screen.ops.push(op === 'rate' ? `rate ${number}` : op); return ''; };
+  const surface = () => screen.getByTestId('overlay-controls-surface');
+  assert.equal(surface().props.pointerHold, 1);
+  assert.equal(surface().props.pointerAxis, 'none', 'a scroll around the player still scrolls');
+  screen.pointer(surface(), { phase: 'down', x: 150, y: 80, ...box });
+  screen.pointer(surface(), { phase: 'hold', x: 150, y: 80, ...box });
+  screen.getByText('2×');
+  screen.pointer(surface(), { phase: 'cancel', x: 150, y: 80, ...box });
+  assert.equal(screen.queryAll(node => node.testId === 'overlay-controls-boost').length, 0);
+  assert.deepEqual(screen.ops.slice(-2), ['rate 2', 'rate 1.25']);
+  // Paused, a hold changes nothing.
+  report(screen, { paused: true, currentTime: 5 });
+  touch(screen, 150, { hold: true });
+  assert.equal(screen.queryAll(node => node.testId === 'overlay-controls-boost').length, 0);
+  assert.deepEqual(screen.ops.slice(-1), ['rate 1.25']);
+});
+
+test('Overlay on touch: the picture is a keyboard\'s Show controls button, and a lone click toggles at once', async () => {
+  const screen = await playing();
+  const surface = () => screen.getByTestId('overlay-controls-surface');
+  screen.advance(3000);
+  assert.deepEqual([surface().props.ariaHidden, surface().props.ariaLabel], [undefined, 'Show controls']);
+  screen.press(surface());
+  assert.equal(screen.getByTestId('overlay-controls-chrome').props.opacity, 1);
+  assert.equal(surface().props.ariaLabel, 'Hide controls');
+});
+
+test('Overlay with a mouse: the picture plays and pauses on a click, out of the reading order, with no gestures', async () => {
+  const screen = await playing({ pointer: 'fine' });
+  const surface = screen.getByTestId('overlay-controls-surface');
+  assert.equal(surface.props.ariaHidden, 1);
+  assert.equal(surface.props.onPointer, undefined);
+  screen.press(surface);
+  assert.deepEqual(screen.ops.slice(-1), ['pause']);
 });

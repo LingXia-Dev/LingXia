@@ -36,9 +36,9 @@ export const lightboxRecipe = {
   scroll: {
     base: 'grow basis-0 min-h-0 self-stretch overflow-x-auto snap-x snap-always',
   },
-  /** The enlarged picture's frame: it clips the picture to the space the pictures take. */
+  /** A picture's frame, named by its alt: the one in view zooms and pans inside it, clipped to the page. */
   stage: {
-    base: 'grow basis-0 min-h-0 self-stretch overflow-hidden items-center justify-center',
+    base: 'size-full overflow-hidden items-center justify-center',
   },
   track: {
     base: 'flex-row h-full',
@@ -49,6 +49,8 @@ export const lightboxRecipe = {
   /** Shown whole, never cropped. */
   image: {
     base: 'size-full object-contain',
+    /** After a release, a double tap or a button: glides and springs back to where the zoom settled. */
+    settling: 'transition-transform duration-slow ease-standard',
   },
   caption: {
     base: 'px-5 text-center text-footnote text-on-media',

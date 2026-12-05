@@ -251,6 +251,14 @@
     "defaultMessage": "Playback settings",
     "description": "Button that opens the playback settings menu."
   },
+  "@liuli.video.showControls": {
+    "defaultMessage": "Show controls",
+    "description": "Spoken name of the picture while the player's controls are hidden; activating it shows them."
+  },
+  "@liuli.video.hideControls": {
+    "defaultMessage": "Hide controls",
+    "description": "Spoken name of the picture while the player's controls show; activating it hides them."
+  },
   "@liuli.video.unmute": {
     "defaultMessage": "Unmute",
     "description": "Button that turns the video sound back on."

@@ -9,12 +9,13 @@ export const doc: ComponentDoc = {
   description:
     'VideoControls drives a `useVideo` player: over the picture as a quiet bar that hides on touch while it plays, or as a row under it. ' +
     'Full screen is a dialog over the page that shows the same player again with these controls. Prefer `VideoPlayer`, which pairs the picture and the controls.',
-  keywords: ['video', 'player', 'controls', 'scrubber', 'seek', 'media', 'playback', 'fullscreen'],
+  keywords: ['video', 'player', 'controls', 'scrubber', 'seek', 'skip', 'double tap', 'media', 'playback', 'fullscreen'],
   propsType: 'VideoControlsProps',
   otherPropsTypes: ['VideoControlsLabels'],
   recipe: { map: 'videoControlsRecipe', parts: 'videoControlsParts' },
   anatomy: [
-    { part: 'surface', required: true, description: 'The picture under the bar: a tap shows or hides the bar on touch, plays or pauses with a mouse.' },
+    { part: 'surface', required: true, description: 'The picture under the bar. On touch a tap shows or hides the bar, a double tap on the left or right half skips 10 s back or on, and a hold plays at 2x until release; with a mouse a click plays or pauses.' },
+    { part: 'boost', required: false, description: 'The fast rate, at the top while a hold lasts.' },
     { part: 'bar', required: true, description: 'Media glass at the bottom edge: the scrubber line, then play and the time, then settings, mute and full screen. Under the picture, one row: play, the slider, the time, settings, mute and full screen.' },
     { part: 'scrubber', required: false, description: 'A slider whose touch box grows up into the picture; it thickens and shows its thumb while pressed. Absent for live streams.' },
     { part: 'centre', required: false, description: 'A large play before the first play, a ring from a play tap until the player answers and while loading, or the error with Retry.' },
@@ -46,6 +47,7 @@ export const doc: ComponentDoc = {
       'The scrubber reads its position as "m:ss / m:ss" and runs left to right in every language.',
       'Over the picture the accent is not used: progress, the chosen chip and LIVE paint in the media roles.',
       'Faded controls stay in the tree, so a screen reader reaches every one of them.',
+      'On touch the picture is a button named "Show controls" or "Hide controls", for a keyboard; the double tap and the hold are shortcuts for the scrubber and the speed menu.',
     ],
   },
   guidance: {
@@ -68,11 +70,6 @@ export const doc: ComponentDoc = {
       missing: 'Hiding the bar when a mouse leaves the picture.',
       needs: 'pointer enter and leave on components',
       today: 'with a mouse the bar stays up.',
-    },
-    {
-      missing: 'Double-tap to skip.',
-      needs: 'a double-tap gesture',
-      today: 'drag the scrubber.',
     },
   ],
   related: ['VideoPlayer', 'Slider'],
