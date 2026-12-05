@@ -527,6 +527,14 @@ export function ControlsDemo() {
   );
 }
 
+// A `<select>` draws no chevron of its own: the field keeps one in its end padding, as Liuli's Select does.
+const selectField = 'ps-3 pe-10 py-2 rounded-lg border border-line-strong bg-surface text-sm';
+const SelectChevron = () => (
+  <view aria-hidden className="absolute inset-y-0 end-3 flex-row items-center pointer-events-none">
+    <Icon name="expand" className="size-5 text-muted" />
+  </view>
+);
+
 // One select with an option that cannot be chosen, and a narrow one whose long label stays on one line.
 export function SelectDemo() {
   const plan = useLocal('');
@@ -536,10 +544,16 @@ export function SelectDemo() {
   const [long, short] = t(labels.billings).split('|');
   return (
     <>
-      <select data-testid="lab-input-plan" bind={plan} aria-label="Billing plan" placeholder={t(labels.choosePlan)} className={field}
-        options={[{ value: 'monthly', label: monthly }, { value: 'quarterly', label: quarterly, disabled: true }, { value: 'yearly', label: yearly }]} />
-      <select data-testid="lab-controls-billing" bind={billing} aria-label="Billing" className={`${field} w-40`}
-        options={[{ value: 'q', label: long }, { value: 'm', label: short }]} />
+      <view className="relative">
+        <select data-testid="lab-input-plan" bind={plan} aria-label="Billing plan" placeholder={t(labels.choosePlan)} className={selectField}
+          options={[{ value: 'monthly', label: monthly }, { value: 'quarterly', label: quarterly, disabled: true }, { value: 'yearly', label: yearly }]} />
+        <SelectChevron />
+      </view>
+      <view className="relative w-40">
+        <select data-testid="lab-controls-billing" bind={billing} aria-label="Billing" className={selectField}
+          options={[{ value: 'q', label: long }, { value: 'm', label: short }]} />
+        <SelectChevron />
+      </view>
       <Readout testId="lab-select-values" state={`plan=${plan.value} billing=${billing.value}`}>{t(readouts.select(plan.value, billing.value))}</Readout>
     </>
   );
