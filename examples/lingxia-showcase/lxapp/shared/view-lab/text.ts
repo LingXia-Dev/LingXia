@@ -227,7 +227,7 @@ export const readouts = {
   scratch: (shown: number): Words => m('lab.readout.scratch', { shown }),
   kaleidoscope: (sectors: number, strokes: number): Words => m('lab.readout.kaleidoscope', { sectors, strokes }),
   callsRuns: (renders: number, draws: number): Words => m('lab.readout.callsRuns', { renders, draws }),
-  live: (value: number | null): Words => m('lab.readout.live', { running: value === null ? 'no' : 'yes', value: Math.round((value ?? 0) * 100) }),
+  live: (running: boolean, last: number | null): Words => m('lab.readout.live', { state: running ? 'running' : last === null ? 'idle' : 'paused', value: Math.round((last ?? 0) * 100) }),
   controls: (size: string, volume: number, notes: number): Words => m('lab.readout.controls', { size, volume, notes }),
   select: (plan: string, billing: string): Words => m('lab.readout.select', { plan: plan || 'none', billing }),
   fields: (code: string, amount: string, day: string, time: string): Words =>

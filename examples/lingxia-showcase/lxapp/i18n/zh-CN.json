@@ -1281,7 +1281,7 @@
     "defaultMessage": "实时曲线"
   },
   "lab.demo.drawing.live.try": {
-    "defaultMessage": "点“播放”后 Logic 每 100 毫秒发送一个采样，每个采样在已显示的内容上追加一段。到达右边缘后曲线重新开始。"
+    "defaultMessage": "点“播放”后 Logic 每 100 毫秒发送一个采样，每个采样在曲线上追加一段，页面不重新渲染。到达右边缘后曲线重新开始。"
   },
   "lab.demo.drawing.plot.title": {
     "defaultMessage": "图表"
@@ -2520,7 +2520,7 @@
     "defaultMessage": "{liked, select, yes {已喜欢} other {未喜欢}}"
   },
   "lab.readout.live": {
-    "defaultMessage": "{running, select, yes {最新采样 {value}%} other {已停止}}"
+    "defaultMessage": "{state, select, running {正在接收；每个采样直接绘制，页面不重新渲染} paused {已暂停，最后一个采样 {value}%} other {已停止}}"
   },
   "lab.readout.menu": {
     "defaultMessage": "{asked, select, none {尚未唤出菜单} other {菜单由 {asked} 唤出}} · 上次：{last, select, none {无} other {{last}}}"

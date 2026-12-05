@@ -422,8 +422,9 @@ export function CardDemo() {
   return <canvas data-testid="lab-card-canvas" paint={paint} aria-label="A forecast card: 21 degrees, from 18 to 26" className="h-44 rounded-xl" />;
 }
 
-// A trace fed by a Logic stream: each sample appends one segment, and the page renders only for
-// the readout. At the right edge one draw clears it and the trace starts over.
+// A trace fed by a Logic stream: each sample appends one segment without rendering the page; the
+// readout says only whether it streams, and the last sample once paused. At the right edge one draw
+// clears it and the trace starts over.
 type Trace = { x: number; y: number; width: number };
 const STEP = 4;
 const segment = (ctx: CanvasContext, { width, height }: CanvasSize, trace: Trace, value: number) => {
@@ -438,10 +439,10 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
   const canvas = useCanvas();
   const trace = useRef<Trace>({ x: 0, y: 0, width: 0 }).current;
   const t = useSay();
-  const last = useLocal<number | null>(null);
+  const last = useRef<number | null>(null);
   const series = useAction(view.actions.liveSeries, {
     onData(value) {
-      last.set(value);
+      last.current = value;
       if (trace.x === 0 || trace.x + STEP > trace.width) {
         trace.x = 0;
         canvas.draw((ctx, size) => { grid(ctx, size); segment(ctx, size, trace, value); });
@@ -460,7 +461,7 @@ export function LiveDemo({ view }: Needs<{}, { liveSeries(): AsyncGenerator<numb
       <canvas data-testid="lab-live-canvas" ref={canvas} aria-label="A live trace" className="h-32 rounded-xl bg-surface-sunken" />
       <view className="flex-row items-center gap-3">
         <Button testId="lab-live-toggle" size="sm" onClick={toggle}>{t(running ? labels.pause : labels.play)}</Button>
-        <Readout testId="lab-live-value" state={`value=${last.value ?? 'none'}`}>{t(readouts.live(last.value))}</Readout>
+        <Readout testId="lab-live-value" state={`value=${running ? 'live' : last.current ?? 'none'}`}>{t(readouts.live(running, last.current))}</Readout>
       </view>
     </>
   );
