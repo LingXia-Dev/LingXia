@@ -2,16 +2,23 @@
 //! without a View renderer.
 
 use crate::{Appearance, Pack, Prefs, ROLE_COUNT, Rgba, Role};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
+
+/// One look: the roles and the pack's app colours.
+#[derive(Debug)]
+struct Look {
+    palette: [Rgba; ROLE_COUNT],
+    app: BTreeMap<String, Rgba>,
+}
 
 /// One theme resolved for its four looks.
 #[derive(Debug)]
 pub struct ThemeLooks {
-    light: [Rgba; ROLE_COUNT],
-    dark: [Rgba; ROLE_COUNT],
-    high_contrast_light: [Rgba; ROLE_COUNT],
-    high_contrast_dark: [Rgba; ROLE_COUNT],
+    light: Look,
+    dark: Look,
+    high_contrast_light: Look,
+    high_contrast_dark: Look,
 }
 
 impl ThemeLooks {
@@ -22,7 +29,10 @@ impl ThemeLooks {
                 high_contrast,
                 ..Prefs::default()
             };
-            crate::resolve(pack, &prefs).ok().map(|theme| theme.palette)
+            crate::resolve(pack, &prefs).ok().map(|theme| Look {
+                palette: theme.palette,
+                app: theme.app,
+            })
         };
         Some(Self {
             light: look(Appearance::Light, false)?,
@@ -32,13 +42,22 @@ impl ThemeLooks {
         })
     }
 
-    pub fn palette(&self, dark: bool, high_contrast: bool) -> &[Rgba; ROLE_COUNT] {
+    fn look(&self, dark: bool, high_contrast: bool) -> &Look {
         match (dark, high_contrast) {
             (false, false) => &self.light,
             (true, false) => &self.dark,
             (false, true) => &self.high_contrast_light,
             (true, true) => &self.high_contrast_dark,
         }
+    }
+
+    pub fn palette(&self, dark: bool, high_contrast: bool) -> &[Rgba; ROLE_COUNT] {
+        &self.look(dark, high_contrast).palette
+    }
+
+    /// The pack's app colours by name, `on-<name>` included, in one look.
+    pub fn app_colors(&self, dark: bool, high_contrast: bool) -> &BTreeMap<String, Rgba> {
+        &self.look(dark, high_contrast).app
     }
 
     pub fn role(&self, role: Role, dark: bool, high_contrast: bool) -> Rgba {

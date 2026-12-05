@@ -1,6 +1,6 @@
 //! Theme roles for native chrome and WebView pages, from the same resolver View pages use.
 
-use lingxia_theme::{ROLE_COUNT, Rgba, Role, ThemeLooks, looks};
+use lingxia_theme::{Rgba, Role, ThemeLooks, looks};
 use std::sync::{Arc, Mutex};
 
 type HostThemeListener = Box<dyn Fn() + Send + Sync>;
@@ -52,8 +52,10 @@ pub fn theme_role_hex(appid: &str, role: &str, dark: bool) -> Option<String> {
     Some(color.hex())
 }
 
-/// `--lx-<role>` for every role of `palette`, as CSS declarations.
-fn declarations(palette: &[Rgba; ROLE_COUNT]) -> String {
+/// `--lx-<role>` for every role and `--lx-app-<name>` for every app colour of one look, as CSS
+/// declarations.
+fn declarations(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> String {
+    let palette = looks.palette(dark, high_contrast);
     let mut out = String::new();
     for role in Role::ALL {
         out.push_str("--lx-");
@@ -62,16 +64,20 @@ fn declarations(palette: &[Rgba; ROLE_COUNT]) -> String {
         out.push_str(&palette[role as usize].hex());
         out.push(';');
     }
+    for (name, color) in looks.app_colors(dark, high_contrast) {
+        out.push_str("--lx-app-");
+        out.push_str(name);
+        out.push(':');
+        out.push_str(&color.hex());
+        out.push(';');
+    }
     out
 }
 
-/// The role variables a WebView page reads, for one look. Plain `:root`, injected first in
-/// `<head>`: a page stylesheet declaring the same name comes later and wins.
+/// The role and app-colour variables a WebView page reads, for one look. Plain `:root`, injected
+/// first in `<head>`: a page stylesheet declaring the same name comes later and wins.
 pub fn role_stylesheet(looks: &ThemeLooks, dark: bool, high_contrast: bool) -> String {
-    format!(
-        ":root{{{}}}",
-        declarations(looks.palette(dark, high_contrast))
-    )
+    format!(":root{{{}}}", declarations(looks, dark, high_contrast))
 }
 
 /// Dev sessions: a saved theme (JSON, completed and checked by the CLI) replaces `appid`'s own
@@ -172,6 +178,22 @@ mod tests {
         );
         assert_eq!(css.matches("--lx-accent:").count(), 1);
         assert_eq!(css.matches('{').count(), 1);
+    }
+
+    #[test]
+    fn app_colours_are_root_variables_beside_the_roles() {
+        let mut pack = lingxia_theme::default_pack();
+        pack.colors = serde_json::from_value(serde_json::json!({
+            "brand": { "light": "#0a7cff", "dark": "#3d9bff", "use": "fill" }
+        }))
+        .unwrap();
+        let css = role_stylesheet(
+            &looks(Some(&serde_json::to_string(&pack).unwrap())),
+            false,
+            false,
+        );
+        assert!(css.contains("--lx-app-brand:#0a7cff;"), "{css}");
+        assert!(css.contains("--lx-app-on-brand:"), "{css}");
     }
 
     #[test]

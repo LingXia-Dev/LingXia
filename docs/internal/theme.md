@@ -128,8 +128,9 @@ or page config.
 Host chrome around a page (navigation bar, tab bar, separator, window floor) takes `surface`,
 `line`, `text`, `text-muted`, `accent` and `canvas` from `theme_for(appid)` in the page's
 appearance, the same way on every host. Product chrome (desktop rows, aside) takes the host pack's
-roles. WebView pages get the same roles as `--lx-<role>` from the same resolver before first
-paint.
+roles. WebView pages get the same roles as `--lx-<role>`, and the pack's app colours as
+`--lx-app-<name>`, from the same resolver before first paint; `@lingxia/webview`'s canvas and
+Tailwind preset read only these variables.
 
 ## Design-system names
 
