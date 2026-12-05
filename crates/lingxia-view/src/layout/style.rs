@@ -44,7 +44,7 @@ pub(crate) fn scrolls_along(record: &Record, axis: usize) -> bool {
 
 /// The height a popover is capped to, set by `cap_popovers`.
 pub(crate) fn popover_cap(record: &Record) -> Option<f32> {
-    (record.tag == tag::COLUMN && record.string(field::SCROLL_AXIS) == Some(CAPPED))
+    (record.tag == tag::VIEW && record.string(field::SCROLL_AXIS) == Some(CAPPED))
         .then(|| record.number(field::MAX_HEIGHT))
         .flatten()
 }
@@ -62,7 +62,7 @@ pub(crate) fn cap_popovers(records: &mut [Record], caps: &std::collections::Hash
         let Some(cap) = caps.get(&*identity) else {
             continue;
         };
-        if record.tag != tag::COLUMN || record.string(field::ANCHOR_TO).is_none() {
+        if record.tag != tag::VIEW || record.string(field::ANCHOR_TO).is_none() {
             continue;
         }
         record
@@ -530,12 +530,7 @@ pub(crate) fn node_style(
     let padding = record.number(field::PADDING).unwrap_or(
         if matches!(
             record.tag,
-            tag::INPUT
-                | tag::TEXTAREA
-                | tag::CHECKBOX
-                | tag::SWITCH
-                | tag::SELECT
-                | tag::SLIDER
+            tag::INPUT | tag::TEXTAREA | tag::CHECKBOX | tag::SWITCH | tag::SELECT | tag::SLIDER
         ) {
             12.0
         } else {

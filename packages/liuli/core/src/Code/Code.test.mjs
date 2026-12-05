@@ -78,7 +78,7 @@ test('Capped: the code scrolls up and down inside maxHeight, under the header', 
 test('Wrapped: no sideways scroll; the code wraps at the width and breaks a long word', async () => {
   const block = (await renderExample('Code/Code', 'Wrapped')).getByTestId('wrapped');
   const [, wrap] = block.children;
-  assert.equal(wrap.tag, 'column');
+  assert.equal(wrap.tag, 'view');
   const code = wrap.children[0];
   assert.deepEqual([code.props.whiteSpace, code.props.overflowWrap], ['pre-wrap', 'anywhere']);
 });
@@ -148,7 +148,7 @@ test('code past about 800 coloured runs is several texts, stacked, together the 
     export function render() { return <page><CodeBlock code={code} language="ts" hasLineNumbers label="Long" data-testid="block" /></page>; }
   `);
   const column = screen.getByTestId('block').children[0].children[0].children[2];
-  assert.equal(column.tag, 'column');
+  assert.equal(column.tag, 'view');
   const spans = column.children.map(text => text.children.length);
   assert.ok(spans.length > 1 && column.children.every(text => text.tag === 'text') && spans.every(count => count <= 800), `spans per text: ${spans}`);
   assert.ok(column.children.every(text => !textOf(text).endsWith('\n')), 'no text ends on a blank line');
@@ -177,7 +177,7 @@ test('plain code past 64 KiB is several texts, each within it', async () => {
     export function render() { return <page><CodeBlock code={code} label="Big" data-testid="block" /></page>; }
   `);
   const column = screen.getByTestId('block').children[0].children[0];
-  assert.equal(column.tag, 'column');
+  assert.equal(column.tag, 'view');
   assert.ok(column.children.length === 2 && column.children.every(text => Buffer.byteLength(textOf(text)) <= 64 * 1024), `${column.children.length} texts`);
   assert.equal(column.children.map(textOf).join('\n'), code);
 });

@@ -799,6 +799,7 @@ fn contract_drift(schema: &Value) -> Vec<String> {
             ("identifierBytes", limits::IDENTIFIER_BYTES),
             ("listRows", limits::LIST_ROWS),
             ("gridTracks", limits::GRID_TRACKS),
+            ("selectOptions", limits::SELECT_OPTIONS),
             ("vectorSourceBytes", limits::VECTOR_SOURCE_BYTES),
             ("vectorPathBytes", limits::VECTOR_PATH_BYTES),
             ("vectorPathSegments", limits::VECTOR_PATH_SEGMENTS),
@@ -963,7 +964,7 @@ fn ids_past_32_bits_are_refused_rather_than_wrapped() {
     let slot = (1u64 << 32) + 23;
     assert!(
         decode(
-            json!([tag::COLUMN, -1, "", "", "", 1, field::GAP, [slot, 1, 0]])
+            json!([tag::VIEW, -1, "", "", "", 1, field::GAP, [slot, 1, 0]])
                 .as_array()
                 .unwrap()
         )
@@ -979,7 +980,7 @@ fn data_attributes_are_held_to_the_page_budget_across_nodes() {
     let per_node = serde_json::to_string(&data).unwrap().len();
     let nodes = limits::DATA_ATTRIBUTE_BYTES / per_node + 1;
     let mut wire = vec![
-        json!(tag::COLUMN),
+        json!(tag::VIEW),
         json!(-1),
         json!(""),
         json!(""),
@@ -988,7 +989,7 @@ fn data_attributes_are_held_to_the_page_budget_across_nodes() {
     ];
     for _ in 0..nodes {
         wire.extend([
-            json!(tag::COLUMN),
+            json!(tag::VIEW),
             json!(0),
             json!(""),
             json!(""),

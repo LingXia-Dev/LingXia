@@ -22,7 +22,7 @@ test('flex direction follows utility cascade, responsive rules and explicit styl
   assert.equal(node('view', { className: 'flex-col', style: { flexDirection: 'row-reverse' } }).flexDirection, 'row-reverse');
   assert.equal(classStyle('flex-col-reverse').flexDirection, 'column-reverse');
   const view = rendered(() => h('view', { className: 'flex flex-col' }, h('text', {}, 'Hello')));
-  assert.deepEqual([view.tag, view.props.display, view.props.flexDirection], ['column', 'flex', 'column']);
+  assert.deepEqual([view.tag, view.props.display, view.props.flexDirection], ['view', 'flex', 'column']);
   // As in CSS, `flex` alone lays out a row; without it a `<view>` or `<page>` is a column.
   assert.equal(rendered(() => h('view', { className: 'flex' }, h('text', {}, 'a'))).props.flexDirection, 'row');
   assert.equal(rendered(() => h('view', { className: 'inline-flex' }, h('text', {}, 'a'))).props.flexDirection, 'row');

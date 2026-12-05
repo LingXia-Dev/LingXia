@@ -516,7 +516,7 @@ mod text_overflow {
         let mut label = node(tag::TEXT, Some(0), "label", fields);
         label.text = content.into();
         vec![
-            node(tag::COLUMN, None, "root", &[(field::WIDTH, json!(80))]),
+            node(tag::VIEW, None, "root", &[(field::WIDTH, json!(80))]),
             label,
         ]
     }
@@ -602,7 +602,7 @@ mod text_overflow {
         };
         let records = vec![
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 None,
                 "root",
                 &[
@@ -612,7 +612,7 @@ mod text_overflow {
                 ],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "pill",
                 &[
@@ -761,7 +761,7 @@ fn editors_take_the_box_direction_unless_dir_is_auto() {
         );
     }
     let wire = serde_json::json!([
-        crate::protocol::tag::COLUMN,
+        crate::protocol::tag::VIEW,
         -1,
         "",
         "",

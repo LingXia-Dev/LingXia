@@ -10,6 +10,6 @@ export const { renderPage, renderExample, described } = harnessFor(fileURLToPath
  */
 export function laidOut(screen, box = { width: 320, height: 160 }) {
   const holdsDrawing = node => node.children.some(child => child.tag === 'vector' || holdsDrawing(child));
-  for (const node of screen.queryAll(each => each.tag === 'column' && each.props.onLayout !== undefined && holdsDrawing(each))) screen.layout(node, box);
+  for (const node of screen.queryAll(each => each.tag === 'view' && each.props.onLayout !== undefined && holdsDrawing(each))) screen.layout(node, box);
   return screen;
 }

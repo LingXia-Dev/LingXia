@@ -2,7 +2,7 @@ use lingxia_view::protocol::field::{
     AUTO_FOCUS, BACKGROUND, COLOR, HEIGHT, INPUT_VALUE, KEYBOARD, ON_CLICK, ON_INPUT, ON_SUBMIT,
     PADDING, PLACEHOLDER, RADIUS, SECURE, WIDTH,
 };
-use lingxia_view::protocol::tag::{BUTTON, COLUMN, INPUT, TEXT, TEXTAREA};
+use lingxia_view::protocol::tag::{BUTTON, VIEW, INPUT, TEXT, TEXTAREA};
 use lingxia_view::{Renderer, protocol::decode};
 use serde_json::json;
 
@@ -51,7 +51,7 @@ fn input_wire_validates_leaf_shape_flags_text_and_callback_kinds() {
 #[test]
 fn input_preview_masks_passwords_preserves_placeholder_and_clips_text() {
     let values = json!([
-        COLUMN,
+        VIEW,
         -1,
         "",
         "",

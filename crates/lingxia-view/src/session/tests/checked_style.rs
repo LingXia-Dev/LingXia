@@ -46,7 +46,6 @@ fn click(page: &mut ViewSession, node: usize) {
 
 const SWITCH: usize = crate::protocol::tag::SWITCH;
 const CHECKBOX: usize = crate::protocol::tag::CHECKBOX;
-const VIEW: usize = crate::protocol::tag::COLUMN;
 
 #[test]
 fn an_unbound_switch_takes_its_checked_style_when_pressed_as_a_bound_one_does() {
@@ -84,8 +83,8 @@ fn a_mixed_checkbox_is_not_checked_for_its_own_style_but_counts_for_has_checked(
         "mixed is not checked:"
     );
     assert_ne!(
-        background(&painted(&page, VIEW, 0)),
-        background(&painted(&plain, VIEW, 0)),
+        background(&painted(&page, crate::protocol::tag::VIEW, 0)),
+        background(&painted(&plain, crate::protocol::tag::VIEW, 0)),
         "a checked value under mixed still counts for has-checked:, as CSS :checked"
     );
 }
@@ -95,7 +94,8 @@ fn has_checked_follows_an_unbound_box() {
     let mut page = session(
         "return h('view',{},h('view',{className:'has-checked:bg-accent-solid'},h('checkbox',{'aria-label':'Opt in'})))",
     );
-    let row = |page: &ViewSession, n: usize| background(&painted(page, VIEW, n));
+    let row =
+        |page: &ViewSession, n: usize| background(&painted(page, crate::protocol::tag::VIEW, n));
     let plain = row(&page, 1);
     click(&mut page, 2);
     assert_ne!(row(&page, 1), plain, "the box checked on its own");

@@ -15,7 +15,7 @@ import { loadScripts } from './support/script.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = join(packageRoot, '../../docs/view');
-globalThis.__lingxiaViewHost = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 const env = {
   appearance: 'light', viewport: { width: 390, height: 844 }, insets: { top: 47, right: 0, bottom: 34, left: 0 },

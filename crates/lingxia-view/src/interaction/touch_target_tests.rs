@@ -165,7 +165,7 @@ fn a_scroll_clip_cuts_the_band() {
 #[test]
 fn a_dialog_close_button_grows_inside_the_panel_and_the_panel_keeps_its_presses() {
     let backdrop = button("p/d/backdrop", [0.0, 0.0, 400.0, 800.0]);
-    let mut panel = node("p/d/panel", "column", [50.0, 200.0, 300.0, 300.0]);
+    let mut panel = node("p/d/panel", "view", [50.0, 200.0, 300.0, 300.0]);
     panel.panel = true;
     let close = button("p/d/panel/close", [320.0, 210.0, 20.0, 20.0]);
     let shot = frame(vec![page(), backdrop, panel, close]);
@@ -200,7 +200,7 @@ fn a_dialog_close_button_grows_inside_the_panel_and_the_panel_keeps_its_presses(
 fn a_page_button_under_a_modal_never_reaches_through_its_backdrop() {
     let under = button("p/under", [30.0, 190.0, 20.0, 20.0]);
     let backdrop = button("p/d/backdrop", [0.0, 0.0, 400.0, 800.0]);
-    let panel = node("p/d/panel", "column", [50.0, 200.0, 300.0, 300.0]);
+    let panel = node("p/d/panel", "view", [50.0, 200.0, 300.0, 300.0]);
     let shot = frame(vec![page(), under, backdrop, panel]);
     assert_eq!(shot.press_hit([45.0, 186.0], IOS), Some(2));
     assert_eq!(shot.press_hit([40.0, 200.0], IOS), Some(2));
@@ -260,7 +260,7 @@ fn a_small_button_in_a_pressable_row_takes_presses_near_it() {
 fn a_tap_outside_a_popover_on_a_small_target_still_lands_on_its_backdrop() {
     let small = button("p/s", [100.0, 100.0, 20.0, 20.0]);
     let backdrop = button("p/o/backdrop", [0.0, 0.0, 400.0, 800.0]);
-    let panel = node("p/o/panel", "column", [200.0, 300.0, 150.0, 100.0]);
+    let panel = node("p/o/panel", "view", [200.0, 300.0, 150.0, 100.0]);
     let shot = frame(vec![page(), small, backdrop, panel]);
     assert_eq!(shot.press_hit([95.0, 110.0], IOS), Some(2));
     assert_eq!(shot.press_hit([110.0, 110.0], IOS), Some(2));
@@ -269,7 +269,7 @@ fn a_tap_outside_a_popover_on_a_small_target_still_lands_on_its_backdrop() {
 #[test]
 fn a_box_painted_over_the_band_keeps_it() {
     let small = button("p/s", [100.0, 100.0, 20.0, 20.0]);
-    let header = node("p/h", "column", [0.0, 0.0, 400.0, 96.0]);
+    let header = node("p/h", "view", [0.0, 0.0, 400.0, 96.0]);
     let label = node("p/l", "text", [124.0, 100.0, 80.0, 20.0]);
     let shot = frame(vec![page(), small, header, label]);
     assert_eq!(

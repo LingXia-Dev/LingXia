@@ -665,7 +665,7 @@ fn drags_scroll_past_slop_and_release_into_a_fling() {
 
 #[test]
 fn hover_finds_the_topmost_node_with_a_hover_delta() {
-    let mut card = node("card", "column", [0.0, 0.0, 100.0, 100.0]);
+    let mut card = node("card", "view", [0.0, 0.0, 100.0, 100.0]);
     card.hover_style = true;
     let mut button = node("button", "button", [10.0, 10.0, 40.0, 20.0]);
     button.hover_style = true;
@@ -981,7 +981,7 @@ fn menu_rows(above: &[&str]) -> Vec<NodeSnapshot> {
     let mut nodes = Vec::new();
     for (slot, name) in above.iter().chain(&["a", "b"]).enumerate() {
         let y = slot as f32 * 40.0;
-        let mut row = node(&format!("list/{name}"), "column", [0.0, y, 100.0, 40.0]);
+        let mut row = node(&format!("list/{name}"), "view", [0.0, y, 100.0, 40.0]);
         row.on_context_menu = Some(100 + slot as u64);
         let mut button = node(&format!("list/{name}/go"), "button", [0.0, y, 50.0, 40.0]);
         button.on_click = Some(200 + slot as u64);
@@ -1026,7 +1026,7 @@ fn a_long_press_after_rows_vanish_selects_the_text_it_started_on() {
     let page = PageTicket::new(1);
     let fillers = || {
         (0..3)
-            .map(|i| node(&format!("f{i}"), "column", [0.0, 100.0, 10.0, 10.0]))
+            .map(|i| node(&format!("f{i}"), "view", [0.0, 100.0, 10.0, 10.0]))
             .collect::<Vec<_>>()
     };
     let link_in_text = || {
@@ -1087,13 +1087,13 @@ fn a_long_press_on_a_link_selects_in_selectable_text_and_presses_otherwise() {
 
 #[test]
 fn an_open_panel_keeps_pointer_queries_from_what_lies_beneath() {
-    let mut below = node("page/b", "column", [0.0, 0.0, 100.0, 100.0]);
+    let mut below = node("page/b", "view", [0.0, 0.0, 100.0, 100.0]);
     below.hover_style = true;
     below.interest_for = Some("tip".into());
     below.selectable = Some("text");
     below.on_context_menu = Some(3);
     below.scroll = Some(region("s", None, 0.0, 50.0));
-    let mut dialog = node("layer/d", "column", [0.0, 0.0, 100.0, 100.0]);
+    let mut dialog = node("layer/d", "view", [0.0, 0.0, 100.0, 100.0]);
     dialog.panel = true;
     let open = frame(vec![below.clone(), dialog]);
     let point = [50.0, 50.0];
@@ -1124,7 +1124,7 @@ fn an_open_panel_keeps_pointer_queries_from_what_lies_beneath() {
 
 #[test]
 fn touch_exploration_skips_actions_a_swipe_row_covers() {
-    let mut row = node("row", "column", [0.0, 0.0, 100.0, 40.0]);
+    let mut row = node("row", "view", [0.0, 0.0, 100.0, 40.0]);
     row.text = "Message".into();
     row.aria_actions = vec!["del".into()];
     row.drag = Some(crate::scene::node::DragSnapshot {

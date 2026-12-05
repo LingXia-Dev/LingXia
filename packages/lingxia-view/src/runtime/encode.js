@@ -278,7 +278,7 @@ function renderRowTimed(node, i, cells, depth) {
     const content = resolveNode(value, render.scope, depth + 2, { typography: node.typography, sibling: { index: i, count: props.count },
       direction: node.list.direction, contexts: node.list.contexts });
     if (content?.fragment) throw Error('VIEW_LIST: a row returns one node; wrap its fragment in <view>');
-    const row = { tag: 'column', element: 'view', props: { key }, fields, states: {}, wire: [], handlers: [], identity: render.scope,
+    const row = { tag: 'view', element: 'view', props: { key }, fields, states: {}, wire: [], handlers: [], identity: render.scope,
       rowIndex: i, text: '', children: content === null ? [] : [content, ...liftedFrom(content, 'row')] };
     return { row, key };
   } finally { render.scope = previous; render.contexts = outerContexts; render.hookPath = outerPath; }

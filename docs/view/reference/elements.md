@@ -31,7 +31,7 @@ Styles each element accepts are in [styles.md](styles.md).
 
 ## `<view>`
 
-Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd`, `aria-actions` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBin
 
 ## `<popover>`
 
-Children: any elements and text. Renders as `column`. `multiPointer` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).
+Children: any elements and text. Renders as `view`. `multiPointer` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -312,7 +312,7 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 
 ## `<dialog>`
 
-Children: any elements and text. Renders as `column`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |

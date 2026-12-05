@@ -5,7 +5,7 @@ use lingxia_view::protocol::field::{
     TRACK_STYLE, WIDTH,
 };
 use lingxia_view::protocol::state;
-use lingxia_view::protocol::tag::{COLUMN, SLIDER, SWITCH, TEXT};
+use lingxia_view::protocol::tag::{VIEW, SLIDER, SWITCH, TEXT};
 use lingxia_view::{Renderer, protocol::decode};
 use serde_json::json;
 
@@ -310,7 +310,7 @@ fn a_switch_with_element_children_lays_them_beside_its_track_and_takes_their_tex
         1,
         TRACK_STYLE,
         json!([BACKGROUND, "#0000ff"]),
-        COLUMN,
+        VIEW,
         0,
         "",
         "",
@@ -347,7 +347,7 @@ fn a_switch_with_element_children_lays_them_beside_its_track_and_takes_their_tex
     let column = frame
         .nodes
         .iter()
-        .find(|node| node.tag == "column")
+        .find(|node| node.tag == "view")
         .unwrap();
     assert!(
         column.bounds[0] + column.bounds[2] <= track_left,

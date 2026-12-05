@@ -10,7 +10,7 @@ import { maxField } from '../src/generated/wire.js';
 import { decode } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // A workspace package linked into the lxapp's node_modules (esbuild reads tsconfigs of linked
 // packages, not of installed ones), with its own tsconfig asking for the automatic JSX runtime,

@@ -172,7 +172,7 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
         "dimension-percent" => json!(b.below(101)),
         "dimension-ch" => json!(1 + b.below(80)),
         "aspect-ratio" => json!(0.25 + f64::from(b.byte()) / 64.0),
-        "hidden-flag" => json!(1),
+        _ if id == field::ARIA_HIDDEN => json!(1),
         _ if name.starts_with("backdrop") => json!(b.below(16)),
         "z-index" | "order" => json!(b.below(20) as i64 - 10),
         "margin" | "inset" => json!(f64::from(b.byte()) - 128.0),
@@ -184,11 +184,8 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
                 json!(format!("{}%", b.below(101)))
             }
         }
-        "flag" | "input-flag" | "plot-flag" | "check-flag" | "semantic-state" => {
-            json!(b.below(2))
-        }
-        "handle" | "input-handle" | "image-handle" | "reach-handle" | "check-handle"
-        | "slider-handle" | "select-handle" | "plot-handle" => json!(b.below(1000) + 1),
+        "flag" => json!(b.below(2)),
+        "handle" => json!(b.below(1000) + 1),
         "textarea-rows" => json!(1 + b.below(8)),
         "list-count" => json!(b.below(50)),
         "list-extent" => json!(f64::from(b.byte())),
@@ -203,7 +200,7 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
             "minmax(0,1fr) 2fr"
         ])),
         "input-text" | "image-alt" => json!(*b.pick(&WORDS[26..30])),
-        _ if id == field::ARIA_LABEL => json!("Label"),
+        "label" => json!("Label"),
         _ => return None,
     })
 }
@@ -248,7 +245,7 @@ pub fn buffer(data: &[u8]) -> Vec<Value> {
             continue;
         }
         let (parent, tag) = if index == 0 {
-            (None, *b.pick(&[tag::COLUMN, tag::PAGE, tag::SCROLL]))
+            (None, *b.pick(&[tag::VIEW, tag::PAGE, tag::SCROLL]))
         } else {
             let containers: Vec<usize> = (0..nodes.len())
                 .filter(|&n| {
@@ -266,9 +263,9 @@ pub fn buffer(data: &[u8]) -> Vec<Value> {
             let owner = nodes[parent].0;
             let tag = match TAG_ADMISSION[owner].children {
                 Children::Runs => *b.pick(&[tag::SPAN, tag::LINK]),
-                Children::Content if !hostile => *b.pick(&[tag::TEXT, tag::IMAGE, tag::COLUMN]),
+                Children::Content if !hostile => *b.pick(&[tag::TEXT, tag::IMAGE, tag::VIEW]),
                 _ if !hostile => *b.pick(&[
-                    tag::COLUMN,
+                    tag::VIEW,
                     tag::TEXT,
                     tag::SCROLL,
                     tag::BUTTON,
@@ -297,11 +294,7 @@ pub fn buffer(data: &[u8]) -> Vec<Value> {
         if !hostile
             && matches!(
                 tag,
-                tag::SLIDER
-                    | tag::INPUT
-                    | tag::TEXTAREA
-                    | tag::PLOT
-                    | tag::SELECT
+                tag::SLIDER | tag::INPUT | tag::TEXTAREA | tag::PLOT | tag::SELECT
             )
         {
             fields.push((field::ARIA_LABEL, json!("Name")));

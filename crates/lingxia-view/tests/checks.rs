@@ -4,7 +4,7 @@ use serde_json::json;
 #[test]
 fn boolean_control_wire_rejects_invalid_values_callbacks_and_children() {
     use field::{CHECKED, ENABLED, ON_CHECKED_CHANGE, ON_CLICK, ON_INPUT};
-    use tag::{CHECKBOX, COLUMN, SWITCH, TEXT};
+    use tag::{CHECKBOX, VIEW, SWITCH, TEXT};
     let text_child = |t: usize| json!([t, -1, "", "", "", 0, TEXT, 0, "", "", "Child", 0]);
     for t in [CHECKBOX, SWITCH] {
         let valid = json!([
@@ -37,7 +37,7 @@ fn boolean_control_wire_rejects_invalid_values_callbacks_and_children() {
     // A checkbox and a switch compose content; containers carry no inline text.
     assert!(decode(text_child(CHECKBOX).as_array().unwrap()).is_ok());
     assert!(decode(text_child(SWITCH).as_array().unwrap()).is_ok());
-    let labeled_column = json!([CHECKBOX, -1, "", "", "", 0, COLUMN, 0, "", "", "Child", 0]);
+    let labeled_column = json!([CHECKBOX, -1, "", "", "", 0, VIEW, 0, "", "", "Child", 0]);
     assert!(decode(labeled_column.as_array().unwrap()).is_err());
     for t in 0..CHECKBOX {
         for f in [CHECKED, ON_CHECKED_CHANGE] {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
-// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+// Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const menus = screen => screen.queryAll(node => node.props.role === 'menu');
@@ -362,7 +362,7 @@ test('icon column: a row without an icon keeps the icon\'s space when another ro
   const lead = id => screen.getByTestId(id).children[0];
   const reset = lead('zoom-reset');
   const box = node => [node.props.width, node.props.height, node.props.shrink];
-  assert.deepEqual([reset.tag, reset.props.ariaHidden], ['column', 1], 'a hidden space first');
+  assert.deepEqual([reset.tag, reset.props.ariaHidden], ['view', 1], 'a hidden space first');
   assert.deepEqual(box(reset), box(lead('zoom-in')), 'as wide as the icon');
 });
 

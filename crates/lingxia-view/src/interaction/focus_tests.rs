@@ -13,7 +13,7 @@ fn button(identity: &str, y: f32) -> NodeSnapshot {
 }
 
 fn dialog(identity: &str) -> NodeSnapshot {
-    let mut node = node(identity, "column", [0.0, 200.0, 300.0, 200.0]);
+    let mut node = node(identity, "view", [0.0, 200.0, 300.0, 200.0]);
     node.role = Some("dialog".into());
     node.modal = true;
     node
@@ -142,7 +142,7 @@ fn a_closed_popover_returns_focus_to_its_invoker_only_when_focus_was_inside_it()
     let page = || vec![button("/a", 0.0), button("/more", 50.0)];
     let with_popover = || {
         let mut nodes = page();
-        let mut panel = node("/layer/panel", "column", [0.0, 100.0, 200.0, 80.0]);
+        let mut panel = node("/layer/panel", "view", [0.0, 100.0, 200.0, 80.0]);
         panel.panel = true;
         nodes.extend([panel, button("/layer/panel/item", 110.0)]);
         nodes
@@ -173,7 +173,7 @@ fn a_menu_opened_from_the_keyboard_focuses_its_first_item_and_returns_focus_on_c
         // The popover's dismiss backdrop comes first in the layer and is hidden from assistive tech.
         let mut backdrop = button("/layer/backdrop", 0.0);
         backdrop.accessibility_hidden = Some(true);
-        let mut menu = node("/layer/panel", "column", [0.0, 100.0, 100.0, 80.0]);
+        let mut menu = node("/layer/panel", "view", [0.0, 100.0, 100.0, 80.0]);
         menu.role = Some("menu".into());
         let mut rename = button("/layer/panel/rename", 100.0);
         rename.role = Some("menuitem".into());
@@ -198,7 +198,7 @@ fn a_menu_takes_home_end_wrapping_arrows_and_type_ahead() {
     use super::policy_tests::node;
     use super::view::*;
     use crate::session::lifecycle::{CommitTicket, PageTicket};
-    let mut menu = node("m", "column", [0.0, 0.0, 100.0, 120.0]);
+    let mut menu = node("m", "view", [0.0, 0.0, 100.0, 120.0]);
     menu.role = Some("menu".into());
     menu.accessibility_label = Some("Actions".into());
     let items = ["Rename", "Share", "Delete"]
@@ -259,7 +259,7 @@ fn a_menu_takes_home_end_wrapping_arrows_and_type_ahead() {
 }
 
 fn composite(identity: &str, role: &str, y: f32) -> NodeSnapshot {
-    let mut node = node(identity, "column", [0.0, y, 300.0, 40.0]);
+    let mut node = node(identity, "view", [0.0, y, 300.0, 40.0]);
     node.role = Some(role.into());
     node
 }

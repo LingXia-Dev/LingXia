@@ -1,15 +1,15 @@
 // Generated from contracts/view/schema.json; do not edit.
 //! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
-pub const VIEW_ABI: u32 = 2;
+pub const VIEW_ABI: u32 = 3;
 
 /// Wire tag ids.
 pub mod tag {
-    pub const COLUMN: usize = 0;
-    pub const RESERVED_1: usize = 1;
+    pub const VIEW: usize = 0;
+    pub const CANVAS: usize = 1;
     pub const TEXT: usize = 2;
     pub const BUTTON: usize = 3;
-    pub const RESERVED_4: usize = 4;
+    pub const WEBVIEW: usize = 4;
     pub const SCROLL: usize = 5;
     pub const LIST: usize = 6;
     pub const IMAGE: usize = 7;
@@ -17,21 +17,15 @@ pub mod tag {
     pub const TEXTAREA: usize = 9;
     pub const CHECKBOX: usize = 10;
     pub const SWITCH: usize = 11;
-    pub const RESERVED_12: usize = 12;
-    pub const RESERVED_13: usize = 13;
-    pub const RESERVED_14: usize = 14;
+    pub const VIDEO: usize = 12;
+    pub const SELECT: usize = 13;
+    pub const LINK: usize = 14;
     pub const SLIDER: usize = 15;
     pub const LINK_BOX: usize = 16;
-    pub const RESERVED_17: usize = 17;
+    pub const SPAN: usize = 17;
     pub const PLOT: usize = 18;
     pub const VECTOR: usize = 19;
     pub const PAGE: usize = 20;
-    pub const SPAN: usize = 21;
-    pub const LINK: usize = 22;
-    pub const SELECT: usize = 23;
-    pub const VIDEO: usize = 24;
-    pub const WEBVIEW: usize = 25;
-    pub const CANVAS: usize = 26;
 }
 
 /// Wire field ids.
@@ -53,8 +47,8 @@ pub mod field {
     pub const LIST_TRAILING: usize = 14;
     pub const LIST_ROW_INDEX: usize = 15;
     pub const LIST_ANCHOR: usize = 16;
-    pub const RESERVED17: usize = 17;
-    pub const RESERVED18: usize = 18;
+    pub const ON_WHEEL: usize = 17;
+    pub const ON_PINCH: usize = 18;
     pub const IMAGE_SRC: usize = 19;
     pub const IMAGE_FIT: usize = 20;
     pub const INPUT_VALUE: usize = 21;
@@ -83,9 +77,9 @@ pub mod field {
     pub const SLIDER_MAX: usize = 44;
     pub const SLIDER_STEP: usize = 45;
     pub const ON_SLIDER_CHANGE: usize = 46;
-    pub const GRID_COLUMNS: usize = 47;
-    pub const OFFSET_X: usize = 48;
-    pub const OFFSET_Y: usize = 49;
+    pub const MULTI_POINTER: usize = 47;
+    pub const FONT_VARIANT_CAPS: usize = 48;
+    pub const FONT_STRETCH: usize = 49;
     pub const TEXT_LINES: usize = 50;
     pub const PLOT_VALUES: usize = 51;
     pub const PLOT_KIND: usize = 52;
@@ -316,16 +310,10 @@ pub mod field {
     pub const TEXT_SCALE_MAX: usize = 277;
     pub const TAB_INDEX: usize = 278;
     pub const STATE_STYLES: usize = 279;
-    pub const RESERVED280: usize = 280;
+    pub const CANVAS_DRAWING: usize = 280;
     pub const POINTER_EVENTS: usize = 281;
     pub const INERT: usize = 282;
     pub const ANCHOR_TRY: usize = 283;
-    pub const CANVAS_DRAWING: usize = 284;
-    pub const FONT_STRETCH: usize = 285;
-    pub const FONT_VARIANT_CAPS: usize = 286;
-    pub const MULTI_POINTER: usize = 287;
-    pub const ON_PINCH: usize = 288;
-    pub const ON_WHEEL: usize = 289;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -347,14 +335,14 @@ pub mod state {
     pub const COUNT: usize = 14;
 }
 
-pub const TAGS: &[&str] = &["column", "reserved-1", "text", "button", "reserved-4", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "reserved-12", "reserved-13", "reserved-14", "slider", "link-box", "reserved-17", "plot", "vector", "page", "span", "link", "select", "video", "webview", "canvas"];
+pub const TAGS: &[&str] = &["view", "canvas", "text", "button", "webview", "scroll", "list", "image", "input", "textarea", "checkbox", "switch", "video", "select", "link", "slider", "link-box", "span", "plot", "vector", "page"];
 
 pub const STATES: &[&str] = &["focus", "focusVisible", "pressed", "hover", "starting", "exit", "focusWithin", "groupPressed", "checked", "hasChecked", "sideTop", "sideBottom", "sideStart", "sideEnd"];
 
 /// The tags each state style applies to (`None`: every tag), indexed by state id.
 pub const STATE_ADMISSION: &[Option<&'static [usize]>] = &[
     Some(&[tag::INPUT, tag::TEXTAREA, tag::SELECT]),
-    Some(&[tag::COLUMN, tag::TEXT, tag::BUTTON, tag::LINK, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX]),
+    Some(&[tag::VIEW, tag::TEXT, tag::BUTTON, tag::LINK, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX]),
     Some(&[tag::BUTTON, tag::CHECKBOX, tag::SWITCH, tag::LINK, tag::SLIDER, tag::LINK_BOX]),
     None,
     None,
@@ -388,17 +376,17 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("trailing", "list-extent"),
     ("rowIndex", "list-index"),
     ("anchor", "list-anchor"),
-    ("reserved17", "reserved"),
-    ("reserved18", "reserved"),
+    ("onWheel", "handle"),
+    ("onPinch", "handle"),
     ("src", "image-source"),
     ("fit", "image-fit"),
     ("value", "input-text"),
     ("placeholder", "input-text"),
-    ("secure", "input-flag"),
+    ("secure", "flag"),
     ("keyboard", "input-keyboard"),
-    ("autoFocus", "input-flag"),
-    ("onInput", "input-handle"),
-    ("onSubmit", "input-handle"),
+    ("autoFocus", "flag"),
+    ("onInput", "handle"),
+    ("onSubmit", "handle"),
     ("minWidth", "number"),
     ("minHeight", "number"),
     ("maxWidth", "number"),
@@ -410,24 +398,24 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("fontWeight", "number"),
     ("lineHeight", "number"),
     ("fontFamily", "string"),
-    ("checked", "check-flag"),
-    ("onChange", "check-handle"),
-    ("ariaLabel", "radio-label"),
+    ("checked", "flag"),
+    ("onChange", "handle"),
+    ("ariaLabel", "label"),
     ("value", "slider-number"),
     ("min", "slider-number"),
     ("max", "slider-number"),
     ("step", "slider-number"),
-    ("onChange", "slider-handle"),
-    ("columns", "reserved"),
-    ("offsetX", "reserved"),
-    ("offsetY", "reserved"),
+    ("onChange", "handle"),
+    ("multiPointer", "flag"),
+    ("fontVariantCaps", "font-variant-caps"),
+    ("fontStretch", "number"),
     ("lines", "text-lines"),
     ("values", "plot-values"),
     ("kind", "plot-kind"),
     ("colors", "plot-colors"),
-    ("smooth", "plot-flag"),
-    ("area", "plot-flag"),
-    ("onSelect", "plot-handle"),
+    ("smooth", "flag"),
+    ("area", "flag"),
+    ("onSelect", "handle"),
     ("selectedIndex", "plot-index"),
     ("opacity", "number"),
     ("paddingTop", "number"),
@@ -454,7 +442,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("vector", "vector-source"),
     ("textDecorationLine", "text-decoration-line"),
     ("heightAuto", "dimension-auto"),
-    ("submitOnEnter", "input-flag"),
+    ("submitOnEnter", "flag"),
     ("fontStyle", "string"),
     ("domainMin", "plot-domain"),
     ("domainMax", "plot-domain"),
@@ -477,8 +465,8 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("display", "display"),
     ("alt", "image-alt"),
     ("retryKey", "image-retry"),
-    ("onLoad", "image-handle"),
-    ("onError", "image-handle"),
+    ("onLoad", "handle"),
+    ("onError", "handle"),
     ("marginTop", "margin"),
     ("marginRight", "margin"),
     ("marginBottom", "margin"),
@@ -529,25 +517,25 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("radiusEndEnd", "number"),
     ("role", "role"),
     ("headingLevel", "heading-level"),
-    ("ariaHidden", "hidden-flag"),
+    ("ariaHidden", "flag"),
     ("ariaLive", "live-region"),
     ("maxLength", "input-max-length"),
     ("autoComplete", "auto-complete"),
     ("enterKeyHint", "enter-key-hint"),
     ("autoCapitalize", "auto-capitalize"),
-    ("spellCheck", "input-flag"),
+    ("spellCheck", "flag"),
     ("min", "input-bound"),
     ("max", "input-bound"),
     ("step", "input-step"),
     ("transition", "transition"),
     ("userSelect", "user-select"),
     ("focusRequest", "focus-request"),
-    ("ariaPressed", "semantic-state"),
-    ("ariaSelected", "semantic-state"),
-    ("ariaExpanded", "semantic-state"),
-    ("ariaBusy", "semantic-state"),
+    ("ariaPressed", "flag"),
+    ("ariaSelected", "flag"),
+    ("ariaExpanded", "flag"),
+    ("ariaBusy", "flag"),
     ("selectOptions", "select-options"),
-    ("onSelect", "select-handle"),
+    ("onSelect", "handle"),
     ("rows", "textarea-rows"),
     ("maxRows", "textarea-rows"),
     ("placeholderSrc", "image-src"),
@@ -574,9 +562,9 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("src", "video-source"),
     ("player", "video-player"),
     ("poster", "image-src"),
-    ("paused", "video-flag"),
-    ("muted", "video-flag"),
-    ("loop", "video-flag"),
+    ("paused", "flag"),
+    ("muted", "flag"),
+    ("loop", "flag"),
     ("playbackRate", "video-number"),
     ("volume", "video-number"),
     ("onVideoEvent", "handle"),
@@ -585,10 +573,10 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("ariaValueMin", "number"),
     ("ariaValueMax", "number"),
     ("ariaValueText", "string"),
-    ("ariaInvalid", "semantic-state"),
-    ("ariaRequired", "semantic-state"),
+    ("ariaInvalid", "flag"),
+    ("ariaRequired", "flag"),
     ("ariaDescribedBy", "element-ids"),
-    ("ariaChecked", "semantic-state"),
+    ("ariaChecked", "flag"),
     ("trackStyle", "part-style"),
     ("rangeStyle", "part-style"),
     ("secondaryStyle", "part-style"),
@@ -612,14 +600,14 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("pointerAxis", "pointer-axis"),
     ("onFocus", "handle"),
     ("onBlur", "handle"),
-    ("readOnly", "input-flag"),
+    ("readOnly", "flag"),
     ("keyMap", "key-map"),
-    ("onKeyDown", "input-handle"),
+    ("onKeyDown", "handle"),
     ("ariaActiveDescendant", "element-id"),
     ("mixed", "flag"),
     ("onContextMenu", "handle"),
     ("onPage", "handle"),
-    ("textDecorationStyle", "border-style"),
+    ("textDecorationStyle", "decoration-style"),
     ("textDecorationColor", "string"),
     ("sliderOther", "slider-number"),
     ("sliderThumb", "slider-thumb"),
@@ -651,16 +639,10 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("textScaleMax", "number"),
     ("tabIndex", "tab-index"),
     ("stateStyles", "state-styles"),
-    ("reserved280", "reserved"),
+    ("canvas", "canvas-drawing"),
     ("pointerEvents", "pointer-events"),
     ("inert", "flag"),
     ("anchorTry", "string"),
-    ("canvas", "canvas-drawing"),
-    ("fontStretch", "number"),
-    ("fontVariantCaps", "font-variant-caps"),
-    ("multiPointer", "flag"),
-    ("onPinch", "handle"),
-    ("onWheel", "handle"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -688,6 +670,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
         "text-overflow" => Some(&["clip", "ellipsis"]),
         "sizing-keyword" => Some(&["fit-content", "max-content", "min-content"]),
         "border-style" => Some(&["solid", "dashed", "dotted"]),
+        "decoration-style" => Some(&["solid", "dashed", "dotted"]),
         "slider-thumb" => Some(&["lower", "upper"]),
         "overscroll" => Some(&["auto", "contain", "none"]),
         "scroll-snap" => Some(&["none", "x", "y"]),
@@ -718,6 +701,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
 pub mod limits {
     pub const NODES: usize = 4096;
     pub const DEPTH: usize = 128;
+    pub const SELECT_OPTIONS: usize = 64;
     pub const ANIMATION_BYTES: usize = 262144;
     pub const ITEM_KEY_BYTES: usize = 262144;
     pub const IMAGE_BYTES: usize = 8388608;
@@ -1179,10 +1163,10 @@ pub struct TagAdmission {
 /// Indexed by tag id.
 pub const TAG_ADMISSION: &[TagAdmission] = &[
     TagAdmission { children: Children::Any, content: true, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
+    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::ARIA_LABEL] },
     TagAdmission { children: Children::Runs, content: true, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Content, content: false, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
+    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::WEB_SRC, field::WEB_SESSION, field::ARIA_LABEL] },
     TagAdmission { children: Children::Any, content: false, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Rows, content: false, parent: None, root: false, keyed: false, requires: &[field::LIST_ID, field::LIST_COUNT, field::LIST_LEADING, field::LIST_TRAILING] },
     TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::IMAGE_SRC] },
@@ -1190,21 +1174,15 @@ pub const TAG_ADMISSION: &[TagAdmission] = &[
     TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Content, content: false, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Content, content: false, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
+    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[] },
+    TagAdmission { children: Children::Text, content: false, parent: None, root: false, keyed: false, requires: &[] },
+    TagAdmission { children: Children::Text, content: false, parent: Some(tag::TEXT), root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Content, content: false, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
+    TagAdmission { children: Children::Text, content: true, parent: Some(tag::TEXT), root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::None, content: false, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[] },
     TagAdmission { children: Children::Any, content: false, parent: None, root: true, keyed: false, requires: &[] },
-    TagAdmission { children: Children::Text, content: true, parent: Some(tag::TEXT), root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::Text, content: false, parent: Some(tag::TEXT), root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::Text, content: false, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[] },
-    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::WEB_SRC, field::WEB_SESSION, field::ARIA_LABEL] },
-    TagAdmission { children: Children::None, content: true, parent: None, root: false, keyed: false, requires: &[field::ARIA_LABEL] },
 ];
 
 /// The tags a field applies to (`None`: every tag) and the parent tag it requires.
@@ -1302,10 +1280,10 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::LIST]), parent: None },
     FieldAdmission { tags: Some(&[tag::LIST]), parent: None },
     FieldAdmission { tags: Some(&[tag::LIST]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: Some(tag::LIST) },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: Some(tag::LIST) },
     FieldAdmission { tags: Some(&[tag::LIST]), parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::VECTOR, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::VECTOR, tag::CANVAS]), parent: None },
     FieldAdmission { tags: Some(&[tag::IMAGE]), parent: None },
     FieldAdmission { tags: Some(&[tag::IMAGE, tag::VIDEO]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA, tag::SELECT]), parent: None },
@@ -1328,13 +1306,13 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::SWITCH]), parent: None },
     FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::SWITCH]), parent: None },
-    FieldAdmission { tags: Some(&[tag::BUTTON, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::LINK, tag::COLUMN, tag::PAGE, tag::TEXT, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LIST, tag::LINK_BOX, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::BUTTON, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::LINK, tag::VIEW, tag::PAGE, tag::TEXT, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LIST, tag::LINK_BOX, tag::CANVAS]), parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
-    FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::TEXT]), parent: None },
@@ -1389,7 +1367,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::SCROLL]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::LIST]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::PAGE, tag::BUTTON, tag::LINK_BOX]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::PAGE, tag::BUTTON, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::IMAGE]), parent: None },
     FieldAdmission { tags: Some(&[tag::IMAGE]), parent: None },
@@ -1473,17 +1451,17 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: Some(&[tag::SCROLL, tag::LIST]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parent: None },
     FieldAdmission { tags: Some(&[tag::BUTTON]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::TEXT, tag::BUTTON, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::PAGE, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX, tag::CANVAS]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::TEXT, tag::BUTTON, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::PAGE, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON]), parent: None },
     FieldAdmission { tags: Some(&[tag::SCROLL, tag::LIST]), parent: None },
     FieldAdmission { tags: Some(&[tag::SCROLL]), parent: None },
     FieldAdmission { tags: Some(&[tag::SCROLL]), parent: None },
@@ -1503,7 +1481,7 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::TEXT, tag::BUTTON, tag::LINK, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::PAGE, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::TEXT, tag::BUTTON, tag::LINK, tag::SCROLL, tag::LIST, tag::IMAGE, tag::INPUT, tag::TEXTAREA, tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::PLOT, tag::VECTOR, tag::PAGE, tag::SELECT, tag::VIDEO, tag::WEBVIEW, tag::LINK_BOX, tag::CANVAS]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1511,30 +1489,30 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
     FieldAdmission { tags: Some(&[tag::BUTTON, tag::LINK, tag::LINK_BOX]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::LINK_BOX]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::LINK_BOX]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::LINK_BOX]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::TEXT, tag::BUTTON, tag::VECTOR, tag::PLOT, tag::SCROLL, tag::CANVAS]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::TEXT, tag::BUTTON, tag::VECTOR, tag::PLOT, tag::SCROLL, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
     FieldAdmission { tags: Some(&[tag::BUTTON, tag::INPUT, tag::TEXTAREA, tag::LINK, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: Some(&[tag::BUTTON, tag::INPUT, tag::TEXTAREA, tag::LINK, tag::LINK_BOX]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT, tag::TEXTAREA]), parent: None },
-    FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::BUTTON, tag::COLUMN]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::LINK, tag::TEXT, tag::LINK_BOX]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
+    FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::BUTTON, tag::VIEW]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::LINK, tag::TEXT, tag::LINK_BOX]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::SLIDER]), parent: None },
@@ -1552,8 +1530,8 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::CHECKBOX, tag::SWITCH, tag::SLIDER, tag::SELECT]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::SCROLL, tag::LIST, tag::IMAGE, tag::VIDEO, tag::WEBVIEW, tag::VECTOR, tag::CANVAS]), parent: Some(tag::PAGE) },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::SCROLL, tag::LIST, tag::IMAGE, tag::VIDEO, tag::WEBVIEW, tag::VECTOR, tag::CANVAS]), parent: Some(tag::PAGE) },
     FieldAdmission { tags: Some(&[tag::PAGE]), parent: None },
     FieldAdmission { tags: Some(&[tag::INPUT]), parent: None },
     FieldAdmission { tags: None, parent: None },
@@ -1567,14 +1545,8 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN]), parent: None },
-    FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::CANVAS]), parent: None },
     FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: None, parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::VECTOR, tag::CANVAS]), parent: None },
-    FieldAdmission { tags: Some(&[tag::COLUMN, tag::VECTOR, tag::CANVAS]), parent: None },
 ];

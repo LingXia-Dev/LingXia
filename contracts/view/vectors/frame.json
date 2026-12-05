@@ -2211,7 +2211,7 @@
         "order": 15,
         "radius": 0,
         "scrollParent": "/i:0:5",
-        "tag": "column",
+        "tag": "view",
         "testId": "",
         "text": "",
         "visibleBounds": [
@@ -2311,7 +2311,7 @@
         "order": 19,
         "radius": 0,
         "scrollParent": "/i:0:5/i:12:5",
-        "tag": "column",
+        "tag": "view",
         "testId": "",
         "text": "",
         "visibleBounds": [

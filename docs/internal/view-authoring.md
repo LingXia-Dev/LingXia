@@ -223,7 +223,7 @@ Every compiled file (page, shared chunk `_view/<id>.js`, catalogue
 JavaScriptCore's C API and JSVM cannot load modules:
 
 ```js
-// LingXia View module; {"viewAbi":2,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
+// LingXia View module; {"viewAbi":3,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
 (function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {/* compatibility check */}
 /* esbuild format:'cjs' output; lx:view/* imports are require("lx:view/…") */
 })

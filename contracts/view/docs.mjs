@@ -339,6 +339,7 @@ function variants(schema, system, rules) {
 const limitNotes = {
   nodes: 'Nodes in one rendered frame, list rows included.',
   depth: 'Nesting depth of the rendered tree.',
+  selectOptions: 'Options of one `<select>`.',
   animationBytes: 'Animation definitions per page, as UTF-8 JSON.',
   itemKeyBytes: 'All `itemKeys` of a page, as UTF-8 JSON.',
   imageBytes: 'Encoded size of one image resource.',

@@ -9,6 +9,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | --- | --- | --- |
 | `nodes` | 4096 | Nodes in one rendered frame, list rows included. |
 | `depth` | 128 | Nesting depth of the rendered tree. |
+| `selectOptions` | 64 | Options of one `<select>`. |
 | `animationBytes` | 262144 (256 KiB) | Animation definitions per page, as UTF-8 JSON. |
 | `itemKeyBytes` | 262144 (256 KiB) | All `itemKeys` of a page, as UTF-8 JSON. |
 | `imageBytes` | 8388608 (8 MiB) | Encoded size of one image resource. |

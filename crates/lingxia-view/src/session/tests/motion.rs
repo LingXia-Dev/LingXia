@@ -7,7 +7,7 @@ use serde_json::json;
 fn transition_records_are_bounded_on_decode() {
     let wire = |value: serde_json::Value| {
         decode(
-            json!([tag::COLUMN, -1, "", "", "", 1, field::TRANSITION, value])
+            json!([tag::VIEW, -1, "", "", "", 1, field::TRANSITION, value])
                 .as_array()
                 .unwrap(),
         )

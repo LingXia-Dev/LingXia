@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
 import { renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
-// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+// Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 // A wire prop as text, to match against: a structured one is its JSON.
 const text = value => typeof value === 'string' ? value : JSON.stringify(value);

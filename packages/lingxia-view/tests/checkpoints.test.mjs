@@ -12,7 +12,7 @@ import { audit } from '../compiler/index.mjs';
 import { loadScripts, manifestOf } from './support/script.mjs';
 
 const C = CHECKPOINT;
-const host = { viewAbi: 2, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
+const host = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
 globalThis.__lingxiaViewHost = host;
 
 for (const [name, source, expected] of [
@@ -67,7 +67,7 @@ test('a View script is a manifest line and a wrapper function', () => {
   const lines = text.split('\n');
   const manifest = manifestOf(text);
   assert.deepEqual(manifest, {
-    viewAbi: 2, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
+    viewAbi: 3, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
   });
   assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort, __lx_load\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
   assert.equal(lines[2], `exports.answer = (() => {${C}return 42})();`);

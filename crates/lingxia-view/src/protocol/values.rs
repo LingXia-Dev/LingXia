@@ -111,7 +111,7 @@ pub(crate) fn part_style(value: &Value) -> Result<Vec<(usize, Value)>, String> {
         {
             return Err(invalid());
         }
-        check(tag::COLUMN, id, &pair[1])?;
+        check(tag::VIEW, id, &pair[1])?;
         fields.push((id, pair[1].clone()));
     }
     fields.sort_unstable_by_key(|(id, _)| *id);
@@ -194,10 +194,9 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         {
             return Err("VIEW_PROP: dir=\"auto\" is for editors and text".into());
         }
-        if id == field::KEYBOARD {
-            if matches!(value, "date" | "time" | "search") && tag != tag::INPUT {
-                return Err("VIEW_INPUT: date, time and search fields need input".into());
-            }
+        if id == field::KEYBOARD && matches!(value, "date" | "time" | "search") && tag != tag::INPUT
+        {
+            return Err("VIEW_INPUT: date, time and search fields need input".into());
         }
         return ensure(
             tag != tag::LIST
@@ -232,10 +231,10 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             crate::layout::grid::template(value.as_str().ok_or("VIEW_GRID: expected track list")?)
                 .map(drop)
         }
-        field::GRID_AUTO_COLUMNS | field::GRID_AUTO_ROWS => {
-            crate::layout::grid::auto_tracks(value.as_str().ok_or("VIEW_GRID: expected track list")?)
-                .map(drop)
-        }
+        field::GRID_AUTO_COLUMNS | field::GRID_AUTO_ROWS => crate::layout::grid::auto_tracks(
+            value.as_str().ok_or("VIEW_GRID: expected track list")?,
+        )
+        .map(drop),
         field::GRID_COLUMN | field::GRID_ROW => {
             crate::layout::grid::placement(value.as_str().ok_or("VIEW_GRID: expected line")?)
                 .map(drop)
@@ -275,10 +274,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "VIEW_PROP: invalid aria-valuetext",
         ),
         field::PAGE_TITLE => ensure(bounded_str(value, 4096), "VIEW_PROP: invalid page title"),
-        field::ARIA_HIDDEN => ensure(
-            value.as_u64() == Some(1),
-            "VIEW_PROP: invalid aria-hidden",
-        ),
+        field::ARIA_HIDDEN => ensure(value.as_u64() == Some(1), "VIEW_PROP: invalid aria-hidden"),
         field::TRANSITION => transition(value),
         field::ASPECT_RATIO => ensure(
             value
@@ -335,7 +331,10 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             "VIEW_PROP: invalid data-* attributes",
         ),
         field::VECTOR_SOURCE => {
-            ensure(value.is_object(), "VIEW_VECTOR: source requires vector node")?;
+            ensure(
+                value.is_object(),
+                "VIEW_VECTOR: source requires vector node",
+            )?;
             let bytes = serde_json::to_string(value).map_or(usize::MAX, |s| s.len());
             if bytes > limits::VECTOR_SOURCE_BYTES {
                 return Err(format!(
@@ -460,7 +459,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         }
         field::SELECT_OPTIONS => ensure(
             value.as_array().is_some_and(|options| {
-                (1..=64).contains(&options.len())
+                (1..=limits::SELECT_OPTIONS).contains(&options.len())
                     && options.iter().all(|option| {
                         option["value"].as_str().is_some_and(|v| !v.is_empty())
                             && option["label"].is_string()
@@ -745,7 +744,10 @@ pub(crate) fn scale_step(id: usize, step: &[Value]) -> Result<(usize, f64, f64),
         .iter()
         .any(|(listed, ids)| *listed == family && ids.contains(&id))
     {
-        return Err(format!("VIEW_SCALE: {name} does not take {}", SCALES[slot].0));
+        return Err(format!(
+            "VIEW_SCALE: {name} does not take {}",
+            SCALES[slot].0
+        ));
     }
     // Every slot's value is positive, so this one can only land below 0.
     let signed = id == field::LETTER_SPACING || matches!(FIELDS[id].1, "margin" | "inset");

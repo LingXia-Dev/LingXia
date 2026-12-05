@@ -28,7 +28,7 @@ test('Group: a named group showing four, the rest as a count with the app\'s wor
 
 test('WithName: a decorative avatar is hidden from assistive tech', async () => {
   const screen = await renderExample('Avatar/Avatar', 'WithName');
-  assert.equal(screen.queryAll(node => node.props.ariaHidden === 1 && node.tag === 'column').length >= 1, true);
+  assert.equal(screen.queryAll(node => node.props.ariaHidden === 1 && node.tag === 'view').length >= 1, true);
 });
 
 test('Presence: the status is a dot that is not read; its words follow the name; offline is hollow', async () => {

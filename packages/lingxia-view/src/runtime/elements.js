@@ -1273,7 +1273,7 @@ function dragElement(tag, props, wire, on, release, key) {
 
 // A select's options, validated and sent whole.
 function selectOptions(props) {
-  if (!Array.isArray(props.options) || !props.options.length || props.options.length > 64) throw Error('VIEW_SELECT: expected 1..64 options');
+  if (!Array.isArray(props.options) || !props.options.length || props.options.length > limits.selectOptions) throw Error(`VIEW_SELECT: expected 1..${limits.selectOptions} options`);
   const values = new Set();
   return props.options.map(option => {
     if (!option || typeof option !== 'object' || Object.keys(option).some(k => !['value', 'label', 'disabled', 'data-testid'].includes(k)) ||

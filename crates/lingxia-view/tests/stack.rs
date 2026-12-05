@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 fn stack(wire: &mut Vec<Value>, parent: i64, id: &str) -> i64 {
     node(
         wire,
-        tag::COLUMN,
+        tag::VIEW,
         parent,
         id,
         json!([field::DISPLAY, "grid"]),
@@ -97,18 +97,18 @@ fn stack_overlaps_in_source_order_and_insets_shift_shared_geometry() {
 #[test]
 fn nested_stack_sizes_to_largest_unshifted_child_and_relative_insets_do_not_reflow_siblings() {
     let mut wire = vec![];
-    node(&mut wire, tag::COLUMN, -1, "root", json!([]));
+    node(&mut wire, tag::VIEW, -1, "root", json!([]));
     let stack = stack(&mut wire, 0, "stack");
     node(
         &mut wire,
-        tag::COLUMN,
+        tag::VIEW,
         stack,
         "small",
         in_first_cell(json!([field::WIDTH, 20, field::HEIGHT, 20])),
     );
     node(
         &mut wire,
-        tag::COLUMN,
+        tag::VIEW,
         stack,
         "large",
         in_first_cell(json!([
@@ -124,7 +124,7 @@ fn nested_stack_sizes_to_largest_unshifted_child_and_relative_insets_do_not_refl
     );
     node(
         &mut wire,
-        tag::COLUMN,
+        tag::VIEW,
         0,
         "after",
         json!([field::HEIGHT, 10]),
@@ -150,7 +150,7 @@ fn insets_are_bounded_lengths_or_percentages_and_reserved_ids_are_refused() {
         stack(&mut wire, -1, "root");
         node(
             &mut wire,
-            tag::COLUMN,
+            tag::VIEW,
             0,
             "child",
             in_first_cell(json!([field::INSET_TOP, value])),
@@ -160,22 +160,22 @@ fn insets_are_bounded_lengths_or_percentages_and_reserved_ids_are_refused() {
     let mut wire = vec![];
     node(
         &mut wire,
-        tag::COLUMN,
+        tag::VIEW,
         -1,
         "root",
         json!([field::FLEX_DIRECTION, "row"]),
     );
     node(
         &mut wire,
-        tag::COLUMN,
+        tag::VIEW,
         0,
         "child",
         json!([field::INSET_TOP, "25%", field::POSITION, "absolute"]),
     );
     assert!(decode(&wire).is_ok());
     for record in [
-        json!([tag::COLUMN, -1, "", "", "", 1, field::OFFSET_X, 0]),
-        json!([tag::RESERVED_17, -1, "", "", "", 0]),
+        json!([tag::VIEW, -1, "", "", "", 1, lingxia_view::protocol::FIELDS.len(), 0]),
+        json!([lingxia_view::protocol::TAGS.len(), -1, "", "", "", 0]),
     ] {
         assert!(decode(record.as_array().unwrap()).is_err());
     }

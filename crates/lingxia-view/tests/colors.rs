@@ -2,7 +2,7 @@ use lingxia_view::protocol::field::{
     BACKGROUND, COLOR, DISPLAY, FONT_SIZE, GRID_COLUMN, GRID_ROW, HEIGHT, INSET_LEFT, INSET_TOP,
     WIDTH,
 };
-use lingxia_view::protocol::tag::{COLUMN, INPUT, TEXT};
+use lingxia_view::protocol::tag::{INPUT, TEXT, VIEW};
 use lingxia_view::{
     Renderer,
     protocol::{color, decode},
@@ -59,7 +59,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
     let mut wire = vec![];
     node(
         &mut wire,
-        COLUMN,
+        VIEW,
         -1,
         "",
         json!([
@@ -68,7 +68,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
     );
     node(
         &mut wire,
-        COLUMN,
+        VIEW,
         0,
         "",
         json!([
@@ -86,7 +86,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
     );
     node(
         &mut wire,
-        COLUMN,
+        VIEW,
         0,
         "",
         json!([
@@ -106,7 +106,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
     );
     node(
         &mut wire,
-        COLUMN,
+        VIEW,
         0,
         "",
         json!([
@@ -150,7 +150,7 @@ fn translucent_stack_layers_composite_in_order_without_premultiplying_twice() {
 fn transparent_text_and_inputs_keep_geometry_without_visible_ink() {
     let render = |tint: &str| {
         let mut wire = vec![];
-        node(&mut wire, COLUMN, -1, "", json!([BACKGROUND, "#ffffff"]));
+        node(&mut wire, VIEW, -1, "", json!([BACKGROUND, "#ffffff"]));
         node(
             &mut wire,
             TEXT,

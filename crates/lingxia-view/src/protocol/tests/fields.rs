@@ -9,7 +9,7 @@ fn wire(values: Value) -> Vec<Value> {
 #[rustfmt::skip]
 fn text(serial: u64) -> Vec<Value> {
     wire(json!([
-        tag::COLUMN, -1, "", "", "", 0,
+        tag::VIEW, -1, "", "", "", 0,
         tag::TEXT, 0, "", "", "hi", 1, field::COLOR, "#123456",
         -3, serial, 0, 0, 0, 0
     ]))
@@ -21,7 +21,7 @@ fn reused_subtrees_share_fields_with_the_buffer_they_reference() {
     // The text goes as a reference to its nodes in buffer 1.
     #[rustfmt::skip]
     let buffer = wire(json!([
-        tag::COLUMN, -1, "", "", "", 0,
+        tag::VIEW, -1, "", "", "", 0,
         -2, 0, 1, 6, 1, 0,
         -3, 2, 0, 0, 0, 0
     ]));
@@ -38,8 +38,8 @@ fn a_reused_subtree_takes_the_identity_of_where_it_now_stands() {
     // The same text, now inside a keyed column.
     #[rustfmt::skip]
     let buffer = wire(json!([
-        tag::COLUMN, -1, "", "", "", 0,
-        tag::COLUMN, 0, "box", "", "", 0,
+        tag::VIEW, -1, "", "", "", 0,
+        tag::VIEW, 0, "box", "", "", 0,
         -2, 6, 1, 6, 1, 0,
         -3, 2, 0, 0, 0, 0
     ]));
@@ -64,7 +64,7 @@ fn a_reuse_count_past_the_held_buffer_is_stale_not_a_panic() {
     for count in [json!(2), json!(1u64 << 32), json!(u64::MAX)] {
         #[rustfmt::skip]
         let buffer = wire(json!([
-            tag::COLUMN, -1, "", "", "", 0,
+            tag::VIEW, -1, "", "", "", 0,
             -2, 0, 1, 6, count, 0,
             -3, 2, 0, 0, 0, 0
         ]));

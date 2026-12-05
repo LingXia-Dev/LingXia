@@ -656,9 +656,9 @@ mod box_model {
     #[test]
     fn margins_offset_siblings_and_auto_margins_center() {
         let records = vec![
-            node(tag::COLUMN, None, "root", &[]),
+            node(tag::VIEW, None, "root", &[]),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "a",
                 &[
@@ -668,7 +668,7 @@ mod box_model {
                 ],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "b",
                 &[
@@ -679,7 +679,7 @@ mod box_model {
                 ],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "c",
                 &[(field::HEIGHT, json!(10)), (field::MARGIN_TOP, json!(-4))],
@@ -697,10 +697,10 @@ mod box_model {
     #[test]
     fn absolute_children_take_insets_from_their_parent_and_leave_flow() {
         let records = vec![
-            node(tag::COLUMN, None, "root", &[(field::PADDING, json!(10))]),
-            node(tag::COLUMN, Some(0), "flow", &[(field::HEIGHT, json!(30))]),
+            node(tag::VIEW, None, "root", &[(field::PADDING, json!(10))]),
+            node(tag::VIEW, Some(0), "flow", &[(field::HEIGHT, json!(30))]),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "overlay",
                 &[
@@ -711,7 +711,7 @@ mod box_model {
                     (field::INSET_LEFT, json!("50%")),
                 ],
             ),
-            node(tag::COLUMN, Some(0), "next", &[(field::HEIGHT, json!(30))]),
+            node(tag::VIEW, Some(0), "next", &[(field::HEIGHT, json!(30))]),
         ];
         let b = bounds(&records, 200, 100);
         assert_eq!(b[2], [100.0, 0.0, 100.0, 100.0]);
@@ -736,10 +736,10 @@ mod box_model {
             (field::INSET_LEFT, json!(0)),
         ];
         let records = vec![
-            node(tag::COLUMN, None, "root", &[]),
+            node(tag::VIEW, None, "root", &[]),
             cover("background", &all),
             cover("corner", &all[..1]),
-            node(tag::COLUMN, Some(0), "flow", &[(field::HEIGHT, json!(30))]),
+            node(tag::VIEW, Some(0), "flow", &[(field::HEIGHT, json!(30))]),
         ];
         let b = bounds(&records, 360, 640);
         assert_eq!(b[1], [0.0, 0.0, 360.0, 640.0]);
@@ -751,7 +751,7 @@ mod box_model {
     fn z_index_reorders_paint_and_hits_among_siblings_only() {
         let records = vec![
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 None,
                 "root",
                 &[(field::DISPLAY, json!("grid"))],
@@ -795,9 +795,9 @@ mod box_model {
     #[test]
     fn overflow_hidden_clips_children_and_their_visible_bounds() {
         let records = vec![
-            node(tag::COLUMN, None, "root", &[]),
+            node(tag::VIEW, None, "root", &[]),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "box",
                 &[
@@ -807,7 +807,7 @@ mod box_model {
                 ],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(1),
                 "tall",
                 &[(field::HEIGHT, json!(100)), (field::SHRINK, json!(0))],
@@ -826,7 +826,7 @@ mod box_model {
     fn axis_gaps_distribution_and_content_sizing_keywords() {
         let item = |key| {
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 key,
                 &[(field::WIDTH, json!(20)), (field::HEIGHT, json!(10))],
@@ -835,7 +835,7 @@ mod box_model {
         let row = |justify: &str| {
             vec![
                 node(
-                    tag::COLUMN,
+                    tag::VIEW,
                     None,
                     "root",
                     &[
@@ -867,7 +867,7 @@ mod box_model {
             &[(field::WIDTH_KEYWORD, json!("fit-content"))],
         );
         text.text = "Hi".into();
-        let records = vec![node(tag::COLUMN, None, "root", &[]), text];
+        let records = vec![node(tag::VIEW, None, "root", &[]), text];
         assert!(
             bounds(&records, 300, 50)[1][2] < 50.0,
             "fit-content does not stretch"
@@ -879,7 +879,7 @@ mod box_model {
         let records = vec![
             node(tag::PAGE, None, "page", &[(field::PADDING, json!(4))]),
             node(tag::SCROLL, Some(0), "content", &[]),
-            node(tag::COLUMN, Some(1), "row", &[(field::HEIGHT, json!(20))]),
+            node(tag::VIEW, Some(1), "row", &[(field::HEIGHT, json!(20))]),
         ];
         let mut renderer = Renderer {
             safe_area: SafeArea {
@@ -912,11 +912,11 @@ mod box_model {
             let mut records = vec![
                 node(tag::PAGE, None, "page", &[]),
                 node(tag::SCROLL, Some(0), "content", &[]),
-                node(tag::COLUMN, Some(1), "rows", &[(field::HEIGHT, json!(600))]),
+                node(tag::VIEW, Some(1), "rows", &[(field::HEIGHT, json!(600))]),
             ];
             if trailing {
                 records.push(node(
-                    tag::COLUMN,
+                    tag::VIEW,
                     Some(0),
                     "footer",
                     &[(field::HEIGHT, json!(40))],
@@ -965,17 +965,17 @@ mod box_model {
         let records = |toolbar: bool| {
             let mut records = vec![
                 node(tag::PAGE, None, "page", &[]),
-                node(tag::COLUMN, Some(0), "wrap", &[(field::GROW, json!(1))]),
+                node(tag::VIEW, Some(0), "wrap", &[(field::GROW, json!(1))]),
                 node(tag::SCROLL, Some(1), "content", &[(field::GROW, json!(1))]),
-                node(tag::COLUMN, Some(2), "rows", &[(field::HEIGHT, json!(600))]),
+                node(tag::VIEW, Some(2), "rows", &[(field::HEIGHT, json!(600))]),
                 node(
-                    tag::COLUMN,
+                    tag::VIEW,
                     Some(1),
                     "fab",
                     &[(field::POSITION, json!("absolute"))],
                 ),
                 node(
-                    tag::COLUMN,
+                    tag::VIEW,
                     Some(0),
                     "sheet",
                     &[(field::TOP_LAYER, json!(1))],
@@ -983,7 +983,7 @@ mod box_model {
             ];
             if toolbar {
                 records.push(node(
-                    tag::COLUMN,
+                    tag::VIEW,
                     Some(1),
                     "toolbar",
                     &[(field::HEIGHT, json!(40))],
@@ -1182,7 +1182,7 @@ mod bleed {
                 ],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "fab",
                 &[
@@ -1224,19 +1224,19 @@ mod bleed {
         let records = vec![
             node(tag::PAGE, None, "page", &[]),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "header",
                 &[(field::HEIGHT, json!(40))],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "band",
                 &[(field::BLEED, json!("all")), (field::HEIGHT, json!(100))],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(0),
                 "footer",
                 &[(field::HEIGHT, json!(40))],
@@ -1263,11 +1263,11 @@ mod bleed {
         // An 80 pt gap and a half-point grabber put the scroll at 80.5; its last child once
         // landed a point past the scroll's clip.
         let records = vec![
-            node(tag::COLUMN, None, "page", &[]),
-            node(tag::COLUMN, Some(0), "gap", &[(field::HEIGHT, json!(80))]),
-            node(tag::COLUMN, Some(0), "panel", &[(field::GROW, json!(1))]),
+            node(tag::VIEW, None, "page", &[]),
+            node(tag::VIEW, Some(0), "gap", &[(field::HEIGHT, json!(80))]),
+            node(tag::VIEW, Some(0), "panel", &[(field::GROW, json!(1))]),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(2),
                 "grabber",
                 &[(field::HEIGHT, json!(0.5))],
@@ -1279,13 +1279,13 @@ mod bleed {
                 &[(field::GROW, json!(1)), (field::MIN_HEIGHT, json!(0))],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(4),
                 "aside",
                 &[(field::HEIGHT_PERCENT, json!(100))],
             ),
             node(
-                tag::COLUMN,
+                tag::VIEW,
                 Some(5),
                 "list",
                 &[(field::GROW, json!(1)), (field::MIN_HEIGHT, json!(0))],

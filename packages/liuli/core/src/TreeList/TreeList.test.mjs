@@ -46,7 +46,7 @@ test('Described: a second line read as the row\'s description; end content besid
   assert.ok(screen.queryAll(node => node.text === 'Edited 2 minutes ago').length === 1);
   assert.ok(cart.props.ariaDescribedBy, 'the description is linked');
   const item = screen.queryAll(node => node.children?.includes?.(cart))[0];
-  assert.deepEqual([item.tag, item.props.background], ['column', 'accent-soft'], 'the row carries the selected fill');
+  assert.deepEqual([item.tag, item.props.background], ['view', 'accent-soft'], 'the row carries the selected fill');
   screen.press(screen.getByTestId('run'));
   screen.getByText('Ran the tests');
 });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import { renderPage } from './harness.mjs';
-// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+// Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const playground = fileURLToPath(new URL('../../../gallery/shared/playground.generated.tsx', import.meta.url));

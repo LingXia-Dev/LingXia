@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { points, render } from '@lingxia/view/testing';
-// Wire props arrive decoded since ABI 2, built in the page's realm; this copies them into the test's.
+// Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');

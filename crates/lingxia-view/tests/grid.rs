@@ -1,8 +1,8 @@
 use lingxia_view::protocol::field::{
-    BACKGROUND, DISPLAY, FONT_SIZE, GAP, GRID_COLUMNS, GRID_TEMPLATE_COLUMNS, HEIGHT, ON_CLICK,
+    BACKGROUND, DISPLAY, FONT_SIZE, GAP, GRID_TEMPLATE_COLUMNS, HEIGHT, ON_CLICK,
     PADDING,
 };
-use lingxia_view::protocol::tag::{BUTTON, COLUMN, TEXT};
+use lingxia_view::protocol::tag::{BUTTON, VIEW, TEXT};
 use lingxia_view::{Renderer, protocol::decode};
 use serde_json::{Value, json};
 
@@ -15,7 +15,7 @@ fn grid_tracks_are_bounded_and_the_columns_field_is_reserved() {
     let admits = |columns: u32| {
         decode(
             json!([
-                COLUMN,
+                VIEW,
                 -1,
                 "",
                 "",
@@ -36,31 +36,23 @@ fn grid_tracks_are_bounded_and_the_columns_field_is_reserved() {
     // A grid without tracks is one implicit column, as in CSS.
     assert!(
         decode(
-            json!([COLUMN, -1, "", "", "", 1, DISPLAY, "grid"])
+            json!([VIEW, -1, "", "", "", 1, DISPLAY, "grid"])
                 .as_array()
                 .unwrap()
         )
         .is_ok()
     );
-    assert!(
-        decode(
-            json!([COLUMN, -1, "", "", "", 1, GRID_COLUMNS, 3])
-                .as_array()
-                .unwrap()
-        )
-        .is_err()
-    );
 }
 
 fn cards(columns: u32) -> Vec<Value> {
     let mut wire = json!([
-        COLUMN,
+        VIEW,
         -1,
         "",
         "root",
         "",
         0,
-        COLUMN,
+        VIEW,
         0,
         "grid",
         "grid",
@@ -141,13 +133,13 @@ fn equal_grid_tracks_wrap_in_source_order_and_keep_identity_after_reflow() {
 #[test]
 fn grid_text_wraps_without_widening_equal_columns() {
     let wire = json!([
-        COLUMN,
+        VIEW,
         -1,
         "",
         "",
         "",
         0,
-        COLUMN,
+        VIEW,
         0,
         "",
         "",

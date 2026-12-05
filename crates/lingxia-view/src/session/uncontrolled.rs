@@ -374,7 +374,7 @@ mod tests {
     }
 
     fn page(boxes: Vec<Record>) -> Vec<Record> {
-        let mut records = vec![record(tag::COLUMN, None, vec![])];
+        let mut records = vec![record(tag::VIEW, None, vec![])];
         records.extend(boxes);
         records
     }

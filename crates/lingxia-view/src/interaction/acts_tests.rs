@@ -130,9 +130,9 @@ fn every_kind_and_way_to_act_has_one_decided_answer() {
         ("slider", Bare, (T, T, F, F, F)),
         ("slider", Handler, (T, T, T, F, F)),
         ("slider", Disabled, (F, F, F, F, F)),
-        ("column", Bare, (T, F, F, F, F)),
-        ("column", Drag, (T, T, T, F, F)),
-        ("column", Crossing, (T, F, F, F, F)),
+        ("view", Bare, (T, F, F, F, F)),
+        ("view", Drag, (T, T, T, F, F)),
+        ("view", Crossing, (T, F, F, F, F)),
     ];
     let mut wrong = Vec::new();
     for &(tag, way, expected) in table {

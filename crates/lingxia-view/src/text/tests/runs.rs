@@ -149,7 +149,7 @@ fn run_admission_and_budgets_are_native() {
             .contains("VIEW_TEXT")
     );
     assert!(
-        text(vec![json!([tag::COLUMN, 0, "", "", "", 0])], "")
+        text(vec![json!([tag::VIEW, 0, "", "", "", 0])], "")
             .unwrap_err()
             .contains("VIEW_TEXT")
     );

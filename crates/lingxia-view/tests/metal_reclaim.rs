@@ -60,7 +60,7 @@ fn page_surfaces_hand_back_their_metal_memory() {
     }
     let (width, height) = (390u16, 844u16);
     let module = format!(
-        "// LingXia View module; {{\"viewAbi\":2,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}},h('text',{{style:{{fontSize:20}}}},'Page'))}}\n__lingxiaPublish(render);\n}})",
+        "// LingXia View module; {{\"viewAbi\":3,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}},h('text',{{style:{{fontSize:20}}}},'Page'))}}\n__lingxiaPublish(render);\n}})",
         include_str!("../src/session/tests/runtime.js")
     );
     let mut page = ViewSession::new(&module).unwrap();

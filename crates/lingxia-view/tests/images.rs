@@ -1,5 +1,5 @@
 use lingxia_view::protocol::field::{HEIGHT, IMAGE_FIT, IMAGE_SRC, WIDTH};
-use lingxia_view::protocol::tag::{COLUMN, IMAGE, TEXT};
+use lingxia_view::protocol::tag::{VIEW, IMAGE, TEXT};
 use lingxia_view::{Renderer, protocol::decode, scene::image::Bitmap};
 use serde_json::json;
 use std::collections::HashMap;
@@ -26,7 +26,7 @@ fn image_wire_requires_source_and_rejects_invalid_fields_and_children() {
         json!([
             IMAGE, -1, "", "", "", 2, IMAGE_SRC, "a", IMAGE_FIT, "stretch"
         ]),
-        json!([COLUMN, -1, "", "", "", 1, IMAGE_SRC, "a"]),
+        json!([VIEW, -1, "", "", "", 1, IMAGE_SRC, "a"]),
         json!([
             IMAGE, -1, "", "", "", 1, IMAGE_SRC, "a", TEXT, 0, "", "", "child", 0
         ]),
@@ -44,7 +44,7 @@ fn visible_image_budget_includes_pending_sources() {
         .unwrap();
     let image = Bitmap::decode(&png).unwrap();
     for count in [128, 129] {
-        let mut buffer = json!([COLUMN, -1, "", "", "", 0])
+        let mut buffer = json!([VIEW, -1, "", "", "", 0])
             .as_array()
             .unwrap()
             .clone();

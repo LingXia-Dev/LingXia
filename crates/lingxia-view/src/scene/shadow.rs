@@ -527,12 +527,12 @@ mod tests {
     fn a_ring_in_a_role_paints_the_same_pixels_as_a_fill_of_that_role() {
         use crate::protocol::field::{BACKGROUND, BOX_SHADOW, DISPLAY, GRID_COLUMN, GRID_ROW};
         use crate::protocol::field::{HEIGHT, INSET_LEFT, INSET_TOP, RADIUS, WIDTH};
-        use crate::protocol::tag::COLUMN;
+        use crate::protocol::tag::VIEW;
         use serde_json::json;
         let ring = json!([{"spread": 2, "color": "surface"}]);
         let avatar = |left: f32| {
             json!([
-                COLUMN,
+                VIEW,
                 0,
                 "",
                 "",
@@ -559,7 +559,7 @@ mod tests {
             ])
         };
         let mut wire = json!([
-            COLUMN, -1, "", "", "", 4, WIDTH, 120, HEIGHT, 80, BACKGROUND, "surface", DISPLAY,
+            VIEW, -1, "", "", "", 4, WIDTH, 120, HEIGHT, 80, BACKGROUND, "surface", DISPLAY,
             "grid"
         ])
         .as_array()

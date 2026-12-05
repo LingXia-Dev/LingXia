@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 /// A 100×200 panel that rests at 0 and also snaps to 100 and 180 below it.
 fn panel(index: usize) -> NodeSnapshot {
-    let mut panel = node("sheet", "column", [0.0, 0.0, 100.0, 200.0]);
+    let mut panel = node("sheet", "view", [0.0, 0.0, 100.0, 200.0]);
     panel.accessibility_label = Some("Sheet".into());
     panel.drag = Some(DragSnapshot {
         axis: ScrollAxis::Vertical,
@@ -534,9 +534,9 @@ fn a_swipe_row_offers_the_controls_behind_it_as_its_own_actions() {
 fn an_open_dialog_can_be_dismissed_as_escape_would() {
     let mut interaction = ViewInteraction::default();
     let page = PageTicket::new(1);
-    let mut layer = node("layer", "column", [0.0, 0.0, 100.0, 200.0]);
+    let mut layer = node("layer", "view", [0.0, 0.0, 100.0, 200.0]);
     layer.close_request = true;
-    let mut dialog = node("layer/panel", "column", [0.0, 100.0, 100.0, 100.0]);
+    let mut dialog = node("layer/panel", "view", [0.0, 100.0, 100.0, 100.0]);
     dialog.role = Some("dialog".into());
     dialog.modal = true;
     dialog.accessibility_label = Some("Filters".into());
@@ -736,7 +736,7 @@ fn a_drag_hit_respects_clips_and_an_open_panel() {
     assert_eq!(model.hit(&clipped, [50.0, 50.0]).as_deref(), Some("sheet"));
     assert_eq!(model.hit(&clipped, [50.0, 150.0]), None);
     // A dialog panel over the sheet keeps the finger from it.
-    let mut dialog = node("dialog", "column", [0.0, 0.0, 100.0, 200.0]);
+    let mut dialog = node("dialog", "view", [0.0, 0.0, 100.0, 200.0]);
     dialog.panel = true;
     let covered = frame(vec![panel(0), dialog]);
     assert_eq!(model.hit(&covered, [50.0, 50.0]), None);

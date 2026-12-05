@@ -1030,7 +1030,10 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             5,
             Some(0),
             "scroll",
-            &[(1, json!(80)), (17, json!(14)), (18, json!(15))],
+            &[
+                (1, json!(80)),
+                (crate::protocol::field::ON_SCROLL_EDGE, json!(14)),
+            ],
         ),
         node(3, Some(4), "button", &[(8, json!(16))]),
         node(
@@ -1055,7 +1058,10 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
         let handlers: Vec<_> = record
             .fields
             .iter()
-            .filter(|(id, _)| matches!(*id, 8 | 17 | 18 | 26 | 27 | 40 | 46 | 56))
+            .filter(|(id, _)| {
+                matches!(*id, 8 | 26 | 27 | 40 | 46 | 56)
+                    || *id == crate::protocol::field::ON_SCROLL_EDGE
+            })
             .map(|(id, value)| (*id, json!(value.as_u64().unwrap() + 100)))
             .collect();
         record.fields.merge(&handlers);

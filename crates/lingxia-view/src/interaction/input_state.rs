@@ -632,7 +632,10 @@ impl Inputs {
                 crate::text::input::Error::TooManyEdits
             ));
         }
-        let entry = self.entries.get_mut(id).ok_or("VIEW_INPUT: missing editor")?;
+        let entry = self
+            .entries
+            .get_mut(id)
+            .ok_or("VIEW_INPUT: missing editor")?;
         let before = entry.editor.clone();
         let applied = Self::apply(entry, edits, renderer);
         let applied = applied.and_then(|input| self.check_budget().map(|()| input));
@@ -902,7 +905,7 @@ mod tests {
 
     fn editors(count: usize, max_length: Option<u32>) -> (Inputs, Vec<String>, Renderer) {
         let mut records = vec![Record {
-            tag: tag::COLUMN,
+            tag: tag::VIEW,
             parent: None,
             key: String::new(),
             test_id: String::new(),

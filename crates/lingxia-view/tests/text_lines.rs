@@ -1,7 +1,7 @@
 use lingxia_view::protocol::field::{
     FLEX_DIRECTION, FONT_SIZE, HEIGHT, LINE_HEIGHT, PADDING, TEXT_LINES, WHITE_SPACE,
 };
-use lingxia_view::protocol::tag::{BUTTON, COLUMN, INPUT, TEXT};
+use lingxia_view::protocol::tag::{BUTTON, VIEW, INPUT, TEXT};
 use lingxia_view::{Renderer, protocol::decode};
 use serde_json::{Value, json};
 
@@ -21,7 +21,7 @@ fn wire(text: &str, lines: Option<u32>) -> Vec<Value> {
         fields.extend([json!(TEXT_LINES), json!(lines)]);
     }
     let mut wire = json!([
-        COLUMN,
+        VIEW,
         -1,
         "",
         "root",
@@ -39,7 +39,7 @@ fn wire(text: &str, lines: Option<u32>) -> Vec<Value> {
     .clone();
     wire.extend(fields);
     wire.extend(
-        json!([COLUMN, 0, "after", "after", "", 1, HEIGHT, 10])
+        json!([VIEW, 0, "after", "after", "", 1, HEIGHT, 10])
             .as_array()
             .unwrap()
             .clone(),
@@ -112,7 +112,7 @@ fn line_limit_requires_a_bounded_integer_and_only_belongs_to_text() {
             .is_err()
         );
     }
-    for tag in [COLUMN, BUTTON, INPUT] {
+    for tag in [VIEW, BUTTON, INPUT] {
         assert!(
             decode(
                 json!([tag, -1, "", "", "", 1, TEXT_LINES, 2])

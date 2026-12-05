@@ -23,7 +23,7 @@ test('Attachments: each has a remove button named for its picture, beside it rat
   const remove = screen.getByTestId('attached-0-remove');
   assert.deepEqual([remove.tag, remove.props.ariaLabel], ['button', 'Remove The bay at sunrise']);
   const frame = screen.getByTestId('attached-0');
-  assert.equal(frame.children[0].tag, 'column', 'the picture and the button are siblings');
+  assert.equal(frame.children[0].tag, 'view', 'the picture and the button are siblings');
   assert.equal(frame.children[1], remove);
   assert.equal(frame.children[0].children[0].tag, 'image');
   const loading = screen.getByTestId('attached-2');

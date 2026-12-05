@@ -355,13 +355,11 @@ function serveChannels(host, served) {
   };
 }
 
-// Messages use the element an author wrote: `<view>` travels as the wire's `column`.
-const authored = node => node.tag === 'column' ? 'view' : node.tag;
 const list = items => [...new Set(items)].slice(0, 20).join(', ') + (new Set(items).size > 20 ? ', …' : '');
-const label = node => `<${authored(node)}${node.testId ? ` data-testid="${node.testId}"` : ''}>` +
+const label = node => `<${node.tag}${node.testId ? ` data-testid="${node.testId}"` : ''}>` +
   (textOf(node) ? ` ${JSON.stringify(textOf(node).slice(0, 40))}` : '');
 function path(node) {
   const steps = [];
-  for (let at = node; at; at = at.parent) steps.unshift(at.parent ? `${authored(at)}[${at.parent.children.indexOf(at)}]` : authored(at));
+  for (let at = node; at; at = at.parent) steps.unshift(at.parent ? `${at.tag}[${at.parent.children.indexOf(at)}]` : at.tag);
   return steps.join(' > ');
 }

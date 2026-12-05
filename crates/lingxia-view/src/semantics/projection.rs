@@ -325,10 +325,7 @@ impl Projection<'_> {
     /// A published layout node with a role (or a scroll) groups the published nodes
     /// below it; unrolled wrappers collapse, so their content joins the next container up.
     fn is_container(&self, index: usize) -> bool {
-        matches!(
-            self.frame.nodes[index].tag,
-            "column" | "scroll" | "list"
-        ) && self.published(index)
+        matches!(self.frame.nodes[index].tag, "view" | "scroll" | "list") && self.published(index)
     }
 
     /// The nearest container ancestor. Nodes are in preorder and identities extend

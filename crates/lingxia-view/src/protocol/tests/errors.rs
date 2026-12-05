@@ -95,7 +95,7 @@ fn every_field_of_a_common_kind_decodes_without_an_arm_of_its_own() {
         let tag = if id == field::WEB_HANDLES_DRAGS {
             tag::WEBVIEW
         } else {
-            tag::COLUMN
+            tag::VIEW
         };
         let check = |value: &Value| super::super::values::check(tag, id, value);
         assert!(check(&good).is_ok(), "{name}: {:?}", check(&good));
@@ -177,7 +177,7 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
     assert_eq!(
         styled(field::PADDING_TOP, radius.clone()).unwrap_err(),
         format!(
-            "VIEW_SCALE: paddingTop does not take radius.lg (at <column>, field paddingTop = {radius})"
+            "VIEW_SCALE: paddingTop does not take radius.lg (at <view>, field paddingTop = {radius})"
         )
     );
     // The test id names the element; a long value is cut short.
@@ -185,7 +185,7 @@ fn a_scale_step_outside_its_family_fails_with_the_slot_name() {
     let error = wire(json!([0, -1, "", "card", "", 1, field::COLOR, long])).unwrap_err();
     assert!(
         error.ends_with(&format!(
-            "(at <column> data-testid=\"card\", field color = \"{}…)",
+            "(at <view> data-testid=\"card\", field color = \"{}…)",
             "x".repeat(47)
         )),
         "{error}"
