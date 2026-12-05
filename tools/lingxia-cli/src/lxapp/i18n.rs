@@ -284,6 +284,19 @@ fn project_manifest_path(dir: &Path) -> Option<(&'static str, PathBuf)> {
     None
 }
 
+/// `key`'s message as the source catalogue (the first declared language) writes it.
+pub(crate) fn source_message(dir: &Path, key: &str) -> Option<String> {
+    let read = |path: &Path| -> Option<serde_json::Value> {
+        serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
+    };
+    let (_, manifest) = project_manifest_path(dir)?;
+    let tag = read(&manifest)?["languages"].get(0)?.as_str()?.to_string();
+    let catalogue = read(&dir.join("i18n").join(format!("{tag}.json")))?;
+    catalogue[key]["defaultMessage"]
+        .as_str()
+        .map(str::to_string)
+}
+
 /// Appends `tag` to lxapp.json/lxplugin.json's `languages` and writes an empty `i18n/<tag>.json`.
 pub fn add_language(dir: &Path, tag: &str) -> Result<()> {
     let well_formed = !tag.is_empty()
@@ -815,6 +828,30 @@ fn report<T>(problems: Vec<(String, Problem)>) -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_source_message_comes_from_the_first_declared_language() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join("i18n")).unwrap();
+        std::fs::write(
+            root.join("lxapp.json"),
+            r#"{ "languages": ["zh-CN", "en-US"] }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("i18n/zh-CN.json"),
+            r#"{ "title.home": { "defaultMessage": "首页", "description": "d" } }"#,
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("i18n/en-US.json"),
+            r#"{ "title.home": { "defaultMessage": "Home" } }"#,
+        )
+        .unwrap();
+        assert_eq!(source_message(root, "title.home").as_deref(), Some("首页"));
+        assert_eq!(source_message(root, "title.missing"), None);
+    }
 
     #[test]
     fn a_catalogue_outside_the_declared_languages_stops_the_build() {

@@ -152,15 +152,19 @@ pub(crate) fn page_title(project: &Project, page_path: &str) -> Result<String> {
     if config_path.exists() {
         let content = fs::read_to_string(&config_path)?;
         let value: Value = serde_json::from_str(&content)?;
-        // A per-language title bakes its default into the document's
+        // A catalogue title bakes its source message into the document's
         // `<title>`; the native bar resolves the live language.
         if let Some(title) = value
             .get("navigationBar")
             .and_then(|navigation_bar| navigation_bar.get("title"))
             .and_then(|title| match title {
-                Value::Object(entries) => entries.get("default").and_then(Value::as_str),
-                other => other.as_str(),
+                Value::Object(entries) => entries
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .and_then(|key| crate::lxapp::i18n::source_message(&project.root, key)),
+                other => other.as_str().map(str::to_string),
             })
+            .as_deref()
             .map(str::trim)
             .filter(|value| !value.is_empty())
         {
