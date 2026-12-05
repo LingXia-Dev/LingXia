@@ -21,19 +21,22 @@ fn node(wire: &mut Vec<Value>, tag: usize, parent: i64, text: &str, fields: Valu
 }
 
 #[test]
-fn colors_accept_only_rgb_rgba_or_roles() {
+fn colors_take_css_colours_or_roles_and_refuse_malformed_text() {
     assert_eq!(color("#1234AB").unwrap(), [0x12, 0x34, 0xab, 255]);
     assert_eq!(color("#1234ab80").unwrap(), [0x12, 0x34, 0xab, 128]);
     assert_eq!(color("#ffffff00").unwrap(), [255, 255, 255, 0]);
-    // Literal parsing takes hex only; the wire also takes roles with an optional alpha.
+    assert_eq!(color("#abc").unwrap(), [0xaa, 0xbb, 0xcc, 255]);
+    assert_eq!(color("#abcd").unwrap(), [0xaa, 0xbb, 0xcc, 0xdd]);
+    assert_eq!(color("transparent").unwrap(), [0, 0, 0, 0]);
+    assert_eq!(color("rgb(255 0 0 / 50%)").unwrap(), [255, 0, 0, 128]);
+    // A role is not a fixed colour; the wire takes it with an optional alpha.
     assert!(color("surface").is_err());
     for role in ["surface", "text/8", "line-strong/100"] {
         let wire = json!([TEXT, -1, "", "", "label", 1, BACKGROUND, role]);
         assert!(decode_strict(wire.as_array().unwrap()).is_ok(), "{role}");
     }
     for invalid in [
-        "#abc",
-        "#abcd",
+        "#12345",
         "#1234567",
         "#123456789",
         "#+00000",
@@ -41,10 +44,10 @@ fn colors_accept_only_rgb_rgba_or_roles() {
         "#000000gg",
         "#１２３",
         "123456",
-        "transparent",
         "unknown",
         "primary",
         "text/101",
+        "rgb(from red r g b)",
     ] {
         assert!(color(invalid).is_err(), "{invalid}");
         for field in [COLOR, BACKGROUND] {

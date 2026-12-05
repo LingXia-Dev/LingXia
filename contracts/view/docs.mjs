@@ -256,7 +256,7 @@ function utilities(system, rules) {
   }
   const out = [header, '# Utilities', '',
     'Every utility of Tailwind\'s default theme, run through the native lowering and grouped by family.',
-    'Colour families accept only roles (`bg-surface`, `text-muted`); your `@theme` tokens add other names (`rounded-card`); arbitrary values',
+    'Colour families take roles (`bg-surface`, `text-muted`), Tailwind\'s palette and any CSS colour; your `@theme` tokens add other names (`rounded-card`); arbitrary values',
     '(`w-[72px]`, `grid-cols-[1fr_auto]`) follow the rules of the family they extend. A supported utility',
     'is still refused on an element that does not render its style ([styles.md](styles.md)).',
     'Unlike Tailwind, `ring-offset-<n>` leaves a transparent gap between box and ring; `ring-offset-<role>` fills it. Rings are strokes, not shadows, yet they ease with `transition` and `transition-shadow`.', ''];
