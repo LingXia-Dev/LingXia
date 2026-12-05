@@ -260,7 +260,7 @@ pub(crate) fn shape_canvas(
                 let range = run.text_range();
                 log::debug!(
                     target: "lingxia_view",
-                    "VIEW_CANVAS_FONT: {:?} in {} advances {:?}",
+                    "canvas font: {:?} in {} advances {:?}",
                     &text[range],
                     face.as_deref().unwrap_or("?"),
                     glyph_run.glyphs().map(|g| g.advance).collect::<Vec<_>>()
