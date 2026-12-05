@@ -11,16 +11,16 @@ Runtime and bindings for LingXia WebView pages. GPU View pages don't use this pa
 | `@lingxia/webview/react/entry` | React page entry (used by the build) |
 | `@lingxia/webview/global` | `<script>` build for pages without a bundler |
 | `@lingxia/webview/bridge` | Bridge: `invoke`, `stream`, `notify`, `channel`, `LingXiaBridge` |
-| `@lingxia/webview/bridge/invocation` | Invocation helpers (`isNativeError`, `toBridgeError`) |
+| `@lingxia/webview/bridge/invocation` | Invocation helpers (`isLxError`, `toLxError`) |
 | `@lingxia/webview/tailwind.css` | Tailwind preset mapped to the app's theme roles |
 | `dist/bridge-runtime.es2020.js` | Self-contained bridge bundle the `lingxia` CLI injects into every WebView page |
 
 ## Bridge
 
-Host routes reject with a `NativeError` (`{ code, message, data }`):
+Every call rejects with an `LxError` (`{ code, message, reason?, data? }`): Logic actions, host routes, streams and channels alike. `isLxError(e, 'E_NOT_FOUND')` narrows it by code:
 
 ```ts
-import { invoke, stream, notify, channel, isNativeError } from '@lingxia/webview/bridge';
+import { invoke, stream, notify, channel, isLxError } from '@lingxia/webview/bridge';
 
 const res = await invoke<Result, Input>('route.name', input, { timeoutMs, signal });
 const s = stream<Event, Result, Input>('route.stream', input);

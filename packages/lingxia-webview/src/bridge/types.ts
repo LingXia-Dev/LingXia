@@ -58,18 +58,15 @@ export const BRIDGE_ERROR = {
 
 export type BridgeErrorCode = (typeof BRIDGE_ERROR)[keyof typeof BRIDGE_ERROR];
 
-export interface LxBridgeError {
-  code: string;
-  message?: string;
-  reason?: string;
-  data?: unknown;
-}
-
-export interface NativeError {
-  code: string;
-  message: string;
-  reason?: string;
-  data?: unknown;
+/**
+ * What every call a page makes fails with: a Logic action, a native route, a stream or a channel.
+ * Branch on `code` (and `reason`), never on `message`, which is English for a log.
+ */
+export interface LxError<C extends string = string> {
+  readonly code: C;
+  readonly message: string;
+  readonly reason?: string;
+  readonly data?: unknown;
 }
 
 export interface StateInfo {
@@ -122,7 +119,7 @@ export type ChannelEventName = 'data' | 'close' | 'error';
 export interface LxStream<TData = unknown, TResult = unknown> extends AsyncIterable<TData> {
   on(event: 'data', listener: (payload: TData) => void): this;
   on(event: 'end', listener: (result: TResult) => void): this;
-  on(event: 'error', listener: (error: LxBridgeError) => void): this;
+  on(event: 'error', listener: (error: LxError) => void): this;
   cancel(): void;
   [Symbol.asyncIterator](): AsyncIterator<TData, TResult, void>;
   readonly id: string;
@@ -131,7 +128,7 @@ export interface LxStream<TData = unknown, TResult = unknown> extends AsyncItera
 
 export interface NativeStream<TEvent = unknown, TResult = void> {
   onEvent(listener: (event: TEvent) => void): () => void;
-  onError(listener: (error: NativeError) => void): () => void;
+  onError(listener: (error: LxError) => void): () => void;
   result: Promise<TResult>;
   cancel(): void;
 }
@@ -139,17 +136,17 @@ export interface NativeStream<TEvent = unknown, TResult = void> {
 export interface LxChannel<TIn = unknown, TOut = TIn> extends AsyncIterable<TIn> {
   send(payload: TOut): void;
   on(event: 'data', listener: (payload: TIn) => void): this;
-  on(event: 'close', listener: (event: ChannelCloseEvent<LxBridgeError>) => void): this;
-  on(event: 'error', listener: (error: LxBridgeError) => void): this;
+  on(event: 'close', listener: (event: ChannelCloseEvent) => void): this;
+  on(event: 'error', listener: (error: LxError) => void): this;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxBridgeError): void;
+  close(error?: LxError): void;
   [Symbol.asyncIterator](): AsyncIterator<TIn, void, void>;
   readonly id: string;
 }
 
 /** `error` is set when the channel ended in failure. */
-export interface ChannelCloseEvent<E = NativeError> {
-  error?: E;
+export interface ChannelCloseEvent {
+  error?: LxError;
 }
 
 export interface NativeChannel<TIn = unknown, TOut = unknown> {
@@ -157,7 +154,7 @@ export interface NativeChannel<TIn = unknown, TOut = unknown> {
   onMessage(listener: (message: TOut) => void): () => void;
   onClose(listener: (event: ChannelCloseEvent) => void): () => void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: NativeError): void;
+  close(error?: LxError): void;
 }
 
 declare global {

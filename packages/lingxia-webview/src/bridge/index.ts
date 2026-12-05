@@ -18,7 +18,7 @@ export type {
   ErrorInfo,
   LingXiaBridgeInterface,
   LxChannel,
-  LxBridgeError,
+  LxError,
   LxMethod,
   LxMethodParams,
   LxMethodResult,
@@ -26,7 +26,6 @@ export type {
   LxStream,
   NativeComponentMessage,
   NativeChannel,
-  NativeError,
   NativeStream,
   NotifyOptions,
   InvokeOptions,
@@ -44,7 +43,7 @@ export {
   notify,
   stream,
 } from './bridge';
-export { isNativeError } from './invocation';
+export { isLxError } from './invocation';
 export { getHost, subscribeHost, type LxHost } from './host';
 export type { PlatformOS } from './types';
 export { registerCatalogues, t, type CompiledCatalogues, type MessageKey } from './i18n';

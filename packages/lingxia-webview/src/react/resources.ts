@@ -1,27 +1,19 @@
 import * as React from "react";
-import { holdLeaveGuard, type LxChannel, type LxStream } from "../bridge/index.js";
-import { getMethodKey, stableParamKey, toBridgeError } from "../bridge/invocation.js";
+import { holdLeaveGuard, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
+import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
 import type { DeepReadonly } from "../runtime/index.js";
 
-/** A failed call, stream, channel or leave request, as the GPU View reports it. */
-export interface ResourceError {
-  readonly code: string;
-  readonly message: string;
-  readonly reason?: string;
-  readonly data?: unknown;
-}
-
-function resourceError(error: unknown): ResourceError {
-  const bridge = toBridgeError(error);
+function resourceError(error: unknown): LxError {
+  const lx = toLxError(error);
   return Object.freeze({
-    code: bridge.code,
-    message: bridge.message ?? "",
-    ...(bridge.reason === undefined ? {} : { reason: bridge.reason }),
-    ...(bridge.data === undefined ? {} : { data: bridge.data }),
+    code: lx.code,
+    message: lx.message,
+    ...(lx.reason === undefined ? {} : { reason: lx.reason }),
+    ...(lx.data === undefined ? {} : { data: lx.data }),
   });
 }
 
-const ABORTED: ResourceError = Object.freeze({ code: "E_ABORT", message: "canceled" });
+const ABORTED: LxError = Object.freeze({ code: "E_ABORT", message: "canceled" });
 
 /** Keeps a resource's state and whether its component is still mounted. */
 function useResourceState<S>(initial: S) {
@@ -82,7 +74,7 @@ export type RequestResource<T> = (
   | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: LxError }>
 ) & {
   /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
@@ -94,7 +86,7 @@ export type StreamRequestResource<T, R> = (
   | { readonly status: "pending"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly stale: false; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: DeepReadonly<T> | null; readonly result: DeepReadonly<R>; readonly stale: boolean; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: LxError }>
 ) & { reload(): Promise<void> };
 
 /** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
@@ -125,7 +117,7 @@ export function useRequest(
     value: null as unknown,
     result: null as unknown,
     stale: false,
-    error: null as ResourceError | null,
+    error: null as LxError | null,
   });
   const enabled = options?.enabled ?? true;
   const latest = useLatest({ action, params: options?.params, enabled });
@@ -203,14 +195,14 @@ export function useRequest(
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
 export type ActionOutcome<R> =
   | { readonly ok: true; readonly value: Settled<R> }
-  | { readonly ok: false; readonly error: ResourceError };
+  | { readonly ok: false; readonly error: LxError };
 
 /** `useAction` on a unary action; narrow on `status`. `pending`: the latest `run` is in flight. */
 export type ActionResource<P extends unknown[], R> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: LxError }>
 ) & {
   /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. */
   run(...params: P): Promise<ActionOutcome<R>>;
@@ -222,7 +214,7 @@ export type StreamActionResource<P extends unknown[], T, R> = (
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: DeepReadonly<T> | null; readonly result: DeepReadonly<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: LxError }>
   | Unpending<{ readonly status: "canceled"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: null }>
 ) & {
   /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
@@ -254,7 +246,7 @@ export function useAction(
     stream: false,
     value: null as unknown,
     result: null as unknown,
-    error: null as ResourceError | null,
+    error: null as LxError | null,
   });
   const latest = useLatest({ action, onData: options?.onData });
   const ticket = React.useRef(0);
@@ -374,7 +366,7 @@ export type ChannelResource<T = unknown, S = unknown> = (
   | Unpending<{ readonly status: "closed"; readonly value: DeepReadonly<T> | null; readonly error: null }>
   | { readonly status: "connecting"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly error: null }
   | Unpending<{ readonly status: "connected"; readonly value: DeepReadonly<T> | null; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly error: LxError }>
 ) & {
   connect(): Promise<void>;
   /** Closes the channel and keeps it closed across renders until `connect()`. */
@@ -438,7 +430,7 @@ export function useChannel(
   const [state, update, mounted] = useResourceState({
     status: "closed" as "closed" | "connecting" | "connected" | "failed",
     value: null as unknown,
-    error: null as ResourceError | null,
+    error: null as LxError | null,
   });
   const latest = useLatest({ action, params: options?.params, onData: options?.onData });
   const ticket = React.useRef(0);
@@ -531,7 +523,7 @@ export interface LeaveGuard {
   readonly leaving: LeaveReason | null;
   /** How many requests reached this guard. */
   readonly requests: number;
-  readonly error: ResourceError | null;
+  readonly error: LxError | null;
   /** `true` lets the user leave, `false` keeps the page. */
   answer(leave: boolean): void;
   /** Asks to leave as the user's back or home would: every guard is asked first. */
@@ -549,7 +541,7 @@ export function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard {
   const [state, update] = useResourceState({
     leaving: null as LeaveReason | null,
     requests: 0,
-    error: null as ResourceError | null,
+    error: null as LxError | null,
   });
   const resolver = React.useRef<((leave: boolean) => void) | undefined>(undefined);
 

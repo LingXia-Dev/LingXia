@@ -1,5 +1,5 @@
 import { definePage } from '@lingxia/logic';
-import { isNativeError, native } from '@lingxia/native';
+import { isLxError, native } from '@lingxia/native';
 
 // Each action calls a `#[lingxia::native]` route in native/src/notes.rs.
 export default definePage({
@@ -20,7 +20,7 @@ export default definePage({
           d.statusArgs = { id: String(note.id) };
         });
       } catch (error) {
-        if (!isNativeError(error, 'EMPTY_TITLE')) throw error;
+        if (!isLxError(error, 'EMPTY_TITLE')) throw error;
         page.update(d => { d.status = 'native.state.emptyTitle'; d.statusArgs = {}; });
       }
     },
@@ -29,7 +29,7 @@ export default definePage({
         // Notes outlive this page while their ids start at 1: 0 is never a note.
         await native.notes.get(0);
       } catch (error) {
-        if (!isNativeError(error, 'NOT_FOUND')) throw error;
+        if (!isLxError(error, 'NOT_FOUND')) throw error;
         page.update(d => { d.status = 'native.state.notFound'; d.statusArgs = { id: String(error.data.id) }; });
       }
     },

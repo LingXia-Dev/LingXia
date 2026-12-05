@@ -7,10 +7,11 @@ import {
   useChannel,
   useConfirmLeave,
   useRequest,
+  isLxError,
   useView,
   type ActionOutcome,
   type LeaveReason,
-  type ResourceError,
+  type LxError,
 } from "../../dist/react/index.js";
 import * as LxReact from "../../dist/react/index.js";
 
@@ -34,7 +35,7 @@ export function Requests() {
     void title;
   }
   if (item.status === "failed") {
-    const error: ResourceError = item.error;
+    const error: LxError = item.error;
     const stale: boolean = item.stale;
     void error; void stale;
   }
@@ -70,7 +71,7 @@ export function Actions() {
   void saving.run({ title: 1 });
   const loading = useAction(load);
   if (loading.status === "done") void (loading.value.title satisfies string);
-  if (loading.status === "failed") void (loading.error satisfies ResourceError);
+  if (loading.status === "failed") void (loading.error satisfies LxError);
   // @ts-expect-error a unary action has no `cancel`
   loading.cancel();
 
@@ -100,7 +101,7 @@ export function Channels() {
   session.send({ text: "hi" });
   // @ts-expect-error no `value` with `onData`
   void session.value;
-  if (session.status === "failed") void (session.error satisfies ResourceError);
+  if (session.status === "failed") void (session.error satisfies LxError);
   const state: "closed" | "connecting" | "connected" | "failed" = session.status;
   // @ts-expect-error the channel needs its payload
   useChannel(channel);
@@ -160,3 +161,16 @@ void actions.save({ id: "a" });
 actions.move("a", "b");
 const feed: LxStream<Chunk, "end"> = actions.feed();
 void feed;
+
+// A rejected action call narrows by code, as a hook's `error` does.
+export async function catchAction() {
+  try {
+    await actions.save({ id: "a" });
+  } catch (e) {
+    if (isLxError(e, "E_NOT_FOUND")) {
+      const code: "E_NOT_FOUND" = e.code;
+      const message: string = e.message;
+      void code; void message;
+    }
+  }
+}

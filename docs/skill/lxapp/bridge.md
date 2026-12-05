@@ -133,8 +133,13 @@ payload is required needs `params` (a type error otherwise).
 
 ## Errors
 
-All three primitives reject with `LxBridgeError` (`{ code, message?, reason?, data? }`);
-branch on `code` and `reason`, never on `message` (English, for a log).
+Every call a page makes (an action, a stream, a channel, a native route) fails
+with one shape, `{ code, message, reason?, data? }` (`LxError` in a WebView page); branch on `code` and
+`reason`, never on `message` (English, for a log).
+
+In an action, stream or channel handler, `throw new LxError(message, { code: 'E_NOT_FOUND', data })`
+reaches the View with that `code` and `data`; any other throw arrives as `E_INTERNAL`.
+A WebView page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` from `@lingxia/webview/react`.
 
 | Code | Meaning |
 |---|---|
@@ -146,5 +151,5 @@ branch on `code` and `reason`, never on `message` (English, for a log).
 | `E_INTERNAL` | unexpected error in Logic or Bridge |
 | any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` |
 
-The hooks report them as `{ code, message }` in `error`: check `chat.error` once
+The hooks report the same shape in `error`: check `chat.error` once
 `status` is `'failed'`, and `session.error` once `connected` is false.

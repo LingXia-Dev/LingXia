@@ -13,9 +13,9 @@ export {
   type ChannelResource,
   type LeaveGuard,
   type LeaveReason,
-  type ResourceError,
 } from "./resources.js";
-export type { MessageKey } from "../bridge/index.js";
+export { isLxError } from "../bridge/invocation.js";
+export type { LxError, MessageKey } from "../bridge/index.js";
 export type { DeepReadonly, Edges, Env, HingeRect, SizeClass, View } from "../runtime/index.js";
 export { Canvas, type CanvasProps } from "./canvas.js";
 export type {

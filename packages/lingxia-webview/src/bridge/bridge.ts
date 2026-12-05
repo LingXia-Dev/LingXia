@@ -6,7 +6,7 @@ import type {
   DataSubscriber,
   LingXiaBridgeInterface,
   LxChannel,
-  LxBridgeError,
+  LxError,
   LxMethod,
   LxMethodParams,
   LxMethodResult,
@@ -14,7 +14,6 @@ import type {
   LxStream,
   NativeComponentMessage,
   NativeChannel,
-  NativeError,
   NativeStream,
   NotifyOptions,
   InvokeOptions,
@@ -22,7 +21,7 @@ import type {
   StreamOptions,
 } from "./types";
 import { BRIDGE_ERROR } from "./types";
-import { toBridgeError, toNativeError } from "./invocation";
+import { toLxError } from "./invocation";
 import { getHost, subscribeHost } from "./host";
 import { holdLeaveGuard } from "./leave-guard";
 import {
@@ -607,7 +606,7 @@ function getMessagePort(): Promise<MessagePort> {
   return portInitState.promise;
 }
 
-function postToNative(message: unknown): LxBridgeError | null {
+function postToNative(message: unknown): LxError | null {
   if (!message) return null;
   const kind = (message as { kind?: string }).kind;
   if (kind === "req" || kind === "notify")
@@ -687,7 +686,7 @@ type Res = {
   id: string;
   ok: boolean;
   result?: unknown;
-  error?: LxBridgeError;
+  error?: LxError;
   trace?: Trace;
 };
 type Notify = {
@@ -742,7 +741,7 @@ type ChAck = {
   kind: "ch.ack";
   id: string;
   ok: boolean;
-  error?: LxBridgeError;
+  error?: LxError;
   trace?: Trace;
 };
 type ChData = {
@@ -757,7 +756,7 @@ type ChClose = {
   v: 2;
   kind: "ch.close";
   id: string;
-  error?: LxBridgeError;
+  error?: LxError;
   trace?: Trace;
 };
 type Incoming =
@@ -784,8 +783,8 @@ let requestCounter = 0;
 type BridgeListenerBuckets = {
   data: Set<(payload: unknown) => void>;
   end: Set<(result: unknown) => void>;
-  error: Set<(error: LxBridgeError) => void>;
-  close: Set<(event: ChannelCloseEvent<LxBridgeError>) => void>;
+  error: Set<(error: LxError) => void>;
+  close: Set<(event: ChannelCloseEvent) => void>;
 };
 
 function createListenerBuckets(): BridgeListenerBuckets {
@@ -800,7 +799,7 @@ function createListenerBuckets(): BridgeListenerBuckets {
 type InternalStreamHandle = LxStream & {
   _emitData: (payload: unknown) => void;
   _resolve: (result: unknown) => void;
-  _reject: (err: LxBridgeError) => void;
+  _reject: (err: LxError) => void;
 };
 
 function createStreamHandle(
@@ -832,14 +831,14 @@ function createStreamHandle(
       listener:
         | ((payload: unknown) => void)
         | ((result: unknown) => void)
-        | ((error: LxBridgeError) => void),
+        | ((error: LxError) => void),
     ) {
       if (event === "data")
         listeners.data.add(listener as (payload: unknown) => void);
       if (event === "end")
         listeners.end.add(listener as (result: unknown) => void);
       if (event === "error")
-        listeners.error.add(listener as (error: LxBridgeError) => void);
+        listeners.error.add(listener as (error: LxError) => void);
       return this;
     },
     [Symbol.asyncIterator](): AsyncIterator<unknown, unknown, void> {
@@ -908,7 +907,7 @@ function createStreamHandle(
         }
       }
     },
-    _reject(err: LxBridgeError): void {
+    _reject(err: LxError): void {
       if (done) return;
       done = true;
       rejectResult(err);
@@ -930,8 +929,8 @@ function createStreamHandle(
 
 type InternalChannel = LxChannel & {
   _emitData: (payload: unknown) => void;
-  _emitClose: (event: ChannelCloseEvent<LxBridgeError>) => void;
-  _reject: (err: LxBridgeError) => void;
+  _emitClose: (event: ChannelCloseEvent) => void;
+  _reject: (err: LxError) => void;
   _markOpen: () => void;
   _isOpen: () => boolean;
   _nextSeq: () => number;
@@ -940,7 +939,7 @@ type InternalChannel = LxChannel & {
 function createChannel(
   id: string,
   sendFn: (payload: unknown, seq: number) => void,
-  closeFn: (error?: LxBridgeError) => void,
+  closeFn: (error?: LxError) => void,
 ): InternalChannel {
   const listeners = createListenerBuckets();
   let open = false;
@@ -971,8 +970,8 @@ function createChannel(
       event: "data" | "close" | "error",
       listener:
         | ((payload: unknown) => void)
-        | ((event: ChannelCloseEvent<LxBridgeError>) => void)
-        | ((error: LxBridgeError) => void),
+        | ((event: ChannelCloseEvent) => void)
+        | ((error: LxError) => void),
     ) {
       if (event === "data") {
         listeners.data.add(listener as (payload: unknown) => void);
@@ -992,9 +991,9 @@ function createChannel(
         }
       }
       if (event === "close")
-        listeners.close.add(listener as (event: ChannelCloseEvent<LxBridgeError>) => void);
+        listeners.close.add(listener as (event: ChannelCloseEvent) => void);
       if (event === "error")
-        listeners.error.add(listener as (error: LxBridgeError) => void);
+        listeners.error.add(listener as (error: LxError) => void);
       return this;
     },
     [Symbol.asyncIterator](): AsyncIterator<unknown, void, void> {
@@ -1024,7 +1023,7 @@ function createChannel(
         },
       };
     },
-    close(error?: LxBridgeError): void {
+    close(error?: LxError): void {
       if (!open) return;
       open = false;
       closeFn(error);
@@ -1045,7 +1044,7 @@ function createChannel(
         }
       }
     },
-    _emitClose(event: ChannelCloseEvent<LxBridgeError>): void {
+    _emitClose(event: ChannelCloseEvent): void {
       // One close notification, whichever side closed first.
       open = false;
       closed = true;
@@ -1062,7 +1061,7 @@ function createChannel(
         }
       }
     },
-    _reject(err: LxBridgeError): void {
+    _reject(err: LxError): void {
       open = false;
       closed = true;
       while (pendingReads.length > 0) {
@@ -1094,7 +1093,7 @@ interface PendingRequest {
   method: string;
   mode: "call" | "stream";
   resolve?: (v: unknown) => void;
-  reject?: (e: LxBridgeError) => void;
+  reject?: (e: LxError) => void;
   stream?: InternalStreamHandle;
   timeoutMs: number;
   timerId: ReturnType<typeof setTimeout> | null;
@@ -1106,7 +1105,7 @@ const pendingChannels = new Map<
     topic: string;
     channel: InternalChannel;
     resolve: (channel: LxChannel<any, any>) => void;
-    reject: (err: LxBridgeError) => void;
+    reject: (err: LxError) => void;
     timerId: ReturnType<typeof setTimeout> | null;
   }
 >();
@@ -1156,12 +1155,12 @@ function canSendAppMessages(): boolean {
   return isTransportReady();
 }
 
-function rejectPendingRequest(reqId: string, err: LxBridgeError): void {
+function rejectPendingRequest(reqId: string, err: LxError): void {
   const info = pendingReq.get(reqId);
   if (info) {
     pendingReq.delete(reqId);
     if (info.timerId !== null) clearTimeout(info.timerId);
-    const normalized = toBridgeError(err);
+    const normalized = toLxError(err);
     if (info.mode === "stream" && info.stream) {
       info.stream._reject(normalized);
       return;
@@ -1170,17 +1169,17 @@ function rejectPendingRequest(reqId: string, err: LxBridgeError): void {
   }
 }
 
-function rejectPendingChannel(id: string, err: LxBridgeError): void {
+function rejectPendingChannel(id: string, err: LxError): void {
   const pending = pendingChannels.get(id);
   if (!pending) return;
   pendingChannels.delete(id);
   if (pending.timerId !== null) clearTimeout(pending.timerId);
-  const normalized = toBridgeError(err);
+  const normalized = toLxError(err);
   pending.channel._reject(normalized);
   pending.reject(normalized);
 }
 
-function rejectPendingOperation(id: string, err: LxBridgeError): void {
+function rejectPendingOperation(id: string, err: LxError): void {
   if (pendingReq.has(id)) {
     rejectPendingRequest(id, err);
     return;
@@ -1283,7 +1282,7 @@ function send(msg: unknown, reqId?: string): void {
 
 // An oversized frame is dropped by native without a reply, so the caller would
 // otherwise learn about it only when its request timed out.
-function reportPostFailure(failure: LxBridgeError | null, reqId?: string): void {
+function reportPostFailure(failure: LxError | null, reqId?: string): void {
   if (!failure) return;
   error(failure.message);
   if (reqId) rejectPendingOperation(reqId, failure);
@@ -1591,7 +1590,7 @@ function handleIncomingMessage(msg: unknown): void {
         }
         info.resolve?.(message.result);
       } else {
-        const err = toBridgeError(message.error);
+        const err = toLxError(message.error);
         if (info.mode === "stream" && info.stream) {
           info.stream._reject(err);
           return;
@@ -1674,7 +1673,7 @@ function handleIncomingMessage(msg: unknown): void {
         activeChannels.set(message.id, pendingChannel.channel);
         pendingChannel.resolve(pendingChannel.channel);
       } else {
-        const err = toBridgeError(message.error);
+        const err = toLxError(message.error);
         pendingChannel.channel._reject(err);
         pendingChannel.reject(err);
       }
@@ -1704,7 +1703,7 @@ function handleIncomingMessage(msg: unknown): void {
       if (!channel) return;
       activeChannels.delete(message.id);
       channel._emitClose(
-        message.error === undefined ? {} : { error: toBridgeError(message.error) },
+        message.error === undefined ? {} : { error: toLxError(message.error) },
       );
       return;
     }
@@ -1992,7 +1991,7 @@ export const LingXiaBridge: LingXiaBridgeInterface = {
     return rawBridge
       .call(nativeRoute(route), input, nativeOptions(options))
       .then((value) => value as TResult)
-      .catch((error) => Promise.reject(toNativeError(error)));
+      .catch((error) => Promise.reject(toLxError(error)));
   },
 
   notify<TInput = void>(
@@ -2024,7 +2023,7 @@ export const LingXiaBridge: LingXiaBridgeInterface = {
     return rawBridge.channel
       .open<TOut, TIn>(nativeRoute(route), input, nativeOptions(options))
       .then((handle) => wrapNativeChannel<TIn, TOut>(handle))
-      .catch((error) => Promise.reject(toNativeError(error)));
+      .catch((error) => Promise.reject(toLxError(error)));
   },
 
   raw: rawBridge,
@@ -2143,13 +2142,13 @@ function wrapNativeStream<TEvent, TResult>(
   handle: LxStream<TEvent, TResult>,
 ): NativeStream<TEvent, TResult> {
   const eventListeners = new Set<(event: TEvent) => void>();
-  const errorListeners = new Set<(error: NativeError) => void>();
+  const errorListeners = new Set<(error: LxError) => void>();
   handle.on("data", (event) => {
     for (const listener of eventListeners) listener(event);
   });
   handle.on("error", (error) => {
-    const nativeError = toNativeError(error);
-    for (const listener of errorListeners) listener(nativeError);
+    const lxError = toLxError(error);
+    for (const listener of errorListeners) listener(lxError);
   });
   return {
     onEvent(listener: (event: TEvent) => void): () => void {
@@ -2158,13 +2157,13 @@ function wrapNativeStream<TEvent, TResult>(
         eventListeners.delete(listener);
       };
     },
-    onError(listener: (error: NativeError) => void): () => void {
+    onError(listener: (error: LxError) => void): () => void {
       errorListeners.add(listener);
       return () => {
         errorListeners.delete(listener);
       };
     },
-    result: handle.result.catch((error) => Promise.reject(toNativeError(error))),
+    result: handle.result.catch((error) => Promise.reject(toLxError(error))),
     cancel(): void {
       handle.cancel();
     },
@@ -2191,7 +2190,7 @@ function wrapNativeChannel<TIn, TOut>(
     for (const listener of messageListeners) listener(message);
   });
   channel.on("close", (event) => {
-    const closed = event.error === undefined ? {} : { error: toNativeError(event.error) };
+    const closed = event.error === undefined ? {} : { error: toLxError(event.error) };
     for (const listener of closeListeners) listener(closed);
   });
   return {
@@ -2213,7 +2212,7 @@ function wrapNativeChannel<TIn, TOut>(
         closeListeners.delete(listener);
       };
     },
-    close(error?: NativeError): void {
+    close(error?: LxError): void {
       channel.close(error);
     },
   };

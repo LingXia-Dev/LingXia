@@ -1992,7 +1992,7 @@ fn render_native_error_ts(name: &str, def: &EnumDef) -> String {
     format!("export type {name} = {};\n", branches.join(" | "))
 }
 
-/// `isNativeError(e, code)` narrows to the errors with that code, app or framework.
+/// `isLxError(e, code)` narrows to the errors with that code, app or framework.
 fn render_native_error_guard(manifest: &NativeManifest) -> String {
     let app = if manifest.native_errors.is_empty() {
         "never".to_string()
@@ -2005,16 +2005,16 @@ fn render_native_error_guard(manifest: &NativeManifest) -> String {
             .join(" | ")
     };
     format!(
-        r#"export type AppNativeError = {app};
-export type NativeErrorCode = AppNativeError["code"] | FrameworkError["code"];
-export type NativeErrorOf<C extends NativeErrorCode> = C extends FrameworkError["code"]
+        r#"export type AppError = {app};
+export type LxErrorCode = AppError["code"] | FrameworkError["code"];
+export type LxErrorOf<C extends LxErrorCode> = C extends FrameworkError["code"]
   ? FrameworkError & {{ code: C }}
-  : Extract<AppNativeError, {{ code: C }}>;
+  : Extract<AppError, {{ code: C }}>;
 
-export function isNativeError<C extends NativeErrorCode = NativeErrorCode>(
+export function isLxError<C extends LxErrorCode = LxErrorCode>(
   error: unknown,
   code?: C,
-): error is NativeErrorOf<C> {{
+): error is LxErrorOf<C> {{
   if (!error || typeof error !== "object") return false;
   const candidate = error as {{ code?: unknown; message?: unknown }};
   if (typeof candidate.code !== "string" || typeof candidate.message !== "string") return false;
@@ -2041,7 +2041,8 @@ export interface NativeTask<E = unknown, R = void> extends AsyncIterable<E, R, v
   cancel(): void;
 }
 
-export interface NativeError {
+/** What a call rejects with: an app error or a `FrameworkError`. */
+export interface LxError {
   code: string;
   message: string;
   reason?: string;
@@ -2049,7 +2050,7 @@ export interface NativeError {
 }
 
 /** A failure the framework raised: invalid input, cancel, timeout, an internal error. */
-export interface FrameworkError extends NativeError {
+export interface FrameworkError extends LxError {
   code: `E_${string}`;
 }
 
@@ -2057,8 +2058,8 @@ export interface NativeChannel<In = unknown, Out = In> {
   send(payload: In): void;
   onMessage(listener: (payload: Out) => void): () => void;
   /** `error` is set when the channel ended in failure. */
-  onClose(listener: (event: { error?: NativeError }) => void): () => void;
-  close(error?: NativeError): void;
+  onClose(listener: (event: { error?: LxError }) => void): () => void;
+  close(error?: LxError): void;
 }
 "#;
 
@@ -3439,11 +3440,11 @@ mod tests {
                 "{ts}"
             );
             assert!(
-                ts.contains("export type AppNativeError = Exclude<NotesError, FrameworkError>;"),
+                ts.contains("export type AppError = Exclude<NotesError, FrameworkError>;"),
                 "{ts}"
             );
             assert!(
-                ts.contains("export function isNativeError<C extends NativeErrorCode"),
+                ts.contains("export function isLxError<C extends LxErrorCode"),
                 "{ts}"
             );
             assert!(ts.contains("code: `E_${string}`;"), "{ts}");
@@ -3526,7 +3527,7 @@ mod tests {
         "#,
         );
         let ts = render(&manifest, OutputKind::LogicTypeScript).unwrap();
-        assert!(ts.contains("export type AppNativeError = never;"), "{ts}");
+        assert!(ts.contains("export type AppError = never;"), "{ts}");
     }
 
     #[test]

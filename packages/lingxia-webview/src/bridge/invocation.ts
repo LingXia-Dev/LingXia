@@ -1,4 +1,4 @@
-import type { LxBridgeError, LxChannel, LxStream } from "./types";
+import type { LxChannel, LxError, LxStream } from "./types";
 import { BRIDGE_ERROR } from "./types";
 
 export type ParamsSource<T> = T | (() => T);
@@ -49,22 +49,23 @@ export type ChannelOut<TMethod> =
     ? TOut
     : never;
 
-class BridgeInvocationError extends Error implements LxBridgeError {
+class BridgeLxError extends Error implements LxError {
   code: string;
   reason?: string;
   data?: unknown;
 
   constructor(code: string, message: string, reason?: string, data?: unknown) {
     super(message);
-    this.name = "BridgeInvocationError";
+    this.name = "LxError";
     this.code = code;
     if (reason !== undefined) this.reason = reason;
-    this.data = data;
+    if (data !== undefined) this.data = data;
   }
 }
 
-export function toBridgeError(err: unknown): LxBridgeError {
-  if (err instanceof BridgeInvocationError) return err;
+/** Normalizes any rejection to an `LxError`; a value without a code becomes `E_INTERNAL`. */
+export function toLxError(err: unknown): LxError {
+  if (err instanceof BridgeLxError) return err;
   if (err && typeof err === "object") {
     const source = err as { code?: unknown; message?: unknown; reason?: unknown; data?: unknown };
     const code =
@@ -73,7 +74,7 @@ export function toBridgeError(err: unknown): LxBridgeError {
       typeof source.message === "string" && source.message.trim() !== ""
         ? source.message
         : "Unknown error";
-    return new BridgeInvocationError(
+    return new BridgeLxError(
       code,
       message,
       typeof source.reason === "string" ? source.reason : undefined,
@@ -82,26 +83,11 @@ export function toBridgeError(err: unknown): LxBridgeError {
   }
   const message =
     err instanceof Error ? err.message : typeof err === "string" ? err : "Unknown error";
-  return new BridgeInvocationError("E_INTERNAL", message);
+  return new BridgeLxError("E_INTERNAL", message);
 }
 
-export function toNativeError(err: unknown): import("./types").NativeError {
-  const bridgeError = toBridgeError(err);
-  return {
-    code: bridgeError.code,
-    message:
-      typeof bridgeError.message === "string" && bridgeError.message.trim() !== ""
-        ? bridgeError.message
-        : "Unknown error",
-    ...(bridgeError.reason === undefined ? {} : { reason: bridgeError.reason }),
-    ...(bridgeError.data === undefined ? {} : { data: bridgeError.data }),
-  };
-}
-
-export function isNativeError(
-  error: unknown,
-  code?: string,
-): error is import("./types").NativeError {
+/** Whether `error` is an `LxError`, with `code` when given: `isLxError(e, "E_NOT_FOUND")`. */
+export function isLxError<C extends string = string>(error: unknown, code?: C): error is LxError<C> {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };
   if (typeof candidate.code !== "string" || candidate.code.trim() === "") return false;
