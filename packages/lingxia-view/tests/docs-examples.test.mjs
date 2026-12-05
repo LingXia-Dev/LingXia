@@ -1,4 +1,4 @@
-// Every TSX block in the View guide is a page: it must type-check, compile and render.
+// Every TSX block in the View guide, except a WebView page's, is a page: it must type-check, compile and render.
 // A block fenced as ```tsx error CODE must fail at build or render with that code;
 // ```tsx data={…} renders the block with that `view.data` (fence info is not displayed);
 // a ```json i18n/<tag>.json block is the catalogue the chapter's later blocks speak from.
@@ -38,6 +38,8 @@ async function chapters() {
       if (lang === 'css') theme = source;
       if (lang === 'json' && /i18n\//.test(info)) messages = JSON.parse(source);
       if (lang !== 'tsx') continue;
+      // A WebView page is not a View page; its package has its own tests.
+      if (/from '@lingxia\/webview[/']/.test(source)) continue;
       const expected = info.match(/\berror\s+(VIEW_[A-Z0-9_]+)/)?.[1];
       const data = JSON.parse(info.match(/\bdata=(\{.*\})/)?.[1] ?? '{}');
       const name = `${relative(docs, file)}:${line}`;
