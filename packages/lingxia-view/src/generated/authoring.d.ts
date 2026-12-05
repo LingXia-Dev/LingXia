@@ -413,13 +413,15 @@ export interface ContextMenuEvent {
 /**
  * Where a pointer is over an `onPointer` element: points from the top-left of its content box
  * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
- * `leave` come from a mouse with no button down; `cancel` when a scroll or a pinch takes the gesture.
+ * `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a
+ * menu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests
+ * for the system's long-press time; then `move`s and an `up` without `taps`, or `cancel`.
  * An element hears one pointer at a time; with `multiPointer` it hears every finger on it. An element
  * that also gives `aria-valuenow` is a keyboard stop: arrows on its axis and a screen reader's
  * adjust send `increment` or `decrement` with `pointer: "keyboard"` and no position.
  */
 export interface PointerEvent extends TimeStamped {
-  readonly phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement";
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
    * page when it went down. 0 for `hover`, `leave`, `increment` and `decrement`.
@@ -1590,9 +1592,10 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called for PageUp and PageDown on a `role="grid"`. */ onPage?: (direction: "previous" | "next") => void;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
-  /** Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
-  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
@@ -1641,9 +1644,10 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
   /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
-  /** Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
-  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Called when a mouse, stylus or trackpad pointer enters it. */ onPointerEnter?: () => void;
   /** Called when that pointer leaves it. */ onPointerLeave?: () => void;
 };
@@ -1675,9 +1679,10 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
   /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
-  /** Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
-  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. */ onClick?: (event: PressEvent) => void;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusEvent) => void;
@@ -1911,9 +1916,10 @@ export type VectorStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accen
 export type VectorRole = never;
 export type VectorProps = Omit<Props, "style" | "children" | "role"> & { role?: VectorRole; style?: VectorStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
-  /** Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
-  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;
@@ -2004,9 +2010,10 @@ export type CanvasStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accen
 export type CanvasRole = never;
 export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: CanvasRole; style?: CanvasStyle; children?: never;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
-  /** Reports a pointer over the element: down, move, up, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
-  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. */ pointerAxis?: "x" | "y" | "both";
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerEvent) => void;
+  /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
+  /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (box: BoxSize) => void;

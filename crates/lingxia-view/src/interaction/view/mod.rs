@@ -97,6 +97,13 @@ struct Gesture {
     touching: bool,
 }
 
+impl Gesture {
+    /// A press, menu or text target held by index: unchanged frames keep the indices valid.
+    fn holds_targets(&self) -> bool {
+        self.pressed.is_some() || self.context.is_some() || self.selectable.is_some()
+    }
+}
+
 struct PendingFocus {
     identity: String,
     activate: bool,
@@ -626,7 +633,7 @@ impl ViewInteraction {
         if same_layout {
             // Animation and scroll repaint one layout: indices still name the same nodes,
             // so press and focus stay, and moving bounds are reported at a quarter rate.
-            if self.gesture.pressed.is_some() {
+            if self.gesture.holds_targets() {
                 self.gesture.pressed_commit = Some(next.commit);
             }
             if let Some(id) = self.accessibility_focus
@@ -662,7 +669,7 @@ impl ViewInteraction {
                 }
             }
         } else if same {
-            if self.gesture.pressed.is_some() {
+            if self.gesture.holds_targets() {
                 self.gesture.pressed_commit = Some(next.commit);
             }
         } else {

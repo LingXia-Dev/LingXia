@@ -653,7 +653,9 @@ impl ViewInteraction {
         if let Some(index) = origin
             && let Some(node) = frame.node(index).filter(|node| frame::steppable(node))
         {
-            let vertical = node.on_pointer_event.is_some_and(|(_, keeps)| !keeps[0]);
+            let vertical = node
+                .on_pointer_event
+                .is_some_and(|(_, keeps)| keeps == [false, true]);
             let forward = match key {
                 Key::Right if !vertical => Some(true),
                 Key::Left if !vertical => Some(false),

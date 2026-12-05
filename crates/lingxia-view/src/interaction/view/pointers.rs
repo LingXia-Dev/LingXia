@@ -297,6 +297,12 @@ impl ViewInteraction {
         if observed {
             effects.push(Effect::Dispatch);
         }
+        if event.phase == PointerPhase::Down
+            && self.hold_armed()
+            && !effects.contains(&Effect::ArmLongPress)
+        {
+            effects.push(Effect::ArmLongPress);
+        }
         effects.extend(self.sync_slider_press());
         // A finger on an `onPinch` element is kept, so a second can make the two a pinch.
         let pinchable = event.phase == PointerPhase::Down

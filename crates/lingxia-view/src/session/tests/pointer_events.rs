@@ -443,3 +443,120 @@ fn a_scroll_yields_to_a_pinch_whose_second_finger_lands_soon_after_the_first() {
         assert_eq!(log.starts_with("start"), pinches, "{late} ms: {log}");
     }
 }
+
+/// `pad` with `pointerHold` in a 150-point scroll; `log` adds `#taps` to a tap's `up`.
+fn hold_pad(axis: &str) -> String {
+    "function render(){const log=useLocal(''),hits=useLocal(0);const on=e=>log.set(log.value+e.phase+'@'+Math.round(e.x)+','+Math.round(e.y)+(e.taps?'#'+e.taps:'')+' ');return h('page',{},h('scroll',{style:{height:150}},h('view',{onPointer:on,pointerHold:true,pointerAxis:'AXIS','data-testid':'pad',style:{marginTop:20,marginLeft:10,width:80,height:60,padding:5}},h('button',{'data-testid':'in',onClick(){hits.set(hits.value+1)},style:{width:40,height:30}},'B')),h('view',{style:{height:900}})),h('text',{'data-testid':'log'},log.value||'-'),h('text',{'data-testid':'hits'},String(hits.value)))}".replace("AXIS", axis)
+}
+
+fn effects(host: &ViewHost<Fake>) -> Vec<Effect> {
+    std::mem::take(&mut host.adapter().log.lock().unwrap().effects)
+}
+
+#[test]
+fn a_hold_fires_on_the_timer_cancels_the_click_and_keeps_the_gesture_from_the_scroll() {
+    let worker = ViewWorker::spawn("test-pointer-hold").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, &hold_pad("x"), false);
+    effects(&host);
+    step(&platform, &host, PointerPhase::Down, 25.0, 35.0);
+    assert!(effects(&host).contains(&Effect::ArmLongPress));
+    host.long_press();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    let fired = effects(&host);
+    assert!(fired.contains(&Effect::Haptic) && fired.contains(&Effect::ClearPress));
+    assert_eq!(
+        text(&host, "log"),
+        "down@10,10 hold@10,10 ",
+        "at the down point"
+    );
+    // Vertical is not a kept axis, yet after the hold the scroll does not take it.
+    step(&platform, &host, PointerPhase::Move, 25.0, 80.0);
+    step(&platform, &host, PointerPhase::Up, 25.0, 80.0);
+    assert_eq!(
+        text(&host, "log"),
+        "down@10,10 hold@10,10 move@10,55 up@10,55 ",
+        "moves and an up without taps, no cancel"
+    );
+    assert_eq!(text(&host, "hits"), "0", "the held button does not click");
+    // A tap is still a tap.
+    step(&platform, &host, PointerPhase::Down, 25.0, 35.0);
+    step(&platform, &host, PointerPhase::Up, 25.0, 35.0);
+    assert_eq!(text(&host, "hits"), "1");
+    assert!(text(&host, "log").ends_with("down@10,10 up@10,10#1 "));
+}
+
+#[test]
+fn a_move_past_the_slop_before_the_timer_cancels_the_hold() {
+    let worker = ViewWorker::spawn("test-pointer-hold-moved").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, &hold_pad("x"), false);
+    step(&platform, &host, PointerPhase::Down, 25.0, 35.0);
+    effects(&host);
+    step(&platform, &host, PointerPhase::Move, 45.0, 36.0);
+    assert!(effects(&host).contains(&Effect::CancelLongPress));
+    // A timer that fires anyway asks for nothing.
+    host.long_press();
+    platform.settle(&[&host]);
+    assert!(!effects(&host).contains(&Effect::Haptic));
+    step(&platform, &host, PointerPhase::Up, 45.0, 36.0);
+    assert_eq!(text(&host, "log"), "down@10,10 move@30,11 up@30,11 ");
+}
+
+#[test]
+fn pointer_axis_none_keeps_no_axis_from_the_scroll_until_a_hold() {
+    let worker = ViewWorker::spawn("test-pointer-axis-none").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, &hold_pad("none"), false);
+    assert!(
+        [1, -1]
+            .iter()
+            .all(|&direction| !host.can_scroll_horizontally_at([90.0, 110.0], direction)),
+        "nothing kept from the host's back swipe"
+    );
+    // Sideways, with no scroll to take it: no moves, then an up.
+    step(&platform, &host, PointerPhase::Down, 45.0, 55.0);
+    step(&platform, &host, PointerPhase::Move, 60.0, 56.0);
+    step(&platform, &host, PointerPhase::Up, 60.0, 56.0);
+    assert_eq!(text(&host, "log"), "down@30,30 up@45,31 ");
+    // Vertically the scroll takes it.
+    step(&platform, &host, PointerPhase::Down, 45.0, 55.0);
+    step(&platform, &host, PointerPhase::Move, 46.0, 40.0);
+    step(&platform, &host, PointerPhase::Up, 46.0, 40.0);
+    assert!(
+        text(&host, "log").ends_with("up@45,31 down@30,30 cancel@31,15 "),
+        "{}",
+        text(&host, "log")
+    );
+    // After a hold the gesture is the element's.
+    let host = page(&platform, &worker, &hold_pad("none"), false);
+    step(&platform, &host, PointerPhase::Down, 45.0, 55.0);
+    host.long_press();
+    platform.settle(&[&host]);
+    step(&platform, &host, PointerPhase::Move, 46.0, 30.0);
+    step(&platform, &host, PointerPhase::Up, 46.0, 30.0);
+    assert_eq!(
+        text(&host, "log"),
+        "down@30,30 hold@30,30 move@31,5 up@31,5 "
+    );
+}
+
+#[test]
+fn a_long_press_for_a_menu_ends_the_report_with_cancel() {
+    let worker = ViewWorker::spawn("test-pointer-menu").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let render = "function render(){const log=useLocal('');return h('page',{},h('scroll',{style:{height:150}},h('view',{onPointer:e=>log.set(log.value+e.phase+' '),'data-testid':'pad',style:{width:80,height:60}},h('view',{onContextMenu(){log.set(log.value+'menu ')},style:{width:40,height:30}})),h('view',{style:{height:900}})),h('text',{'data-testid':'log'},log.value||'-'))}";
+    let host = page(&platform, &worker, render, false);
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    host.long_press();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    step(&platform, &host, PointerPhase::Move, 20.0, 50.0);
+    step(&platform, &host, PointerPhase::Up, 20.0, 50.0);
+    assert_eq!(
+        text(&host, "log"),
+        "down menu cancel ",
+        "nothing after the cancel"
+    );
+}

@@ -66,7 +66,8 @@ A literal combination that breaks one of these fails the build; a computed one f
 | `onDragStart` | on `<view>`, `<button>`, `<dialog>`: `onDragStart belongs to an element with drag; add drag="x" or drag="y"` |
 | `onDragEnd` | on `<view>`, `<button>`, `<dialog>`: `onDragEnd belongs to an element with drag; add drag="x" or drag="y"` |
 | `aria-actions` | on `<view>`, `<button>`, `<dialog>`: `aria-actions belongs to an element with drag; add drag="x" or drag="y"` |
-| `multiPointer` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `multiPointer needs onPointer on the same element; add onPointer or remove multiPointer` · `two fingers are either two pointers (multiPointer) or one pinch (onPinch); keep one` |
+| `multiPointer` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `multiPointer needs onPointer on the same element; add onPointer or remove {prop}` · `two fingers are either two pointers (multiPointer) or one pinch (onPinch); keep one` |
+| `pointerHold` | on `<view>`, `<button>`, `<vector>`, `<canvas>`, `<popover>`: `pointerHold needs onPointer on the same element; add onPointer or remove {prop}` · `a long press is either a hold (pointerHold) or a menu request (onContextMenu); keep one` |
 | `src` | on `<video>`: `src and sources both name the video; give src for one file, or sources for a choice of quality` |
 | `sources` | on `<video>`: `sources and src both name the video; give src for one file, or sources for a choice of quality` |
 | `pointerAxis` | `pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis` |

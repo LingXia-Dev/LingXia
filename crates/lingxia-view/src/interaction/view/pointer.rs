@@ -502,11 +502,26 @@ impl ViewInteraction {
             .then(|| vec![Effect::Dispatch])
     }
 
-    /// The long-press timer fired for the pressed editor.
+    /// The long-press timer fired: a hold, a menu request, a selection or the pressed editor.
     pub fn long_press(&mut self) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
             return Vec::new();
         };
+        if let Some(effects) = self.hold() {
+            return effects;
+        }
+        let mut effects = self.long_press_taken(&frame);
+        // A recognised long press takes the finger: an `onPointer` report under it ends.
+        if self.gesture.long_pressed && self.scrub_cancel() {
+            effects.push(Effect::Dispatch);
+        }
+        effects
+    }
+
+    fn long_press_taken(
+        &mut self,
+        frame: &crate::interaction::frame::PresentedFrame,
+    ) -> Vec<Effect> {
         // A held finger asks for the element's menu: the press does not click, and what the
         // finger does next neither scrolls nor drags.
         if let Some(index) = self.gesture.context
@@ -518,7 +533,7 @@ impl ViewInteraction {
             self.gesture.long_pressed = true;
             let mut effects = self.cancel_press();
             let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
-            if self.context_menu_dispatch(&frame, index, point, "touch") {
+            if self.context_menu_dispatch(frame, index, point, "touch") {
                 effects.extend([Effect::Haptic, Effect::Dispatch]);
             }
             return effects;

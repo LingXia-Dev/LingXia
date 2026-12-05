@@ -89,7 +89,7 @@ const editorKeys = new Set([
   'Backspace', 'Tab', 'Shift+Tab',
   'Mod+B', 'Mod+I', 'Mod+K', 'Mod+1', 'Mod+2', 'Mod+3', 'Mod+4', 'Mod+0', 'Mod+/',
 ]);
-const pointerTags = new Set(['view', 'popover', 'button', 'vector', 'canvas']), pointerAxes = new Set(['x', 'y', 'both']);
+const pointerTags = new Set(['view', 'popover', 'button', 'vector', 'canvas']), pointerAxes = new Set(['x', 'y', 'both', 'none']);
 const callbackOf = (callback, kind = 'void', isolated = false, press = undefined, site = undefined) => ({ callback, kind, isolated, press, site });
 
 const dataProp = /^data-[a-z][a-z0-9-]*$/;
@@ -623,15 +623,17 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   }
   // Where a pointer is over the element; it observes, so a button inside still gets its click.
   // Which props need which is schema.json's rules, checked in authoredRules.
-  if (props.onPointer !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined) {
+  if (props.onPointer !== undefined || props.pointerAxis !== undefined || props.multiPointer !== undefined || props.pointerHold !== undefined) {
     if (!pointerTags.has(tag)) throw Error('VIEW_PROP: onPointer belongs to a <view>, <popover>, <button>, <vector> or <canvas>');
-    const { onPointer, pointerAxis = 'both', multiPointer } = props;
+    const { onPointer, pointerAxis = 'both', multiPointer, pointerHold } = props;
     if (onPointer !== undefined && typeof onPointer !== 'function') throw Error('VIEW_PROP: onPointer takes a function');
     if (multiPointer !== undefined && typeof multiPointer !== 'boolean') throw Error('VIEW_PROP: multiPointer is a boolean');
-    if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y" or "both"');
+    if (pointerHold !== undefined && typeof pointerHold !== 'boolean') throw Error('VIEW_PROP: pointerHold is a boolean');
+    if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
     if (onPointer !== undefined) on('onPointer', payload => onPointer(Object.freeze(JSON.parse(payload))), 'text');
     if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
     if (multiPointer) wire('multiPointer', 1);
+    if (pointerHold) wire('pointerHold', 1);
   }
   // Zoom gestures and the wheel: each prop declares itself, so the engine arbitrates from the frame alone.
   for (const key of ['onPinch', 'onWheel']) {

@@ -414,13 +414,15 @@ export interface ContextMenuEvent {
 /**
  * Where a pointer is over an `onPointer` element: points from the top-left of its content box
  * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
- * `leave` come from a mouse with no button down; `cancel` when a scroll or a pinch takes the gesture.
+ * `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a
+ * menu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests
+ * for the system's long-press time; then `move`s and an `up` without `taps`, or `cancel`.
  * An element hears one pointer at a time; with `multiPointer` it hears every finger on it. An element
  * that also gives `aria-valuenow` is a keyboard stop: arrows on its axis and a screen reader's
  * adjust send `increment` or `decrement` with `pointer: "keyboard"` and no position.
  */
 export interface PointerEvent extends TimeStamped {
-  readonly phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement";
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
    * page when it went down. 0 for `hover`, `leave`, `increment` and `decrement`.

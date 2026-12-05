@@ -120,15 +120,29 @@ right-to-left layout; `event.width` and `event.height` are that box, so `x / wid
 | --- | --- |
 | `down` | a finger or mouse button goes down on the element, at once |
 | `move` | it moves; a page slower than the pointer hears the latest move, with every position since the last in `samples` |
-| `up` | it lifts: `taps` after a tap, `velocityX`/`velocityY` after a drag |
-| `cancel` | a scroll or a drag element took the gesture, or the page lost it |
+| `up` | it lifts: `taps` after a tap, `velocityX`/`velocityY` after a drag or a hold |
+| `hold` | with `pointerHold`: it rested for the system's long-press time, at the `down` point |
+| `cancel` | a scroll, a drag element or a long press for a menu took the gesture, or the page lost it |
 | `hover`, `leave` | a mouse moves over the element with no button down, then leaves it |
 
 The handler observes: a button inside still gets its click, and the element still hears that press.
 `pointerAxis="x"` keeps horizontal movement and leaves vertical movement to the page's scroll, as
 `touch-action: pan-y` does; `"y"` is the reverse and `"both"` (the default) keeps the whole gesture.
 On one axis, `down` comes at once and moves wait until the direction is clear: then come the moves,
-or one `cancel`, never moves and then `cancel`.
+or one `cancel`, never moves and then `cancel`. `"none"` keeps neither: the element hears `down`,
+`hold` and `up` but no move before a hold, any scroll or drag around it takes the finger (then
+`cancel`), and the host's back swipe and pull to refresh still work over it. Pages of a pager that
+want taps and holds use it.
+
+`pointerHold` makes a pointer resting on the element for the system's long-press time (the
+accessibility hold-delay setting included) send `hold`, with a haptic tick. The press under it is
+cancelled, so a `<button>` does not click on release, and from there the gesture is the element's
+on both axes whatever `pointerAxis` says: no scroll, drag element, pull to refresh or back swipe
+starts. Then come `move`s and one `up` (no `taps`) or `cancel`. Movement past the slop or a second
+finger before the time cancels the hold. It works for touch, pen and a mouse's primary button, and
+cannot sit with `onContextMenu` on the same element; on different elements the innermost under the
+finger takes the long press. A hold needs a press-once alternative: let the same `<button>`
+toggle on click.
 Give the element `aria-valuenow` (with `aria-valuemin`, `aria-valuemax` and an `aria-valuetext` that
 reads the point, such as "March: 42") and it becomes a keyboard stop a screen reader can adjust:
 Left and Right (Up and Down with `pointerAxis="y"`) and the reader's increment and decrement call
@@ -149,9 +163,10 @@ once; a game button acts on `down` (`onPointer={e => e.phase === 'down' && jump(
 `onClick` stays one press at a time. Controls at the screen edge lose to the system's edge
 gestures.
 
-In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers an event; a device
-spec drives one with `t.app.view.scrub(locator, { from, to })`, whose points are from the
-element's bounding box (the same point when the element has no padding or border).
+In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers an event
+(`phase: 'hold'` too); a device spec drives one with `t.app.view.scrub(locator, { from, to })`, whose
+points are from the element's bounding box (the same point when the element has no padding or
+border), and a hold with `(await t.app.view.touch(at, { press: true })).hold(ms)`.
 
 ## Gestures
 
@@ -161,10 +176,11 @@ The host recognizes the gestures; the View receives their outcome:
 | --- | --- |
 | tap | the control's handler (`onClick`, `onChange`, focus for editors) |
 | drag, fling | moves a `drag` element on its axis; else scrolls the innermost `<scroll>`/`<List>` on that axis; drags a `<slider>` |
-| long press | selects text where `select-text` is set; editors show their text menu |
+| long press | `hold` to a `pointerHold` element; `onContextMenu`; selects text where `select-text` is set; editors show their text menu |
 | tap on a `<plot>` | `onSelect(index)`, or `-1` when it clears the selection |
 
-There are no swipe handlers and no drag-and-drop (use `onPointer` and `onContextMenu` for long-press menus).
+There are no swipe handlers and no drag-and-drop: `onPointer` reports a release with its speed, and
+`pointerHold` a hold.
 Build carousels from a horizontal `<scroll>`. A pager is one with `snap-x snap-always` and `snap-start`
 pages: a flick stops on the next page however fast, and `snapBind={page}` (a `useLocal` number) is the
 page it rests on, two-way: setting it springs there. Assistive scrolling steps one page. Give the
@@ -288,7 +304,7 @@ user asks for that element's menu: a finger held for half a second without movin
 mouse click, or `locator.performAction('contextmenu')` in a spec. `event` is `{ x, y, pointer }`,
 the point in page coordinates and `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
 a handler is asked, once per gesture. After a long press the same finger neither clicks, scrolls
-nor drags. The engine draws nothing: open your own menu at the point.
+nor drags, and an `onPointer` element under it hears `cancel`. The engine draws nothing: open your own menu at the point.
 
 ## Dialogs, popovers and menus
 

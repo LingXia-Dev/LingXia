@@ -53,7 +53,8 @@ nodes. A button or checkbox holding only another control fails with
 `VIEW_BUTTON`: it would be a second target for one action.
 
 Input props carry schema rules enforced by the runtime and the compiler alike:
-`multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerAxis` needs `onPointer`
+`multiPointer` needs `onPointer` and never sits with `onPinch`; `pointerHold` needs `onPointer`
+and never sits with `onContextMenu`; `pointerAxis` needs `onPointer`
 or `onWheel`; `onPinch` needs `aria-label`; `onPinch` and `onWheel` only on `view`, `vector` and
 `canvas` (elsewhere `VIEW_PROP` says to wrap it in a `<view>`), and inside a composed button
 `VIEW_BUTTON`.

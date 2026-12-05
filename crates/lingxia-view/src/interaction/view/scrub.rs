@@ -21,6 +21,10 @@ pub(super) struct Scrub {
     pub(super) owned: bool,
     /// Past the slop at all: the `up` is a drag's, not a tap's.
     moved: bool,
+    /// `pointerHold`, and no menu element inside it under the pointer.
+    hold: bool,
+    /// The hold fired: the gesture is the element's.
+    pub(super) held: bool,
 }
 
 /// What a report says besides its phase and position.
@@ -59,6 +63,11 @@ const DOUBLE_TAP_SLOP: f32 = 40.0;
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Taps(Option<(Duration, [f32; 2], u32)>);
 
+/// Whether identity `inner` sits inside `outer`.
+fn inside(inner: &str, outer: &str) -> bool {
+    inner.len() > outer.len() && inner.starts_with(outer) && inner.as_bytes()[outer.len()] == b'/'
+}
+
 /// The innermost element with `onPointer` that the topmost target at `point` is, or sits in.
 pub(super) fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize> {
     let (_, target) = frame.hit_order().find(|(_, node)| {
@@ -70,13 +79,7 @@ pub(super) fn observer(frame: &PresentedFrame, point: [f32; 2]) -> Option<usize>
         .iter()
         .enumerate()
         .filter(|(_, node)| node.on_pointer_event.is_some() && !node.inert)
-        .filter(|(_, node)| {
-            let own = &*node.identity;
-            target == own
-                || (target.len() > own.len()
-                    && target.starts_with(own)
-                    && target.as_bytes()[own.len()] == b'/')
-        })
+        .filter(|(_, node)| target == &*node.identity || inside(target, &node.identity))
         .max_by_key(|(_, node)| node.identity.len())
         .map(|(index, _)| index)
 }
@@ -228,10 +231,20 @@ impl ViewInteraction {
             }
             let keeps = node.on_pointer_event.map_or([true; 2], |(_, keeps)| keeps);
             let identity = node.identity.to_string();
+            // The innermost of a hold and a menu under the pointer takes the long press.
+            let hold = node.pointer_hold
+                && self.gesture.context.is_none_or(|menu| {
+                    !frame
+                        .nodes
+                        .get(menu)
+                        .is_some_and(|menu| inside(&menu.identity, &identity))
+                });
             self.hovering = None;
             self.scrub = Some(Scrub {
                 owned: false,
                 moved: false,
+                hold,
+                held: false,
                 keeps,
                 identity: identity.clone(),
                 id,
@@ -264,11 +277,54 @@ impl ViewInteraction {
         if phase != "move" {
             self.scrub = None;
         }
-        // A long press is no tap.
-        if phase == "up" && !self.gesture.long_pressed {
+        // A long press is no tap; a hold's release keeps its velocity.
+        if phase == "up" && (!self.gesture.long_pressed || scrub.held) {
             self.release(&event, scrub.moved, point, &mut detail);
         }
         self.pointer_report(&scrub.identity, phase, point, detail)
+    }
+
+    /// The long-press timer fired over a `pointerHold` element: it hears `hold` at the down point,
+    /// the press under the pointer is cancelled and the gesture is the element's on both axes.
+    /// `None` when no hold is armed, so a menu or a selection may take the long press.
+    pub(super) fn hold(&mut self) -> Option<Vec<Effect>> {
+        let scrub = self.scrub.as_mut().filter(|scrub| scrub.hold)?;
+        if scrub.held
+            || !self.gesture.touching
+            || self.gesture.moved
+            || self.gesture.dragging
+            || self.gesture.selecting
+            || self.pinch.is_some()
+            || self.pointers.len() > 1
+        {
+            return Some(Vec::new());
+        }
+        scrub.held = true;
+        scrub.owned = true;
+        scrub.moved = true;
+        let (identity, detail) = (
+            scrub.identity.clone(),
+            Detail {
+                id: scrub.id,
+                kind: Some(scrub.kind),
+                ..Detail::default()
+            },
+        );
+        self.gesture.long_pressed = true;
+        self.slider.cancel();
+        let mut effects = self.cancel_press();
+        effects.extend(self.sync_slider_press());
+        let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
+        if self.pointer_report(&identity, "hold", point, detail) {
+            effects.extend([Effect::Haptic, Effect::Dispatch]);
+        }
+        effects.push(Effect::Claim { exclusive: true });
+        Some(effects)
+    }
+
+    /// Whether the first pointer's report arms the long-press timer for a hold.
+    pub(super) fn hold_armed(&self) -> bool {
+        self.scrub.as_ref().is_some_and(|scrub| scrub.hold)
     }
 
     /// A fine pointer with no button down moved to a logical point, or left the page (`None`).

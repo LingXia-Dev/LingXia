@@ -305,7 +305,9 @@ convert OS events and report pointer state; they compute no geometry.
 - Pointers, pinch and wheel: the core owns the table of pointers that are down and every rule
   about a later finger (`interaction/view/pointers.rs`); adapters forward every pointer with the
   platform's id, its age and its coalesced samples, and never cancel on a second finger. The core
-  assigns page ids. An `onPointer` report is never a recognised gesture.
+  assigns page ids. An `onPointer` report is never a recognised gesture; a `pointerHold` hold
+  is (the long-press timer, as for a menu), and a menu's or selection's long press ends the
+  report with `cancel`.
 - `onPointer` is one finger and `onPinch` two or more: a pinch ends below two fingers and the
   finger left owns its gesture, reporting from its first move past the slop. A pinch's scales are lossless from where the second
   finger landed.
@@ -315,7 +317,8 @@ convert OS events and report pointer state; they compute no geometry.
 - Ctrl (and Cmd on Apple) + wheel is classified in the core, once per wheel gesture. Wheel
   gestures end 150 ms after their last event, phases or not.
 - `can_scroll_*_at` answers for anything that keeps movement: scrolls, `onWheel` and `onPointer`
-  elements on the axis, an active pinch. Host back swipes and pull to refresh ask it.
+  elements on the axis (`pointerAxis="none"` keeps none), an active pinch. Host back swipes and
+  pull to refresh ask it.
 
 ## Images
 

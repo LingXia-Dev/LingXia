@@ -17,11 +17,15 @@ test('onPointer hears each event as a frozen object; pointerAxis travels only wh
     h('view', { onPointer: event => seen.push(event), 'data-testid': 'both' }),
     h('vector', { onPointer() {}, pointerAxis: 'x', 'data-testid': 'x', paths: [{ d: 'M0 0L1 1' }] }),
     h('button', { onPointer() {}, pointerAxis: 'y', 'data-testid': 'y' }, 'B'),
+    h('view', { onPointer() {}, pointerAxis: 'none', pointerHold: true, 'data-testid': 'none' }),
     h('view', { 'data-testid': 'plain' }));
   const nodes = render(view);
   assert.equal(byId(nodes, 'both').props.pointerAxis, undefined);
   assert.equal(byId(nodes, 'x').props.pointerAxis, 'x');
   assert.equal(byId(nodes, 'y').props.pointerAxis, 'y');
+  assert.equal(byId(nodes, 'none').props.pointerAxis, 'none');
+  assert.equal(byId(nodes, 'none').props.pointerHold, 1);
+  assert.equal(byId(nodes, 'both').props.pointerHold, undefined);
   assert.equal(byId(nodes, 'plain').props.onPointer, undefined, 'an element without the prop sends nothing');
   const event = { phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointer: 'touch' };
   assert.equal(dispatch(byId(nodes, 'both').props.onPointer, JSON.stringify(event)), true);
@@ -35,7 +39,7 @@ test('onPointer and pointerAxis refuse other elements and values', () => {
   assert.throws(page(() => h('text', { onPointer() {} }, 'T')), /VIEW_PROP: onPointer is not a property of <text>/);
   assert.throws(page(() => h('view', { onPointer: true })), /VIEW_PROP: onPointer takes a function/);
   assert.throws(page(() => h('view', { pointerAxis: 'x' })), /VIEW_PROP: pointerAxis needs onPointer or onWheel on the same element; add one or remove pointerAxis/);
-  assert.throws(page(() => h('view', { onPointer() {}, pointerAxis: 'z' })), /VIEW_PROP: pointerAxis must be "x", "y" or "both"/);
+  assert.throws(page(() => h('view', { onPointer() {}, pointerAxis: 'z' })), /VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"/);
 });
 
 test('an onPointer element may report the value its handler steps; other elements still may not', () => {
@@ -95,6 +99,10 @@ test('the pointer, pinch and wheel props refuse what section 9 refuses', () => {
   assert.throws(page(() => h('view', { onPointer() {}, multiPointer: 1 })), /VIEW_PROP: multiPointer is a boolean/);
   assert.throws(page(() => h('view', { onPointer() {}, multiPointer: true, onPinch() {}, 'aria-label': 'Map' })),
     /VIEW_PROP: two fingers are either two pointers \(multiPointer\) or one pinch \(onPinch\); keep one/);
+  assert.throws(page(() => h('view', { pointerHold: true })), /VIEW_PROP: pointerHold needs onPointer on the same element/);
+  assert.throws(page(() => h('view', { onPointer() {}, pointerHold: 'yes' })), /VIEW_PROP: pointerHold is a boolean/);
+  assert.throws(page(() => h('view', { onPointer() {}, pointerHold: true, onContextMenu() {} })),
+    /VIEW_PROP: a long press is either a hold \(pointerHold\) or a menu request \(onContextMenu\); keep one/);
   assert.throws(page(() => h('view', { onPinch() {} })), /VIEW_PROP: onPinch needs aria-label/);
   assert.throws(page(() => h('view', { onWheel: 'down' })), /VIEW_PROP: onWheel takes a function/);
   assert.throws(page(() => h('button', { onPinch() {}, 'aria-label': 'Zoom' }, 'B')), /VIEW_PROP: onPinch is not a property of <button>; wrap it in a <view>/);

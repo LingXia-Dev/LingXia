@@ -314,6 +314,7 @@ pub mod field {
     pub const POINTER_EVENTS: usize = 281;
     pub const INERT: usize = 282;
     pub const ANCHOR_TRY: usize = 283;
+    pub const POINTER_HOLD: usize = 284;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -643,6 +644,7 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("pointerEvents", "pointer-events"),
     ("inert", "flag"),
     ("anchorTry", "string"),
+    ("pointerHold", "flag"),
 ];
 
 /// Enumerated values accepted for an option-valued field kind.
@@ -691,7 +693,7 @@ pub fn options(kind: &str) -> Option<&'static [&'static str]> {
         "transition-property" => Some(&["opacity", "transform", "bg", "fg", "border", "shadow", "layout", "size", "d"]),
         "user-select" => Some(&["none", "text", "all"]),
         "touch-target" => Some(&["auto", "none"]),
-        "pointer-axis" => Some(&["x", "y", "both"]),
+        "pointer-axis" => Some(&["x", "y", "both", "none"]),
         "bleed" => Some(&["all", "top", "bottom", "horizontal"]),
         _ => None,
     }
@@ -1549,4 +1551,5 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: None, parent: None },
     FieldAdmission { tags: Some(&[tag::VIEW]), parent: None },
     FieldAdmission { tags: None, parent: None },
+    FieldAdmission { tags: Some(&[tag::VIEW, tag::BUTTON, tag::VECTOR, tag::CANVAS]), parent: None },
 ];

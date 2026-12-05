@@ -34,6 +34,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         intrinsic: None,
         on_pointer_event: None,
         multi_pointer: false,
+        pointer_hold: false,
         on_pinch_event: None,
         on_wheel_event: None,
         on_focus: [None; 2],

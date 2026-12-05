@@ -35,6 +35,16 @@ pub(crate) fn link_leader(records: &[Record], index: usize) -> usize {
     leader
 }
 
+/// The axes `pointerAxis` keeps from scrolls, horizontal then vertical.
+fn pointer_axes(axis: Option<&str>) -> [bool; 2] {
+    match axis {
+        Some("x") => [true, false],
+        Some("y") => [false, true],
+        Some("none") => [false, false],
+        _ => [true, true],
+    }
+}
+
 fn field_value(record: &Record, id: usize) -> Option<serde_json::Value> {
     record
         .fields
@@ -1744,11 +1754,9 @@ impl Renderer {
                     .find(|(field, _)| *field == field::ON_POINTER)
                     .and_then(|(_, value)| value.as_u64())
                     .filter(|handle| *handle != 0)
-                    .map(|handle| {
-                        let axis = record.string(field::POINTER_AXIS);
-                        (handle, [axis != Some("y"), axis != Some("x")])
-                    }),
+                    .map(|handle| (handle, pointer_axes(record.string(field::POINTER_AXIS)))),
                 multi_pointer: record.number(field::MULTI_POINTER) == Some(1.0),
+                pointer_hold: record.number(field::POINTER_HOLD) == Some(1.0),
                 on_pinch_event: record
                     .fields
                     .iter()
@@ -1761,10 +1769,7 @@ impl Renderer {
                     .find(|(field, _)| *field == field::ON_WHEEL)
                     .and_then(|(_, value)| value.as_u64())
                     .filter(|handle| *handle != 0)
-                    .map(|handle| {
-                        let axis = record.string(field::POINTER_AXIS);
-                        (handle, [axis != Some("y"), axis != Some("x")])
-                    }),
+                    .map(|handle| (handle, pointer_axes(record.string(field::POINTER_AXIS)))),
                 on_layout: record
                     .fields
                     .iter()

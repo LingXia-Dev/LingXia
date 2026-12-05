@@ -180,6 +180,9 @@ pub struct NodeSnapshot {
     /// `multiPointer`: every finger on the element is reported, not only the first.
     #[serde(skip)]
     pub multi_pointer: bool,
+    /// `pointerHold`: a pointer resting for the long-press time reports `hold` and takes the gesture.
+    #[serde(skip)]
+    pub pointer_hold: bool,
     /// `onPinch`'s handle: the element takes zoom gestures.
     #[serde(skip)]
     pub on_pinch_event: Option<u64>,
