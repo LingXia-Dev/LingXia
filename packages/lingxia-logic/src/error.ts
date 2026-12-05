@@ -28,6 +28,16 @@ export const LX_ERROR_CODES = [
 export type LxErrorCode = (typeof LX_ERROR_CODES)[number];
 
 /**
+ * An app's own code, `E_` and upper snake case: `'E_OUT_OF_STOCK'`. Declare a page's codes in
+ * `definePage({ errors })` so its View narrows them.
+ */
+export type AppErrorCode = `E_${Uppercase<string>}`;
+
+// `& {}` keeps the framework literals from being absorbed by the pattern, so they still complete.
+/** A code an `LxError` can carry: the framework's, or an app's own. */
+export type ErrorCode = LxErrorCode | (AppErrorCode & {});
+
+/**
  * What an `lx` call throws or rejects with, argument refusals included, so one `catch` handles it.
  * Branch on `code`, never on `message`; a refusal is `E_INVALID_ARG` with `data.argument`, `path`,
  * `expected` and `got`:
@@ -43,36 +53,39 @@ export type LxErrorCode = (typeof LX_ERROR_CODES)[number];
  * }
  * ```
  */
-export interface LxError extends Error {
+export interface LxError<C extends string = LxErrorCode, D = unknown> extends Error {
   /** The JavaScript error kind, such as `TypeError`; branch on `code` instead. */
   readonly name: string;
   /** Plain English for a log line; it can change between releases. Show users text chosen by `code` and `reason`. */
   readonly message: string;
   /** What went wrong, stable across releases. */
-  readonly code: LxErrorCode;
+  readonly code: C;
   /** Why it failed, where `code` alone does not say, such as `'locationPermissionDenied'`. */
   readonly reason?: LxErrorReason | (string & {});
   /** Structured facts about the failure, such as the refused argument. */
-  readonly data?: unknown;
+  readonly data?: D;
 }
 
 /** What an `LxError` carries besides its message; `code` is what a caller branches on. */
-export interface LxErrorOptions {
-  /** What went wrong. */
-  code: LxErrorCode;
+export interface LxErrorOptions<C extends string = ErrorCode, D = unknown> {
+  /** What went wrong: a framework code, or the app's own (`'E_OUT_OF_STOCK'`). */
+  code: C;
   /** Why, where `code` alone does not say. */
   reason?: LxErrorReason | (string & {});
   /** Structured facts about the failure. */
-  data?: unknown;
+  data?: D;
   /** The error that caused this one. */
   cause?: unknown;
 }
 
 interface LxErrorConstructor {
-  /** An error as an `lx` call would raise it, such as a mock's rejection. */
-  new (message: string, options: LxErrorOptions): LxError;
+  /**
+   * An error as an `lx` call would raise it, or the app's own coded failure:
+   * `throw new LxError('out of stock', { code: 'E_OUT_OF_STOCK', data: { sku } })`.
+   */
+  new <C extends ErrorCode, D = unknown>(message: string, options: LxErrorOptions<C, D>): LxError<C, D>;
   /** The prototype every `lx` error shares, which `instanceof LxError` checks. */
-  readonly prototype: LxError;
+  readonly prototype: LxError<ErrorCode>;
 }
 
 /** The class the Logic runtime builds every host error from; the same class elsewhere (Node tests). */
@@ -92,14 +105,18 @@ export const LxError: LxErrorConstructor =
     }
   } as unknown as LxErrorConstructor);
 
+/** The codes `isLxError` takes for `error`: those of a typed error, else any code. */
+type CodeOf<E> = unknown extends E ? ErrorCode : E extends { readonly code: infer K extends string } ? K : never;
+
 /**
- * Whether `error` is an `lx` rejection, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. It
- * also sees one from another context or a mock, where `instanceof` cannot.
+ * Whether `error` is an `lx` rejection or an app's coded failure, with `code` when given:
+ * `isLxError(e, 'E_NOT_FOUND')`. On a typed error the code must be one it can carry, and the match
+ * narrows `data`. It also sees one from another context or a mock, where `instanceof` cannot.
  */
-export function isLxError<C extends LxErrorCode = LxErrorCode>(
-  error: unknown,
+export function isLxError<E = unknown, C extends CodeOf<E> = CodeOf<E>>(
+  error: E,
   code?: C,
-): error is LxError & { readonly code: C } {
+): error is E & LxError<C> {
   const target = toRecord(error);
   const coded =
     error instanceof LxError ||

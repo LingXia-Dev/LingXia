@@ -19,6 +19,7 @@
       "AppDownloadFilePath",
       "AppDownloadOptions",
       "AppDownloadResult",
+      "AppErrorCode",
       "AppInfo",
       "AppLanguageApi",
       "AppLifecycleEventArgs",
@@ -97,6 +98,8 @@
       "DownloadTask",
       "DownloadsDownloadOptions",
       "DownloadsDownloadResult",
+      "ErrorCode",
+      "ErrorOf",
       "ExternalPageName",
       "FileDialogFilter",
       "FileStats",
@@ -199,6 +202,7 @@
       "PageChannel",
       "PageDefinition",
       "PageEnvContext",
+      "PageError",
       "PageEveryOptions",
       "PageHandle",
       "PageHookName",
@@ -374,12 +378,14 @@
       "ChannelError",
       "DateParts",
       "Declared",
+      "ErrorOf",
       "JsonData",
       "JsonValue",
       "MessagesOf",
       "PageApi",
       "PageChannel",
       "PageDefinition",
+      "PageError",
       "PageEveryOptions",
       "PageHookName",
       "PageLike",
@@ -421,6 +427,8 @@
       "type"
     ],
     "@lingxia/logic/error": [
+      "AppErrorCode",
+      "ErrorCode",
       "LX_ERROR_CODES",
       "LxError",
       "LxErrorCode",
@@ -767,7 +775,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:46"
+      "source": "src/error.ts:56"
     },
     {
       "path": "LxError.prototype",
@@ -779,7 +787,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:75"
+      "source": "src/error.ts:88"
     },
     {
       "path": "LxError.prototype.code",
@@ -788,11 +796,15 @@
       "summary": "What went wrong, stable across releases.",
       "description": "What went wrong, stable across releases.",
       "signatures": [],
-      "type": "\"E_ABORT\" | \"E_ALREADY_EXISTS\" | \"E_CAPABILITY_MISSING\" | \"E_INTERNAL\" | \"E_INVALID_ARG\" | \"E_INVALID_DATA\" | \"E_INVALID_STATE\" | \"E_IO\" | \"E_NETWORK\" | \"E_NOT_FOUND\" | \"E_NOT_SUPPORTED\" | \"E_OUT_OF_RANGE\" | \"E_PERMISSION_DENIED\" | \"E_QUOTA\" | \"E_STREAM\" | \"E_SURFACE_CLOSED\" | \"E_SURFACE_CONFLICT\" | \"E_SURFACE_ROLE_LOCKED\" | \"E_TIMEOUT\" | \"E_TYPE\"",
-      "types": [],
+      "type": "ErrorCode",
+      "types": [
+        "AppErrorCode",
+        "ErrorCode",
+        "LxErrorCode"
+      ],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:52"
+      "source": "src/error.ts:62"
     },
     {
       "path": "LxError.prototype.data",
@@ -805,7 +817,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:56"
+      "source": "src/error.ts:66"
     },
     {
       "path": "LxError.prototype.message",
@@ -818,7 +830,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:50"
+      "source": "src/error.ts:60"
     },
     {
       "path": "LxError.prototype.name",
@@ -831,7 +843,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:48"
+      "source": "src/error.ts:58"
     },
     {
       "path": "LxError.prototype.reason",
@@ -846,7 +858,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:54"
+      "source": "src/error.ts:64"
     },
     {
       "path": "dateParts",
@@ -925,7 +937,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen(link) {\n    if (link.query.id) return { page: 'detail', params: { id: link.query.id } };\n  },\n});"
       ],
-      "source": "src/page.ts:448"
+      "source": "src/page.ts:483"
     },
     {
       "path": "definePage",
@@ -935,37 +947,37 @@
       "description": "Define a page. Declare what it takes and returns at the top, then its\nbehaviour in one of two forms. `setup(page)` is the form for lifecycle\nhooks and per-instance state: it runs once per instance, before `onLoad`,\nand returns its hooks and `actions`. `actions: page => ({ … })` is the\nshort form for a page with only actions; it also runs once per instance.\n\n```ts\nexport default definePage({\n  params: type<{ id: string }>(),\n  data: { order: null as Order | null },\n  setup(page) {\n    return {\n      async onLoad({ id }) { const order = await load(id); page.update(d => { d.order = order; }); },\n      actions: { close() { return page.close(); } },\n    };\n  },\n});\n\nexport default definePage({\n  data: { count: 0 },\n  actions: page => ({ bump() { page.update(d => { d.count += 1; }); } }),\n});\n```",
       "signatures": [
         {
-          "text": "definePage<Data extends object = {}, Params = PageLoadOptions, Result = never, Messages = never, Actions extends object = {}, R = {}, Follow extends FollowMap = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow> & { setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>; actions?: undefined; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages>",
+          "text": "definePage<Data extends object = {}, Params = PageLoadOptions, Result = never, Messages = never, Actions extends object = {}, R = {}, Follow extends FollowMap = {}, Errors extends object = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>; actions?: undefined; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>",
           "parameters": [
             {
               "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow> & { setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>; actions?: undefined; }",
+              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>; actions?: undefined; }",
               "required": true
             }
           ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages>"
+          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages, Errors>"
         },
         {
-          "text": "definePage<Data extends object = {}, Params = PageLoadOptions, Result = never, Messages = never, Actions extends object = {}, S = never, Follow extends FollowMap = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow> & { actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>; setup?: S & OnlyOne<S>; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages>",
+          "text": "definePage<Data extends object = {}, Params = PageLoadOptions, Result = never, Messages = never, Actions extends object = {}, S = never, Follow extends FollowMap = {}, Errors extends object = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>; setup?: S & OnlyOne<S>; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>",
           "parameters": [
             {
               "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow> & { actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>; setup?: S & OnlyOne<S>; }",
+              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>; setup?: S & OnlyOne<S>; }",
               "required": true
             }
           ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages>"
+          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages, Errors>"
         },
         {
-          "text": "definePage<Data extends object = {}, Params = PageLoadOptions, Result = never, Messages = never, Actions extends object = {}, S = never, Follow extends FollowMap = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow> & { actions: Actions & ThisType<void> & ActionMap<Actions>; setup?: S & OnlyOne<S>; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages>",
+          "text": "definePage<Data extends object = {}, Params = PageLoadOptions, Result = never, Messages = never, Actions extends object = {}, S = never, Follow extends FollowMap = {}, Errors extends object = {}>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: Actions & ThisType<void> & ActionMap<Actions>; setup?: S & OnlyOne<S>; }): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>",
           "parameters": [
             {
               "name": "definition",
-              "type": "PageDeclarations<Data, Params, Result, Messages, Follow> & { actions: Actions & ThisType<void> & ActionMap<Actions>; setup?: S & OnlyOne<S>; }",
+              "type": "PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & { actions: Actions & ThisType<void> & ActionMap<Actions>; setup?: S & OnlyOne<S>; }",
               "required": true
             }
           ],
-          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages>"
+          "returns": "PageDefinition<[keyof Follow] extends [never] ? Data : Data & { [K in keyof Follow]: Follow[K] extends Live<infer V> ? V : never; }, Actions, Params, Result, Messages, Errors>"
         }
       ],
       "types": [
@@ -980,6 +992,7 @@
         "PageDeclarations",
         "PageDefinition",
         "PageEnvContext",
+        "PageError",
         "PageEveryOptions",
         "PageHookName",
         "PageLoadOptions",
@@ -994,7 +1007,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:376"
+      "source": "src/page.ts:408"
     },
     {
       "path": "definePlugin",
@@ -1155,15 +1168,15 @@
       "path": "isLxError",
       "kind": "function",
       "entry": "@lingxia/logic",
-      "summary": "Whether `error` is an `lx` rejection, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`.",
-      "description": "Whether `error` is an `lx` rejection, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. It\nalso sees one from another context or a mock, where `instanceof` cannot.",
+      "summary": "Whether `error` is an `lx` rejection or an app's coded failure, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`.",
+      "description": "Whether `error` is an `lx` rejection or an app's coded failure, with `code` when given:\n`isLxError(e, 'E_NOT_FOUND')`. On a typed error the code must be one it can carry, and the match\nnarrows `data`. It also sees one from another context or a mock, where `instanceof` cannot.",
       "signatures": [
         {
-          "text": "isLxError<C extends LxErrorCode = LxErrorCode>(error: unknown, code?: C): error is LxError & { readonly code: C; }",
+          "text": "isLxError<E = unknown, C extends CodeOf<E> = CodeOf<E>>(error: E, code?: C): error is E & LxError<C>",
           "parameters": [
             {
               "name": "error",
-              "type": "unknown",
+              "type": "E",
               "required": true
             },
             {
@@ -1176,13 +1189,15 @@
         }
       ],
       "types": [
+        "AppErrorCode",
+        "ErrorCode",
         "LxError",
         "LxErrorCode",
         "LxErrorReason"
       ],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:99"
+      "source": "src/error.ts:116"
     },
     {
       "path": "isPluginCanceled",
@@ -7655,7 +7670,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:229"
+      "source": "src/page.ts:230"
     },
     {
       "path": "page.close",
@@ -7679,7 +7694,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:167"
+      "source": "src/page.ts:168"
     },
     {
       "path": "page.data",
@@ -7695,7 +7710,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:142"
+      "source": "src/page.ts:143"
     },
     {
       "path": "page.env",
@@ -7707,7 +7722,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:219"
+      "source": "src/page.ts:220"
     },
     {
       "path": "page.env.get",
@@ -7796,7 +7811,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:235"
+      "source": "src/page.ts:236"
     },
     {
       "path": "page.flush",
@@ -7814,7 +7829,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:155"
+      "source": "src/page.ts:156"
     },
     {
       "path": "page.name",
@@ -7827,7 +7842,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:159"
+      "source": "src/page.ts:160"
     },
     {
       "path": "page.native",
@@ -7840,7 +7855,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:140"
+      "source": "src/page.ts:141"
     },
     {
       "path": "page.navigationBar",
@@ -7852,7 +7867,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:187"
+      "source": "src/page.ts:188"
     },
     {
       "path": "page.navigationBar.update",
@@ -7879,7 +7894,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:192"
+      "source": "src/page.ts:193"
     },
     {
       "path": "page.opener",
@@ -7891,7 +7906,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:178"
+      "source": "src/page.ts:179"
     },
     {
       "path": "page.opener.onMessage",
@@ -7923,7 +7938,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:182"
+      "source": "src/page.ts:183"
     },
     {
       "path": "page.opener.send",
@@ -7949,7 +7964,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:180"
+      "source": "src/page.ts:181"
     },
     {
       "path": "page.orientation",
@@ -7961,7 +7976,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:208"
+      "source": "src/page.ts:209"
     },
     {
       "path": "page.orientation.lock",
@@ -7987,7 +8002,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:210"
+      "source": "src/page.ts:211"
     },
     {
       "path": "page.orientation.unlock",
@@ -8005,7 +8020,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:212"
+      "source": "src/page.ts:213"
     },
     {
       "path": "page.params",
@@ -8018,7 +8033,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:157"
+      "source": "src/page.ts:158"
     },
     {
       "path": "page.refresh",
@@ -8036,7 +8051,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:199"
+      "source": "src/page.ts:200"
     },
     {
       "path": "page.set",
@@ -8062,7 +8077,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:150"
+      "source": "src/page.ts:151"
     },
     {
       "path": "page.setResult",
@@ -8086,7 +8101,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:172"
+      "source": "src/page.ts:173"
     },
     {
       "path": "page.signal",
@@ -8099,7 +8114,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:161"
+      "source": "src/page.ts:162"
     },
     {
       "path": "page.surface",
@@ -8111,7 +8126,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:185"
+      "source": "src/page.ts:186"
     },
     {
       "path": "page.surface.alive",
@@ -8371,7 +8386,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:148"
+      "source": "src/page.ts:149"
     },
     {
       "path": "page.video",
@@ -8398,7 +8413,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:201"
+      "source": "src/page.ts:202"
     },
     {
       "path": "page.visible",
@@ -8410,7 +8425,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:224"
+      "source": "src/page.ts:225"
     },
     {
       "path": "page.visible.get",
@@ -8465,8 +8480,8 @@
       "path": "type",
       "kind": "function",
       "entry": "@lingxia/logic",
-      "summary": "Declare a page's `params`, `result` or `messages` type.",
-      "description": "Declare a page's `params`, `result` or `messages` type.",
+      "summary": "Declare a page's `params`, `result`, `messages` or `errors` type.",
+      "description": "Declare a page's `params`, `result`, `messages` or `errors` type.",
       "signatures": [
         {
           "text": "type<T>(): Declared<T>",
@@ -8479,7 +8494,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:47"
+      "source": "src/page.ts:48"
     }
   ],
   "types": [
@@ -8945,6 +8960,14 @@
       "text": "{ path: AppDownloadFilePath; storage: 'temp'; type?: string; size: number; } | { path: AppDownloadFilePath; storage: 'userdata'; type?: string; size: number; }",
       "fields": [],
       "source": "src/generated/logic.ts:975"
+    },
+    {
+      "name": "AppErrorCode",
+      "summary": "An app's own code, `E_` and upper snake case: `'E_OUT_OF_STOCK'`.",
+      "description": "An app's own code, `E_` and upper snake case: `'E_OUT_OF_STOCK'`. Declare a page's codes in\n`definePage({ errors })` so its View narrows them.",
+      "text": "`E_${Uppercase<string>}`",
+      "fields": [],
+      "source": "src/error.ts:34"
     },
     {
       "name": "AppInfo",
@@ -10868,7 +10891,7 @@
           "description": "Structured facts about the failure."
         }
       ],
-      "source": "src/page.ts:300"
+      "source": "src/page.ts:325"
     },
     {
       "name": "ClipboardApi",
@@ -11482,7 +11505,7 @@
       "summary": "A type a page declares: `params: type<{ id: string }>()`.",
       "description": "A type a page declares: `params: type<{ id: string }>()`. Nothing at run time.",
       "fields": [],
-      "source": "src/page.ts:42"
+      "source": "src/page.ts:43"
     },
     {
       "name": "DeclaredSurface",
@@ -11932,6 +11955,30 @@
       "source": "src/generated/logic.ts:3389"
     },
     {
+      "name": "ErrorCode",
+      "summary": "A code an `LxError` can carry: the framework's, or an app's own.",
+      "description": "A code an `LxError` can carry: the framework's, or an app's own.",
+      "text": "LxErrorCode | (AppErrorCode & {})",
+      "fields": [],
+      "source": "src/error.ts:38"
+    },
+    {
+      "name": "ErrorCodesOnly",
+      "summary": "The page's error map, as a type error when a key is not an app code.",
+      "description": "The page's error map, as a type error when a key is not an app code.",
+      "text": "[ Exclude<keyof Errors, AppErrorCode> ] extends [ never ] ? unknown : { 'LingXia type error': `'${Exclude<keyof Errors, AppErrorCode> & string}' is not an error code: write E_ and upper snake case`; }",
+      "fields": [],
+      "source": "src/page.ts:305"
+    },
+    {
+      "name": "ErrorOf",
+      "summary": "What a page definition's actions fail with: its `PageError`.",
+      "description": "What a page definition's actions fail with: its `PageError`.",
+      "text": "P extends { readonly __lxPage: { readonly errors: infer T; }; } ? T : never",
+      "fields": [],
+      "source": "src/page.ts:343"
+    },
+    {
       "name": "ExternalPageName",
       "summary": "Configured page name belonging to *another* lxapp.",
       "description": "Configured page name belonging to *another* lxapp. This app's own\npage union cannot check it, so it stays a plain string and the\ntarget runtime rejects a name it does not have.",
@@ -12202,7 +12249,7 @@
       "summary": "A followed key that is also in `data`, as a type error.",
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
-      "source": "src/page.ts:341"
+      "source": "src/page.ts:373"
     },
     {
       "name": "FsCopyOptions",
@@ -13388,7 +13435,7 @@
         },
         {
           "name": "code",
-          "type": "\"E_ABORT\" | \"E_ALREADY_EXISTS\" | \"E_CAPABILITY_MISSING\" | \"E_INTERNAL\" | \"E_INVALID_ARG\" | \"E_INVALID_DATA\" | \"E_INVALID_STATE\" | \"E_IO\" | \"E_NETWORK\" | \"E_NOT_FOUND\" | \"E_NOT_SUPPORTED\" | \"E_OUT_OF_RANGE\" | \"E_PERMISSION_DENIED\" | \"E_QUOTA\" | \"E_STREAM\" | \"E_SURFACE_CLOSED\" | \"E_SURFACE_CONFLICT\" | \"E_SURFACE_ROLE_LOCKED\" | \"E_TIMEOUT\" | \"E_TYPE\"",
+          "type": "C",
           "required": true,
           "summary": "What went wrong, stable across releases.",
           "description": "What went wrong, stable across releases."
@@ -13402,13 +13449,13 @@
         },
         {
           "name": "data",
-          "type": "unknown",
+          "type": "D | undefined",
           "required": false,
           "summary": "Structured facts about the failure, such as the refused argument.",
           "description": "Structured facts about the failure, such as the refused argument."
         }
       ],
-      "source": "src/error.ts:46"
+      "source": "src/error.ts:56"
     },
     {
       "name": "LxErrorCode",
@@ -13425,10 +13472,10 @@
       "fields": [
         {
           "name": "code",
-          "type": "\"E_ABORT\" | \"E_ALREADY_EXISTS\" | \"E_CAPABILITY_MISSING\" | \"E_INTERNAL\" | \"E_INVALID_ARG\" | \"E_INVALID_DATA\" | \"E_INVALID_STATE\" | \"E_IO\" | \"E_NETWORK\" | \"E_NOT_FOUND\" | \"E_NOT_SUPPORTED\" | \"E_OUT_OF_RANGE\" | \"E_PERMISSION_DENIED\" | \"E_QUOTA\" | \"E_STREAM\" | \"E_SURFACE_CLOSED\" | \"E_SURFACE_CONFLICT\" | \"E_SURFACE_ROLE_LOCKED\" | \"E_TIMEOUT\" | \"E_TYPE\"",
+          "type": "C",
           "required": true,
-          "summary": "What went wrong.",
-          "description": "What went wrong."
+          "summary": "What went wrong: a framework code, or the app's own (`'E_OUT_OF_STOCK'`).",
+          "description": "What went wrong: a framework code, or the app's own (`'E_OUT_OF_STOCK'`)."
         },
         {
           "name": "reason",
@@ -13439,7 +13486,7 @@
         },
         {
           "name": "data",
-          "type": "unknown",
+          "type": "D | undefined",
           "required": false,
           "summary": "Structured facts about the failure.",
           "description": "Structured facts about the failure."
@@ -13452,7 +13499,7 @@
           "description": "The error that caused this one."
         }
       ],
-      "source": "src/error.ts:60"
+      "source": "src/error.ts:70"
     },
     {
       "name": "LxErrorReason",
@@ -13779,7 +13826,7 @@
       "description": "The messages a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly messages: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:316"
+      "source": "src/page.ts:341"
     },
     {
       "name": "MisspelledLifecycle",
@@ -14826,7 +14873,7 @@
           "description": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; `cancel()`\non the result stops it. Paused while the page is hidden, and a run missed meanwhile happens when it shows\nagain. A throw or rejection is reported and the timer goes on. Stops when the page unloads."
         }
       ],
-      "source": "src/page.ts:135"
+      "source": "src/page.ts:136"
     },
     {
       "name": "PageChannel",
@@ -14855,7 +14902,7 @@
           "description": "Returns a function that removes the handler. `error` is set when the View closed it in failure."
         }
       ],
-      "source": "src/page.ts:289"
+      "source": "src/page.ts:314"
     },
     {
       "name": "PageDeclarations",
@@ -14884,6 +14931,13 @@
           "description": "What the page sends its opener."
         },
         {
+          "name": "errors",
+          "type": "(Declared<Errors> & ([Exclude<NoInfer<keyof Errors>, `E_${Uppercase<string>}`>] extends [never] ? unknown : { 'LingXia type error': `'${Exclude<NoInfer<keyof Errors>, `E_${Uppercase<string>}`> & string}' is not an error code: write E_ and upper snake case`; })) | undefined",
+          "required": false,
+          "summary": "The app codes its actions throw, each with its `data`: `type<{ E_OUT_OF_STOCK: { sku: string } }>()`.",
+          "description": "The app codes its actions throw, each with its `data`: `type<{ E_OUT_OF_STOCK: { sku: string } }>()`.\nThe View's `isLxError(error, 'E_OUT_OF_STOCK')` then types `data`; throw them as `new LxError(…)`."
+        },
+        {
           "name": "data",
           "type": "(Data & (unknown extends Data ? Data : Data extends string | number | boolean | null | undefined ? Data : Data extends (...args: never[]) => unknown ? never : Data extends bigint | symbol | RegExp | Date | Map<unknown, unknown> | Set<unknown> | PromiseLike<unknown> ? never : Data extends readonly unknown[] ? { [K in keyof Data]: JsonData<Data[K]>; } : Data extends object ? { [K in keyof Data]: JsonData<Data[K]>; } : never)) | undefined",
           "required": false,
@@ -14898,7 +14952,7 @@
           "description": "Data keys that show a `Live` (a store, `store.pick(…)`, a host `Live`), current from the first\nframe until the page unloads: `follow: { plan: session.pick(s => s.plan) }`. Read-only in\n`update` and `set`; change the source instead."
         }
       ],
-      "source": "src/page.ts:319"
+      "source": "src/page.ts:346"
     },
     {
       "name": "PageDefinition",
@@ -14921,13 +14975,13 @@
         },
         {
           "name": "__lxPage",
-          "type": "{ readonly params: Params; readonly result: Result; readonly messages: Messages; readonly actions: Actions; }",
+          "type": "{ readonly params: Params; readonly result: Result; readonly messages: Messages; readonly actions: Actions; readonly errors: unknown extends Errors ? Errors : PageError<Errors>; }",
           "required": true,
           "summary": "What the page declares, for the type system only.",
           "description": "What the page declares, for the type system only."
         }
       ],
-      "source": "src/page.ts:266"
+      "source": "src/page.ts:267"
     },
     {
       "name": "PageDefinition.__lxPage",
@@ -14961,9 +15015,16 @@
           "required": true,
           "summary": "The actions as written, which `mount` calls directly.",
           "description": "The actions as written, which `mount` calls directly."
+        },
+        {
+          "name": "errors",
+          "type": "unknown extends Errors ? Errors : PageError<Errors>",
+          "required": true,
+          "summary": "What its actions fail with: its declared codes, then the framework's; `unknown` for any page.",
+          "description": "What its actions fail with: its declared codes, then the framework's; `unknown` for any page."
         }
       ],
-      "source": "src/page.ts:272"
+      "source": "src/page.ts:273"
     },
     {
       "name": "PageEnvContext",
@@ -14988,6 +15049,14 @@
       "source": "src/generated/logic.ts:2573"
     },
     {
+      "name": "PageError",
+      "summary": "A failure a page's action can reject with, as the View receives it: each code `errors` declares with its `data`, and every framework code.",
+      "description": "A failure a page's action can reject with, as the View receives it: each code `errors` declares\nwith its `data`, and every framework code. Narrow it with `isLxError(error, code)`.",
+      "text": "{ [C in keyof Errors & string]: DeclaredFailure<C, Errors[C]>; }[keyof Errors & string] | { [C in Exclude<LxErrorCode, keyof Errors>]: FailureShape<C> & { readonly data?: unknown; }; }[Exclude<LxErrorCode, keyof Errors>]",
+      "fields": [],
+      "source": "src/page.ts:291"
+    },
+    {
       "name": "PageEveryOptions",
       "summary": "How `page.every` behaves while the page is hidden.",
       "description": "How `page.every` behaves while the page is hidden.",
@@ -15001,7 +15070,7 @@
           "default": "'pause'"
         }
       ],
-      "source": "src/page.ts:245"
+      "source": "src/page.ts:246"
     },
     {
       "name": "PageHandle",
@@ -15082,7 +15151,7 @@
       "description": "Lifecycle hook names a page's `setup` may return.",
       "text": "\"onLoad\" | \"onShow\" | \"onReady\" | \"onHide\" | \"onUnload\" | \"onRefresh\"",
       "fields": [],
-      "source": "src/page.ts:52"
+      "source": "src/page.ts:53"
     },
     {
       "name": "PageLike",
@@ -15111,7 +15180,7 @@
           "description": "Assign whole keys, as `page.set` does."
         }
       ],
-      "source": "src/page.ts:118"
+      "source": "src/page.ts:119"
     },
     {
       "name": "PageLoadOptions",
@@ -15148,14 +15217,14 @@
       "description": "Typed `page.native` client bound to this page instance.",
       "text": "PageNativeRegistry extends { native: infer N; } ? N : Record<string, never>",
       "fields": [],
-      "source": "src/page.ts:132"
+      "source": "src/page.ts:133"
     },
     {
       "name": "PageNativeRegistry",
       "summary": "Augmented by `.lingxia/native.logic.ts` when the host app defines `#[lingxia::native]` routes.",
       "description": "Augmented by `.lingxia/native.logic.ts` when the host app defines `#[lingxia::native]` routes.",
       "fields": [],
-      "source": "src/page.ts:129"
+      "source": "src/page.ts:130"
     },
     {
       "name": "PagePlayer",
@@ -15321,7 +15390,7 @@
           "description": "The page's whole View-callable surface. Actions are called with `this` undefined."
         }
       ],
-      "source": "src/page.ts:66"
+      "source": "src/page.ts:67"
     },
     {
       "name": "PageSurface",
@@ -15536,7 +15605,7 @@
           "description": "Stops it; a run in progress finishes. Calling it again does nothing."
         }
       ],
-      "source": "src/page.ts:239"
+      "source": "src/page.ts:240"
     },
     {
       "name": "ParamsOf",
@@ -15544,7 +15613,7 @@
       "description": "The params a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly params: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:312"
+      "source": "src/page.ts:337"
     },
     {
       "name": "PermissionName",
@@ -16744,7 +16813,7 @@
       "description": "The result a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly result: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:314"
+      "source": "src/page.ts:339"
     },
     {
       "name": "RouteTarget",
@@ -17225,7 +17294,7 @@
           "description": "The params this showing arrived with: an open, a tab switch or a reuse that carried params\n(also when the page was already on screen); absent on every other show."
         }
       ],
-      "source": "src/page.ts:57"
+      "source": "src/page.ts:58"
     },
     {
       "name": "SignalOptions",
@@ -19318,7 +19387,7 @@
       "description": "A recipe changes the draft in place. What it returns is ignored, so\n`d => d.list.push(x)` is fine; a promise, or a new object shaped like the\ndata, is refused.",
       "text": "(draft: Data) => R & RecipeReturn<R, Data>",
       "fields": [],
-      "source": "src/page.ts:100"
+      "source": "src/page.ts:101"
     },
     {
       "name": "UploadOptions",
@@ -19644,7 +19713,7 @@
       "summary": "Page actions as the View calls them: each resolves to its result.",
       "description": "Page actions as the View calls them: each resolves to its result.",
       "fields": [],
-      "source": "src/page.ts:254"
+      "source": "src/page.ts:255"
     },
     {
       "name": "VisibilityPreference",
@@ -19922,7 +19991,7 @@
       "description": "A page's data with its followed keys.",
       "text": "[ keyof Follow ] extends [ never ] ? Data : Data & FollowedData<Follow>",
       "fields": [],
-      "source": "src/page.ts:349"
+      "source": "src/page.ts:381"
     },
     {
       "name": "WorkspaceApi",
@@ -20090,7 +20159,7 @@
           "description": "Not with `setup`: `setup` returns the actions."
         }
       ],
-      "source": "src/page.ts:384"
+      "source": "src/page.ts:417"
     },
     {
       "name": "lx.clipboard.read()",

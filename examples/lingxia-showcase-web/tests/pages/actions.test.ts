@@ -53,14 +53,15 @@ test('the Actions page calls page Logic: values, state, pending, errors and a st
     await expect(view.testId('actions-greet')).toBeEnabled();
   });
 
-  await t.step('a thrown error reaches the View with its code', async () => {
+  await t.step('a thrown error reaches the View with its code and data', async () => {
     await view.testId('actions-find-ok').click();
     await expect(view.testId('actions-find-result')).toHaveText('#1: 2 × tea');
 
     await view.testId('actions-find-missing').click();
     await waitForElementAttribute(view, '[data-testid="actions-find-result"]', 'data-status', 'failed');
-    await expect(view.testId('actions-error-code')).toHaveText('E_NOT_FOUND');
+    await expect(view.testId('actions-error-code')).toHaveText('E_ORDER_NOT_FOUND');
     await expect(view.testId('actions-error-message')).toContainText('no order 404');
+    await expect(view.testId('actions-error-order')).toHaveText('order #404');
 
     await view.testId('actions-find-crash').click();
     await expect(view.testId('actions-error-code')).toHaveText('E_INTERNAL');

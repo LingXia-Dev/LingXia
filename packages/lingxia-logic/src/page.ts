@@ -17,6 +17,7 @@ import type {
   PagePlayer,
   DeviceOrientation,
 } from './generated/logic.js';
+import type { AppErrorCode, LxErrorCode } from './error.js';
 
 export type { JsonData } from './generated/logic.js';
 export { definePlugin, isPluginCanceled } from './plugin.js';
@@ -43,7 +44,7 @@ export interface Declared<T> {
   readonly [typeTag]?: T;
 }
 
-/** Declare a page's `params`, `result` or `messages` type. */
+/** Declare a page's `params`, `result`, `messages` or `errors` type. */
 export function type<T>(): Declared<T> {
   return undefined as unknown as Declared<T>;
 }
@@ -263,7 +264,7 @@ type ViewCallable<A> = {
  * reads params and result. `data` holds the initial data at run time; the
  * rest is type-only.
  */
-export interface PageDefinition<Data = unknown, Actions = unknown, Params = unknown, Result = unknown, Messages = unknown> {
+export interface PageDefinition<Data = unknown, Actions = unknown, Params = unknown, Result = unknown, Messages = unknown, Errors = unknown> {
   /** The page's initial data. */
   readonly data: Data;
   /** The page's actions, as the View calls them. */
@@ -278,8 +279,32 @@ export interface PageDefinition<Data = unknown, Actions = unknown, Params = unkn
     readonly messages: Messages;
     /** The actions as written, which `mount` calls directly. */
     readonly actions: Actions;
+    /** What its actions fail with: its declared codes, then the framework's; `unknown` for any page. */
+    readonly errors: unknown extends Errors ? unknown : PageError<Errors>;
   };
 }
+
+/**
+ * A failure a page's action can reject with, as the View receives it: each code `errors` declares
+ * with its `data`, and every framework code. Narrow it with `isLxError(error, code)`.
+ */
+export type PageError<Errors = {}> =
+  | { [C in keyof Errors & string]: DeclaredFailure<C, Errors[C]> }[keyof Errors & string]
+  | { [C in Exclude<LxErrorCode, keyof Errors>]: FailureShape<C> & { readonly data?: unknown } }[Exclude<LxErrorCode, keyof Errors>];
+
+interface FailureShape<C extends string> {
+  readonly code: C;
+  readonly message: string;
+  readonly reason?: string;
+}
+
+type DeclaredFailure<C extends string, D> = FailureShape<C> &
+  ([D] extends [undefined | void] ? { readonly data?: undefined } : { readonly data: D });
+
+/** The page's error map, as a type error when a key is not an app code. */
+type ErrorCodesOnly<Errors> = [Exclude<keyof Errors, AppErrorCode>] extends [never]
+  ? unknown
+  : { 'LingXia type error': `'${Exclude<keyof Errors, AppErrorCode> & string}' is not an error code: write E_ and upper snake case` };
 
 /**
  * The Logic end of a channel a View opens with `useChannel`: an action
@@ -314,15 +339,22 @@ export type ParamsOf<P> = P extends { readonly __lxPage: { readonly params: infe
 export type ResultOf<P> = P extends { readonly __lxPage: { readonly result: infer T } } ? T : never;
 /** The messages a page definition declares. */
 export type MessagesOf<P> = P extends { readonly __lxPage: { readonly messages: infer T } } ? T : never;
+/** What a page definition's actions fail with: its `PageError`. */
+export type ErrorOf<P> = P extends { readonly __lxPage: { readonly errors: infer T } } ? T : never;
 
 /** What every `definePage` form declares besides its behaviour. */
-interface PageDeclarations<Data, Params, Result, Messages, Follow> {
+interface PageDeclarations<Data, Params, Result, Messages, Follow, Errors> {
   /** What the page is opened with: `type<{ id: string }>()`. */
   params?: Declared<Params>;
   /** What the page closes with. */
   result?: Declared<Result>;
   /** What the page sends its opener. */
   messages?: Declared<Messages>;
+  /**
+   * The app codes its actions throw, each with its `data`: `type<{ E_OUT_OF_STOCK: { sku: string } }>()`.
+   * The View's `isLxError(error, 'E_OUT_OF_STOCK')` then types `data`; throw them as `new LxError(…)`.
+   */
+  errors?: Declared<Errors> & ErrorCodesOnly<NoInfer<Errors>>;
   /** The initial data, JSON only. */
   data?: Data & JsonData<Data>;
   /**
@@ -381,12 +413,13 @@ export function definePage<
   Actions extends object = {},
   R = {},
   Follow extends FollowMap = {},
->(definition: PageDeclarations<Data, Params, Result, Messages, Follow> & {
+  Errors extends object = {},
+>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
   /** Runs once per instance, before `onLoad`, and returns its hooks and `actions`. */
   setup?: (page: PageApi<Data, Params, Result, Messages, Follow>) => PageSetup<Params, Actions> & R & ExactSetup<R> & SyncSetup<R>;
   /** Not with `setup`: `setup` returns the actions. */
   actions?: undefined;
-}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages>;
+}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
 export function definePage<
   Data extends object = {},
   Params = PageLoadOptions,
@@ -395,12 +428,13 @@ export function definePage<
   Actions extends object = {},
   S = never,
   Follow extends FollowMap = {},
->(definition: PageDeclarations<Data, Params, Result, Messages, Follow> & {
+  Errors extends object = {},
+>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
   /** Builds the actions once per instance. */
   actions: (page: PageApi<Data, Params, Result, Messages, Follow>) => Actions & ThisType<void> & SyncActions<Actions>;
   /** Not with `actions`. */
   setup?: S & OnlyOne<S>;
-}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages>;
+}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
 export function definePage<
   Data extends object = {},
   Params = PageLoadOptions,
@@ -409,15 +443,16 @@ export function definePage<
   Actions extends object = {},
   S = never,
   Follow extends FollowMap = {},
->(definition: PageDeclarations<Data, Params, Result, Messages, Follow> & {
+  Errors extends object = {},
+>(definition: PageDeclarations<Data, Params, Result, Messages, Follow, Errors> & {
   /** The actions as a plain object, when they need no `page`. */
   actions: Actions & ThisType<void> & ActionMap<Actions>;
   /** Not with `actions`. */
   setup?: S & OnlyOne<S>;
-}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages>;
+}): PageDefinition<WithFollowed<Data, Follow>, Actions, Params, Result, Messages, Errors>;
 export function definePage(definition: { setup?: unknown; actions?: unknown }): unknown {
   if (definition === null || typeof definition !== 'object') {
-    throw new TypeError('definePage takes { params?, result?, messages?, data?, setup? or actions? }');
+    throw new TypeError('definePage takes { params?, result?, messages?, errors?, data?, setup? or actions? }');
   }
   if (definition.setup !== undefined && definition.actions !== undefined) {
     throw new TypeError('definePage: give setup or actions, not both; with setup, return actions from it');

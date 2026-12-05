@@ -62,11 +62,17 @@ export type BridgeErrorCode = (typeof BRIDGE_ERROR)[keyof typeof BRIDGE_ERROR];
  * What every call a page makes fails with: a Logic action, a native route, a stream or a channel.
  * Branch on `code` (and `reason`), never on `message`, which is English for a log.
  */
-export interface LxError<C extends string = string> {
+export interface LxError<C extends string = string, D = unknown> {
   readonly code: C;
   readonly message: string;
   readonly reason?: string;
-  readonly data?: unknown;
+  readonly data?: D;
+}
+
+declare const actionErrors: unique symbol;
+/** Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`. */
+export interface ActionFailure<E> {
+  readonly [actionErrors]?: E;
 }
 
 export interface StateInfo {

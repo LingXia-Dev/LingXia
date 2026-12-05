@@ -724,6 +724,23 @@ function styleGroupKeys(schema) {
   return groups;
 }
 
+/** The `BRIDGE_*` codes of the WebView bridge's `BRIDGE_ERROR`, their one definition. */
+function bridgeErrorCodes() {
+  const path = join(repositoryRoot, 'packages/lingxia-webview/src/bridge/types.ts');
+  const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.ES2020, true);
+  let codes;
+  const visit = node => {
+    if (ts.isVariableDeclaration(node) && node.name.getText() === 'BRIDGE_ERROR') {
+      const literal = ts.isAsExpression(node.initializer) ? node.initializer.expression : node.initializer;
+      codes = literal.properties.map(property => property.initializer.text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  if (!codes?.length) throw Error(`${path}: BRIDGE_ERROR not found`);
+  return codes;
+}
+
 function authoring(source, api) {
   const schema = documented(source);
   const table = rules(schema), common = commonProps(api);
@@ -783,6 +800,9 @@ function authoring(source, api) {
   // An element behind a component (`<List>`) is not written as JSX.
   const intrinsics = Object.entries(schema.elements).filter(([, element]) => !element.component).map(([name]) => `      ${JSON.stringify(name)}: ${pascal(name)}Props;`).join('\n');
   return `${header}${api.replace(/^\/\/.*\n/gm, '')}
+/** A transport failure any call can reject with, as the WebView bridge's \`BRIDGE_ERROR\` defines it. */
+export type BridgeErrorCode = ${bridgeErrorCodes().map(code => JSON.stringify(code)).join(' | ')};
+
 /** The page's environment (\`view.env\`): read-only, and a change re-renders the page. */
 export interface Env {
 ${Object.entries(schema.environment).filter(([, entry]) => !entry.internal).map(([key, entry]) => `${entry.doc ? `  /** ${entry.doc} */\n` : ''}  readonly ${key}${entry.absent ? '?' : ''}: ${entry.type};`).join('\n')}

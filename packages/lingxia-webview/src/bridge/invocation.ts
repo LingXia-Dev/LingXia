@@ -86,8 +86,13 @@ export function toLxError(err: unknown): LxError {
   return new BridgeLxError("E_INTERNAL", message);
 }
 
-/** Whether `error` is an `LxError`, with `code` when given: `isLxError(e, "E_NOT_FOUND")`. */
-export function isLxError<C extends string = string>(error: unknown, code?: C): error is LxError<C> {
+type CodeOf<E> = unknown extends E ? string : E extends { readonly code: infer K extends string } ? K : never;
+
+/**
+ * Whether `error` is an `LxError`, with `code` when given: `isLxError(e, "E_NOT_FOUND")`. On a
+ * typed error (an action's `error`) the code must be one it can carry, and the match types `data`.
+ */
+export function isLxError<E = unknown, C extends CodeOf<E> = CodeOf<E>>(error: E, code?: C): error is E & LxError<C> {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };
   if (typeof candidate.code !== "string" || candidate.code.trim() === "") return false;

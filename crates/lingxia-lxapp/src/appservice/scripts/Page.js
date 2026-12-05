@@ -296,7 +296,7 @@
 
   const PAGE_BRAND = Symbol.for("lingxia.page");
   const PAGE_HOOKS = ["onLoad", "onShow", "onReady", "onHide", "onUnload", "onRefresh"];
-  const DEFINITION_KEYS = new Set(["params", "result", "messages", "data", "follow", "setup", "actions", "opens"]);
+  const DEFINITION_KEYS = new Set(["params", "result", "messages", "errors", "data", "follow", "setup", "actions", "opens"]);
 
   // `definePage({ data, setup(page) { return { onLoad, actions } } })`, or
   // `definePage({ data, actions: page => ({ … }) })`. The hooks and actions
@@ -306,7 +306,7 @@
     const def = definition.config;
     for (const key of Object.keys(def)) {
       if (!DEFINITION_KEYS.has(key)) {
-        throw new TypeError(`definePage: unknown key '${key}'; a page declares params, result, messages, data, follow, and setup or actions`);
+        throw new TypeError(`definePage: unknown key '${key}'; a page declares params, result, messages, errors, data, follow, and setup or actions`);
       }
     }
     if (def.setup !== undefined && typeof def.setup !== "function") {

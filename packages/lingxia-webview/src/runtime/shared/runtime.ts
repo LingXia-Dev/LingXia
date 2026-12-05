@@ -1,18 +1,19 @@
-import { type StateInfo, type LxStream } from "../../bridge/index.js";
+import { type ActionFailure, type BridgeErrorCode, type LxError, type StateInfo, type LxStream } from "../../bridge/index.js";
 
 export type ActionMap = Record<string, (...args: never[]) => unknown>;
 /**
  * The View's side of a page action: at most one JSON payload; unary actions
- * acknowledge completion, generators arrive as a stream handle.
+ * acknowledge completion, generators arrive as a stream handle. Each carries
+ * `E`, what it fails with, for the resource hooks.
  */
-export type PageActions<A extends ActionMap> = {
+export type PageActions<A extends ActionMap, E = LxError> = {
   readonly [K in keyof A]: A[K] extends (...args: infer P) => infer R
     ? number extends P["length"]
-      ? (payload?: unknown) => ViewActionResult<R>
+      ? ((payload?: unknown) => ViewActionResult<R>) & ActionFailure<E>
       : P extends [] | [unknown] | [unknown?]
-        ? (...args: P) => ViewActionResult<R>
+        ? ((...args: P) => ViewActionResult<R>) & ActionFailure<E>
         : P extends [unknown, PageChannelLike]
-          ? (...args: P) => Promise<void>
+          ? ((...args: P) => Promise<void>) & ActionFailure<E>
           : (error: "a page action takes at most one JSON payload") => never
     : never;
 };
@@ -22,12 +23,14 @@ export type PageActions<A extends ActionMap> = {
  * separate action and data types (`View<Actions, Data>`).
  */
 export type View<A = ActionMap, D = Snapshot> = A extends {
-  readonly __lxPage: unknown;
+  readonly __lxPage: infer L;
   readonly data: infer PD;
   readonly actions: infer PA extends ActionMap;
 }
-  ? { readonly data: DeepReadonly<PD>; readonly actions: PageActions<PA> }
+  ? { readonly data: DeepReadonly<PD>; readonly actions: PageActions<PA, L extends { readonly errors: infer PE } ? (unknown extends PE ? LxError : PE | TransportError) : LxError> }
   : { readonly data: DeepReadonly<D>; readonly actions: PageActions<A extends ActionMap ? A : ActionMap> };
+/** A transport failure, one member per `BRIDGE_*` code, which any action can reject with. */
+type TransportError = { [C in BridgeErrorCode]: LxError<C> }[BridgeErrorCode];
 /** The Logic end of a channel (`PageChannel`): such an action opens with `useChannel`. */
 type PageChannelLike = { send(payload: never): void; close(error?: never): void };
 type ViewActionResult<R> =

@@ -59,12 +59,21 @@ export type ReadonlyData<T> = T extends object ? { readonly [K in keyof T]: Read
  * `reason`, the business case in camelCase), never on `message`, which is English for a log. In a
  * page, narrow a caught value with `isLxError`, never `instanceof`.
  */
-export interface LxError<C extends string = string> {
+export interface LxError<C extends string = string, D = unknown> {
   readonly code: C; readonly message: string;
-  readonly reason?: string; readonly data?: unknown;
+  readonly reason?: string; readonly data?: D;
 }
-/** Whether `error` is an `LxError`, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. */
-export declare function isLxError<C extends string = string>(error: unknown, code?: C): error is LxError<C>;
+type LxErrorCodeOf<E> = unknown extends E ? string : E extends { readonly code: infer K extends string } ? K : never;
+/**
+ * Whether `error` is an `LxError`, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. On a typed
+ * error (an action's `error`) the code must be one it can carry, and the match types `data`.
+ */
+export declare function isLxError<E = unknown, C extends LxErrorCodeOf<E> = LxErrorCodeOf<E>>(error: E, code?: C): error is E & LxError<C>;
+/** A transport failure, one member per `BRIDGE_*` code, which any action can reject with. */
+type TransportError = { [C in BridgeErrorCode]: LxError<C> }[BridgeErrorCode];
+declare const actionErrors: unique symbol;
+/** Type-only: what a page action fails with, which `useAction`, `useRequest` and `useChannel` give as `error`. */
+export interface ActionFailure<E> { readonly [actionErrors]?: E }
 
 export interface Stream<T = unknown, R = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; readonly result: Promise<ReadonlyData<R>>; cancel(): void;
@@ -91,25 +100,29 @@ export interface ChannelEndpoint<T = unknown, S = unknown> {
   on(event: "close", handler: (event: { error?: LxError }) => void): () => void;
 }
 
-/** A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *` action. */
-export type ViewActions<A> = { readonly [K in keyof A]:
+/**
+ * A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *`
+ * action. Each carries `E`, what it fails with, for the resource hooks.
+ */
+export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   A[K] extends (...args: infer P) => AsyncGenerator<infer T, infer R, any>
-    ? (P extends [] | [unknown?] ? (...args: P) => Stream<T, R> : never)
+    ? (P extends [] | [unknown?] ? ((...args: P) => Stream<T, R>) & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => Promise<infer R>
-    ? (P extends [] | [unknown?] ? (...args: P) => Promise<ReadonlyData<R>>
-      : P extends [any, ChannelEndpoint<any, any>] ? A[K] : never)
+    ? (P extends [] | [unknown?] ? ((...args: P) => Promise<ReadonlyData<R>>) & ActionFailure<E>
+      : P extends [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] extends (...args: infer P) => unknown
-    ? (P extends [] | [unknown?] | [any, ChannelEndpoint<any, any>] ? A[K] : never)
+    ? (P extends [] | [unknown?] | [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] };
-export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>> {
-  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A>; readonly channels: Channels; readonly env: Env;
+export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
+  readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels; readonly env: Env;
 }
 /**
  * The View of a page. A page takes it typed from its Logic, `import type { View } from './$types'`;
  * `View<typeof page>` and `View<Actions, Data>` are the same type spelled out.
  */
 export type View<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>> =
-  A extends { readonly __lxPage: unknown; readonly data: infer PD; readonly actions: infer PA } ? PageView<PA, PD> : PageView<A, D>;
+  A extends { readonly __lxPage: infer L; readonly data: infer PD; readonly actions: infer PA }
+    ? PageView<PA, PD, L extends { readonly errors: infer PE } ? (unknown extends PE ? LxError : PE | TransportError) : LxError> : PageView<A, D>;
 /** The page's environment alone: a component that reads only this re-runs when a field it read changes, not when `view.data` does. */
 export declare function useEnv(): Env;
 /** The View of the page being rendered; components needing typed data take it as props. */
@@ -238,68 +251,68 @@ type Unpending<S> = S & { readonly pending: false };
 export type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
 
 /** `useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight. */
-export type RequestResource<T> = (
+export type RequestResource<T, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: E }>
 ) & {
   /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
 };
 /** `useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
-export type StreamRequestResource<T, R> = (
+export type StreamRequestResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }>
 ) & { reload(): Promise<void> };
 /** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
 export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] });
 /** Loads a Logic action after the frame that declares it commits, and again when `params` change; a reload keeps `value` and sets `stale`. */
-export declare function useRequest<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): StreamRequestResource<T, R>;
-export declare function useRequest<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): RequestResource<R>;
+export declare function useRequest<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): StreamRequestResource<T, R, E>;
+export declare function useRequest<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): RequestResource<R, E>;
 
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
-export type ActionOutcome<R> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: LxError };
+export type ActionOutcome<R, E = LxError> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: E };
 /** `useAction` on a unary action; narrow on `status`. `pending`: the latest `run` is in flight. */
-export type ActionResource<P extends unknown[], R> = (
+export type ActionResource<P extends unknown[], R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: E }>
 ) & {
   /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. Usable as a handler. */
-  run(...params: P): Promise<ActionOutcome<R>>;
+  run(...params: P): Promise<ActionOutcome<R, E>>;
 };
 /** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */
-export type StreamActionResource<P extends unknown[], T, R> = (
+export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly result: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: E }>
   | Unpending<{ readonly status: "canceled"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }>
 ) & {
   /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
-  run(...params: P): Promise<ActionOutcome<R>>;
+  run(...params: P): Promise<ActionOutcome<R, E>>;
   cancel(): void;
 };
 /**
  * One action run from handlers, with its state. On a stream, `onData` takes each item instead of
  * `value`, so the page does not render per item.
  */
-export declare function useAction<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>, options: { onData: (item: ReadonlyData<T>) => void }): WithoutValue<StreamActionResource<P, T, R>>;
-export declare function useAction<P extends [] | [unknown?], T, R>(action: (...params: P) => Stream<T, R>): StreamActionResource<P, T, R>;
-export declare function useAction<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>): ActionResource<P, R>;
+export declare function useAction<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>, options: { onData: (item: ReadonlyData<T>) => void }): WithoutValue<StreamActionResource<P, T, R, E>>;
+export declare function useAction<P extends [] | [unknown?], T, R, E = LxError>(action: ((...params: P) => Stream<T, R>) & ActionFailure<E>): StreamActionResource<P, T, R, E>;
+export declare function useAction<P extends [] | [unknown?], R, E = LxError>(action: ((...params: P) => Promise<R>) & ActionFailure<E>): ActionResource<P, R, E>;
 
 /** A channel opened by `useChannel`; narrow on `status`. `value` is the latest message, absent with `onData`. */
-export type ChannelResource<T = unknown, S = unknown> = (
+export type ChannelResource<T = unknown, S = unknown, E = LxError> = (
   | Unpending<{ readonly status: "closed"; readonly value: ReadonlyData<T> | null; readonly error: null }>
   | { readonly status: "connecting"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly error: null }
   | Unpending<{ readonly status: "connected"; readonly value: ReadonlyData<T> | null; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly error: E }>
 ) & {
   connect(): Promise<void>;
   /** Closes the channel and keeps it closed across renders until `connect()`. */
@@ -311,8 +324,8 @@ type ChannelDataOptions<P, T> = undefined extends P
   ? [options: { params?: P; onData: (message: ReadonlyData<T>) => void }]
   : [options: { params: P; onData: (message: ReadonlyData<T>) => void }];
 /** Opens a two-way Logic channel after commit, and again when `params` change; unmounting closes it. */
-export declare function useChannel<P, T, S>(action: (params: P, channel: ChannelEndpoint<T, S>) => unknown, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S>>;
-export declare function useChannel<P, T, S>(action: (params: P, channel: ChannelEndpoint<T, S>) => unknown, ...options: ChannelOptions<P>): ChannelResource<T, S>;
+export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
+export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
 
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */

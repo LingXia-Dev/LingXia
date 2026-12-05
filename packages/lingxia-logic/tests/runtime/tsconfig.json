@@ -5,5 +5,5 @@
     "types": ["@lingxia/logic/globals"],
     "allowImportingTsExtensions": true
   },
-  "files": ["types.ts", "node-shim.d.ts", "mount.test.ts"]
+  "files": ["types.ts", "errors.ts", "node-shim.d.ts", "mount.test.ts"]
 }

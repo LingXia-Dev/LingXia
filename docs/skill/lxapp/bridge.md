@@ -142,6 +142,25 @@ reaches the View with that `code` and `data`; any other throw arrives as `E_INTE
 A page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` (from `@lingxia/view`, or
 `@lingxia/webview/react`), never `instanceof`.
 
+An app's own code is `E_` plus upper snake case. Declare it, with its `data`, in `definePage`, and the
+hooks' `error` (and `run()`'s outcome) carry it: `isLxError(error, code)` then types `data`, and a code
+the page cannot fail with is a type error. A caught rejection stays untyped.
+
+```ts
+// index.ts
+export default definePage({
+  errors: type<{ E_OUT_OF_STOCK: { sku: string } }>(),
+  actions: {
+    async buy(sku: string) {
+      throw new LxError('out of stock', { code: 'E_OUT_OF_STOCK', data: { sku } });
+    },
+  },
+});
+// View: useView<typeof page>() (WebView) or View<typeof page> (GPU)
+const buy = useAction(actions.buy);
+if (buy.status === 'failed' && isLxError(buy.error, 'E_OUT_OF_STOCK')) buy.error.data.sku; // string
+```
+
 | Code | Meaning |
 |---|---|
 | `E_ABORT` | stream or request was canceled |
@@ -150,7 +169,7 @@ A page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` (from `@lin
 | `E_TIMEOUT` | request timed out |
 | `BRIDGE_MESSAGE_TOO_LARGE` | the encoded frame exceeded the 64 KiB native message limit — split the payload, or move the bulk through a file or a stream |
 | `E_INTERNAL` | unexpected error in Logic or Bridge |
-| any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` |
+| any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` or a declared app code |
 
 The hooks report the same shape in `error`: check `chat.error` once
 `status` is `'failed'`, and `session.error` once `connected` is false. In a GPU page, a hook

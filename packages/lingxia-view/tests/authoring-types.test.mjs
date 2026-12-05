@@ -58,6 +58,19 @@ test("a link's target is checked against the project's page registry", () => {
   }));
 });
 
+test("a page's declared error codes narrow its actions' errors", () => {
+  const filename = fileURLToPath(new URL('./fixtures/action-errors.tsx', import.meta.url));
+  const program = ts.createProgram([filename], {
+    strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
+    jsx: ts.JsxEmit.Preserve,
+  });
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+    getCurrentDirectory: () => '', getCanonicalFileName: value => value, getNewLine: () => '\n',
+  }));
+});
+
 test("t's key and arguments are checked against the lxapp's catalogue", () => {
   const filename = fileURLToPath(new URL('./fixtures/message-key.tsx', import.meta.url));
   const program = ts.createProgram([filename], {

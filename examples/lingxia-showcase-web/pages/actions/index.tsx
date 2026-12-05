@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { useAction, useView } from '@lingxia/webview/react';
+import { isLxError, useAction, useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import '../../tailwind.css';
 
@@ -126,7 +126,7 @@ export default function ActionsPage() {
           </Output>
         </Section>
 
-        <Section title="Errors" detail="findOrder throws LxError E_NOT_FOUND for 404, a plain Error otherwise.">
+        <Section title="Errors" detail="findOrder throws the page's own E_ORDER_NOT_FOUND with { id } for 404, a plain Error otherwise.">
           <div className="flex flex-wrap gap-2">
             <Button testId="actions-find-ok" onClick={() => void find.run({ id: 1 })}>Order 1</Button>
             <Button testId="actions-find-missing" onClick={() => void find.run({ id: 404 })}>Order 404</Button>
@@ -139,6 +139,13 @@ export default function ActionsPage() {
                 <span data-testid="actions-error-code">{find.error.code}</span>
                 {' — '}
                 <span data-testid="actions-error-message">{find.error.message}</span>
+                {/* Narrowing on the declared code types `data` as { id: number }. */}
+                {isLxError(find.error, 'E_ORDER_NOT_FOUND') && (
+                  <>
+                    {' · '}
+                    <span data-testid="actions-error-order">order #{find.error.data.id}</span>
+                  </>
+                )}
               </span>
             )}
             {find.status === 'pending' && 'pending'}

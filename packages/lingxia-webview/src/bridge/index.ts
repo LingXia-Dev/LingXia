@@ -7,6 +7,7 @@
  */
 
 export type {
+  ActionFailure,
   BridgeConfig,
   CallOptions,
   ChannelCloseEvent,

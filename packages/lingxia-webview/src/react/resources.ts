@@ -1,5 +1,5 @@
 import * as React from "react";
-import { holdLeaveGuard, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
+import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxStream } from "../bridge/index.js";
 import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
 import type { DeepReadonly } from "../runtime/index.js";
 
@@ -70,23 +70,23 @@ type WithoutValue<T> = T extends unknown ? Omit<T, "value"> : never;
 // ---------------------------------------------------------------------------
 
 /** `useRequest` on a unary action; narrow on `status`. `pending`: a load is in flight. */
-export type RequestResource<T> = (
+export type RequestResource<T, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: E }>
 ) & {
   /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
 };
 
 /** `useRequest` on a streaming action: `value` is the latest item, `result` the stream's return once `done`. */
-export type StreamRequestResource<T, R> = (
+export type StreamRequestResource<T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly stale: false; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: DeepReadonly<T> | null; readonly result: DeepReadonly<R>; readonly stale: boolean; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly stale: boolean; readonly error: E }>
 ) & { reload(): Promise<void> };
 
 /** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
@@ -99,14 +99,14 @@ export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P ext
 type RequestStatus = "idle" | "pending" | "streaming" | "done" | "failed";
 
 /** Loads an action on mount and again when `params` change; a reload keeps `value` and sets `stale`. */
-export function useRequest<P extends Params, T, R>(
-  action: (...params: P) => LxStream<T, R>,
+export function useRequest<P extends Params, T, R, E = LxError>(
+  action: ((...params: P) => LxStream<T, R>) & ActionFailure<E>,
   ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]
-): StreamRequestResource<T, R>;
-export function useRequest<P extends Params, R>(
-  action: (...params: P) => Promise<R>,
+): StreamRequestResource<T, R, E>;
+export function useRequest<P extends Params, R, E = LxError>(
+  action: ((...params: P) => Promise<R>) & ActionFailure<E>,
   ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]
-): RequestResource<R>;
+): RequestResource<R, E>;
 export function useRequest(
   action: (...params: any[]) => unknown,
   options?: { params?: unknown; enabled?: boolean },
@@ -193,32 +193,32 @@ export function useRequest(
 // ---------------------------------------------------------------------------
 
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
-export type ActionOutcome<R> =
+export type ActionOutcome<R, E = LxError> =
   | { readonly ok: true; readonly value: Settled<R> }
-  | { readonly ok: false; readonly error: LxError };
+  | { readonly ok: false; readonly error: E };
 
 /** `useAction` on a unary action; narrow on `status`. `pending`: the latest `run` is in flight. */
-export type ActionResource<P extends unknown[], R> = (
+export type ActionResource<P extends unknown[], R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: E }>
 ) & {
   /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. */
-  run(...params: P): Promise<ActionOutcome<R>>;
+  run(...params: P): Promise<ActionOutcome<R, E>>;
 };
 
 /** `useAction` on a streaming action: `value` is the latest item, `result` the return once `done`. */
-export type StreamActionResource<P extends unknown[], T, R> = (
+export type StreamActionResource<P extends unknown[], T, R, E = LxError> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly result: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: DeepReadonly<T>; readonly result: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: DeepReadonly<T> | null; readonly result: DeepReadonly<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: E }>
   | Unpending<{ readonly status: "canceled"; readonly value: DeepReadonly<T> | null; readonly result: null; readonly error: null }>
 ) & {
   /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
-  run(...params: P): Promise<ActionOutcome<R>>;
+  run(...params: P): Promise<ActionOutcome<R, E>>;
   cancel(): void;
 };
 
@@ -229,14 +229,16 @@ type Outcome = ActionOutcome<unknown>;
  * One action run from handlers, with its state. On a stream, `onData` takes each item instead of
  * `value`, so the page does not render per item.
  */
-export function useAction<P extends Params, T, R>(
-  action: (...params: P) => LxStream<T, R>,
+export function useAction<P extends Params, T, R, E = LxError>(
+  action: ((...params: P) => LxStream<T, R>) & ActionFailure<E>,
   options: { onData: (item: DeepReadonly<T>) => void },
-): WithoutValue<StreamActionResource<P, T, R>>;
-export function useAction<P extends Params, T, R>(
-  action: (...params: P) => LxStream<T, R>,
-): StreamActionResource<P, T, R>;
-export function useAction<P extends Params, R>(action: (...params: P) => Promise<R>): ActionResource<P, R>;
+): WithoutValue<StreamActionResource<P, T, R, E>>;
+export function useAction<P extends Params, T, R, E = LxError>(
+  action: ((...params: P) => LxStream<T, R>) & ActionFailure<E>,
+): StreamActionResource<P, T, R, E>;
+export function useAction<P extends Params, R, E = LxError>(
+  action: ((...params: P) => Promise<R>) & ActionFailure<E>,
+): ActionResource<P, R, E>;
 export function useAction(
   action: (...params: any[]) => unknown,
   options?: { onData?: (item: unknown) => void },
@@ -362,11 +364,11 @@ export function useAction(
 // ---------------------------------------------------------------------------
 
 /** A channel opened by `useChannel`; narrow on `status`. `value` is the latest message, absent with `onData`. */
-export type ChannelResource<T = unknown, S = unknown> = (
+export type ChannelResource<T = unknown, S = unknown, E = LxError> = (
   | Unpending<{ readonly status: "closed"; readonly value: DeepReadonly<T> | null; readonly error: null }>
   | { readonly status: "connecting"; readonly pending: true; readonly value: DeepReadonly<T> | null; readonly error: null }
   | Unpending<{ readonly status: "connected"; readonly value: DeepReadonly<T> | null; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly error: LxError }>
+  | Unpending<{ readonly status: "failed"; readonly value: DeepReadonly<T> | null; readonly error: E }>
 ) & {
   connect(): Promise<void>;
   /** Closes the channel and keeps it closed across renders until `connect()`. */
@@ -415,14 +417,14 @@ export function useChannel<P, T, S>(
  * Opens a two-way channel to a page action written `(params, channel: PageChannel<Send, Receive>)`
  * in Logic after commit, and again when `params` change; unmounting closes it.
  */
-export function useChannel<P, T, S>(
-  action: (params: P, channel: PageChannelEnd<T, S>) => unknown,
+export function useChannel<P, T, S, E = LxError>(
+  action: ((params: P, channel: PageChannelEnd<T, S>) => unknown) & ActionFailure<E>,
   ...options: ChannelDataOptions<P, T>
-): WithoutValue<ChannelResource<T, S>>;
-export function useChannel<P, T, S>(
-  action: (params: P, channel: PageChannelEnd<T, S>) => unknown,
+): WithoutValue<ChannelResource<T, S, E>>;
+export function useChannel<P, T, S, E = LxError>(
+  action: ((params: P, channel: PageChannelEnd<T, S>) => unknown) & ActionFailure<E>,
   ...options: ChannelOptions<P>
-): ChannelResource<T, S>;
+): ChannelResource<T, S, E>;
 export function useChannel(
   action: (...args: any[]) => unknown,
   options?: { params?: unknown; onData?: (message: unknown) => void },
