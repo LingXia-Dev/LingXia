@@ -15,22 +15,36 @@ export function located(error, frame) {
 
 export function bridgeError(code, message, data, reason) {
   const error = new Error(message ?? code);
-  error.name = 'LxBridgeError'; error.code = code;
+  error.name = 'LxError'; error.code = code;
   if (reason !== undefined) error.reason = reason;
   if (data !== undefined) error.data = data;
   return error;
 }
 
-/** The `{ code, message, reason?, data? }` a resource exposes for a failure. */
-export function resourceError(error) {
-  if (typeof error?.code === 'string') return Object.freeze({
+/** Whether `error` is an `LxError`, with `code` when given. */
+export function isLxError(error, code) {
+  if (!error || typeof error !== 'object') return false;
+  if (typeof error.code !== 'string' || error.code === '' || typeof error.message !== 'string') return false;
+  return code === undefined || error.code === code;
+}
+
+/**
+ * The `LxError` a hook shows. A failure the View raised itself (`VIEW_*`, or no code) is
+ * `E_INTERNAL`, with its own code and message in `data`; `onInternal` gets that diagnostic.
+ */
+export function resourceError(error, onInternal) {
+  if (typeof error?.code === 'string' && !error.code.startsWith('VIEW_')) return Object.freeze({
     code: error.code, message: String(error.message ?? error.code),
     ...(typeof error.reason === 'string' ? { reason: error.reason } : {}),
     ...(error.data !== undefined ? { data: error.data } : {}),
   });
-  const text = String(error?.uiMessage ?? error?.message ?? error);
-  const match = text.match(/^([A-Z][A-Z0-9_]+): ([\s\S]*)$/);
-  return Object.freeze(match ? { code: match[1], message: match[2] } : { code: 'VIEW_ERROR', message: text });
+  let code = error?.code, message = String(error?.uiMessage ?? error?.message ?? error);
+  if (typeof code !== 'string') {
+    const match = message.match(/^([A-Z][A-Z0-9_]+): ([\s\S]*)$/);
+    [code, message] = match ? [match[1], match[2]] : ['VIEW_ERROR', message];
+  }
+  onInternal?.(`${code}: ${message}`);
+  return Object.freeze({ code: 'E_INTERNAL', message, data: Object.freeze({ code, message }) });
 }
 
 // Dev builds carry the page bundle's source map: `{ sources, mappings }`, with

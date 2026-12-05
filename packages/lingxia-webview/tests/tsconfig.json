@@ -1,5 +1,5 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": { "noEmit": true, "rootDir": "../..", "allowImportingTsExtensions": true, "types": [] },
-  "include": ["shared-draw.ts", "types.tsx"]
+  "include": ["shared-draw.ts", "types.tsx", "lx-error.ts"]
 }

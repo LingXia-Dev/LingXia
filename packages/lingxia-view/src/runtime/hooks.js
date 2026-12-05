@@ -325,7 +325,7 @@ export function useRequest(action, settings) {
   const { params, enabled = true } = options(settings, ['params', 'enabled'], 'VIEW_REQUEST', '{ params?, enabled? }');
   const target = pageAction(action, 'VIEW_REQUEST', ['call', 'stream']);
   const payload = params === undefined ? undefined : immutable(params);
-  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'request', requestResource,
+  const resource = own(key, { status: 'idle', stale: false, value: null, result: null, error: null }, 'request', state => requestResource(state, report),
     { action: target?.action, stream: target?.stream, paused: !enabled, params: payload, key: JSON.stringify(payload) });
   return view(resource, target?.stream ? ['status', 'stale', 'value', 'result', 'error'] : ['status', 'stale', 'value', 'error'],
     { reload: guard('request reload', resource.reload) });
@@ -337,7 +337,7 @@ export function useAction(action, settings) {
   if (arguments.length > 2) throw Error('VIEW_ACTION: useAction takes (action, { onData })');
   const target = pageAction(action, 'VIEW_ACTION', ['call', 'stream']);
   const { onData } = options(settings, target?.stream === false ? [] : ['onData'], 'VIEW_ACTION', target?.stream === false ? 'no options for a unary action' : '{ onData? }');
-  const resource = own(key, { status: 'idle', value: null, result: null, error: null }, 'action', actionResource, { action: target?.action, stream: target?.stream, onData });
+  const resource = own(key, { status: 'idle', value: null, result: null, error: null }, 'action', state => actionResource(state, report), { action: target?.action, stream: target?.stream, onData });
   const run = guard('action run', resource.run);
   if (!target?.stream) return view(resource, ['status', 'value', 'error'], { run });
   return view(resource, onData ? ['status', 'result', 'error'] : ['status', 'value', 'result', 'error'], { run, cancel: guard('action cancel', resource.cancel) });

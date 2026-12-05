@@ -1,14 +1,14 @@
 # Diagnostics
 
 ```tsx
-import { useRequest, type ResourceError } from '@lingxia/view';
+import { errorText, useRequest, type LxError } from '@lingxia/view';
 import type { View } from './$types';
 
-function ErrorBanner({ error, onRetry }: { error: ResourceError | null; onRetry: () => void }) {
+function ErrorBanner({ error, onRetry }: { error: LxError | null; onRetry: () => void }) {
   if (!error) return null;
   return (
     <view role="alert" className="flex-row items-center gap-3 p-3 rounded-lg bg-danger-soft">
-      <text className="grow text-sm text-danger">{error.message}</text>
+      <text className="grow text-sm text-danger">{errorText(error)}</text>
       <button onClick={onRetry} className="rounded-lg bg-danger text-on-danger px-3 py-1">Retry</button>
     </view>
   );

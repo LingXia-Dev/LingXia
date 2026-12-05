@@ -115,7 +115,7 @@ export default definePage({
         await command(player);
       } catch (error) {
         // Replaced by a later command (a second tap): nothing went wrong.
-        if (isLxError(error) && error.code === 'E_ABORT') return;
+        if (isLxError(error, 'E_ABORT')) return;
         fail(error, `${label} failed`);
       }
     };

@@ -214,6 +214,7 @@
       "PageSetup",
       "PageSurface",
       "PageTarget",
+      "PageTimer",
       "ParamsOf",
       "PermissionName",
       "PermissionState",
@@ -385,6 +386,7 @@
       "PageNative",
       "PageNativeRegistry",
       "PageSetup",
+      "PageTimer",
       "ParamsOf",
       "PersistResult",
       "PersistedStore",
@@ -923,7 +925,7 @@
       "examples": [
         "import { defineApp } from '@lingxia/logic';\n\nexport default defineApp({\n  onLaunch() {},\n  onOpen(link) {\n    if (link.query.id) return { page: 'detail', params: { id: link.query.id } };\n  },\n});"
       ],
-      "source": "src/page.ts:442"
+      "source": "src/page.ts:448"
     },
     {
       "path": "definePage",
@@ -984,6 +986,7 @@
         "PagePlayer",
         "PageSetup",
         "PageSurface",
+        "PageTimer",
         "ShowOptions",
         "SignalOptions",
         "UpdateRecipe",
@@ -991,7 +994,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/page.ts:370"
+      "source": "src/page.ts:376"
     },
     {
       "path": "definePlugin",
@@ -1152,16 +1155,21 @@
       "path": "isLxError",
       "kind": "function",
       "entry": "@lingxia/logic",
-      "summary": "Whether `error` is an `lx` rejection, including one from another context or a mock, where `instanceof` cannot see it.",
-      "description": "Whether `error` is an `lx` rejection, including one from another context or a mock, where `instanceof` cannot see it.",
+      "summary": "Whether `error` is an `lx` rejection, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`.",
+      "description": "Whether `error` is an `lx` rejection, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. It\nalso sees one from another context or a mock, where `instanceof` cannot.",
       "signatures": [
         {
-          "text": "isLxError(error: unknown): error is LxError",
+          "text": "isLxError<C extends LxErrorCode = LxErrorCode>(error: unknown, code?: C): error is LxError & { readonly code: C; }",
           "parameters": [
             {
               "name": "error",
               "type": "unknown",
               "required": true
+            },
+            {
+              "name": "code",
+              "type": "C",
+              "required": false
             }
           ],
           "returns": "boolean"
@@ -1169,11 +1177,12 @@
       ],
       "types": [
         "LxError",
+        "LxErrorCode",
         "LxErrorReason"
       ],
       "tags": {},
       "examples": [],
-      "source": "src/error.ts:96"
+      "source": "src/error.ts:99"
     },
     {
       "path": "isPluginCanceled",
@@ -7621,11 +7630,11 @@
       "path": "page.after",
       "kind": "function",
       "entry": "@lingxia/logic",
-      "summary": "Run `fn` once after `ms`, shown or not; returns `stop()`.",
-      "description": "Run `fn` once after `ms`, shown or not; returns `stop()`. Stops when the page unloads, and does\nnot start after. A throw or rejection is reported as an unhandled failure.",
+      "summary": "Run `fn` once after `ms`, shown or not; `cancel()` on the result stops it.",
+      "description": "Run `fn` once after `ms`, shown or not; `cancel()` on the result stops it. Stops when the page\nunloads, and does not start after. A throw or rejection is reported as an unhandled failure.",
       "signatures": [
         {
-          "text": "after(ms: number, fn: () => void | Promise<void>): () => void",
+          "text": "after(ms: number, fn: () => void | Promise<void>): PageTimer",
           "parameters": [
             {
               "name": "ms",
@@ -7638,10 +7647,12 @@
               "required": true
             }
           ],
-          "returns": "() => void"
+          "returns": "PageTimer"
         }
       ],
-      "types": [],
+      "types": [
+        "PageTimer"
+      ],
       "tags": {},
       "examples": [],
       "source": "src/page.ts:229"
@@ -7754,11 +7765,11 @@
       "path": "page.every",
       "kind": "function",
       "entry": "@lingxia/logic",
-      "summary": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; returns `stop()`.",
-      "description": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; returns\n`stop()`. Paused while the page is hidden, and a run missed meanwhile happens when it shows\nagain. A throw or rejection is reported and the timer goes on. Stops when the page unloads.",
+      "summary": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; `cancel()` on the result stops it.",
+      "description": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; `cancel()`\non the result stops it. Paused while the page is hidden, and a run missed meanwhile happens when it shows\nagain. A throw or rejection is reported and the timer goes on. Stops when the page unloads.",
       "signatures": [
         {
-          "text": "every(ms: number, fn: () => void | Promise<void>, options?: PageEveryOptions): () => void",
+          "text": "every(ms: number, fn: () => void | Promise<void>, options?: PageEveryOptions): PageTimer",
           "parameters": [
             {
               "name": "ms",
@@ -7776,11 +7787,12 @@
               "required": false
             }
           ],
-          "returns": "() => void"
+          "returns": "PageTimer"
         }
       ],
       "types": [
-        "PageEveryOptions"
+        "PageEveryOptions",
+        "PageTimer"
       ],
       "tags": {},
       "examples": [],
@@ -8365,8 +8377,8 @@
       "path": "page.video",
       "kind": "function",
       "entry": "@lingxia/logic",
-      "summary": "The player named `name` on this page: a `useVideo` name or `<video id>`, or an `<lx-video>` id.",
-      "description": "The player named `name` on this page: a `useVideo` name or `<video id>`, or an `<lx-video>` id.",
+      "summary": "The player named `name` on this page: a `<video id>`, or an `<lx-video>` id.",
+      "description": "The player named `name` on this page: a `<video id>`, or an `<lx-video>` id.",
       "signatures": [
         {
           "text": "video(name: string): PagePlayer",
@@ -10856,7 +10868,7 @@
           "description": "Structured facts about the failure."
         }
       ],
-      "source": "src/page.ts:294"
+      "source": "src/page.ts:300"
     },
     {
       "name": "ClipboardApi",
@@ -12190,7 +12202,7 @@
       "summary": "A followed key that is also in `data`, as a type error.",
       "description": "A followed key that is also in `data`, as a type error.",
       "fields": [],
-      "source": "src/page.ts:335"
+      "source": "src/page.ts:341"
     },
     {
       "name": "FsCopyOptions",
@@ -13767,7 +13779,7 @@
       "description": "The messages a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly messages: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:310"
+      "source": "src/page.ts:316"
     },
     {
       "name": "MisspelledLifecycle",
@@ -14775,8 +14787,8 @@
           "name": "video",
           "type": "(name: string) => PagePlayer",
           "required": true,
-          "summary": "The player named `name` on this page: a `useVideo` name or `<video id>`, or an `<lx-video>` id.",
-          "description": "The player named `name` on this page: a `useVideo` name or `<video id>`, or an `<lx-video>` id."
+          "summary": "The player named `name` on this page: a `<video id>`, or an `<lx-video>` id.",
+          "description": "The player named `name` on this page: a `<video id>`, or an `<lx-video>` id."
         },
         {
           "name": "orientation",
@@ -14801,17 +14813,17 @@
         },
         {
           "name": "after",
-          "type": "(ms: number, fn: () => void | Promise<void>) => () => void",
+          "type": "(ms: number, fn: () => void | Promise<void>) => PageTimer",
           "required": true,
-          "summary": "Run `fn` once after `ms`, shown or not; returns `stop()`.",
-          "description": "Run `fn` once after `ms`, shown or not; returns `stop()`. Stops when the page unloads, and does\nnot start after. A throw or rejection is reported as an unhandled failure."
+          "summary": "Run `fn` once after `ms`, shown or not; `cancel()` on the result stops it.",
+          "description": "Run `fn` once after `ms`, shown or not; `cancel()` on the result stops it. Stops when the page\nunloads, and does not start after. A throw or rejection is reported as an unhandled failure."
         },
         {
           "name": "every",
-          "type": "(ms: number, fn: () => void | Promise<void>, options?: PageEveryOptions) => () => void",
+          "type": "(ms: number, fn: () => void | Promise<void>, options?: PageEveryOptions) => PageTimer",
           "required": true,
-          "summary": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; returns `stop()`.",
-          "description": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; returns\n`stop()`. Paused while the page is hidden, and a run missed meanwhile happens when it shows\nagain. A throw or rejection is reported and the timer goes on. Stops when the page unloads."
+          "summary": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; `cancel()` on the result stops it.",
+          "description": "Run `fn` every `ms`, counted from the end of each run, so a slow run never piles up; `cancel()`\non the result stops it. Paused while the page is hidden, and a run missed meanwhile happens when it shows\nagain. A throw or rejection is reported and the timer goes on. Stops when the page unloads."
         }
       ],
       "source": "src/page.ts:135"
@@ -14843,7 +14855,7 @@
           "description": "Returns a function that removes the handler. `error` is set when the View closed it in failure."
         }
       ],
-      "source": "src/page.ts:283"
+      "source": "src/page.ts:289"
     },
     {
       "name": "PageDeclarations",
@@ -14886,7 +14898,7 @@
           "description": "Data keys that show a `Live` (a store, `store.pick(…)`, a host `Live`), current from the first\nframe until the page unloads: `follow: { plan: session.pick(s => s.plan) }`. Read-only in\n`update` and `set`; change the source instead."
         }
       ],
-      "source": "src/page.ts:313"
+      "source": "src/page.ts:319"
     },
     {
       "name": "PageDefinition",
@@ -14915,7 +14927,7 @@
           "description": "What the page declares, for the type system only."
         }
       ],
-      "source": "src/page.ts:260"
+      "source": "src/page.ts:266"
     },
     {
       "name": "PageDefinition.__lxPage",
@@ -14951,7 +14963,7 @@
           "description": "The actions as written, which `mount` calls directly."
         }
       ],
-      "source": "src/page.ts:266"
+      "source": "src/page.ts:272"
     },
     {
       "name": "PageEnvContext",
@@ -14989,7 +15001,7 @@
           "default": "'pause'"
         }
       ],
-      "source": "src/page.ts:239"
+      "source": "src/page.ts:245"
     },
     {
       "name": "PageHandle",
@@ -15512,12 +15524,27 @@
       "source": "src/generated/logic.ts:145"
     },
     {
+      "name": "PageTimer",
+      "summary": "A `page.after` or `page.every` timer.",
+      "description": "A `page.after` or `page.every` timer.",
+      "fields": [
+        {
+          "name": "cancel",
+          "type": "() => void",
+          "required": true,
+          "summary": "Stops it; a run in progress finishes.",
+          "description": "Stops it; a run in progress finishes. Calling it again does nothing."
+        }
+      ],
+      "source": "src/page.ts:239"
+    },
+    {
       "name": "ParamsOf",
       "summary": "The params a page definition declares.",
       "description": "The params a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly params: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:306"
+      "source": "src/page.ts:312"
     },
     {
       "name": "PermissionName",
@@ -16717,7 +16744,7 @@
       "description": "The result a page definition declares.",
       "text": "P extends { readonly __lxPage: { readonly result: infer T; }; } ? T : never",
       "fields": [],
-      "source": "src/page.ts:308"
+      "source": "src/page.ts:314"
     },
     {
       "name": "RouteTarget",
@@ -19617,7 +19644,7 @@
       "summary": "Page actions as the View calls them: each resolves to its result.",
       "description": "Page actions as the View calls them: each resolves to its result.",
       "fields": [],
-      "source": "src/page.ts:248"
+      "source": "src/page.ts:254"
     },
     {
       "name": "VisibilityPreference",
@@ -19895,7 +19922,7 @@
       "description": "A page's data with its followed keys.",
       "text": "[ keyof Follow ] extends [ never ] ? Data : Data & FollowedData<Follow>",
       "fields": [],
-      "source": "src/page.ts:343"
+      "source": "src/page.ts:349"
     },
     {
       "name": "WorkspaceApi",
@@ -20063,7 +20090,7 @@
           "description": "Not with `setup`: `setup` returns the actions."
         }
       ],
-      "source": "src/page.ts:378"
+      "source": "src/page.ts:384"
     },
     {
       "name": "lx.clipboard.read()",

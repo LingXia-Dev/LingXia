@@ -27,18 +27,18 @@ export function channelResource(state, report) {
         else update({ value: value ?? null });
       });
       opened.on('error', error => {
-        if (mounted && current === ticket) update({ status: 'failed', error: resourceError(error) });
+        if (mounted && current === ticket) update({ status: 'failed', error: resourceError(error, report) });
       });
       opened.on('close', ({ error }) => {
         if (mounted && current === ticket) {
           channel = undefined;
-          if (error) update({ status: 'failed', error: resourceError(error) });
+          if (error) update({ status: 'failed', error: resourceError(error, report) });
           else if (snapshot.status !== 'failed') update({ status: 'closed' });
         }
       });
     } catch (error) {
       if (mounted && current === ticket) {
-        update({ status: 'failed', error: resourceError(error) });
+        update({ status: 'failed', error: resourceError(error, report) });
       }
     }
   };

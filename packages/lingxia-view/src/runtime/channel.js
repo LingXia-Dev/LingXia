@@ -19,7 +19,7 @@ export function createChannel(id, send, close, report, error) {
   const handle = Object.freeze({
     id,
     send(payload) {
-      if (closed) throw error('STREAM_CLOSED', 'Channel is closed');
+      if (closed) throw error('BRIDGE_STREAM_CLOSED', 'Channel is closed');
       send(payload);
     },
     close(failed) { if (!closed) close(failed); },

@@ -2550,22 +2550,26 @@
   }
   function bridgeError(code, message, data, reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const error = new Error(message ?? code);
-    error.name = "LxBridgeError";
+    error.name = "LxError";
     error.code = code;
     if (reason !== void 0) error.reason = reason;
     if (data !== void 0) error.data = data;
     return error;
   }
-  function resourceError(error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (typeof error?.code === "string") return Object.freeze({
+  function resourceError(error, onInternal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof error?.code === "string" && !error.code.startsWith("VIEW_")) return Object.freeze({
       code: error.code,
       message: String(error.message ?? error.code),
       ...typeof error.reason === "string" ? { reason: error.reason } : {},
       ...error.data !== void 0 ? { data: error.data } : {}
     });
-    const text = String(error?.uiMessage ?? error?.message ?? error);
-    const match = text.match(/^([A-Z][A-Z0-9_]+): ([\s\S]*)$/);
-    return Object.freeze(match ? { code: match[1], message: match[2] } : { code: "VIEW_ERROR", message: text });
+    let code = error?.code, message = String(error?.uiMessage ?? error?.message ?? error);
+    if (typeof code !== "string") {
+      const match = message.match(/^([A-Z][A-Z0-9_]+): ([\s\S]*)$/);
+      [code, message] = match ? [match[1], match[2]] : ["VIEW_ERROR", message];
+    }
+    onInternal?.(`${code}: ${message}`);
+    return Object.freeze({ code: "E_INTERNAL", message, data: Object.freeze({ code, message }) });
   }
   var sourceMap = null;
   var decoded = null;
@@ -2761,7 +2765,7 @@
     const handle2 = Object.freeze({
       id,
       send(payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (closed) throw error("STREAM_CLOSED", "Channel is closed");
+        if (closed) throw error("BRIDGE_STREAM_CLOSED", "Channel is closed");
         send(payload2);
       },
       close(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4389,7 +4393,7 @@
         const channel = createChannel(id, (payload2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel send");
           const entry = activeChannels.get(id);
-          if (epoch2 !== actionEpoch || !entry?.open) throw bridgeError("STREAM_CLOSED", "Channel is closed");
+          if (epoch2 !== actionEpoch || !entry?.open) throw bridgeError("BRIDGE_STREAM_CLOSED", "Channel is closed");
           if (requests.length >= 256) throw Error("VIEW_LIMIT: too many pending channel frames");
           requests.push({ kind: "ch.data", id, seq: outgoing, payload: bounded(payload2, "channel", topic) });
           outgoing++;
@@ -4569,7 +4573,7 @@
   // src/runtime/resources.js
   var aborted = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error?.code === "E_ABORT"};
   var settle = (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return value ?? null};
-  function requestResource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function requestResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, stream, snapshot = state2.value;
     const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
@@ -4581,7 +4585,7 @@
       old?.cancel();
     };
     const failed = (current2, error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (mounted && current2 === ticket) update({ status: "failed", stale: snapshot.value !== null, error: resourceError(error) });
+      if (mounted && current2 === ticket) update({ status: "failed", stale: snapshot.value !== null, error: resourceError(error, report2) });
     };
     const reload = async () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (!mounted || !definition.action || definition.paused) return;
@@ -4637,8 +4641,8 @@
       }
     };
   }
-  var unmounted = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ ok: false, error: Object.freeze({ code: "VIEW_ACTION", message: "the component is no longer mounted" }) })};
-  function actionResource(state2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  var unmounted = (report2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ ok: false, error: resourceError(Error("VIEW_ACTION: the component is no longer mounted"), report2) })};
+  function actionResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, stream, snapshot = state2.value;
     const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       snapshot = { ...snapshot, ...patch };
@@ -4664,7 +4668,7 @@
             } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
               stop();
               ticket++;
-              update({ status: "failed", error: resourceError(error) });
+              update({ status: "failed", error: resourceError(error, report2) });
             }
           } else update({ status: "streaming", value: settle(value) });
         });
@@ -4675,7 +4679,7 @@
         }
         return Object.freeze({ ok: true, value: result });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        const failure2 = resourceError(error);
+        const failure2 = resourceError(error, report2);
         if (mounted && current2 === ticket) {
           stream = void 0;
           update(aborted(error) ? { status: "canceled" } : { status: "failed", error: failure2 });
@@ -4689,7 +4693,7 @@
       },
       async run(...params) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (params.length > 1) throw Error("VIEW_ACTION: expected at most one JSON payload");
-        if (!mounted || !definition.action) return unmounted();
+        if (!mounted || !definition.action) return unmounted(report2);
         stop();
         const current2 = ++ticket;
         if (definition.stream) return runStream(current2, params);
@@ -4699,7 +4703,7 @@
           if (mounted && current2 === ticket) update({ status: "done", value });
           return Object.freeze({ ok: true, value });
         } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          const failure2 = resourceError(error);
+          const failure2 = resourceError(error, report2);
           if (mounted && current2 === ticket) update({ status: "failed", error: failure2 });
           return Object.freeze({ ok: false, error: failure2 });
         }
@@ -4759,18 +4763,18 @@
           else update({ value: value ?? null });
         });
         opened2.on("error", (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current2 === ticket) update({ status: "failed", error: resourceError(error) });
+          if (mounted && current2 === ticket) update({ status: "failed", error: resourceError(error, report2) });
         });
         opened2.on("close", ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (mounted && current2 === ticket) {
             channel = void 0;
-            if (error) update({ status: "failed", error: resourceError(error) });
+            if (error) update({ status: "failed", error: resourceError(error, report2) });
             else if (snapshot.status !== "failed") update({ status: "closed" });
           }
         });
       } catch (error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (mounted && current2 === ticket) {
-          update({ status: "failed", error: resourceError(error) });
+          update({ status: "failed", error: resourceError(error, report2) });
         }
       }
     };
@@ -5101,7 +5105,7 @@
       key,
       { status: "idle", stale: false, value: null, result: null, error: null },
       "request",
-      requestResource,
+      (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return requestResource(state2, report)},
       { action: target?.action, stream: target?.stream, paused: !enabled, params: payload2, key: JSON.stringify(payload2) }
     );
     return view(
@@ -5115,7 +5119,7 @@
     if (arguments.length > 2) throw Error("VIEW_ACTION: useAction takes (action, { onData })");
     const target = pageAction(action, "VIEW_ACTION", ["call", "stream"]);
     const { onData } = options2(settings, target?.stream === false ? [] : ["onData"], "VIEW_ACTION", target?.stream === false ? "no options for a unary action" : "{ onData? }");
-    const resource = own(key, { status: "idle", value: null, result: null, error: null }, "action", actionResource, { action: target?.action, stream: target?.stream, onData });
+    const resource = own(key, { status: "idle", value: null, result: null, error: null }, "action", (state2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return actionResource(state2, report)}, { action: target?.action, stream: target?.stream, onData });
     const run = guard("action run", resource.run);
     if (!target?.stream) return view(resource, ["status", "value", "error"], { run });
     return view(resource, onData ? ["status", "result", "error"] : ["status", "value", "result", "error"], { run, cancel: guard("action cancel", resource.cancel) });

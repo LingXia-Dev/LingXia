@@ -16,6 +16,8 @@ assert.equal(isLxError(frozen), true, "the guard does not modify the caught valu
 const built = new LxError("no photos", { code: "E_PERMISSION_DENIED", reason: "photoPermissionDenied", data: { n: 1 }, cause: "c" });
 assert.deepEqual([built.code, built.reason, built.data.n, built.cause, built.message], ["E_PERMISSION_DENIED", "photoPermissionDenied", 1, "c", "no photos"]);
 assert.equal(isLxError(built), true);
+assert.equal(isLxError(built, "E_PERMISSION_DENIED"), true, "the code argument narrows to that code");
+assert.equal(isLxError(built, "E_NOT_FOUND"), false);
 assert.equal("reason" in new LxError("x", { code: "E_IO" }), false, "an absent field stays absent");
 assert.equal(isLxError(new LxError("as the host builds it")), true, "an instance is an lx error before its fields are set");
 console.log("lx error guard passed.");

@@ -229,8 +229,13 @@ In tests, `screen.advance(ms)` runs each timer at its own time and renders betwe
 
 `useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
 on it narrows the rest: under `status === 'done'` the `value` is not `null` (on a stream, `result`); under `'failed'`,
-`error` is a `ResourceError` (`{ code, message }`, with `reason` and `data` when Logic gave them).
+`error` is an `LxError` (`{ code, message }`, with `reason` and `data` when Logic gave them): the
+`code` and `data` a Logic handler's `throw new LxError(message, { code, data })` gave; any other throw,
+and a failure in the View itself, is `E_INTERNAL`.
 `pending` is the shortcut for "in flight".
+
+An awaited action call rejects with the same `LxError`; narrow it with `isLxError(e, 'E_NOT_FOUND')`,
+never `instanceof`.
 
 ## `useAction(action)`
 
@@ -401,7 +406,7 @@ export function render() {
 ## Errors and stale data
 
 Every resource reports failures in `error` under `status: 'failed'`, never by throwing into render.
-Show `error.message` (or `errorText(error)` for words in the page's language) and offer
+Show `errorText(error)`, words in the page's language chosen by `code` (`message` is English for a log), and offer
 `reload()`/`run()`/`connect()`. While a reload runs, `value` keeps the old result and `stale` is
 `true`, so dim it rather than blanking the screen.
 

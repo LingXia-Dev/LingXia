@@ -52,7 +52,7 @@ function terminal() {
 }
 
 function isRevisionOutdated(error: unknown): boolean {
-  return isLxError(error) && error.code === 'E_INVALID_STATE' && error.reason === 'revisionOutdated';
+  return isLxError(error, 'E_INVALID_STATE') && error.reason === 'revisionOutdated';
 }
 
 const MAX_FONT_OPTIONS = 64;

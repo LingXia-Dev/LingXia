@@ -94,3 +94,15 @@ test('tsc blames the trait a mistake breaks, not another trait of the element', 
   ]) assert.match(reasons.get(name) ?? 'no error', reason, name);
   assert.equal(reasons.size, 8);
 });
+
+test("a page's LxError and Logic's LxError carry the same fields, and isLxError narrows by code", () => {
+  const filename = fileURLToPath(new URL('./fixtures/lx-error.ts', import.meta.url));
+  const program = ts.createProgram([filename], {
+    strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
+    module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
+  });
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
+    getCurrentDirectory: () => '', getCanonicalFileName: value => value, getNewLine: () => '\n',
+  }));
+});

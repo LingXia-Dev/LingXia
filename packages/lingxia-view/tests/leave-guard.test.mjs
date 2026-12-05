@@ -116,7 +116,7 @@ test('registration failure is visible to the page and reported', async () => {
   const guards = createLeaveGuards(async () => { throw Error('registration unavailable'); }, error => errors.push(error));
   const guard = guards.resource({ value: { leaving: null, requests: 0, error: null }, set() {} });
   guard.commit({ enabled: true }); await flush();
-  assert.deepEqual(guard.state.error, { code: 'VIEW_ERROR', message: 'registration unavailable' });
+  assert.deepEqual(guard.state.error, { code: 'E_INTERNAL', message: 'registration unavailable', data: { code: 'VIEW_ERROR', message: 'registration unavailable' } });
   assert.equal(errors.length, 1);
 });
 

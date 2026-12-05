@@ -92,16 +92,24 @@ export const LxError: LxErrorConstructor =
     }
   } as unknown as LxErrorConstructor);
 
-/** Whether `error` is an `lx` rejection, including one from another context or a mock, where `instanceof` cannot see it. */
-export function isLxError(error: unknown): error is LxError {
-  if (error instanceof LxError) return true;
+/**
+ * Whether `error` is an `lx` rejection, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. It
+ * also sees one from another context or a mock, where `instanceof` cannot.
+ */
+export function isLxError<C extends LxErrorCode = LxErrorCode>(
+  error: unknown,
+  code?: C,
+): error is LxError & { readonly code: C } {
   const target = toRecord(error);
-  return Boolean(
-    target &&
-      typeof target.code === "string" &&
-      /^E_[A-Z0-9_]+$/.test(target.code) &&
-      typeof target.message === "string",
-  );
+  const coded =
+    error instanceof LxError ||
+    Boolean(
+      target &&
+        typeof target.code === "string" &&
+        /^E_[A-Z0-9_]+$/.test(target.code) &&
+        typeof target.message === "string",
+    );
+  return coded && (code === undefined || target?.code === code);
 }
 
 function toRecord(value: unknown): Record<string, unknown> | null {

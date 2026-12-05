@@ -23,7 +23,7 @@ test('channel establishment replays initial data and preserves independent seque
   assert.equal(seen.length,2);channel.close({code:'E_ABORT',message:'finished',reason:'userCanceled'});
   assert.deepEqual(takeActionRequests().map(JSON.parse)[0],{v:2,kind:'ch.close',id:request.id,error:{code:'E_ABORT',message:'finished',reason:'userCanceled'}});
   assert.equal(frame('ch.data',{seq:3,payload:'late'}),false);
-  assert.throws(()=>channel.send({}),{code:'STREAM_CLOSED'});
+  assert.throws(()=>channel.send({}),{code:'BRIDGE_STREAM_CLOSED'});
 });
 test('malformed frames and duplicate ack leave the valid channel usable',async()=>{
   const {promise,frame}=start();
@@ -51,7 +51,7 @@ test('rejected opens and resets settle pending promises and invalidate old handl
   ({promise,frame}=start());frame('ch.ack',{ok:true});const channel=await promise;
   const reader=channel[Symbol.asyncIterator](),next=reader.next();reset();
   await assert.rejects(next,{code:'E_ABORT'});
-  assert.throws(()=>channel.send({}),{code:'STREAM_CLOSED'});
+  assert.throws(()=>channel.send({}),{code:'BRIDGE_STREAM_CLOSED'});
 });
 test('channel creation/send/close are forbidden during render and topics stay page-scoped',async()=>{
   const {view,promise,frame}=start();

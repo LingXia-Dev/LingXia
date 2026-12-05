@@ -14,7 +14,7 @@ test('actions preserve LegacyV2 payloads and settle responses exactly once', asy
   assert.equal(receiveActionResponse({v:2,kind:'res',id:frame.id,ok:true,result:2}),false);
   const failed=actions.increment();const req=JSON.parse(takeActionRequests()[0]);
   receiveActionResponse({v:2,kind:'res',id:req.id,ok:false,error:{code:'E_PERMISSION_DENIED',message:'denied',data:{route:'increment'}}});
-  await assert.rejects(failed,{name:'LxBridgeError',code:'E_PERMISSION_DENIED',message:'denied',data:{route:'increment'}});
+  await assert.rejects(failed,{name:'LxError',code:'E_PERMISSION_DENIED',message:'denied',data:{route:'increment'}});
   // A business failure keeps its E_ code and names its case.
   const closed=actions.increment();const again=JSON.parse(takeActionRequests()[0]);
   receiveActionResponse({v:2,kind:'res',id:again.id,ok:false,error:{code:'E_CONFLICT',message:'order closed',reason:'orderClosed'}});
@@ -171,7 +171,7 @@ test('a failed handler is sent to Logic for App.onError, with the action it call
     const [call]=takeActionRequests().map(JSON.parse);
     receiveActionResponse({v:2,kind:'res',id:call.id,ok:false,error:{code:'E_CONFLICT',message:'sold out'}});
     await flush();
-    assert.deepEqual(takeActionRequests().map(JSON.parse),[{v:2,kind:'failure',prop:'onClick',testId:'go',action:'increment',name:'LxBridgeError',message:'sold out'}]);
+    assert.deepEqual(takeActionRequests().map(JSON.parse),[{v:2,kind:'failure',prop:'onClick',testId:'go',action:'increment',name:'LxError',message:'sold out'}]);
     const now=describe(()=>h('button',{onClick:()=>{throw TypeError('bad');}},'go'),{});
     assert.equal(dispatch(now[7]),true);
     const [thrown]=takeActionRequests().map(JSON.parse);

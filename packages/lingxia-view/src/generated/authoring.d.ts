@@ -53,39 +53,42 @@ export type LeafProps = Omit<Props, "children"> & { children?: never };
 
 
 export type ReadonlyData<T> = T extends object ? { readonly [K in keyof T]: ReadonlyData<T[K]> } : T;
-/** A failed resource or action, as reported by the bridge. */
-/** `code` is the `E_` string and `reason` names the business case (camelCase); `message` is English for a log. */
-export interface ResourceError {
-  readonly code: string; readonly message: string;
+/**
+ * What every call a page makes fails with: an action, a stream, a channel. Branch on `code` (and
+ * `reason`, the business case in camelCase), never on `message`, which is English for a log. In a
+ * page, narrow a caught value with `isLxError`, never `instanceof`.
+ */
+export interface LxError<C extends string = string> {
+  readonly code: C; readonly message: string;
   readonly reason?: string; readonly data?: unknown;
 }
+/** Whether `error` is an `LxError`, with `code` when given: `isLxError(e, 'E_NOT_FOUND')`. */
+export declare function isLxError<C extends string = string>(error: unknown, code?: C): error is LxError<C>;
 
 export interface Stream<T = unknown, R = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; readonly result: Promise<ReadonlyData<R>>; cancel(): void;
   on(kind: "data", listener: (value: ReadonlyData<T>) => void): this;
   on(kind: "end", listener: (value: ReadonlyData<R>) => void): this;
-  on(kind: "error", listener: (error: Error & { code?: string }) => void): this;
+  on(kind: "error", listener: (error: LxError) => void): this;
 }
 export interface Channel<T = unknown, S = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; send(payload: S): void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: ChannelError): void;
+  close(error?: LxError): void;
   on(kind: "data", listener: (value: ReadonlyData<T>) => void): this;
   /** `error` is set when the channel ended in failure. */
-  on(kind: "close", listener: (event: { readonly error?: ResourceError }) => void): this;
-  on(kind: "error", listener: (error: Error & { code?: string }) => void): this;
+  on(kind: "close", listener: (event: { readonly error?: LxError }) => void): this;
+  on(kind: "error", listener: (error: LxError) => void): this;
 }
 export interface Channels { open<T = unknown, S = unknown>(topic: string, params?: unknown): Promise<Channel<T, S>>; }
 
 /** The Logic side of a channel: sends `T` to the View and receives `S`. */
 export interface ChannelEndpoint<T = unknown, S = unknown> {
   send(payload: T): void;
-  close(error?: ChannelError): void;
+  close(error?: LxError): void;
   on(event: "data", handler: (payload: S) => void): () => void;
-  on(event: "close", handler: (event: { error?: ChannelError }) => void): () => void;
+  on(event: "close", handler: (event: { error?: LxError }) => void): () => void;
 }
-/** A channel that ended in failure. */
-export interface ChannelError { code: string; message: string; reason?: string; data?: unknown }
 
 /** A page's actions as the View calls them: a Promise of the result, or a `Stream` for an `async *` action. */
 export type ViewActions<A> = { readonly [K in keyof A]:
@@ -238,7 +241,7 @@ export type RequestResource<T> = (
   | Unpending<{ readonly status: "idle"; readonly value: Settled<T> | null; readonly stale: false; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<T>; readonly stale: false; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: Settled<T> | null; readonly stale: boolean; readonly error: LxError }>
 ) & {
   /** Load again with the same params; resolves when it settles. */
   reload(): Promise<void>;
@@ -249,7 +252,7 @@ export type StreamRequestResource<T, R> = (
   | { readonly status: "pending"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly stale: false; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly stale: boolean; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly stale: boolean; readonly error: LxError }>
 ) & { reload(): Promise<void> };
 /** Options of `useRequest`: the payload (`params`, compared as JSON), and `enabled: false` to hold off loading. */
 export type RequestOptions<P extends unknown[]> = { enabled?: boolean } & (P extends [] ? { params?: never } : [] extends P ? { params?: P[0] } : { params: P[0] });
@@ -258,13 +261,13 @@ export declare function useRequest<P extends [] | [unknown?], T, R>(action: (...
 export declare function useRequest<P extends [] | [unknown?], R>(action: (...params: P) => Promise<R>, ...options: [] extends P ? [options?: RequestOptions<P>] : [options: RequestOptions<P>]): RequestResource<R>;
 
 /** How one `run` settled; an action that returns nothing succeeds with `value` `null`, as JSON carries it. */
-export type ActionOutcome<R> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: ResourceError };
+export type ActionOutcome<R> = { readonly ok: true; readonly value: Settled<R> } | { readonly ok: false; readonly error: LxError };
 /** `useAction` on a unary action; narrow on `status`. `pending`: the latest `run` is in flight. */
 export type ActionResource<P extends unknown[], R> = (
   | Unpending<{ readonly status: "idle"; readonly value: null; readonly error: null }>
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: Settled<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: null; readonly error: LxError }>
 ) & {
   /** Calls the action. Never rejects: resolves `{ ok: true, value }`, or `{ ok: false, error }` as `error` also shows. Usable as a handler. */
   run(...params: P): Promise<ActionOutcome<R>>;
@@ -275,7 +278,7 @@ export type StreamActionResource<P extends unknown[], T, R> = (
   | { readonly status: "pending"; readonly pending: true; readonly value: null; readonly result: null; readonly error: null }
   | { readonly status: "streaming"; readonly pending: true; readonly value: ReadonlyData<T>; readonly result: null; readonly error: null }
   | Unpending<{ readonly status: "done"; readonly value: ReadonlyData<T> | null; readonly result: ReadonlyData<R>; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: LxError }>
   | Unpending<{ readonly status: "canceled"; readonly value: ReadonlyData<T> | null; readonly result: null; readonly error: null }>
 ) & {
   /** Starts the stream, canceling one running. Never rejects: resolves with the return value, or the failure (`E_ABORT` when canceled). */
@@ -295,7 +298,7 @@ export type ChannelResource<T = unknown, S = unknown> = (
   | Unpending<{ readonly status: "closed"; readonly value: ReadonlyData<T> | null; readonly error: null }>
   | { readonly status: "connecting"; readonly pending: true; readonly value: ReadonlyData<T> | null; readonly error: null }
   | Unpending<{ readonly status: "connected"; readonly value: ReadonlyData<T> | null; readonly error: null }>
-  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly error: ResourceError }>
+  | Unpending<{ readonly status: "failed"; readonly value: ReadonlyData<T> | null; readonly error: LxError }>
 ) & {
   connect(): Promise<void>;
   /** Closes the channel and keeps it closed across renders until `connect()`. */
@@ -590,7 +593,7 @@ export declare function reveal(id: string, options?: { block?: 'nearest' | 'star
 
 export type LeaveReason = "back" | "home";
 export interface LeaveGuard {
-  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: ResourceError | null;
+  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: LxError | null;
   answer(leave: boolean): void; request(reason: LeaveReason): void;
 }
 /**

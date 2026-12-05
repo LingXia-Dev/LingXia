@@ -2006,12 +2006,12 @@ fn render_native_error_guard(manifest: &NativeManifest) -> String {
     };
     format!(
         r#"export type AppError = {app};
-export type LxErrorCode = AppError["code"] | FrameworkError["code"];
-export type LxErrorOf<C extends LxErrorCode> = C extends FrameworkError["code"]
+export type AppErrorCode = AppError["code"] | FrameworkError["code"];
+export type LxErrorOf<C extends AppErrorCode> = C extends FrameworkError["code"]
   ? FrameworkError & {{ code: C }}
   : Extract<AppError, {{ code: C }}>;
 
-export function isLxError<C extends LxErrorCode = LxErrorCode>(
+export function isLxError<C extends AppErrorCode = AppErrorCode>(
   error: unknown,
   code?: C,
 ): error is LxErrorOf<C> {{
@@ -3444,7 +3444,7 @@ mod tests {
                 "{ts}"
             );
             assert!(
-                ts.contains("export function isLxError<C extends LxErrorCode"),
+                ts.contains("export function isLxError<C extends AppErrorCode"),
                 "{ts}"
             );
             assert!(ts.contains("code: `E_${string}`;"), "{ts}");

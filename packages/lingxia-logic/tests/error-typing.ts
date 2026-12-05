@@ -8,6 +8,12 @@ function branchesOnAClosedCodeUnion(): string {
   if (isLxError(caught) && caught.code === "E_NOT_SUPPROTED") return caught.message;
   // @ts-expect-error numeric codes are gone
   if (isLxError(caught) && caught.code === 1002) return "";
+  if (isLxError(caught, "E_NOT_FOUND")) {
+    const code: "E_NOT_FOUND" = caught.code;
+    return code;
+  }
+  // @ts-expect-error the code argument is the closed union too
+  if (isLxError(caught, "E_NOT_FOUNDD")) return "";
   return "";
 }
 

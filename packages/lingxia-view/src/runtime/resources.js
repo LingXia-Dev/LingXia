@@ -5,12 +5,12 @@ const settle = value => value ?? null;
 
 // Only committed definitions start work; tickets invalidate late results. A reload keeps the
 // previous value visible and marks it stale until the new one lands.
-export function requestResource(state) {
+export function requestResource(state, report) {
   let definition, mounted = false, ticket = 0, stream, snapshot = state.value;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
   const stop = () => { const old = stream; stream = undefined; old?.cancel(); };
   const failed = (current, error) => {
-    if (mounted && current === ticket) update({ status: 'failed', stale: snapshot.value !== null, error: resourceError(error) });
+    if (mounted && current === ticket) update({ status: 'failed', stale: snapshot.value !== null, error: resourceError(error, report) });
   };
   const reload = async () => {
     if (!mounted || !definition.action || definition.paused) return;
@@ -55,11 +55,11 @@ export function requestResource(state) {
   };
 }
 
-const unmounted = () => Object.freeze({ ok: false, error: Object.freeze({ code: 'VIEW_ACTION', message: 'the component is no longer mounted' }) });
+const unmounted = report => Object.freeze({ ok: false, error: resourceError(Error('VIEW_ACTION: the component is no longer mounted'), report) });
 
 // One action run from handlers: the latest run owns the state, and `run` never rejects. A stream's
 // run settles with its return value; `onData` takes its items instead of `value`.
-export function actionResource(state) {
+export function actionResource(state, report) {
   let definition, mounted = false, ticket = 0, stream, snapshot = state.value;
   const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
   const stop = () => {
@@ -77,14 +77,14 @@ export function actionResource(state) {
         if (definition.onData) {
           if (snapshot.status !== 'streaming') update({ status: 'streaming' });
           try { definition.onData(value); }
-          catch (error) { stop(); ticket++; update({ status: 'failed', error: resourceError(error) }); }
+          catch (error) { stop(); ticket++; update({ status: 'failed', error: resourceError(error, report) }); }
         } else update({ status: 'streaming', value: settle(value) });
       });
       const result = settle(await opened.result);
       if (mounted && current === ticket) { stream = undefined; update({ status: 'done', result }); }
       return Object.freeze({ ok: true, value: result });
     } catch (error) {
-      const failure = resourceError(error);
+      const failure = resourceError(error, report);
       if (mounted && current === ticket) {
         stream = undefined;
         update(aborted(error) ? { status: 'canceled' } : { status: 'failed', error: failure });
@@ -96,7 +96,7 @@ export function actionResource(state) {
     get state() { return snapshot; },
     async run(...params) {
       if (params.length > 1) throw Error('VIEW_ACTION: expected at most one JSON payload');
-      if (!mounted || !definition.action) return unmounted();
+      if (!mounted || !definition.action) return unmounted(report);
       stop();
       const current = ++ticket;
       if (definition.stream) return runStream(current, params);
@@ -106,7 +106,7 @@ export function actionResource(state) {
         if (mounted && current === ticket) update({ status: 'done', value });
         return Object.freeze({ ok: true, value });
       } catch (error) {
-        const failure = resourceError(error);
+        const failure = resourceError(error, report);
         if (mounted && current === ticket) update({ status: 'failed', error: failure });
         return Object.freeze({ ok: false, error: failure });
       }

@@ -134,12 +134,13 @@ payload is required needs `params` (a type error otherwise).
 ## Errors
 
 Every call a page makes (an action, a stream, a channel, a native route) fails
-with one shape, `{ code, message, reason?, data? }` (`LxError` in a WebView page); branch on `code` and
-`reason`, never on `message` (English, for a log).
+with one shape, `LxError` (`{ code, message, reason?, data? }`), in a GPU or a WebView page; branch on
+`code` and `reason`, never on `message` (English, for a log).
 
 In an action, stream or channel handler, `throw new LxError(message, { code: 'E_NOT_FOUND', data })`
 reaches the View with that `code` and `data`; any other throw arrives as `E_INTERNAL`.
-A WebView page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` from `@lingxia/webview/react`.
+A page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` (from `@lingxia/view`, or
+`@lingxia/webview/react`), never `instanceof`.
 
 | Code | Meaning |
 |---|---|
@@ -152,4 +153,5 @@ A WebView page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` fro
 | any other `E_*` | the Logic handler's own failure, e.g. `E_NOT_FOUND` |
 
 The hooks report the same shape in `error`: check `chat.error` once
-`status` is `'failed'`, and `session.error` once `connected` is false.
+`status` is `'failed'`, and `session.error` once `connected` is false. In a GPU page, a hook
+failure the View raised itself is `E_INTERNAL`, with its `VIEW_*` code in `data`.

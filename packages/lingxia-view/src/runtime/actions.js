@@ -206,7 +206,7 @@ export function configureActions(metadata) {
       const channel = createChannel(id, payload => {
         outsideRender('channel send');
         const entry = activeChannels.get(id);
-        if (epoch !== actionEpoch || !entry?.open) throw bridgeError('STREAM_CLOSED', 'Channel is closed');
+        if (epoch !== actionEpoch || !entry?.open) throw bridgeError('BRIDGE_STREAM_CLOSED', 'Channel is closed');
         if (requests.length >= 256) throw Error('VIEW_LIMIT: too many pending channel frames');
         requests.push({ kind: 'ch.data', id, seq: outgoing, payload: bounded(payload, 'channel', topic) });
         outgoing++;
