@@ -1,7 +1,7 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import { waitForPageState } from "../runtime/index.js";
-import { registerCatalogues, type CompiledCatalogues } from "@lingxia/bridge";
+import { registerCatalogues, type CompiledCatalogues } from "../bridge/index.js";
 
 /**
  * Mount a page's View. The CLI's generated entry calls this; pages never do.

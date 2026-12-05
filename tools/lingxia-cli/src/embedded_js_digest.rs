@@ -1,11 +1,12 @@
-//! Digest of the page JS the CLI embeds (`@lingxia/bridge`): its
-//! `package.json` and `src/`. Shared with
+//! Digest of the page JS the CLI embeds (the bridge runtime in
+//! `@lingxia/webview`): its `package.json` and `src/bridge/`. Shared with
 //! `build.rs`, which stamps the CLI's own; a pinned commit's is computed
 //! from its checkout to tell whether this CLI ships that commit's bridge.
 
 use std::path::Path;
 
-pub const PACKAGES: [&str; 1] = ["lingxia-bridge"];
+/// (package, source directory) pairs under `packages/`.
+pub const PACKAGES: [(&str, &str); 1] = [("lingxia-webview", "src/bridge")];
 
 /// FNV-1a over relative paths and contents, in path order.
 pub fn digest(packages_dir: &Path) -> std::io::Result<String> {
@@ -27,12 +28,12 @@ pub fn digest(packages_dir: &Path) -> std::io::Result<String> {
         Ok(())
     }
     let mut files = Vec::new();
-    for package in PACKAGES {
+    for (package, sources_dir) in PACKAGES {
         let dir = packages_dir.join(package);
         let manifest = dir.join("package.json");
         files.push((format!("{package}/package.json"), std::fs::read(manifest)?));
         let mut sources = Vec::new();
-        collect(&dir, &dir.join("src"), &mut sources)?;
+        collect(&dir, &dir.join(sources_dir), &mut sources)?;
         files.extend(
             sources
                 .into_iter()

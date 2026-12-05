@@ -165,10 +165,10 @@ pub(crate) trait AppServiceBackend: Send + Sync {
     ) -> Result<(), lingxia_error::Error>;
 }
 
-// Transport codes (must match lingxia-bridge/src/types.ts); a call's own failure carries an `E_*` code.
+// Transport codes (must match lingxia-webview/src/bridge/types.ts); a call's own failure carries an `E_*` code.
 pub(crate) const BRIDGE_NOT_READY: &str = "BRIDGE_NOT_READY";
 /// Why an in-flight call was cancelled. Without a message the page normalises
-/// it to "Unknown error" (`@lingxia/bridge` invocation.ts), which tells a
+/// it to "Unknown error" (`@lingxia/webview/bridge` invocation.ts), which tells a
 /// developer reading a log nothing about what happened.
 pub(crate) const PAGE_UNLOADED: &str = "Page unloaded";
 pub(crate) const BRIDGE_PROTOCOL_MISMATCH: &str = "BRIDGE_PROTOCOL_MISMATCH";

@@ -25,11 +25,11 @@ Invariants:
 
 ### Tier 1 — base runtime
 
-`@lingxia/bridge` and `@lingxia/logic` release at the
+`@lingxia/webview` (which carries the bridge) and `@lingxia/logic` release at the
 workspace version with the Rust crates and SDKs.
 
-- The CLI embeds the bridge `dist/` output. Its build rejects a package
-  version that differs from `package.metadata.lingxia.bridge-version`.
+- The CLI embeds the bridge runtime built from `@lingxia/webview`. Its build rejects
+  a package version that differs from `package.metadata.lingxia.bridge-version`.
 - Types are not embedded. `lingxia new` uses `~M.m.0` to resolve the latest
   published patch on the base runtime's line.
 - Bridge and native `lingxia-lxapp` must share the [wire contract](bridge-protocol.md)

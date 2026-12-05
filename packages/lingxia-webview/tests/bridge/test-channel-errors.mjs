@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { BRIDGE_ERROR } from '../dist/es2020/types.js';
+import { BRIDGE_ERROR } from '../../dist/bridge/types.js';
 
 // Run the shipped View bridge against a controlled transport. Device tests
 // own real Logic channels; this owns deterministic handshake/error races.
@@ -24,7 +24,7 @@ const context = vm.createContext({
     scrollX: 0, scrollY: 0,
   },
 });
-vm.runInContext(readFileSync(new URL('../dist/bridge-runtime.es2020.js', import.meta.url), 'utf8'), context);
+vm.runInContext(readFileSync(new URL('../../dist/bridge-runtime.es2020.js', import.meta.url), 'utf8'), context);
 const bundle = vm.runInContext('__LingXiaBridgeBundle', context);
 const bridge = bundle.LingXiaBridge;
 const receive = (frame) => context.window.__LingXiaRecvMessage(JSON.stringify({ v: 2, ...frame }));

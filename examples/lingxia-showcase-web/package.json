@@ -18,7 +18,6 @@
   "author": "LingXia Team",
   "license": "MIT",
   "dependencies": {
-    "@lingxia/bridge": "file:../../packages/lingxia-bridge",
     "@lingxia/logic": "file:../../packages/lingxia-logic",
     "@lingxia/webview": "file:../../packages/lingxia-webview",
     "@tailwindcss/postcss": "^4.3.3",

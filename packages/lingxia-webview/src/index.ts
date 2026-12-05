@@ -4,7 +4,7 @@ export {
   type LxLeaveHandler,
   type LxLeaveReason,
   type LxLeaveRequest,
-} from "@lingxia/bridge";
+} from "./bridge/index.js";
 export {
   getEnv,
   subscribeEnv,

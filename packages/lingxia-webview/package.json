@@ -1,7 +1,7 @@
 {
   "name": "@lingxia/webview",
   "version": "0.32.0",
-  "description": "WebView pages for LingXia lxapps: the page API, React hooks, the View's canvas and the Tailwind role preset",
+  "description": "WebView pages for LingXia lxapps: the bridge, the page API, React hooks, the View's canvas and the Tailwind role preset",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -9,6 +9,14 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./bridge": {
+      "types": "./dist/bridge/index.d.ts",
+      "default": "./dist/bridge/index.js"
+    },
+    "./bridge/invocation": {
+      "types": "./dist/bridge/invocation.d.ts",
+      "default": "./dist/bridge/invocation.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",
@@ -26,15 +34,15 @@
     "dist",
     "tailwind.css"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/bridge/*.js"
+  ],
   "scripts": {
-    "build": "npm run clean && npm --prefix ../lingxia-bridge run build && tsc -p tsconfig.json && node ./scripts/build-global.mjs",
+    "build": "npm run clean && tsc -p tsconfig.json && npm run build:bridge-runtime && node ./scripts/build-global.mjs",
+    "build:bridge-runtime": "node ./scripts/build-bridge-runtime.mjs",
     "clean": "rm -rf dist",
-    "test": "npm run build && rolldown src/runtime/shared/runtime.ts --file dist/test/runtime.mjs --format esm && node tests/page-runtime.mjs && node tests/page-chrome-revision.mjs && node --test tests/*.test.ts && tsc -p tests/react/tsconfig.json && tsc -p tests/react/tsconfig.template.json && tsc -p tests/tsconfig.json",
+    "test": "npm run build && rolldown src/runtime/shared/runtime.ts --file dist/test/runtime.mjs --format esm && node tests/page-runtime.mjs && node tests/page-chrome-revision.mjs && node --test tests/*.test.ts && tsc -p tests/react/tsconfig.json && tsc -p tests/react/tsconfig.template.json && tsc -p tests/tsconfig.json && rolldown tests/bridge/host-entry.ts --file dist/test/host.mjs --format esm && node tests/bridge/test-channel-errors.mjs && node tests/bridge/test-surface-context.mjs && node tests/bridge/test-host.mjs",
     "prepublishOnly": "npm run build"
-  },
-  "dependencies": {
-    "@lingxia/bridge": "~0.32.0"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -56,12 +64,12 @@
     "canvas"
   ],
   "devDependencies": {
-    "@lingxia/bridge": "file:../lingxia-bridge",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.3.0",
     "react": "^19.2.8",
     "react-dom": "^19.3.0",
     "rolldown": "^1.2.4",
+    "terser": "^5.50.0",
     "typescript": "^5.7.2"
   },
   "publishConfig": {

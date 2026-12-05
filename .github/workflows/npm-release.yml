@@ -13,7 +13,6 @@ on:
         type: choice
         options:
           - all
-          - lingxia-bridge
           - lingxia-logic
           - lingxia-test
           - lingxia-view
@@ -42,7 +41,6 @@ concurrency:
 env:
   NODE_VERSION: "24"
   NPM_PACKAGES: >-
-    lingxia-bridge
     lingxia-webview
     lingxia-logic
     lingxia-view
@@ -97,7 +95,6 @@ jobs:
           else
             tag="${{ github.ref_name }}"
             case "$tag" in
-              lingxia-bridge-v*) package="lingxia-bridge"; version="${tag#lingxia-bridge-v}" ;;
               lingxia-logic-v*) package="lingxia-logic"; version="${tag#lingxia-logic-v}" ;;
               lingxia-test-v*) package="lingxia-test"; version="${tag#lingxia-test-v}" ;;
               lingxia-webview-v*) package="lingxia-webview"; version="${tag#lingxia-webview-v}" ;;
@@ -111,7 +108,7 @@ jobs:
               directory="packages"
               package_set="all"
               ;;
-            lingxia-bridge|lingxia-logic|lingxia-test|lingxia-webview)
+            lingxia-logic|lingxia-test|lingxia-webview)
               directory="packages/$package"
               package_set="${package#lingxia-}"
               ;;
@@ -148,7 +145,7 @@ jobs:
           ref="$REF_NAME"
           if [[ "$EVENT_NAME" == "workflow_dispatch" && "$DRY_RUN" != "true" ]]; then
             if [[ "$PACKAGE" == "all" ]]; then
-              ref="lingxia-bridge-v$VERSION"
+              ref="lingxia-logic-v$VERSION"
             else
               ref="$TAG"
             fi
@@ -212,11 +209,11 @@ jobs:
           set -euo pipefail
           expected="${{ needs.determine-package.outputs.version }}"
 
-          # bridge/logic/test track the workspace version in lockstep; other
+          # webview (it carries the bridge), logic and test track the workspace version in lockstep; other
           # packages are framework/tools and may legitimately stay at an older
           # version when version.sh skipped their bump.
           is_base_npm() {
-            case " lingxia-bridge lingxia-logic lingxia-test " in
+            case " lingxia-webview lingxia-logic lingxia-test " in
               *" $1 "*) return 0 ;;
             esac
             return 1

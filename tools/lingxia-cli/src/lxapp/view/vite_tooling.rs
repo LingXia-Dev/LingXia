@@ -213,16 +213,17 @@ For local debug builds, rerun without --release so LingXia can use npm install."
 /// member (npm discovers them — no per-package list), producing the `dist` the
 /// view build needs. Kept under `packages/`, not the repo root, so `examples/`
 /// apps still install standalone like a `lingxia new` project. Runs once,
-/// gated on `bridge/dist`.
+/// gated on `@lingxia/webview`'s module build (cargo builds only its bridge runtime).
 fn ensure_lingxia_workspace_built(project_root: &Path) -> Result<()> {
     let Some(repo_root) = find_lingxia_workspace_root(project_root) else {
         return Ok(());
     };
     let packages_dir = repo_root.join("packages");
-    let bridge_dist = packages_dir.join("lingxia-bridge").join("dist");
-    let built = fs::read_dir(&bridge_dist)
-        .map(|mut entries| entries.next().is_some())
-        .unwrap_or(false);
+    let built = packages_dir
+        .join("lingxia-webview")
+        .join("dist")
+        .join("index.js")
+        .is_file();
     if built {
         return Ok(());
     }
@@ -265,7 +266,7 @@ fn find_lingxia_workspace_root(start_dir: &Path) -> Option<PathBuf> {
     loop {
         if current
             .join("packages")
-            .join("lingxia-bridge")
+            .join("lingxia-webview")
             .join("package.json")
             .is_file()
         {
@@ -344,8 +345,8 @@ mod tests {
         let temp = tempdir().unwrap();
         write_file(
             temp.path(),
-            "packages/lingxia-bridge/package.json",
-            r#"{ "name": "@lingxia/bridge" }"#,
+            "packages/lingxia-webview/package.json",
+            r#"{ "name": "@lingxia/webview" }"#,
         );
         let app_dir = temp.path().join("examples/demo");
         fs::create_dir_all(&app_dir).unwrap();

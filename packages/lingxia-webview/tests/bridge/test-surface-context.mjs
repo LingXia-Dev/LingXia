@@ -9,8 +9,8 @@ globalThis.window = {
     surfaceContextRevision: 5,
   },
 };
-const injected = await import('../dist/es2020/surface-context.js?copy=injected');
-const bundled = await import('../dist/es2020/surface-context.js?copy=bundled');
+const injected = await import('../../dist/bridge/surface-context.js?copy=injected');
+const bundled = await import('../../dist/bridge/surface-context.js?copy=bundled');
 
 assert.deepEqual(
   bundled.getSurfaceContext(),
@@ -61,7 +61,7 @@ assert.equal(heard, 3, 'unsubscribed listeners stay quiet');
 // A host older than this API seeds nothing: a valid default, never null.
 {
   globalThis.window = {};
-  const older = await import('../dist/es2020/surface-context.js?copy=older-host');
+  const older = await import('../../dist/bridge/surface-context.js?copy=older-host');
   assert.deepEqual(older.getSurfaceContext(), { sizeClass: 'compact', width: 0, height: 0, canDock: false });
 }
 

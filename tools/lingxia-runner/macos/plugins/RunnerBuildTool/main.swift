@@ -394,7 +394,7 @@ struct RunnerBuildTool {
     private static func syncBridgeRuntimeAsset(projectRoot: String, packageDir: String) throws {
         let source = pathJoin(
             projectRoot,
-            "packages/lingxia-bridge/dist/bridge-runtime.es2020.js"
+            "packages/lingxia-webview/dist/bridge-runtime.es2020.js"
         )
         guard FileManager.default.fileExists(atPath: source) else {
             throw RunnerBuildToolError.missingFile(source)

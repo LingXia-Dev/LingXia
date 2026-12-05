@@ -1,4 +1,4 @@
-import { getHost, subscribeHost } from "@lingxia/bridge";
+import { getHost, subscribeHost } from "../bridge/index.js";
 import type { PageChromeLayoutSnapshot } from "./page-chrome.js";
 
 export type SizeClass = "compact" | "regular";

@@ -7,7 +7,7 @@ name = "lingxia-cli"
 #
 # Only the PATCH is independent of the SDK crates ([workspace.package]). The
 # major.minor MUST track the workspace: the CLI embeds the base-runtime bridge
-# (packages/lingxia-bridge), which is version-locked to the workspace, and
+# (in packages/lingxia-webview), which is version-locked to the workspace, and
 # build.rs fails the build on a mismatch. A CLI release is "the CLI for base
 # runtime X.Y" — so bump to the workspace's major.minor whenever it moves.
 version = "0.32.1"

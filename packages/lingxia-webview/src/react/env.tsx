@@ -1,5 +1,5 @@
 import * as React from "react";
-import { holdBackHandler } from "@lingxia/bridge";
+import { holdBackHandler } from "../bridge/index.js";
 import { getEnv, sameEnvField, subscribeEnv, type Env, type SizeClass } from "../runtime/index.js";
 
 const SizeClassContext = React.createContext<SizeClass | null>(null);

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { getLanguage, subscribeLanguage, t } from "@lingxia/bridge";
+import { getLanguage, subscribeLanguage, t } from "../bridge/index.js";
 import {
   getPageActions,
   getPageSnapshot,

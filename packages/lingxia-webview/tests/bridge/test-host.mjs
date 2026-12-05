@@ -14,7 +14,7 @@ globalThis.window = {
 };
 // The runtime stamps <html lang> and <html dir> at load and on each change.
 globalThis.document = { documentElement: {} };
-const { getHost, subscribeHost, textDirection, registerCatalogues, t } = await import('../dist/test/host.mjs');
+const { getHost, subscribeHost, textDirection, registerCatalogues, t } = await import('../../dist/test/host.mjs');
 assert.equal(document.documentElement.lang, 'en-US');
 assert.equal(document.documentElement.dir, 'ltr');
 

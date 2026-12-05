@@ -441,7 +441,7 @@ translation, an argument a translation adds or drops, and a catalogue for an und
   argument holds right-to-left text, so it cannot reorder the sentence around it.
 - Logic: `lx.app.t('cart.items', { count })` for toasts, dialogs and action sheets.
   Logic passes errors, not text: the View's `errorText` says a failure kept as data, or `lx.ui.toast(e)` / `lx.ui.alert({ error: e })`.
-- WebView (React): `const t = useText()` from `@lingxia/webview/react`; `t` from `@lingxia/bridge` elsewhere.
+- WebView (React): `const t = useText()` from `@lingxia/webview/react`; `t` from `@lingxia/webview/bridge` elsewhere.
 - The View's own words (picker Cancel/Done, dialog OK) are `@view.*` keys; a catalogue that names
   one, e.g. `"@view.done"`, overrides it in that language only. The build checks an override against
   the installed package: an unknown key or a changed argument name stops it.

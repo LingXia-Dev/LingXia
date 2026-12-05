@@ -7,7 +7,7 @@ const root = new URL('../../../../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 const reasons = read('packages/lingxia-logic/src/generated/logic.ts')
   .match(/export type LxErrorReason\s*=([^;]*);/)?.[1];
-const bridge = read('packages/lingxia-bridge/src/types.ts')
+const bridge = read('packages/lingxia-webview/src/bridge/types.ts')
   .match(/export const BRIDGE_ERROR\s*=\s*\{([\s\S]*?)\}/)?.[1];
 const errorModule = read('packages/lingxia-logic/src/error.ts');
 const declarations = {

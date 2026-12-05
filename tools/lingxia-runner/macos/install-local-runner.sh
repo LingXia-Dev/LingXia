@@ -40,7 +40,7 @@ esac
 LINGXIA_BIN="${LINGXIA_BIN:-lingxia}"
 CARGO_BIN="${CARGO_BIN:-cargo}"
 NPM_BIN="${NPM_BIN:-npm}"
-BRIDGE_DIR="$ROOT_DIR/packages/lingxia-bridge"
+BRIDGE_DIR="$ROOT_DIR/packages/lingxia-webview"
 BRIDGE_RUNTIME="$BRIDGE_DIR/dist/bridge-runtime.es2020.js"
 
 case "$TARGET_DIR" in
@@ -84,7 +84,7 @@ for bundle in "${RUNNER_BUNDLES[@]}"; do rm -rf "$APP_OUT/$bundle"; done
 echo "==> Building bridge runtime"
 (
   cd "$BRIDGE_DIR"
-  "$NPM_BIN" run build
+  "$NPM_BIN" run build:bridge-runtime
 )
 
 if [[ ! -f "$BRIDGE_RUNTIME" ]]; then

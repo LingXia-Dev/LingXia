@@ -113,9 +113,8 @@ Browse the source directly at [docs/skill/SKILL.md](docs/skill/SKILL.md) — tha
 
 | Package | Purpose |
 |---|---|
-| `@lingxia/webview` | WebView pages: the page API, React hooks (`/react`), the View's canvas, the Tailwind role preset |
+| `@lingxia/webview` | WebView pages: the page API, the bridge (`/bridge`), React hooks (`/react`), the View's canvas, the Tailwind role preset |
 | `@lingxia/logic` | What Logic imports: `lx`, `definePage`, `defineApp` and every API type |
-| `@lingxia/bridge` | Low-level bridge runtime |
 
 ## Repository Layout
 

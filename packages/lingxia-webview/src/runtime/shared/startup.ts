@@ -1,4 +1,4 @@
-import { renderPageFault } from "@lingxia/bridge";
+import { renderPageFault } from "../../bridge/index.js";
 import { isPageReady, whenPageReady } from "./runtime.js";
 
 let pending: Promise<void> | undefined;

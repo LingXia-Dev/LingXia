@@ -1,4 +1,4 @@
-import { type StateInfo, type LxStream } from "@lingxia/bridge";
+import { type StateInfo, type LxStream } from "../../bridge/index.js";
 
 export type ActionMap = Record<string, (...args: never[]) => unknown>;
 /**

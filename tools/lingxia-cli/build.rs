@@ -33,24 +33,23 @@ fn run() -> Result<(), String> {
         .parent()
         .and_then(Path::parent)
         .ok_or_else(|| "failed to resolve repo root".to_string())?;
-    let bridge_dir = repo_root.join("packages").join("lingxia-bridge");
-    let bridge_package_json = bridge_dir.join("package.json");
+    let webview_dir = repo_root.join("packages").join("lingxia-webview");
     let component_versions = read_component_versions(
         &manifest_dir.join("Cargo.toml"),
         &repo_root.join("Cargo.toml"),
     )?;
 
-    emit_rerun_markers(&manifest_dir, repo_root, &bridge_dir)?;
+    emit_rerun_markers(&manifest_dir, repo_root, &webview_dir)?;
     emit_component_version_env(&component_versions);
     emit_build_metadata_env(repo_root);
     let js_digest = embedded_js_digest::digest(&repo_root.join("packages"))
         .map_err(|e| format!("failed to digest the embedded page JS: {e}"))?;
     println!("cargo:rustc-env=LINGXIA_EMBEDDED_JS_DIGEST={js_digest}");
 
-    let actual_bridge_version = read_npm_package_version(&bridge_package_json)?;
+    let actual_bridge_version = read_npm_package_version(&webview_dir.join("package.json"))?;
     if actual_bridge_version != component_versions.bridge {
         return Err(format!(
-            "configured @lingxia/bridge version {} does not match package.json version {}",
+            "configured bridge-version {} does not match @lingxia/webview version {}",
             component_versions.bridge, actual_bridge_version
         ));
     }
@@ -60,10 +59,12 @@ fn run() -> Result<(), String> {
     let workspace_lock = repo_root.join("packages").join("package-lock.json");
     prepare_embedded_js(
         &EmbeddedJsPackage {
-            name: "lingxia-bridge",
-            dir: &bridge_dir,
+            name: "lingxia-bridge-runtime",
+            dir: &webview_dir,
+            script: "build:bridge-runtime",
+            inputs: BRIDGE_RUNTIME_INPUTS,
             outputs: &["bridge-runtime.es2020.js"],
-            bins: &["rolldown", "tsc"],
+            bins: &["rolldown"],
         },
         &workspace_lock,
         &cache_root,
@@ -356,21 +357,21 @@ fn git_output(repo_root: &Path, args: &[&str]) -> Option<String> {
         .filter(|value| !value.is_empty())
 }
 
-fn run_npm_build(package_dir: &Path) -> Result<(), String> {
+fn run_npm_script(package_dir: &Path, script: &str) -> Result<(), String> {
     let status = Command::new(npm_command())
         .arg("run")
-        .arg("build")
+        .arg(script)
         .current_dir(package_dir)
         .status()
         .map_err(|e| {
             format!(
-                "failed to start npm run build in {}: {e}",
+                "failed to start npm run {script} in {}: {e}",
                 package_dir.display()
             )
         })?;
     if !status.success() {
         return Err(format!(
-            "npm run build failed in {} with status {}",
+            "npm run {script} failed in {} with status {}",
             package_dir.display(),
             status
         ));
@@ -382,12 +383,12 @@ fn ensure_npm_available() -> Result<(), String> {
     match Command::new(npm_command()).arg("--version").status() {
         Ok(status) if status.success() => Ok(()),
         Ok(status) => Err(format!(
-            "npm is required to build the embedded @lingxia/bridge runtime, but `npm --version` exited with status {}.\n\
+            "npm is required to build the embedded bridge runtime, but `npm --version` exited with status {}.\n\
 Install Node.js/npm, then retry `cargo build -p lingxia-cli`.",
             status
         )),
         Err(err) => Err(format!(
-            "npm is required to build the embedded @lingxia/bridge runtime, but it is not available: {err}\n\
+            "npm is required to build the embedded bridge runtime, but it is not available: {err}\n\
 Install Node.js/npm, then retry `cargo build -p lingxia-cli`."
         )),
     }
@@ -441,7 +442,7 @@ fn read_npm_package_version(package_json: &Path) -> Result<String, String> {
 fn emit_rerun_markers(
     manifest_dir: &Path,
     repo_root: &Path,
-    bridge_dir: &Path,
+    webview_dir: &Path,
 ) -> Result<(), String> {
     println!(
         "cargo:rerun-if-changed={}",
@@ -487,23 +488,23 @@ fn emit_rerun_markers(
             .join("package-lock.json")
             .display()
     );
-    for package_dir in [bridge_dir] {
-        for name in NPM_PACKAGE_CONFIG_FILES {
-            let path = package_dir.join(name);
-            if path.exists() {
-                println!("cargo:rerun-if-changed={}", path.display());
-            }
+    for name in BRIDGE_RUNTIME_INPUTS {
+        let path = webview_dir.join(name);
+        // Watching a directory itself catches files being added or removed.
+        if path.is_dir() {
+            println!("cargo:rerun-if-changed={}", path.display());
         }
-        // Watching the directories themselves catches files being added or removed.
-        for sub in ["src", "scripts"] {
-            let dir = package_dir.join(sub);
-            if dir.exists() {
-                println!("cargo:rerun-if-changed={}", dir.display());
-            }
-            emit_rerun_for_dir(&dir)?;
-        }
+        emit_rerun_for_path(&path)?;
     }
     Ok(())
+}
+
+fn emit_rerun_for_path(path: &Path) -> Result<(), String> {
+    if path.is_file() {
+        println!("cargo:rerun-if-changed={}", path.display());
+        return Ok(());
+    }
+    emit_rerun_for_dir(path)
 }
 
 fn emit_rerun_for_dir(dir: &Path) -> Result<(), String> {
@@ -522,31 +523,32 @@ fn emit_rerun_for_dir(dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Config files that, besides `src/` and `scripts/`, determine a package's build output.
-const NPM_PACKAGE_CONFIG_FILES: &[&str] = &[
+/// The files and directories of `@lingxia/webview` that determine the injected bridge runtime.
+const BRIDGE_RUNTIME_INPUTS: &[&str] = &[
     "package.json",
-    "package-lock.json",
-    "rolldown.config.js",
     "tsconfig.json",
-    "tsconfig.modules.json",
+    "src/bridge",
+    "scripts/build-bridge-runtime.mjs",
 ];
 
 struct EmbeddedJsPackage<'a> {
     name: &'a str,
     dir: &'a Path,
+    script: &'a str,
+    inputs: &'a [&'a str],
     outputs: &'a [&'a str],
     bins: &'a [&'a str],
 }
 
 /// Copies a package's dist outputs into OUT_DIR, from the content-addressed cache when it
-/// holds the current input hash, otherwise via `npm run build` (which then fills the cache).
+/// holds the current input hash, otherwise via `npm run <script>` (which then fills the cache).
 fn prepare_embedded_js(
     package: &EmbeddedJsPackage,
     workspace_lock: &Path,
     cache_root: &Path,
     out_dir: &Path,
 ) -> Result<(), String> {
-    let hash = hash_npm_package_inputs(package.dir, workspace_lock)?;
+    let hash = hash_npm_package_inputs(package.dir, package.inputs, workspace_lock)?;
     let package_cache = cache_root.join(package.name);
     let entry = package_cache.join(&hash);
     let source_dir = if package
@@ -560,7 +562,7 @@ fn prepare_embedded_js(
         for bin in package.bins {
             ensure_npm_bin_installed(package.dir, bin)?;
         }
-        run_npm_build(package.dir)?;
+        run_npm_script(package.dir, package.script)?;
         let dist = package.dir.join("dist");
         for name in package.outputs {
             let file = dist.join(name);
@@ -638,15 +640,18 @@ fn embedded_js_cache_root(out_dir: &Path) -> PathBuf {
     out_dir.ancestors().nth(4).unwrap_or(out_dir).to_path_buf()
 }
 
-fn hash_npm_package_inputs(package_dir: &Path, workspace_lock: &Path) -> Result<String, String> {
+fn hash_npm_package_inputs(
+    package_dir: &Path,
+    inputs: &[&str],
+    workspace_lock: &Path,
+) -> Result<String, String> {
     let mut files = Vec::new();
-    for sub in ["src", "scripts"] {
-        collect_files(&package_dir.join(sub), &mut files)?;
-    }
-    for name in NPM_PACKAGE_CONFIG_FILES {
+    for name in inputs {
         let path = package_dir.join(name);
         if path.is_file() {
             files.push(path);
+        } else {
+            collect_files(&path, &mut files)?;
         }
     }
     let mut entries = files

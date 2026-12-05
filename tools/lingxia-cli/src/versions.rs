@@ -2,7 +2,7 @@
 //!
 //! What is baked into the binary:
 //! - the workspace/base line (`LINGXIA_RUST_CRATE_VERSION`) — crates, SDK zip names
-//! - embedded `@lingxia/bridge` (the JS the CLI ships)
+//! - the embedded bridge runtime from `@lingxia/webview` (the JS the CLI ships)
 //! - Rong (a different product version)
 //!
 //! What is not: `@lingxia/webview|view|logic` or terminal-settings. Those resolve to

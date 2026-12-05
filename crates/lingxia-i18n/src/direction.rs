@@ -73,7 +73,7 @@ mod tests {
     fn the_bridge_lists_the_same_languages() {
         let bridge = std::fs::read_to_string(
             std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../packages/lingxia-bridge/src/runtime-env.ts"),
+                .join("../../packages/lingxia-webview/src/bridge/runtime-env.ts"),
         )
         .unwrap();
         let line = bridge

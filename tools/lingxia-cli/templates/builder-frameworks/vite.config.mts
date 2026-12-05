@@ -10,7 +10,7 @@ const inputEntries = __INPUT_ENTRIES_JSON__;
 const findLingxiaWorkspaceRoot = (startDir) => {
   let current = path.resolve(startDir);
   while (true) {
-    const candidate = path.join(current, 'packages', 'lingxia-bridge', 'package.json');
+    const candidate = path.join(current, 'packages', 'lingxia-webview', 'package.json');
     if (fs.existsSync(candidate)) return current;
     const parent = path.dirname(current);
     if (parent === current) return null;
@@ -62,9 +62,9 @@ const buildTarget =
     : 'esnext';
 
 const workspaceAliasEntries = [
-  ['@lingxia/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/invocation.ts')],
-  ['@lingxia/bridge', resolveWorkspaceSourceEntry('@lingxia/bridge', 'src/index.ts')],
   ['@lingxia/webview', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/index.ts')],
+  ['@lingxia/webview/bridge', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/bridge/index.ts')],
+  ['@lingxia/webview/bridge/invocation', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/bridge/invocation.ts')],
   ['@lingxia/webview/react', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/react/index.ts')],
   ['@lingxia/webview/react/entry', resolveWorkspaceSourceEntry('@lingxia/webview', 'src/react/entry.tsx')],
 ];

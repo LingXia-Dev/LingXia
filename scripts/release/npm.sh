@@ -9,7 +9,7 @@ usage() {
 Release LingXia npm packages.
 
 Usage:
-  scripts/release/npm.sh [--package bridge|webview|logic|view|test|all|liuli] [--publish] [--dry-run]
+  scripts/release/npm.sh [--package webview|logic|view|test|all|liuli] [--publish] [--dry-run]
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
@@ -49,11 +49,9 @@ if [[ "$PUBLISH" -eq 0 && "$DRY_RUN" -eq 0 ]]; then
   DRY_RUN=1
 fi
 
-# Tier 1, then the WebView package, which depends on the bridge.
-ALL_TARGETS=("bridge" "logic" "view" "test" "webview")
+ALL_TARGETS=("logic" "view" "test" "webview")
 
 case "$PACKAGE_SET" in
-  bridge) targets=("bridge") ;;
   webview) targets=("webview") ;;
   logic) targets=("logic") ;;
   view) targets=("view") ;;
@@ -65,7 +63,6 @@ esac
 
 pkg_dir() {
   case "$1" in
-    bridge) echo "$ROOT_DIR/packages/lingxia-bridge" ;;
     webview) echo "$ROOT_DIR/packages/lingxia-webview" ;;
     logic) echo "$ROOT_DIR/packages/lingxia-logic" ;;
     view) echo "$ROOT_DIR/packages/lingxia-view" ;;
@@ -125,7 +122,6 @@ verify_workflow_inventory() {
 
 pkg_target_for_name() {
   case "$1" in
-    @lingxia/bridge) echo "bridge" ;;
     @lingxia/logic) echo "logic" ;;
     @lingxia/view) echo "view" ;;
     @lingxia/test) echo "test" ;;
@@ -141,7 +137,6 @@ const path = require("path");
 const root = process.argv[2];
 const targets = process.argv.slice(3);
 const dirOf = {
-  bridge: "packages/lingxia-bridge",
   view: "packages/lingxia-view",
   logic: "packages/lingxia-logic",
   test: "packages/lingxia-test",

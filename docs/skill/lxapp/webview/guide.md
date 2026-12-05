@@ -149,8 +149,7 @@ const guard = useConfirmLeave({ enabled: dirty });
 Without a framework, hold while dirty and release when clean:
 
 ```ts
-import { holdLeaveGuard } from '@lingxia/bridge'; // or @lingxia/webview,
-                                                  // window.LingXiaBridge.leaveGuard.hold
+import { holdLeaveGuard } from '@lingxia/webview'; // or window.LingXiaBridge.leaveGuard.hold
 const release = holdLeaveGuard(({ reason }) => confirmDiscard()); // reason: 'back' | 'home'
 release();
 ```

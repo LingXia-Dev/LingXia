@@ -1,7 +1,7 @@
 import { APP_ID } from '../support/app.js';
 import { expect, test } from '@lingxia/test';
 import { waitForElementText } from '../support/page.js';
-import type { LingXiaBridgeInterface } from '@lingxia/bridge';
+import type { LingXiaBridgeInterface } from '@lingxia/webview/bridge';
 
 test('receives channel ticks, switches symbols, and reconnects', { app: APP_ID }, async (t) => {
   const app = t.app;

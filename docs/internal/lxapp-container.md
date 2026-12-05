@@ -112,7 +112,7 @@ flowchart LR
 WebView native-component traffic (`mount`, `update`, `unmount`, `ready`, `page.scroll`) uses two
 transport architectures depending on platform capabilities:
 
-- **Apple / Android / HarmonyOS (direct platform channels)**: `@lingxia/bridge` posts straight to
+- **Apple / Android / HarmonyOS (direct platform channels)**: the page bridge (`@lingxia/webview/bridge`) posts straight to
   platform-native channels, bypassing `lingxia-lxapp`. Platform component managers own lifecycle
   and visibility directly.
 - **Windows (in-process Rust component host)**: WebView2 has no separate

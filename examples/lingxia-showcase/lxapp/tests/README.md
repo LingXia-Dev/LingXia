@@ -189,7 +189,7 @@ Run the owners from the repository root:
 
 ```sh
 npm run test:runtime --prefix packages/lingxia-logic
-npm test --prefix packages/lingxia-bridge
+npm test --prefix packages/lingxia-webview
 ```
 
 The types owner verifies normalization, precedence, unknown-code rejection,

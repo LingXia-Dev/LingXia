@@ -1187,14 +1187,14 @@ mod tests {
   "dependencies": {
     "@lingxia/webview": "~0.11.0",
     "@lingxia/logic": "^0.11.2",
-    "@lingxia/bridge": "file:../../../packages/lingxia-bridge",
+    "@lingxia/view": "file:../../../packages/lingxia-view",
     "react": "^19.0.0"
   },
   "devDependencies": {
     "@lingxia/test": "~0.11.0"
   },
   "peerDependencies": {
-    "@lingxia/bridge": ">=0.11.0"
+    "@lingxia/view": ">=0.11.0"
   }
 }
 "#;
@@ -1204,9 +1204,9 @@ mod tests {
         assert!(out.contains(r#""@lingxia/logic": "~0.12.0""#));
         assert!(out.contains(r#""@lingxia/test": "~0.12.0""#));
         // Path specs and third-party deps stay untouched.
-        assert!(out.contains("file:../../../packages/lingxia-bridge"));
+        assert!(out.contains("file:../../../packages/lingxia-view"));
         assert!(out.contains(r#""react": "^19.0.0""#));
-        assert!(out.contains(r#""@lingxia/bridge": ">=0.11.0""#));
+        assert!(out.contains(r#""@lingxia/view": ">=0.11.0""#));
 
         // Idempotent: a second pass changes nothing.
         let (again, changes) = rewrite_npm_ranges(&out, "~0.12.0");
@@ -1216,12 +1216,12 @@ mod tests {
 
     #[test]
     fn minified_npm_manifest_rewrites_and_reads_every_lingxia_range() {
-        let content = r#"{"dependencies":{"@lingxia/webview":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/bridge":"file:../bridge"}}"#;
+        let content = r#"{"dependencies":{"@lingxia/webview":"~0.11.0","@lingxia/logic":"^0.11.2","@lingxia/view":"file:../view"}}"#;
         let (out, changes) = rewrite_npm_ranges(content, "~0.13.0");
         assert_eq!(changes.len(), 2);
         assert!(out.contains(r#""@lingxia/webview":"~0.13.0""#));
         assert!(out.contains(r#""@lingxia/logic":"~0.13.0""#));
-        assert!(out.contains(r#""@lingxia/bridge":"file:../bridge""#));
+        assert!(out.contains(r#""@lingxia/view":"file:../view""#));
         assert_eq!(
             npm_range_specs(content),
             vec!["~0.11.0".to_string(), "^0.11.2".to_string()]
@@ -1683,7 +1683,7 @@ version = "metadata"
         let content = r#"{
   "dependencies": {
     "@lingxia/webview": "~0.11.0",
-    "@lingxia/bridge": "file:../../../packages/lingxia-bridge"
+    "@lingxia/view": "file:../../../packages/lingxia-view"
   }
 }
 "#;

@@ -88,7 +88,9 @@ jobs:
             web_runtime:
               - 'packages/package.json'
               - 'packages/package-lock.json'
-              - 'packages/lingxia-bridge/**'
+              - 'packages/lingxia-webview/package.json'
+              - 'packages/lingxia-webview/src/bridge/**'
+              - 'packages/lingxia-webview/scripts/build-bridge-runtime.mjs'
             web_frontend:
               - 'packages/lingxia-webview/**'
             apple_sdk:
@@ -117,7 +119,7 @@ jobs:
               - 'crates/lingxia-update/**'
               - 'crates/lingxia-webview/**'
               - 'tools/lingxia-cli/src/commands/publish.rs'
-              - 'packages/lingxia-bridge/**'
+              - 'packages/lingxia-webview/src/bridge/**'
               - 'scripts/ci/authority-escape-gate.sh'
               - 'scripts/ci/control-security-gates.sh'
               - 'scripts/ci/test-control-security-gates.sh'
@@ -206,7 +208,7 @@ jobs:
               - 'crates/lingxia-webview/src/events/**'
               - 'tools/lingxia-cli/**'
               - 'tools/lingxia-devtools-cli/**'
-              - 'packages/lingxia-bridge/**'
+              - 'packages/lingxia-webview/src/bridge/**'
               - 'examples/lingxia-showcase/terminal-settings/**'
               - 'i18n/**'
               - '.github/actions/build-web-packages/**'

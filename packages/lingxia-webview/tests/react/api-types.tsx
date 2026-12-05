@@ -1,4 +1,4 @@
-import type { LxChannel, LxStream } from "@lingxia/bridge";
+import type { LxChannel, LxStream } from "@lingxia/webview/bridge";
 import type { PageChannel } from "@lingxia/logic/page";
 import type { PageActions } from "../../dist/runtime/index.js";
 import {

@@ -5,8 +5,9 @@ import { rolldown } from "rolldown";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packageDir = path.resolve(__dirname, "..");
-const bridgeModules = path.resolve(packageDir, "../lingxia-bridge/dist/es2020");
 const distDir = path.join(packageDir, "dist");
+const bridgeModules = path.join(distDir, "bridge");
+const bridgeIndex = path.join(bridgeModules, "index.js");
 const bridgeFacadeFile = path.join(distDir, "__bridge_facade__.js");
 const bundleFile = path.join(distDir, "global.bundle.js");
 const modernFile = path.join(distDir, "global.es2020.js");
@@ -25,7 +26,16 @@ await fs.writeFile(
 try {
   const bundle = await rolldown({
     input: path.join(distDir, "global.js"),
-    resolve: { alias: { "@lingxia/bridge": bridgeFacadeFile } },
+    plugins: [
+      {
+        name: "bridge-facade",
+        resolveId(source, importer) {
+          if (importer && path.resolve(path.dirname(importer), source) === bridgeIndex) {
+            return bridgeFacadeFile;
+          }
+        },
+      },
+    ],
   });
   await bundle.write({ file: bundleFile, format: "iife", name: "LingXiaPage" });
   await bundle.close();

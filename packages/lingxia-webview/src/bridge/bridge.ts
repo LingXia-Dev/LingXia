@@ -2060,7 +2060,7 @@ export const LingXiaBridge: LingXiaBridgeInterface = {
 
   debug: createDebugObject(debugFlags),
 
-  // The host facts, for documents that cannot bundle `@lingxia/bridge` —
+  // The host facts, for documents that cannot bundle `@lingxia/webview/bridge` —
   // browser internal pages and plain-HTML lxapps load this runtime as a script.
   host: {
     get: getHost,

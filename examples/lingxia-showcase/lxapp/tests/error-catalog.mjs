@@ -26,7 +26,7 @@ export const families = [
   },
   {
     family: 'BRIDGE_*', layer: 'error-envelope',
-    owner: 'packages/lingxia-bridge/test-support/test-channel-errors.mjs',
+    owner: 'packages/lingxia-webview/tests/bridge/test-channel-errors.mjs',
     codes: ['BRIDGE_NOT_READY',
       'BRIDGE_PROTOCOL_MISMATCH', 'BRIDGE_HANDSHAKE_FAILED', 'BRIDGE_MALFORMED_MESSAGE',
       'BRIDGE_METHOD_NOT_FOUND', 'BRIDGE_TOPIC_NOT_FOUND', 'BRIDGE_CAPABILITY_DENIED',

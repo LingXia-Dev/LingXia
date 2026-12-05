@@ -27,7 +27,6 @@ on:
         type: choice
         options:
           - all
-          - lingxia-bridge
           - lingxia-logic
           - lingxia-test
           - lingxia-view
@@ -44,7 +43,6 @@ permissions:
 
 env:
   NPM_PACKAGES: >-
-    lingxia-bridge
     lingxia-webview
     lingxia-logic
     lingxia-view

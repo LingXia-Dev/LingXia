@@ -26,7 +26,7 @@ pub(crate) fn embedded_runtime() -> EmbeddedRuntime {
     EmbeddedRuntime {
         bytes,
         hash: sha256_hex(bytes),
-        source: "embedded @lingxia/bridge runtime",
+        source: "embedded @lingxia/webview bridge runtime",
     }
 }
 

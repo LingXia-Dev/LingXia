@@ -22,7 +22,7 @@ verify_inputs() {
     crates/lingxia/Cargo.toml
     crates/lingxia/tests/fixtures/authority-escape/Cargo.toml
     crates/lingxia/tests/fixtures/authority-escape/src/main.rs
-    packages/lingxia-bridge/package.json
+    packages/lingxia-webview/package.json
     scripts/ci/authority-escape-gate.sh
     lingxia-sdk/android/gradlew
     lingxia-sdk/android/lingxia/src/test/java/com/lingxia/webview/AndroidDocumentBridgeStateTest.java
@@ -72,7 +72,7 @@ case "$profile" in
   bridge)
     verify_inputs
     cd "$ROOT_DIR/packages"
-    npm test --workspace @lingxia/bridge
+    npm test --workspace @lingxia/webview
     ;;
   android)
     verify_inputs

@@ -1,12 +1,9 @@
 name: Build web packages
 description: >
-  Install and build the @lingxia npm packages the example lxapps import: types,
-  embedded runtime (bridge — also needed by lingxia-cli's build.rs)
-  plus the frontend libs (page-runtime, react) and the test SDK
-  the example lxapps' specs import. The react
-  build scripts cascade to page-runtime, so a clean checkout ends up
-  with dist/ for all of them and `lingxia build`'s lxapp bundling can resolve
-  the @lingxia/* imports. Superset of build-web-runtime.
+  Install and build the @lingxia npm packages the example lxapps import: Logic,
+  the WebView package (whose bridge runtime lingxia-cli's build.rs embeds) and
+  the test SDK the example lxapps' specs import, so `lingxia build`'s lxapp
+  bundling can resolve the @lingxia/* imports. Superset of build-web-runtime.
 
 runs:
   using: composite
@@ -22,7 +19,7 @@ runs:
     - name: Install + build @lingxia web packages
       shell: bash
       env:
-        # bridge's `clean` script uses `rm -rf`; run package scripts
+        # Package `clean` scripts use `rm -rf`; run package scripts
         # through bash so they also work on the Windows runner.
         npm_config_script_shell: bash
       run: |
@@ -30,9 +27,8 @@ runs:
         npm ci --prefix packages
         # The showcase's browser system pages; its host builds them from `browser.webui`.
         npm ci --prefix examples/lingxia-showcase/browser
-        # webview builds the bridge first.
         # lingxia-test builds against lingxia-logic's declarations, so it follows it.
-        for pkg in lingxia-logic lingxia-bridge lingxia-webview lingxia-test; do
+        for pkg in lingxia-logic lingxia-webview lingxia-test; do
           echo "::group::npm run build ($pkg)"
           (cd "packages/$pkg" && npm run build)
           echo "::endgroup::"

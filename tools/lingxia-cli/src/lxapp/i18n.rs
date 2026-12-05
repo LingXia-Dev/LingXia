@@ -673,7 +673,7 @@ fn strip_comments(source: &str) -> String {
 }
 
 /// `lx.app.t('key'`, and `<binding>('key'` where `<binding>` is imported from `@lingxia/view`,
-/// `@lingxia/bridge`, or `@lingxia/webview/react`'s `useText`.
+/// `@lingxia/webview/bridge`, or `@lingxia/webview/react`'s `useText`.
 fn literal_keys(raw: &str) -> Vec<String> {
     let stripped = strip_comments(raw);
     let text = stripped.as_str();
@@ -716,7 +716,7 @@ fn imported_t_bindings(text: &str) -> Vec<String> {
     let mut bindings = Vec::new();
     for (module, exported) in [
         ("@lingxia/view", "t"),
-        ("@lingxia/bridge", "t"),
+        ("@lingxia/webview/bridge", "t"),
         ("@lingxia/webview/react", "useText"),
     ] {
         for (at, _) in text
