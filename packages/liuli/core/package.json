@@ -232,6 +232,7 @@
     "./Icon/icons/*": "./src/Icon/icons/*.ts",
     "./density": "./src/density.tsx",
     "./hue": "./src/hue.ts",
+    "./gestures": "./src/gestures/index.ts",
     "./internal/example": "./src/example.tsx",
     "./internal/doc": "./src/doc.ts",
     "./internal/text": "./src/i18n/text.ts",

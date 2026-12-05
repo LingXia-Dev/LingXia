@@ -26,6 +26,8 @@ Liuli parts are TSX source compiled with your GPU pages: import each from its ow
 - Documents an agent writes or a person edits (notes, reports, lessons) come from
   `@liulidesign/jinshu`: `JinshuView` to read, `JinshuEditor` to edit, `JinshuOutline`, `JinshuDiff`.
   Short message text is core's `Markdown`.
+- A tap, double tap, hold or swipe on a surface is `useGesture`, and pinch-zoom-pan is `usePanZoom`
+  (`@liulidesign/core/gestures`); each swipe or hold still needs a visible control doing the same.
 
 ## 1a. One page for phone and desktop
 

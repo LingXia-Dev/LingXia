@@ -149,6 +149,7 @@ Beside the components:
 | --- | --- |
 | `@liulidesign/core/density` | `DensityProvider`: compact form controls and rows for a part of the screen |
 | `@liulidesign/core/hue` | `Hue` and `hueFor(text)`: one of the theme's eight category colours, the same for the same text |
+| `@liulidesign/core/gestures` | `useGesture` (tap, double tap, hold, pan, swipe, step), `usePanZoom` (pinch, pan and wheel zoom with limits), `zone`, `zoomAbout`: see `docs/gestures.md` |
 | `@liulidesign/core/Icon/set` | The icon set provider, to swap the built-in icons for your own |
 
 `@liulidesign/core/internal/*` builds Liuli's own docs and tests: it is unsupported and absent from the

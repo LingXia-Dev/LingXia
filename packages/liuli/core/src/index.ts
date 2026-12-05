@@ -175,3 +175,4 @@ export { WebView } from './WebView/WebView';
 export type * from './WebView/WebView';
 export * from './density';
 export * from './hue';
+export * from './gestures/index';
