@@ -979,10 +979,6 @@
     "defaultMessage": "Email (optional)",
     "description": "Label of the optional email field."
   },
-  "feedback.empty": {
-    "defaultMessage": "Tell us what happened",
-    "description": "Toast when feedback is sent empty."
-  },
   "feedback.message": {
     "defaultMessage": "Your feedback",
     "description": "Label of the feedback text box."
@@ -1018,10 +1014,6 @@
   "file.chooseFile": {
     "defaultMessage": "Choose File",
     "description": "Text on the file page."
-  },
-  "file.chooseFirst": {
-    "defaultMessage": "Choose a file first",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
   "file.continueDownload": {
     "defaultMessage": "Continue Download",
@@ -1071,10 +1063,6 @@
     "defaultMessage": "e.g., docx, xlsx, pptx",
     "description": "Text on the file page."
   },
-  "file.enterDocUrl": {
-    "defaultMessage": "Please enter document URL",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
   "file.enterFileUrl": {
     "defaultMessage": "Enter file URL",
     "description": "Text on the file page."
@@ -1085,10 +1073,6 @@
   },
   "file.enterPdfUrlFirst": {
     "defaultMessage": "Please enter PDF URL",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "file.enterType": {
-    "defaultMessage": "Please enter file type",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
   "file.fetchFailed": {
@@ -4479,6 +4463,22 @@
     "defaultMessage": "Cache APIs are Control-app only",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
+  "system.cacheRetained": {
+    "defaultMessage": "Running apps retained their private caches.",
+    "description": "Prefix of the cache clear result when running apps kept their caches."
+  },
+  "system.cacheWebviewCleared": {
+    "defaultMessage": "WebView cache cleared.",
+    "description": "Cache clear result for the WebView cache."
+  },
+  "system.cacheWebviewFailed": {
+    "defaultMessage": "WebView cache clearing failed.",
+    "description": "Cache clear result for the WebView cache."
+  },
+  "system.cacheWebviewUnsupported": {
+    "defaultMessage": "WebView cache clearing is unavailable on this platform.",
+    "description": "Cache clear result for the WebView cache."
+  },
   "system.cancel": {
     "defaultMessage": "Cancel",
     "description": "Text on the system page."
@@ -4550,14 +4550,6 @@
   "system.locationEnabled": {
     "defaultMessage": "Location Enabled",
     "description": "Text on the system page."
-  },
-  "system.noBanner": {
-    "defaultMessage": "Desktop banner is not supported on this host",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "system.noNotifications": {
-    "defaultMessage": "Notifications are not supported on this host",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
   "system.notOnHost": {
     "defaultMessage": "Not available on this host",
@@ -5403,6 +5395,30 @@
     "defaultMessage": "Style",
     "description": "Text on the ui page."
   },
+  "ui.surface.closed": {
+    "defaultMessage": "Closed: {reason}",
+    "description": "Surface demo status when the surface closes."
+  },
+  "ui.surface.hidden": {
+    "defaultMessage": "Hidden (source={source})",
+    "description": "Surface demo status when the surface hides."
+  },
+  "ui.surface.message": {
+    "defaultMessage": "Message: {text}",
+    "description": "Surface demo status: a message from the surface page."
+  },
+  "ui.surface.messageClosed": {
+    "defaultMessage": "Message: {text} (Closed: {reason})",
+    "description": "Surface demo status: the last message, then the surface closed."
+  },
+  "ui.surface.opened": {
+    "defaultMessage": "Opened {surface} as {placement}",
+    "description": "Surface demo status after an open."
+  },
+  "ui.surface.shown": {
+    "defaultMessage": "Shown (source={source})",
+    "description": "Surface demo status when the surface shows."
+  },
   "ui.surfaceOpen": {
     "defaultMessage": "Open (already open)",
     "description": "The open button while a surface is open."
@@ -5661,10 +5677,6 @@
   },
   "wifi.readFailed": {
     "defaultMessage": "Unable to read connected network",
-    "description": "Text Logic shows natively (toast, dialog, sheet)."
-  },
-  "wifi.requestFailed": {
-    "defaultMessage": "Wi-Fi request failed",
     "description": "Text Logic shows natively (toast, dialog, sheet)."
   },
   "wifi.scan": {

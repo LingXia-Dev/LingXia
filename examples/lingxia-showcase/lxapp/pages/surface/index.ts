@@ -2,115 +2,60 @@ import { definePage } from '@lingxia/logic';
 
 export default definePage({
   data: {
-    queryString: "",
-    // Counts how many times the page-level onShow / onHide lifecycle hooks
-    // have fired. surface.show()/hide() trigger these the same way navigation
-    // away from a regular page would — the hide/show counters bump on each
-    // visibility toggle, proving the lifecycle is wired end-to-end.
+    queryString: '',
+    // `surface.show()` / `hide()` fire onShow / onHide as navigation does.
     showCount: 0,
     hideCount: 0,
-    lastLifecycle: "onLoad",
-    // Messages the opener pushed down through its PageSurface / PageMessagePort.
+    lastLifecycle: 'onLoad',
+    // Messages the opener sent down its handle.
     inboundCount: 0,
-    lastInbound: "",
+    lastInbound: '',
     /** How this page is shown: as a window or float opened with `lx.nav.go`. */
-    placement: "page" as "page" | "window" | "float",
+    placement: 'page' as 'page' | 'window' | 'float',
     hasOpener: false,
   },
   setup(page) {
-    let offInbound = [] as (() => void)[];
-    const helpers = {
-      listenInbound() {
-        helpers.stopInbound();
-        const receive = (message: unknown) => {
-          const next = (page.data.inboundCount || 0) + 1;
+    return {
+      onLoad(options) {
+        const queryString = Object.entries(options)
+          .map(([key, value]) => `${key}=${Array.isArray(value) ? value.join(',') : String(value ?? '')}`)
+          .join('&');
+        page.set({ queryString, placement: page.surface?.placement ?? 'page', hasOpener: page.opener !== undefined });
+        // Floated or pushed, the opener is the one message line.
+        page.opener?.onMessage(message => {
           page.update(d => {
-            d.inboundCount = next;
+            d.inboundCount += 1;
             d.lastInbound = JSON.stringify(message ?? null);
           });
-        };
-        // Floated or pushed, the opener is the one message line.
-        const off = page.opener?.onMessage(receive);
-        offInbound = off ? [off] : [];
-      },
-      stopInbound() {
-        for (const off of offInbound || []) off();
-        offInbound = [];
-      },
-    };
-    const actions = {
-      async logSurfaceMessage(params?: { message?: unknown }) {
-        const raw =
-          params && typeof params.message === "string" ? params.message : "";
-        const message = raw.trim();
-
-        if (!message) {
-          return;
-        }
-
-        const payload = { message, timestamp: Date.now() };
-        console.log("surface page message:", payload);
-        // Floated or pushed, the opener is the same line; `close` leaves either way.
-        if (!page.opener) return;
-        page.opener.send(payload);
-        await page.close();
-      },
-      async hideSelf() {
-        // Absent unless this page was opened as a surface.
-        if (!page.surface) return;
-        try {
-          await page.surface.hide();
-        } catch (error) {
-          console.warn("surface.hide failed:", error);
-        }
-      },
-      async closeSelf() {
-        if (!page.surface) return;
-        try {
-          await page.surface.close();
-        } catch (error) {
-          console.warn("surface.close failed:", error);
-        }
-      },
-    };
-    return {
-      async onLoad(options) {
-        const entries = Object.entries(options || {}).map(([key, value]) => ({
-          key,
-          value: Array.isArray(value) ? value.join(",") : String(value ?? ""),
-        }));
-
-        const queryString = entries.length
-          ? entries.map(({ key, value }) => `${key}=${value}`).join("&")
-          : "";
-
-        page.update(d => {
-          d.queryString = queryString;
-          d.placement = page.surface?.placement ?? "page";
-          d.hasOpener = page.opener !== undefined;
-        });
-        helpers.listenInbound();
-      },
-      onUnload() {
-        helpers.stopInbound();
+        }, { signal: page.signal });
       },
       onShow() {
-        console.log("surface page onShow");
-        const next = (page.data.showCount || 0) + 1;
         page.update(d => {
-          d.showCount = next;
-          d.lastLifecycle = `onShow (#${next})`;
+          d.showCount += 1;
+          d.lastLifecycle = `onShow (#${d.showCount})`;
         });
       },
       onHide() {
-        console.log("surface page onHide");
-        const next = (page.data.hideCount || 0) + 1;
         page.update(d => {
-          d.hideCount = next;
-          d.lastLifecycle = `onHide (#${next})`;
+          d.hideCount += 1;
+          d.lastLifecycle = `onHide (#${d.hideCount})`;
         });
       },
-      actions,
+      actions: {
+        async logSurfaceMessage({ message }: { message: string }) {
+          // Floated or pushed, the opener is the same line; `close` leaves either way.
+          if (!page.opener) return;
+          page.opener.send({ message, timestamp: Date.now() });
+          await page.close();
+        },
+        // `surface` is absent unless this page was opened as one.
+        hideSelf() {
+          return page.surface?.hide();
+        },
+        closeSelf() {
+          return page.surface?.close();
+        },
+      },
     };
   },
 });

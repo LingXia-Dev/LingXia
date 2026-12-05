@@ -1,13 +1,7 @@
 import type { ServerMessage, ClientCommand } from "../../shared/channel-types";
 import { definePage, type PageChannel } from '@lingxia/logic';
 
-// ---------------------------------------------------------------------------
-// Channel demo — a mock real-time stock ticker.
-//
-// The View opens a channel; Logic pushes price updates at a fixed interval.
-// The View can send commands ("subscribe") to change the watched symbol.
-// This demonstrates bidirectional channel communication using ch.on().
-// ---------------------------------------------------------------------------
+// A mock stock ticker: Logic pushes prices over the channel; the View sends `subscribe` to switch symbol.
 
 const SYMBOLS: Record<string, { base: number; volatility: number }> = {
   'AAPL':  { base: 189.5,  volatility: 2.5 },

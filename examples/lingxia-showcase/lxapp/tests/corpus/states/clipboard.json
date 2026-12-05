@@ -1,6 +1,7 @@
 {
-  "statusText": "Ready",
-  "typesText": "Not peeked",
+  "status": "ready",
+  "readTypes": "",
+  "types": null,
   "readTextValue": "",
   "imagePath": ""
 }

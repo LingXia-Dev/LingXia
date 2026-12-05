@@ -1,8 +1,10 @@
-import { definePage } from '@lingxia/logic';
+import { definePage, type } from '@lingxia/logic';
 import { liveSeries } from '../../shared/lib/live-series';
 import { heldSnap, holdPage, holdPanel, type HeldChoice } from '../../shared/lib/held-snap';
 
 export default definePage({
+  // Specs show one group in place with `group`.
+  params: type<{ group?: string; spec?: string; media?: string }>(),
   data: { group: '', spec: '', packagedMedia: false, dipped: false, held: heldSnap() },
   setup(thisPage) {
     const actions = {
@@ -11,19 +13,13 @@ export default definePage({
       liveSeries,
       interrupt() {
         thisPage.update(d => { d.dipped = true; });
-        setTimeout(() => thisPage.update(d => { d.dipped = false; }), 100);
+        thisPage.after(100, () => thisPage.set({ dipped: false }));
       },
     };
     return {
-      // Specs show one group in place with `group`.
-      onLoad(options: { group?: string; spec?: string; media?: string } = {}) {
-        const group = options.group;
-        if (group) thisPage.update(d => { d.group = group; });
-        const spec = options.spec;
-        if (spec) thisPage.update(d => {
-          d.spec = spec;
-          d.packagedMedia = options.media === 'packaged';
-        });
+      onLoad({ group, spec, media }) {
+        if (group) thisPage.set({ group });
+        if (spec) thisPage.set({ spec, packagedMedia: media === 'packaged' });
       },
       actions,
     };

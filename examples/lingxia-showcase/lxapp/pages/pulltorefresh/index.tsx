@@ -1,4 +1,4 @@
-import { t } from '@lingxia/view';
+import { cx, t } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, InfoList, InfoRow, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
@@ -20,7 +20,7 @@ export function render({ data, actions }: View) {
         <InfoList>
           <view className="flex-row items-center justify-between gap-3 py-2.5">
             <text className="text-sm text-muted">{t('pulltorefresh.status')}</text>
-            <text data-testid="pull-refresh-status" className={refreshing ? 'text-sm font-medium text-accent' : 'text-sm font-medium text-success'}>
+            <text data-testid="pull-refresh-status" className={cx('text-sm font-medium', refreshing ? 'text-accent' : 'text-success')}>
               {refreshing ? t('refresh.refreshing') : t('refresh.idle')}
             </text>
           </view>
@@ -29,10 +29,10 @@ export function render({ data, actions }: View) {
         </InfoList>
       </Section>
       <Section title={t('pulltorefresh.apiControls')} description={t('pulltorefresh.controlRefreshProgrammatically')}>
-        <Button testId="pull-refresh-start" disabled={refreshing} onClick={() => actions.startRefresh()}>
+        <Button testId="pull-refresh-start" disabled={refreshing} onClick={actions.startRefresh}>
           page.refresh()
         </Button>
-        <Button variant="secondary" testId="pull-refresh-stop" onClick={() => actions.stopRefresh()}>
+        <Button variant="secondary" testId="pull-refresh-stop" onClick={actions.stopRefresh}>
           {t('pulltorefresh.finishRefresh')}
         </Button>
       </Section>

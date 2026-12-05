@@ -1,6 +1,6 @@
-import { t } from '@lingxia/view';
+import { errorText, t, useAction } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Card, Notice, Page } from '../../shared/ui';
+import { Button, Card, ErrorState, Notice, Page } from '../../shared/ui';
 import type { View } from './$types';
 
 /** One thing only a desktop does: what it is, one line, one button. */
@@ -9,9 +9,10 @@ function Demo({ id, title, line, button, onClick, said }: {
   title: string;
   line: string;
   button: string;
-  onClick: () => unknown;
+  onClick: () => Promise<unknown>;
   said?: string;
 }) {
+  const open = useAction(onClick);
   return (
     <Card testId={`desktop-${id}`} className="p-4 gap-3">
       <view className="flex-row items-center gap-4">
@@ -19,10 +20,11 @@ function Demo({ id, title, line, button, onClick, said }: {
           <text role="heading" headingLevel={2} className="text-sm font-semibold">{title}</text>
           <text className="text-xs text-muted line-clamp-2">{line}</text>
         </view>
-        <Button size="sm" variant="secondary" testId={`desktop-${id}-open`} onClick={onClick} className="shrink-0">
+        <Button size="sm" variant="secondary" testId={`desktop-${id}-open`} onClick={open.run} className="shrink-0">
           {button}
         </Button>
       </view>
+      <ErrorState error={open.error && errorText(open.error, t('desktop.openFailed'))} />
       {said ? <Notice tone="success" testId={`desktop-${id}-said`}>{t('desktop.said', { message: said })}</Notice> : null}
     </Card>
   );

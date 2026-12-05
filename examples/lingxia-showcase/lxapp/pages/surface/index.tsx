@@ -50,7 +50,7 @@ export function render({ data, actions }: View) {
       ) : null}
       {data.hasOpener ? (
         <Section title={t('surface.message')} description={t('surface.messageLine')}>
-          <Field testId="surface-message" data={{ 'data-controlled-value': message.value }} label={t('surface.messageToParentPage')} bind={message} placeholder={t('surface.messageToParentPage')} />
+          <Field testId="surface-message" label={t('surface.messageToParentPage')} bind={message} placeholder={t('surface.messageToParentPage')} />
           <Button testId="surface-send-message" disabled={!message.value.trim()} onClick={send}>
             {t('surface.sendThenClose')}
           </Button>
@@ -58,10 +58,10 @@ export function render({ data, actions }: View) {
       ) : null}
       {data.placement !== 'page' ? (
         <Section title={t('surface.selfActions')} description={t('surface.selfActionsLine')}>
-          <Button variant="secondary" testId="surface-hide" onClick={() => actions.hideSelf()}>
+          <Button variant="secondary" testId="surface-hide" onClick={actions.hideSelf}>
             {t('surface.hide')}
           </Button>
-          <Button variant="destructive" testId="surface-close" onClick={() => actions.closeSelf()}>
+          <Button variant="destructive" testId="surface-close" onClick={actions.closeSelf}>
             {t('surface.close')}
           </Button>
         </Section>

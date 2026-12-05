@@ -1,6 +1,6 @@
-import { t, useLocal } from '@lingxia/view';
+import { errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Field, InfoList, InfoRow, Page, Section } from '../../shared/ui';
+import { Button, ErrorState, Field, InfoList, InfoRow, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
 
 const titles = ['device', 'screen', 'vibrate', 'dial', 'networkType', 'localIP', 'networkStatus', 'orientation'] as const;
@@ -11,6 +11,10 @@ const number = (value: unknown, suffix = '') =>
 
 export function render({ data, actions }: View) {
   const phone = useLocal('');
+  const vibrate = useAction(actions.vibrate);
+  const call = useAction(actions.makePhoneCall);
+  const lock = useAction(actions.lockOrientation);
+  const listenOrientation = useAction(actions.startDeviceOrientationListen);
   const requested = String(data.currentType ?? 'device');
   const type: DeviceTitle = (titles as readonly string[]).includes(requested) ? (requested as DeviceTitle) : 'device';
   const info = (data.deviceInfo ?? {}) as Record<string, unknown>;
@@ -28,7 +32,7 @@ export function render({ data, actions }: View) {
           title={t('device.getDeviceInformation')}
           description={t('device.brandModelAndOs')}
           action={
-            <Button testId="device-get-info" onClick={() => actions.getDeviceInfo()}>
+            <Button testId="device-get-info" onClick={actions.getDeviceInfo}>
               {t('device.getInfo')}
             </Button>
           }
@@ -49,7 +53,7 @@ export function render({ data, actions }: View) {
           title={t('device.getScreenInformation')}
           description={t('device.screenDimensionsAndScale')}
           action={
-            <Button testId="device-screen-get-info" onClick={() => actions.getScreenInfo()}>
+            <Button testId="device-screen-get-info" onClick={actions.getScreenInfo}>
               {t('device.getInfo')}
             </Button>
           }
@@ -68,7 +72,7 @@ export function render({ data, actions }: View) {
           title={t('device.getNetworkType')}
           description={t('device.wiFiMobileData')}
           action={
-            <Button testId="device-network-get-info" onClick={() => actions.getNetworkInfo()}>
+            <Button testId="device-network-get-info" onClick={actions.getNetworkInfo}>
               {t('device.getInfo')}
             </Button>
           }
@@ -84,7 +88,7 @@ export function render({ data, actions }: View) {
           title={t('device.getLocalIpAddresses')}
           description={t('device.ipv4AndIpv6On')}
           action={
-            <Button testId="device-network-get-info" onClick={() => actions.getNetworkInfo()}>
+            <Button testId="device-network-get-info" onClick={actions.getNetworkInfo}>
               {t('device.getIp')}
             </Button>
           }
@@ -98,10 +102,10 @@ export function render({ data, actions }: View) {
       {type === 'networkStatus' && (
         <Section title={t('device.networkStatusListener')} description={t('device.reportConnectivityChangesAs')}>
           <view className="grid gap-3 grid-cols-2">
-            <Button testId="device-network-listen-start" onClick={() => actions.startNetworkChangeListen()}>
+            <Button testId="device-network-listen-start" onClick={actions.startNetworkChangeListen}>
               {t('device.startListening')}
             </Button>
-            <Button variant="secondary" testId="device-network-listen-stop" onClick={() => actions.stopNetworkChangeListen()}>
+            <Button variant="secondary" testId="device-network-listen-stop" onClick={actions.stopNetworkChangeListen}>
               {t('device.stopListening')}
             </Button>
           </view>
@@ -117,13 +121,14 @@ export function render({ data, actions }: View) {
       {type === 'vibrate' && (
         <Section title={t('device.triggerVibration')} description={t('device.tryAShortOr')}>
           <view className="grid gap-3 grid-cols-2">
-            <Button testId="device-vibrate-short" onClick={() => actions.vibrateShort()}>
+            <Button testId="device-vibrate-short" onClick={() => vibrate.run('short')}>
               {t('device.short')}
             </Button>
-            <Button variant="secondary" testId="device-vibrate-long" onClick={() => actions.vibrateLong()}>
+            <Button variant="secondary" testId="device-vibrate-long" onClick={() => vibrate.run('long')}>
               {t('device.long')}
             </Button>
           </view>
+          <ErrorState error={vibrate.error && errorText(vibrate.error, t('common.requestFailed'))} />
         </Section>
       )}
       {type === 'dial' && (
@@ -132,28 +137,30 @@ export function render({ data, actions }: View) {
           <Button
             testId="device-phone-call"
             disabled={!phone.value.trim()}
-            onClick={() => actions.makePhoneCall({ phoneNumber: phone.value.trim() })}
+            onClick={() => call.run(phone.value.trim())}
           >
             {t('device.call')}
           </Button>
+          <ErrorState error={call.error && errorText(call.error, t('common.requestFailed'))} />
         </Section>
       )}
       {type === 'orientation' && (
         <Section title={t('device.lockAndFollowOrientation')} description={t('device.chooseAnOrientationAnd')}>
           <view className="grid gap-3 grid-cols-2">
-            <Button testId="device-orientation-portrait" onClick={() => actions.setOrientationPortrait()}>
+            <Button testId="device-orientation-portrait" onClick={() => lock.run('portrait')}>
               {t('device.lockPortrait')}
             </Button>
-            <Button testId="device-orientation-landscape" onClick={() => actions.setOrientationLandscape()}>
+            <Button testId="device-orientation-landscape" onClick={() => lock.run('landscape')}>
               {t('device.lockLandscape')}
             </Button>
-            <Button variant="secondary" testId="device-orientation-listen-start" onClick={() => actions.startDeviceOrientationListen()}>
+            <Button variant="secondary" testId="device-orientation-listen-start" onClick={listenOrientation.run}>
               {t('device.startListening')}
             </Button>
-            <Button variant="secondary" testId="device-orientation-listen-stop" onClick={() => actions.stopDeviceOrientationListen()}>
+            <Button variant="secondary" testId="device-orientation-listen-stop" onClick={actions.stopDeviceOrientationListen}>
               {t('device.stopListening')}
             </Button>
           </view>
+          <ErrorState error={(lock.error ?? listenOrientation.error) && errorText(lock.error ?? listenOrientation.error, t('common.requestFailed'))} />
           <InfoList>
             <InfoRow label={t('device.listening')} value={yesNo(Boolean(data.orientationListening))} />
             <InfoRow label={t('device.lockTarget')} value={data.orientationLock} testId="device-orientation-lock" />
@@ -161,7 +168,7 @@ export function render({ data, actions }: View) {
           </InfoList>
           <view className="flex-row items-center justify-between gap-3">
             <text className="text-sm font-semibold">{t('device.orientationEvents')}</text>
-            <Button variant="ghost" size="sm" testId="device-orientation-clear" onClick={() => actions.clearOrientationEvents()}>
+            <Button variant="ghost" size="sm" testId="device-orientation-clear" onClick={actions.clearOrientationEvents}>
               {t('device.clearLogs')}
             </Button>
           </view>

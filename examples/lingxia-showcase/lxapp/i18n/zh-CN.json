@@ -734,9 +734,6 @@
   "feedback.email": {
     "defaultMessage": "邮箱（选填）"
   },
-  "feedback.empty": {
-    "defaultMessage": "请描述发生了什么"
-  },
   "feedback.message": {
     "defaultMessage": "你的反馈"
   },
@@ -763,9 +760,6 @@
   },
   "file.chooseFile": {
     "defaultMessage": "选择文件"
-  },
-  "file.chooseFirst": {
-    "defaultMessage": "请先选择文件"
   },
   "file.continueDownload": {
     "defaultMessage": "继续下载"
@@ -803,9 +797,6 @@
   "file.eGDocxXlsx": {
     "defaultMessage": "例如 docx、xlsx、pptx"
   },
-  "file.enterDocUrl": {
-    "defaultMessage": "请输入文档 URL"
-  },
   "file.enterFileUrl": {
     "defaultMessage": "输入文件 URL"
   },
@@ -814,9 +805,6 @@
   },
   "file.enterPdfUrlFirst": {
     "defaultMessage": "请输入 PDF URL"
-  },
-  "file.enterType": {
-    "defaultMessage": "请输入文件类型"
   },
   "file.fetchFailed": {
     "defaultMessage": "获取失败"
@@ -3359,6 +3347,18 @@
   "system.cacheControlOnly": {
     "defaultMessage": "缓存 API 仅限控制应用"
   },
+  "system.cacheRetained": {
+    "defaultMessage": "运行中的应用保留了各自的私有缓存。"
+  },
+  "system.cacheWebviewCleared": {
+    "defaultMessage": "WebView 缓存已清除。"
+  },
+  "system.cacheWebviewFailed": {
+    "defaultMessage": "清除 WebView 缓存失败。"
+  },
+  "system.cacheWebviewUnsupported": {
+    "defaultMessage": "此平台不支持清除 WebView 缓存。"
+  },
   "system.cancel": {
     "defaultMessage": "取消"
   },
@@ -3412,12 +3412,6 @@
   },
   "system.locationEnabled": {
     "defaultMessage": "定位已开启"
-  },
-  "system.noBanner": {
-    "defaultMessage": "此宿主不支持桌面横幅"
-  },
-  "system.noNotifications": {
-    "defaultMessage": "此宿主不支持通知"
   },
   "system.notOnHost": {
     "defaultMessage": "此宿主不可用"
@@ -4052,6 +4046,24 @@
   "ui.style": {
     "defaultMessage": "样式"
   },
+  "ui.surface.closed": {
+    "defaultMessage": "已关闭：{reason}"
+  },
+  "ui.surface.hidden": {
+    "defaultMessage": "已隐藏（来源={source}）"
+  },
+  "ui.surface.message": {
+    "defaultMessage": "消息：{text}"
+  },
+  "ui.surface.messageClosed": {
+    "defaultMessage": "消息：{text}（已关闭：{reason}）"
+  },
+  "ui.surface.opened": {
+    "defaultMessage": "已以 {placement} 打开 {surface}"
+  },
+  "ui.surface.shown": {
+    "defaultMessage": "已显示（来源={source}）"
+  },
   "ui.surfaceOpen": {
     "defaultMessage": "已打开"
   },
@@ -4246,9 +4258,6 @@
   },
   "wifi.readFailed": {
     "defaultMessage": "无法读取已连接的网络"
-  },
-  "wifi.requestFailed": {
-    "defaultMessage": "Wi-Fi 请求失败"
   },
   "wifi.scan": {
     "defaultMessage": "扫描"

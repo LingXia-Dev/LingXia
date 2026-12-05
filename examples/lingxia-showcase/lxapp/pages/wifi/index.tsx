@@ -1,6 +1,5 @@
-import { t, useLocal } from '@lingxia/view';
+import { errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { said } from '../../shared/lib/said';
 import { Button, EmptyState, Field, InfoList, InfoRow, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
 
@@ -11,22 +10,34 @@ const percent = (value?: number) => (typeof value === 'number' ? `${value}%` : '
 export function render({ data, actions }: View) {
   const ssid = useLocal('');
   const password = useLocal('');
+  const scan = useAction(actions.getWifiList);
+  const current = useAction(actions.getConnectedWifi);
+  const connect = useAction(actions.connectWifi);
+  const calls = { scan, current, connect };
+  const failed = { scan: t('wifi.scanFailed'), current: t('wifi.readFailed'), connect: t('wifi.connectFailed') };
+  // The status line reports the call made last, so an older failure does not outlive a later success.
+  const last = useLocal<keyof typeof calls | null>(null);
+  const error = last.value && calls[last.value].error;
+  const status = scan.pending ? t('wifi.state.scanning')
+    : error ? errorText(error, failed[last.value!])
+      : data.status === 'found' ? t('wifi.state.found', { count: data.wifiList?.length ?? 0 })
+        : data.status === 'connected' ? t('wifi.connected') : t(`wifi.state.${data.status}`);
   const listening = !!data.wifiListenerEnabled;
   const networks = (data.wifiList ?? []) as Wifi[];
   const connected = data.connectedWifi as Wifi | null;
   const events = (data.wifiConnectedEvents ?? []) as WifiEvent[];
   return (
     <Page>
-      {data.statusText !== 'wifi.state.ready' && (
+      {last.value !== null && (
         <text data-testid="wifi-status" className="text-xs text-muted">
-          {said(String(data.statusText || ''), data.statusArgs as Record<string, unknown>)}
+          {status}
         </text>
       )}
       <Section
         title={t('wifi.connectedWifi')}
         description={t('wifi.getCurrentWifiConnection')}
         action={
-          <Button size="sm" testId="wifi-current" onClick={() => actions.getConnectedWifi()}>
+          <Button size="sm" testId="wifi-current" onClick={() => { last.set('current'); current.run(); }}>
             {t('wifi.getInfo')}
           </Button>
         }
@@ -46,10 +57,10 @@ export function render({ data, actions }: View) {
         description={t('wifi.listenToWifiConnection')}
         action={
           <view className="flex-row gap-2">
-            <Button size="sm" testId="wifi-listener-on" disabled={listening} onClick={() => actions.onWifiConnected()}>
+            <Button size="sm" testId="wifi-listener-on" disabled={listening} onClick={actions.onWifiConnected}>
               {t('wifi.on')}
             </Button>
-            <Button size="sm" variant="secondary" testId="wifi-listener-off" disabled={!listening} onClick={() => actions.offWifiConnected()}>
+            <Button size="sm" variant="secondary" testId="wifi-listener-off" disabled={!listening} onClick={actions.offWifiConnected}>
               {t('wifi.off')}
             </Button>
           </view>
@@ -58,7 +69,7 @@ export function render({ data, actions }: View) {
         <view className="flex-row items-center justify-between">
           <text data-testid="wifi-listener-status" className="text-xs text-muted">{`Listening: ${listening ? 'On' : 'Off'}`}</text>
           {events.length > 0 && (
-            <Button variant="ghost" size="sm" testId="wifi-clear-events" onClick={() => actions.clearWifiConnectedEvents()}>
+            <Button variant="ghost" size="sm" testId="wifi-clear-events" onClick={actions.clearWifiConnectedEvents}>
               {t('wifi.clear')}
             </Button>
           )}
@@ -89,8 +100,8 @@ export function render({ data, actions }: View) {
         title={t('wifi.scanWifiNetworks')}
         description={t('wifi.getListOfAvailable')}
         action={
-          <Button size="sm" testId="wifi-scan" disabled={!!data.scanning} onClick={() => actions.getWifiList()}>
-            {data.scanning ? t('wifi.scanning') : t('wifi.scan')}
+          <Button size="sm" testId="wifi-scan" disabled={scan.pending} onClick={() => { last.set('scan'); scan.run(); }}>
+            {scan.pending ? t('wifi.scanning') : t('wifi.scan')}
           </Button>
         }
       >
@@ -126,8 +137,11 @@ export function render({ data, actions }: View) {
         <Field testId="wifi-password" label={t('wifi.password')} bind={password} type="password" placeholder={t('wifi.passwordOptional')} />
         <Button
           testId="wifi-connect"
-          disabled={!ssid.value.trim()}
-          onClick={() => actions.connectWifi({ ssid: ssid.value.trim(), password: password.value || undefined })}
+          disabled={!ssid.value.trim() || connect.pending}
+          onClick={() => {
+            last.set('connect');
+            connect.run({ ssid: ssid.value.trim(), password: password.value || undefined });
+          }}
         >
           {t('wifi.connect')}
         </Button>

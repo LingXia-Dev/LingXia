@@ -13,18 +13,6 @@ export default definePage({
     floatMessage: '',
   },
   setup(page) {
-    const offs: (() => void)[] = [];
-    const stopListening = () => {
-      for (const off of offs.splice(0)) off();
-    };
-    const run = async (open: () => Promise<unknown>) => {
-      try {
-        await open();
-      } catch (error) {
-        console.warn('[Desktop] open failed:', error);
-        lx.ui.toast(lx.app.t('desktop.openFailed'));
-      }
-    };
     // A hidden page comes back as it was; a closed one opens anew under the same key.
     const openPage = async (key: string, placement: 'window' | 'float') => {
       const existing = lx.nav.surface(key);
@@ -38,35 +26,27 @@ export default definePage({
             size: { width: 480, height: 640 },
           })
         : lx.nav.open({ page: 'surface', params }, { placement: 'float', key, size: { width: '60%', height: '75%' } });
-      offs.push(surface.onMessage((payload) => {
-        const message = (payload as { message?: unknown } | null)?.message;
-        page.update(d => {
-          if (placement === 'window') d.windowMessage = String(message ?? '');
-          else d.floatMessage = String(message ?? '');
-        });
-      }));
+      surface.onMessage(payload => {
+        const message = String((payload as { message?: unknown } | null)?.message ?? '');
+        page.set(placement === 'window' ? { windowMessage: message } : { floatMessage: message });
+      }, { signal: page.signal });
       await surface.opened;
-    };
-    const actions = {
-      openWindow: () => run(() => openPage(WINDOW_KEY, 'window')),
-      openFloat: () => run(() => openPage(FLOAT_KEY, 'float')),
-      openAside: () => run(() => lx.nav.go({ url: WEB_URL }, { placement: 'aside', edge: 'right' })),
-      openShowcaseWeb: () => run(() => lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' })),
-      openTab: () => run(() => lx.nav.go({ url: WEB_URL }, { placement: 'main' })),
-      // The host declares the terminal for macOS and Windows, where this tab shows.
-      openTerminal: () => run(() => lx.host.terminal.open()),
-      // The product's scheme: every window, panel and aside follows it.
-      switchAppearance: () => run(() => lx.host.appearancePreference.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark')),
     };
     return {
       onLoad() {
-        page.update(d => {
-          d.canWindow = lx.supports('surface.window');
-          d.canTab = lx.supports('surface.tab');
-        });
+        page.set({ canWindow: lx.supports('surface.window'), canTab: lx.supports('surface.tab') });
       },
-      onUnload: stopListening,
-      actions,
+      actions: {
+        openWindow: () => openPage(WINDOW_KEY, 'window'),
+        openFloat: () => openPage(FLOAT_KEY, 'float'),
+        openAside: () => lx.nav.go({ url: WEB_URL }, { placement: 'aside', edge: 'right' }),
+        openShowcaseWeb: () => lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }),
+        openTab: () => lx.nav.go({ url: WEB_URL }, { placement: 'main' }),
+        // The host declares the terminal for macOS and Windows, where this tab shows.
+        openTerminal: () => lx.host.terminal.open(),
+        // The product's scheme: every window, panel and aside follows it.
+        switchAppearance: () => lx.host.appearancePreference.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark'),
+      },
     };
   },
 });

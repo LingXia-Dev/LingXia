@@ -4,7 +4,6 @@ import {
   currentPageOrNull,
   waitForCurrentPage,
   waitForCurrentPageVisible,
-  waitForElementAttribute,
   waitForElementText,
 } from '../helpers/page.js';
 import { bindFixture, eventually } from '../helpers/poll.js';
@@ -100,7 +99,7 @@ test('exchange messages over the port navigateTo returns', {
 
   await t.step('page → opener, then the page pops itself', async () => {
     await surface.css(MESSAGE_INPUT).fill(outbound);
-    await waitForElementAttribute(surface, MESSAGE_INPUT, 'data-controlled-value', outbound);
+    await expect(surface.css(MESSAGE_INPUT)).toHaveValue(outbound);
     await surface.testId("surface-send-message").click();
 
     const messages = await eventually(

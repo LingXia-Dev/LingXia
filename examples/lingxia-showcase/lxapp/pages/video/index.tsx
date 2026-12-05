@@ -1,4 +1,4 @@
-import { t, List, useVideo, useView } from '@lingxia/view';
+import { cx, t, List, useVideo, useView } from '@lingxia/view';
 import { VideoControls } from '@liulidesign/core/VideoControls';
 import '../../theme/index.css';
 import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../shared/public-video';
@@ -74,7 +74,7 @@ function Quality({ actions }: { actions: View['actions'] }) {
               data-testid={`video-quality-${quality}`}
               aria-pressed={video.quality === quality}
               onClick={() => video.setQuality(quality)}
-              className={video.quality === quality ? 'px-3 py-2 rounded-xl bg-accent-solid text-on-accent-solid' : 'px-3 py-2 rounded-xl bg-surface text-text'}
+              className={cx('px-3 py-2 rounded-xl', video.quality === quality ? 'bg-accent-solid text-on-accent-solid' : 'bg-surface text-text')}
             >
               <text>{quality}</text>
             </button>
@@ -103,7 +103,7 @@ function PublicQuality() {
             data-testid={`video-public-${quality}`}
             aria-pressed={video.quality === quality}
             onClick={() => video.setQuality(quality)}
-            className={video.quality === quality ? 'px-3 py-2 rounded-xl bg-accent-solid text-on-accent-solid' : 'px-3 py-2 rounded-xl bg-surface text-text'}
+            className={cx('px-3 py-2 rounded-xl', video.quality === quality ? 'bg-accent-solid text-on-accent-solid' : 'bg-surface text-text')}
           >
             <text>{quality}</text>
           </button>

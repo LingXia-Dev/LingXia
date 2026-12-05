@@ -1,4 +1,4 @@
-import { useLocal, type ColorRole, type Color, type ReadonlyData } from '@lingxia/view';
+import { cx, useLocal, type ColorRole, type Color, type ReadonlyData } from '@lingxia/view';
 import type { ChartData } from './stream-types';
 import { chartScale } from './chart-scale';
 import { chartPercentages } from './chart-percent';
@@ -37,7 +37,7 @@ export function Chart({ data }: { data: ReadonlyData<ChartData> }) {
       <text data-testid="chart-title" className="px-3.5 pt-3 pb-0.5 text-[10px] font-semibold tracking-widest uppercase text-muted">
         {data.title}
       </text>
-      <view className={pie ? 'flex-row' : 'flex-row px-2 gap-1'}>
+      <view className={cx('flex-row', { 'px-2 gap-1': !pie })}>
         {!pie && (
           <view data-testid="chart-y-axis" className="grid *:col-start-1 *:row-start-1 w-7 h-36">
             {scale.ticks.map((value, index) => (
@@ -52,7 +52,7 @@ export function Chart({ data }: { data: ReadonlyData<ChartData> }) {
             ))}
           </view>
         )}
-        <view className={pie ? 'grid *:col-start-1 *:row-start-1 grow basis-0 min-w-0 h-52' : 'grid *:col-start-1 *:row-start-1 grow basis-0 min-w-0 h-36'}>
+        <view className={cx('grid *:col-start-1 *:row-start-1 grow basis-0 min-w-0', pie ? 'h-52' : 'h-36')}>
           {!pie &&
             scale.ticks.map((value, index) => (
               <vector
@@ -96,7 +96,7 @@ export function Chart({ data }: { data: ReadonlyData<ChartData> }) {
           {!pie && item && (
             <view className="grid absolute left-0 right-0 px-1" style={{ top: axisTop, height: axisSpan, gridTemplateColumns: data.series.length }}>
               {data.series.map((_, index) => (
-                <view key={`pointer-${index}`} className={selected.value === index ? 'h-full bg-line-strong/20' : 'h-full'} />
+                <view key={`pointer-${index}`} className={cx('h-full', { 'bg-line-strong/20': selected.value === index })} />
               ))}
             </view>
           )}
@@ -115,7 +115,7 @@ export function Chart({ data }: { data: ReadonlyData<ChartData> }) {
                       className="w-2 h-2 rounded-full"
                       style={{ backgroundColor: hidden.value.includes(index) ? 'text-faint' : palette[index % palette.length] }}
                     />
-                    <text className={hidden.value.includes(index) ? 'text-[11px] leading-none text-faint' : 'text-[11px] leading-none'}>
+                    <text className={cx('text-[11px] leading-none', { 'text-faint': hidden.value.includes(index) })}>
                       {entry.label}
                     </text>
                   </view>

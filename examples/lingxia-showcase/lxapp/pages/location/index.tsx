@@ -1,4 +1,4 @@
-import { errorText, t } from '@lingxia/view';
+import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Card, Icon, Page } from '../../shared/ui';
 import type { View } from './$types';
@@ -15,8 +15,15 @@ function coordinate(value: number | undefined, latitude: boolean) {
 const decimal = (value: number | undefined, digits: number, suffix = '') =>
   value == null || !Number.isFinite(value) ? '--' : `${value.toFixed(digits)}${suffix}`;
 
-export function render({ data, actions }: View) {
-  const location = data.location as Location | null;
+export function render({ actions }: View) {
+  const get = useAction(actions.getLocation);
+  const cleared = useLocal(false);
+  const location: Location | null = cleared.value ? null : get.value;
+  const error = cleared.value ? null : get.error;
+  const locate = () => {
+    cleared.set(false);
+    get.run();
+  };
   const details = location
     ? [
         ['Longitude', decimal(location.longitude, 6)],
@@ -30,7 +37,7 @@ export function render({ data, actions }: View) {
     <Page>
       <Card testId="location-card" className="p-6 gap-4 items-center">
         <text className="text-base text-muted">{t('location.currentLocation')}</text>
-        {data.isLoading ? (
+        {get.pending ? (
           <view className="flex-row items-center gap-3 py-8">
             <Icon name="location" className="w-8 h-8 text-accent" />
             <text data-testid="location-status" className="text-base text-muted">
@@ -55,15 +62,15 @@ export function render({ data, actions }: View) {
             </view>
           </view>
         ) : (
-          <text data-testid="location-status" className={data.locationError ? 'py-8 text-base text-danger' : 'py-8 text-base text-muted'}>
-            {data.locationError ? errorText(data.locationError) : t('location.none')}
+          <text data-testid="location-status" className={cx('py-8 text-base', error ? 'text-danger' : 'text-muted')}>
+            {error ? errorText(error) : t('location.none')}
           </text>
         )}
       </Card>
-      <Button testId="location-get" disabled={!!data.isLoading} onClick={() => actions.getLocation()}>
-        {data.isLoading ? t('location.getting') : t('location.get')}
+      <Button testId="location-get" disabled={get.pending} onClick={locate}>
+        {get.pending ? t('location.getting') : t('location.get')}
       </Button>
-      <Button variant="secondary" testId="location-clear" disabled={!!data.isLoading} onClick={() => actions.clearLocation()}>
+      <Button variant="secondary" testId="location-clear" disabled={get.pending} onClick={() => cleared.set(true)}>
         {t('location.clear')}
       </Button>
     </Page>

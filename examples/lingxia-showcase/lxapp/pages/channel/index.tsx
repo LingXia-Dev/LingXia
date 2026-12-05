@@ -1,4 +1,4 @@
-import { t, useChannel, useLocal } from '@lingxia/view';
+import { cx, t, useChannel, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Card, ErrorState, Page, Section } from '../../shared/ui';
 import type { TickerUpdate } from '../../shared/channel-types';
@@ -38,13 +38,11 @@ export function render({ actions }: View) {
     <Page testId="channel-page">
       <view className="flex-row items-center gap-2">
         <view
-          className={
-            channel.status === 'connected'
-              ? 'w-2 h-2 rounded-full bg-success'
-              : channel.status === 'connecting'
-                ? 'w-2 h-2 rounded-full bg-warning'
-                : 'w-2 h-2 rounded-full bg-line'
-          }
+          className={cx('w-2 h-2 rounded-full', {
+            'bg-success': channel.status === 'connected',
+            'bg-warning': channel.status === 'connecting',
+            'bg-line': channel.status !== 'connected' && channel.status !== 'connecting',
+          })}
         />
         <text data-testid="channel-status" className="text-xs text-muted">
           {status}
@@ -76,7 +74,7 @@ export function render({ actions }: View) {
             {latest.value ? `$${latest.value.price.toFixed(2)}` : '---'}
           </text>
           {latest.value && (
-            <text data-testid="channel-change" className={`text-lg font-semibold ${changeClass(latest.value.change)}`}>
+            <text data-testid="channel-change" className={cx('text-lg font-semibold', changeClass(latest.value.change))}>
               {formatChange(latest.value.change)}
             </text>
           )}
@@ -100,7 +98,7 @@ export function render({ actions }: View) {
                   <view key={`${tick.timestamp}-${tick.symbol}`} className="flex-row items-center justify-between gap-3 py-2.5">
                     <text className="text-sm font-mono">{`$${tick.price.toFixed(2)}`}</text>
                     <view className="flex-row items-center gap-3">
-                      <text className={`text-sm font-medium ${changeClass(tick.change)}`}>{formatChange(tick.change)}</text>
+                      <text className={cx('text-sm font-medium', changeClass(tick.change))}>{formatChange(tick.change)}</text>
                       <text className="text-xs text-muted">{new Date(tick.timestamp).toLocaleTimeString()}</text>
                     </view>
                   </view>

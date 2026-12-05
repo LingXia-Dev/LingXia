@@ -1,55 +1,67 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bundlePage, mountPage } from './page-harness.mjs';
+
 const source = bundlePage('../lxapp/pages/api/index.ts');
-function fixture({ ui = {}, openApp, ...overrides } = {}) {
-  let page;
+const WEBSITE = 'https://www.deepseek.com/';
+
+function fixture({ choice = null, confirm = false, fail } = {}) {
   const calls = [];
-  const record = name => async (...args) => { calls.push([name, ...structuredClone(args)]); };
-  // A page target returns a handle; every other target a promise.
-  const go = target => {
-    if (target.app) return openApp ? openApp(target) : record('app')(target);
-    calls.push(['navigate', structuredClone(target)]);
-    const opened = Promise.resolve();
-    return { opened, result: new Promise(() => {}) };
+  const record = name => async (...args) => {
+    calls.push([name, ...structuredClone(args)]);
+    if (fail === name) throw Object.assign(new Error('unavailable'), { code: 'E_UNAVAILABLE' });
   };
   const lx = {
-    nav: { go, back: record('back') },
-    ui: { toast: record('toast'), ...ui },
-    openExternal: record('external'), surface: { open: ({ url }, ...options) => record('url')(url, ...options) }, host: { exit: record('exit') },
-    ...overrides,
+    app: { t: key => key },
+    host: { info: { formFactor: 'phone' }, exit: record('exit') },
+    nav: { go: record('go') },
+    openExternal: record('external'),
+    ui: {
+      actionSheet: async () => (choice ? { status: 'selected', id: choice } : { status: 'canceled' }),
+      confirm: async () => confirm,
+    },
   };
-  page = mountPage(source, { lx });
-  return { page, calls };
+  return { page: mountPage(source, { lx }), calls };
 }
-test('file entries select the requested demo', async () => {
+
+test('each website destination opens the page there, and a cancel opens nothing', async () => {
+  const expected = {
+    self: [['go', { url: WEBSITE }]],
+    aside: [['go', { url: WEBSITE }, { placement: 'aside' }]],
+    external: [['external', WEBSITE]],
+  };
+  for (const choice of ['self', 'aside', 'external', null]) {
+    const { page, calls } = fixture({ choice });
+    await page.openWebsite();
+    assert.deepEqual(calls, choice ? expected[choice] : [], String(choice));
+  }
+});
+
+test('a failed open rejects so the View can say why', async () => {
+  const { page } = fixture({ choice: 'external', fail: 'external' });
+  await assert.rejects(page.openWebsite(), { code: 'E_UNAVAILABLE' });
+  const app = fixture({ fail: 'go' });
+  await assert.rejects(app.page.openApp({ app: 'liuli-gallery' }), { code: 'E_UNAVAILABLE' });
+});
+
+test('another app opens at the target the entry names', async () => {
   const { page, calls } = fixture();
-  await page.openFile(); await page.openFile({ section: 'chooseFile' });
-  assert.deepEqual(calls, [['navigate', { page: 'file', params: { section: 'openFile' } }], ['navigate', { page: 'file', params: { section: 'chooseFile' } }]]);
+  await page.openApp({ app: 'lingxia-showcase-web', page: 'chat' });
+  assert.deepEqual(calls, [['go', { app: 'lingxia-showcase-web', page: 'chat' }]]);
 });
-test('website destinations dispatch independently and cancel does nothing', async () => {
-  for (const id of ['self', 'aside', 'external', null]) {
-    const { page, calls } = fixture({ ui: { actionSheet: async () => id ? { status: 'selected', id } : { status: 'canceled' } } });
-    await page.openDeepSeek();
-    const url = 'https://www.deepseek.com/';
-    assert.deepEqual(calls, id === null ? [] : id === 'external' ? [['external', url]] : id === 'aside' ? [['url', url, { as: 'aside' }]] : [['url', url]]);
-  }
+
+test('the app exits only once the person confirms', async () => {
+  const declined = fixture({ confirm: false });
+  await declined.page.exitApp();
+  assert.deepEqual(declined.calls, []);
+  const confirmed = fixture({ confirm: true });
+  await confirmed.page.exitApp();
+  assert.deepEqual(confirmed.calls, [['exit']]);
 });
-test('failed external launches surface an actionable error', async () => {
-  const { page, calls } = fixture({ ui: { actionSheet: async () => ({ status: 'selected', id: 'external' }) }, openExternal: async () => { throw { message: 'Browser unavailable' }; } });
-  await page.openDeepSeek();
-  assert.deepEqual(calls, [['toast', { title: 'Browser unavailable', icon: 'none' }]]);
-});
-test('other app opens chat and launch errors are shown', async () => {
-  const ok = fixture(); await ok.page.openOtherApp();
-  assert.deepEqual(ok.calls, [['app', { app: 'lingxia-showcase-web', page: 'chat' }]]);
-  const failed = fixture({ openApp: async () => { throw { message: 'App unavailable' }; } });
-  await failed.page.openOtherApp();
-  assert.equal(failed.calls[0][1].title, 'App unavailable');
-});
-test('exit requires accepting the native confirmation', async () => {
-  for (const status of ['canceled', 'confirmed']) {
-    const { page, calls } = fixture({ ui: { confirm: async () => status === 'confirmed' } });
-    await page.exitApp(); assert.deepEqual(calls, status === 'canceled' ? [] : [['exit']]);
-  }
+
+test('each load of the tab is counted', () => {
+  const { page } = fixture();
+  page.onLoad({});
+  page.onLoad({});
+  assert.equal(page.data.loadCount, 2);
 });

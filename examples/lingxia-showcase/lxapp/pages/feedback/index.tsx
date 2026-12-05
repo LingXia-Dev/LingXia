@@ -1,32 +1,22 @@
-import { t, useLocal } from '@lingxia/view';
+import { errorText, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, ErrorState, Field, Header, Page, Segmented } from '../../shared/ui';
 import type { View } from './$types';
-
 
 export function render({ actions }: View) {
   const categories = (['product', 'bug', 'idea'] as const).map(value => ({ value, label: t(`feedback.category.${value}`) }));
   const category = useLocal('product');
   const message = useLocal('');
   const email = useLocal('');
-  const submitting = useLocal(false);
-  const failure = useLocal('');
-  const canSubmit = Boolean(message.value.trim()) && !submitting.value;
-  const submit = async () => {
+  const send = useAction(actions.submitFeedback);
+  const canSubmit = Boolean(message.value.trim()) && !send.pending;
+  const submit = () => {
     if (!canSubmit) return;
-    submitting.set(true);
-    failure.set('');
-    try {
-      await actions.submitFeedback({
-        category: categories.find(item => item.value === category.value)?.label,
-        message: message.value,
-        email: email.value,
-      });
-    } catch (cause) {
-      failure.set(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      submitting.set(false);
-    }
+    send.run({
+      category: categories.find(item => item.value === category.value)?.label ?? category.value,
+      message: message.value.trim(),
+      email: email.value.trim(),
+    });
   };
   return (
     <Page>
@@ -37,8 +27,8 @@ export function render({ actions }: View) {
           testId="feedback"
           value={category.value}
           options={categories}
-          disabled={submitting.value}
-          onChange={value => category.set(value)}
+          disabled={send.pending}
+          onChange={category.set}
         />
       </view>
       <view className="gap-1.5">
@@ -47,7 +37,7 @@ export function render({ actions }: View) {
           data-testid="feedback-message"
           aria-label={t('feedback.message')}
           bind={message}
-          disabled={submitting.value}
+          disabled={send.pending}
           placeholder={t('feedback.messagePlaceholder')}
           className="h-44 px-4 py-3 rounded-2xl border border-line-strong bg-surface text-sm leading-6"
         />
@@ -56,14 +46,14 @@ export function render({ actions }: View) {
         testId="feedback-email"
         label={t('feedback.email')}
         bind={email}
-        disabled={submitting.value}
+        disabled={send.pending}
         type="email"
         placeholder="you@example.com"
       />
       <Button testId="feedback-submit" disabled={!canSubmit} onClick={submit}>
-        {submitting.value ? t('feedback.sending') : t('feedback.send')}
+        {send.pending ? t('feedback.sending') : t('feedback.send')}
       </Button>
-      <ErrorState testId="feedback-error" error={failure.value || null} />
+      <ErrorState testId="feedback-error" error={send.error} />
       <text className="text-center text-xs text-muted">{t('feedback.demoOnly')}</text>
     </Page>
   );

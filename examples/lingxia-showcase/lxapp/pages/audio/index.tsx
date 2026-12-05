@@ -1,4 +1,4 @@
-import { t } from '@lingxia/view';
+import { cx, t } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, Card, Page, Section, Segmented } from '../../shared/ui';
 import type { View } from './$types';
@@ -33,10 +33,10 @@ export function render({ data, actions }: View) {
           <text className="text-xs text-muted">{data.durationText}</text>
         </view>
         <view className="grid grid-cols-4 gap-2">
-          <Button variant="secondary" size="sm" testId="audio-prev" onClick={() => actions.previous()}>
+          <Button variant="secondary" size="sm" testId="audio-prev" onClick={actions.previous}>
             {t('audio.prev')}
           </Button>
-          <Button size="sm" testId="audio-toggle" onClick={() => actions.togglePlay()}>
+          <Button size="sm" testId="audio-toggle" onClick={actions.togglePlay}>
             {data.playback === 'playing' ? t('audio.pause') : t('audio.play')}
           </Button>
           <Button
@@ -44,11 +44,11 @@ export function render({ data, actions }: View) {
             size="sm"
             testId="audio-next"
             disabled={!data.hasNext}
-            onClick={() => actions.next()}
+            onClick={actions.next}
           >
             {t('audio.next')}
           </Button>
-          <Button variant="secondary" size="sm" testId="audio-stop" onClick={() => actions.stop()}>
+          <Button variant="secondary" size="sm" testId="audio-stop" onClick={actions.stop}>
             {t('audio.stop')}
           </Button>
         </view>
@@ -68,10 +68,10 @@ export function render({ data, actions }: View) {
             <button
               key={track.id}
               data-testid={`audio-queue-${idx}`}
-              onClick={() => void actions.skipTo({ index: idx })}
+              onClick={() => actions.skipTo({ index: idx })}
               className="py-2.5 px-2 rounded-lg bg-transparent text-left active:bg-surface-sunken"
             >
-              <text className={idx === data.index ? 'text-sm font-semibold text-accent' : 'text-sm text-text'}>
+              <text className={cx('text-sm', idx === data.index ? 'font-semibold text-accent' : 'text-text')}>
                 {track.title}
               </text>
             </button>
@@ -97,10 +97,10 @@ export function render({ data, actions }: View) {
           onChange={(repeat) => actions.setRepeat({ repeat })}
         />
         <view className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" size="sm" testId="audio-rate" onClick={() => actions.cycleRate()}>
+          <Button variant="secondary" size="sm" testId="audio-rate" onClick={actions.cycleRate}>
             {t('audio.rateLabel', { rate: String(data.rate) })}
           </Button>
-          <Button variant="secondary" size="sm" testId="audio-mute" onClick={() => actions.toggleMute()}>
+          <Button variant="secondary" size="sm" testId="audio-mute" onClick={actions.toggleMute}>
             {data.muted ? t('audio.unmute') : t('audio.mute')}
           </Button>
         </view>
@@ -117,7 +117,7 @@ export function render({ data, actions }: View) {
           ))}
         </view>
         {data.earpiece && (
-          <Button variant="secondary" size="sm" testId="audio-output" onClick={() => actions.toggleOutput()}>
+          <Button variant="secondary" size="sm" testId="audio-output" onClick={actions.toggleOutput}>
             {data.output === 'earpiece' ? t('audio.useSpeaker') : t('audio.useEarpiece')}
           </Button>
         )}
@@ -149,7 +149,7 @@ export function render({ data, actions }: View) {
           >
             {t('audio.panRight')}
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => actions.stopSounds()}>
+          <Button variant="secondary" size="sm" onClick={actions.stopSounds}>
             {t('audio.stopAll')}
           </Button>
         </view>

@@ -1,13 +1,14 @@
 import { definePage } from '@lingxia/logic';
 import { isLxError, native } from '@lingxia/native';
 
+type Status = { kind: 'ready' | 'emptyTitle' | 'exported' } | { kind: 'added' | 'notFound'; id: number };
+
 // Each action calls a `#[lingxia::native]` route in native/src/notes.rs.
 export default definePage({
   data: {
     notes: [] as { id: number; title: string }[],
     exported: '',
-    status: 'native.state.ready',
-    statusArgs: {} as Record<string, string>,
+    status: { kind: 'ready' } as Status,
   },
   actions: page => ({
     async add({ title }: { title: string }) {
@@ -16,12 +17,11 @@ export default definePage({
         const note = await native.notes.add({ title: native.notes.cleanTitle(title) });
         page.update(d => {
           d.notes.push(note);
-          d.status = 'native.state.added';
-          d.statusArgs = { id: String(note.id) };
+          d.status = { kind: 'added', id: note.id };
         });
       } catch (error) {
         if (!isLxError(error, 'EMPTY_TITLE')) throw error;
-        page.update(d => { d.status = 'native.state.emptyTitle'; d.statusArgs = {}; });
+        page.set({ status: { kind: 'emptyTitle' } });
       }
     },
     async findMissing() {
@@ -30,7 +30,7 @@ export default definePage({
         await native.notes.get(0);
       } catch (error) {
         if (!isLxError(error, 'NOT_FOUND')) throw error;
-        page.update(d => { d.status = 'native.state.notFound'; d.statusArgs = { id: String(error.data.id) }; });
+        page.set({ status: { kind: 'notFound', id: error.data.id } });
       }
     },
     // The route's progress events stream to the View; its return value is the exported text.
@@ -38,7 +38,7 @@ export default definePage({
       const task = native.notes.export();
       for await (const step of task) yield step;
       const exported = await task.result;
-      page.update(d => { d.exported = exported; d.status = 'native.state.exported'; d.statusArgs = {}; });
+      page.set({ exported, status: { kind: 'exported' } });
     },
   }),
 });

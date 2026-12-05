@@ -1,4 +1,4 @@
-import { t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
+import { cx, t, List, useLocal, useRequest, useAction, type ReadonlyData, type Stream } from '@lingxia/view';
 import '../../theme/index.css';
 import { Chart } from '../../shared/chart';
 import type { ChartData } from '../../shared/stream-types';
@@ -9,22 +9,22 @@ const hints = ['stream.hint.streaming', 'stream.hint.data', 'stream.hint.bridge'
 
 function Bubble({ id, content, user, chart }: { id: string; content: string; user: boolean; chart?: ReadonlyData<ChartData> | null }) {
   return (
-    <view className={user ? 'flex-row justify-end px-4 py-1.5' : 'flex-row justify-start px-4 py-1.5 gap-2 items-start'}>
+    <view className={cx('flex-row px-4 py-1.5', user ? 'justify-end' : 'justify-start gap-2 items-start')}>
       {!user && (
         <view className="w-7 h-7 shrink-0 rounded-full bg-linear-to-br from-chart-4 to-accent items-center justify-center">
           <Icon name="bolt" className="w-3.5 h-3.5 text-on-accent" />
         </view>
       )}
       <view
-        className={
-          user
-            ? 'shrink min-w-0 max-w-4/5 px-4 py-2.5 rounded-3xl rounded-br-md bg-accent text-on-accent'
-            : `${chart ? 'grow basis-0' : 'shrink'} min-w-0 max-w-[90%] px-4 py-2.5 rounded-3xl rounded-bl-md border border-line bg-surface shadow-sm`
-        }
+        className={cx(
+          'min-w-0 px-4 py-2.5 rounded-3xl',
+          user ? 'shrink max-w-4/5 rounded-br-md bg-accent text-on-accent' : 'max-w-[90%] rounded-bl-md border border-line bg-surface shadow-sm',
+          !user && (chart ? 'grow basis-0' : 'shrink'),
+        )}
       >
         <text
           data-testid={id}
-          className={content ? 'text-sm leading-relaxed break-words' : 'text-sm leading-relaxed break-words italic text-muted'}
+          className={cx('text-sm leading-relaxed break-words', { 'italic text-muted': !content })}
         >
           {content || '...'}
         </text>
@@ -78,7 +78,7 @@ export function render({ data, actions }: View) {
     >
       {messages.length > 0 && !pending && (
         <view className="flex-row justify-end px-4 pt-3">
-          <button data-testid="stream-clear" onClick={() => actions.onClear()} className="px-3 py-1 rounded-full bg-surface text-xs text-accent shadow-sm">
+          <button data-testid="stream-clear" onClick={actions.onClear} className="px-3 py-1 rounded-full bg-surface text-xs text-accent shadow-sm">
             {t('stream.clear')}
           </button>
         </view>
@@ -123,7 +123,6 @@ export function render({ data, actions }: View) {
       <view className="flex-row items-end gap-2 px-3 py-3 border-t border-line bg-surface">
         <textarea
           data-testid="stream-input"
-          data-controlled-value={draft.value}
           aria-label={t('stream.message')}
           bind={draft}
           enterKeyHint="send"

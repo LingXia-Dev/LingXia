@@ -1,8 +1,17 @@
 import { t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { said } from '../../shared/lib/said';
-import { Button, Page, Section } from '../../shared/ui';
+import { Button, ErrorState, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
+
+function statusText(status: View['data']['status']) {
+  switch (status.kind) {
+    case 'added': return t('native.state.added', { id: status.id });
+    case 'notFound': return t('native.state.notFound', { id: status.id });
+    case 'emptyTitle': return t('native.state.emptyTitle');
+    case 'exported': return t('native.state.exported');
+    default: return t('native.state.ready');
+  }
+}
 
 export function render({ data, actions }: View) {
   const title = useLocal('');
@@ -14,16 +23,17 @@ export function render({ data, actions }: View) {
   });
   const streaming = exporting.pending;
   const busy = add.pending || findMissing.pending || streaming;
-  const submit = () => {
+  const submit = async () => {
     if (busy) return;
-    void add.run({ title: title.value }).then(outcome => outcome.ok && title.set(''));
+    if ((await add.run({ title: title.value })).ok) title.set('');
   };
   return (
     <Page intro={t('native.intro')}>
       <Section title={t('native.status')}>
         <text data-testid="native-status" className="text-sm">
-          {said(String(data.status), data.statusArgs as Record<string, unknown>)}
+          {statusText(data.status)}
         </text>
+        <ErrorState error={add.error ?? findMissing.error ?? exporting.error} />
       </Section>
       <Section title={t('native.call')} description={t('native.callDetail')}>
         <input

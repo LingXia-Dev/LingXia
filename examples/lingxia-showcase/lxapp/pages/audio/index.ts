@@ -9,7 +9,6 @@ import {
   type AudioRepeat,
   type Sound,
 } from '@lingxia/logic';
-import { failureText } from '../../shared/lib/errors';
 
 const REMOTE_TRACK = 'https://interactive-examples.mdn.mozilla.net/media/cc0-audio/t-rex-roar.mp3';
 const RATES = [1, 1.5, 2, 0.5] as const;
@@ -82,11 +81,7 @@ export default definePage({
       });
     };
 
-    const fail = (error: unknown, fallback: string) => {
-      const message = failureText(error, fallback);
-      log(message);
-      lx.ui.toast(message);
-    };
+    const failed = (what: string, error: unknown) => log(`${what} failed: ${isLxError(error) ? error.code : String(error)}`);
 
     // One `state` draws the whole player: transitions and the position ticks while playing.
     const syncState = (state: AudioPlayerState) => {
@@ -116,7 +111,8 @@ export default definePage({
       } catch (error) {
         // Replaced by a later command (a second tap): nothing went wrong.
         if (isLxError(error, 'E_ABORT')) return;
-        fail(error, `${label} failed`);
+        failed(label, error);
+        throw error;
       }
     };
 
@@ -160,7 +156,8 @@ export default definePage({
           );
           page.update((d) => { d.soundReady = true; });
         } catch (error) {
-          fail(error, 'Audio setup failed');
+          // The player and its controls stay usable without the generated tracks or the beep.
+          failed('setup', error);
         }
       },
       actions: {

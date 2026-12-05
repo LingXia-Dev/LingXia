@@ -1,9 +1,7 @@
 {
-  "statusText": "Ready",
-  "scanning": false,
+  "status": "ready",
   "wifiList": null,
   "connectedWifi": null,
-  "wifiModuleEnabled": false,
   "wifiListenerEnabled": false,
   "wifiConnectedEvents": []
 }

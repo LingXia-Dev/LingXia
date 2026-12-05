@@ -1,5 +1,6 @@
 {
   "currentType": "navigation",
+  "navTitle": null,
   "instanceTag": "",
   "previousInstanceTag": "",
   "logicCounter": 0,
@@ -8,47 +9,14 @@
   "modalResult": null,
   "actionSheetResult": null,
   "toastStyle": "success",
-  "toastStyleLabel": "Success",
-  "toastStyleOptions": [
-    {
-      "label": "Default",
-      "value": "default"
-    },
-    {
-      "label": "Success",
-      "value": "success"
-    },
-    {
-      "label": "Danger",
-      "value": "danger"
-    },
-    {
-      "label": "Loading",
-      "value": "loading"
-    }
-  ],
   "toastPosition": "center",
-  "toastPositionLabel": "Center",
-  "toastPositionOptions": [
-    {
-      "label": "Top",
-      "value": "top"
-    },
-    {
-      "label": "Center",
-      "value": "center"
-    },
-    {
-      "label": "Bottom",
-      "value": "bottom"
-    }
-  ],
   "surfaceDemo": {
-    "message": "",
+    "status": {
+      "kind": "idle"
+    },
     "active": false,
     "visible": false
   },
-  "chromeError": "",
   "appearance": {
     "preference": "auto",
     "resolved": "light"

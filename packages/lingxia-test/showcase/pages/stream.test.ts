@@ -4,10 +4,7 @@ import { expect, test } from '@lingxia/test';
 import type { PageDefinition } from '@lingxia/logic/page';
 import type { Message } from '../contracts.js';
 import { bindFixture } from '../helpers/poll.js';
-import {
-  waitForElementAttribute,
-  waitForElementEnabled,
-} from '../helpers/page.js';
+import { waitForElementEnabled } from '../helpers/page.js';
 
 /** The stream page's `data-streamed`: length and FNV-1a checksum of the text. */
 function digest(text: string) {
@@ -34,12 +31,7 @@ test('streams a complete response from real page input', { app: SHOWCASE_APP_ID 
 
   const prompt = `gate stream ${Date.now()}`;
   await stream.testId("stream-input").fill(prompt);
-  await waitForElementAttribute(
-    stream,
-    '[data-testid="stream-input"]',
-    'data-controlled-value',
-    prompt,
-  );
+  await expect(stream.testId('stream-input')).toHaveValue(prompt);
   await waitForElementEnabled(stream, '[data-testid="stream-send"]');
   await stream.testId("stream-send").click();
 
@@ -69,7 +61,7 @@ test('cancel an active response, finish Logic cleanup, and send again', {
   for (let turn = 0; turn < 2; turn++) {
     const prompt = `${namespace} turn ${turn}`;
     await page.view.testId('stream-input').fill(prompt);
-    await expect(page.view.testId('stream-input')).toHaveAttribute('data-controlled-value', prompt);
+    await expect(page.view.testId('stream-input')).toHaveValue(prompt);
     await page.view.testId('stream-send').click();
     await expect.poll(async () => (await page.data()).isStreaming).toBe(true);
     // Freeze after the first real chunk. Natural completion must not be able

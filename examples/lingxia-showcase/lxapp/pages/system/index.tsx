@@ -1,4 +1,4 @@
-import { t } from '@lingxia/view';
+import { t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
 import { Button, ErrorState, InfoList, InfoRow, Page, Section, Segmented } from '../../shared/ui';
 import type { View } from './$types';
@@ -26,14 +26,31 @@ function bytes(value: unknown): string {
 const targets = () => [
   { value: 'activate', label: 'activate' },
   { value: 'native', label: 'route → native' },
-  { value: 'page', label: 'page → this page' },
-].map(target => ({ ...target, label: target.value === 'page' ? `page → ${t('system.thisPage')}` : target.label }));
+  { value: 'page', label: `page → ${t('system.thisPage')}` },
+] as const;
 const backgrounds = ['auto', 'light', 'dark', '#f4f5f7', '#1c1c1e'].map(value => ({ value, label: value }));
 
 export function render({ data, actions }: View) {
-  const type = String(data.currentType || 'appBaseInfo');
-  const base = (data.appBaseInfo || {}) as Record<string, unknown>;
-  const setting = (data.systemSetting || {}) as Record<string, unknown>;
+  const type = data.currentType;
+  const base = data.appBaseInfo;
+  const setting = data.systemSetting;
+  const target = useLocal<'activate' | 'native' | 'page'>('activate');
+  const background = useLocal('auto');
+  const autostartRead = useAction(actions.refreshAutostart);
+  const autostartToggle = useAction(actions.toggleAutostart);
+  const cacheRead = useAction(actions.refreshCacheSize);
+  const cacheClear = useAction(actions.clearCache);
+  const notificationRead = useAction(actions.refreshNotification);
+  const notificationShow = useAction(actions.showNotification);
+  const notificationCancel = useAction(actions.cancelNotification);
+  const bannerShow = useAction(actions.showBanner);
+  const bannerDismiss = useAction(actions.dismissBanner);
+  const cleared = data.cacheCleared;
+  const webview = cleared && {
+    cleared: t('system.cacheWebviewCleared'),
+    unsupported: t('system.cacheWebviewUnsupported'),
+    failed: t('system.cacheWebviewFailed'),
+  }[cleared.webview];
   return (
     <Page testId="system-page" data={{ 'data-mode': type }}>
       <text data-testid="system-mode-title" className="text-2xl font-light text-center">
@@ -45,12 +62,12 @@ export function render({ data, actions }: View) {
           title={t('system.fetchAppBaseInfo')}
           description={t('system.appIdentityOsProduct')}
           action={
-            <Button testId="system-base-info" onClick={() => actions.getBaseInfo()}>
+            <Button testId="system-base-info" onClick={actions.getBaseInfo}>
               {t('system.getInfo')}
             </Button>
           }
         >
-          {!!data.appBaseInfo && (
+          {base && (
             <InfoList>
               <InfoRow label={t('system.displayLanguage')} value={data.displayLanguage} testId="system-base-language" />
               <InfoRow label="OS" value={base.os} testId="system-base-os" />
@@ -67,12 +84,12 @@ export function render({ data, actions }: View) {
           title={t('system.fetchSystemSetting')}
           description={t('system.wifiLocationAndBluetooth')}
           action={
-            <Button testId="system-setting-info" onClick={() => actions.getSystemSetting()}>
+            <Button testId="system-setting-info" onClick={actions.getSystemSetting}>
               {t('system.getInfo')}
             </Button>
           }
         >
-          {!!data.systemSetting && (
+          {setting && (
             <InfoList>
               <InfoRow label={t('system.wifiEnabled')} value={yesNo(setting.wifiEnabled)} testId="system-settings-wifiEnabled" />
               <InfoRow label={t('system.locationEnabled')} value={yesNo(setting.locationEnabled)} testId="system-settings-locationEnabled" />
@@ -90,7 +107,7 @@ export function render({ data, actions }: View) {
                 data-testid="system-autostart-toggle"
                 aria-label={t('system.launchAtStartup2')}
                 value={!!data.autostartEnabled}
-                onChange={() => actions.toggleAutostart()}
+                onChange={autostartToggle.run}
               />
             ) : null
           }
@@ -99,8 +116,8 @@ export function render({ data, actions }: View) {
             <InfoRow label={t('system.supported')} value={yesNo(data.autostartSupported)} testId="system-autostart-status" />
             <InfoRow label={t('system.enabledOs')} value={yesNo(data.autostartEnabled)} />
           </InfoList>
-          <ErrorState error={data.autostartError || null} />
-          <Button variant="secondary" size="sm" testId="system-autostart-refresh" onClick={() => actions.refreshAutostart()}>
+          <ErrorState error={autostartRead.error ?? autostartToggle.error} />
+          <Button variant="secondary" size="sm" testId="system-autostart-refresh" onClick={autostartRead.run}>
             {t('system.reReadOsState')}
           </Button>
         </Section>
@@ -111,19 +128,28 @@ export function render({ data, actions }: View) {
           title={t('system.productCache')}
           description={t('system.reclaimableProductCacheHome')}
           action={
-            <Button size="sm" testId="system-cache-clear" disabled={!!data.cacheBusy} onClick={() => actions.clearCache()}>
-              {data.cacheBusy ? t('system.clearing') : t('system.clear')}
+            <Button size="sm" testId="system-cache-clear" disabled={cacheClear.pending || data.cacheControlOnly} onClick={cacheClear.run}>
+              {cacheClear.pending ? t('system.clearing') : t('system.clear')}
             </Button>
           }
         >
           <InfoList>
             <InfoRow label={t('system.reclaimableEstimate')} value={bytes(data.cacheBytes)} testId="system-cache-size" />
-            <InfoRow label={t('system.lastFreedEstimate')} value={bytes(data.cacheFreedBytes)} />
-            {!!data.cacheNotice && <InfoRow label={t('system.result')} value={data.cacheNotice} testId="system-cache-status" />}
+            <InfoRow label={t('system.lastFreedEstimate')} value={bytes(cleared?.freedBytes)} />
+            {cleared && (
+              <InfoRow
+                label={t('system.result')}
+                value={cleared.skippedActivePaths > 0 ? `${t('system.cacheRetained')} ${webview}` : webview}
+                testId="system-cache-status"
+              />
+            )}
           </InfoList>
-          <ErrorState testId="system-cache-error" error={data.cacheError || null} />
+          <ErrorState
+            testId="system-cache-error"
+            error={data.cacheControlOnly ? t('system.cacheControlOnly') : cleared?.failures.length ? cleared.failures.join('\n') : cacheRead.error ?? cacheClear.error}
+          />
           <text className="text-xs text-muted">{t('system.runningAppsKeepTheir')}</text>
-          <Button variant="secondary" size="sm" testId="system-cache-refresh" disabled={!!data.cacheBusy} onClick={() => actions.refreshCacheSize()}>
+          <Button variant="secondary" size="sm" testId="system-cache-refresh" disabled={cacheClear.pending} onClick={cacheRead.run}>
             {t('system.reReadSize')}
           </Button>
         </Section>
@@ -134,7 +160,7 @@ export function render({ data, actions }: View) {
           description={data.notificationSupported ? t('system.notificationDetail') : t('system.notOnHost')}
           action={
             data.notificationSupported ? (
-              <Button size="sm" testId="system-notification-show" onClick={() => actions.showNotification()}>
+              <Button size="sm" testId="system-notification-show" onClick={() => notificationShow.run(target.value)}>
                 {t('system.show')}
               </Button>
             ) : null
@@ -145,21 +171,21 @@ export function render({ data, actions }: View) {
           </text>
           <Segmented
             testId="system-notification-target"
-            value={String(data.notificationTarget || 'activate')}
+            value={target.value}
             options={targets()}
-            onChange={value => actions.setNotificationTarget(value)}
+            onChange={target.set}
           />
           <InfoList>
             <InfoRow label={t('system.supported')} value={yesNo(data.notificationSupported)} />
             <InfoRow label={t('system.permission')} value={data.notificationPermission} testId="system-notification-status" />
             <InfoRow label={t('system.lastId')} value={data.notificationLastId} testId="system-notification-result" />
           </InfoList>
-          <ErrorState error={data.notificationError || null} />
+          <ErrorState error={notificationRead.error ?? notificationShow.error ?? notificationCancel.error} />
           <view className="grid gap-2 grid-cols-2">
-            <Button variant="secondary" size="sm" testId="system-notification-refresh" onClick={() => actions.refreshNotification()}>
+            <Button variant="secondary" size="sm" testId="system-notification-refresh" onClick={notificationRead.run}>
               {t('system.reReadPermission')}
             </Button>
-            <Button variant="secondary" size="sm" testId="system-notification-cancel" onClick={() => actions.cancelNotification()}>
+            <Button variant="secondary" size="sm" testId="system-notification-cancel" onClick={notificationCancel.run}>
               {t('system.cancel')}
             </Button>
           </view>
@@ -175,23 +201,23 @@ export function render({ data, actions }: View) {
             <InfoRow label={t('system.supported')} value={yesNo(data.bannerSupported)} />
             <InfoRow label={t('system.lastResult')} value={data.bannerLast} testId="system-banner-last" />
           </InfoList>
-          <ErrorState error={data.bannerError || null} />
-          <Button variant="secondary" size="sm" testId="system-banner-reread" onClick={() => actions.refreshBanner()}>
+          <ErrorState error={data.bannerControlOnly ? t('system.bannerControlOnly') : bannerShow.error ?? bannerDismiss.error} />
+          <Button variant="secondary" size="sm" testId="system-banner-reread" onClick={actions.refreshBanner}>
             {t('system.reReadSupport')}
           </Button>
           <text className="text-xs text-muted">{t('system.toastAutoDismissesPrompt')}</text>
           <Segmented
             testId="system-banner-background"
-            value={String(data.bannerBackground || 'system')}
+            value={background.value}
             options={backgrounds}
-            onChange={value => actions.setBannerBackground(value)}
+            onChange={background.set}
           />
           {!!data.bannerSupported && (
             <view className="grid gap-2 grid-cols-3">
-              <Button size="sm" testId="system-banner-toast" disabled={!!data.bannerBusy} onClick={() => actions.showBannerToast()}>
+              <Button size="sm" testId="system-banner-toast" disabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'toast', background: background.value })}>
                 {t('system.toast')}
               </Button>
-              <Button size="sm" testId="system-banner-prompt" disabled={!!data.bannerBusy} onClick={() => actions.showBannerPrompt()}>
+              <Button size="sm" testId="system-banner-prompt" disabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'prompt', background: background.value })}>
                 {t('system.prompt')}
               </Button>
               <Button
@@ -199,7 +225,7 @@ export function render({ data, actions }: View) {
                 size="sm"
                 testId="system-banner-dismiss"
                 disabled={!data.bannerBusy}
-                onClick={() => actions.dismissBanner()}
+                onClick={bannerDismiss.run}
               >
                 {t('system.dismiss')}
               </Button>

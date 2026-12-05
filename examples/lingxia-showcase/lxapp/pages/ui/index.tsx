@@ -1,28 +1,28 @@
-import { t, useLocal, type Child, type LinkTarget, type Local } from '@lingxia/view';
+import { cx, errorText, t, useAction, useLocal, type Child, type LinkTarget } from '@lingxia/view';
 import '../../theme/index.css';
-import { Button, Card, Field, InfoList, InfoRow, Page, Section, Segmented } from '../../shared/ui';
+import { Button, Card, ErrorState, Field, InfoList, InfoRow, Page, Section, Segmented } from '../../shared/ui';
 import type { View } from './$types';
 
-type Data = Record<string, any>;
-type Actions = Record<string, (payload?: unknown) => Promise<unknown>>;
-type Pane = { data: Data; actions: Actions };
+type Pane = Pick<View, 'data' | 'actions'>;
+type Failure = { readonly code: string } | null;
 
 export function render({ data, actions }: View) {
-  const pane = { data: data as Data, actions: actions as Actions };
-  const type = String(data.currentType || 'navigation');
-  if (['toast', 'actionsheet', 'modal'].includes(type)) return <Dialogs {...pane} />;
-  if (type === 'appearance') return <Appearance {...pane} />;
-  if (type === 'navbar') return <Navbar {...pane} />;
-  if (type === 'tabbar') return <Tabbar {...pane} />;
-  return <Navigation {...pane} />;
+  const type = data.currentType;
+  if (type === 'toast' || type === 'actionsheet' || type === 'modal') return <Dialogs data={data} actions={actions} />;
+  if (type === 'appearance') return <Appearance data={data} actions={actions} />;
+  if (type === 'navbar') return <Navbar data={data} actions={actions} />;
+  if (type === 'tabbar') return <Tabbar data={data} actions={actions} />;
+  return <Navigation data={data} actions={actions} />;
 }
 
-function ChromeError({ data }: { data: Data }) {
-  return data.chromeError ? (
-    <text data-testid="ui-chrome-error" className="px-3 py-2 rounded-lg border border-danger/40 bg-danger-soft text-sm text-danger break-all">
-      {String(data.chromeError)}
-    </text>
-  ) : null;
+/** The demo page frame, carrying the instance tag the lifecycle specs read. */
+function UiPage({ data, error, children }: { data: View['data']; error?: Failure; children: Child }) {
+  return (
+    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag) }}>
+      <ErrorState testId="ui-chrome-error" error={error ?? null} />
+      {children}
+    </Page>
+  );
 }
 
 /** A labeled value that opens a Logic picker. */
@@ -33,9 +33,7 @@ function Choice({ testId, label, value, onClick }: { testId: string; label: stri
       <button
         data-testid={testId}
         aria-label={`${label}: ${value}`}
-        onClick={() => {
-          void onClick();
-        }}
+        onClick={onClick}
         className="px-3 py-2 rounded-lg border border-line-strong bg-surface text-text active:bg-surface-sunken"
       >
         <view className="flex-row items-center justify-between gap-3">
@@ -48,23 +46,23 @@ function Choice({ testId, label, value, onClick }: { testId: string; label: stri
 }
 
 function Dialogs({ data, actions }: Pane) {
-  const type = String(data.currentType);
+  const type = data.currentType;
   const toastTitle = useLocal(t('ui.helloToast'));
   const toastDuration = useLocal('2000');
   const toastModal = useLocal(false);
-  const modalTitle = useLocal('Alert');
+  const modalTitle = useLocal(t('ui.alert'));
   const modalContent = useLocal(t('ui.modalContent'));
   const modalCancel = useLocal(true);
   const cancelText = useLocal(t('common.cancel'));
   const confirmText = useLocal(t('common.ok'));
   const showToast = () =>
-    actions.showToastWithParams({
+    actions.showToast({
       message: toastTitle.value,
       durationMs: parseInt(toastDuration.value, 10) || 2000,
       modal: toastModal.value,
     });
   const showModal = () =>
-    actions.showModalWithParams({
+    actions.showModal({
       title: modalTitle.value,
       content: modalContent.value,
       showCancel: modalCancel.value,
@@ -72,18 +70,17 @@ function Dialogs({ data, actions }: Pane) {
       confirmText: confirmText.value,
     });
   return (
-    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag ?? '') }}>
-      <ChromeError data={data} />
+    <UiPage data={data}>
       {type === 'toast' && (
         <Section title={t('ui.toastParameters')}>
           <Field testId="toast-title" label={t('ui.message')} bind={toastTitle} placeholder={t('ui.enterToastMessage')} />
-          <Choice testId="toast-style" label={t('ui.style')} value={t(TOAST_WORD[data.toastStyle as ToastWord] ?? 'ui.toast.success')} onClick={() => actions.chooseToastStyle()} />
+          <Choice testId="toast-style" label={t('ui.style')} value={t(TOAST_WORD[data.toastStyle])} onClick={actions.chooseToastStyle} />
           <Field testId="toast-duration" label={t('ui.durationMs')} bind={toastDuration} type="number" />
           <Choice
             testId="toast-position"
             label={t('ui.position')}
-            value={t(TOAST_WORD[data.toastPosition as ToastWord] ?? 'ui.toast.center')}
-            onClick={() => actions.chooseToastPosition()}
+            value={t(TOAST_WORD[data.toastPosition])}
+            onClick={actions.chooseToastPosition}
           />
           <checkbox data-testid="toast-modal" bind={toastModal} className="text-sm">
             {t('ui.toastModal')}
@@ -92,7 +89,7 @@ function Dialogs({ data, actions }: Pane) {
             <Button testId="toast-show" onClick={showToast}>
               {t('ui.showToast')}
             </Button>
-            <Button variant="secondary" testId="toast-hide" onClick={() => actions.hideToast()}>
+            <Button variant="secondary" testId="toast-hide" onClick={actions.hideToast}>
               {t('ui.hideToast')}
             </Button>
           </view>
@@ -100,7 +97,7 @@ function Dialogs({ data, actions }: Pane) {
       )}
       {type === 'actionsheet' && (
         <Section title={t('ui.actionSheet')}>
-          <Button testId="actionsheet-show" onClick={() => actions.showDemoActionSheet()}>
+          <Button testId="actionsheet-show" onClick={actions.showDemoActionSheet}>
             {t('ui.showActionSheet')}
           </Button>
           {!!data.actionSheetResult && (
@@ -138,21 +135,20 @@ function Dialogs({ data, actions }: Pane) {
           <text data-testid="modal-result" className="text-xs font-mono text-muted break-all whitespace-pre-wrap">
             {JSON.stringify(data.modalResult, null, 2)}
           </text>
-          <Button variant="ghost" testId="modal-clear" onClick={() => actions.clearModalResult()}>
+          <Button variant="ghost" testId="modal-clear" onClick={actions.clearModalResult}>
             {t('ui.clearResult')}
           </Button>
         </Section>
       )}
-    </Page>
+    </UiPage>
   );
 }
 
 function Appearance({ data, actions }: Pane) {
-  const appearance = data.appearance as { preference: string; resolved: string } | undefined;
-  const preference = appearance?.preference || 'auto';
+  const { preference, resolved } = data.appearance;
+  const set = useAction(actions.setAppearance);
   return (
-    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag ?? '') }}>
-      <ChromeError data={data} />
+    <UiPage data={data} error={set.error}>
       <Section
         title={t('ui.lightDark')}
         description={t('ui.autoFollowsTheHost')}
@@ -160,7 +156,7 @@ function Appearance({ data, actions }: Pane) {
         <Segmented
           testId="ui-appearance"
           value={preference}
-          onChange={value => actions.setAppearance({ preference: value })}
+          onChange={set.run}
           options={[
             { value: 'auto', label: t('ui.theme.auto') },
             { value: 'light', label: t('ui.theme.light') },
@@ -169,24 +165,25 @@ function Appearance({ data, actions }: Pane) {
         />
         <InfoList>
           <InfoRow label={t('ui.preference')} value={preference} testId="ui-appearance-preference" />
-          <InfoRow label={t('ui.resolved')} value={appearance?.resolved} testId="ui-appearance-resolved" />
+          <InfoRow label={t('ui.resolved')} value={resolved} testId="ui-appearance-resolved" />
         </InfoList>
         <text className="text-xs text-muted">
           {t('ui.theResolvedThemeIs')}
         </text>
       </Section>
-    </Page>
+    </UiPage>
   );
 }
 
 function Navbar({ data, actions }: Pane) {
   const title = useLocal('');
+  const home = useAction(actions.setHomeButton);
+  const reset = useAction(actions.resetNavigationBar);
   return (
-    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag ?? '') }}>
-      <ChromeError data={data} />
+    <UiPage data={data} error={home.error ?? reset.error}>
       <Section title={t('ui.navigationbarApis')}>
         <Field testId="navbar-title-input" label={t('ui.title')} bind={title} placeholder={t('ui.enterTitle')} />
-        <Button testId="navbar-set-title" onClick={() => title.value && actions.updateNavigationBarTitle({ title: title.value })}>
+        <Button testId="navbar-set-title" onClick={() => title.value && actions.setNavigationBarTitle(title.value)}>
           {t('ui.setTitle')}
         </Button>
         <view className="grid gap-2 grid-cols-3">
@@ -194,7 +191,7 @@ function Navbar({ data, actions }: Pane) {
             variant="secondary"
             size="sm"
             testId="navbar-home-hide"
-            onClick={() => actions.updateNavigationBarHomeButton({ homeButton: 'hidden' })}
+            onClick={() => home.run('hidden')}
           >
             {t('ui.hideHome')}
           </Button>
@@ -202,22 +199,25 @@ function Navbar({ data, actions }: Pane) {
             variant="secondary"
             size="sm"
             testId="navbar-home-auto"
-            onClick={() => actions.updateNavigationBarHomeButton({ homeButton: 'auto' })}
+            onClick={() => home.run('auto')}
           >
             {t('ui.autoHome')}
           </Button>
-          <Button variant="ghost" size="sm" testId="navbar-reset" onClick={() => actions.resetNavigationBar()}>
+          <Button variant="ghost" size="sm" testId="navbar-reset" onClick={reset.run}>
             {t('ui.reset')}
           </Button>
         </view>
       </Section>
-    </Page>
+    </UiPage>
   );
 }
 
 function Tabbar({ data, actions }: Pane) {
   const itemText = useLocal(t('ui.newTab'));
   const badge = useLocal('99');
+  const visible = useAction(actions.setTabBarVisible);
+  const item = useAction(actions.updateTabBarItem);
+  const patch = (patch: Parameters<typeof item.run>[0]['patch']) => item.run({ tab: 'api', patch });
   const pair = (left: Child, right: Child) => (
     <view className="grid gap-3 grid-cols-2">
       {left}
@@ -225,28 +225,27 @@ function Tabbar({ data, actions }: Pane) {
     </view>
   );
   return (
-    <Page testId="ui-page" title={data.navTitle ?? undefined} data={{ 'data-instance-tag': String(data.instanceTag ?? '') }}>
-      <ChromeError data={data} />
+    <UiPage data={data} error={visible.error ?? item.error}>
       <Section title={t('ui.visibilityControls')} description={t('ui.showOrHideThe')}>
         {pair(
-          <Button testId="tabbar-show" onClick={() => actions.revealTabBar()}>
+          <Button testId="tabbar-show" onClick={() => visible.run(true)}>
             {t('ui.showTabbar')}
           </Button>,
-          <Button variant="secondary" testId="tabbar-hide" onClick={() => actions.concealTabBar()}>
+          <Button variant="secondary" testId="tabbar-hide" onClick={() => visible.run(false)}>
             {t('ui.hideTabbar')}
           </Button>,
         )}
         <Field testId="tabbar-item-text" label={t('ui.updateTab1Text')} bind={itemText} placeholder={t('ui.enterNewText')} />
-        <Button testId="tabbar-item-update" onClick={() => actions.updateTabBarItem({ tab: 'api', label: itemText.value })}>
+        <Button testId="tabbar-item-update" onClick={() => patch({ label: itemText.value })}>
           {t('ui.update')}
         </Button>
       </Section>
       <Section title={t('ui.redDotControls')} description={t('ui.showOrHideThe2')}>
         {pair(
-          <Button variant="destructive" testId="tabbar-reddot-show" onClick={() => actions.enableTabBarRedDot({ tab: 'api' })}>
+          <Button variant="destructive" testId="tabbar-reddot-show" onClick={() => patch({ badge: true })}>
             {t('ui.showRedDot')}
           </Button>,
-          <Button variant="secondary" testId="tabbar-reddot-hide" onClick={() => actions.disableTabBarRedDot({ tab: 'api' })}>
+          <Button variant="secondary" testId="tabbar-reddot-hide" onClick={() => patch({ badge: null })}>
             {t('ui.hideRedDot')}
           </Button>,
         )}
@@ -254,20 +253,20 @@ function Tabbar({ data, actions }: Pane) {
       <Section title={t('ui.badgeControls')} description={t('ui.setOrRemoveThe')}>
         <Field testId="tabbar-badge-input" label={t('ui.badgeText')} bind={badge} placeholder={t('ui.enterBadgeText')} />
         {pair(
-          <Button testId="tabbar-badge-set" onClick={() => actions.updateTabBarBadge({ tab: 'api', text: badge.value })}>
+          <Button testId="tabbar-badge-set" onClick={() => patch({ badge: badge.value })}>
             {t('ui.setBadge')}
           </Button>,
-          <Button variant="secondary" testId="tabbar-badge-clear" onClick={() => actions.clearTabBarBadge({ tab: 'api' })}>
+          <Button variant="secondary" testId="tabbar-badge-clear" onClick={() => patch({ badge: null })}>
             {t('ui.removeBadge')}
           </Button>,
         )}
       </Section>
-    </Page>
+    </UiPage>
   );
 }
 
 // A row that navigates: `to` for a plain jump, `onClick` when Logic has to decide.
-function NavLink({ testId, label, description, to, onClick }: { testId: string; label: string; description?: string; to?: LinkTarget; onClick?: () => void }) {
+function NavLink({ testId, label, description, to, onClick }: { testId: string; label: string; description?: string; to?: LinkTarget; onClick?: () => unknown }) {
   return (
     <link
       data-testid={testId}
@@ -291,9 +290,7 @@ function Counter({ id, label, value, hint, onClick }: { id: string; label: strin
     <button
       data-testid={`lifecycle-bump-${id}`}
       aria-label={`${label}: ${value}`}
-      onClick={() => {
-        void onClick();
-      }}
+      onClick={onClick}
       className="px-2 py-4 rounded-xl bg-surface-sunken text-text active:bg-line"
     >
       <view className="items-center gap-1">
@@ -310,18 +307,19 @@ function Counter({ id, label, value, hint, onClick }: { id: string; label: strin
 function Navigation({ data, actions }: Pane) {
   const count = useLocal(0);
   const popup = useLocal(false);
-  const events = (data.events || []) as string[];
+  const push = useAction(actions.demoNavigateTo);
+  const events = data.events;
   return (
-    <page data-testid="ui-page" title={data.navTitle ?? undefined} data-instance-tag={String(data.instanceTag ?? '')} className="bg-canvas text-text">
+    <page data-testid="ui-page" title={data.navTitle ?? undefined} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
-          <ChromeError data={data} />
+          <ErrorState testId="ui-chrome-error" error={push.error && errorText(push.error, t('ui.stackFull'))} />
           <Card className="divide-y divide-line">
             <NavLink
               testId="ui-navigate-to"
               label={t('ui.pushThisPageAgain')}
               description={t('ui.eachEntryCreatesA')}
-              onClick={() => void actions.demoNavigateTo()}
+              onClick={push.run}
             />
             <NavLink testId="ui-navigate-back" label={t('ui.backToPreviousPage')} to={{ back: 1 }} />
             <NavLink testId="ui-redirect-to" label={t('ui.replaceThisPageRedirectto')} to={{ page: 'ui', params: { type: 'navigation' }, replace: true }} />
@@ -342,17 +340,17 @@ function Navigation({ data, actions }: Pane) {
               <Counter
                 id="logic"
                 label={t('ui.logic1')}
-                value={Number(data.logicCounter || 0)}
+                value={data.logicCounter}
                 hint={t('ui.thisSetdata')}
-                onClick={() => actions.bumpLogicCounter()}
+                onClick={actions.bumpLogicCounter}
               />
               <Counter id="view" label={t('ui.view1')} value={count.value} hint={t('ui.uselocal')} onClick={() => count.set(count.value + 1)} />
               <Counter
                 id="module"
                 label={t('ui.module1')}
-                value={Number(data.moduleCounter || 0)}
+                value={data.moduleCounter}
                 hint={t('ui.moduleScope')}
-                onClick={() => actions.bumpModuleCounter()}
+                onClick={actions.bumpModuleCounter}
               />
             </view>
             <Button testId="lifecycle-open-popup" onClick={() => popup.set(true)}>
@@ -407,17 +405,21 @@ const contentOptions = () =>
 const placementOptions = (content: Content) =>
   contents[content].map(value => ({ value, label: t(`ui.kind.${value}`), hint: t(`ui.kindHint.${value}`) }));
 /** The Logic action's verb for a content and placement. */
-const verbOf = (content: Content, placement: string) => (content === 'app' ? 'lxapp' : placement);
+const verbOf = (content: Content, placement: Placement) => (content === 'app' ? 'lxapp' : placement);
+type Placement = (typeof contents)[Content][number];
 /** The toast style or position the Logic holds, by its word. */
 const TOAST_WORD = {
   default: 'ui.toast.default', success: 'ui.toast.success', danger: 'ui.toast.danger', loading: 'ui.toast.loading',
   top: 'ui.toast.top', center: 'ui.toast.center', bottom: 'ui.toast.bottom',
 } as const;
-type ToastWord = keyof typeof TOAST_WORD;
-type Titled = 'left' | 'right' | 'top' | 'bottom' | 'center' | 'system' | 'full';
-const titled = (values: readonly Titled[]) => values.map(value => ({ value, label: t(`ui.option.${value}`) }));
+const OPTION_WORD = {
+  left: 'ui.option.left', right: 'ui.option.right', top: 'ui.option.top', bottom: 'ui.option.bottom',
+  center: 'ui.option.center', system: 'ui.option.system', full: 'ui.option.full',
+} as const;
+const optionWord = (value: keyof typeof OPTION_WORD) => t(OPTION_WORD[value]);
+const titled = <T extends keyof typeof OPTION_WORD>(values: readonly T[]) => values.map(value => ({ value, label: optionWord(value) }));
 
-function parseSize(raw: string, label: string): number | string | undefined {
+function parseSize(raw: string, label: string): number | `${number}%` | undefined {
   const value = raw.trim();
   if (!value) return undefined;
   const percent = value.endsWith('%');
@@ -429,7 +431,7 @@ function parseSize(raw: string, label: string): number | string | undefined {
   return percent ? `${amount}%` : amount;
 }
 
-function Options({
+function Options<T extends string>({
   label,
   testId,
   value,
@@ -439,15 +441,15 @@ function Options({
 }: {
   label: string;
   testId: string;
-  value: string;
-  onSelect: (value: string) => void;
-  options: { value: string; label: string }[];
+  value: T;
+  onSelect: (value: T) => void;
+  options: readonly { value: T; label: string }[];
   disabled?: boolean;
 }) {
   return (
     <view className="gap-2">
       <text className="text-xs text-muted uppercase">{label}</text>
-      <view className={options.length > 3 ? 'grid gap-2 grid-cols-2' : 'grid gap-2 grid-cols-3'}>
+      <view className={cx('grid gap-2', options.length > 3 ? 'grid-cols-2' : 'grid-cols-3')}>
         {options.map(option => (
           <Button
             key={option.value}
@@ -467,50 +469,49 @@ function Options({
 
 /** Opens a page, a web page or another lxapp outside the main stack with `lx.nav.go`'s `placement`. */
 function Placement({ data, actions }: Pane) {
-  const content = useLocal('web');
-  const chosen = useLocal('aside');
-  const places = placementOptions(content.value as Content);
+  const content = useLocal<Content>('web');
+  const chosen = useLocal<Placement>('aside');
+  const places = placementOptions(content.value);
   // A content that cannot go where the last one went takes its first placement.
-  const kind = places.some(place => place.value === chosen.value) ? chosen.value : places[0].value;
-  const edge = useLocal('right');
-  const position = useLocal('center');
-  const chrome = useLocal('full');
+  const kind = places.find(place => place.value === chosen.value)?.value ?? places[0].value;
+  const edge = useLocal<'left' | 'right' | 'top' | 'bottom'>('right');
+  const position = useLocal<'center' | 'top' | 'bottom' | 'left' | 'right'>('center');
+  const chrome = useLocal<'system' | 'full'>('full');
   const width = useLocal('');
   const height = useLocal('');
   const attempted = useLocal(false);
-  const state = data.surfaceDemo as { active?: boolean; visible?: boolean; message?: string } | undefined;
-  const active = state?.active === true;
+  const opening = useAction(actions.openSurfaceDemo);
+  const show = useAction(actions.showActiveSurface);
+  const hide = useAction(actions.hideActiveSurface);
+  const close = useAction(actions.closeActiveSurface);
+  const { active, visible, status } = data.surfaceDemo;
   let sizeError = '';
-  let size: { width?: number | string; height?: number | string } = {};
+  let size: { width?: ReturnType<typeof parseSize>; height?: ReturnType<typeof parseSize> } = {};
   try {
-    const w = parseSize(width.value, t('ui.width')),
-      h = parseSize(height.value, t('ui.height'));
-    size = { ...(w === undefined ? {} : { width: w }), ...(h === undefined ? {} : { height: h }) };
+    size = { width: parseSize(width.value, t('ui.width')), height: parseSize(height.value, t('ui.height')) };
   } catch (error) {
     sizeError = error instanceof Error ? error.message : String(error);
   }
   const open = () => {
     attempted.set(true);
     if (!sizeError)
-      void actions.openSurfaceDemo({
-        verb: verbOf(content.value as Content, kind),
-        edge: edge.value,
-        position: position.value,
-        ...(kind === 'window' ? { chrome: chrome.value } : {}),
-        ...size,
-      });
+      opening.run({ verb: verbOf(content.value, kind), edge: edge.value, position: position.value, chrome: chrome.value, ...size });
   };
+  const failure = show.error
+    ? t('ui.showFailed', { reason: show.error.code })
+    : hide.error
+      ? t('ui.hideFailed', { reason: hide.error.code })
+      : opening.error ?? close.error;
   return (
       <Section title={t('ui.openOutsideTheStack')}
         description={`${contentOptions().find(item => item.value === content.value)?.hint} ${places.find(item => item.value === kind)?.hint}`}>
-        <Options label={t('ui.content')} testId="surface-content" value={content.value} onSelect={v => content.set(v)} options={contentOptions()} disabled={active} />
-        <Options label={t('ui.placement')} testId="surface-placement" value={kind} onSelect={v => chosen.set(v)}
-          options={places} disabled={active} />
-        {kind === 'aside' && <Options label={t('ui.edge')} testId="surface-edge" value={edge.value} onSelect={v => edge.set(v)} options={titled(['left', 'right', 'top', 'bottom'])} />}
+        <Options label={t('ui.content')} testId="surface-content" value={content.value} onSelect={content.set} options={contentOptions()} disabled={active} />
+        <Options label={t('ui.placement')} testId="surface-placement" value={kind} onSelect={chosen.set} options={places} disabled={active} />
+        {kind === 'aside' && <Options label={t('ui.edge')} testId="surface-edge" value={edge.value} onSelect={edge.set} options={titled(['left', 'right', 'top', 'bottom'])} />}
         {kind === 'float' && (
-          <Options label={t('ui.position')} testId="surface-position" value={position.value} onSelect={v => position.set(v)} options={titled(['center', 'top', 'bottom', 'left', 'right'])} />
+          <Options label={t('ui.position')} testId="surface-position" value={position.value} onSelect={position.set} options={titled(['center', 'top', 'bottom', 'left', 'right'])} />
         )}
-        {kind === 'window' && <Options label={t('ui.chrome')} testId="surface-chrome" value={chrome.value} onSelect={v => chrome.set(v)} options={titled(['system', 'full'])} />}
+        {kind === 'window' && <Options label={t('ui.chrome')} testId="surface-chrome" value={chrome.value} onSelect={chrome.set} options={titled(['system', 'full'])} />}
         <view className="grid gap-2 grid-cols-2">
           <Field testId="surface-width" label={t('ui.widthPxOr')} bind={width} placeholder={t('ui.widthPxOr2')} />
           <Field testId="surface-height" label={t('ui.heightPxOr')} bind={height} placeholder={t('ui.heightPxOr2')} />
@@ -524,20 +525,35 @@ function Placement({ data, actions }: Pane) {
         <text className="text-xs text-muted">{t('ui.placementAppliesOnOpen')}</text>
         {active && (
           <view className="grid gap-2 grid-cols-3">
-            <Button size="sm" testId="surface-parent-show" disabled={!!state?.visible} onClick={() => actions.showActiveSurface()}>
+            <Button size="sm" testId="surface-parent-show" disabled={visible} onClick={show.run}>
               {t('ui.show')}
             </Button>
-            <Button size="sm" variant="secondary" testId="surface-parent-hide" disabled={!state?.visible} onClick={() => actions.hideActiveSurface()}>
+            <Button size="sm" variant="secondary" testId="surface-parent-hide" disabled={!visible} onClick={hide.run}>
               {t('ui.hide')}
             </Button>
-            <Button size="sm" variant="destructive" testId="surface-parent-close" onClick={() => actions.closeActiveSurface()}>
+            <Button size="sm" variant="destructive" testId="surface-parent-close" onClick={close.run}>
               {t('ui.close')}
             </Button>
           </view>
         )}
+        <ErrorState testId="surface-error" error={failure} />
         <text data-testid="surface-status" className="px-3 py-2 rounded-lg bg-surface-sunken text-sm font-mono break-all">
-          {state?.message || t('ui.noMessage')}
+          {statusText(status)}
         </text>
       </Section>
   );
+}
+
+function statusText(status: View['data']['surfaceDemo']['status']) {
+  switch (status.kind) {
+    case 'notSupported': return t('ui.notSupported');
+    case 'opened': return t('ui.surface.opened', { surface: status.surface, placement: status.placement });
+    case 'shown': return t('ui.surface.shown', { source: status.source });
+    case 'hidden': return t('ui.surface.hidden', { source: status.source });
+    case 'closed': return t('ui.surface.closed', { reason: status.reason });
+    case 'message': return status.closed
+      ? t('ui.surface.messageClosed', { text: status.text, reason: status.closed })
+      : t('ui.surface.message', { text: status.text });
+    default: return t('ui.noMessage');
+  }
 }

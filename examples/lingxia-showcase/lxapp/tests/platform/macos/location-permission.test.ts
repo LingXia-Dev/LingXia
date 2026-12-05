@@ -120,18 +120,15 @@ test('handles the macOS location permission sheet when it appears', {
       promptHandled = true;
     }
 
-    const state = await app.logic.eval(({ pageStack }) => {
-      const page = pageStack().find((candidate) => candidate.route.includes('/location/'));
-      const data = (page?.data ?? {}) as { isLoading?: boolean; location?: unknown; locationError?: unknown };
-      return {
-        loading: !!data.isLoading,
-        location: data.location ?? null,
-        error: String(data.locationError ?? ''),
-      };
-    });
+    const view = location.view;
+    const located = await view.testId('location-result').count() > 0;
+    const status = located ? '' : await view.testId('location-status').textContent();
+    // Anything but the loading and idle lines is the failure the page shows.
+    const loading = status === 'Getting location...';
+    const state = { loading, located, error: loading || status === 'No location data available' ? '' : status };
     requestStarted ||= state.loading;
     const requestSettled = !state.loading
-      && (state.location !== null || state.error.length > 0);
+      && (state.located || state.error.length > 0);
     if (requestSettled) {
       if (locationPrompt(await auto.desktop.windows())) {
         throw new Error('Location request settled while its macOS permission dialog stayed open');

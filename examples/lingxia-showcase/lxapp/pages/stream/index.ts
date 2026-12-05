@@ -143,9 +143,7 @@ export default definePage({
   setup(page) {
     const actions = {
       async *onSend(params: { text: string; chartKind?: string }): AsyncGenerator<ChatChunk, void> {
-        const text = (params?.text ?? '').trim();
-        if (!text || page.data.isStreaming) return;
-
+        const text = params.text.trim();
         const userMsg: Message = {
           id: `u${Date.now()}`,
           role: 'user',
@@ -184,8 +182,7 @@ export default definePage({
         return { messages: page.data.messages.length };
       },
       onClear() {
-        if (page.data.isStreaming) return;
-        page.update(d => { d.messages = []; });
+        page.set({ messages: [] });
       },
     };
     return {

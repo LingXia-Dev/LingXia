@@ -1,1 +1,7 @@
-{ "notes": [], "exported": "", "status": "native.state.ready", "statusArgs": {} }
+{
+  "notes": [],
+  "exported": "",
+  "status": {
+    "kind": "ready"
+  }
+}

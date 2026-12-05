@@ -1,6 +1,5 @@
-import { t, useAction, useLocal } from '@lingxia/view';
+import { cx, t, useAction, useLocal } from '@lingxia/view';
 import '../../theme/index.css';
-import { said } from '../../shared/lib/said';
 import { Button, Page, Section } from '../../shared/ui';
 import type { View } from './$types';
 
@@ -14,17 +13,27 @@ export function render({ data, actions }: View) {
   const peekTypes = useAction(actions.peekTypes);
   const readAll = useAction(actions.readAll);
   const clearClipboard = useAction(actions.clearClipboard);
-  const calls = [writeText, readText, writeTypedText, writeSampleImage, chooseAndWriteImage, peekTypes, readAll, clearClipboard];
-  const busy = calls.some(call => call.pending);
-  const failure = calls.some(call => call.error) ? t('clipboard.failed') : '';
-  const status = failure || (busy ? t('clipboard.working') : said(String(data.statusText || 'clipboard.state.ready'), data.statusArgs as Record<string, unknown>));
+  const calls = { writeText, readText, writeTypedText, writeSampleImage, chooseAndWriteImage, peekTypes, readAll, clearClipboard };
+  // The status line reports the call made last, so an older failure does not outlive a later success.
+  const last = useLocal<keyof typeof calls | null>(null);
+  const busy = Object.values(calls).some(call => call.pending);
+  const failure = last.value && calls[last.value].error ? t('clipboard.failed') : '';
+  const press = (name: keyof typeof calls, text?: string) => {
+    last.set(name);
+    if (name === 'writeText' || name === 'writeTypedText') calls[name].run({ text: text ?? '' });
+    else calls[name].run();
+  };
+  const status = failure || (busy ? t('clipboard.working')
+    : data.status === 'readTypes' ? t('clipboard.state.readTypes', { types: data.readTypes })
+      : t(`clipboard.state.${data.status}`));
+  const types = data.types === null ? t('clipboard.state.notPeeked') : data.types.join(', ') || t('clipboard.state.empty');
   return (
     <Page intro={t('clipboard.lxClipboardReadsAnd')}>
       <Section title={t('clipboard.status')}>
-        <text data-testid="clipboard-status" className={failure ? 'text-sm text-danger' : 'text-sm'}>
+        <text data-testid="clipboard-status" className={cx('text-sm', { 'text-danger': failure })}>
           {status}
         </text>
-        <text data-testid="clipboard-types-value" className="text-xs text-muted">{t('clipboard.typesLine', { types: said(String(data.typesText || 'clipboard.state.notPeeked')) })}</text>
+        <text data-testid="clipboard-types-value" className="text-xs text-muted">{t('clipboard.typesLine', { types })}</text>
       </Section>
       <Section title={t('clipboard.text')} description={t('clipboard.writetextReadtextAnEmpty')}>
         <textarea
@@ -35,10 +44,10 @@ export function render({ data, actions }: View) {
           className="h-20 px-3 py-2 rounded-lg border border-line-strong bg-surface text-sm"
         />
         <view className="grid gap-3 grid-cols-2">
-          <Button testId="clipboard-write-text" disabled={busy} onClick={() => writeText.run({ text: draft.value })}>
+          <Button testId="clipboard-write-text" disabled={busy} onClick={() => press('writeText', draft.value)}>
             {t('clipboard.writeText')}
           </Button>
-          <Button variant="secondary" testId="clipboard-read-text" disabled={busy} onClick={() => readText.run()}>
+          <Button variant="secondary" testId="clipboard-read-text" disabled={busy} onClick={() => press('readText')}>
             {t('clipboard.readText')}
           </Button>
         </view>
@@ -46,7 +55,7 @@ export function render({ data, actions }: View) {
           variant="secondary"
           testId="clipboard-write-typed"
           disabled={busy}
-          onClick={() => writeTypedText.run({ text: draft.value })}
+          onClick={() => press('writeTypedText', draft.value)}
         >
           {t('clipboard.writeTypedItem')}
         </Button>
@@ -58,10 +67,10 @@ export function render({ data, actions }: View) {
       </Section>
       <Section title={t('clipboard.image')} description={t('clipboard.writeA11')}>
         <view className="grid gap-3 grid-cols-2">
-          <Button testId="clipboard-write-sample-image" disabled={busy} onClick={() => writeSampleImage.run()}>
+          <Button testId="clipboard-write-sample-image" disabled={busy} onClick={() => press('writeSampleImage')}>
             {t('clipboard.writeSamplePng')}
           </Button>
-          <Button variant="secondary" testId="clipboard-choose-image" disabled={busy} onClick={() => chooseAndWriteImage.run()}>
+          <Button variant="secondary" testId="clipboard-choose-image" disabled={busy} onClick={() => press('chooseAndWriteImage')}>
             {t('clipboard.chooseImage')}
           </Button>
         </view>
@@ -79,13 +88,13 @@ export function render({ data, actions }: View) {
       </Section>
       <Section title={t('clipboard.inspect')} description={t('clipboard.peekTypesWithoutThe')}>
         <view className="grid gap-3 grid-cols-3">
-          <Button variant="secondary" testId="clipboard-types" disabled={busy} onClick={() => peekTypes.run()}>
+          <Button variant="secondary" testId="clipboard-types" disabled={busy} onClick={() => press('peekTypes')}>
             {t('clipboard.types')}
           </Button>
-          <Button testId="clipboard-read-all" disabled={busy} onClick={() => readAll.run()}>
+          <Button testId="clipboard-read-all" disabled={busy} onClick={() => press('readAll')}>
             {t('clipboard.read')}
           </Button>
-          <Button variant="destructive" testId="clipboard-clear" disabled={busy} onClick={() => clearClipboard.run()}>
+          <Button variant="destructive" testId="clipboard-clear" disabled={busy} onClick={() => press('clearClipboard')}>
             {t('clipboard.clear')}
           </Button>
         </view>

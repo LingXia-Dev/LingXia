@@ -1,10 +1,11 @@
-import { t, useLocal, type Child, type LinkTarget, type MessageKey } from '@lingxia/view';
-import { Card, Icon, Page, type IconName } from '../../shared/ui';
+import { errorText, t, useAction, useLocal, type Child, type LinkTarget, type MessageKey } from '@lingxia/view';
+import { Card, ErrorState, Icon, Page, type IconName } from '../../shared/ui';
 import '../../theme/index.css';
 import type { View } from './$types';
 
+type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; website(): unknown; exit(): unknown };
 // An entry either opens a page (`LinkTarget`) or runs an action that decides for itself.
-type Go = LinkTarget | ((actions: View['actions']) => Promise<unknown>);
+type Go = LinkTarget | ((runs: Runs) => unknown);
 type Entry = { id: string; label: MessageKey; go: Go; description?: MessageKey; desktopOnly?: boolean };
 type Group = { id: IconName; label: MessageKey; entries: Entry[] };
 const entry = (id: string, label: MessageKey, go: Go, description?: MessageKey): Entry => ({ id, label, go, description });
@@ -26,10 +27,10 @@ export const groups: Group[] = [
     id: 'navigation',
     label: 'api.group.navigation',
     entries: [
-      entry('api-deepseek', 'api.deepseek', a => a.openDeepSeek()),
-      entry('api-liuli-gallery', 'api.liuliGallery', a => a.openBundledApp('liuli-gallery')),
-      entry('api-showcase-web', 'api.showcaseWeb', a => a.openBundledApp('lingxia-showcase-web')),
-      entry('api-other-app', 'api.otherApp', a => a.openOtherApp()),
+      entry('api-deepseek', 'api.deepseek', r => r.website()),
+      entry('api-liuli-gallery', 'api.liuliGallery', r => r.open({ app: 'liuli-gallery' })),
+      entry('api-showcase-web', 'api.showcaseWeb', r => r.open({ app: 'lingxia-showcase-web' })),
+      entry('api-other-app', 'api.otherApp', r => r.open({ app: 'lingxia-showcase-web', page: 'chat' })),
     ],
   },
   {
@@ -64,7 +65,7 @@ export const groups: Group[] = [
         ...entry('api-system-banner', 'api.systemBanner', { page: 'system', params: { type: 'banner' } }, 'api.systemBannerDetail'),
         desktopOnly: true,
       },
-      entry('api-exit', 'api.exit', a => a.exitApp(), 'api.exitDetail'),
+      entry('api-exit', 'api.exit', r => r.exit(), 'api.exitDetail'),
     ],
   },
   {
@@ -110,10 +111,10 @@ export const groups: Group[] = [
 
 const rowClass = 'px-4 py-3 min-h-11 rounded-none bg-transparent text-text text-left active:bg-surface-sunken';
 
-function EntryRow({ item, actions, children }: { item: Entry; actions: View['actions']; children: Child }) {
+function EntryRow({ item, runs, children }: { item: Entry; runs: Runs; children: Child }) {
   const go = item.go;
   return typeof go === 'function' ? (
-    <button data-testid={item.id} onClick={() => void go(actions)} className={rowClass}>{children}</button>
+    <button data-testid={item.id} onClick={() => go(runs)} className={rowClass}>{children}</button>
   ) : (
     <link data-testid={item.id} to={go} className={rowClass}>{children}</link>
   );
@@ -122,12 +123,18 @@ function EntryRow({ item, actions, children }: { item: Entry; actions: View['act
 export function render({ data, actions }: View) {
   const expanded = useLocal<Record<string, boolean>>({});
   const toggle = (id: string) => expanded.set({ ...expanded.value, [id]: !expanded.value[id] });
+  const open = useAction(actions.openApp);
+  const website = useAction(actions.openWebsite);
+  const exit = useAction(actions.exitApp);
+  const runs: Runs = { open: open.run, website: website.run, exit: exit.run };
+  const failure = open.error ? errorText(open.error, t('api.openAppFailed')) : website.error ? errorText(website.error, t('api.openPageFailed')) : exit.error;
   return (
     <Page testId="api-page">
       <Card className="px-4 py-6 items-center gap-3">
         <Icon name="bolt" className="w-12 h-12 text-accent" />
         <text className="text-center text-base font-medium line-clamp-3">{t('api.intro')}</text>
       </Card>
+      <ErrorState testId="api-error" error={failure} />
       {groups
         .map(group => (
           <Card key={group.id} className="">
@@ -147,7 +154,7 @@ export function render({ data, actions }: View) {
                 {group.entries
                   .filter(item => !item.desktopOnly || data.desktop)
                   .map(item => (
-                    <EntryRow key={item.id} item={item} actions={actions}>
+                    <EntryRow key={item.id} item={item} runs={runs}>
                       <view className="flex-row items-center gap-3">
                         <view className="grow basis-0 min-w-0 gap-1">
                           <text className="text-sm">{t(item.label)}</text>

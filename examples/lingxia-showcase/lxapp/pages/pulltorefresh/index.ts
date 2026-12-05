@@ -1,4 +1,5 @@
 import { definePage } from '@lingxia/logic';
+
 export default definePage({
   data: {
     refreshCount: 0,
@@ -6,44 +7,31 @@ export default definePage({
     isRefreshing: false,
   },
   setup(page) {
-    // The indicator stays until onRefresh settles; the stop button
-    // settles it here, standing in for a fetch.
-    let finishRefresh: (() => void) | null = null;
-    const actions = {
-      startRefresh() {
-        page.refresh();
-      },
-      stopRefresh() {
-        finishRefresh?.();
-      },
-    };
+    // The indicator stays until onRefresh settles; the finish button settles it, standing in for a fetch.
+    let finishRefresh: (() => void) | undefined;
     return {
-      onLoad(options) {
-        console.log("PullDownRefresh page onLoad");
-      },
-      onShow() {
-        console.log("PullDownRefresh page onShow");
-      },
-      onHide() {
-        console.log("PullDownRefresh page onHide");
-      },
-      // Page lifecycle: Called when user pulls down to refresh
       onRefresh() {
-        const timeString = new Date().toLocaleTimeString();
         page.update(d => {
           d.isRefreshing = true;
-          d.refreshCount = page.data.refreshCount + 1;
-          d.lastRefreshTime = timeString;
+          d.refreshCount += 1;
+          d.lastRefreshTime = new Date().toLocaleTimeString();
         });
-        return new Promise<void>((resolve) => {
+        return new Promise<void>(resolve => {
           finishRefresh = () => {
-            finishRefresh = null;
-            page.update(d => { d.isRefreshing = false; });
+            finishRefresh = undefined;
+            page.set({ isRefreshing: false });
             resolve();
           };
         });
       },
-      actions,
+      actions: {
+        startRefresh() {
+          page.refresh();
+        },
+        stopRefresh() {
+          finishRefresh?.();
+        },
+      },
     };
   },
 });

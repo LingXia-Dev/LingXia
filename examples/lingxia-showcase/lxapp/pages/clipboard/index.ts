@@ -1,180 +1,106 @@
 import { definePage, lx } from '@lingxia/logic';
 
-const SAMPLE_PNG =
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const SAMPLE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-function mediaPath(entry: unknown): string {
-  if (!entry) return "";
-  if (typeof entry === "string") return entry;
-  const media = entry as { uri?: string; path?: string; filePath?: string };
-  return media.uri || media.path || media.filePath || "";
-}
+/** What the last call did; the View words it as `clipboard.state.<name>`. */
+type Status =
+  | 'ready' | 'wroteText' | 'wroteEmptyString' | 'readCanceled' | 'noTextOnClipboard' | 'foundEmptyString' | 'readText'
+  | 'wroteTypedTextItem' | 'wroteSamplePng' | 'imagePickerCanceled' | 'wroteChosenImage' | 'clipboardEmpty' | 'readTypes'
+  | 'peekedTypes' | 'cleared';
 
 export default definePage({
   data: {
-    statusText: "clipboard.state.ready",
-    statusArgs: {} as Record<string, string>,
-    typesText: "clipboard.state.notPeeked",
-    readTextValue: "",
-    imagePath: "",
+    status: 'ready' as Status,
+    /** The item types of a full read, for the `readTypes` status. */
+    readTypes: '',
+    /** What `types` last reported; `null` until the first peek. */
+    types: null as string[] | null,
+    readTextValue: '',
+    imagePath: '',
   },
   setup(page) {
-    const helpers = {
-      async fail(error: unknown, call: string) {
-        console.warn(`clipboard.${call}:`, error);
-        const message = lx.app.t("clipboard.failed");
-        page.update(d => { d.statusText = message; });
-        lx.ui.toast(message);
-      },
-      async peekTypes() {
-        const types = await lx.clipboard.types();
-        page.update(d => { d.typesText = types.length > 0 ? types.join(", ") : "clipboard.state.empty"; });
-        return types;
-      },
-      // After a read that got nothing — dismissed, empty, or denied — show what
-      // the clipboard actually holds. `types` never prompts, so this is what tells
-      // "the user said no" apart from "there was nothing to paste".
-      async showTypesAfterRead() {
-        try {
-          await helpers.peekTypes();
-        } catch (error) {
-          console.warn("clipboard types failed", error);
-        }
-      },
+    const peek = async () => {
+      const types = await lx.clipboard.types();
+      page.set({ types });
     };
-    const actions = {
-      async writeText(params?: { text?: string }) {
-        const text = params?.text ?? "";
-        try {
+    // After a read that got nothing (dismissed, empty or denied), `types` never prompts, so it
+    // tells "the person said no" apart from "nothing to paste"; failing it changes nothing shown.
+    const peekAfterEmptyRead = () => peek().catch(() => {});
+    const peekAfterFailedRead = async (error: unknown): Promise<never> => {
+      await peekAfterEmptyRead();
+      throw error;
+    };
+
+    return {
+      actions: {
+        async writeText({ text }: { text: string }) {
           await lx.clipboard.writeText(text);
-          await helpers.peekTypes();
-          page.update(d => { d.statusText = text === "" ? "clipboard.state.wroteEmptyString" : "clipboard.state.wroteText"; });
-        } catch (error) {
-          await helpers.fail(error, "writeText");
-        }
-      },
-      async readText() {
-        try {
-          const result = await lx.clipboard.readText();
-          if (result.status === 'canceled') {
-            page.update(d => {
-              d.statusText = "clipboard.state.readCanceled";
-              d.readTextValue = "";
-            });
-            await helpers.showTypesAfterRead();
+          await peek();
+          page.set({ status: text === '' ? 'wroteEmptyString' : 'wroteText' });
+        },
+        async readText() {
+          const result = await lx.clipboard.readText().catch(peekAfterFailedRead);
+          if (result.status === 'canceled' || result.text === undefined) {
+            page.set({ status: result.status === 'canceled' ? 'readCanceled' : 'noTextOnClipboard', readTextValue: '' });
+            await peekAfterEmptyRead();
             return;
           }
-          const { text } = result;
-          if (text === undefined) {
-            page.update(d => {
-              d.statusText = "clipboard.state.noTextOnClipboard";
-              d.readTextValue = "";
-            });
-            await helpers.showTypesAfterRead();
-            return;
-          }
-          page.update(d => {
-            d.statusText = text === "" ? "clipboard.state.foundEmptyString" : "clipboard.state.readText";
-            d.readTextValue = text;
-          });
-          await helpers.peekTypes();
-        } catch (error) {
-          await helpers.fail(error, "readText");
-          await helpers.showTypesAfterRead();
-        }
-      },
-      async writeTypedText(params?: { text?: string }) {
-        const text = params?.text ?? "";
-        try {
-          await lx.clipboard.write({ type: "text", text });
-          await helpers.peekTypes();
-          page.update(d => { d.statusText = "clipboard.state.wroteTypedTextItem"; });
-        } catch (error) {
-          await helpers.fail(error, "write");
-        }
-      },
-      async writeSampleImage() {
-        try {
+          page.set({ status: result.text === '' ? 'foundEmptyString' : 'readText', readTextValue: result.text });
+          await peek();
+        },
+        async writeTypedText({ text }: { text: string }) {
+          await lx.clipboard.write({ type: 'text', text });
+          await peek();
+          page.set({ status: 'wroteTypedTextItem' });
+        },
+        async writeSampleImage() {
           const root = `${lx.fs.userCache}/clipboard-demo`;
           const fixture = `${root}/sample.png`;
           await lx.fs.mkdir(root, { recursive: true });
-          await lx.fs.write(fixture, { data: SAMPLE_PNG, encoding: "base64", overwrite: true });
-          await lx.clipboard.write({ type: "image", path: fixture });
-          await helpers.peekTypes();
-          page.update(d => { d.statusText = "clipboard.state.wroteSamplePng"; });
-        } catch (error) {
-          await helpers.fail(error, "write image failed");
-        }
-      },
-      async chooseAndWriteImage() {
-        try {
-          const picked = await lx.pick.media({ limit: 1, types: ["image"] });
+          await lx.fs.write(fixture, { data: SAMPLE_PNG, encoding: 'base64', overwrite: true });
+          await lx.clipboard.write({ type: 'image', path: fixture });
+          await peek();
+          page.set({ status: 'wroteSamplePng' });
+        },
+        async chooseAndWriteImage() {
+          const picked = await lx.pick.media({ limit: 1, types: ['image'] });
           if (picked.status === 'canceled') {
-            page.update(d => { d.statusText = "clipboard.state.imagePickerCanceled"; });
+            page.set({ status: 'imagePickerCanceled' });
             return;
           }
-          await lx.clipboard.write({ type: "image", path: mediaPath(picked.files[0]) });
-          await helpers.peekTypes();
-          page.update(d => { d.statusText = "clipboard.state.wroteChosenImage"; });
-        } catch (error) {
-          await helpers.fail(error, "write image failed");
-        }
-      },
-      async readAll() {
-        try {
-          const result = await lx.clipboard.read();
-          if (result.status === 'canceled') {
-            page.update(d => { d.statusText = "clipboard.state.readCanceled"; });
-            await helpers.showTypesAfterRead();
+          await lx.clipboard.write({ type: 'image', path: picked.files[0].path });
+          await peek();
+          page.set({ status: 'wroteChosenImage' });
+        },
+        async readAll() {
+          const result = await lx.clipboard.read().catch(peekAfterFailedRead);
+          if (result.status === 'canceled' || result.items.length === 0) {
+            page.set(result.status === 'canceled'
+              ? { status: 'readCanceled' }
+              : { status: 'clipboardEmpty', readTextValue: '', imagePath: '' });
+            await peekAfterEmptyRead();
             return;
           }
-          if (result.items.length === 0) {
-            page.update(d => {
-              d.statusText = "clipboard.state.clipboardEmpty";
-              d.readTextValue = "";
-              d.imagePath = "";
-            });
-            await helpers.showTypesAfterRead();
-            return;
-          }
-          const textItem = result.items.find((item) => item.type === "text");
-          const imageItem = result.items.find((item) => item.type === "image");
-          page.update(d => {
-            d.statusText = "clipboard.state.readTypes";
-            d.statusArgs = { types: result.items.map((item) => item.type).join(", ") };
-            d.readTextValue = textItem?.type === "text" ? textItem.text : "";
-            d.imagePath = imageItem?.type === "image" ? imageItem.path : "";
+          const text = result.items.find(item => item.type === 'text');
+          const image = result.items.find(item => item.type === 'image');
+          page.set({
+            status: 'readTypes',
+            readTypes: result.items.map(item => item.type).join(', '),
+            readTextValue: text?.type === 'text' ? text.text : '',
+            imagePath: image?.type === 'image' ? image.path : '',
           });
-          await helpers.peekTypes();
-        } catch (error) {
-          await helpers.fail(error, "read");
-          await helpers.showTypesAfterRead();
-        }
-      },
-      async peekTypes() {
-        try {
-          await helpers.peekTypes();
-          page.update(d => { d.statusText = "clipboard.state.peekedTypes"; });
-        } catch (error) {
-          await helpers.fail(error, "types");
-        }
-      },
-      async clearClipboard() {
-        try {
+          await peek();
+        },
+        async peekTypes() {
+          await peek();
+          page.set({ status: 'peekedTypes' });
+        },
+        async clearClipboard() {
           await lx.clipboard.clear();
-          await helpers.peekTypes();
-          page.update(d => {
-            d.statusText = "clipboard.state.cleared";
-            d.readTextValue = "";
-            d.imagePath = "";
-          });
-        } catch (error) {
-          await helpers.fail(error, "clear");
-        }
+          await peek();
+          page.set({ status: 'cleared', readTextValue: '', imagePath: '' });
+        },
       },
-    };
-    return {
-      actions,
     };
   },
 });
