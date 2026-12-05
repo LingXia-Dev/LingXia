@@ -543,6 +543,14 @@ impl Platform {
         }
     }
 
+    /// Move `hosts`' clocks by `elapsed`, then fire the timers due within it.
+    fn advance_clocked(&self, hosts: &[&ViewHost<Fake>], elapsed: Duration) -> usize {
+        for host in hosts {
+            *host.adapter().clock.lock().unwrap() += elapsed;
+        }
+        self.advance(elapsed)
+    }
+
     /// Fire every timer due within `elapsed`; returns how many ran.
     fn advance(&self, elapsed: Duration) -> usize {
         let due: Vec<Task> = {
@@ -6483,13 +6491,80 @@ fn a_snapping_scroll_settles_on_the_nearest_point_once_input_stops() {
     assert_eq!(top("r1"), -16.0, "no settle while input continues");
     let mut tops = Vec::new();
     for _ in 0..60 {
-        platform.advance(std::time::Duration::from_millis(16));
+        platform.advance_clocked(&[&host], std::time::Duration::from_millis(17));
         platform.settle(&[&host]);
         tops.push(top("r1"));
     }
     assert_eq!(top("r1"), 0.0, "settled on row 1, the nearest point");
     // A critically damped spring: it never passes the point.
     assert!(tops.iter().all(|t| (-16.0..=0.0).contains(t)), "{tops:?}");
+}
+
+#[test]
+fn a_snap_spring_steps_each_refresh_and_keeps_to_real_time_when_steps_run_late() {
+    use crate::interaction::view::{Wheel, WheelPhase};
+    let worker = ViewWorker::spawn("test-snap-clock").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){return h('scroll',{'data-testid':'s',style:{height:100,scrollSnapType:'y'}},...Array.from({length:10},(_,i)=>h('view',{key:String(i),'data-testid':'r'+i,style:{height:40,scrollSnapAlign:'start'}})))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    // A 120 Hz display.
+    host.vsync_at(0, 8_333);
+    platform.settle(&[&host]);
+    let top = || {
+        host.automation_request(&serde_json::json!({"op":"query","css":"[data-testid=\"r1\"]"}))
+            .unwrap()["rect"]["top"]
+            .as_f64()
+            .unwrap()
+    };
+    host.wheel(Wheel {
+        x: 50.0,
+        y: 50.0,
+        dx: 0.0,
+        dy: -104.0,
+        precise: true,
+        phase: WheelPhase::Changed,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
+    });
+    platform.settle(&[&host]);
+    assert_eq!(top(), -12.0);
+    // The settle starts once input is quiet.
+    platform.advance_clocked(&[&host], Duration::from_millis(120));
+    platform.settle(&[&host]);
+    let step = |elapsed| {
+        platform.advance_clocked(&[&host], elapsed);
+        platform.settle(&[&host]);
+        top()
+    };
+    // r1's top is 40 minus the offset, which springs from 52 to 40.
+    let spring = crate::animation::spring::Spring::new(Duration::from_millis(350), 0.0).unwrap();
+    let at = |ms: f64| 40.0 - spring.at(52.0, 40.0, 0.0, ms / 1000.0).0;
+    assert_eq!(
+        step(Duration::from_millis(7)),
+        -12.0,
+        "no step before the next refresh"
+    );
+    let first = step(Duration::from_millis(2));
+    assert!(
+        (first - at(9.0)).abs() < 0.5,
+        "{first}: one 8.3 ms refresh in"
+    );
+    // A main thread busy for 200 ms: the step that finally runs lands where the spring is by
+    // then, rather than one refresh further on.
+    *host.adapter().clock.lock().unwrap() += Duration::from_millis(200);
+    let late = step(Duration::from_millis(9));
+    assert!(
+        (late - at(218.0)).abs() < 0.5,
+        "{late} at 218 ms, want {}",
+        at(218.0)
+    );
 }
 
 #[test]

@@ -472,6 +472,9 @@ struct Main<F> {
     /// Host time of the last vsync and the display interval estimate.
     last_vsync: Option<Duration>,
     vsync_interval: Duration,
+    /// The refresh interval the platform last reported with a display frame; measured gaps
+    /// between frames never set it.
+    reported_refresh: Option<Duration>,
     /// A covered window's next frame tick is posted.
     covered_tick: bool,
     /// The platform's timing for the display frame being served: `(shows at, interval)`.
@@ -751,6 +754,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     next_prepared: None,
                     last_vsync: None,
                     vsync_interval: Duration::from_micros(16_667),
+                    reported_refresh: None,
                     covered_tick: false,
                     display: None,
                     demand_at: None,

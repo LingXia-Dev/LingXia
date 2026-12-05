@@ -9,7 +9,6 @@ use std::time::Duration;
 
 /// Quiet time after the last movement before a region settles; covers a fling's last steps.
 const IDLE: Duration = Duration::from_millis(120);
-const STEP: Duration = Duration::from_millis(16);
 /// The spring's perceptual duration.
 const SPRING: Duration = Duration::from_millis(350);
 
@@ -109,13 +108,23 @@ impl<A: PlatformAdapter> Inner<A> {
             moves
         };
         if !moves.is_empty() {
-            self.snap_step(serial, moves, if reduce { f32::INFINITY } else { 0.0 });
+            let started = (!reduce).then(|| self.adapter.now());
+            self.snap_step(serial, moves, started);
         }
     }
 
-    fn snap_step(self: &Arc<Self>, serial: u64, moves: Vec<(String, f32, f32)>, elapsed: f32) {
+    /// `started` is when the settle began; `None` lands it at once.
+    fn snap_step(
+        self: &Arc<Self>,
+        serial: u64,
+        moves: Vec<(String, f32, f32)>,
+        started: Option<Duration>,
+    ) {
         let spring = spring();
-        let t = f64::from(elapsed) / 1000.0;
+        // Sampled at the time elapsed, so a late step catches up rather than slowing the settle.
+        let t = started.map_or(f64::INFINITY, |started| {
+            self.adapter.now().saturating_sub(started).as_secs_f64()
+        });
         let done = moves
             .iter()
             .all(|(_, from, to)| t >= spring.settle(f64::from(from - to), 0.0, 2.0));
@@ -144,8 +153,8 @@ impl<A: PlatformAdapter> Inner<A> {
         if !done {
             let inner = self.clone();
             self.adapter.post_after(
-                STEP,
-                Box::new(move || inner.snap_step(serial, moves, elapsed + STEP.as_millis() as f32)),
+                self.motion_step(),
+                Box::new(move || inner.snap_step(serial, moves, started)),
             );
         }
     }

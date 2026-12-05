@@ -974,6 +974,9 @@ impl<A: PlatformAdapter> Inner<A> {
             });
             if let Some((_, interval)) = platform.filter(|(_, i)| !i.is_zero()) {
                 main.vsync_interval = interval;
+                if !paced {
+                    main.reported_refresh = Some(interval);
+                }
             }
             let interval = main.vsync_interval;
             let target = platform.map_or(at + interval, |(target, _)| target);

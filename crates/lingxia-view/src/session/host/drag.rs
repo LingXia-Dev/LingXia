@@ -6,8 +6,6 @@ use crate::platform::PlatformAdapter;
 use std::sync::Arc;
 use std::time::Duration;
 
-const STEP: Duration = Duration::from_millis(16);
-
 #[derive(Default)]
 pub(super) struct Drags {
     /// The release each element springs to now; an older one stops.
@@ -35,16 +33,19 @@ impl<A: PlatformAdapter> Inner<A> {
                 .collect::<Vec<_>>()
         };
         let reduce = self.reduced_motion();
+        let started = self.adapter.now();
         for (release, serial) in releases {
-            self.drag_step(
-                Arc::new(release),
-                serial,
-                if reduce { f64::INFINITY } else { 0.0 },
-            );
+            self.drag_step(Arc::new(release), serial, (!reduce).then_some(started));
         }
     }
 
-    fn drag_step(self: &Arc<Self>, release: Arc<Release>, serial: u64, elapsed: f64) {
+    /// `started` is when the spring left the finger; `None` lands it at once.
+    fn drag_step(self: &Arc<Self>, release: Arc<Release>, serial: u64, started: Option<Duration>) {
+        // Sampled at the time elapsed: a step the main thread runs late lands where the spring
+        // is by then, instead of slowing it.
+        let elapsed = started.map_or(f64::INFINITY, |started| {
+            self.adapter.now().saturating_sub(started).as_secs_f64()
+        });
         // Durations and bounces come validated from the transition; one that is not lands at once.
         let spring = crate::animation::spring::Spring::new(release.duration, release.bounce).ok();
         let (from, to, velocity) = (
@@ -82,8 +83,8 @@ impl<A: PlatformAdapter> Inner<A> {
         if !done {
             let inner = self.clone();
             self.adapter.post_after(
-                STEP,
-                Box::new(move || inner.drag_step(release, serial, elapsed + STEP.as_secs_f64())),
+                self.motion_step(),
+                Box::new(move || inner.drag_step(release, serial, started)),
             );
         }
     }
